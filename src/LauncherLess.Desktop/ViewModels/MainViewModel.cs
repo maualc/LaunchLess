@@ -28,6 +28,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool _isSteamConnected;
     private int _selectedPageIndex;
     private bool _isLoading;
+    private bool _isLibraryHome = true;
+    private string _selectedSort = "Orden alfabético";
 
     public MainViewModel(
         LibraryStore store,
@@ -42,6 +44,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _steamCredentials = steamCredentials;
         DatabaseLocation = databasePath;
         NavigateCommand = new RelayCommand<int>(page => SelectedPageIndex = Math.Clamp(page, 0, 3));
+        ShowLibraryHomeCommand = new RelayCommand(() => { SelectedPageIndex = 0; IsLibraryHome = true; });
+        SelectLibraryGameCommand = new RelayCommand<Game>(game =>
+        {
+            if (game is null) return;
+            SelectedGame = game;
+            IsLibraryHome = false;
+            SelectedPageIndex = 0;
+        });
         AddGameCommand = new RelayCommand(() => AddGameRequested?.Invoke(this, EventArgs.Empty));
         EditGameCommand = new RelayCommand(
             () => EditGameRequested?.Invoke(this, EventArgs.Empty),
@@ -60,11 +70,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public ObservableCollection<Game> Games { get; } = [];
     public ObservableCollection<Game> RecentlyPlayed { get; } = [];
+    public ObservableCollection<Game> LibraryRecentlyPlayed { get; } = [];
     public ObservableCollection<Game> MostPlayed { get; } = [];
     public ObservableCollection<ActivityBar> ActivityWeeks { get; } = [];
     public ObservableCollection<GameAchievement> SelectedAchievements { get; } = [];
     public ObservableCollection<string> CollectionFilters { get; } = ["Todas las colecciones"];
     public IReadOnlyList<string> Filters { get; } = ["Todos", "Favoritos", "Ocultos"];
+    public IReadOnlyList<string> SortOptions { get; } = ["Orden alfabético", "Jugados recientemente", "Tiempo jugado"];
     public IReadOnlyList<string> ThemeOptions { get; } = ["Oscuro", "Claro", "Sistema"];
     public string DatabaseLocation { get; }
 
@@ -89,6 +101,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
             }
 
             _selectedGame = value;
+            if (value is not null && !IsLoading)
+            {
+                IsLibraryHome = false;
+            }
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasSelection));
             OnPropertyChanged(nameof(HasSteamCopy));
@@ -173,6 +189,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             }
 
             _searchText = value;
+            IsLibraryHome = true;
             OnPropertyChanged();
             ScheduleSearch();
         }
@@ -189,6 +206,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             }
 
             _selectedFilter = value;
+            IsLibraryHome = true;
             OnPropertyChanged();
             _ = RefreshAsync();
         }
@@ -205,6 +223,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             }
 
             _selectedCollection = value;
+            IsLibraryHome = true;
             OnPropertyChanged();
             _ = RefreshAsync();
         }
@@ -258,6 +277,26 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     public RelayCommand<int> NavigateCommand { get; }
+    public RelayCommand ShowLibraryHomeCommand { get; }
+    public RelayCommand<Game> SelectLibraryGameCommand { get; }
+
+    public bool IsLibraryHome
+    {
+        get => _isLibraryHome;
+        set { _isLibraryHome = value; OnPropertyChanged(); }
+    }
+
+    public string SelectedSort
+    {
+        get => _selectedSort;
+        set
+        {
+            if (_selectedSort == value) return;
+            _selectedSort = value;
+            OnPropertyChanged();
+            _ = RefreshAsync();
+        }
+    }
     public RelayCommand AddGameCommand { get; }
     public RelayCommand EditGameCommand { get; }
     public AsyncRelayCommand LaunchGameCommand { get; }
@@ -313,7 +352,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 _ => "all"
             };
             var games = await _store.GetGamesAsync(SearchText, filter, SelectedCollection, cancellationToken);
-            Replace(Games, games);
+            var sortedGames = SelectedSort switch
+            {
+                "Jugados recientemente" => games.OrderByDescending(game => game.LastPlayedAtUtc).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
+                "Tiempo jugado" => games.OrderByDescending(game => game.PlaytimeSeconds).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
+                _ => games.OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase)
+            };
+            Replace(Games, sortedGames);
+            Replace(LibraryRecentlyPlayed, games.Where(game => !game.IsHidden && game.LastPlayedAtUtc is not null)
+                .OrderByDescending(game => game.LastPlayedAtUtc).Take(6));
             Replace(CollectionFilters, new[] { "Todas las colecciones" }.Concat(await _store.GetCollectionsAsync(cancellationToken)));
             if (!CollectionFilters.Contains(SelectedCollection))
             {
@@ -328,6 +375,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             Replace(MostPlayed, Profile.MostPlayed);
             Replace(ActivityWeeks, Profile.ActivityWeeks);
             SelectedGame = games.FirstOrDefault(game => game.Id == selectedId) ?? games.FirstOrDefault();
+            if (games.Count == 0) IsLibraryHome = true;
             OnPropertyChanged(nameof(HasGames));
             OnPropertyChanged(nameof(HasSelection));
             StatusMessage = games.Count == 0
@@ -462,7 +510,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         catch (Exception)
         {
             IsSteamConnected = false;
-            StatusMessage = "La clave de Steam guardada no se pudo descifrar. Conecta Steam de nuevo desde Ajustes.";
+            StatusMessage = "La clave de Steam guardada no se pudo descifrar. Conecta Steam de nuevo desde Conexiones.";
         }
     }
 
@@ -481,7 +529,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var apiKey = await _steamCredentials.GetApiKeyAsync();
             if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(SteamProfileId))
             {
-                StatusMessage = "Conecta Steam desde Ajustes para importar los logros.";
+                StatusMessage = "Conecta Steam desde Conexiones para importar los logros.";
                 return;
             }
 
@@ -583,6 +631,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         await _store.SetHiddenAsync(SelectedGame.Id, !SelectedGame.IsHidden);
         await RefreshAsync();
+        IsLibraryHome = true;
     }
 
     private async Task RefreshAfterSessionAsync()

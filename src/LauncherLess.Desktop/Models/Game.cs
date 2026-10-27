@@ -1,3 +1,5 @@
+using LauncherLess.Desktop.Services;
+
 namespace LauncherLess.Desktop.Models;
 
 public sealed record Game(
@@ -18,8 +20,18 @@ public sealed record Game(
 {
     public IReadOnlyList<GameCopy> Copies => AvailableCopies ?? [];
 
+    private string? SteamAppId => Copies.FirstOrDefault(copy => copy.Store == "Steam")?.ExternalId;
+
+    public string? IconSource => Copies.Select(copy => copy.IconUrl).FirstOrDefault(icon => !string.IsNullOrWhiteSpace(icon)) ?? CoverPath;
+
     public string? ArtworkSource => CoverPath
-        ?? Copies.Select(copy => copy.IconUrl).FirstOrDefault(icon => !string.IsNullOrWhiteSpace(icon));
+        ?? GameArtworkResolver.ForSteamApp(SteamAppId, "library_600x900.jpg");
+
+    public string? HeroArtworkSource => GameArtworkResolver.ForSteamApp(SteamAppId, "library_hero.jpg") ?? CoverPath;
+
+    public string SourcesLabel => string.Join(" · ", Copies.Select(copy => copy.DisplayLabel).Distinct());
+
+    public string CopiesLabel => Copies.Count > 1 ? $"{Copies.Count} copias disponibles" : SourcesLabel;
 
     public string PlaytimeLabel => FormatDuration(PlaytimeSeconds);
 
@@ -166,6 +178,8 @@ public sealed record ProfileData(
     int PlatinumGames = 0)
 {
     public string PlaytimeLabel => Game.FormatDuration(PlaytimeSeconds);
+
+    public string HoursTotalLabel => $"{Math.Max(0, PlaytimeSeconds) / 3600:N0} h";
 
     public string AchievementCountLabel => $"{AchievementsUnlocked} / {AchievementsTotal}";
 }

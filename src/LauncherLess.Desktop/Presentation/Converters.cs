@@ -34,6 +34,8 @@ public sealed class NotNullToVisibilityConverter : IValueConverter
 
 public sealed class FileImageConverter : IValueConverter
 {
+    private readonly Dictionary<string, WeakReference<BitmapImage>> _images = new();
+
     public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         if (value is not string path)
@@ -43,6 +45,13 @@ public sealed class FileImageConverter : IValueConverter
 
         try
         {
+            var decodeWidth = int.TryParse(parameter?.ToString(), out var width) ? Math.Clamp(width, 24, 1600) : 480;
+            var cacheKey = $"{decodeWidth}:{path}";
+            if (_images.TryGetValue(cacheKey, out var cached) && cached.TryGetTarget(out var existing))
+            {
+                return existing;
+            }
+
             if (Uri.TryCreate(path, UriKind.Absolute, out var uri)
                 && uri.Scheme == Uri.UriSchemeHttps)
             {
@@ -50,7 +59,9 @@ public sealed class FileImageConverter : IValueConverter
                 remoteImage.BeginInit();
                 remoteImage.UriSource = uri;
                 remoteImage.CacheOption = BitmapCacheOption.OnDemand;
+                remoteImage.DecodePixelWidth = decodeWidth;
                 remoteImage.EndInit();
+                _images[cacheKey] = new WeakReference<BitmapImage>(remoteImage);
                 return remoteImage;
             }
 
@@ -62,10 +73,11 @@ public sealed class FileImageConverter : IValueConverter
             var image = new BitmapImage();
             image.BeginInit();
             image.CacheOption = BitmapCacheOption.OnLoad;
-            image.DecodePixelWidth = 480;
+            image.DecodePixelWidth = decodeWidth;
             image.UriSource = new Uri(Path.GetFullPath(path), UriKind.Absolute);
             image.EndInit();
             image.Freeze();
+            _images[cacheKey] = new WeakReference<BitmapImage>(image);
             return image;
         }
         catch (Exception)

@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Windows.Navigation;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Input;
 
 namespace LauncherLess.Desktop;
 
@@ -14,14 +15,14 @@ public partial class MainWindow : Window
     private readonly MainViewModel _viewModel;
     private readonly SteamWebApiClient _steamApi;
 
-    public MainWindow()
+    public MainWindow() : this(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "library.db"))
+    {
+    }
+
+    public MainWindow(string databasePath)
     {
         InitializeComponent();
-
-        var dataDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "LauncherLess");
-        var databasePath = Path.Combine(dataDirectory, "library.db");
         var store = new LibraryStore(databasePath);
         _steamApi = new SteamWebApiClient();
         var steam = new SteamIntegrationService(store, _steamApi);
@@ -42,6 +43,17 @@ public partial class MainWindow : Window
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         await _viewModel.LoadAsync();
+    }
+
+    private void SearchLibrary_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        _viewModel.SelectedPageIndex = 0;
+        _viewModel.IsLibraryHome = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() =>
+        {
+            LibrarySearchInput.Focus();
+            LibrarySearchInput.SelectAll();
+        }));
     }
 
     private async void AddGameRequested(object? sender, EventArgs e)
@@ -159,33 +171,37 @@ public partial class MainWindow : Window
         var palette = useLight
             ? new Dictionary<string, string>
             {
-                ["CanvasBrush"] = "#F1F3F1",
-                ["SidebarBrush"] = "#E5EAE6",
+                ["CanvasBrush"] = "#EDF1F6",
+                ["SidebarBrush"] = "#E1E7EF",
                 ["SurfaceBrush"] = "#FFFFFF",
-                ["RaisedBrush"] = "#F4F6F4",
-                ["LineBrush"] = "#CAD2CC",
-                ["TextBrush"] = "#17201D",
-                ["MutedBrush"] = "#5D6963",
-                ["AccentBrush"] = "#466D20",
+                ["RaisedBrush"] = "#F6F8FB",
+                ["LineBrush"] = "#BAC6D4",
+                ["TextBrush"] = "#182B40",
+                ["MutedBrush"] = "#50627A",
+                ["AccentBrush"] = "#0B5F98",
                 ["AccentTextBrush"] = "#FFFFFF",
+                ["PlayBrush"] = "#426F16",
+                ["PlayTextBrush"] = "#FFFFFF",
                 ["ErrorBrush"] = "#9A2424",
-                ["HoverBrush"] = "#E8EEE8",
-                ["SelectedBrush"] = "#DCE9D8"
+                ["HoverBrush"] = "#D6E2EE",
+                ["SelectedBrush"] = "#C7DFF0"
             }
             : new Dictionary<string, string>
             {
-                ["CanvasBrush"] = "#0C0F12",
-                ["SidebarBrush"] = "#101419",
-                ["SurfaceBrush"] = "#151B21",
-                ["RaisedBrush"] = "#1C242B",
-                ["LineBrush"] = "#28323A",
-                ["TextBrush"] = "#F1F4F2",
-                ["MutedBrush"] = "#96A29D",
-                ["AccentBrush"] = "#B5E36A",
-                ["AccentTextBrush"] = "#17200D",
+                ["CanvasBrush"] = "#1B2838",
+                ["SidebarBrush"] = "#171D25",
+                ["SurfaceBrush"] = "#202B3B",
+                ["RaisedBrush"] = "#2A3749",
+                ["LineBrush"] = "#3C4B5F",
+                ["TextBrush"] = "#E7ECF2",
+                ["MutedBrush"] = "#ADBACA",
+                ["AccentBrush"] = "#66C0F4",
+                ["AccentTextBrush"] = "#10283C",
+                ["PlayBrush"] = "#4C8018",
+                ["PlayTextBrush"] = "#FFFFFF",
                 ["ErrorBrush"] = "#F28B82",
-                ["HoverBrush"] = "#273139",
-                ["SelectedBrush"] = "#26302F"
+                ["HoverBrush"] = "#35465C",
+                ["SelectedBrush"] = "#324D69"
             };
 
         foreach (var (key, color) in palette)

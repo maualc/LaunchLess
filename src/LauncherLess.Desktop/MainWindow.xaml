@@ -3,252 +3,136 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:models="clr-namespace:LauncherLess.Desktop.Models"
         xmlns:converters="clr-namespace:LauncherLess.Desktop.Presentation"
-        x:Name="AppWindow"
-        Title="LauncherLess" Width="1440" Height="900" MinWidth="1080" MinHeight="700"
+        x:Name="AppWindow" Title="LauncherLess" Width="1440" Height="900" MinWidth="1080" MinHeight="700"
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True" SnapsToDevicePixels="True">
+  <Window.InputBindings>
+    <KeyBinding Key="F" Modifiers="Control" Command="ApplicationCommands.Find" />
+    <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
+    <KeyBinding Key="Left" Modifiers="Alt" Command="{Binding ShowLibraryHomeCommand}" />
+  </Window.InputBindings>
+  <Window.CommandBindings><CommandBinding Command="ApplicationCommands.Find" Executed="SearchLibrary_Executed" /></Window.CommandBindings>
   <Window.Resources>
     <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
     <converters:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibility" />
     <converters:NotNullToVisibilityConverter x:Key="NotNullToVisibility" />
     <converters:FileImageConverter x:Key="FileImage" />
-    <Style x:Key="MetricNumber" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="22" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Style x:Key="MetricNumber" TargetType="TextBlock"><Setter Property="FontSize" Value="24" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style x:Key="SectionLabel" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style x:Key="TopNavigation" TargetType="Button" BasedOn="{StaticResource NavigationButton}">
+      <Setter Property="FontSize" Value="18" /><Setter Property="Padding" Value="0,10,0,12" /><Setter Property="Margin" Value="0,0,28,0" /><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
-    <Style x:Key="SectionLabel" TargetType="TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-      <Setter Property="FontSize" Value="12" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
-    </Style>
-    <Style x:Key="ListGameRow" TargetType="Grid">
-      <Setter Property="Margin" Value="5,0" />
-    </Style>
+    <Style x:Key="NavLibrary" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="0"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,0,2" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="NavProfile" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="1"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,0,2" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="NavConnections" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="3"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,0,2" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="NavSettings" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="2"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,0,2" /></DataTrigger></Style.Triggers></Style>
+    <DataTemplate x:Key="CoverCard" DataType="{x:Type models:Game}">
+      <Button Style="{StaticResource NavigationButton}" Padding="0" Margin="0,0,16,20" Width="154"
+              Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}">
+        <StackPanel Width="154">
+          <Border Height="231" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" CornerRadius="2">
+            <Grid>
+              <StackPanel VerticalAlignment="Center" Margin="14"><TextBlock Text="{Binding Initials}" FontSize="32" Foreground="{DynamicResource AccentBrush}" FontWeight="Light" HorizontalAlignment="Center" /><TextBlock Text="{Binding Title}" TextWrapping="Wrap" TextAlignment="Center" FontSize="14" Margin="0,12,0,0" /></StackPanel>
+              <Image Source="{Binding ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=320}" Stretch="UniformToFill" />
+              <Border VerticalAlignment="Bottom" Background="#DA171D25" Padding="8,4" Visibility="{Binding IsFavorite, Converter={StaticResource BooleanToVisibility}}"><TextBlock Text="Favorito" Foreground="#E7ECF2" FontSize="11" /></Border>
+            </Grid>
+          </Border>
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" Margin="0,8,0,0" />
+          <TextBlock Text="{Binding CopiesLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0" />
+        </StackPanel>
+      </Button>
+    </DataTemplate>
   </Window.Resources>
-
-  <Grid>
-    <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="224" />
-      <ColumnDefinition Width="*" />
-    </Grid.ColumnDefinitions>
-
-    <Border Grid.Column="0" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
-      <DockPanel LastChildFill="True" Margin="16,20,14,16">
-        <Grid DockPanel.Dock="Top" Margin="4,2,0,34">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="40" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-          <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center">
-            <Path Width="20" Height="20" Stretch="Uniform" Fill="{DynamicResource AccentTextBrush}"
-                  Data="M2,3 L18,3 18,7 7,7 7,17 2,17 Z M10,10 L18,10 18,14 10,14 Z" />
-          </Border>
-          <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
-                <TextBlock Text="LAUNCHERLESS" FontSize="12" FontWeight="Bold" />
-            <TextBlock Text="TU BIBLIOTECA DE JUEGOS" FontSize="9" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" />
-          </StackPanel>
-        </Grid>
-
-        <StackPanel DockPanel.Dock="Top">
-          <TextBlock Text="ESPACIO PERSONAL" Style="{StaticResource SectionLabel}" Margin="10,0,0,10" />
-          <Button Style="{StaticResource NavigationButton}" Command="{Binding NavigateCommand}" CommandParameter="0" Margin="0,0,0,3">
-            <StackPanel Orientation="Horizontal">
-              <Path Width="17" Height="17" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.7"
-                    Data="M2,3 H18 V17 H2 Z M5,6 H15 M5,9 H15 M5,12 H11" />
-              <TextBlock Text="Biblioteca" Margin="12,0,0,0" />
-            </StackPanel>
-          </Button>
-          <Button Style="{StaticResource NavigationButton}" Command="{Binding NavigateCommand}" CommandParameter="1" Margin="0,0,0,3">
-            <StackPanel Orientation="Horizontal">
-              <Path Width="17" Height="17" Stretch="Uniform" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.7"
-                    Data="M2,15 L6,10 10,12 16,4 M13,4 H16 V7" />
-              <TextBlock Text="Perfil" Margin="12,0,0,0" />
-            </StackPanel>
-          </Button>
-          <Button Style="{StaticResource NavigationButton}" Click="ComingSoon_Click" Tag="Emuladores" Margin="0,0,0,3">
-            <StackPanel Orientation="Horizontal">
-              <Path Width="17" Height="17" Stretch="Uniform" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.7"
-                    Data="M5,5 H15 A3,3 0 0 1 18,8 V13 A3,3 0 0 1 15,16 H5 A3,3 0 0 1 2,13 V8 A3,3 0 0 1 5,5 Z M6,8 V13 M3.5,10.5 H8.5 M12.5,9.5 H12.6 M15.5,12 H15.6" />
-              <TextBlock Text="Emuladores" Margin="12,0,0,0" />
-            </StackPanel>
-          </Button>
-          <Button Style="{StaticResource NavigationButton}" Command="{Binding NavigateCommand}" CommandParameter="3" Margin="0,0,0,3">
-            <StackPanel Orientation="Horizontal">
-              <Path Width="17" Height="17" Stretch="Uniform" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.7"
-                    Data="M3,7 H17 V17 H3 Z M2,7 L4,3 H16 L18,7 M7,11 V14 M13,11 V14" />
-              <TextBlock Text="Tiendas" Margin="12,0,0,0" />
-            </StackPanel>
-          </Button>
+  <Grid Background="{DynamicResource CanvasBrush}">
+    <Grid.RowDefinitions><RowDefinition Height="94" /><RowDefinition Height="*" /><RowDefinition Height="32" /></Grid.RowDefinitions>
+    <Border Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+      <Grid Margin="26,12,26,0">
+        <Grid.RowDefinitions><RowDefinition Height="27" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Text="Perfil local" Foreground="{DynamicResource MutedBrush}" FontSize="12" HorizontalAlignment="Right" />
+          <StackPanel Orientation="Horizontal"><Path Data="M0,0 H17 V4 H4 V17 H0 Z M8,8 H17 V12 H8 Z" Fill="{DynamicResource AccentBrush}" Width="17" Height="17" Stretch="Uniform" Margin="0,0,9,0" /><TextBlock Text="LAUNCHERLESS" Foreground="{DynamicResource TextBrush}" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" /></StackPanel>
+        </DockPanel>
+        <StackPanel Grid.Row="1" Orientation="Horizontal">
+          <Button Content="BIBLIOTECA" Style="{StaticResource NavLibrary}" Command="{Binding ShowLibraryHomeCommand}" />
+          <Button Content="PERFIL" Style="{StaticResource NavProfile}" Command="{Binding NavigateCommand}" CommandParameter="1" />
+          <Button Content="CONEXIONES" Style="{StaticResource NavConnections}" Command="{Binding NavigateCommand}" CommandParameter="3" />
+          <Button Content="AJUSTES" Style="{StaticResource NavSettings}" Command="{Binding NavigateCommand}" CommandParameter="2" />
         </StackPanel>
-
-        <StackPanel DockPanel.Dock="Bottom" Margin="0,20,0,0">
-          <Border Height="1" Background="{DynamicResource LineBrush}" Margin="4,0,4,16" />
-          <Button Style="{StaticResource NavigationButton}" Command="{Binding NavigateCommand}" CommandParameter="2">
-            <StackPanel Orientation="Horizontal">
-              <Path Width="17" Height="17" Stretch="Uniform" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.7"
-                    Data="M10,2 V5 M10,15 V18 M2,10 H5 M15,10 H18 M4.35,4.35 L6.45,6.45 M13.55,13.55 L15.65,15.65 M15.65,4.35 L13.55,6.45 M6.45,13.55 L4.35,15.65 M7.5,7.5 H12.5 V12.5 H7.5 Z" />
-              <TextBlock Text="Ajustes" Margin="12,0,0,0" />
-            </StackPanel>
-          </Button>
-          <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="8" Padding="11" Margin="4,20,4,0">
-            <StackPanel>
-              <TextBlock Text="PERFIL LOCAL" Style="{StaticResource SectionLabel}" />
-              <TextBlock Text="Solo en este equipo" FontSize="12" Margin="0,5,0,0" />
-            </StackPanel>
-          </Border>
-        </StackPanel>
-
-        <StackPanel VerticalAlignment="Top" Margin="0,28,0,0">
-          <TextBlock Text="COLECCIONES" Style="{StaticResource SectionLabel}" Margin="10,0,0,10" />
-          <TextBlock Text="Crea grupos al añadir o editar un juego." Foreground="{DynamicResource MutedBrush}"
-                     FontSize="11" TextWrapping="Wrap" Margin="10,0,8,0" />
-        </StackPanel>
-      </DockPanel>
+      </Grid>
     </Border>
-
-    <Grid Grid.Column="1" Margin="28,20,30,12">
-      <Grid.RowDefinitions>
-        <RowDefinition Height="*" />
-        <RowDefinition Height="Auto" />
-      </Grid.RowDefinitions>
-
-      <TabControl Grid.Row="0" SelectedIndex="{Binding SelectedPageIndex}" Background="Transparent" BorderThickness="0">
-        <TabControl.Template>
-          <ControlTemplate TargetType="TabControl">
-            <ContentPresenter ContentSource="SelectedContent" />
-          </ControlTemplate>
-        </TabControl.Template>
-        <TabItem>
-          <Grid Margin="0,7,0,12">
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
-            <Grid Grid.Row="0">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-              <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="Biblioteca" FontSize="30" FontWeight="SemiBold" />
-                <TextBlock Text="Todos tus juegos, listos para volver a ellos." Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" />
+    <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedPageIndex}">
+      <TabControl.Template><ControlTemplate TargetType="TabControl"><ContentPresenter ContentSource="SelectedContent" /></ControlTemplate></TabControl.Template>
+      <TabItem>
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="258" MinWidth="220" MaxWidth="360" /><ColumnDefinition Width="5" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <Border Background="{DynamicResource SidebarBrush}">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Top" Margin="12,14,12,0">
+                <Button Content="Página principal" Command="{Binding ShowLibraryHomeCommand}" Style="{StaticResource SecondaryButton}" HorizontalContentAlignment="Left" Margin="0,0,0,14" />
+                <Grid Margin="0,0,0,9">
+                  <TextBox x:Name="LibrarySearchInput" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Height="36" Padding="10,6" AutomationProperties.Name="Buscar en tu biblioteca" ToolTip="Buscar en tu biblioteca (Ctrl+F)" />
+                  <TextBlock Text="Buscar en tu biblioteca" Margin="11,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+                </Grid>
+                <ComboBox ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" AutomationProperties.Name="Filtrar juegos" Margin="0,0,0,8" />
+                <ComboBox ItemsSource="{Binding CollectionFilters}" SelectedItem="{Binding SelectedCollection}" AutomationProperties.Name="Filtrar por colección" Margin="0,0,0,14" />
+                <DockPanel Margin="6,0,4,8"><TextBlock Text="JUEGOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Games.Count}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" FontSize="11" /></DockPanel>
               </StackPanel>
-              <Button Grid.Column="1" Style="{StaticResource PrimaryButton}" Command="{Binding AddGameCommand}"
-                      VerticalAlignment="Center" Height="40">
-                <StackPanel Orientation="Horizontal">
-                  <Path Width="14" Height="14" Stretch="Uniform" Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="2"
-                        Data="M10,2 V18 M2,10 H18" />
-                  <TextBlock Text="Añadir juego" Foreground="{DynamicResource AccentTextBrush}" Margin="8,0,0,0" />
+              <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="12"><Button Content="Añadir juego" Command="{Binding AddGameCommand}" Style="{StaticResource SecondaryButton}" HorizontalContentAlignment="Left" /></Border>
+              <ListBox ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame, Mode=TwoWay}" Margin="6,0,6,8" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Lista de juegos">
+                <ListBox.ItemTemplate><DataTemplate DataType="{x:Type models:Game}">
+                  <Button Style="{StaticResource NavigationButton}" Padding="6,5" FontWeight="Normal" Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" HorizontalContentAlignment="Stretch" ToolTip="{Binding Title}">
+                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /></Grid.ColumnDefinitions>
+                      <Image Source="{Binding IconSource, Converter={StaticResource FileImage}, ConverterParameter=48}" Width="18" Height="18" />
+                      <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12" VerticalAlignment="Center" Margin="4,0,2,0" />
+                      <Path Grid.Column="2" Width="10" Height="10" Stretch="Uniform" Fill="{DynamicResource AccentBrush}" Data="M10,0 L13,7 20,7 15,12 17,20 10,16 3,20 5,12 0,7 7,7 Z" Visibility="{Binding IsFavorite, Converter={StaticResource BooleanToVisibility}}" />
+                    </Grid>
+                  </Button>
+                </DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+          </Border>
+          <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="{DynamicResource LineBrush}" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+          <Grid Grid.Column="2">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource BooleanToVisibility}}">
+              <StackPanel Margin="28,25,12,20">
+                <DockPanel Margin="0,0,16,24">
+                  <Button DockPanel.Dock="Right" Content="Actualizar" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
+                  <StackPanel><TextBlock Text="Tu biblioteca" FontSize="28" FontWeight="Light" /><StackPanel Orientation="Horizontal" Margin="0,6,0,0"><TextBlock Text="{Binding Profile.GamesTotal}" Foreground="{DynamicResource MutedBrush}" /><TextBlock Text=" juegos en un solo lugar" Foreground="{DynamicResource MutedBrush}" /></StackPanel></StackPanel>
+                </DockPanel>
+                <StackPanel>
+                  <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding LibraryRecentlyPlayed.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+                  <TextBlock Text="Jugados recientemente" FontSize="19" Margin="0,0,0,14" />
+                  <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,16,25"><ItemsControl ItemsSource="{Binding LibraryRecentlyPlayed}" ItemTemplate="{StaticResource CoverCard}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl></ScrollViewer>
                 </StackPanel>
-              </Button>
-            </Grid>
-
-            <Grid Grid.Row="1" Margin="0,24,0,0">
-              <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
-              <StackPanel Grid.Column="0"><TextBlock Text="JUEGOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.GamesTotal}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
-              <StackPanel Grid.Column="1"><TextBlock Text="HORAS JUGADAS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.PlaytimeLabel}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
-              <StackPanel Grid.Column="2"><TextBlock Text="SESIONES · ÚLTIMO AÑO" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.SessionsLastYear}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
-              <StackPanel Grid.Column="3"><TextBlock Text="LOGROS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.AchievementsUnlocked}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
-            </Grid>
-
-            <Grid Grid.Row="2" Margin="0,21,0,13">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="140" /><ColumnDefinition Width="205" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-              <TextBox Grid.Column="0" Height="38" Margin="0,0,10,0" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                       ToolTip="Buscar por juego, plataforma, etiqueta o colección" />
-              <ComboBox Grid.Column="1" ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" Margin="0,0,9,0" />
-              <ComboBox Grid.Column="2" ItemsSource="{Binding CollectionFilters}" SelectedItem="{Binding SelectedCollection}" Margin="0,0,9,0" />
-              <Button Grid.Column="3" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" Height="38" Content="Actualizar" />
-            </Grid>
-
-            <Grid Grid.Row="3">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="0.94*" /><ColumnDefinition Width="1.06*" /></Grid.ColumnDefinitions>
-
-              <Grid Grid.Column="0" Margin="0,0,14,0">
-                <ListBox ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame, Mode=TwoWay}"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                  <ListBox.ItemTemplate>
-                    <DataTemplate DataType="{x:Type models:Game}">
-                      <Grid Height="76" Margin="2,0">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="54" /><ColumnDefinition Width="*" /><ColumnDefinition Width="65" /></Grid.ColumnDefinitions>
-                        <Border Width="46" Height="62" CornerRadius="5" Background="{DynamicResource RaisedBrush}" VerticalAlignment="Center" ClipToBounds="True">
-                          <Grid>
-                            <TextBlock Text="{Binding Initials}" Foreground="{DynamicResource AccentBrush}" FontSize="14" FontWeight="Bold"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <Image Source="{Binding ArtworkSource, Converter={StaticResource FileImage}}" Stretch="UniformToFill" />
-                          </Grid>
-                        </Border>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,6,0">
-                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" />
-                          <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                            <TextBlock Text="{Binding Platform}" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
-                            <TextBlock Text="  ·  " Foreground="{DynamicResource MutedBrush}" FontSize="11" />
-                            <TextBlock Text="{Binding Collections}" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
-                          </StackPanel>
-                          <TextBlock Text="FAVORITO" Foreground="{DynamicResource AccentBrush}" FontSize="9" FontWeight="Bold" Margin="0,3,0,0"
-                                     Visibility="{Binding IsFavorite, Converter={StaticResource BooleanToVisibility}}" />
-                        </StackPanel>
-                        <TextBlock Grid.Column="2" Text="{Binding PlaytimeLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11"
-                                   VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0" />
-                      </Grid>
-                    </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
-                <Border Background="{DynamicResource CanvasBrush}" Visibility="{Binding HasGames, Converter={StaticResource InverseBooleanToVisibility}}"
-                        Padding="26" VerticalAlignment="Center" Margin="8,0,8,30">
-                  <StackPanel HorizontalAlignment="Center" MaxWidth="310">
-                    <Path Width="37" Height="37" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.4"
-                          HorizontalAlignment="Center" Margin="0,0,0,18" Data="M2,3 H18 V17 H2 Z M5,6 H15 M5,9 H15 M5,12 H11" />
-                    <TextBlock Text="{Binding EmptyStateTitle}" FontSize="19" FontWeight="SemiBold" TextAlignment="Center" />
-                    <TextBlock Text="{Binding EmptyStateDescription}"
-                               Foreground="{DynamicResource MutedBrush}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,9,0,18" />
-                    <Button Style="{StaticResource PrimaryButton}" Command="{Binding AddGameCommand}" Content="Añadir juego"
-                            HorizontalAlignment="Center" />
-                  </StackPanel>
-                </Border>
-              </Grid>
-
-              <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="10" Padding="20,18,20,20">
-                <ContentControl Content="{Binding SelectedGame}">
-                  <ContentControl.ContentTemplate>
-                    <DataTemplate DataType="{x:Type models:Game}">
+                <DockPanel Margin="0,0,16,16"><ComboBox DockPanel.Dock="Right" Width="210" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSort}" AutomationProperties.Name="Ordenar biblioteca" /><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="{Binding SelectedFilter}" FontSize="19" /><TextBlock Text="{Binding Games.Count, StringFormat= ' ({0})'}" Foreground="{DynamicResource MutedBrush}" FontSize="19" /></StackPanel></DockPanel>
+                <ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource CoverCard}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
+                <StackPanel Margin="30,60,46,60" HorizontalAlignment="Center" MaxWidth="380" Visibility="{Binding HasGames, Converter={StaticResource InverseBooleanToVisibility}}"><TextBlock Text="{Binding EmptyStateTitle}" FontSize="23" TextAlignment="Center" /><TextBlock Text="{Binding EmptyStateDescription}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,22" /><Button Content="Añadir juego" Style="{StaticResource PrimaryButton}" Command="{Binding AddGameCommand}" HorizontalAlignment="Center" /></StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource InverseBooleanToVisibility}}">
+              <ContentControl Content="{Binding SelectedGame}" HorizontalContentAlignment="Stretch">
+                <ContentControl.ContentTemplate><DataTemplate DataType="{x:Type models:Game}">
+                  <StackPanel>
+                    <Border Height="250" Background="{DynamicResource RaisedBrush}" ClipToBounds="True">
                       <Grid>
-                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                        <Grid>
-                          <Grid.ColumnDefinitions><ColumnDefinition Width="160" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                          <Border Width="142" Height="202" CornerRadius="7" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" VerticalAlignment="Top">
-                            <Grid>
-                              <TextBlock Text="{Binding Initials}" Foreground="{DynamicResource AccentBrush}" FontSize="28" FontWeight="Bold"
-                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
-                              <Image Source="{Binding CoverPath, Converter={StaticResource FileImage}}" Stretch="UniformToFill" />
-                            </Grid>
-                          </Border>
-                          <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="13,0,0,0">
-                            <TextBlock Text="{Binding Title}" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="72" />
-                            <TextBlock Text="{Binding Platform}" Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0" />
-                            <TextBlock Text="{Binding Collections}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,4,0,0" />
-                            <TextBlock Text="{Binding LastPlayedLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,13,0,0" />
-                            <ComboBox ItemsSource="{Binding Copies}"
-                                      SelectedItem="{Binding DataContext.SelectedGameCopy, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
-                                      Margin="0,9,0,0" MinWidth="150" HorizontalAlignment="Left"
-                                      ToolTip="Elige desde qué tienda o carpeta iniciar el juego">
-                              <ComboBox.ItemTemplate>
-                                <DataTemplate DataType="{x:Type models:GameCopy}">
-                                  <DockPanel LastChildFill="False">
-                                    <TextBlock Text="{Binding DisplayLabel}" />
-                                    <TextBlock Text=" · " Foreground="{DynamicResource MutedBrush}" />
-                                    <TextBlock Text="{Binding PlaytimeLabel}" Foreground="{DynamicResource MutedBrush}" />
-                                  </DockPanel>
-                                </DataTemplate>
-                              </ComboBox.ItemTemplate>
-                            </ComboBox>
-                            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                              <Button Style="{StaticResource PrimaryButton}" Command="{Binding DataContext.LaunchGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                      Padding="18,10" Content="Jugar" />
-                              <Button Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.EditGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                      Margin="8,0,0,0" Content="Editar" />
-                            </StackPanel>
-                          </StackPanel>
-                        </Grid>
-
-                        <TabControl Grid.Row="1" Margin="0,20,0,0" Background="Transparent" BorderBrush="{DynamicResource LineBrush}" MinHeight="170">
+                        <Image Source="{Binding HeroArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=1400}" Stretch="UniformToFill" />
+                        <Border><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#10171D25" Offset="0" /><GradientStop Color="#30171D25" Offset="0.4" /><GradientStop Color="#F2171D25" Offset="1" /></LinearGradientBrush></Border.Background></Border>
+                        <Button Content="Volver a la biblioteca" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ShowLibraryHomeCommand, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="24" />
+                        <StackPanel VerticalAlignment="Bottom" Margin="30,0,30,25"><TextBlock Text="{Binding Title}" FontSize="36" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#FFFFFF" /><TextBlock Text="{Binding SourcesLabel}" Foreground="#C6D4DF" Margin="0,7,0,0" /></StackPanel>
+                      </Grid>
+                    </Border>
+                    <Border Background="{DynamicResource SurfaceBrush}" Padding="30,20">
+                      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Button Style="{StaticResource PlayButton}" Command="{Binding DataContext.LaunchGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"><StackPanel Orientation="Horizontal"><Path Data="M0,0 L0,16 13,8 Z" Fill="{DynamicResource PlayTextBrush}" Width="13" Height="16" Margin="0,0,14,0" VerticalAlignment="Center" /><TextBlock Text="JUGAR" Foreground="{DynamicResource PlayTextBrush}" FontSize="18" FontWeight="SemiBold" /></StackPanel></Button>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="26,0,18,0"><TextBlock Text="TIEMPO JUGADO" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding PlaytimeLabel}" FontSize="20" Margin="0,5,0,0" /></StackPanel>
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock Text="INICIAR DESDE" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" /><ComboBox Width="200" ItemsSource="{Binding Copies}" SelectedItem="{Binding DataContext.SelectedGameCopy, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}" AutomationProperties.Name="Elegir copia para jugar"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding DisplayLabel}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox></StackPanel>
+                      </Grid>
+                    </Border>
+                    <DockPanel Margin="30,17,30,8">
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button Content="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" /><Button Content="Editar" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.EditGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" /></StackPanel>
+                      <TextBlock Text="{Binding LastPlayedLabel}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
+                    </DockPanel>
+                        <TabControl  Margin="30,8,30,26" Background="Transparent" BorderBrush="{DynamicResource LineBrush}" Height="330">
                           <TabItem Header="Resumen">
                             <Grid Margin="3,13,3,3">
                               <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
@@ -279,7 +163,7 @@
                                         Content="Sincronizar Steam"
                                         Visibility="{Binding DataContext.HasSteamCopy, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
                               </Grid>
-                              <TextBlock Grid.Row="1" Text="Este juego no tiene una copia de Steam. Conecta Steam desde Tiendas para importar sus logros."
+                              <TextBlock Grid.Row="1" Text="Este juego no tiene una copia de Steam. Conecta Steam desde Conexiones para importar sus logros."
                                          Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,7"
                                          Visibility="{Binding DataContext.HasSteamCopy, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" />
                               <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
@@ -315,40 +199,21 @@
                               <TextBlock Text="{Binding Collections, TargetNullValue=Sin colección}" Margin="0,4,0,11" />
                               <TextBlock Text="Disponibilidad" Foreground="{DynamicResource MutedBrush}" />
                               <TextBlock Text="{Binding AvailabilityLabel}" Margin="0,4,0,0" />
+                              <Button Content="{Binding DataContext.HiddenLabel, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ToggleHiddenCommand, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Left" Margin="0,18,0,0" />
                             </StackPanel>
                           </TabItem>
                         </TabControl>
-                      </Grid>
-                    </DataTemplate>
-                  </ContentControl.ContentTemplate>
-                  <ContentControl.Style>
-                    <Style TargetType="ContentControl">
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding SelectedGame}" Value="{x:Null}">
-                          <Setter Property="ContentTemplate">
-                            <Setter.Value>
-                              <DataTemplate>
-                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="300">
-                                  <TextBlock Text="Selecciona un juego" FontSize="19" FontWeight="SemiBold" TextAlignment="Center" />
-                                  <TextBlock Text="Verás aquí su actividad, sus colecciones y la opción para iniciarlo."
-                                             Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0" />
-                                </StackPanel>
-                              </DataTemplate>
-                            </Setter.Value>
-                          </Setter>
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </ContentControl.Style>
-                </ContentControl>
-              </Border>
-            </Grid>
+                  </StackPanel>
+                </DataTemplate></ContentControl.ContentTemplate>
+              </ContentControl>
+            </ScrollViewer>
           </Grid>
-        </TabItem>
+        </Grid>
+      </TabItem>
 
         <TabItem>
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <Grid Margin="0,7,0,25" MaxWidth="1120" HorizontalAlignment="Left">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="30,26,30,20">
+            <Grid Margin="0,7,0,25" MaxWidth="1120" HorizontalAlignment="Stretch">
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" /><RowDefinition Height="*" />
@@ -362,7 +227,7 @@
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
                   <StackPanel><TextBlock Text="JUEGOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.GamesTotal}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
-                  <StackPanel Grid.Column="1"><TextBlock Text="HORAS TOTALES" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.PlaytimeLabel}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
+                  <StackPanel Grid.Column="1"><TextBlock Text="HORAS TOTALES" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.HoursTotalLabel}" ToolTip="{Binding Profile.PlaytimeLabel}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
                   <StackPanel Grid.Column="2"><TextBlock Text="SESIONES REGISTRADAS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.SessionsTotal}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
                   <StackPanel Grid.Column="3"><TextBlock Text="SESIÓN · ÚLTIMOS 365 DÍAS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.SessionsLastYear}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
                 </Grid>
@@ -448,7 +313,7 @@
         </TabItem>
 
         <TabItem>
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="30,26,30,20">
             <Grid Margin="0,7,0,20" MaxWidth="900" HorizontalAlignment="Left">
               <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
               <StackPanel>
@@ -477,11 +342,11 @@
         </TabItem>
 
         <TabItem>
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="30,26,30,20">
             <Grid Margin="0,7,0,25" MaxWidth="900" HorizontalAlignment="Left">
               <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
               <StackPanel>
-                <TextBlock Text="Tiendas" FontSize="30" FontWeight="SemiBold" />
+                <TextBlock Text="Conexiones" FontSize="30" FontWeight="SemiBold" />
                 <TextBlock Text="Conecta tus bibliotecas para reunir juegos, horas y logros en el perfil local."
                            Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" TextWrapping="Wrap" />
               </StackPanel>
@@ -528,12 +393,13 @@
             </Grid>
           </ScrollViewer>
         </TabItem>
-      </TabControl>
-
-      <DockPanel Grid.Row="1" Margin="1,9,1,0">
-        <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" />
-        <TextBlock DockPanel.Dock="Right" Text="v0.5.0-alpha.4" Foreground="{DynamicResource MutedBrush}" FontSize="11" HorizontalAlignment="Right" />
+    </TabControl>
+    <Border Grid.Row="2" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,0">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Right" Text="v0.5.0-alpha.5" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" />
+        <TextBlock DockPanel.Dock="Left" Text="Cargando…" Foreground="{DynamicResource AccentBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,12,0" Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibility}}" />
+        <TextBlock Text="{Binding StatusMessage}" ToolTip="{Binding StatusMessage}" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" />
       </DockPanel>
-    </Grid>
+    </Border>
   </Grid>
 </Window>
