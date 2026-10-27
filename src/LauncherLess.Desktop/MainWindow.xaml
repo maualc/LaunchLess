@@ -532,7 +532,7 @@
 
       <DockPanel Grid.Row="1" Margin="1,9,1,0">
         <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" />
-        <TextBlock DockPanel.Dock="Right" Text="v0.5.0-alpha.2" Foreground="{DynamicResource MutedBrush}" FontSize="11" HorizontalAlignment="Right" />
+        <TextBlock DockPanel.Dock="Right" Text="v0.5.0-alpha.3" Foreground="{DynamicResource MutedBrush}" FontSize="11" HorizontalAlignment="Right" />
       </DockPanel>
     </Grid>
   </Grid>

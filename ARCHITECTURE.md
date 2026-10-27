@@ -1,6 +1,6 @@
 # LauncherLess technical architecture
 
-## Current release: 0.5.0-alpha.2
+## Current release: 0.5.0-alpha.3
 
 LauncherLess is a native Windows desktop app built with .NET 10, WPF/XAML, and MVVM. The UI lives in `MainWindow.xaml`; `MainViewModel` coordinates view state and commands; `LibraryStore` owns local SQLite persistence; and launchers/connectors live under `Services/`.
 

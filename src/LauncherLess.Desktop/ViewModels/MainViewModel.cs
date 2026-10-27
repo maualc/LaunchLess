@@ -379,8 +379,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
             await _steamCredentials.SaveAsync(apiKey, steamId, cancellationToken);
             SteamProfileId = steamId;
             IsSteamConnected = true;
+            if (report.TotalGames > 0)
+            {
+                ResetLibraryFilters();
+            }
+
             await RefreshAsync(cancellationToken);
-            StatusMessage = $"Steam sincronizado: {report.TotalGames} juegos · {report.AddedGames} añadidos · {report.LinkedCopies} copias agrupadas · {report.UpdatedGames} actualizados.";
+            if (report.TotalGames > 0)
+            {
+                SelectedPageIndex = 0;
+                StatusMessage = $"Steam sincronizado: {report.TotalGames} juegos · {report.AddedGames} añadidos · {report.LinkedCopies} copias agrupadas · {report.UpdatedGames} actualizados.";
+            }
+            else
+            {
+                StatusMessage = "Steam se conectó, pero no devolvió juegos. Comprueba que el perfil tenga los detalles del juego visibles.";
+            }
         }
         catch (Exception exception)
         {
@@ -587,6 +600,20 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _searchCancellation = new CancellationTokenSource();
         var token = _searchCancellation.Token;
         _ = SearchAfterDelayAsync(token);
+    }
+
+    private void ResetLibraryFilters()
+    {
+        _searchCancellation?.Cancel();
+        _searchCancellation?.Dispose();
+        _searchCancellation = null;
+
+        _searchText = string.Empty;
+        _selectedFilter = "Todos";
+        _selectedCollection = "Todas las colecciones";
+        OnPropertyChanged(nameof(SearchText));
+        OnPropertyChanged(nameof(SelectedFilter));
+        OnPropertyChanged(nameof(SelectedCollection));
     }
 
     private async Task SearchAfterDelayAsync(CancellationToken cancellationToken)

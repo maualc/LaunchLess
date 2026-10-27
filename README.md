@@ -4,7 +4,7 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 ## Development status
 
-The `0.5.0-alpha.2` preview includes local-library management, Steam library/playtime/achievements, installed-game discovery for Epic Games and GOG, and per-game emulator launch settings. Epic games start through the Epic Games Launcher; installed GOG games start through their primary local launch task. Emulator games pair a ROM file with an emulator executable and argument template. The Steam API key is protected for the current Windows user. RetroAchievements, full Epic/GOG account libraries and achievements, EA, Rockstar, and store offers remain planned for later versions.
+The `0.5.0-alpha.3` preview includes local-library management, Steam library/playtime/achievements, installed-game discovery for Epic Games and GOG, and per-game emulator launch settings. A successful Steam sync opens the library and clears its filters so imported games are immediately visible. Epic games start through the Epic Games Launcher; installed GOG games start through their primary local launch task. Emulator games pair a ROM file with an emulator executable and argument template. The Steam API key is protected for the current Windows user. RetroAchievements, full Epic/GOG account libraries and achievements, EA, Rockstar, and store offers remain planned for later versions.
 
 ## Requirements
 
@@ -21,7 +21,7 @@ The library is stored under `%LocalAppData%\LauncherLess`.
 
 ## Build the Windows installer
 
-Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.5.0-alpha.2.exe`. The installer is per-user and does not require administrator access. Uninstalling the app leaves the local library and its database under `%LocalAppData%\LauncherLess`.
+Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.5.0-alpha.3.exe`. The installer is per-user and does not require administrator access. Uninstalling the app leaves the local library and its database under `%LocalAppData%\LauncherLess`.
 
 The alpha installer is not code-signed, so Windows may show an unknown-publisher notice when it is downloaded or opened.
 
@@ -49,7 +49,7 @@ Choose **Juego emulado** in **Añadir juego** or **Editar juego**, enter its pla
 | Local library | 0.2.0-alpha.1 | Local games, collections, launching, sessions, and profile |
 | Steam | 0.3.0-alpha.1 | Steam library, playtime, and per-game achievements |
 | Epic and GOG | 0.4.0-alpha.1 | Installed-game discovery, launch actions, and grouping with existing titles |
-| Emulation alpha | 0.5.0-alpha.2 | Per-game emulator executable, ROM path, arguments, platform, and session tracking |
+| Emulation alpha | 0.5.0-alpha.3 | Per-game emulator executable, ROM path, arguments, platform, session tracking, and visible Steam sync results |
 | Emulation and public beta | 0.5.0-beta.1 | Reusable emulator presets, RetroAchievements feasibility, metadata improvements, and distribution packages |
 | EA App, Rockstar, stable release | 1.0.0 | Verified integrations and stable distribution |
 | Free games and discounts | 1.1.0 | Store discovery and offers |
