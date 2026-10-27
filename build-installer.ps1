@@ -38,7 +38,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 Remove-Item -LiteralPath (Join-Path $publishDirectory 'LauncherLess.pdb') -Force -ErrorAction SilentlyContinue
 
-& $iscc $installerScript
+& $iscc "/DAppVersion=$version" $installerScript
 if ($LASTEXITCODE -ne 0) {
     throw "La creación del instalador terminó con el código $LASTEXITCODE."
 }
