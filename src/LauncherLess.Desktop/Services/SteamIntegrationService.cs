@@ -1,5 +1,6 @@
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Models.Achievements;
 
 namespace LauncherLess.Desktop.Services;
 
@@ -13,7 +14,16 @@ public sealed class SteamIntegrationService(LibraryStore store, SteamWebApiClien
         ValidateCredentials(apiKey, steamId);
         var games = await api.GetOwnedGamesAsync(apiKey, steamId, cancellationToken);
         var report = await store.UpsertSteamGamesAsync(games, cancellationToken);
+        await store.EnsureAchievementAccountAsync(new AchievementAccount("Steam", steamId, steamId), cancellationToken);
         return report;
+    }
+
+    public async Task<AchievementSyncSnapshot> GetAchievementSnapshotAsync(GameCopy copy, string apiKey, string steamId, CancellationToken cancellationToken = default)
+    {
+        ValidateCredentials(apiKey, steamId);
+        if (copy.Store != "Steam" || !uint.TryParse(copy.ExternalId, out var appId))
+            throw new InvalidOperationException("La copia seleccionada no tiene un AppID de Steam válido.");
+        return await api.GetAchievementSnapshotAsync(apiKey, steamId, appId, cancellationToken);
     }
 
     public async Task<int> SyncAchievementsAsync(
