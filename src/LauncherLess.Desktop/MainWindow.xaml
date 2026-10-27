@@ -10,7 +10,6 @@
     <BooleanToVisibilityConverter x:Key="BooleanToVisibility" />
     <converters:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibility" />
     <converters:NotNullToVisibilityConverter x:Key="NotNullToVisibility" />
-    <converters:InstallStatusConverter x:Key="InstallStatus" />
     <converters:FileImageConverter x:Key="FileImage" />
     <Style x:Key="MetricNumber" TargetType="TextBlock">
       <Setter Property="FontSize" Value="22" />
@@ -71,7 +70,7 @@
               <TextBlock Text="Emuladores" Margin="12,0,0,0" />
             </StackPanel>
           </Button>
-          <Button Style="{StaticResource NavigationButton}" Click="ComingSoon_Click" Tag="Tiendas" Margin="0,0,0,3">
+          <Button Style="{StaticResource NavigationButton}" Command="{Binding NavigateCommand}" CommandParameter="3" Margin="0,0,0,3">
             <StackPanel Orientation="Horizontal">
               <Path Width="17" Height="17" Stretch="Uniform" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.7"
                     Data="M3,7 H17 V17 H3 Z M2,7 L4,3 H16 L18,7 M7,11 V14 M13,11 V14" />
@@ -147,7 +146,7 @@
               <StackPanel Grid.Column="0"><TextBlock Text="JUEGOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.GamesTotal}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
               <StackPanel Grid.Column="1"><TextBlock Text="HORAS JUGADAS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.PlaytimeLabel}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
               <StackPanel Grid.Column="2"><TextBlock Text="SESIONES · ÚLTIMO AÑO" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.SessionsLastYear}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
-              <StackPanel Grid.Column="3"><TextBlock Text="LOGROS" Style="{StaticResource SectionLabel}" /><TextBlock Text="Pendiente de conectar tiendas" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,9,0,0" /></StackPanel>
+              <StackPanel Grid.Column="3"><TextBlock Text="LOGROS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.AchievementsUnlocked}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
             </Grid>
 
             <Grid Grid.Row="2" Margin="0,21,0,13">
@@ -173,7 +172,7 @@
                           <Grid>
                             <TextBlock Text="{Binding Initials}" Foreground="{DynamicResource AccentBrush}" FontSize="14" FontWeight="Bold"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <Image Source="{Binding CoverPath, Converter={StaticResource FileImage}}" Stretch="UniformToFill" />
+                            <Image Source="{Binding ArtworkSource, Converter={StaticResource FileImage}}" Stretch="UniformToFill" />
                           </Grid>
                         </Border>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,6,0">
@@ -226,6 +225,20 @@
                             <TextBlock Text="{Binding Platform}" Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0" />
                             <TextBlock Text="{Binding Collections}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,4,0,0" />
                             <TextBlock Text="{Binding LastPlayedLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,13,0,0" />
+                            <ComboBox ItemsSource="{Binding Copies}"
+                                      SelectedItem="{Binding DataContext.SelectedGameCopy, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
+                                      Margin="0,9,0,0" MinWidth="150" HorizontalAlignment="Left"
+                                      ToolTip="Elige desde qué tienda o carpeta iniciar el juego">
+                              <ComboBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type models:GameCopy}">
+                                  <DockPanel LastChildFill="False">
+                                    <TextBlock Text="{Binding DisplayLabel}" />
+                                    <TextBlock Text=" · " Foreground="{DynamicResource MutedBrush}" />
+                                    <TextBlock Text="{Binding PlaytimeLabel}" Foreground="{DynamicResource MutedBrush}" />
+                                  </DockPanel>
+                                </DataTemplate>
+                              </ComboBox.ItemTemplate>
+                            </ComboBox>
                             <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                               <Button Style="{StaticResource PrimaryButton}" Command="{Binding DataContext.LaunchGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                       Padding="18,10" Content="Jugar" />
@@ -242,27 +255,66 @@
                               <Grid.ColumnDefinitions><ColumnDefinition Width="125" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                               <TextBlock Text="Tiempo jugado" Foreground="{DynamicResource MutedBrush}" />
                               <TextBlock Grid.Column="1" Text="{Binding PlaytimeLabel}" FontWeight="SemiBold" />
-                              <TextBlock Grid.Row="1" Text="Ejecutable" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
-                              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ExecutablePath}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="1" Text="Origen de inicio" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DataContext.SelectedGameCopy.LaunchDescription, RelativeSource={RelativeSource AncestorType=Window}}" TextWrapping="Wrap" Margin="0,10,0,0" />
                               <TextBlock Grid.Row="2" Text="Etiquetas" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
                               <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Tags, TargetNullValue=Sin etiquetas}" Margin="0,10,0,0" />
                             </Grid>
                           </TabItem>
                           <TabItem Header="Logros">
-                            <StackPanel Margin="3,15,3,5" VerticalAlignment="Top">
-                              <TextBlock Text="Los logros aparecerán aquí" FontSize="16" FontWeight="SemiBold" />
-                              <TextBlock Text="Conecta una tienda compatible para importar los desbloqueos y el progreso de este juego."
-                                         Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
-                              <TextBlock Text="Los juegos añadidos desde el equipo no tienen logros de tienda sincronizados."
-                                         Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,11,0,0" />
-                            </StackPanel>
+                            <Grid Margin="3,13,3,3">
+                              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                              <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                  <TextBlock Text="{Binding DataContext.SelectedAchievementCountLabel, RelativeSource={RelativeSource AncestorType=Window}}" FontWeight="SemiBold" />
+                                  <ProgressBar Value="{Binding DataContext.SelectedAchievementProgress, RelativeSource={RelativeSource AncestorType=Window}}"
+                                               Maximum="1" Height="5" Margin="0,9,20,0" Background="{DynamicResource RaisedBrush}"
+                                               Foreground="{DynamicResource AccentBrush}" />
+                                  <TextBlock Text="{Binding DataContext.SelectedPlatinumLabel, RelativeSource={RelativeSource AncestorType=Window}}"
+                                             Foreground="{DynamicResource AccentBrush}" FontSize="11" Margin="0,7,0,0" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Style="{StaticResource SecondaryButton}"
+                                        Command="{Binding DataContext.SyncAchievementsCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Content="Sincronizar Steam"
+                                        Visibility="{Binding DataContext.HasSteamCopy, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
+                              </Grid>
+                              <TextBlock Grid.Row="1" Text="Este juego no tiene una copia de Steam. Conecta Steam desde Tiendas para importar sus logros."
+                                         Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,7"
+                                         Visibility="{Binding DataContext.HasSteamCopy, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" />
+                              <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+                                <ItemsControl ItemsSource="{Binding DataContext.SelectedAchievements, RelativeSource={RelativeSource AncestorType=Window}}">
+                                  <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type models:GameAchievement}">
+                                      <Grid Margin="0,0,0,9">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="28" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <Border Width="23" Height="23" CornerRadius="4" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" VerticalAlignment="Top">
+                                          <Image Source="{Binding IconUrl, Converter={StaticResource FileImage}}" Stretch="UniformToFill" />
+                                        </Border>
+                                        <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Bottom"
+                                                 HorizontalAlignment="Right" Margin="0,0,1,1"
+                                                 Visibility="{Binding IsUnlocked, Converter={StaticResource BooleanToVisibility}}" />
+                                        <StackPanel Grid.Column="1" Margin="5,0,0,0">
+                                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                          <TextBlock Text="{Binding Description}" Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                                                     TextWrapping="Wrap" Margin="0,3,0,0" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="Desbloqueado" Foreground="{DynamicResource AccentBrush}"
+                                                   FontSize="10" VerticalAlignment="Top" Margin="6,2,0,0"
+                                                   Visibility="{Binding IsUnlocked, Converter={StaticResource BooleanToVisibility}}" />
+                                      </Grid>
+                                    </DataTemplate>
+                                  </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                              </ScrollViewer>
+                            </Grid>
                           </TabItem>
                           <TabItem Header="Organización">
                             <StackPanel Margin="3,13,3,3">
                               <TextBlock Text="Colecciones" Foreground="{DynamicResource MutedBrush}" />
                               <TextBlock Text="{Binding Collections, TargetNullValue=Sin colección}" Margin="0,4,0,11" />
-                              <TextBlock Text="Estado del archivo" Foreground="{DynamicResource MutedBrush}" />
-                              <TextBlock Text="{Binding IsInstalled, Converter={StaticResource InstallStatus}}" Margin="0,4,0,0" />
+                              <TextBlock Text="Disponibilidad" Foreground="{DynamicResource MutedBrush}" />
+                              <TextBlock Text="{Binding AvailabilityLabel}" Margin="0,4,0,0" />
                             </StackPanel>
                           </TabItem>
                         </TabControl>
@@ -345,7 +397,7 @@
                           <Grid.ColumnDefinitions><ColumnDefinition Width="45" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                           <Border Width="39" Height="52" Background="{DynamicResource RaisedBrush}" CornerRadius="4" ClipToBounds="True">
                             <Grid><TextBlock Text="{Binding Initials}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" />
-                              <Image Source="{Binding CoverPath, Converter={StaticResource FileImage}}" Stretch="UniformToFill" /></Grid>
+                              <Image Source="{Binding ArtworkSource, Converter={StaticResource FileImage}}" Stretch="UniformToFill" /></Grid>
                           </Border>
                           <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="9,0,0,0">
                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
@@ -368,7 +420,7 @@
                           <Grid.ColumnDefinitions><ColumnDefinition Width="45" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                           <Border Width="39" Height="52" Background="{DynamicResource RaisedBrush}" CornerRadius="4" ClipToBounds="True">
                             <Grid><TextBlock Text="{Binding Initials}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" />
-                              <Image Source="{Binding CoverPath, Converter={StaticResource FileImage}}" Stretch="UniformToFill" /></Grid>
+                              <Image Source="{Binding ArtworkSource, Converter={StaticResource FileImage}}" Stretch="UniformToFill" /></Grid>
                           </Border>
                           <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="9,0,0,0">
                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
@@ -387,8 +439,8 @@
               <Border Grid.Row="4" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18,15" Margin="0,16,0,0">
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
-                  <StackPanel><TextBlock Text="LOGROS CONSEGUIDOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="Se mostrarán al conectar una tienda compatible." Foreground="{DynamicResource MutedBrush}" Margin="0,7,20,0" TextWrapping="Wrap" /></StackPanel>
-                  <StackPanel Grid.Column="1"><TextBlock Text="JUEGOS PLATINADOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="El perfil contará juegos al 100 % cuando la tienda exponga el catálogo completo." Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0" TextWrapping="Wrap" /></StackPanel>
+                  <StackPanel><TextBlock Text="LOGROS CONSEGUIDOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.AchievementCountLabel}" FontSize="20" FontWeight="SemiBold" Margin="0,7,20,0" /></StackPanel>
+                  <StackPanel Grid.Column="1"><TextBlock Text="JUEGOS PLATINADOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.PlatinumGames}" FontSize="20" FontWeight="SemiBold" Margin="0,7,0,0" /></StackPanel>
                 </Grid>
               </Border>
             </Grid>
@@ -423,11 +475,55 @@
             </Grid>
           </ScrollViewer>
         </TabItem>
+
+        <TabItem>
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <Grid Margin="0,7,0,25" MaxWidth="900" HorizontalAlignment="Left">
+              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+              <StackPanel>
+                <TextBlock Text="Tiendas" FontSize="30" FontWeight="SemiBold" />
+                <TextBlock Text="Conecta tus bibliotecas para reunir juegos, horas y logros en el perfil local."
+                           Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" TextWrapping="Wrap" />
+              </StackPanel>
+              <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="22" Margin="0,24,0,0">
+                <StackPanel>
+                  <DockPanel LastChildFill="False">
+                    <StackPanel>
+                      <TextBlock Text="Steam" FontSize="19" FontWeight="SemiBold" />
+                      <TextBlock Text="Biblioteca, tiempo jugado y logros por juego" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="CONECTADO" Foreground="{DynamicResource AccentBrush}"
+                               FontSize="10" FontWeight="Bold" VerticalAlignment="Center"
+                               Visibility="{Binding IsSteamConnected, Converter={StaticResource BooleanToVisibility}}" />
+                  </DockPanel>
+                  <TextBlock Text="SteamID64" Style="{StaticResource SectionLabel}" Margin="0,23,0,7" />
+                  <TextBox x:Name="SteamProfileIdInput" Text="{Binding SteamProfileId, UpdateSourceTrigger=PropertyChanged}"
+                           Width="300" HorizontalAlignment="Left" ToolTip="ID de perfil numérico de 17 dígitos" />
+                  <TextBlock Text="Clave Web API" Style="{StaticResource SectionLabel}" Margin="0,16,0,7" />
+                  <PasswordBox x:Name="SteamApiKeyInput" Width="420" HorizontalAlignment="Left"
+                               ToolTip="La clave se guarda cifrada para tu cuenta de Windows." />
+                  <TextBlock Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,12,0,0" MaxWidth="720">
+                    <Run Text="Crea o consulta tu clave en " />
+                    <Hyperlink NavigateUri="https://steamcommunity.com/dev/apikey" RequestNavigate="OpenSteamKeyPage_Click"
+                               Foreground="{DynamicResource AccentBrush}">steamcommunity.com/dev/apikey</Hyperlink>
+                    <Run Text=". LauncherLess la cifra con DPAPI para este usuario y solo la envía a la API oficial de Steam al sincronizar. Para importar juegos y logros, Steam debe permitir que este perfil vea los detalles de la biblioteca." />
+                  </TextBlock>
+                  <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+                    <Button x:Name="SyncSteamButton" Style="{StaticResource PrimaryButton}"
+                            Content="Importar / actualizar Steam" Click="SyncSteam_Click" />
+                    <Button Style="{StaticResource SecondaryButton}" Content="Desconectar" Click="DisconnectSteam_Click" Margin="9,0,0,0"
+                            Visibility="{Binding IsSteamConnected, Converter={StaticResource BooleanToVisibility}}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </Grid>
+          </ScrollViewer>
+        </TabItem>
       </TabControl>
 
       <DockPanel Grid.Row="1" Margin="1,9,1,0">
         <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" />
-        <TextBlock DockPanel.Dock="Right" Text="v0.2.0-alpha.1" Foreground="{DynamicResource MutedBrush}" FontSize="11" HorizontalAlignment="Right" />
+        <TextBlock DockPanel.Dock="Right" Text="v0.3.0-alpha.1" Foreground="{DynamicResource MutedBrush}" FontSize="11" HorizontalAlignment="Right" />
       </DockPanel>
     </Grid>
   </Grid>

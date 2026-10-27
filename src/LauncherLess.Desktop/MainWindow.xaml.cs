@@ -2,6 +2,8 @@ using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.ViewModels;
 using Microsoft.Win32;
+using System.Diagnostics;
+using System.Windows.Navigation;
 using System.Windows;
 using System.Windows.Media;
 
@@ -10,6 +12,7 @@ namespace LauncherLess.Desktop;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
+    private readonly SteamWebApiClient _steamApi;
 
     public MainWindow()
     {
@@ -20,13 +23,20 @@ public partial class MainWindow : Window
             "LauncherLess");
         var databasePath = Path.Combine(dataDirectory, "library.db");
         var store = new LibraryStore(databasePath);
-        _viewModel = new MainViewModel(store, new GameLaunchService(store), databasePath);
+        _steamApi = new SteamWebApiClient();
+        var steam = new SteamIntegrationService(store, _steamApi);
+        var steamCredentials = new SteamCredentialStore(store);
+        _viewModel = new MainViewModel(store, new GameLaunchService(store), steam, steamCredentials, databasePath);
         _viewModel.AddGameRequested += AddGameRequested;
         _viewModel.EditGameRequested += EditGameRequested;
         _viewModel.ThemeChanged += ApplyTheme;
         DataContext = _viewModel;
         Loaded += Window_Loaded;
-        Closed += (_, _) => _viewModel.Dispose();
+        Closed += (_, _) =>
+        {
+            _viewModel.Dispose();
+            _steamApi.Dispose();
+        };
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -78,6 +88,45 @@ public partial class MainWindow : Window
         var section = (sender as FrameworkElement)?.Tag?.ToString();
         var release = section == "Emuladores" ? "0.5.0-beta.1" : "0.3.0-alpha.1";
         _viewModel.SetStatusMessage($"{section} se incorporará progresivamente. Primera versión prevista: {release}.");
+    }
+
+    private async void SyncSteam_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.IsLoading)
+        {
+            return;
+        }
+
+        SyncSteamButton.IsEnabled = false;
+        try
+        {
+            await _viewModel.SyncSteamLibraryAsync(SteamApiKeyInput.Password, _viewModel.SteamProfileId.Trim());
+            SteamApiKeyInput.Clear();
+        }
+        catch (Exception exception)
+        {
+            MessageBox.Show(this, exception.Message, "No se pudo conectar con Steam", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        finally
+        {
+            SyncSteamButton.IsEnabled = true;
+        }
+    }
+
+    private async void DisconnectSteam_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.IsLoading)
+        {
+            return;
+        }
+
+        await _viewModel.DisconnectSteamAsync();
+    }
+
+    private void OpenSteamKeyPage_Click(object sender, RequestNavigateEventArgs e)
+    {
+        Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+        e.Handled = true;
     }
 
     private static void ApplyTheme(string theme)

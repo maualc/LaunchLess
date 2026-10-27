@@ -32,26 +32,33 @@ public sealed class NotNullToVisibilityConverter : IValueConverter
         throw new NotSupportedException();
 }
 
-public sealed class InstallStatusConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
-        value is true ? "Disponible" : "No se encuentra el archivo";
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
-        throw new NotSupportedException();
-}
-
 public sealed class FileImageConverter : IValueConverter
 {
     public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        if (value is not string path || !File.Exists(path))
+        if (value is not string path)
         {
             return null;
         }
 
         try
         {
+            if (Uri.TryCreate(path, UriKind.Absolute, out var uri)
+                && uri.Scheme == Uri.UriSchemeHttps)
+            {
+                var remoteImage = new BitmapImage();
+                remoteImage.BeginInit();
+                remoteImage.UriSource = uri;
+                remoteImage.CacheOption = BitmapCacheOption.OnDemand;
+                remoteImage.EndInit();
+                return remoteImage;
+            }
+
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
             var image = new BitmapImage();
             image.BeginInit();
             image.CacheOption = BitmapCacheOption.OnLoad;

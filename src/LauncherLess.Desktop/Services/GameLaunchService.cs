@@ -6,23 +6,34 @@ namespace LauncherLess.Desktop.Services;
 
 public sealed class GameLaunchService(LibraryStore store)
 {
-    public async Task LaunchAsync(Game game, CancellationToken cancellationToken = default)
+    public async Task LaunchAsync(Game game, GameCopy copy, CancellationToken cancellationToken = default)
     {
-        if (!File.Exists(game.ExecutablePath))
+        if (copy.Store == "Steam")
         {
-            throw new FileNotFoundException("No encuentro el ejecutable. Edita la ruta del juego para actualizarla.", game.ExecutablePath);
+            var steamProcess = Process.Start(new ProcessStartInfo
+            {
+                FileName = copy.LaunchTarget,
+                UseShellExecute = true
+            });
+            steamProcess?.Dispose();
+            return;
         }
 
-        var sessionId = await store.StartSessionAsync(game.Id, cancellationToken);
+        if (!File.Exists(copy.LaunchTarget))
+        {
+            throw new FileNotFoundException("No encuentro el ejecutable. Edita la ruta del juego para actualizarla.", copy.LaunchTarget);
+        }
+
+        var sessionId = await store.StartSessionAsync(game.Id, copy.Id, cancellationToken);
         try
         {
             var process = Process.Start(new ProcessStartInfo
             {
-                FileName = game.ExecutablePath,
-                Arguments = game.Arguments,
-                WorkingDirectory = Directory.Exists(game.WorkingDirectory)
-                    ? game.WorkingDirectory
-                    : Path.GetDirectoryName(game.ExecutablePath) ?? Environment.CurrentDirectory,
+                FileName = copy.LaunchTarget,
+                Arguments = copy.Arguments,
+                WorkingDirectory = Directory.Exists(copy.WorkingDirectory)
+                    ? copy.WorkingDirectory
+                    : Path.GetDirectoryName(copy.LaunchTarget) ?? Environment.CurrentDirectory,
                 UseShellExecute = false,
                 CreateNoWindow = false
             });

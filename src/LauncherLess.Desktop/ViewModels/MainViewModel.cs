@@ -11,29 +11,45 @@ public sealed class MainViewModel : INotifyPropertyChanged
 {
     private readonly LibraryStore _store;
     private readonly GameLaunchService _launcher;
+    private readonly SteamIntegrationService _steam;
+    private readonly SteamCredentialStore _steamCredentials;
     private CancellationTokenSource? _searchCancellation;
+    private CancellationTokenSource? _achievementCancellation;
     private string _searchText = string.Empty;
     private string _selectedFilter = "Todos";
     private string _selectedCollection = "Todas las colecciones";
     private string _statusMessage = "Tu biblioteca se guarda en este equipo.";
     private string _themePreference = "Oscuro";
     private Game? _selectedGame;
+    private GameCopy? _selectedCopy;
     private ProfileData _profile = new(0, 0, 0, 0, [], [], []);
+    private string _steamProfileId = string.Empty;
+    private bool _isSteamConnected;
     private int _selectedPageIndex;
     private bool _isLoading;
 
-    public MainViewModel(LibraryStore store, GameLaunchService launcher, string databasePath)
+    public MainViewModel(
+        LibraryStore store,
+        GameLaunchService launcher,
+        SteamIntegrationService steam,
+        SteamCredentialStore steamCredentials,
+        string databasePath)
     {
         _store = store;
         _launcher = launcher;
+        _steam = steam;
+        _steamCredentials = steamCredentials;
         DatabaseLocation = databasePath;
-        NavigateCommand = new RelayCommand<int>(page => SelectedPageIndex = Math.Clamp(page, 0, 2));
+        NavigateCommand = new RelayCommand<int>(page => SelectedPageIndex = Math.Clamp(page, 0, 3));
         AddGameCommand = new RelayCommand(() => AddGameRequested?.Invoke(this, EventArgs.Empty));
-        EditGameCommand = new RelayCommand(() => EditGameRequested?.Invoke(this, EventArgs.Empty), () => SelectedGame is not null);
+        EditGameCommand = new RelayCommand(
+            () => EditGameRequested?.Invoke(this, EventArgs.Empty),
+            () => SelectedGame?.Copies.Any(copy => copy.Store == "Equipo") == true);
         LaunchGameCommand = new AsyncRelayCommand(LaunchSelectedAsync, () => SelectedGame is not null);
         ToggleFavoriteCommand = new AsyncRelayCommand(ToggleFavoriteAsync, () => SelectedGame is not null);
         ToggleHiddenCommand = new AsyncRelayCommand(ToggleHiddenAsync, () => SelectedGame is not null);
         RefreshCommand = new AsyncRelayCommand(() => RefreshAsync());
+        SyncAchievementsCommand = new AsyncRelayCommand(SyncSelectedAchievementsAsync, () => SelectedGame?.HasSteamCopy == true);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -45,6 +61,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<Game> RecentlyPlayed { get; } = [];
     public ObservableCollection<Game> MostPlayed { get; } = [];
     public ObservableCollection<ActivityBar> ActivityWeeks { get; } = [];
+    public ObservableCollection<GameAchievement> SelectedAchievements { get; } = [];
     public ObservableCollection<string> CollectionFilters { get; } = ["Todas las colecciones"];
     public IReadOnlyList<string> Filters { get; } = ["Todos", "Favoritos", "Ocultos"];
     public IReadOnlyList<string> ThemeOptions { get; } = ["Oscuro", "Claro", "Sistema"];
@@ -73,14 +90,73 @@ public sealed class MainViewModel : INotifyPropertyChanged
             _selectedGame = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasSelection));
+            OnPropertyChanged(nameof(HasSteamCopy));
             (EditGameCommand as RelayCommand)?.NotifyCanExecuteChanged();
             (LaunchGameCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
             (ToggleFavoriteCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
             (ToggleHiddenCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(FavoriteLabel));
             OnPropertyChanged(nameof(HiddenLabel));
+            (SyncAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
+            SelectedGameCopy = value?.Copies.FirstOrDefault();
         }
     }
+
+    public GameCopy? SelectedGameCopy
+    {
+        get => _selectedCopy;
+        set
+        {
+            if (Equals(_selectedCopy, value))
+            {
+                return;
+            }
+
+            _selectedCopy = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedCopyStatus));
+            _ = LoadSelectedAchievementsAsync();
+        }
+    }
+
+    public string SelectedCopyStatus => SelectedGameCopy?.StatusLabel ?? "Sin una copia disponible";
+    public bool HasSteamCopy => SelectedGame?.HasSteamCopy == true;
+
+    public string SteamProfileId
+    {
+        get => _steamProfileId;
+        set
+        {
+            if (_steamProfileId == value)
+            {
+                return;
+            }
+
+            _steamProfileId = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public bool IsSteamConnected
+    {
+        get => _isSteamConnected;
+        private set
+        {
+            _isSteamConnected = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public int SelectedAchievementsUnlocked => SelectedAchievements.Count(achievement => achievement.IsUnlocked);
+    public string SelectedAchievementCountLabel => SelectedAchievements.Count == 0
+        ? "Logros pendientes de sincronizar"
+        : $"{SelectedAchievementsUnlocked} de {SelectedAchievements.Count} desbloqueados";
+    public double SelectedAchievementProgress => SelectedAchievements.Count == 0
+        ? 0
+        : (double)SelectedAchievementsUnlocked / SelectedAchievements.Count;
+    public string SelectedPlatinumLabel => SelectedAchievements.Count > 0 && SelectedAchievementsUnlocked == SelectedAchievements.Count
+        ? "Juego al 100 % · platino"
+        : string.Empty;
 
     public string FavoriteLabel => SelectedGame?.IsFavorite == true ? "Quitar de favoritos" : "Añadir a favoritos";
     public string HiddenLabel => SelectedGame?.IsHidden == true ? "Mostrar en biblioteca" : "Ocultar juego";
@@ -187,6 +263,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public AsyncRelayCommand ToggleFavoriteCommand { get; }
     public AsyncRelayCommand ToggleHiddenCommand { get; }
     public AsyncRelayCommand RefreshCommand { get; }
+    public AsyncRelayCommand SyncAchievementsCommand { get; }
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
@@ -202,6 +279,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 ThemeChanged?.Invoke(savedTheme);
             }
 
+            await LoadSteamConnectionStateAsync(cancellationToken);
             await RefreshAsync(cancellationToken);
             StatusMessage = Profile.GamesTotal == 0
                 ? "Añade un juego para empezar a construir tu biblioteca."
@@ -289,6 +367,116 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    public async Task SyncSteamLibraryAsync(string apiKey, string steamId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            SteamIntegrationService.ValidateCredentials(apiKey, steamId);
+            IsLoading = true;
+            StatusMessage = "Sincronizando biblioteca de Steam…";
+            var report = await _steam.SyncLibraryAsync(apiKey, steamId, cancellationToken);
+            await _steamCredentials.SaveAsync(apiKey, steamId, cancellationToken);
+            SteamProfileId = steamId;
+            IsSteamConnected = true;
+            await RefreshAsync(cancellationToken);
+            StatusMessage = $"Steam sincronizado: {report.TotalGames} juegos · {report.AddedGames} añadidos · {report.LinkedCopies} copias agrupadas · {report.UpdatedGames} actualizados.";
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"No se pudo sincronizar Steam: {exception.Message}";
+            throw;
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    public async Task DisconnectSteamAsync(CancellationToken cancellationToken = default)
+    {
+        await _steamCredentials.RemoveAsync(cancellationToken);
+        IsSteamConnected = false;
+        SteamProfileId = string.Empty;
+        StatusMessage = "Steam desconectado. Los juegos, horas y logros importados siguen en la biblioteca local.";
+    }
+
+    private async Task LoadSteamConnectionStateAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            SteamProfileId = await _steamCredentials.GetSteamIdAsync(cancellationToken) ?? string.Empty;
+            IsSteamConnected = !string.IsNullOrWhiteSpace(SteamProfileId)
+                && !string.IsNullOrWhiteSpace(await _steamCredentials.GetApiKeyAsync(cancellationToken));
+        }
+        catch (Exception)
+        {
+            IsSteamConnected = false;
+            StatusMessage = "La clave de Steam guardada no se pudo descifrar. Conecta Steam de nuevo desde Ajustes.";
+        }
+    }
+
+    private async Task SyncSelectedAchievementsAsync()
+    {
+        var steamCopy = SelectedGame?.Copies.FirstOrDefault(copy => copy.Store == "Steam");
+        if (SelectedGame is null || steamCopy is null
+            || !uint.TryParse(steamCopy.ExternalId, out var appId))
+        {
+            StatusMessage = "Este juego no tiene una copia de Steam sincronizable.";
+            return;
+        }
+
+        try
+        {
+            var apiKey = await _steamCredentials.GetApiKeyAsync();
+            if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(SteamProfileId))
+            {
+                StatusMessage = "Conecta Steam desde Ajustes para importar los logros.";
+                return;
+            }
+
+            var unlocked = await _steam.SyncAchievementsAsync(SelectedGame.Id, appId, apiKey, SteamProfileId);
+            await LoadSelectedAchievementsAsync();
+            await RefreshAsync();
+            StatusMessage = $"Logros de Steam actualizados: {unlocked} desbloqueados de {SelectedAchievements.Count}.";
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"No se pudieron sincronizar los logros: {exception.Message}";
+        }
+    }
+
+    private async Task LoadSelectedAchievementsAsync()
+    {
+        _achievementCancellation?.Cancel();
+        _achievementCancellation?.Dispose();
+        _achievementCancellation = new CancellationTokenSource();
+        var cancellationToken = _achievementCancellation.Token;
+        var gameCopy = SelectedGame?.Copies.FirstOrDefault(copy => copy.Store == "Steam");
+        try
+        {
+            var achievements = gameCopy is null
+                ? Array.Empty<GameAchievement>()
+                : await _store.GetAchievementsAsync(gameCopy.Id, cancellationToken);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            Replace(SelectedAchievements, achievements);
+            OnPropertyChanged(nameof(SelectedAchievementsUnlocked));
+            OnPropertyChanged(nameof(SelectedAchievementCountLabel));
+            OnPropertyChanged(nameof(SelectedAchievementProgress));
+            OnPropertyChanged(nameof(SelectedPlatinumLabel));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"No se pudieron cargar los logros: {exception.Message}";
+        }
+    }
+
     private async Task LaunchSelectedAsync()
     {
         if (SelectedGame is null)
@@ -298,10 +486,22 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         try
         {
+            if (SelectedGameCopy is null)
+            {
+                StatusMessage = "No hay una copia disponible para iniciar este juego.";
+                return;
+            }
+
             var title = SelectedGame.Title;
-            await _launcher.LaunchAsync(SelectedGame);
-            StatusMessage = $"Se ha iniciado {title}. Registraré la sesión mientras siga abierto.";
-            _ = RefreshAfterSessionAsync();
+            var store = SelectedGameCopy.Store;
+            await _launcher.LaunchAsync(SelectedGame, SelectedGameCopy);
+            StatusMessage = store == "Steam"
+                ? $"Se ha enviado {title} a Steam. Sus horas se actualizarán al sincronizar la biblioteca."
+                : $"Se ha iniciado {title}. Registraré la sesión mientras siga abierto.";
+            if (store != "Steam")
+            {
+                _ = RefreshAfterSessionAsync();
+            }
         }
         catch (Exception exception)
         {
@@ -374,6 +574,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         _searchCancellation?.Cancel();
         _searchCancellation?.Dispose();
+        _achievementCancellation?.Cancel();
+        _achievementCancellation?.Dispose();
     }
 
     private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> values)

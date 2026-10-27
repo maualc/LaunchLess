@@ -13,8 +13,14 @@ public sealed record Game(
     bool IsHidden,
     long PlaytimeSeconds,
     DateTimeOffset? LastPlayedAtUtc,
-    string Collections)
+    string Collections,
+    IReadOnlyList<GameCopy>? AvailableCopies = null)
 {
+    public IReadOnlyList<GameCopy> Copies => AvailableCopies ?? [];
+
+    public string? ArtworkSource => CoverPath
+        ?? Copies.Select(copy => copy.IconUrl).FirstOrDefault(icon => !string.IsNullOrWhiteSpace(icon));
+
     public string PlaytimeLabel => FormatDuration(PlaytimeSeconds);
 
     public string LastPlayedLabel => LastPlayedAtUtc is null
@@ -24,7 +30,15 @@ public sealed record Game(
     public string Initials => string.Concat(Title.Split(' ', StringSplitOptions.RemoveEmptyEntries)
         .Take(2).Select(word => char.ToUpperInvariant(word[0])));
 
-    public bool IsInstalled => File.Exists(ExecutablePath);
+    public bool IsInstalled => Copies.Count > 0
+        ? Copies.Any(copy => copy.IsInstalled)
+        : File.Exists(ExecutablePath);
+
+    public bool HasSteamCopy => Copies.Any(copy => copy.Store == "Steam");
+
+    public string AvailabilityLabel => IsInstalled
+        ? "Instalado en este equipo"
+        : HasSteamCopy ? "Disponible en la biblioteca de Steam" : "No se encuentra el ejecutable";
 
     public static string FormatDuration(long totalSeconds)
     {
@@ -39,6 +53,65 @@ public sealed record Game(
         return hours == 0 ? $"{minutes} min" : minutes == 0 ? $"{hours} h" : $"{hours} h {minutes} min";
     }
 }
+
+public sealed record GameCopy(
+    long Id,
+    long GameId,
+    string Store,
+    string ExternalId,
+    string LaunchTarget,
+    string Arguments,
+    string WorkingDirectory,
+    long PlaytimeSeconds,
+    DateTimeOffset? LastPlayedAtUtc,
+    string? IconUrl = null)
+{
+    public string PlaytimeLabel => Game.FormatDuration(PlaytimeSeconds);
+
+    public string DisplayLabel => Store switch
+    {
+        "Equipo" => "Este equipo",
+        "Steam" => "Steam",
+        _ => Store
+    };
+
+    public string StatusLabel => Store == "Steam"
+        ? "Abrir en Steam"
+        : File.Exists(LaunchTarget) ? "Instalado" : "Ruta no disponible";
+
+    public string LaunchDescription => Store == "Steam"
+        ? $"Steam · AppID {ExternalId}"
+        : LaunchTarget;
+
+    public bool IsInstalled => File.Exists(LaunchTarget);
+}
+
+public sealed record GameAchievement(
+    string ExternalId,
+    string Name,
+    string Description,
+    string? IconUrl,
+    bool IsUnlocked,
+    DateTimeOffset? UnlockedAtUtc,
+    bool IsSecret);
+
+public sealed record SteamOwnedGame(
+    uint AppId,
+    string Name,
+    long PlaytimeSeconds,
+    DateTimeOffset? LastPlayedAtUtc,
+    string? IconUrl = null);
+
+public sealed record SteamSyncReport(int AddedGames, int LinkedCopies, int UpdatedGames, int TotalGames);
+
+public sealed record SteamAchievementDefinition(
+    string ApiName,
+    string Name,
+    string Description,
+    string? IconUrl,
+    bool IsUnlocked,
+    DateTimeOffset? UnlockedAtUtc,
+    bool IsSecret);
 
 public sealed record GameDraft(
     string Title,
@@ -59,7 +132,12 @@ public sealed record ProfileData(
     int SessionsLastYear,
     IReadOnlyList<Game> RecentlyPlayed,
     IReadOnlyList<Game> MostPlayed,
-    IReadOnlyList<ActivityBar> ActivityWeeks)
+    IReadOnlyList<ActivityBar> ActivityWeeks,
+    int AchievementsUnlocked = 0,
+    int AchievementsTotal = 0,
+    int PlatinumGames = 0)
 {
     public string PlaytimeLabel => Game.FormatDuration(PlaytimeSeconds);
+
+    public string AchievementCountLabel => $"{AchievementsUnlocked} / {AchievementsTotal}";
 }
