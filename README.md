@@ -75,6 +75,8 @@ Choose **Juego emulado** in **Añadir juego** or **Editar juego**, enter its pla
 
 Every phase will ship only capabilities that are verified for its providers. Store limitations remain visible in the app.
 
+The first Steam/Epic achievement implementation is available as development version `0.7.0-dev.1`. Epic achievements have been read successfully for one real-account title; Steam access currently returns HTTP 403. See [delivery evidence](docs/ACHIEVEMENTS_DELIVERY.md) and [the implementation plan and current phase status](docs/ACHIEVEMENTS_IMPLEMENTATION_PLAN.md) before treating either integration as validated.
+
 ## Checks
 
-Run `dotnet run --project tests/LauncherLess.Checks --configuration Release` for 87 deterministic checks using synthetic HTTP and disposable databases. Real-account and native WPF-render checks are documented separately in [EPIC_DELIVERY.md](docs/EPIC_DELIVERY.md).
+Run `dotnet run --project tests/LauncherLess.Checks --configuration Release` for 101 deterministic checks using synthetic HTTP and disposable databases. Real-account and native WPF-render checks are documented separately in [EPIC_DELIVERY.md](docs/EPIC_DELIVERY.md).

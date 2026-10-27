@@ -9,6 +9,70 @@ using System.Windows.Threading;
 
 internal static partial class Program
 {
+    private static int RenderAchievementUi()
+    {
+        using var library = new TemporaryLibrary();
+        library.Store.InitializeAsync().GetAwaiter().GetResult();
+        library.SqlAsync("""
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Juego de ejemplo con un título largo','Steam','steam://run/100','2026-01-01');
+            INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) VALUES(1,1,'Steam','100','steam://run/100');
+            INSERT INTO ProviderAccounts(Id,Provider,ExternalAccountId,DisplayName,IsActive) VALUES(1,'Steam','76561198000000001','Perfil de ejemplo',1);
+            INSERT INTO Preferences(Key,Value) VALUES('achievement.profile.Steam','76561198000000001');
+            INSERT INTO AchievementCatalogs(Id,Provider,ScopeId,CatalogState,UniqueDefinitionCount) VALUES(1,'Steam','100','Supported',2);
+            INSERT INTO AchievementCatalogCopies VALUES(1,1);
+            INSERT INTO AchievementDefinitions(Id,CatalogId,ExternalId,LockedName,UnlockedName,LockedDescription,UnlockedDescription,IsSecret) VALUES
+              (1,1,'one','Primer paso','Primer paso','Completa la primera misión','Completa la primera misión',0),
+              (2,1,'secret','Spoiler','Spoiler','Descripción secreta','Descripción secreta',1);
+            INSERT INTO AchievementPlayerStates(ProviderAccountId,DefinitionId,State,UnlockedAtUtc,ObservedAtUtc) VALUES
+              (1,1,'Unlocked','2026-10-26T12:00:00Z','2026-10-27T12:00:00Z'),(1,2,'Locked',NULL,'2026-10-27T12:00:00Z');
+            INSERT INTO AchievementSyncStates(ProviderAccountId,CatalogId,ProgressReadState) VALUES(1,1,'Current');
+            """).GetAwaiter().GetResult();
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
+        var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
+        app.Resources = (ResourceDictionary)XamlReader.Parse("<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">" + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
+        var result = 0;
+        app.Startup += async (_, _) =>
+        {
+            try
+            {
+                var window = new MainWindow(library.DatabasePath) { ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000 };
+                window.Show(); await Task.Delay(900);
+                var vm = (MainViewModel)window.DataContext;
+                vm.SelectLibraryGameCommand.Execute(vm.Games.Single());
+                await Task.Delay(200);
+                System.Windows.Controls.TabControl? FindTabs(DependencyObject node)
+                {
+                    if (node is System.Windows.Controls.TabControl tabs && tabs.Items.OfType<System.Windows.Controls.TabItem>().Any(item => Equals(item.Header, "Logros"))) return tabs;
+                    for (var index = 0; index < VisualTreeHelper.GetChildrenCount(node); index++)
+                        if (FindTabs(VisualTreeHelper.GetChild(node, index)) is { } found) return found;
+                    return null;
+                }
+                var tabs = FindTabs(window) ?? throw new Exception("No se encontró Logros");
+                tabs.SelectedItem = tabs.Items.OfType<System.Windows.Controls.TabItem>().Single(item => Equals(item.Header, "Logros"));
+                Directory.CreateDirectory("artifacts/achievement-ui");
+                foreach (var theme in new[] { "Oscuro", "Claro" })
+                {
+                    vm.ThemePreference = theme;
+                    foreach (var size in new[] { (1080, 700), (1440, 900) })
+                    {
+                        window.Width = size.Item1; window.Height = size.Item2;
+                        tabs.BringIntoView();
+                        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
+                        var root = (FrameworkElement)window.Content;
+                        var image = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(root);
+                        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
+                        using var output = File.Create($"artifacts/achievement-ui/{theme}-{size.Item1}.png"); encoder.Save(output);
+                    }
+                }
+                window.Close();
+            }
+            catch (Exception exception) { Console.WriteLine(exception); result = 1; }
+            finally { app.Shutdown(); }
+        };
+        app.Run(); return result;
+    }
+
     private static int RenderEpicUi()
     {
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};

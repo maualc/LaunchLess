@@ -15,6 +15,8 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Contains("--achievement-live")) return RunAchievementLiveAsync().GetAwaiter().GetResult();
+        if (args.Contains("--render-achievements")) return RenderAchievementUi();
         if (args.Contains("--epic-live")) return LiveProbe();
         if(args.Contains("--render-epic-ui"))return RenderEpicUi();
         if (args.Contains("--epic-sync-copy"))
@@ -64,6 +66,7 @@ internal static partial class Program
         using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
         try { await api.GetLibraryAsync(renewed, ct: cancelled.Token); throw new Exception("Cancelación ignorada"); } catch (OperationCanceledException) { Check(true, "Cancelación"); }
         await RunPersistenceChecksAsync();
+        await RunAchievementChecksAsync();
         await RunMediaChecksAsync();
         await RunResilienceChecksAsync();
     }
