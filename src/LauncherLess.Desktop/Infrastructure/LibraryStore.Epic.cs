@@ -28,6 +28,10 @@ public sealed partial class LibraryStore
             INSERT INTO ProviderSessions(AccountId,ProtectedSession,UpdatedAtUtc) VALUES($id,$protected,$now)
             ON CONFLICT(AccountId) DO UPDATE SET ProtectedSession=excluded.ProtectedSession,UpdatedAtUtc=excluded.UpdatedAtUtc;
             """, ("$id", id), ("$protected", protectedSession), ("$now", UtcNow()))) await save.ExecuteNonQueryAsync(ct);
+        await using (var selected = EpicCommand(connection, transaction, """
+            INSERT INTO Preferences(Key,Value) VALUES('achievement.profile.Epic',$external)
+            ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value;
+            """, ("$external", session.AccountId))) await selected.ExecuteNonQueryAsync(ct);
         transaction.Commit();
     }
 

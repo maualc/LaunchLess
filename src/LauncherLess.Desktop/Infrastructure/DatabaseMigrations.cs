@@ -5,7 +5,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -225,6 +225,96 @@ public static class DatabaseMigrations
                     PRAGMA user_version=3;
                     """;
                 await schema.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 4)
+            {
+                await using var achievements = Command(connection, transaction);
+                achievements.CommandText = """
+                    CREATE TABLE AchievementCatalogs (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Provider TEXT NOT NULL,
+                        ScopeId TEXT NOT NULL,
+                        Locale TEXT NOT NULL DEFAULT '',
+                        CatalogState TEXT NOT NULL DEFAULT 'NeverSynced',
+                        CatalogObservedAtUtc TEXT,
+                        UniqueDefinitionCount INTEGER NOT NULL DEFAULT 0,
+                        UNIQUE(Provider, ScopeId));
+                    CREATE TABLE AchievementCatalogCopies (
+                        GameCopyId INTEGER NOT NULL REFERENCES GameCopies(Id) ON DELETE CASCADE,
+                        CatalogId INTEGER NOT NULL REFERENCES AchievementCatalogs(Id) ON DELETE CASCADE,
+                        PRIMARY KEY(GameCopyId, CatalogId));
+                    CREATE TABLE AchievementDefinitions (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        CatalogId INTEGER NOT NULL REFERENCES AchievementCatalogs(Id) ON DELETE CASCADE,
+                        ExternalId TEXT NOT NULL,
+                        SetId TEXT NOT NULL DEFAULT '',
+                        LockedName TEXT NOT NULL,
+                        UnlockedName TEXT NOT NULL,
+                        LockedDescription TEXT NOT NULL DEFAULT '',
+                        UnlockedDescription TEXT NOT NULL DEFAULT '',
+                        LockedIconUrl TEXT,
+                        UnlockedIconUrl TEXT,
+                        IsSecret INTEGER NOT NULL DEFAULT 0,
+                        IsBase INTEGER NOT NULL DEFAULT 1,
+                        ExperiencePoints INTEGER,
+                        Tier TEXT,
+                        RarityPercent REAL,
+                        IsActive INTEGER NOT NULL DEFAULT 1,
+                        UNIQUE(CatalogId, SetId, ExternalId));
+                    CREATE TABLE AchievementPlayerStates (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        ProviderAccountId INTEGER NOT NULL REFERENCES ProviderAccounts(Id) ON DELETE CASCADE,
+                        DefinitionId INTEGER NOT NULL REFERENCES AchievementDefinitions(Id) ON DELETE CASCADE,
+                        State TEXT NOT NULL DEFAULT 'Unknown' CHECK(State IN ('Unknown','Locked','Unlocked')),
+                        Progress INTEGER,
+                        ProgressTarget INTEGER,
+                        UnlockedAtUtc TEXT,
+                        ObservedAtUtc TEXT NOT NULL,
+                        UNIQUE(ProviderAccountId, DefinitionId));
+                    CREATE TABLE AchievementPlayerAwards (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        ProviderAccountId INTEGER NOT NULL REFERENCES ProviderAccounts(Id) ON DELETE CASCADE,
+                        CatalogId INTEGER NOT NULL REFERENCES AchievementCatalogs(Id) ON DELETE CASCADE,
+                        SetId TEXT NOT NULL DEFAULT '',
+                        AwardType TEXT NOT NULL,
+                        UnlockedAtUtc TEXT,
+                        ObservedAtUtc TEXT NOT NULL,
+                        UNIQUE(ProviderAccountId, CatalogId, SetId, AwardType));
+                    CREATE TABLE AchievementSyncStates (
+                        ProviderAccountId INTEGER NOT NULL REFERENCES ProviderAccounts(Id) ON DELETE CASCADE,
+                        CatalogId INTEGER NOT NULL REFERENCES AchievementCatalogs(Id) ON DELETE CASCADE,
+                        CatalogReadState TEXT NOT NULL DEFAULT 'NeverSynced',
+                        ProgressReadState TEXT NOT NULL DEFAULT 'NeverSynced',
+                        LastCatalogSuccessUtc TEXT,
+                        LastProgressSuccessUtc TEXT,
+                        LastAttemptUtc TEXT,
+                        LastErrorCategory TEXT,
+                        PRIMARY KEY(ProviderAccountId, CatalogId));
+                    CREATE TABLE AchievementSyncRuns (
+                        Id TEXT PRIMARY KEY,
+                        ProviderAccountId INTEGER NOT NULL REFERENCES ProviderAccounts(Id),
+                        StartedAtUtc TEXT NOT NULL,
+                        EndedAtUtc TEXT,
+                        Status TEXT NOT NULL,
+                        CompletedCount INTEGER NOT NULL DEFAULT 0,
+                        FailedCount INTEGER NOT NULL DEFAULT 0,
+                        UnsupportedCount INTEGER NOT NULL DEFAULT 0);
+                    CREATE TABLE AchievementSyncRunItems (
+                        RunId TEXT NOT NULL REFERENCES AchievementSyncRuns(Id) ON DELETE CASCADE,
+                        CatalogId INTEGER NOT NULL REFERENCES AchievementCatalogs(Id),
+                        Status TEXT NOT NULL,
+                        ErrorCategory TEXT,
+                        PRIMARY KEY(RunId, CatalogId));
+                    CREATE INDEX IX_AchievementCatalogCopies_Catalog ON AchievementCatalogCopies(CatalogId, GameCopyId);
+                    CREATE INDEX IX_AchievementPlayerStates_Account ON AchievementPlayerStates(ProviderAccountId, State, UnlockedAtUtc);
+                    CREATE INDEX IX_AchievementDefinitions_Active ON AchievementDefinitions(CatalogId, IsActive, LockedName);
+                    CREATE INDEX IX_AchievementAwards_Account ON AchievementPlayerAwards(ProviderAccountId, CatalogId);
+                    CREATE INDEX IX_AchievementRuns_Status ON AchievementSyncRuns(Status, StartedAtUtc);
+                    PRAGMA user_version=4;
+                    """;
+                // Preserve the original GameAchievements rows as legacy data. They have no
+                // proven account identity and are read only with an explicit legacy label.
+                await achievements.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

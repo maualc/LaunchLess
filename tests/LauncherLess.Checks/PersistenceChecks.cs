@@ -28,7 +28,7 @@ internal static partial class Program
             INSERT INTO GameCollections(GameId,CollectionId) VALUES(1,1);
             """);
         await library.Store.InitializeAsync();
-        Check(await library.ScalarAsync("PRAGMA user_version;") == 3, "Migración v2 a v3");
+        Check(await library.ScalarAsync("PRAGMA user_version;") == 4, "Migración v2 a v4");
         Check(Directory.GetFiles(Path.Combine(library.Root, "Backups"), "*.db").Length == 1, "Copia consistente antes de migrar");
         await library.Store.InitializeAsync();
         Check(Directory.GetFiles(Path.Combine(library.Root, "Backups"), "*.db").Length == 1, "Migración no se repite");
@@ -70,7 +70,7 @@ internal static partial class Program
         Check(EpicApiClient.IsPlayableCatalogItem(new("Addon", ["applications", "addons/launchable"], true, null, [])), "Complemento ejecutable admitido");
         using var fresh = new TemporaryLibrary();
         await fresh.Store.InitializeAsync();
-        Check(await fresh.ScalarAsync("PRAGMA user_version;") == 3 && (await fresh.Store.GetProfileAsync()).GamesTotal == 0, "Instalación nueva utilizable");
+        Check(await fresh.ScalarAsync("PRAGMA user_version;") == 4 && (await fresh.Store.GetProfileAsync()).GamesTotal == 0, "Instalación nueva utilizable");
     }
 
     private sealed class TemporaryLibrary : IDisposable

@@ -1,0 +1,573 @@
+using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Models.Achievements;
+using Microsoft.Data.Sqlite;
+using System.Globalization;
+
+namespace LauncherLess.Desktop.Infrastructure;
+
+public sealed partial class LibraryStore
+{
+    private async Task<IReadOnlyList<AchievementRecentUnlock>> GetRecentAchievementUnlocksAsync(SqliteConnection connection, CancellationToken ct)
+    {
+        await using var command = AchievementCommand(connection, null, """
+            SELECT game.Title,definition.UnlockedName,catalog.Provider,MAX(state.UnlockedAtUtc)
+            FROM AchievementPlayerStates state
+            JOIN AchievementDefinitions definition ON definition.Id=state.DefinitionId AND definition.IsActive=1
+            JOIN AchievementCatalogs catalog ON catalog.Id=definition.CatalogId
+            JOIN ProviderAccounts account ON account.Id=state.ProviderAccountId
+            JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id AND sync.ProgressReadState='Current'
+            JOIN AchievementCatalogCopies link ON link.CatalogId=catalog.Id
+            JOIN GameCopies copy ON copy.Id=link.GameCopyId
+            JOIN Games game ON game.Id=copy.GameId
+            WHERE state.State='Unlocked' AND state.UnlockedAtUtc IS NOT NULL
+              AND account.ExternalAccountId=COALESCE(
+                (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
+                (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))
+            GROUP BY account.Id,catalog.Id,definition.Id,game.Id
+            ORDER BY MAX(state.UnlockedAtUtc) DESC LIMIT 6;
+            """);
+        var result = new List<AchievementRecentUnlock>();
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var date = ParseDate(reader.IsDBNull(3) ? null : reader.GetString(3));
+            if (date is not null) result.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), date.Value));
+        }
+        return result;
+    }
+
+    private static async Task<int> GetAchievementHundredPercentGamesAsync(SqliteConnection connection, CancellationToken ct)
+    {
+        await using var command = AchievementCommand(connection, null, """
+            SELECT COUNT(DISTINCT copy.GameId)
+            FROM GameCopies copy
+            JOIN AchievementCatalogCopies link ON link.GameCopyId=copy.Id
+            JOIN AchievementCatalogs catalog ON catalog.Id=link.CatalogId
+            JOIN ProviderAccounts account ON account.Provider=catalog.Provider
+            JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id AND sync.ProgressReadState='Current'
+            WHERE account.ExternalAccountId=COALESCE(
+                (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
+                (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))
+              AND (SELECT COUNT(*) FROM AchievementDefinitions definition WHERE definition.CatalogId=catalog.Id AND definition.IsActive=1)>0
+              AND (SELECT COUNT(*) FROM AchievementDefinitions definition WHERE definition.CatalogId=catalog.Id AND definition.IsActive=1)=
+                  (SELECT COUNT(*) FROM AchievementDefinitions definition
+                   JOIN AchievementPlayerStates state ON state.DefinitionId=definition.Id AND state.ProviderAccountId=account.Id AND state.State='Unlocked'
+                   WHERE definition.CatalogId=catalog.Id AND definition.IsActive=1);
+            """);
+        return Convert.ToInt32(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<int> GetEpicAchievementXpAsync(SqliteConnection connection, CancellationToken ct)
+    {
+        await using var command = AchievementCommand(connection, null, """
+            SELECT COALESCE(SUM(COALESCE(definition.ExperiencePoints,0)),0)
+            FROM AchievementPlayerStates state
+            JOIN AchievementDefinitions definition ON definition.Id=state.DefinitionId AND definition.IsActive=1
+            JOIN AchievementCatalogs catalog ON catalog.Id=definition.CatalogId AND catalog.Provider='Epic'
+            JOIN ProviderAccounts account ON account.Id=state.ProviderAccountId
+            JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id AND sync.ProgressReadState='Current'
+            WHERE state.State='Unlocked' AND account.ExternalAccountId=COALESCE(
+                (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
+                (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1));
+            """);
+        return Convert.ToInt32(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<int> GetAchievementSyncPendingAsync(SqliteConnection connection, CancellationToken ct)
+    {
+        await using var command = AchievementCommand(connection, null, """
+            SELECT COUNT(DISTINCT copy.Id)
+            FROM GameCopies copy
+            JOIN ProviderAccounts account ON account.Provider=copy.Store
+            LEFT JOIN AchievementCatalogs catalog ON catalog.Provider=copy.Store AND catalog.ScopeId=CASE WHEN copy.Store='Steam' THEN copy.ExternalId ELSE copy.ProviderNamespace END
+            LEFT JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id
+            WHERE copy.Store IN ('Steam','Epic')
+              AND account.ExternalAccountId=COALESCE(
+                (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
+                (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))
+              AND (sync.ProviderAccountId IS NULL OR sync.ProgressReadState NOT IN ('Current','Unsupported','NotExposed'));
+            """);
+        return Convert.ToInt32(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+    }
+
+    public async Task EnsureAchievementAccountAsync(AchievementAccount account, CancellationToken ct = default)
+    {
+        ValidateAccount(account);
+        await using var connection = await OpenAsync(ct);
+        using var transaction = connection.BeginTransaction();
+        await UpsertAccountAsync(connection, transaction, account, ct);
+        await using (var preference = AchievementCommand(connection, transaction, """
+            INSERT INTO Preferences(Key,Value) VALUES($key,$value)
+            ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value;
+            """, ("$key", $"achievement.profile.{account.Provider}"), ("$value", account.ExternalAccountId)))
+            await preference.ExecuteNonQueryAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    public async Task DisconnectAchievementProviderAsync(string provider, CancellationToken ct = default)
+    {
+        if (provider is not ("Steam" or "Epic")) return;
+        await using var connection = await OpenAsync(ct);
+        await using var command = AchievementCommand(connection, null,
+            "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider=$provider;", ("$provider", provider));
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<GameCopy>> GetAchievementSyncCandidatesAsync(CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var command = AchievementCommand(connection, null, """
+            SELECT Id,GameId,Store,ExternalId,ProviderNamespace FROM GameCopies
+            WHERE Store='Steam' OR (Store='Epic' AND ProviderNamespace IS NOT NULL AND ProviderNamespace<>'')
+            ORDER BY Store,Id;
+            """);
+        var result = new List<GameCopy>();
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+            result.Add(new GameCopy(reader.GetInt64(0), reader.GetInt64(1), reader.GetString(2), reader.GetString(3), "", "", "", 0, null,
+                ProviderNamespace: reader.IsDBNull(4) ? null : reader.GetString(4)));
+        return result;
+    }
+
+    public async Task<bool> IsAchievementProgressFreshAsync(GameCopy copy, TimeSpan maxAge, CancellationToken ct = default)
+    {
+        var scope = copy.Store == "Steam" ? copy.ExternalId : copy.ProviderNamespace;
+        if (string.IsNullOrWhiteSpace(scope)) return false;
+        await using var connection = await OpenAsync(ct);
+        await using var command = AchievementCommand(connection, null, """
+            SELECT EXISTS(
+                SELECT 1 FROM AchievementCatalogCopies link
+                JOIN AchievementCatalogs catalog ON catalog.Id=link.CatalogId AND catalog.Provider=$provider AND catalog.ScopeId=$scope
+                JOIN AchievementSyncStates sync ON sync.CatalogId=catalog.Id
+                JOIN ProviderAccounts account ON account.Id=sync.ProviderAccountId AND account.Provider=$provider
+                WHERE link.GameCopyId=$copy AND sync.ProgressReadState IN ('Current','Unsupported','NotExposed')
+                  AND COALESCE(sync.LastProgressSuccessUtc,sync.LastCatalogSuccessUtc)>=$cutoff
+                  AND account.ExternalAccountId=COALESCE(
+                    (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
+                    (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1)));
+            """, ("$provider", copy.Store), ("$scope", scope), ("$copy", copy.Id),
+            ("$cutoff", DateTimeOffset.UtcNow.Subtract(maxAge).ToString("O", CultureInfo.InvariantCulture)));
+        return Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) == 1;
+    }
+
+    public async Task RecordAchievementSyncFailureAsync(GameCopy copy, string category, CancellationToken ct = default)
+    {
+        var scope = copy.Store == "Steam" ? copy.ExternalId : copy.ProviderNamespace;
+        if (copy.Store is not ("Steam" or "Epic") || string.IsNullOrWhiteSpace(scope)) return;
+        await using var connection = await OpenAsync(ct);
+        using var transaction = connection.BeginTransaction();
+        await using var account = AchievementCommand(connection, transaction, """
+            SELECT a.Id FROM ProviderAccounts a LEFT JOIN Preferences p ON p.Key=$key
+            WHERE a.Provider=$provider AND a.ExternalAccountId=COALESCE(p.Value,
+                (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=a.Provider AND active.IsActive=1 LIMIT 1))
+            LIMIT 1;
+            """, ("$key", $"achievement.profile.{copy.Store}"), ("$provider", copy.Store));
+        var accountIdValue = await account.ExecuteScalarAsync(ct);
+        if (accountIdValue is null or DBNull) { await transaction.CommitAsync(ct); return; }
+        var accountId = Convert.ToInt64(accountIdValue, CultureInfo.InvariantCulture);
+        await using (var catalog = AchievementCommand(connection, transaction, """
+            INSERT INTO AchievementCatalogs(Provider,ScopeId,Locale,CatalogState)
+            VALUES($provider,$scope,'','NeverSynced') ON CONFLICT(Provider,ScopeId) DO NOTHING;
+            """, ("$provider", copy.Store), ("$scope", scope)))
+            await catalog.ExecuteNonQueryAsync(ct);
+        await using var catalogIdQuery = AchievementCommand(connection, transaction,
+            "SELECT Id FROM AchievementCatalogs WHERE Provider=$provider AND ScopeId=$scope;", ("$provider", copy.Store), ("$scope", scope));
+        var catalogId = Convert.ToInt64(await catalogIdQuery.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+        await using (var link = AchievementCommand(connection, transaction,
+            "INSERT OR IGNORE INTO AchievementCatalogCopies(GameCopyId,CatalogId) VALUES($copy,$catalog);", ("$copy", copy.Id), ("$catalog", catalogId)))
+            await link.ExecuteNonQueryAsync(ct);
+        await using (var sync = AchievementCommand(connection, transaction, """
+            INSERT INTO AchievementSyncStates(ProviderAccountId,CatalogId,LastAttemptUtc,LastErrorCategory)
+            VALUES($account,$catalog,$attempt,$error)
+            ON CONFLICT(ProviderAccountId,CatalogId) DO UPDATE SET LastAttemptUtc=excluded.LastAttemptUtc,LastErrorCategory=excluded.LastErrorCategory;
+            """, ("$account", accountId), ("$catalog", catalogId), ("$attempt", UtcNow()), ("$error", category)))
+            await sync.ExecuteNonQueryAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    public async Task<string?> BeginAchievementSyncRunAsync(string provider, IEnumerable<GameCopy> copies, CancellationToken ct = default)
+    {
+        if (provider is not ("Steam" or "Epic")) return null;
+        var scopes = copies.Where(copy => copy.Store == provider)
+            .Select(copy => (Copy: copy, Scope: provider == "Steam" ? copy.ExternalId : copy.ProviderNamespace ?? ""))
+            .Where(item => !string.IsNullOrWhiteSpace(item.Scope))
+            .GroupBy(item => item.Scope, StringComparer.Ordinal).Select(group => group.First()).ToArray();
+        if (scopes.Length == 0) return null;
+        await using var connection = await OpenAsync(ct);
+        using var transaction = connection.BeginTransaction();
+        await using var account = AchievementCommand(connection, transaction, """
+            SELECT a.Id FROM ProviderAccounts a LEFT JOIN Preferences p ON p.Key=$key
+            WHERE a.Provider=$provider AND a.ExternalAccountId=COALESCE(p.Value,
+                (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=a.Provider AND active.IsActive=1 LIMIT 1))
+            LIMIT 1;
+            """, ("$key", $"achievement.profile.{provider}"), ("$provider", provider));
+        var accountValue = await account.ExecuteScalarAsync(ct);
+        if (accountValue is null or DBNull) { await transaction.CommitAsync(ct); return null; }
+        var accountId = Convert.ToInt64(accountValue, CultureInfo.InvariantCulture);
+        var runId = Guid.NewGuid().ToString("N");
+        await using (var run = AchievementCommand(connection, transaction,
+            "INSERT INTO AchievementSyncRuns(Id,ProviderAccountId,StartedAtUtc,Status) VALUES($id,$account,$started,'Running');",
+            ("$id", runId), ("$account", accountId), ("$started", UtcNow())))
+            await run.ExecuteNonQueryAsync(ct);
+        foreach (var item in scopes)
+        {
+            await using (var catalog = AchievementCommand(connection, transaction, """
+                INSERT INTO AchievementCatalogs(Provider,ScopeId,Locale,CatalogState) VALUES($provider,$scope,'','NeverSynced')
+                ON CONFLICT(Provider,ScopeId) DO NOTHING;
+                """, ("$provider", provider), ("$scope", item.Scope)))
+                await catalog.ExecuteNonQueryAsync(ct);
+            await using var catalogQuery = AchievementCommand(connection, transaction,
+                "SELECT Id FROM AchievementCatalogs WHERE Provider=$provider AND ScopeId=$scope;", ("$provider", provider), ("$scope", item.Scope));
+            var catalogId = Convert.ToInt64(await catalogQuery.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+            await using (var link = AchievementCommand(connection, transaction,
+                "INSERT OR IGNORE INTO AchievementCatalogCopies(GameCopyId,CatalogId) VALUES($copy,$catalog);", ("$copy", item.Copy.Id), ("$catalog", catalogId)))
+                await link.ExecuteNonQueryAsync(ct);
+            await using (var entry = AchievementCommand(connection, transaction,
+                "INSERT OR IGNORE INTO AchievementSyncRunItems(RunId,CatalogId,Status) VALUES($run,$catalog,'Pending');",
+                ("$run", runId), ("$catalog", catalogId)))
+                await entry.ExecuteNonQueryAsync(ct);
+        }
+        await transaction.CommitAsync(ct);
+        return runId;
+    }
+
+    public async Task RecordAchievementSyncRunItemAsync(string runId, GameCopy copy, string status, string? errorCategory = null, CancellationToken ct = default)
+    {
+        var scope = copy.Store == "Steam" ? copy.ExternalId : copy.ProviderNamespace;
+        if (string.IsNullOrWhiteSpace(scope)) return;
+        await using var connection = await OpenAsync(ct);
+        await using var command = AchievementCommand(connection, null, """
+            UPDATE AchievementSyncRunItems SET Status=$status,ErrorCategory=$error
+            WHERE RunId=$run AND CatalogId=(SELECT Id FROM AchievementCatalogs WHERE Provider=$provider AND ScopeId=$scope);
+            """, ("$status", status), ("$error", errorCategory), ("$run", runId), ("$provider", copy.Store), ("$scope", scope));
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task FinishAchievementSyncRunAsync(string runId, string status, CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var command = AchievementCommand(connection, null, """
+            UPDATE AchievementSyncRuns SET EndedAtUtc=$ended,Status=$status,
+                CompletedCount=(SELECT COUNT(*) FROM AchievementSyncRunItems WHERE RunId=$run AND Status IN ('Current','Cached','Unsupported','NotExposed')),
+                FailedCount=(SELECT COUNT(*) FROM AchievementSyncRunItems WHERE RunId=$run AND Status IN ('Failed','Partial')),
+                UnsupportedCount=(SELECT COUNT(*) FROM AchievementSyncRunItems WHERE RunId=$run AND Status='Unsupported')
+            WHERE Id=$run AND Status='Running';
+            """, ("$ended", UtcNow()), ("$status", status), ("$run", runId));
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task<AchievementSyncSummary> SaveAchievementSnapshotAsync(AchievementSyncSnapshot snapshot, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var catalog = snapshot.Catalog;
+        var progress = snapshot.Progress;
+        if (catalog.Provider != progress.Provider || catalog.ScopeId != progress.ScopeId || progress.Account.Provider != progress.Provider)
+            throw new InvalidOperationException("La respuesta de logros mezcla proveedores o productos distintos.");
+        ValidateAccount(progress.Account);
+        if (catalog.Definitions.Any(x => string.IsNullOrWhiteSpace(x.ExternalId))
+            || catalog.Definitions.Select(x => (x.SetId ?? "") + "\0" + x.ExternalId).Distinct(StringComparer.Ordinal).Count() != catalog.Definitions.Count)
+            throw new InvalidOperationException("La respuesta contiene identificadores de logro vacíos o repetidos.");
+        if (progress.States.Select(x => x.ExternalId).Distinct(StringComparer.Ordinal).Count() != progress.States.Count)
+            throw new InvalidOperationException("La respuesta contiene progreso repetido para un mismo logro.");
+
+        await using var connection = await OpenAsync(ct);
+        using var transaction = connection.BeginTransaction();
+        await using (var selected = AchievementCommand(connection, transaction,
+            "SELECT Value FROM Preferences WHERE Key=$key;", ("$key", $"achievement.profile.{progress.Provider}")))
+        {
+            var selectedAccount = (string?)await selected.ExecuteScalarAsync(ct);
+            if (!string.IsNullOrWhiteSpace(selectedAccount) && selectedAccount != progress.Account.ExternalAccountId)
+                throw new InvalidOperationException("La cuenta del proveedor cambió durante la sincronización. No se guardaron esos datos.");
+        }
+        var accountId = await UpsertAccountAsync(connection, transaction, progress.Account, ct);
+        await using (var preference = AchievementCommand(connection, transaction, """
+            INSERT INTO Preferences(Key,Value) VALUES($key,$value)
+            ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value;
+            """, ("$key", $"achievement.profile.{progress.Provider}"), ("$value", progress.Account.ExternalAccountId)))
+            await preference.ExecuteNonQueryAsync(ct);
+
+        await using (var upsertCatalog = AchievementCommand(connection, transaction, """
+            INSERT INTO AchievementCatalogs(Provider,ScopeId,Locale,CatalogState,CatalogObservedAtUtc,UniqueDefinitionCount)
+            VALUES($provider,$scope,$locale,$state,$observed,$count)
+            ON CONFLICT(Provider,ScopeId) DO UPDATE SET
+                Locale=CASE WHEN $complete=1 THEN excluded.Locale ELSE AchievementCatalogs.Locale END,
+                CatalogState=excluded.CatalogState,
+                CatalogObservedAtUtc=CASE WHEN $complete=1 THEN excluded.CatalogObservedAtUtc ELSE AchievementCatalogs.CatalogObservedAtUtc END,
+                UniqueDefinitionCount=CASE WHEN $complete=1 THEN excluded.UniqueDefinitionCount ELSE AchievementCatalogs.UniqueDefinitionCount END;
+            """, ("$provider", catalog.Provider), ("$scope", catalog.ScopeId), ("$locale", catalog.Locale),
+            ("$state", catalog.IsComplete ? catalog.Status : "Partial"), ("$observed", catalog.ObservedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)),
+            ("$count", catalog.Definitions.Count), ("$complete", catalog.IsComplete ? 1 : 0)))
+            await upsertCatalog.ExecuteNonQueryAsync(ct);
+
+        long catalogId;
+        await using (var findCatalog = AchievementCommand(connection, transaction,
+            "SELECT Id FROM AchievementCatalogs WHERE Provider=$provider AND ScopeId=$scope;", ("$provider", catalog.Provider), ("$scope", catalog.ScopeId)))
+            catalogId = Convert.ToInt64(await findCatalog.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+
+        await using (var link = AchievementCommand(connection, transaction, """
+            INSERT OR IGNORE INTO AchievementCatalogCopies(GameCopyId,CatalogId)
+            SELECT Id,$catalog FROM GameCopies
+            WHERE (Store='Steam' AND $provider='Steam' AND ExternalId=$scope)
+               OR (Store='Epic' AND $provider='Epic' AND ProviderNamespace=$scope);
+            """, ("$catalog", catalogId), ("$provider", catalog.Provider), ("$scope", catalog.ScopeId)))
+            await link.ExecuteNonQueryAsync(ct);
+        await using (var hasCopy = AchievementCommand(connection, transaction,
+            "SELECT EXISTS(SELECT 1 FROM AchievementCatalogCopies WHERE CatalogId=$catalog);", ("$catalog", catalogId)))
+            if (Convert.ToInt64(await hasCopy.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) == 0)
+                throw new InvalidOperationException("El producto de logros no coincide con una copia de la biblioteca. No se guardaron los datos.");
+
+        if (catalog.IsComplete)
+        {
+            await using (var deactivate = AchievementCommand(connection, transaction,
+                "UPDATE AchievementDefinitions SET IsActive=0 WHERE CatalogId=$catalog;", ("$catalog", catalogId)))
+                await deactivate.ExecuteNonQueryAsync(ct);
+            foreach (var definition in catalog.Definitions)
+            {
+                await using var saveDefinition = AchievementCommand(connection, transaction, """
+                    INSERT INTO AchievementDefinitions(CatalogId,ExternalId,SetId,LockedName,UnlockedName,LockedDescription,UnlockedDescription,
+                        LockedIconUrl,UnlockedIconUrl,IsSecret,IsBase,ExperiencePoints,Tier,RarityPercent,IsActive)
+                    VALUES($catalog,$external,$set,$locked,$unlocked,$lockedDescription,$unlockedDescription,$lockedIcon,$unlockedIcon,
+                        $secret,$base,$xp,$tier,$rarity,1)
+                    ON CONFLICT(CatalogId,SetId,ExternalId) DO UPDATE SET LockedName=excluded.LockedName,UnlockedName=excluded.UnlockedName,
+                        LockedDescription=excluded.LockedDescription,UnlockedDescription=excluded.UnlockedDescription,
+                        LockedIconUrl=excluded.LockedIconUrl,UnlockedIconUrl=excluded.UnlockedIconUrl,IsSecret=excluded.IsSecret,
+                        IsBase=excluded.IsBase,ExperiencePoints=excluded.ExperiencePoints,Tier=excluded.Tier,
+                        RarityPercent=excluded.RarityPercent,IsActive=1;
+                    """, ("$catalog", catalogId), ("$external", definition.ExternalId), ("$set", definition.SetId ?? ""),
+                    ("$locked", definition.LockedName), ("$unlocked", definition.UnlockedName),
+                    ("$lockedDescription", definition.LockedDescription), ("$unlockedDescription", definition.UnlockedDescription),
+                    ("$lockedIcon", definition.LockedIconUrl), ("$unlockedIcon", definition.UnlockedIconUrl),
+                    ("$secret", definition.IsSecret ? 1 : 0), ("$base", definition.IsBase ? 1 : 0),
+                    ("$xp", definition.ExperiencePoints), ("$tier", definition.Tier), ("$rarity", definition.RarityPercent));
+                await saveDefinition.ExecuteNonQueryAsync(ct);
+            }
+        }
+
+        var knownDefinitions = new Dictionary<(string Set, string Id), long>();
+        await using (var readDefinitions = AchievementCommand(connection, transaction,
+            "SELECT Id,ExternalId,SetId FROM AchievementDefinitions WHERE CatalogId=$catalog AND IsActive=1;", ("$catalog", catalogId)))
+        await using (var reader = await readDefinitions.ExecuteReaderAsync(ct))
+            while (await reader.ReadAsync(ct)) knownDefinitions[(reader.GetString(2), reader.GetString(1))] = reader.GetInt64(0);
+
+        var statesComplete = catalog.IsComplete && catalog.Status != "Unsupported" && progress.IsComplete && knownDefinitions.Count == catalog.Definitions.Count
+            && progress.States.Count == catalog.Definitions.Count
+            && catalog.Definitions.All(definition => progress.States.Any(state => state.ExternalId == definition.ExternalId && (state.SetId ?? "") == (definition.SetId ?? "")));
+        if (statesComplete)
+        {
+            foreach (var state in progress.States)
+            {
+                var key = (state.SetId ?? "", state.ExternalId);
+                if (!knownDefinitions.TryGetValue(key, out var definitionId)) continue;
+                await using var saveState = AchievementCommand(connection, transaction, """
+                    INSERT INTO AchievementPlayerStates(ProviderAccountId,DefinitionId,State,Progress,ProgressTarget,UnlockedAtUtc,ObservedAtUtc)
+                    VALUES($account,$definition,$state,$progress,$target,$unlocked,$observed)
+                    ON CONFLICT(ProviderAccountId,DefinitionId) DO UPDATE SET State=excluded.State,Progress=excluded.Progress,
+                        ProgressTarget=excluded.ProgressTarget,UnlockedAtUtc=excluded.UnlockedAtUtc,ObservedAtUtc=excluded.ObservedAtUtc;
+                    """, ("$account", accountId), ("$definition", definitionId), ("$state", state.State),
+                    ("$progress", state.Progress), ("$target", state.ProgressTarget), ("$unlocked", Format(state.UnlockedAtUtc)),
+                    ("$observed", progress.ObservedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)));
+                await saveState.ExecuteNonQueryAsync(ct);
+            }
+
+            if (progress.AwardsComplete)
+            {
+                await using (var clearAwards = AchievementCommand(connection, transaction,
+                    "DELETE FROM AchievementPlayerAwards WHERE ProviderAccountId=$account AND CatalogId=$catalog;", ("$account", accountId), ("$catalog", catalogId)))
+                    await clearAwards.ExecuteNonQueryAsync(ct);
+                foreach (var award in progress.Awards)
+                {
+                    await using var saveAward = AchievementCommand(connection, transaction, """
+                        INSERT INTO AchievementPlayerAwards(ProviderAccountId,CatalogId,SetId,AwardType,UnlockedAtUtc,ObservedAtUtc)
+                        VALUES($account,$catalog,$set,$type,$unlocked,$observed);
+                        """, ("$account", accountId), ("$catalog", catalogId), ("$set", award.SetId ?? ""),
+                        ("$type", award.AwardType), ("$unlocked", Format(award.UnlockedAtUtc)),
+                        ("$observed", progress.ObservedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)));
+                    await saveAward.ExecuteNonQueryAsync(ct);
+                }
+            }
+        }
+
+        var catalogState = catalog.IsComplete ? catalog.Status : "Partial";
+        var progressState = catalog.Status == "Unsupported" ? "Unsupported"
+            : statesComplete ? progress.Status
+            : progress.Status is "NotExposed" or "PrivateOrUnavailable" or "AuthenticationRequired" ? progress.Status
+            : "Partial";
+        await using (var saveSync = AchievementCommand(connection, transaction, """
+            INSERT INTO AchievementSyncStates(ProviderAccountId,CatalogId,CatalogReadState,ProgressReadState,LastCatalogSuccessUtc,
+                LastProgressSuccessUtc,LastAttemptUtc,LastErrorCategory)
+            VALUES($account,$catalog,$catalogState,$progressState,$catalogSuccess,$progressSuccess,$attempt,NULL)
+            ON CONFLICT(ProviderAccountId,CatalogId) DO UPDATE SET
+                CatalogReadState=excluded.CatalogReadState,
+                ProgressReadState=excluded.ProgressReadState,
+                LastCatalogSuccessUtc=COALESCE(excluded.LastCatalogSuccessUtc,AchievementSyncStates.LastCatalogSuccessUtc),
+                LastProgressSuccessUtc=COALESCE(excluded.LastProgressSuccessUtc,AchievementSyncStates.LastProgressSuccessUtc),
+                LastAttemptUtc=excluded.LastAttemptUtc,LastErrorCategory=NULL;
+            """, ("$account", accountId), ("$catalog", catalogId), ("$catalogState", catalogState),
+            ("$progressState", progressState), ("$catalogSuccess", catalog.IsComplete ? UtcNow() : null),
+            ("$progressSuccess", statesComplete ? UtcNow() : null), ("$attempt", UtcNow())))
+            await saveSync.ExecuteNonQueryAsync(ct);
+        if (statesComplete)
+        {
+            await using var accountSynced = AchievementCommand(connection, transaction,
+                "UPDATE ProviderAccounts SET LastSuccessfulSyncUtc=$now WHERE Id=$account;", ("$now", UtcNow()), ("$account", accountId));
+            await accountSynced.ExecuteNonQueryAsync(ct);
+        }
+
+        await transaction.CommitAsync(ct);
+        var unlocked = statesComplete ? progress.States.Count(x => x.State == AchievementState.Unlocked) : 0;
+        return new(catalog.Definitions.Count, unlocked, statesComplete && progress.AwardsComplete ? progress.Awards.Count : 0,
+            catalog.IsComplete, statesComplete, statesComplete ? "Current" : progressState);
+    }
+
+    public async Task<AchievementCopyView> GetAchievementViewAsync(long gameCopyId, CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        string provider;
+        await using (var copy = AchievementCommand(connection, null,
+            "SELECT Store FROM GameCopies WHERE Id=$copy;", ("$copy", gameCopyId)))
+            provider = (string?)await copy.ExecuteScalarAsync(ct) ?? "";
+        if (provider is not ("Steam" or "Epic"))
+            return new(provider, "Este origen no ofrece logros sincronizables.", "", null, null, false, []);
+
+        var accountId = (long?)null;
+        var accountName = "";
+        string? externalAccount = null;
+        var accountConnected = false;
+        await using (var account = AchievementCommand(connection, null, """
+            SELECT a.Id,a.DisplayName,a.ExternalAccountId,a.IsActive FROM ProviderAccounts a
+            LEFT JOIN Preferences p ON p.Key=$key
+            WHERE a.Provider=$provider
+            ORDER BY CASE WHEN a.ExternalAccountId=p.Value THEN 0 WHEN a.IsActive=1 THEN 1 ELSE 2 END,a.Id DESC LIMIT 1;
+            """, ("$key", $"achievement.profile.{provider}"), ("$provider", provider)))
+        await using (var reader = await account.ExecuteReaderAsync(ct))
+            if (await reader.ReadAsync(ct)) { accountId = reader.GetInt64(0); accountName = reader.GetString(1); externalAccount = reader.GetString(2); accountConnected = reader.GetInt64(3) == 1; }
+
+        long catalogId = 0;
+        var catalogState = "NeverSynced";
+        DateTimeOffset? catalogAt = null;
+        await using (var catalog = AchievementCommand(connection, null, """
+            SELECT catalog.Id,catalog.CatalogState,catalog.CatalogObservedAtUtc
+            FROM AchievementCatalogCopies link JOIN AchievementCatalogs catalog ON catalog.Id=link.CatalogId
+            WHERE link.GameCopyId=$copy AND catalog.Provider=$provider
+            ORDER BY catalog.CatalogObservedAtUtc DESC LIMIT 1;
+            """, ("$copy", gameCopyId), ("$provider", provider)))
+        await using (var reader = await catalog.ExecuteReaderAsync(ct))
+            if (await reader.ReadAsync(ct))
+            {
+                catalogId = reader.GetInt64(0); catalogState = reader.GetString(1);
+                catalogAt = ParseDate(reader.IsDBNull(2) ? null : reader.GetString(2));
+            }
+
+        var syncStatus = "NeverSynced";
+        string? lastError = null;
+        DateTimeOffset? progressAt = null;
+        if (catalogId != 0 && accountId is not null)
+        {
+            await using var sync = AchievementCommand(connection, null, """
+                SELECT ProgressReadState,LastProgressSuccessUtc,LastErrorCategory FROM AchievementSyncStates WHERE ProviderAccountId=$account AND CatalogId=$catalog;
+                """, ("$account", accountId.Value), ("$catalog", catalogId));
+            await using var reader = await sync.ExecuteReaderAsync(ct);
+            if (await reader.ReadAsync(ct)) { syncStatus = reader.GetString(0); progressAt = ParseDate(reader.IsDBNull(1) ? null : reader.GetString(1)); lastError = reader.IsDBNull(2) ? null : reader.GetString(2); }
+        }
+
+        var achievements = new List<GameAchievement>();
+        if (catalogId != 0)
+        {
+            await using var read = AchievementCommand(connection, null, """
+                SELECT d.ExternalId,d.LockedName,d.UnlockedName,d.LockedDescription,d.UnlockedDescription,d.LockedIconUrl,d.UnlockedIconUrl,
+                       d.IsSecret,d.ExperiencePoints,d.Tier,d.RarityPercent,s.State,s.Progress,s.ProgressTarget,s.UnlockedAtUtc,s.ObservedAtUtc
+                FROM AchievementDefinitions d
+                LEFT JOIN AchievementPlayerStates s ON s.DefinitionId=d.Id AND s.ProviderAccountId=$account
+                WHERE d.CatalogId=$catalog AND d.IsActive=1 ORDER BY COALESCE(s.State,'Unknown')='Unlocked' DESC,d.LockedName COLLATE NOCASE;
+                """, ("$catalog", catalogId), ("$account", accountId));
+            await using var reader = await read.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                var state = reader.IsDBNull(11) ? AchievementState.Unknown : reader.GetString(11);
+                var secret = reader.GetInt64(7) == 1;
+                var unlocked = state == AchievementState.Unlocked;
+                var name = secret && !unlocked ? "Logro oculto" : reader.GetString(unlocked ? 2 : 1);
+                var description = secret && !unlocked ? "Desbloquea este logro secreto." : reader.GetString(unlocked ? 4 : 3);
+                var iconUrl = secret && !unlocked ? null : reader.IsDBNull(unlocked ? 6 : 5) ? null : reader.GetString(unlocked ? 6 : 5);
+                achievements.Add(new(reader.GetString(0), name, description,
+                    iconUrl, unlocked,
+                    ParseDate(reader.IsDBNull(14) || !unlocked ? null : reader.GetString(14)), secret, provider, state,
+                    reader.IsDBNull(12) ? null : reader.GetInt64(12), reader.IsDBNull(13) ? null : reader.GetInt64(13),
+                    reader.IsDBNull(8) ? null : reader.GetInt32(8), reader.IsDBNull(9) ? null : reader.GetString(9),
+                    reader.IsDBNull(10) ? null : reader.GetDouble(10), true, ParseDate(reader.IsDBNull(15) ? null : reader.GetString(15))));
+            }
+        }
+
+        if (achievements.Count == 0)
+        {
+            await using var legacy = AchievementCommand(connection, null, """
+                SELECT ExternalId,Name,Description,IconUrl,IsUnlocked,UnlockedAtUtc,IsSecret
+                FROM GameAchievements WHERE GameCopyId=$copy ORDER BY IsUnlocked DESC,UnlockedAtUtc DESC,Name COLLATE NOCASE;
+                """, ("$copy", gameCopyId));
+            await using var reader = await legacy.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                var unlocked = reader.GetInt64(4) == 1;
+                var secret = reader.GetInt64(6) == 1;
+                achievements.Add(new(reader.GetString(0), secret && !unlocked ? "Logro oculto" : reader.GetString(1),
+                    secret && !unlocked ? "Desbloquea este logro secreto." : reader.GetString(2),
+                    secret && !unlocked || reader.IsDBNull(3) ? null : reader.GetString(3), unlocked,
+                    ParseDate(reader.IsDBNull(5) ? null : reader.GetString(5)), secret,
+                    provider, "Unknown", IsVerified: false));
+            }
+        }
+
+        var isLegacy = achievements.Count > 0 && achievements.All(item => !item.IsVerified);
+        var status = isLegacy ? "Progreso antiguo sin verificar ni cuenta asociada"
+            : catalogId == 0 ? accountId is null ? $"Conecta {provider} para cargar logros" : "Sincroniza esta copia para cargar el catálogo"
+            : accountId is null ? "Catálogo guardado · conecta una cuenta para cargar tu progreso"
+            : syncStatus switch
+            {
+                "Current" => "Progreso sincronizado",
+                "NotExposed" => "El proveedor no expone el progreso de esta cuenta para este juego",
+                "PrivateOrUnavailable" => "Perfil privado o progreso no disponible en el proveedor",
+                "AuthenticationRequired" => "Vuelve a conectar esta cuenta para consultar el progreso",
+                "Unsupported" => "Este juego no publica logros compatibles",
+                "Partial" => "Respuesta parcial · se conservan los datos anteriores",
+                _ => catalogState == "Unsupported" ? "Este juego no publica logros compatibles" : "Aún no se ha sincronizado el progreso"
+            };
+        if (!string.IsNullOrWhiteSpace(lastError))
+            status = $"Consulta fallida ({lastError}) · se muestran los datos guardados";
+        else if (accountId is not null && !accountConnected)
+            status = $"Datos guardados · {accountName} está desconectada · {status}";
+        return new(provider, status, accountName, externalAccount, progressAt ?? catalogAt, isLegacy, achievements, accountConnected);
+    }
+
+    private static async Task<long> UpsertAccountAsync(SqliteConnection connection, SqliteTransaction transaction, AchievementAccount account, CancellationToken ct)
+    {
+        await using (var deactivate = AchievementCommand(connection, transaction,
+            "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider=$provider;", ("$provider", account.Provider)))
+            await deactivate.ExecuteNonQueryAsync(ct);
+        await using (var upsert = AchievementCommand(connection, transaction, """
+            INSERT INTO ProviderAccounts(Provider,ExternalAccountId,DisplayName,IsActive)
+            VALUES($provider,$external,$name,1)
+            ON CONFLICT(Provider,ExternalAccountId) DO UPDATE SET DisplayName=excluded.DisplayName,IsActive=1;
+            """, ("$provider", account.Provider), ("$external", account.ExternalAccountId), ("$name", account.DisplayName)))
+            await upsert.ExecuteNonQueryAsync(ct);
+        await using var find = AchievementCommand(connection, transaction,
+            "SELECT Id FROM ProviderAccounts WHERE Provider=$provider AND ExternalAccountId=$external;",
+            ("$provider", account.Provider), ("$external", account.ExternalAccountId));
+        return Convert.ToInt64(await find.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+    }
+
+    private static void ValidateAccount(AchievementAccount account)
+    {
+        if (account.Provider is not ("Steam" or "Epic") || string.IsNullOrWhiteSpace(account.ExternalAccountId) || string.IsNullOrWhiteSpace(account.DisplayName))
+            throw new InvalidOperationException("La cuenta del proveedor no tiene una identidad válida.");
+    }
+
+    private static SqliteCommand AchievementCommand(SqliteConnection connection, SqliteTransaction? transaction, string sql, params (string Name, object? Value)[] parameters)
+    {
+        var command = connection.CreateCommand(); command.Transaction = transaction; command.CommandText = sql;
+        foreach (var parameter in parameters) command.Parameters.AddWithValue(parameter.Name, parameter.Value ?? DBNull.Value);
+        return command;
+    }
+
+    private static string? Format(DateTimeOffset? value) => value?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+    private static DateTimeOffset? ParseDate(string? value) => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed) ? parsed : null;
+}

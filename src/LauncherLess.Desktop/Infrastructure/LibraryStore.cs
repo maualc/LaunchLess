@@ -19,6 +19,12 @@ public sealed partial class LibraryStore(string databasePath)
     {
         await DatabaseMigrations.ApplyAsync(databasePath, _connectionString, cancellationToken);
         await using var connection = await OpenAsync(cancellationToken);
+        await using (var recoverAchievementRuns = connection.CreateCommand())
+        {
+            recoverAchievementRuns.CommandText = "UPDATE AchievementSyncRuns SET Status='Interrupted',EndedAtUtc=COALESCE(EndedAtUtc,$now) WHERE Status='Running';";
+            recoverAchievementRuns.Parameters.AddWithValue("$now", UtcNow());
+            await recoverAchievementRuns.ExecuteNonQueryAsync(cancellationToken);
+        }
         await using var recover = connection.CreateCommand();
         recover.CommandText = """
             UPDATE PlaySessions
@@ -296,16 +302,36 @@ public sealed partial class LibraryStore(string databasePath)
                    (SELECT COUNT(*) FROM PlaySessions WHERE State IN ('Finished', 'Interrupted')),
                    (SELECT COUNT(*) FROM PlaySessions
                     WHERE State IN ('Finished', 'Interrupted') AND StartedAtUtc >= $cutoff),
-                   (SELECT COUNT(*) FROM GameAchievements WHERE IsUnlocked = 1),
-                   (SELECT COUNT(*) FROM GameAchievements),
+                   (SELECT COUNT(DISTINCT state.DefinitionId)
+                    FROM AchievementPlayerStates state
+                    JOIN AchievementDefinitions definition ON definition.Id=state.DefinitionId AND definition.IsActive=1
+                    JOIN AchievementCatalogs catalog ON catalog.Id=definition.CatalogId
+                    JOIN ProviderAccounts account ON account.Id=state.ProviderAccountId
+                    JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id
+                    WHERE state.State='Unlocked' AND sync.ProgressReadState='Current'
+                      AND account.ExternalAccountId=COALESCE(
+                        (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
+                        (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))),
+                   (SELECT COUNT(DISTINCT definition.Id)
+                    FROM AchievementDefinitions definition
+                    JOIN AchievementCatalogs catalog ON catalog.Id=definition.CatalogId
+                    JOIN ProviderAccounts account ON account.Provider=catalog.Provider
+                    JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id
+                    WHERE definition.IsActive=1 AND sync.ProgressReadState='Current'
+                      AND account.ExternalAccountId=COALESCE(
+                        (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
+                        (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))),
                    (SELECT COUNT(DISTINCT copy.GameId)
-                    FROM GameCopies copy
-                    WHERE EXISTS (
-                          SELECT 1 FROM GameAchievements achievement
-                          WHERE achievement.GameCopyId = copy.Id)
-                      AND NOT EXISTS (
-                          SELECT 1 FROM GameAchievements achievement
-                          WHERE achievement.GameCopyId = copy.Id AND achievement.IsUnlocked = 0));
+                    FROM AchievementPlayerAwards award
+                    JOIN AchievementCatalogs catalog ON catalog.Id=award.CatalogId
+                    JOIN ProviderAccounts account ON account.Id=award.ProviderAccountId
+                    JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id
+                    JOIN AchievementCatalogCopies link ON link.CatalogId=catalog.Id
+                    JOIN GameCopies copy ON copy.Id=link.GameCopyId
+                    WHERE catalog.Provider='Epic' AND LOWER(award.AwardType)='platinum' AND sync.ProgressReadState='Current'
+                      AND account.ExternalAccountId=COALESCE(
+                        (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
+                        (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1)));
             """;
         statsCommand.Parameters.AddWithValue("$cutoff", DateTimeOffset.UtcNow.AddDays(-365).ToString("O", CultureInfo.InvariantCulture));
         int games;
@@ -331,7 +357,13 @@ public sealed partial class LibraryStore(string databasePath)
         var mostPlayed = await GetRankedGamesAsync(connection, mostPlayed: true, cancellationToken);
         var activity = await GetActivityAsync(connection, cancellationToken);
         return new ProfileData(games, seconds, sessions, yearSessions, recent, mostPlayed, activity,
-            achievementsUnlocked, achievementsTotal, platinumGames);
+            achievementsUnlocked, achievementsTotal, platinumGames)
+        {
+            RecentAchievements = await GetRecentAchievementUnlocksAsync(connection, cancellationToken),
+            AchievementsHundredPercentGames = await GetAchievementHundredPercentGamesAsync(connection, cancellationToken),
+            EpicAchievementXp = await GetEpicAchievementXpAsync(connection, cancellationToken),
+            AchievementSyncPending = await GetAchievementSyncPendingAsync(connection, cancellationToken)
+        };
     }
 
     public async Task<string?> GetPreferenceAsync(string key, CancellationToken cancellationToken = default)
