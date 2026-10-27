@@ -20,7 +20,7 @@ public sealed partial class LibraryStore
             await using var reader = await query.ExecuteReaderAsync(ct);
             while (await reader.ReadAsync(ct)) copies.Add((reader.GetInt64(0),reader.GetString(1)));
         }
-        var updated = 0; var images = 0; var pending = 0; var now = UtcNow();
+        var updated = 0; var images = 0; var pending = times is null ? 1 : 0; var unavailable = 0; var now = UtcNow();
         foreach (var copy in copies)
         {
             if (times is not null && times.TryGetValue(copy.Artifact, out var seconds))
@@ -33,7 +33,7 @@ public sealed partial class LibraryStore
             }
             else
             {
-                pending++;
+                unavailable++;
                 await using var stale = EpicCommand(connection, transaction, "UPDATE GameCopies SET PlaytimeState=CASE WHEN PlaytimeObservedAtUtc IS NULL THEN 'Unknown' ELSE 'Stale' END WHERE Id=$copy;",("$copy",copy.Id));
                 await stale.ExecuteNonQueryAsync(ct);
             }
@@ -52,7 +52,8 @@ public sealed partial class LibraryStore
             if (item.CoverPath is null) pending++;
             if (item.BackgroundPath is null) pending++;
         }
+        ct.ThrowIfCancellationRequested();
         transaction.Commit();
-        return new EpicEnrichmentResult(updated,images,pending);
+        return new EpicEnrichmentResult(updated,images,pending,unavailable);
     }
 }

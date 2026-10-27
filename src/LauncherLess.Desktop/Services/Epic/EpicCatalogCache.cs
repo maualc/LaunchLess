@@ -18,7 +18,7 @@ public sealed class EpicCatalogCache : IDisposable
     {
         _root = Path.GetFullPath(root);
         _ownsHttp = http is null;
-        _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
+        _http = http ?? new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}) { Timeout = TimeSpan.FromSeconds(25) };
     }
     private sealed record CachedCatalog(DateTimeOffset FetchedAtUtc, EpicCatalogItem Item);
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
@@ -33,7 +33,7 @@ public sealed class EpicCatalogCache : IDisposable
                 cached = JsonSerializer.Deserialize<CachedCatalog>(await File.ReadAllTextAsync(path, ct));
         }
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException) { }
-        if (cached is not null && cached.FetchedAtUtc > DateTimeOffset.UtcNow.AddHours(-24)) return cached.Item;
+        if (cached?.Item is { Title: not null, Categories: not null, Images: not null } && cached.Item.Images.All(i=>i is not null && i.Url is not null && i.Type is not null) && cached.FetchedAtUtc > DateTimeOffset.UtcNow.AddHours(-24)) return cached.Item;
         var catalog = await api.GetCatalogAsync(session, item, ct);
         if (catalog is not null)
         {
@@ -49,7 +49,7 @@ public sealed class EpicCatalogCache : IDisposable
                              : new[] { "DieselGameBoxWide", "OfferImageWide", "DieselStoreFrontWide", "Featured" };
         foreach (var type in types)
         {
-            var image = images.FirstOrDefault(i => i.Type.Equals(type, StringComparison.OrdinalIgnoreCase));
+            var image = images.FirstOrDefault(i => string.Equals(i.Type,type, StringComparison.OrdinalIgnoreCase));
             if (image is not null) return image;
         }
         return images.Where(i => i.Width > 0 && i.Height > 0 && (portrait ? (double)i.Width / i.Height < 0.85 : (double)i.Width / i.Height > 1.4))
@@ -71,11 +71,11 @@ public sealed class EpicCatalogCache : IDisposable
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https") return null;
         var path = Path.Combine(_root, "images", Hash(url!) + ".image");
-        if (File.Exists(path)) return path;
+        if (IsValidCachedImage(path)) return path;
         await _downloads.WaitAsync(ct);
         try
         {
-            if (File.Exists(path)) return path;
+            if (IsValidCachedImage(path)) return path;
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MaxImageBytes) return null;
@@ -107,6 +107,17 @@ public sealed class EpicCatalogCache : IDisposable
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try { await File.WriteAllBytesAsync(temporary, bytes, ct); ct.ThrowIfCancellationRequested(); File.Move(temporary, path, true); }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+    private static bool IsValidCachedImage(string path)
+    {
+        try
+        {
+            if (!File.Exists(path) || new FileInfo(path).Length is <= 8 or > MaxImageBytes) return false;
+            using var stream = File.OpenRead(path);
+            var decoder=BitmapDecoder.Create(stream,BitmapCreateOptions.DelayCreation,BitmapCacheOption.OnDemand);
+            return decoder.Frames.Count>0 && decoder.Frames[0].PixelWidth<=30000 && decoder.Frames[0].PixelHeight<=30000;
+        }
+        catch(Exception exception) when(exception is IOException or NotSupportedException or System.IO.FileFormatException or UnauthorizedAccessException) { return false; }
     }
     public void Dispose() { if (_ownsHttp) _http.Dispose(); }
 }

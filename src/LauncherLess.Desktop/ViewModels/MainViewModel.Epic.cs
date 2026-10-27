@@ -15,6 +15,9 @@ public sealed partial class MainViewModel
     private string _epicDisplayName = "Sin cuenta conectada";
     private string _epicStatus = "Conecta tu cuenta para importar también juegos no instalados.";
     private string _epicLastSync = "Biblioteca de cuenta pendiente de sincronizar";
+    private string _epicState = "Sin conexión";
+    private bool _epicJustAdopted;
+    public string EpicStateLabel { get=>_epicState; private set{_epicState=value;OnPropertyChanged();} }
 
     public bool IsEpicBusy { get => _isEpicBusy; private set { _isEpicBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsEpicIdle)); } }
     public bool IsEpicIdle => !IsEpicBusy;
@@ -45,13 +48,21 @@ public sealed partial class MainViewModel
             var pending = Path.Combine(Path.GetDirectoryName(DatabaseLocation)!, "Epic", "pending-session.bin");
             if (File.Exists(pending))
             {
-                var session = EpicSessionProtector.Unprotect(await File.ReadAllBytesAsync(pending, ct));
-                if (session.AccountId.Length == 0 || session.RefreshToken.Length == 0) throw new System.Security.Cryptography.CryptographicException();
-                await _epicSessions.SaveAsync(session, ct);
-                File.Delete(pending);
+                var bytes=await File.ReadAllBytesAsync(pending, ct);
+                var fingerprint=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+                if(await _store.GetPreferenceAsync("epic.bootstrap.imported",ct)!=fingerprint)
+                {
+                    var session = EpicSessionProtector.Unprotect(bytes);
+                    if (session.AccountId.Length == 0 || session.RefreshToken.Length == 0) throw new System.Security.Cryptography.CryptographicException();
+                    await _epicSessions.SaveAsync(session, ct);
+                    await _store.SetPreferenceAsync("epic.bootstrap.imported",fingerprint,ct);
+                    _epicJustAdopted=true;
+                }
+                try{File.Delete(pending);}catch(Exception exception)when(exception is IOException or UnauthorizedAccessException){}
             }
             var saved = await _store.GetEpicSessionAsync(ct);
             IsEpicConnected = saved is not null;
+            EpicStateLabel=IsEpicConnected?"Sesión guardada":"Sin conexión";
             EpicDisplayName = saved is { } state ? string.IsNullOrWhiteSpace(state.Account.DisplayName) ? "Cuenta Epic conectada" : state.Account.DisplayName : "Sin cuenta conectada";
             EpicLastSyncLabel = saved?.Account.LastSyncUtc is { } last ? $"Última sincronización: {last.ToLocalTime():g}" : "Biblioteca de cuenta pendiente de sincronizar";
             EpicStatus = IsEpicConnected ? "Sesión guardada. Sincroniza para comprobar y actualizar la biblioteca." : "Conecta tu cuenta para importar también juegos no instalados.";
@@ -61,6 +72,7 @@ public sealed partial class MainViewModel
         catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
         {
             IsEpicConnected = false;
+            EpicStateLabel="Reconexión necesaria";
             EpicStatus = "No se pudo abrir la sesión guardada de Epic. Vuelve a conectar; los juegos se conservan.";
         }
     }
@@ -80,23 +92,31 @@ public sealed partial class MainViewModel
         _epicCancellation = new CancellationTokenSource();
         var ct = _epicCancellation.Token;
         IsEpicBusy = true; IsLoading = true;
+        EpicStateLabel="Sincronizando";
+        var acceptingProgress=true;
         try
         {
-            var progress = new Progress<string>(message => { if (!ct.IsCancellationRequested) { EpicStatus = message; StatusMessage = message; } });
+            var progress = new Progress<string>(message => { if (acceptingProgress && IsEpicBusy && !ct.IsCancellationRequested) { EpicStatus = message; StatusMessage = message; } });
             var report = await _epicSync.SyncAsync(EpicOnlyInstalled, progress, ct);
+            acceptingProgress=false;
             await LoadEpicConnectionAsync(ct);
             ResetLibraryFilters();
-            if (!await RefreshAsync(ct)) { EpicStatus = "Epic se guardó, pero la vista no pudo recargarse. Pulsa Actualizar para reintentar."; return; }
+            if (!await RefreshAsync(ct)) { EpicStateLabel="Error al recargar";EpicStatus = "Epic se guardó, pero la vista no pudo recargarse. Pulsa Actualizar para reintentar."; return; }
             SelectedPageIndex = 0; IsLibraryHome = true;
             EpicStatus = $"Epic actualizado: {report.TotalItems} elementos · {report.Added} juegos añadidos · {report.Updated} copias actualizadas · {report.Linked} vinculadas · {report.Installed} instalados · {report.Excluded} excluidos · {report.Pending} pendientes de catálogo.";
-            EpicStatus += $" Horas actualizadas: {report.PlaytimeUpdated} · medios: {report.MediaUpdated} · tareas de medios/horas pendientes: {report.EnrichmentPending}.";
+            EpicStatus += $" Horas actualizadas: {report.PlaytimeUpdated} · sin datos de horas: {report.PlaytimeUnavailable} · medios: {report.MediaUpdated} · tareas de medios/horas pendientes: {report.EnrichmentPending}.";
+            EpicStateLabel=report.Pending>0 || report.EnrichmentPending>0 ? "Actualizado con datos pendientes":"Conectado · biblioteca actualizada";
             if (!report.InstallationComplete) EpicStatus += " Algunas instalaciones no se pudieron verificar; se conservaron sus datos anteriores.";
             StatusMessage = EpicStatus;
         }
-        catch (OperationCanceledException) { EpicStatus = StatusMessage = "Sincronización de Epic cancelada. Se conservan los datos guardados."; }
-        catch (EpicApiException exception) { EpicStatus = StatusMessage = exception.Message; }
-        catch (Exception) { EpicStatus = StatusMessage = "No se pudo guardar o leer la biblioteca de Epic. Vuelve a intentarlo; los datos anteriores se conservan."; }
-        finally { IsEpicBusy = false; IsLoading = false; }
+        catch (OperationCanceledException) { EpicStateLabel="Cancelado";EpicStatus = StatusMessage = _epicSync.LastInventoryCommitted ? "Epic cancelado. El inventario ya estaba guardado; pueden quedar imágenes y horas por actualizar." : "Sincronización de Epic cancelada. Se conserva la biblioteca guardada."; }
+        catch (EpicApiException exception)
+        {
+            EpicStateLabel=exception.Failure switch {EpicFailure.Authentication=>"Reconexión necesaria",EpicFailure.Permission=>"Acceso no permitido",EpicFailure.RateLimited=>"Límite temporal de peticiones",EpicFailure.Storage=>"Error de datos",_=>"No se pudo actualizar"};
+            EpicStatus = StatusMessage = exception.Message+(exception.OperationId is {Length:>=8} id?$" Referencia: {id[..8]}.":"");
+        }
+        catch (Exception) { EpicStateLabel="Error de datos";EpicStatus = StatusMessage = "No se pudo guardar o leer la biblioteca de Epic. Vuelve a intentarlo; los datos anteriores se conservan."; }
+        finally { acceptingProgress=false;IsEpicBusy = false; IsLoading = false; }
     }
 
     public void CancelEpicSync() => _epicCancellation?.Cancel();

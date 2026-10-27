@@ -1,56 +1,80 @@
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models.Epic;
+using System.Collections.Concurrent;
 
 namespace LauncherLess.Desktop.Services.Epic;
 
-public sealed partial class EpicLibrarySyncService(EpicApiClient api, EpicSessionManager sessions, LibraryStore store, EpicInstalledGameScanner? scanner = null, EpicCatalogCache? cache = null) : IDisposable
+public sealed partial class EpicLibrarySyncService(EpicApiClient api, EpicSessionManager sessions, LibraryStore store, IEpicInstalledGameScanner? scanner = null, EpicCatalogCache? cache = null) : IDisposable
 {
     private readonly SemaphoreSlim _sync = new(1, 1);
-    private readonly EpicInstalledGameScanner _scanner = scanner ?? new();
+    private readonly IEpicInstalledGameScanner _scanner = scanner ?? new EpicInstalledGameScanner();
     private readonly EpicCatalogCache _cache = cache ?? new(Path.Combine(Path.GetDirectoryName(store.DatabasePath)!, "Media", "Epic"));
+    private readonly EpicDiagnosticLog _log = new(Path.Combine(Path.GetDirectoryName(store.DatabasePath)!, "Logs", "epic.log"));
+    public bool LastInventoryCommitted { get; private set; }
     public async Task<EpicSyncReport> SyncAsync(bool onlyInstalled, IProgress<string>? progress = null, CancellationToken ct = default)
     {
         if (!await _sync.WaitAsync(0, ct)) throw new InvalidOperationException("Ya hay una sincronización de Epic en curso.");
+        var operation=Guid.NewGuid().ToString("N");
+        LastInventoryCommitted=false;
+        _log.Write(operation,EpicDiagnosticStage.Started);
         try
         {
             var session = await sessions.GetValidAsync(ct: ct);
-            var items = await api.GetLibraryAsync(session, progress, ct);
-            var games = new List<EpicOwnedGame>(); var pending = 0; var excluded = 0;
-            foreach (var item in items)
+            async Task<T> AuthorizedAsync<T>(Func<EpicSession,Task<T>> action)
             {
-                ct.ThrowIfCancellationRequested();
-                if (!EpicApiClient.IsLibraryApplication(item)) { excluded++; continue; }
-                progress?.Report($"Consultando catálogo de Epic · {games.Count + pending + excluded + 1} de {items.Count}…");
+                var used=session;
+                try { return await action(used); }
+                catch(EpicApiException exception) when(exception.Failure==EpicFailure.Authentication)
+                {
+                    var renewed=await sessions.GetValidAsync(true,ct,used.AccessToken);
+                    session=renewed;
+                    return await action(renewed);
+                }
+            }
+            var items = await AuthorizedAsync(s=>api.GetLibraryAsync(s, progress, ct));
+            var games = new ConcurrentBag<EpicOwnedGame>(); var pending = 0; var excluded = 0; var completed=0;
+            await Parallel.ForEachAsync(items,new ParallelOptions { MaxDegreeOfParallelism=3,CancellationToken=ct },async(item,token)=>
+            {
+                if (!EpicApiClient.IsLibraryApplication(item)) { Interlocked.Increment(ref excluded); Interlocked.Increment(ref completed); return; }
                 try
                 {
-                    var catalog = await _cache.GetCatalogAsync(api, session, item, ct);
-                    if (catalog is null) { pending++; continue; }
-                    if (!EpicApiClient.IsPlayableCatalogItem(catalog)) { excluded++; continue; }
-                    games.Add(new EpicOwnedGame(item, catalog.Title.Length > 0 ? catalog.Title : item.Title is { Length: > 0 } ? item.Title : item.AppName, catalog.ManagedBy, catalog));
+                    var catalog = await AuthorizedAsync(s=>_cache.GetCatalogAsync(api,s,item,token));
+                    if (catalog is null) Interlocked.Increment(ref pending);
+                    else if (!EpicApiClient.IsPlayableCatalogItem(catalog)) Interlocked.Increment(ref excluded);
+                    else games.Add(new EpicOwnedGame(item, catalog.Title.Length > 0 ? catalog.Title : item.Title is { Length: > 0 } ? item.Title : item.AppName, catalog.ManagedBy, catalog));
                 }
-                catch (EpicApiException exception) when (exception.Failure is EpicFailure.Service or EpicFailure.Protocol) { pending++; }
-            }
+                catch (EpicApiException exception) when (exception.Failure is EpicFailure.Service or EpicFailure.Protocol or EpicFailure.RateLimited) { Interlocked.Increment(ref pending); }
+                progress?.Report($"Consultando catálogo de Epic · {Interlocked.Increment(ref completed)} de {items.Count}…");
+            });
             progress?.Report("Comprobando instalaciones locales de Epic…");
             var installed = await Task.Run(() => _scanner.Scan(), ct);
             // Local discovery has no ownership semantics; the account snapshot below is atomic.
             var local = await store.UpsertInstalledGamesAsync(installed.Games, ct);
             progress?.Report("Guardando la biblioteca de Epic…");
-            var report = await store.ApplyEpicSnapshotAsync(new EpicLibrarySnapshot(session.AccountId, items, games, installed, excluded, pending, onlyInstalled), ct);
+            var report = await store.ApplyEpicSnapshotAsync(new EpicLibrarySnapshot(session.AccountId, items, games.ToArray(), installed, excluded, pending, onlyInstalled), ct);
+            LastInventoryCommitted=true;
+            _log.Write(operation,EpicDiagnosticStage.InventoryStored);
             progress?.Report("Actualizando horas de Epic…");
             IReadOnlyDictionary<string,long>? times = null;
-            try { times = await api.GetPlaytimeAsync(session, ct); }
+            try { times = await AuthorizedAsync(s=>api.GetPlaytimeAsync(s, ct)); }
             catch (EpicApiException) { }
-            var media = new List<EpicMediaUpdate>();
-            foreach (var game in games)
+            var media = new ConcurrentBag<EpicMediaUpdate>();
+            var mediaGames=games.Where(g=>!onlyInstalled || installed.Games.Any(i=>i.ExternalId==g.Item.AppName)).ToArray();
+            var mediaCompleted=0;
+            await Parallel.ForEachAsync(mediaGames,new ParallelOptions{MaxDegreeOfParallelism=3,CancellationToken=ct},async(game,token)=>
             {
-                ct.ThrowIfCancellationRequested();
-                progress?.Report($"Actualizando imágenes de Epic · {media.Count + 1} de {games.Count}…");
-                media.Add(await _cache.GetMediaAsync(game, ct));
-            }
-            var enrichment = await store.ApplyEpicEnrichmentAsync(session.AccountId, times, media, ct);
+                media.Add(await _cache.GetMediaAsync(game, token));
+                progress?.Report($"Actualizando imágenes de Epic · {Interlocked.Increment(ref mediaCompleted)} de {mediaGames.Length}…");
+            });
+            var enrichment = await store.ApplyEpicEnrichmentAsync(session.AccountId, times, media.ToArray(), ct);
+            _log.Write(operation,EpicDiagnosticStage.Completed);
             return report with { Added = report.Added + local.AddedGames, Linked = report.Linked + local.LinkedCopies,
-                PlaytimeUpdated = enrichment.PlaytimeUpdated, MediaUpdated = enrichment.MediaUpdated, EnrichmentPending = enrichment.Pending };
+                PlaytimeUpdated = enrichment.PlaytimeUpdated, MediaUpdated = enrichment.MediaUpdated, EnrichmentPending = enrichment.Pending, PlaytimeUnavailable=enrichment.PlaytimeUnavailable };
         }
+        catch(OperationCanceledException) { _log.Write(operation,EpicDiagnosticStage.Cancelled); throw; }
+        catch(EpicApiException exception) { exception.OperationId=operation; _log.Write(operation,EpicDiagnosticStage.Failed,exception.Failure); throw; }
+        catch(Exception exception) when(exception is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+        { _log.Write(operation,EpicDiagnosticStage.Failed,EpicFailure.Storage); throw new EpicApiException(EpicFailure.Storage,"No se pudieron actualizar los datos de Epic. Comprueba el acceso al archivo de biblioteca y vuelve a intentarlo."){OperationId=operation}; }
         finally { _sync.Release(); }
     }
     public void Dispose() { if (cache is null) _cache.Dispose(); }

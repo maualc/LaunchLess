@@ -22,7 +22,8 @@ public sealed record Game(
 
     private string? SteamAppId => Copies.FirstOrDefault(copy => copy.Store == "Steam")?.ExternalId;
 
-    public string? IconSource => Copies.Select(copy => copy.IconUrl).FirstOrDefault(icon => !string.IsNullOrWhiteSpace(icon)) ?? CoverPath;
+    public string? IconSource => Copies.Select(copy => copy.IconUrl).FirstOrDefault(icon => !string.IsNullOrWhiteSpace(icon)) ?? CoverPath
+        ?? Copies.Select(GameArtworkResolver.EpicCover).FirstOrDefault(path=>path is not null);
 
     public string? ArtworkSource => CoverPath
         ?? Copies.Select(GameArtworkResolver.EpicCover).FirstOrDefault(path => path is not null)
@@ -35,7 +36,7 @@ public sealed record Game(
 
     public string CopiesLabel => Copies.Count > 1 ? $"{Copies.Count} copias disponibles" : SourcesLabel;
 
-    public string PlaytimeLabel => FormatDuration(PlaytimeSeconds);
+    public string PlaytimeLabel => PlaytimeSeconds==0 && Copies.Count>0 && Copies.All(c=>c.Store=="Epic" && c.PlaytimeState=="Unknown") ? "Sin datos" : FormatDuration(PlaytimeSeconds);
 
     public string LastPlayedLabel => LastPlayedAtUtc is null
         ? PlaytimeSeconds > 0 ? "Última partida no disponible" : "Sin última partida registrada"
@@ -118,7 +119,7 @@ public sealed record GameCopy(
     public string LaunchDescription => Store switch
     {
         "Steam" => $"Steam · AppID {ExternalId}",
-        "Epic" => string.IsNullOrWhiteSpace(ManagedBy) ? $"Epic Games · {ExternalId}" : $"Epic Games · requiere {ManagedBy}",
+        "Epic" => string.IsNullOrWhiteSpace(ManagedBy) ? "Epic Games" : $"Epic Games · requiere {ManagedBy}",
         "Emulador" => $"{Path.GetFileName(LaunchTarget)} · {ExternalId}",
         _ => LaunchTarget
     };
@@ -156,7 +157,9 @@ public sealed record InstalledGameImport(
     string Name,
     string LaunchTarget,
     string Arguments,
-    string WorkingDirectory);
+    string WorkingDirectory,
+    string? ProviderNamespace = null,
+    string? CatalogItemId = null);
 
 public sealed record InstalledImportReport(int AddedGames, int LinkedCopies, int UpdatedCopies, int TotalGames);
 

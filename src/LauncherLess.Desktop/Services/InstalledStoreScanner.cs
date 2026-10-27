@@ -20,7 +20,7 @@ public sealed class InstalledStoreScanner
 
     private static IReadOnlyList<InstalledGameImport> ScanEpicGames() => new Epic.EpicInstalledGameScanner().Scan().Games;
 
-    private static IReadOnlyList<InstalledGameImport> ScanGogGames()
+    internal static IReadOnlyList<InstalledGameImport> ScanGogGames()
     {
         var imports = new List<InstalledGameImport>();
         foreach (var entry in GetGogUninstallEntries())

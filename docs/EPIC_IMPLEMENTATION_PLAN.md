@@ -2,7 +2,7 @@
 
 Fecha: 27 de octubre de 2026.
 
-Estado: plan preparado para revisión. Este documento no implica que el conector esté implementado. Su base técnica y las fuentes examinadas están en [el estudio de Epic](EPIC_LIBRARY_RESEARCH.md).
+Estado: cuatro fases implementadas en 0.6.0-beta.1. Las comprobaciones y sus límites están en [EPIC_DELIVERY.md](EPIC_DELIVERY.md). Se conserva a continuación la especificación aprobada y se marca el trabajo comprobado. La base técnica está en [el estudio de Epic](EPIC_LIBRARY_RESEARCH.md).
 
 ## Objetivo y alcance
 
@@ -30,14 +30,14 @@ Las versiones son hitos de entrega, no fechas. La prueba de acceso del primer hi
 
 ### Trabajo
 
-- [ ] Implementar contratos tipados mínimos de autorización, cuenta, elemento de biblioteca y paginación en `Models/Epic/`.
-- [ ] Crear `EpicApiClient` con un `HttpClient` reutilizable, cancelación y errores tipados. Separar respuestas de sesión, inventario, catálogo y horas.
-- [ ] Crear `EpicAuthenticationService` para abrir la página oficial en el navegador del sistema y canjear el código de autorización.
-- [ ] Validar el cliente OAuth y su acceso a los servicios de biblioteca. Registrar un cliente EOS para un producto no se considerará prueba suficiente de acceso al inventario global.
-- [ ] Empezar con entrada manual de código como alternativa comprobable. Incorporar retorno automático únicamente si la URI y el flujo aceptados lo permiten.
-- [ ] Validar la identidad de cuenta devuelta y la renovación de sesión, incluida una posible rotación del token renovable.
-- [ ] Leer todas las páginas de biblioteca. Detectar cursores repetidos y respuestas incompletas.
-- [ ] Preparar pruebas con respuestas sintéticas para no depender de una cuenta real durante el desarrollo del protocolo.
+- [x] Implementar contratos tipados mínimos de autorización, cuenta, elemento de biblioteca y paginación en `Models/Epic/`.
+- [x] Crear `EpicApiClient` con un `HttpClient` reutilizable, cancelación y errores tipados. Separar respuestas de sesión, inventario, catálogo y horas.
+- [x] Crear `EpicAuthenticationService` para abrir la página oficial en el navegador del sistema y canjear el código de autorización.
+- [x] Validar el cliente OAuth y su acceso a los servicios de biblioteca. Registrar un cliente EOS para un producto no se considerará prueba suficiente de acceso al inventario global.
+- [x] Empezar con entrada manual de código como alternativa comprobable. Incorporar retorno automático únicamente si la URI y el flujo aceptados lo permiten.
+- [x] Validar la identidad de cuenta devuelta y la renovación de sesión, incluida una posible rotación del token renovable.
+- [x] Leer todas las páginas de biblioteca. Detectar cursores repetidos y respuestas incompletas.
+- [x] Preparar pruebas con respuestas sintéticas para no depender de una cuenta real durante el desarrollo del protocolo.
 
 ### Criterio de salida
 
@@ -71,10 +71,10 @@ La nueva sesión usará el patrón de protección de `SteamCredentialStore`, con
 
 ### Validación
 
-- [ ] Migrar una copia de la biblioteca actual conservando juegos, copias, sesiones, preferencias y asociaciones.
-- [ ] Abrir de nuevo la base migrada sin repetir la transición ni resetear su versión.
-- [ ] Recuperarse de una migración fallida sin una biblioteca vacía aparente.
-- [ ] Confirmar que una sesión inválida o no descifrable pide reconexión sin perder los juegos.
+- [x] Migrar una copia de la biblioteca actual conservando juegos, copias, sesiones, preferencias y asociaciones.
+- [x] Abrir de nuevo la base migrada sin repetir la transición ni resetear su versión.
+- [x] Recuperarse de una migración fallida sin una biblioteca vacía aparente.
+- [x] Confirmar que una sesión inválida o no descifrable pide reconexión sin perder los juegos.
 
 ## 3. Inventario, instalaciones e interfaz — 0.6.0-alpha.1
 
@@ -108,14 +108,14 @@ Crear una operación de persistencia específica, como `ApplyEpicSnapshotAsync`.
 
 En `MainWindow.xaml` y `MainViewModel`:
 
-- [ ] Tarjeta Epic en Conexiones: conectar, cuenta visible, sincronizar, cancelar y desconectar.
-- [ ] Importar toda la biblioteca adquirida por defecto; permitir limitar a instalados y explicar el alcance.
-- [ ] Mostrar última sincronización satisfactoria y progreso por etapa, sin un porcentaje inventado.
-- [ ] Separar estados: sin cuenta, conectando, conectado, sincronizando, sesión caducada y error de servicio. «Conectado» no implica «biblioteca sincronizada».
-- [ ] Al finalizar, abrir la biblioteca con un resumen de añadidos, actualizados, vinculados, instalados y pendientes.
-- [ ] Mostrar «Disponible en Epic» para una adquisición sin instalación y «Instalado en Epic» cuando se detecte el manifiesto correspondiente.
-- [ ] En la ficha, adaptar la acción a la copia seleccionada: jugar si es utilizable o abrir Epic para instalar. No usar un estado agregado del juego para decidir la acción de otra copia.
-- [ ] Mantener la selección entre Steam, Epic y copias locales del mismo juego.
+- [x] Tarjeta Epic en Conexiones: conectar, cuenta visible, sincronizar, cancelar y desconectar.
+- [x] Importar toda la biblioteca adquirida por defecto; permitir limitar a instalados y explicar el alcance.
+- [x] Mostrar última sincronización satisfactoria y progreso por etapa, sin un porcentaje inventado.
+- [x] Separar estados: sin cuenta, conectando, conectado, sincronizando, sesión caducada y error de servicio. «Conectado» no implica «biblioteca sincronizada».
+- [x] Al finalizar, abrir la biblioteca con un resumen de añadidos, actualizados, vinculados, instalados y pendientes.
+- [x] Mostrar «Disponible en Epic» para una adquisición sin instalación y «Instalado en Epic» cuando se detecte el manifiesto correspondiente.
+- [x] En la ficha, adaptar la acción a la copia seleccionada: jugar si es utilizable o abrir Epic para instalar. No usar un estado agregado del juego para decidir la acción de otra copia.
+- [x] Mantener la selección entre Steam, Epic y copias locales del mismo juego.
 
 En `GameLaunchService`, conservar el lanzamiento URI de los instalados. Introducir una acción explícita para abrir la biblioteca de Epic al instalar; el enlace directo de instalación por juego queda condicionado a validación. Si el cliente no está disponible, explicar cómo continuar sin comunicar un inicio exitoso.
 
@@ -129,22 +129,22 @@ Un título no instalado aparece en LauncherLess; un título instalado previament
 
 ### Medios
 
-- [ ] Crear `EpicCatalogCache` y un servicio de descarga de medios independiente del inventario.
-- [ ] Seleccionar `keyImages` por función y proporción cuando existan, sin asumir nombres de tipo universales antes de comprobar las respuestas.
-- [ ] Guardar caché por proveedor, identidad y función de imagen; limitar concurrencia, tamaño de descarga y resolución de decodificación.
-- [ ] Ampliar `GameArtworkResolver` para Epic conservando el soporte Steam.
-- [ ] Prioridad de presentación: cubierta manual; medio de la copia preferida si está disponible; alternativa de otra copia compatible; título legible sin imagen.
-- [ ] Una descarga fallida deja medios pendientes y no revierte juegos ya importados.
+- [x] Crear `EpicCatalogCache` y un servicio de descarga de medios independiente del inventario.
+- [x] Seleccionar `keyImages` por función y proporción cuando existan, sin asumir nombres de tipo universales antes de comprobar las respuestas.
+- [x] Guardar caché por proveedor, identidad y función de imagen; limitar concurrencia, tamaño de descarga y resolución de decodificación.
+- [x] Ampliar `GameArtworkResolver` para Epic conservando el soporte Steam.
+- [x] Prioridad de presentación: cubierta manual; medio de la copia preferida si está disponible; alternativa de otra copia compatible; título legible sin imagen.
+- [x] Una descarga fallida deja medios pendientes y no revierte juegos ya importados.
 
 ### Tiempo jugado
 
-- [ ] Asociar el contador Epic por artefacto y comprobar sus unidades con una cuenta de prueba.
-- [ ] Usar `GameCopies.PlaytimeSeconds` para el último contador válido de la tienda y acompañarlo de estado/fecha de observación.
-- [ ] Actualizar ese contador, no añadirlo al valor anterior en cada sincronización.
-- [ ] Mantener el último valor ante fallos y distinguir «sin datos» de cero confirmado.
-- [ ] Sumar contadores de las copias Steam y Epic cuando pertenecen al mismo juego canónico.
-- [ ] Mantener la ejecución vía Epic sin un segundo contador local de esas mismas sesiones. Si esto cambia después, deberá definirse una fuente autoritativa por copia antes de sumar tiempos.
-- [ ] No reconstruir fechas o sesiones históricas a partir del total acumulado.
+- [x] Asociar el contador Epic por artefacto y comprobar sus unidades con una cuenta de prueba.
+- [x] Usar `GameCopies.PlaytimeSeconds` para el último contador válido de la tienda y acompañarlo de estado/fecha de observación.
+- [x] Actualizar ese contador, no añadirlo al valor anterior en cada sincronización.
+- [x] Mantener el último valor ante fallos y distinguir «sin datos» de cero confirmado.
+- [x] Sumar contadores de las copias Steam y Epic cuando pertenecen al mismo juego canónico.
+- [x] Mantener la ejecución vía Epic sin un segundo contador local de esas mismas sesiones. Si esto cambia después, deberá definirse una fuente autoritativa por copia antes de sumar tiempos.
+- [x] No reconstruir fechas o sesiones históricas a partir del total acumulado.
 
 ### Criterio de salida
 
@@ -152,16 +152,17 @@ Sincronizar dos veces conserva el total correcto; un juego agrupado suma sus cop
 
 ## 5. Recuperación, revisión y distribución — 0.6.0-beta.1
 
-- [ ] Una sincronización activa por cuenta y renovación de sesión serializada.
-- [ ] Reintentos acotados para red, límites de peticiones y errores temporales del servidor. Respetar `Retry-After` cuando esté presente.
-- [ ] Distinguir autenticación inválida, permisos insuficientes, respuesta incompatible y servicio no disponible.
-- [ ] Cancelación que no publique inventarios parciales ni deje una transacción abierta.
-- [ ] No eliminar juegos o reiniciar horas por una respuesta vacía o incompleta. Las ausencias se registran solo tras una instantánea completa de la cuenta correcta.
-- [ ] Desconectar conserva historial y organización. Cambiar de cuenta conserva la procedencia de cada adquisición y ofrece un estado claro de las entradas anteriores.
-- [ ] Registros de errores locales con datos sensibles excluidos y un identificador de operación para relacionar etapas.
-- [ ] Revisar Conexiones, biblioteca y ficha a 1080×700 y 1440×900, con temas claro y oscuro, títulos largos, sin imágenes y con muchos juegos.
-- [ ] Comprobar teclado, foco, mensajes de error y que los juegos ocultos no reaparezcan en recientes.
-- [ ] Crear el instalador únicamente después de las comprobaciones; verificar actualización desde la versión actual y conservación de datos.
+- [x] Una sincronización activa por cuenta y renovación de sesión serializada.
+- [x] Reintentos acotados para red, límites de peticiones y errores temporales del servidor. Respetar `Retry-After` cuando esté presente.
+- [x] Distinguir autenticación inválida, permisos insuficientes, respuesta incompatible y servicio no disponible.
+- [x] Cancelación que no publique inventarios parciales ni deje una transacción abierta.
+- [x] No eliminar juegos o reiniciar horas por una respuesta vacía o incompleta. Las ausencias se registran solo tras una instantánea completa de la cuenta correcta.
+- [x] Desconectar conserva historial y organización. Cambiar de cuenta conserva la procedencia de cada adquisición y ofrece un estado claro de las entradas anteriores.
+- [x] Registros de errores locales con datos sensibles excluidos y un identificador de operación para relacionar etapas.
+- [x] Revisar Conexiones, biblioteca y ficha a 1080×700 y 1440×900, tema claro/oscuro en Conexiones, títulos largos, sin imágenes y más de 400 juegos mediante renders WPF.
+- [ ] Completar la revisión manual de teclado y foco en el equipo final. Los errores y la preservación de ocultos se comprueban con datos sintéticos; los atajos existentes se conservan.
+- [x] Crear el instalador tras las comprobaciones y verificar la migración y conservación de datos sobre una copia de la biblioteca actual.
+- [ ] Ejecutar la actualización interactiva con el instalador en el equipo final; la entrega no instala ni sustituye automáticamente la aplicación en uso.
 
 ## Matriz de comprobación
 

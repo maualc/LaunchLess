@@ -13,7 +13,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private readonly GameLaunchService _launcher;
     private readonly SteamIntegrationService _steam;
     private readonly SteamCredentialStore _steamCredentials;
-    private readonly InstalledStoreScanner _installedStoreScanner = new();
     private CancellationTokenSource? _searchCancellation;
     private CancellationTokenSource? _achievementCancellation;
     private string _searchText = string.Empty;
@@ -337,6 +336,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             StatusMessage = Profile.GamesTotal == 0
                 ? "Añade un juego para empezar a construir tu biblioteca."
                 : $"{Profile.GamesTotal} juegos guardados en este equipo.";
+            if(_epicJustAdopted && IsEpicConnected)
+            {
+                _epicJustAdopted=false;
+                await SyncEpicAsync();
+            }
         }
         catch (Exception exception)
         {
@@ -392,6 +396,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 : $"{games.Count} juegos · los cambios se guardan en este equipo.";
             return true;
         }
+        catch(OperationCanceledException) when(cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception exception)
         {
             StatusMessage = $"No se pudo actualizar la biblioteca: {exception.Message}";
@@ -479,9 +484,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             IsLoading = true;
             StatusMessage = "Buscando juegos instalados de Epic Games y GOG…";
-            var importedGames = await Task.Run(_installedStoreScanner.Scan, cancellationToken);
-            if (importedGames.Count == 0)
+            var epicScan=await Task.Run(()=>new Services.Epic.EpicInstalledGameScanner().Scan(),cancellationToken);
+            var importedGames=epicScan.Games.Concat(await Task.Run(InstalledStoreScanner.ScanGogGames,cancellationToken))
+                .GroupBy(g=>$"{g.Store}:{g.ExternalId}",StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).ToArray();
+            await _store.ReconcileEpicInstallationsAsync(epicScan,cancellationToken);
+            if (importedGames.Length == 0)
             {
+                await RefreshAsync(cancellationToken);
                 StatusMessage = "No se encontraron instalaciones de Epic Games o GOG en este equipo.";
                 return;
             }
@@ -606,7 +615,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             StatusMessage = store switch
             {
                 "Steam" => $"Se ha enviado {title} a Steam. Sus horas se actualizarán al sincronizar la biblioteca.",
-                "Epic" => $"Se ha enviado {title} a Epic Games. La tienda no proporciona horas importables en esta integración.",
+                "Epic" => SelectedGameCopy.IsInstalled ? $"Se ha enviado {title} a Epic Games. Sus horas se actualizan al sincronizar Epic." : "Se ha abierto la biblioteca de Epic. Instala el juego en el cliente y después actualiza las instalaciones en LauncherLess.",
                 _ => $"Se ha iniciado {title}. Registraré la sesión mientras siga abierto."
             };
             if (store is not ("Steam" or "Epic"))

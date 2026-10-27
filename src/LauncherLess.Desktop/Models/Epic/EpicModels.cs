@@ -17,11 +17,12 @@ public sealed record EpicLibraryItem(string Namespace, string CatalogItemId, str
     public string Identity => $"{Namespace}:{CatalogItemId}:{AppName}";
 }
 
-public enum EpicFailure { Authentication, Permission, RateLimited, Service, Protocol }
+public enum EpicFailure { Authentication, Permission, RateLimited, Service, Protocol, Storage }
 
 public sealed class EpicApiException(EpicFailure failure, string message) : Exception(message)
 {
     public EpicFailure Failure { get; } = failure;
+    public string? OperationId { get; internal set; }
 }
 
 public sealed record EpicAuthenticationResult(EpicSession Session, IReadOnlyList<EpicLibraryItem> Items);
@@ -34,7 +35,7 @@ public sealed record EpicInstalledScan(IReadOnlyList<InstalledGameImport> Games,
 public sealed record EpicLibrarySnapshot(string AccountId, IReadOnlyList<EpicLibraryItem> AllItems, IReadOnlyList<EpicOwnedGame> Games,
     EpicInstalledScan Installed, int Excluded, int Pending, bool OnlyInstalled = false);
 public sealed record EpicSyncReport(int TotalItems, int Added, int Updated, int Linked, int Installed, int Excluded, int Pending, bool InstallationComplete,
-    int PlaytimeUpdated = 0, int MediaUpdated = 0, int EnrichmentPending = 0);
+    int PlaytimeUpdated = 0, int MediaUpdated = 0, int EnrichmentPending = 0, int PlaytimeUnavailable = 0);
 public sealed record EpicAccount(long Id, string ExternalId, string DisplayName, DateTimeOffset? LastSyncUtc);
 public sealed record EpicMediaUpdate(EpicLibraryItem Item, string? CoverUrl, string? BackgroundUrl, string? CoverPath, string? BackgroundPath);
-public sealed record EpicEnrichmentResult(int PlaytimeUpdated, int MediaUpdated, int Pending);
+public sealed record EpicEnrichmentResult(int PlaytimeUpdated, int MediaUpdated, int Pending, int PlaytimeUnavailable = 0);

@@ -16,6 +16,9 @@ public sealed class EpicApiOptions
     public Uri AccountService { get; init; } = new("https://account-public-service-prod03.ol.epicgames.com/");
     public Uri LibraryService { get; init; } = new("https://library-service.live.use1a.on.epicgames.com/");
     public Uri CatalogService { get; init; } = new("https://catalog-public-service-prod06.ol.epicgames.com/");
+    public int MaxGetAttempts { get; init; } = 3;
+    public TimeSpan RetryBaseDelay { get; init; } = TimeSpan.FromSeconds(1);
+    public int MaxResponseBytes { get; init; } = 16 * 1024 * 1024;
 }
 
 public sealed partial class EpicApiClient : IDisposable
@@ -26,7 +29,7 @@ public sealed partial class EpicApiClient : IDisposable
     public EpicApiClient(HttpClient? http = null, EpicApiOptions? options = null)
     {
         _ownsHttp = http is null;
-        _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(35) };
+        _http = http ?? new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}) { Timeout = TimeSpan.FromSeconds(35) };
         _options = options ?? new EpicApiOptions();
     }
 
@@ -68,7 +71,7 @@ public sealed partial class EpicApiClient : IDisposable
         if (id.Length == 0 || access.Length == 0 || refresh.Length == 0)
             throw new EpicApiException(EpicFailure.Protocol, "Epic no devolvió una sesión completa. Vuelve a conectar la cuenta.");
         var expires = ReadDate(root, "expires_at");
-        if (expires is null && root.TryGetProperty("expires_in", out var seconds) && seconds.TryGetInt64(out var lifetime) && lifetime is > 0 and < 31536000)
+        if (expires is null && root.TryGetProperty("expires_in", out var seconds) && seconds.ValueKind == JsonValueKind.Number && seconds.TryGetInt64(out var lifetime) && lifetime is > 0 and < 31536000)
             expires = DateTimeOffset.UtcNow.AddSeconds(lifetime);
         if (expires is null || expires <= DateTimeOffset.UtcNow)
             throw new EpicApiException(EpicFailure.Authentication, "La sesión de Epic recibida ya ha caducado. Solicita un código nuevo.");
@@ -96,7 +99,7 @@ public sealed partial class EpicApiClient : IDisposable
             using var request = Authorized(new Uri(_options.LibraryService, path), session);
             using var json = await SendJsonAsync(request, ct);
             var root = json.RootElement;
-            if (!root.TryGetProperty("records", out var records) || records.ValueKind != JsonValueKind.Array ||
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("records", out var records) || records.ValueKind != JsonValueKind.Array ||
                 !root.TryGetProperty("responseMetadata", out var metadata) || metadata.ValueKind != JsonValueKind.Object)
                 throw new EpicApiException(EpicFailure.Protocol, "La respuesta de biblioteca de Epic está incompleta. Se conserva la biblioteca anterior.");
             foreach (var value in records.EnumerateArray())
@@ -105,6 +108,8 @@ public sealed partial class EpicApiClient : IDisposable
                 var item = new EpicLibraryItem(Text(value, "namespace"), Text(value, "catalogItemId"), Text(value, "appName"), Text(value, "sandboxType"), Text(value, "title"));
                 items.TryAdd(item.Identity, item);
             }
+            if (metadata.TryGetProperty("nextCursor", out var next) && next.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+                throw new EpicApiException(EpicFailure.Protocol, "Epic devolvió un cursor incompatible. La biblioteca anterior se conserva.");
             cursor = Text(metadata, "nextCursor");
             if (cursor.Length == 0) return items.Values.ToArray();
             if (!cursors.Add(cursor)) throw new EpicApiException(EpicFailure.Protocol, "Epic repitió una página. La sincronización se ha detenido sin modificar la propiedad de los juegos.");
@@ -121,24 +126,65 @@ public sealed partial class EpicApiClient : IDisposable
 
     private async Task<JsonDocument> SendJsonAsync(HttpRequestMessage request, CancellationToken ct)
     {
-        try
+        var attempts = request.Method == HttpMethod.Get ? Math.Clamp(_options.MaxGetAttempts, 1, 5) : 1;
+        for (var attempt = 0; attempt < attempts; attempt++)
         {
-            request.Headers.UserAgent.ParseAdd("LauncherLess/0.6 EpicLibrary");
-            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-            if (!response.IsSuccessStatusCode)
-                throw HttpError(response.StatusCode);
-            await using var stream = await response.Content.ReadAsStreamAsync(ct);
-            var document = await JsonDocument.ParseAsync(stream, new JsonDocumentOptions { MaxDepth = 64 }, ct);
-            if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("errorCode", out _))
+            ct.ThrowIfCancellationRequested();
+            using var outgoing = request.Method == HttpMethod.Get ? CloneGet(request) : request;
+            outgoing.Headers.UserAgent.ParseAdd("LauncherLess/0.6 EpicLibrary");
+            try
             {
-                document.Dispose();
-                throw new EpicApiException(EpicFailure.Authentication, "Epic rechazó la sesión o el código. Vuelve a conectar la cuenta.");
+                using var response = await _http.SendAsync(outgoing, HttpCompletionOption.ResponseHeadersRead, ct);
+                if (!response.IsSuccessStatusCode)
+                {
+                    var transient = response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout or HttpStatusCode.InternalServerError or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout;
+                    if (transient && attempt + 1 < attempts)
+                    {
+                        var retryAfter = response.Headers.RetryAfter?.Delta ?? (response.Headers.RetryAfter?.Date - DateTimeOffset.UtcNow);
+                        var delay = retryAfter ?? TimeSpan.FromMilliseconds(_options.RetryBaseDelay.TotalMilliseconds * Math.Pow(2, attempt));
+                        if (delay > TimeSpan.FromSeconds(30)) throw HttpError(response.StatusCode);
+                        await Task.Delay(delay < TimeSpan.Zero ? TimeSpan.Zero : delay, ct);
+                        continue;
+                    }
+                    throw HttpError(response.StatusCode);
+                }
+                if (response.Content.Headers.ContentLength > _options.MaxResponseBytes) throw new EpicApiException(EpicFailure.Protocol, "La respuesta de Epic supera el tamaño previsto. Se conserva la biblioteca anterior.");
+                await using var stream = await response.Content.ReadAsStreamAsync(ct);
+                using var buffer = new MemoryStream();
+                var chunk = new byte[64 * 1024]; int count;
+                while ((count = await stream.ReadAsync(chunk, ct)) > 0)
+                {
+                    if (buffer.Length + count > _options.MaxResponseBytes) throw new EpicApiException(EpicFailure.Protocol, "La respuesta de Epic supera el tamaño previsto.");
+                    await buffer.WriteAsync(chunk.AsMemory(0, count), ct);
+                }
+                var document = JsonDocument.Parse(buffer.ToArray(), new JsonDocumentOptions { MaxDepth = 64 });
+                if (document.RootElement.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array)) { document.Dispose(); throw new EpicApiException(EpicFailure.Protocol, "Epic devolvió una respuesta incompatible."); }
+                if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("errorCode", out _))
+                {
+                    var error = Text(document.RootElement, "errorCode"); document.Dispose();
+                    if (error.Contains("invalid_client", StringComparison.OrdinalIgnoreCase) || error.Contains("access_denied", StringComparison.OrdinalIgnoreCase)) throw HttpError(HttpStatusCode.Forbidden);
+                    if (error.Contains("oauth", StringComparison.OrdinalIgnoreCase) || error.Contains("authentication", StringComparison.OrdinalIgnoreCase)) throw HttpError(HttpStatusCode.Unauthorized);
+                    throw HttpError(HttpStatusCode.ServiceUnavailable);
+                }
+                return document;
             }
-            return document;
+            catch (JsonException) { throw new EpicApiException(EpicFailure.Protocol, "Epic devolvió una respuesta incompatible. No se ha sustituido la biblioteca anterior."); }
+            catch (Exception exception) when (exception is HttpRequestException or IOException)
+            {
+                if(attempt + 1 < attempts) await Task.Delay(_options.RetryBaseDelay * (attempt + 1), ct);
+                else throw new EpicApiException(EpicFailure.Service, "No se pudo contactar con Epic. Comprueba la conexión y vuelve a intentarlo.");
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested && attempt + 1 < attempts) { await Task.Delay(_options.RetryBaseDelay * (attempt + 1), ct); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new EpicApiException(EpicFailure.Service, "Epic tardó demasiado en responder. Vuelve a intentarlo."); }
         }
-        catch (JsonException) { throw new EpicApiException(EpicFailure.Protocol, "Epic devolvió una respuesta incompatible. No se ha sustituido la biblioteca anterior."); }
-        catch (HttpRequestException) { throw new EpicApiException(EpicFailure.Service, "No se pudo contactar con Epic. Comprueba la conexión y vuelve a intentarlo."); }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new EpicApiException(EpicFailure.Service, "Epic tardó demasiado en responder. Vuelve a intentarlo."); }
+        throw HttpError(HttpStatusCode.ServiceUnavailable);
+    }
+
+    private static HttpRequestMessage CloneGet(HttpRequestMessage source)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, source.RequestUri);
+        foreach (var header in source.Headers) request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        return request;
     }
 
     private static EpicApiException HttpError(HttpStatusCode status) => status switch

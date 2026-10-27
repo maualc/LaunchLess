@@ -4,9 +4,12 @@ using System.Text.Json;
 
 namespace LauncherLess.Desktop.Services.Epic;
 
-public sealed class EpicInstalledGameScanner
+public interface IEpicInstalledGameScanner { EpicInstalledScan Scan(); }
+
+public sealed class EpicInstalledGameScanner : IEpicInstalledGameScanner
 {
-    public EpicInstalledScan Scan(IEnumerable<string>? manifestDirectories = null)
+    public EpicInstalledScan Scan() => Scan(null);
+    public EpicInstalledScan Scan(IEnumerable<string>? manifestDirectories)
     {
         var games = new Dictionary<string, InstalledGameImport>(StringComparer.Ordinal);
         var pending = 0;
@@ -31,7 +34,9 @@ public sealed class EpicInstalledGameScanner
                     if (app.Length == 0 || location.Length == 0) { pending++; continue; }
                     if (!Directory.Exists(location)) { pending++; continue; }
                     games[app] = new InstalledGameImport("Epic", app, title.Length > 0 ? title : app,
-                        InstalledStoreScanner.BuildEpicLaunchUri(root, app), "", Path.GetFullPath(location));
+                        InstalledStoreScanner.BuildEpicLaunchUri(root, app), "", Path.GetFullPath(location),
+                        InstalledStoreScanner.ReadString(root,"CatalogNamespace") is {Length:>0} ns ? ns : null,
+                        InstalledStoreScanner.ReadString(root,"CatalogItemId") is {Length:>0} catalog ? catalog : null);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException) { pending++; }
             }

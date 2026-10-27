@@ -156,9 +156,30 @@ public sealed partial class LibraryStore
             INSERT INTO ProviderSyncRuns(Id,AccountId,CompletedAtUtc,ItemsCount) VALUES($run,$account,$now,$count);
             UPDATE ProviderAccounts SET LastSuccessfulSyncUtc=$now WHERE Id=$account;
             """, ("$run", runId), ("$account", accountId), ("$now", now), ("$count", snapshot.AllItems.Count))) await complete.ExecuteNonQueryAsync(ct);
+        ct.ThrowIfCancellationRequested();
         transaction.Commit();
         return new EpicSyncReport(snapshot.AllItems.Count, added, updated, linked, snapshot.Games.Count(g => installedByApp.ContainsKey(g.Item.AppName)), excluded, snapshot.Pending, snapshot.Installed.IsComplete);
     }
 
     public static string EpicLaunchUri(EpicLibraryItem item) => $"com.epicgames.launcher://apps/{Uri.EscapeDataString(item.Namespace)}%3A{Uri.EscapeDataString(item.CatalogItemId)}%3A{Uri.EscapeDataString(item.AppName)}?action=launch&silent=true";
+
+    public async Task ReconcileEpicInstallationsAsync(EpicInstalledScan scan,CancellationToken ct=default)
+    {
+        await using var connection=await OpenAsync(ct); using var transaction=connection.BeginTransaction();
+        var now=UtcNow();
+        if(scan.IsComplete)
+        {
+            await using var reset=EpicCommand(connection,transaction,"UPDATE GameCopies SET InstallState='NotInstalled',InstallationObservedAtUtc=$now WHERE Store='Epic';",("$now",now));
+            await reset.ExecuteNonQueryAsync(ct);
+        }
+        foreach(var game in scan.Games)
+        {
+            await using var update=EpicCommand(connection,transaction,"""
+                UPDATE GameCopies SET InstallState='Installed',InstallationObservedAtUtc=$now,WorkingDirectory=$working,LaunchTarget=$launch
+                WHERE Store='Epic' AND ExternalId=$app AND ($namespace IS NULL OR ProviderNamespace IS NULL OR (ProviderNamespace=$namespace AND CatalogItemId=$catalog));
+                """,("$now",now),("$working",game.WorkingDirectory),("$launch",game.LaunchTarget),("$app",game.ExternalId),("$namespace",game.ProviderNamespace),("$catalog",game.CatalogItemId));
+            await update.ExecuteNonQueryAsync(ct);
+        }
+        ct.ThrowIfCancellationRequested(); transaction.Commit();
+    }
 }

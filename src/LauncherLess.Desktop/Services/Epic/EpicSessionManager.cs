@@ -12,17 +12,20 @@ public sealed class EpicSessionManager(EpicApiClient api, EpicSessionStore store
         try { await store.SaveAsync(session, ct); _session = session; }
         finally { _gate.Release(); }
     }
-    public async Task<EpicSession> GetValidAsync(bool forceRenewal = false, CancellationToken ct = default)
+    public async Task<EpicSession> GetValidAsync(bool forceRenewal = false, CancellationToken ct = default, string? rejectedAccessToken = null)
     {
         await _gate.WaitAsync(ct);
         try
         {
             _session ??= await store.LoadAsync(ct);
             if (_session is null) throw new EpicApiException(EpicFailure.Authentication, "Conecta tu cuenta de Epic desde Conexiones.");
+            if (forceRenewal && rejectedAccessToken is not null && _session.AccessToken != rejectedAccessToken) forceRenewal = false;
             if (forceRenewal || _session.ExpiresAtUtc <= DateTimeOffset.UtcNow.AddMinutes(1))
             {
                 if (_session.RefreshExpiresAtUtc <= DateTimeOffset.UtcNow) throw new EpicApiException(EpicFailure.Authentication, "La sesión de Epic ha caducado. Vuelve a conectar la cuenta.");
-                var renewed = await api.RenewSessionAsync(_session.RefreshToken, ct);
+                var received = await api.RenewSessionAsync(_session.RefreshToken, ct);
+                var renewed = new EpicSession { AccountId=received.AccountId, DisplayName=string.IsNullOrWhiteSpace(received.DisplayName)?_session.DisplayName:received.DisplayName,
+                    AccessToken=received.AccessToken,RefreshToken=received.RefreshToken,ExpiresAtUtc=received.ExpiresAtUtc,RefreshExpiresAtUtc=received.RefreshExpiresAtUtc };
                 if (renewed.AccountId != _session.AccountId) throw new EpicApiException(EpicFailure.Authentication, "La sesión renovada no corresponde a la cuenta conectada.");
                 // Once the server rotates a refresh token, saving it must survive user cancellation.
                 await store.SaveAsync(renewed, CancellationToken.None);

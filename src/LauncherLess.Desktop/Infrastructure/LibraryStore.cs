@@ -508,11 +508,14 @@ public sealed partial class LibraryStore(string databasePath)
             await using (var existingCopy = connection.CreateCommand())
             {
                 existingCopy.Transaction = (SqliteTransaction)transaction;
-                existingCopy.CommandText = "SELECT GameId FROM GameCopies WHERE Store = $store AND ExternalId = $external ORDER BY Id LIMIT 1;";
+                existingCopy.CommandText = "SELECT GameId FROM GameCopies WHERE Store=$store AND ExternalId=$external AND ($store<>'Epic' OR $namespace IS NULL OR ProviderNamespace IS NULL OR (ProviderNamespace=$namespace AND CatalogItemId=$catalog)) ORDER BY Id LIMIT 2;";
                 existingCopy.Parameters.AddWithValue("$store", imported.Store);
                 existingCopy.Parameters.AddWithValue("$external", imported.ExternalId);
-                var value = await existingCopy.ExecuteScalarAsync(cancellationToken);
-                gameId = value is null or DBNull ? null : Convert.ToInt64(value, CultureInfo.InvariantCulture);
+                existingCopy.Parameters.AddWithValue("$namespace",(object?)imported.ProviderNamespace??DBNull.Value);
+                existingCopy.Parameters.AddWithValue("$catalog",(object?)imported.CatalogItemId??DBNull.Value);
+                await using var reader=await existingCopy.ExecuteReaderAsync(cancellationToken);
+                if(await reader.ReadAsync(cancellationToken)) gameId=reader.GetInt64(0);
+                if(await reader.ReadAsync(cancellationToken)) throw new InvalidOperationException("Hay varias copias de un identificador de tienda. El escaneo se conserva sin fusionarlas.");
             }
 
             if (gameId is not null)
@@ -522,8 +525,10 @@ public sealed partial class LibraryStore(string databasePath)
                 updateCopy.Transaction = (SqliteTransaction)transaction;
                 updateCopy.CommandText = """
                     UPDATE GameCopies SET LaunchTarget=$launch, Arguments=$arguments,
-                        WorkingDirectory=$working, LastSyncedAtUtc=$synced
-                    WHERE Store=$store AND ExternalId=$external;
+                        WorkingDirectory=$working, LastSyncedAtUtc=$synced,InstallState='Installed',InstallationObservedAtUtc=$synced,
+                        ProviderNamespace=COALESCE($namespace,ProviderNamespace),CatalogItemId=COALESCE($catalog,CatalogItemId),
+                        ArtifactId=COALESCE($artifact,ArtifactId)
+                    WHERE Store=$store AND ExternalId=$external AND GameId=$game;
                     """;
                 updateCopy.Parameters.AddWithValue("$launch", imported.LaunchTarget);
                 updateCopy.Parameters.AddWithValue("$arguments", imported.Arguments);
@@ -531,6 +536,10 @@ public sealed partial class LibraryStore(string databasePath)
                 updateCopy.Parameters.AddWithValue("$synced", UtcNow());
                 updateCopy.Parameters.AddWithValue("$store", imported.Store);
                 updateCopy.Parameters.AddWithValue("$external", imported.ExternalId);
+                updateCopy.Parameters.AddWithValue("$game", gameId.Value);
+                updateCopy.Parameters.AddWithValue("$namespace",(object?)imported.ProviderNamespace??DBNull.Value);
+                updateCopy.Parameters.AddWithValue("$catalog",(object?)imported.CatalogItemId??DBNull.Value);
+                updateCopy.Parameters.AddWithValue("$artifact", imported.Store=="Epic" && imported.ProviderNamespace is not null && imported.CatalogItemId is not null ? imported.ExternalId : DBNull.Value);
                 await updateCopy.ExecuteNonQueryAsync(cancellationToken);
                 continue;
             }
@@ -539,7 +548,7 @@ public sealed partial class LibraryStore(string databasePath)
             await using (var match = connection.CreateCommand())
             {
                 match.Transaction = (SqliteTransaction)transaction;
-                match.CommandText = "SELECT Id FROM Games WHERE Title = $title COLLATE NOCASE ORDER BY Id LIMIT 2;";
+                match.CommandText = "SELECT Id FROM Games WHERE Title=$title COLLATE NOCASE AND Platform IN('Windows','Steam','Epic','GOG','Equipo') ORDER BY Id LIMIT 2;";
                 match.Parameters.AddWithValue("$title", imported.Name);
                 await using var reader = await match.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))
@@ -576,8 +585,8 @@ public sealed partial class LibraryStore(string databasePath)
             insertCopy.Transaction = (SqliteTransaction)transaction;
             insertCopy.CommandText = """
                 INSERT INTO GameCopies (
-                    GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory, LastSyncedAtUtc)
-                VALUES ($game, $store, $external, $launch, $arguments, $working, $synced);
+                    GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory, LastSyncedAtUtc,InstallState,InstallationObservedAtUtc,ProviderNamespace,CatalogItemId,ArtifactId)
+                VALUES ($game, $store, $external, $launch, $arguments, $working, $synced,'Installed',$synced,$namespace,$catalog,$artifact);
                 """;
             insertCopy.Parameters.AddWithValue("$game", gameId!.Value);
             insertCopy.Parameters.AddWithValue("$store", imported.Store);
@@ -586,6 +595,9 @@ public sealed partial class LibraryStore(string databasePath)
             insertCopy.Parameters.AddWithValue("$arguments", imported.Arguments);
             insertCopy.Parameters.AddWithValue("$working", imported.WorkingDirectory);
             insertCopy.Parameters.AddWithValue("$synced", UtcNow());
+            insertCopy.Parameters.AddWithValue("$namespace",(object?)imported.ProviderNamespace??DBNull.Value);
+            insertCopy.Parameters.AddWithValue("$catalog",(object?)imported.CatalogItemId??DBNull.Value);
+            insertCopy.Parameters.AddWithValue("$artifact", imported.Store=="Epic" && imported.ProviderNamespace is not null && imported.CatalogItemId is not null ? imported.ExternalId : DBNull.Value);
             await insertCopy.ExecuteNonQueryAsync(cancellationToken);
         }
 

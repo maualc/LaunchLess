@@ -4,7 +4,7 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 ## Development status
 
-The `0.5.0-alpha.5` preview has a Steam-inspired library with top navigation, a persistent searchable game list, recent-game shelves, portrait covers, and a wide game detail view. Select a copy, play, inspect achievements, or organize the game from that view. Steam artwork uses the local client's cache when available and its public artwork CDN otherwise. The preview also includes local-library management, Steam library/playtime/achievements, installed-game discovery for Epic Games and GOG, and per-game emulator launch settings. The Steam API key is protected for the current Windows user. RetroAchievements, full Epic/GOG account libraries and achievements, EA, Rockstar, and store offers remain planned for later versions.
+The `0.6.0-beta.1` preview adds an Epic account library, including owned games that are not installed, account-specific playtime when available, and cached covers/backgrounds. Its Steam-inspired interface includes top navigation, a searchable game list, shelves and game details with a launch-source chooser. Local games, Steam library/playtime/achievements, GOG installed-game discovery and per-game emulator settings remain available. Credentials use Windows DPAPI for the current user. Epic/GOG achievements, full GOG account libraries, RetroAchievements, EA, Rockstar and store offers remain planned.
 
 ## Requirements
 
@@ -25,9 +25,9 @@ Keyboard shortcuts: **Ctrl+F** focuses library search; **F5** refreshes; **Alt+L
 
 ## Build the Windows installer
 
-Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.5.0-alpha.5.exe`. The installer is per-user and does not require administrator access. Uninstalling the app leaves the local library and its database under `%LocalAppData%\LauncherLess`.
+Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.6.0-beta.1.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
 
-The alpha installer is not code-signed, so Windows may show an unknown-publisher notice when it is downloaded or opened.
+The preview installer is not code-signed, so Windows may show an unknown-publisher notice when it is downloaded or opened.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the local data model, connector flow, and planned provider boundaries.
 The current interface tokens and component rules are in [DESIGN.md](DESIGN.md); the observed Steam reference and implementation mapping are recorded in [the interface study](docs/STEAM_INTERFACE_STUDY.md).
@@ -38,11 +38,19 @@ Open **Conexiones** and enter the numeric SteamID64 plus a Steam Web API key. La
 
 The connection uses Steam's [GetOwnedGames API](https://partner.steamgames.com/doc/webapi/iplayerservice) and [achievement APIs](https://partner.steamgames.com/doc/webapi/ISteamUserStats?l=spanish). A private profile, a game without published achievements, or a Steam API failure may prevent some data from appearing.
 
-## Epic Games and GOG
+## Epic Games
 
-Open **Conexiones** and choose **Buscar juegos instalados**. Epic Games titles are found from the launcher's local `.item` manifests and launched using its `com.epicgames.launcher` protocol. GOG titles are found from Windows uninstall entries plus each game's `goggame-<id>.info` primary launch task. Imports are local and repeatable; exact, unambiguous title matches join an existing game. This version does not import uninstalled entitlements, provider playtime, or achievements for Epic/GOG. Epic is launched by its client and its session time is not tracked locally; direct GOG game launches are tracked.
+In **Conexiones → Epic Games**, choose **Conectar / cambiar cuenta**. Complete **1. Iniciar sesión** in the official browser flow, then **2. Obtener código**. Paste the authorization code or returned JSON into LauncherLess's local dialog. If the page returns `authorizationCode: null`, finish signing in first and obtain a fresh code. Do not send authorization codes through chat.
 
-Account-based Epic imports, including owned but uninstalled games, are studied in [the Epic connector research and proposed versions](docs/EPIC_LIBRARY_RESEARCH.md). The study recommends a native account connector and keeps the current local scanner as its installation detector; this online connector is not implemented yet.
+The app imports the account's Windows games by default. **Importar nuevos juegos solo si están instalados** limits new entries; it does not remove previously imported games. Local `.item` manifests identify installations. An installed copy offers **Jugar**; an uninstalled copy offers **Abrir Epic**, where installation remains the official client's responsibility. Third-party-managed games retain their provider label. Disconnecting keeps games and history; changing account preserves each acquisition's source.
+
+**Sincronizar Epic** refreshes inventory, artwork and available playtime. Totals replace previous provider counters rather than being added repeatedly. Missing counters show **Sin datos**, while previously known counters survive temporary failures. Epic launches do not create a second local time counter. Store totals do not reconstruct historical sessions. Exact, unambiguous Windows title matches group copies with existing games and sum their known times.
+
+Images are cached under `%LocalAppData%\LauncherLess\Media\Epic`; manual covers take precedence. Renewable sessions are DPAPI-encrypted; access tokens stay in memory. Bounded diagnostic logs under `%LocalAppData%\LauncherLess\Logs` contain operation stages and error categories, without account identifiers or token payloads. This compatibility connector uses Epic launcher services; EOS does not guarantee a universal account-library API. See [research](docs/EPIC_LIBRARY_RESEARCH.md) and [delivery evidence](docs/EPIC_DELIVERY.md).
+
+## GOG installed games
+
+Choose **Buscar juegos instalados** in **Conexiones**. GOG games are discovered from Windows uninstall entries and `goggame-<id>.info`, then launched directly with local session tracking. Full GOG account libraries and achievements remain pending. The same action refreshes Epic's local installation state independently of account synchronization.
 
 ## Emulators
 
@@ -57,8 +65,16 @@ Choose **Juego emulado** in **Añadir juego** or **Editar juego**, enter its pla
 | Steam | 0.3.0-alpha.1 | Steam library, playtime, and per-game achievements |
 | Epic and GOG | 0.4.0-alpha.1 | Installed-game discovery, launch actions, and grouping with existing titles |
 | Emulation alpha | 0.5.0-alpha.5 | Per-game emulator executable, ROM path, arguments, platform, visible Steam sync results, and working library/profile reads |
-| Emulation and public beta | 0.5.0-beta.1 | Reusable emulator presets, RetroAchievements feasibility, metadata improvements, and distribution packages |
+| Epic account access | 0.6.0-dev.1 | Verified account authorization, renewal and inventory pagination |
+| Epic account library | 0.6.0-alpha.1 | Ownership, installation reconciliation and versioned database migration |
+| Epic media and playtime | 0.6.0-alpha.2 | Cached artwork and authoritative counters per account/copy |
+| Epic connector beta | 0.6.0-beta.1 | Recovery, cancellation, retries, verification and Windows installer |
+| Emulation improvements | Version pending | Reusable emulator presets and RetroAchievements feasibility |
 | EA App, Rockstar, stable release | 1.0.0 | Verified integrations and stable distribution |
 | Free games and discounts | 1.1.0 | Store discovery and offers |
 
 Every phase will ship only capabilities that are verified for its providers. Store limitations remain visible in the app.
+
+## Checks
+
+Run `dotnet run --project tests/LauncherLess.Checks --configuration Release` for 87 deterministic checks using synthetic HTTP and disposable databases. Real-account and native WPF-render checks are documented separately in [EPIC_DELIVERY.md](docs/EPIC_DELIVERY.md).

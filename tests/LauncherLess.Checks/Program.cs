@@ -16,9 +16,10 @@ internal static partial class Program
     public static int Main(string[] args)
     {
         if (args.Contains("--epic-live")) return LiveProbe();
+        if(args.Contains("--render-epic-ui"))return RenderEpicUi();
         if (args.Contains("--epic-sync-copy"))
         {
-            try { RunLiveSyncCopyAsync().GetAwaiter().GetResult(); return 0; }
+            try { RunLiveSyncCopyAsync(args.Contains("--prepare-render")).GetAwaiter().GetResult(); return 0; }
             catch (EpicApiException exception) { Console.Error.WriteLine(exception.Message); return 1; }
             catch { Console.Error.WriteLine("No se completó la sincronización de prueba. La biblioteca original se conserva."); return 1; }
         }
@@ -67,7 +68,6 @@ internal static partial class Program
         await RunResilienceChecksAsync();
     }
 
-    private static Task RunResilienceChecksAsync() => Task.CompletedTask;
 
     private static void Check(bool value, string description) { if (!value) throw new Exception("FAIL: " + description); _checks++; }
     private static async Task RejectAsync(Func<Task> action, EpicFailure failure)

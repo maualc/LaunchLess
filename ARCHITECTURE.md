@@ -1,12 +1,12 @@
 # LauncherLess technical architecture
 
-## Current release: 0.5.0-alpha.5
+## Current release: 0.6.0-beta.1
 
 LauncherLess is a native Windows desktop app built with .NET 10, WPF/XAML, and MVVM. The UI lives in `MainWindow.xaml`; `MainViewModel` coordinates view state and commands; `LibraryStore` owns local SQLite persistence; and launchers/connectors live under `Services/`.
 
 The library shell separates its persistent searchable game rail from home shelves and selected-game detail. `LibraryRecentlyPlayed` derives from the filtered visible library; profile rankings retain their total-library meaning. `GameArtworkResolver` prefers the Steam client's public artwork cache, falling back to Steam's artwork CDN, while user covers take precedence. `App.xaml` supplies shared native control templates and dynamic light/dark brushes. See `DESIGN.md` for the extracted visual tokens and `docs/STEAM_INTERFACE_STUDY.md` for reference evidence.
 
-The database is stored at `%LocalAppData%\LauncherLess\library.db`. It has no account or cloud service. The current schema is:
+The database is stored at `%LocalAppData%\LauncherLess\library.db`. LauncherLess has no hosted account service; provider account sessions and ownership are local. The current schema is v3:
 
 | Table | Purpose |
 |---|---|
@@ -16,8 +16,13 @@ The database is stored at `%LocalAppData%\LauncherLess\library.db`. It has no ac
 | `GameAchievements` | Achievement definitions and unlock state per provider copy |
 | `Collections`, `GameCollections` | User-created library groups |
 | `Preferences` | Appearance and encrypted Steam credential material |
+| `ProviderAccounts`, `ProviderSessions` | Active Epic account, last successful sync and DPAPI-protected renewable session |
+| `GameCopyOwnership` | Account/copy ownership observations and authoritative account-specific time |
+| `ProviderSyncRuns` | Completed/interrupted synchronization state |
 
 Existing 0.2 databases gain `GameCopies` and the `PlaySessions.GameCopyId` link during startup. Session history is attached to the local copy when the schema is upgraded.
+
+`DatabaseMigrations` reads `PRAGMA user_version`, backs up existing databases with SQLite's backup API, and migrates transactionally. Reopening does not repeat migration; newer unsupported schemas are rejected. A failed transition rolls back. v3 retains legacy copy IDs and adds provider identities, install state, media paths and time freshness. SQLite backup, migration rollback and concurrent initialization are covered by checks.
 
 ## Store copies, playtime, and grouping
 
@@ -37,13 +42,19 @@ Achievement synchronization is on demand from a game's **Logros** tab. It combin
 
 Steam provides small app icons in `GetOwnedGames`, not full poster artwork. Imported games use those icons in compact library/profile rows until the user supplies a local cover. A private game-details setting, unavailable network, or Steam API errors remain visible as connector status rather than being treated as an empty successful result.
 
-## Epic Games and GOG installed-game discovery
+## Epic account connector
 
-These two adapters currently discover installed games locally and do not ask for account credentials. Epic scans its `.item` manifests under the launcher data directory, ignores incomplete installs, and launches through the Epic Games Launcher URI so the client can apply its authentication and launch rules. GOG scans the current user's and machine's Windows uninstall registry views, validates the game ID and install directory, then reads the matching `goggame-<id>.info` file and starts its primary play task. The scanner skips incomplete or malformed entries instead of failing the full import.
+`EpicAuthenticationService` opens official browser sign-in and code pages. `EpicApiClient` exchanges the code, validates account identity and follows library cursors. Its launcher compatibility client is separately documented in the research; it is not an EOS-owned-games API. The user completes credentials and extra factors in Epic. `EpicSessionManager` serializes refresh, persists rotated renewable material with DPAPI CurrentUser, and keeps access tokens in memory. The optional local validation bootstrap is adopted once by fingerprint and starts an initial sync; it is not a production credential exchange through chat.
 
-Repeated scans update the provider copy's launch path. New installed titles are grouped only when their title has one exact, unambiguous match. This local discovery does not reveal an account's uninstalled library, achievements, or store playtime. Epic URI launches are not counted as local sessions; GOG executable launches are. Provider-specific online library access and achievement support need separate authorization and API work.
+`EpicLibrarySyncService` reads the complete inventory before publishing ownership, classifies catalog entries, reconciles local installations, and commits an account-specific snapshot. Complete identity is namespace/catalog/artifact; legacy artifact matches are upgraded only when unambiguous. Incomplete inventory or suspicious empty results preserve ownership. Missing catalog metadata leaves a task pending rather than removing existing copies. Account switches retain historical ownership and restore that account's own known counter. Disconnecting clears renewable credentials without deleting games or organization.
 
-The account-based Epic proposal is documented in [the Epic library research](docs/EPIC_LIBRARY_RESEARCH.md). It compares the inspected Playnite connector, LaunchBox's documented account import and Legendary, and proposes authenticated inventory pagination, account ownership, installed-game reconciliation and optional metadata/playtime capabilities for the 0.6.0 connector sequence. These are planned capabilities; the current release still imports installed Epic games only.
+Metadata/media enrichment follows inventory. Catalog entries have a 24-hour cache; metadata and image concurrency are limited to three. Downloads have size, scheme, signature and decode checks, use no authorization headers, and write atomically. `GameArtworkResolver` respects manual covers before Epic cache and Steam alternatives. Time counters are validated nonnegative seconds keyed by artifact, replaced per account/copy, and never duplicated by local Epic sessions. Missing time differs from zero; stale known time is retained. Epic achievements and historical session reconstruction are outside this release.
+
+GET requests retry transient failures up to three times with bounded backoff and `Retry-After`; POST code/refresh exchanges are never replayed automatically. Expired bearer responses trigger one serialized refresh. Cancellation before snapshot commit publishes no partial ownership; cancellation after commit reports that inventory is already stored. Authentication, permission, rate-limit, service, protocol and storage failures stay distinct. Rotating diagnostics contain whitelisted stages, operation GUID and error category only. See [delivery evidence](docs/EPIC_DELIVERY.md).
+
+## Epic and GOG installation discovery
+
+`EpicInstalledGameScanner` reads `.item` manifests and distinguishes a complete empty scan from an incomplete one. Only reliable scans clear missing installations. Installed Epic copies launch through the registered official launcher protocol; uninstalled copies open its library. GOG scans Windows uninstall registry views and reads `goggame-<id>.info` primary launch tasks. Repeated scans preserve identity and organization. Epic URI launches rely on provider time; direct GOG executable launches create local sessions. Full GOG account access remains pending.
 
 ## Emulator copies
 
@@ -51,7 +62,7 @@ An emulator game is one canonical game with `Platform` set by the user and a `Ga
 
 ## Planned connector boundaries
 
-- **0.5.0-beta.1, emulation:** add reusable emulator presets, ROM metadata/artwork lookup, and assess RetroAchievements as a separate optional provider because it has different account and achievement semantics.
+- **Version pending, emulation:** add reusable emulator presets, ROM metadata/artwork lookup, and assess RetroAchievements as a separate optional provider because it has different account and achievement semantics.
 - **1.0.0, EA App and Rockstar:** prefer official launcher protocols and installed-game manifests when no supported public user-library API exists. Do not scrape authenticated web sessions or claim ownership/achievement coverage that cannot be verified.
 - **1.1.0, offers:** add read-only store catalog adapters separately from owned-library connectors. Persist source, region, currency, price, and observation time so stale offers can be identified.
 

@@ -10,6 +10,12 @@ public sealed class GameLaunchService(LibraryStore store)
     {
         if (copy.Store is "Steam" or "Epic")
         {
+            if(copy.Store=="Epic")
+            {
+                if(!Uri.TryCreate(copy.LaunchTarget,UriKind.Absolute,out var uri) || uri.Scheme!="com.epicgames.launcher") throw new InvalidOperationException("La dirección de inicio de Epic no es válida. Vuelve a sincronizar el juego.");
+                using var protocol=Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(@"com.epicgames.launcher\shell\open\command");
+                if(protocol is null) throw new InvalidOperationException("Instala o abre el cliente oficial de Epic Games para iniciar o instalar este juego.");
+            }
             var launcherProcess = Process.Start(new ProcessStartInfo
             {
                 FileName = copy.Store == "Epic" && !copy.IsInstalled ? "com.epicgames.launcher://library" : copy.LaunchTarget,

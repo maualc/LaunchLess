@@ -34,6 +34,13 @@ public static class DatabaseMigrations
                 connection.BackupDatabase(backup);
             }
             using var transaction = connection.BeginTransaction();
+            await using(var current=Command(connection,transaction))
+            {
+                current.CommandText="PRAGMA user_version;";
+                version=Convert.ToInt32(await current.ExecuteScalarAsync(ct));
+                if(version==CurrentVersion) { transaction.Rollback(); return; }
+                if(version>CurrentVersion) throw new InvalidOperationException("Esta biblioteca requiere una versión más reciente de LauncherLess.");
+            }
             if (version < 2)
             {
                 await using (var command = Command(connection, transaction))
