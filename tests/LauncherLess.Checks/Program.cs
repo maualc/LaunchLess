@@ -16,6 +16,12 @@ internal static partial class Program
     public static int Main(string[] args)
     {
         if (args.Contains("--epic-live")) return LiveProbe();
+        if (args.Contains("--epic-sync-copy"))
+        {
+            try { RunLiveSyncCopyAsync().GetAwaiter().GetResult(); return 0; }
+            catch (EpicApiException exception) { Console.Error.WriteLine(exception.Message); return 1; }
+            catch { Console.Error.WriteLine("No se completó la sincronización de prueba. La biblioteca original se conserva."); return 1; }
+        }
         try { RunAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones."); return 0; }
         catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
     }
@@ -24,6 +30,7 @@ internal static partial class Program
     {
         Check(EpicApiClient.ParseAuthorizationCode("{\"authorizationCode\":\"abcdefghijklmnop\"}") == "abcdefghijklmnop", "Código JSON");
         await RejectAsync(() => Task.FromResult(EpicApiClient.ParseAuthorizationCode("invalid")), EpicFailure.Authentication);
+        await RejectAsync(() => Task.FromResult(EpicApiClient.ParseAuthorizationCode("{\"authorizationCode\":null,\"sid\":null}")), EpicFailure.Authentication);
         using var handler = new FakeHandler((request, number) =>
         {
             if (request.RequestUri!.AbsolutePath.EndsWith("/token"))
@@ -60,7 +67,6 @@ internal static partial class Program
         await RunResilienceChecksAsync();
     }
 
-    private static Task RunMediaChecksAsync() => Task.CompletedTask;
     private static Task RunResilienceChecksAsync() => Task.CompletedTask;
 
     private static void Check(bool value, string description) { if (!value) throw new Exception("FAIL: " + description); _checks++; }

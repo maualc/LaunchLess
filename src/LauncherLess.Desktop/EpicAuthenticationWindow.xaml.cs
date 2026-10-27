@@ -20,6 +20,11 @@ public partial class EpicAuthenticationWindow : Window
         try { EpicAuthenticationService.OpenSignIn(); }
         catch { StatusText.Text = "Windows no pudo abrir el navegador. Comprueba que tienes un navegador predeterminado."; }
     }
+    private void OpenCode_Click(object sender, RoutedEventArgs e)
+    {
+        try { EpicAuthenticationService.OpenAuthorizationCode(); }
+        catch { StatusText.Text = "Windows no pudo abrir la página del código de Epic. Comprueba tu navegador predeterminado."; }
+    }
     private void Cancel_Click(object sender, RoutedEventArgs e) { _cancellation.Cancel(); DialogResult = false; }
     private async void Connect_Click(object sender, RoutedEventArgs e)
     {

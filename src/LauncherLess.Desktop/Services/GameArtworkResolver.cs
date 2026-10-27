@@ -1,10 +1,14 @@
 using Microsoft.Win32;
 using System.Globalization;
+using LauncherLess.Desktop.Models;
 
 namespace LauncherLess.Desktop.Services;
 
 public static class GameArtworkResolver
 {
+    public static string? EpicCover(GameCopy copy) => copy.Store == "Epic" ? Existing(copy.CoverCachePath) ?? copy.CoverUrl : null;
+    public static string? EpicBackground(GameCopy copy) => copy.Store == "Epic" ? Existing(copy.BackgroundCachePath) ?? copy.BackgroundUrl : null;
+    private static string? Existing(string? path) => path is not null && File.Exists(path) ? path : null;
     private static readonly Lazy<string?> SteamDirectory = new(FindSteamDirectory);
 
     public static string? ForSteamApp(string? appId, string asset)

@@ -4,9 +4,9 @@ Implementación autorizada en cuatro fases, con un commit por fase. La autorizac
 
 | Fase | Versión | Código y comprobaciones |
 | --- | --- | --- |
-| Acceso | 0.6.0-dev.1 | Cliente HTTP, autorización web/código, cuenta, renovación y paginación; 16 comprobaciones simuladas correctas. Comprobación autenticada abierta al usuario, todavía pendiente. |
+| Acceso | 0.6.0-dev.1 | Cliente HTTP, autorización web/código, cuenta, renovación y paginación. Comprobación real completada: 463 elementos, 459 no instalados; autorización y renovación correctas. El flujo se aclaró en dos pasos (iniciar sesión y obtener código) tras observar una respuesta null sin sesión web. |
 | Biblioteca | 0.6.0-alpha.1 | Esquema v3 con copia previa y migraciones ordenadas; cuentas, sesión DPAPI, propiedad por cuenta, conciliación de instalaciones y tarjeta Epic en Conexiones. 38 comprobaciones simuladas y de SQLite correctas; cuenta real pendiente. |
-| Medios y horas | 0.6.0-alpha.2 | Pendiente |
+| Medios y horas | 0.6.0-alpha.2 | Catálogo e imágenes con caché, tamaño y formato comprobados; contador por cuenta/copia, suma Steam+Epic sin duplicación y conservación ante fallos. 56 comprobaciones correctas. Importación real completa sobre copia temporal en curso. |
 | Recuperación y distribución | 0.6.0-beta.1 | Pendiente |
 
 ## Reproducir las comprobaciones

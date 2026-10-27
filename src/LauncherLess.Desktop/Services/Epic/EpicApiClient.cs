@@ -39,6 +39,7 @@ public sealed partial class EpicApiClient : IDisposable
             {
                 using var json = JsonDocument.Parse(code);
                 code = Text(json.RootElement, "authorizationCode");
+                if (code.Length == 0) throw new EpicApiException(EpicFailure.Authentication, "Epic devolvió authorizationCode: null. Completa primero el inicio de sesión en ese navegador, incluida su verificación, y después pulsa «Obtener código».");
             }
             catch (JsonException) { code = ""; }
         }

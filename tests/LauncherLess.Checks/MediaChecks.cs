@@ -1,0 +1,65 @@
+using LauncherLess.Desktop.Models.Epic;
+using LauncherLess.Desktop.Services.Epic;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+
+internal static partial class Program
+{
+    private static async Task RunMediaChecksAsync()
+    {
+        using var library = new TemporaryLibrary(); await library.Store.InitializeAsync();
+        var session = TestSession(); var vault = new EpicSessionStore(library.Store); await vault.SaveAsync(session);
+        await library.SqlAsync("INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Shared','Steam','steam://rungameid/1','2026-01-01T00:00:00Z'); INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,PlaytimeSeconds) VALUES(1,'Steam','1','steam://rungameid/1',300);");
+        var item = new EpicLibraryItem("ns","cat","app","PUBLIC",null);
+        var owned = new EpicOwnedGame(item,"Shared",null);
+        var snapshot = new EpicLibrarySnapshot(session.AccountId,[item],[owned],new([],true),0,0);
+        await library.Store.ApplyEpicSnapshotAsync(snapshot);
+        await library.Store.ApplyEpicEnrichmentAsync(session.AccountId,new Dictionary<string,long>{{"app",900}},[]);
+        var game = (await library.Store.GetGamesAsync("","all","Todas las colecciones")).Single();
+        Check(game.PlaytimeSeconds == 1200, "Suma contadores Steam y Epic");
+        await library.Store.ApplyEpicSnapshotAsync(snapshot);
+        await library.Store.ApplyEpicEnrichmentAsync(session.AccountId,new Dictionary<string,long>{{"app",900}},[]);
+        Check((await library.Store.GetProfileAsync()).PlaytimeSeconds == 1200, "Sincronización repetida no suma dos veces");
+        await library.Store.ApplyEpicEnrichmentAsync(session.AccountId,null,[]);
+        game=(await library.Store.GetGamesAsync("","all","Todas las colecciones")).Single();
+        Check(game.PlaytimeSeconds==1200 && game.Copies.Single(c=>c.Store=="Epic").PlaytimeState=="Stale", "Fallo de horas conserva contador conocido");
+        await vault.SaveAsync(TestSession("account-two"));
+        await library.Store.ApplyEpicSnapshotAsync(snapshot with { AccountId="account-two" });
+        Check((await library.Store.GetProfileAsync()).PlaytimeSeconds==300, "Cuenta nueva no hereda contador Epic ajeno");
+        await library.Store.ApplyEpicEnrichmentAsync("account-two",new Dictionary<string,long>{{"app",100}},[]);
+        Check((await library.Store.GetProfileAsync()).PlaytimeSeconds==400, "Contador de cuenta actual");
+        await vault.SaveAsync(session); await library.Store.ApplyEpicSnapshotAsync(snapshot);
+        Check((await library.Store.GetProfileAsync()).PlaytimeSeconds==1200, "Volver a cuenta anterior restaura sus horas");
+        Check((await library.Store.GetGamesAsync("","all","Todas las colecciones")).Single().LastPlayedLabel=="Última partida no disponible", "Sin fecha no afirma que nunca se ha jugado");
+
+        var png=Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==");
+        var requests=0;
+        using var http=new HttpClient(new FakeHandler((request,_)=>
+        {
+            Check(request.Headers.Authorization is null,"Medios sin credenciales de cuenta"); requests++;
+            return new HttpResponseMessage(HttpStatusCode.OK){Content=new ByteArrayContent(png)};
+        }));
+        using var cache=new EpicCatalogCache(Path.Combine(library.Root,"media"),http);
+        var catalog=new EpicCatalogItem("Shared",["applications"],false,null,[new("DieselGameBoxTall","https://images.test/cover.png"),new("OfferImageWide","https://images.test/background.png")]);
+        var media=await cache.GetMediaAsync(owned with { Catalog=catalog },CancellationToken.None);
+        Check(media.CoverPath is not null && media.BackgroundPath is not null && File.Exists(media.CoverPath),"Medios validados y guardados");
+        var before=requests; await cache.GetMediaAsync(owned with { Catalog=catalog },CancellationToken.None);
+        Check(requests==before,"Caché evita descargas repetidas");
+        await library.Store.ApplyEpicEnrichmentAsync(session.AccountId,null,[media]);
+        game=(await library.Store.GetGamesAsync("","all","Todas las colecciones")).Single();
+        Check(game.ArtworkSource==media.CoverPath && game.HeroArtworkSource==media.BackgroundPath,"Biblioteca y cabecera usan medios Epic");
+        await library.SqlAsync("UPDATE Games SET CoverPath='manual-cover.png' WHERE Id=1;");
+        game=(await library.Store.GetGamesAsync("","all","Todas las colecciones")).Single();
+        Check(game.ArtworkSource=="manual-cover.png" && game.HeroArtworkSource=="manual-cover.png","Cubierta manual tiene prioridad");
+        using var badHttp=new HttpClient(new FakeHandler((_,_)=>new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("<html>not an image</html>")}));
+        using var badCache=new EpicCatalogCache(Path.Combine(library.Root,"bad-media"),badHttp);
+        Check((await badCache.GetMediaAsync(owned with{Catalog=catalog},CancellationToken.None)).CoverPath is null,"Rechaza HTML como imagen");
+        using var clockApi=new EpicApiClient(new HttpClient(new FakeHandler((_,_)=>Json("[{\"accountId\":\"account-test\",\"artifactId\":\"app\",\"totalTime\":900}]"))));
+        Check((await clockApi.GetPlaytimeAsync(session))["app"]==900,"Lee segundos por artefacto");
+        using var negative=new EpicApiClient(new HttpClient(new FakeHandler((_,_)=>Json("[{\"artifactId\":\"app\",\"totalTime\":-1}]"))));
+        await RejectAsync(()=>negative.GetPlaytimeAsync(session),EpicFailure.Protocol);
+        using var wrongAccount=new EpicApiClient(new HttpClient(new FakeHandler((_,_)=>Json("[{\"accountId\":\"wrong\",\"artifactId\":\"app\",\"totalTime\":900}]"))));
+        await RejectAsync(()=>wrongAccount.GetPlaytimeAsync(session),EpicFailure.Protocol);
+    }
+}

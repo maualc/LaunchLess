@@ -28,10 +28,13 @@ public sealed record EpicAuthenticationResult(EpicSession Session, IReadOnlyList
 
 public sealed record EpicCatalogItem(string Title, IReadOnlyList<string> Categories, bool IsAddon, string? ManagedBy,
     IReadOnlyList<EpicImage> Images);
-public sealed record EpicImage(string Type, string Url);
+public sealed record EpicImage(string Type, string Url, int Width = 0, int Height = 0);
 public sealed record EpicOwnedGame(EpicLibraryItem Item, string Title, string? ManagedBy, EpicCatalogItem? Catalog = null);
 public sealed record EpicInstalledScan(IReadOnlyList<InstalledGameImport> Games, bool IsComplete, int PendingManifests = 0);
 public sealed record EpicLibrarySnapshot(string AccountId, IReadOnlyList<EpicLibraryItem> AllItems, IReadOnlyList<EpicOwnedGame> Games,
     EpicInstalledScan Installed, int Excluded, int Pending, bool OnlyInstalled = false);
-public sealed record EpicSyncReport(int TotalItems, int Added, int Updated, int Linked, int Installed, int Excluded, int Pending, bool InstallationComplete);
+public sealed record EpicSyncReport(int TotalItems, int Added, int Updated, int Linked, int Installed, int Excluded, int Pending, bool InstallationComplete,
+    int PlaytimeUpdated = 0, int MediaUpdated = 0, int EnrichmentPending = 0);
 public sealed record EpicAccount(long Id, string ExternalId, string DisplayName, DateTimeOffset? LastSyncUtc);
+public sealed record EpicMediaUpdate(EpicLibraryItem Item, string? CoverUrl, string? BackgroundUrl, string? CoverPath, string? BackgroundPath);
+public sealed record EpicEnrichmentResult(int PlaytimeUpdated, int MediaUpdated, int Pending);

@@ -6,6 +6,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public sealed partial class LibraryStore(string databasePath)
 {
+    public string DatabasePath => databasePath;
     private readonly string _connectionString = new SqliteConnectionStringBuilder
     {
         DataSource = databasePath,
@@ -803,7 +804,7 @@ public sealed partial class LibraryStore(string databasePath)
                          WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1) THEN 'Missing'
                          WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o WHERE o.GameCopyId=c.Id) THEN
                            CASE WHEN EXISTS(SELECT 1 FROM ProviderAccounts a WHERE a.Provider=c.Store AND a.IsActive=1) THEN 'OtherAccount' ELSE 'Disconnected' END
-                         ELSE 'Local' END,c.ManagedBy
+                         ELSE 'Local' END,c.ManagedBy,c.CoverUrl,c.BackgroundUrl,c.CoverCachePath,c.BackgroundCachePath,c.PlaytimeState
                 FROM GameCopies c WHERE c.GameId IN ({string.Join(",", parameters)})
                 ORDER BY CASE Store WHEN 'Equipo' THEN 0 ELSE 1 END, Store COLLATE NOCASE;
                 """;
@@ -827,7 +828,9 @@ public sealed partial class LibraryStore(string databasePath)
                     copiesReader.IsDBNull(10) ? null : copiesReader.GetString(10),
                     copiesReader.IsDBNull(11) ? null : copiesReader.GetString(11),
                     copiesReader.IsDBNull(12) ? null : copiesReader.GetString(12),
-                    copiesReader.GetString(13), copiesReader.GetString(14), copiesReader.IsDBNull(15) ? null : copiesReader.GetString(15)));
+                    copiesReader.GetString(13), copiesReader.GetString(14), copiesReader.IsDBNull(15) ? null : copiesReader.GetString(15),
+                    copiesReader.IsDBNull(16) ? null : copiesReader.GetString(16), copiesReader.IsDBNull(17) ? null : copiesReader.GetString(17),
+                    copiesReader.IsDBNull(18) ? null : copiesReader.GetString(18), copiesReader.IsDBNull(19) ? null : copiesReader.GetString(19), copiesReader.GetString(20)));
             }
         }
 

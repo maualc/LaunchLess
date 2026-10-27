@@ -138,6 +138,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(SelectedCopyStatus));
             OnPropertyChanged(nameof(SelectedLaunchLabel));
             OnPropertyChanged(nameof(IsEpicInstallAction));
+            OnPropertyChanged(nameof(SelectedHeroArtwork));
+            OnPropertyChanged(nameof(SelectedCopyPlaytimeStatus));
             _ = LoadSelectedAchievementsAsync();
         }
     }
@@ -697,6 +699,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public void Dispose()
     {
         _epicCancellation?.Cancel();
+        _epicSync.Dispose();
         EpicApi.Dispose();
         _searchCancellation?.Cancel();
         _searchCancellation?.Dispose();

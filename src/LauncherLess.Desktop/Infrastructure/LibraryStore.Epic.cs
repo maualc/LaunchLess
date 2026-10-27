@@ -143,6 +143,14 @@ public sealed partial class LibraryStore
                 ON CONFLICT(AccountId,GameCopyId) DO UPDATE SET IsPresent=1,LastSeenAtUtc=excluded.LastSeenAtUtc,LastCompleteSyncId=excluded.LastCompleteSyncId;
                 """, ("$account", accountId), ("$copy", copyId), ("$now", now), ("$run", runId));
             await ownership.ExecuteNonQueryAsync(ct);
+            await using var accountTime = EpicCommand(connection, transaction, """
+                UPDATE GameCopies SET
+                  PlaytimeSeconds=COALESCE((SELECT PlaytimeSeconds FROM GameCopyOwnership WHERE AccountId=$account AND GameCopyId=$copy),0),
+                  PlaytimeObservedAtUtc=(SELECT PlaytimeObservedAtUtc FROM GameCopyOwnership WHERE AccountId=$account AND GameCopyId=$copy),
+                  PlaytimeState=CASE WHEN (SELECT PlaytimeSeconds FROM GameCopyOwnership WHERE AccountId=$account AND GameCopyId=$copy) IS NULL THEN 'Unknown' ELSE 'Stale' END
+                WHERE Id=$copy;
+                """, ("$account", accountId), ("$copy", copyId));
+            await accountTime.ExecuteNonQueryAsync(ct);
         }
         await using (var complete = EpicCommand(connection, transaction, """
             INSERT INTO ProviderSyncRuns(Id,AccountId,CompletedAtUtc,ItemsCount) VALUES($run,$account,$now,$count);

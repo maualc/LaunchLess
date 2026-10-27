@@ -20,7 +20,7 @@ public sealed partial class EpicApiClient
             if (attributes.TryGetProperty("partnerLinkType", out var partner) && Text(partner, "value") == "ubisoft") managedBy = "Ubisoft Connect";
         }
         var images = value.TryGetProperty("keyImages", out var imageList) && imageList.ValueKind == JsonValueKind.Array
-            ? imageList.EnumerateArray().Select(i => new EpicImage(Text(i, "type"), Text(i, "url"))).Where(i => Uri.TryCreate(i.Url, UriKind.Absolute, out var uri) && uri.Scheme == "https").ToArray() : [];
+            ? imageList.EnumerateArray().Select(i => new EpicImage(Text(i, "type"), Text(i, "url"), Number(i,"width"), Number(i,"height"))).Where(i => Uri.TryCreate(i.Url, UriKind.Absolute, out var uri) && uri.Scheme == "https").ToArray() : [];
         return new EpicCatalogItem(Text(value, "title"), categories, value.TryGetProperty("mainGameItem", out var main) && main.ValueKind == JsonValueKind.Object, managedBy, images);
     }
 
@@ -29,4 +29,24 @@ public sealed partial class EpicApiClient
     public static bool IsPlayableCatalogItem(EpicCatalogItem item) => item.Categories.Contains("applications", StringComparer.Ordinal)
         && !item.Categories.Any(c => c is "digitalextras" or "plugins" or "plugins/engine" or "mods")
         && (!item.IsAddon || item.Categories.Contains("addons/launchable", StringComparer.Ordinal));
+
+    private static int Number(JsonElement value, string name) => value.TryGetProperty(name, out var number) && number.TryGetInt32(out var result) ? result : 0;
+
+    public async Task<IReadOnlyDictionary<string,long>> GetPlaytimeAsync(EpicSession session, CancellationToken ct = default)
+    {
+        using var request = Authorized(new Uri(_options.LibraryService, $"library/api/public/playtime/account/{Uri.EscapeDataString(session.AccountId)}/all"), session);
+        using var json = await SendJsonAsync(request, ct);
+        if (json.RootElement.ValueKind != JsonValueKind.Array) throw new EpicApiException(EpicFailure.Protocol, "Epic no devolvió contadores de tiempo válidos. Se conservan los anteriores.");
+        var result = new Dictionary<string,long>(StringComparer.Ordinal);
+        foreach (var item in json.RootElement.EnumerateArray())
+        {
+            var artifact = Text(item, "artifactId");
+            var account = Text(item, "accountId");
+            if (artifact.Length == 0 || !item.TryGetProperty("totalTime", out var counter) || !counter.TryGetInt64(out var seconds) || seconds < 0 || (account.Length > 0 && account != session.AccountId))
+                throw new EpicApiException(EpicFailure.Protocol, "Epic devolvió un contador incompatible. Se conservan las horas anteriores.");
+            if (result.TryGetValue(artifact, out var old) && old != seconds) throw new EpicApiException(EpicFailure.Protocol, "Epic devolvió contadores contradictorios. Se conservan las horas anteriores.");
+            result[artifact] = seconds;
+        }
+        return result;
+    }
 }

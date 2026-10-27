@@ -7,6 +7,12 @@ public sealed class EpicAuthenticationService(EpicApiClient api)
 {
     public static void OpenSignIn() => Process.Start(new ProcessStartInfo
     {
+        FileName = "https://www.epicgames.com/id/login",
+        UseShellExecute = true
+    })?.Dispose();
+
+    public static void OpenAuthorizationCode() => Process.Start(new ProcessStartInfo
+    {
         FileName = "https://www.epicgames.com/id/api/redirect?clientId=34a02cf8f4414e29b15921876da36f9a&responseType=code",
         UseShellExecute = true
     })?.Dispose();

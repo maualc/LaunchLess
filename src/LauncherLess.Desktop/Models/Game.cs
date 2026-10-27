@@ -25,9 +25,11 @@ public sealed record Game(
     public string? IconSource => Copies.Select(copy => copy.IconUrl).FirstOrDefault(icon => !string.IsNullOrWhiteSpace(icon)) ?? CoverPath;
 
     public string? ArtworkSource => CoverPath
+        ?? Copies.Select(GameArtworkResolver.EpicCover).FirstOrDefault(path => path is not null)
         ?? GameArtworkResolver.ForSteamApp(SteamAppId, "library_600x900.jpg");
 
-    public string? HeroArtworkSource => GameArtworkResolver.ForSteamApp(SteamAppId, "library_hero.jpg") ?? CoverPath;
+    public string? HeroArtworkSource => CoverPath ?? Copies.Select(GameArtworkResolver.EpicBackground).FirstOrDefault(path => path is not null)
+        ?? GameArtworkResolver.ForSteamApp(SteamAppId, "library_hero.jpg");
 
     public string SourcesLabel => string.Join(" · ", Copies.Select(copy => copy.DisplayLabel).Distinct());
 
@@ -82,9 +84,12 @@ public sealed record GameCopy(
     string? ArtifactId = null,
     string InstallState = "Unknown",
     string OwnershipStatus = "Local",
-    string? ManagedBy = null)
+    string? ManagedBy = null,
+    string? CoverUrl = null, string? BackgroundUrl = null, string? CoverCachePath = null, string? BackgroundCachePath = null,
+    string PlaytimeState = "Unknown")
 {
-    public string PlaytimeLabel => Game.FormatDuration(PlaytimeSeconds);
+    public string PlaytimeLabel => Store == "Epic" && PlaytimeState == "Unknown" ? "Horas sin datos" : Game.FormatDuration(PlaytimeSeconds);
+    public string PlaytimeStatusLabel => Store == "Epic" ? PlaytimeState switch { "Available" => "Horas importadas de Epic", "Stale" => "Horas guardadas · actualización pendiente", _ => "Epic aún no ha proporcionado las horas" } : "";
 
     public string DisplayLabel => Store switch
     {

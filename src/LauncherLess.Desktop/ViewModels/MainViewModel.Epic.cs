@@ -24,6 +24,8 @@ public sealed partial class MainViewModel
     public string EpicLastSyncLabel { get => _epicLastSync; private set { _epicLastSync = value; OnPropertyChanged(); } }
     public bool IsEpicInstallAction => SelectedGameCopy?.Store == "Epic" && !SelectedGameCopy.IsInstalled;
     public string SelectedLaunchLabel => IsEpicInstallAction ? "ABRIR EPIC" : "JUGAR";
+    public string? SelectedHeroArtwork => SelectedGame?.CoverPath ?? (SelectedGameCopy is { } copy ? Services.GameArtworkResolver.EpicBackground(copy) : null) ?? SelectedGame?.HeroArtworkSource;
+    public string SelectedCopyPlaytimeStatus => SelectedGameCopy?.PlaytimeStatusLabel ?? "";
     public bool EpicOnlyInstalled
     {
         get => _epicOnlyInstalled;
@@ -87,6 +89,7 @@ public sealed partial class MainViewModel
             if (!await RefreshAsync(ct)) { EpicStatus = "Epic se guardó, pero la vista no pudo recargarse. Pulsa Actualizar para reintentar."; return; }
             SelectedPageIndex = 0; IsLibraryHome = true;
             EpicStatus = $"Epic actualizado: {report.TotalItems} elementos · {report.Added} juegos añadidos · {report.Updated} copias actualizadas · {report.Linked} vinculadas · {report.Installed} instalados · {report.Excluded} excluidos · {report.Pending} pendientes de catálogo.";
+            EpicStatus += $" Horas actualizadas: {report.PlaytimeUpdated} · medios: {report.MediaUpdated} · tareas de medios/horas pendientes: {report.EnrichmentPending}.";
             if (!report.InstallationComplete) EpicStatus += " Algunas instalaciones no se pudieron verificar; se conservaron sus datos anteriores.";
             StatusMessage = EpicStatus;
         }
