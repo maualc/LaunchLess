@@ -4,6 +4,8 @@
 
 LauncherLess is a native Windows desktop app built with .NET 10, WPF/XAML, and MVVM. The UI lives in `MainWindow.xaml`; `MainViewModel` coordinates view state and commands; `LibraryStore` owns local SQLite persistence; and launchers/connectors live under `Services/`.
 
+The library shell separates its persistent searchable game rail from home shelves and selected-game detail. `LibraryRecentlyPlayed` derives from the filtered visible library; profile rankings retain their total-library meaning. `GameArtworkResolver` prefers the Steam client's public artwork cache, falling back to Steam's artwork CDN, while user covers take precedence. `App.xaml` supplies shared native control templates and dynamic light/dark brushes. See `DESIGN.md` for the extracted visual tokens and `docs/STEAM_INTERFACE_STUDY.md` for reference evidence.
+
 The database is stored at `%LocalAppData%\LauncherLess\library.db`. It has no account or cloud service. The current schema is:
 
 | Table | Purpose |

@@ -1,0 +1,276 @@
+---
+name: LauncherLess
+description: A native Windows game library with familiar Steam organization.
+colors:
+  dark-canvas: "#1B2838"
+  dark-sidebar: "#171D25"
+  dark-surface: "#202B3B"
+  dark-raised: "#2A3749"
+  dark-line: "#3C4B5F"
+  dark-text: "#E7ECF2"
+  dark-muted: "#ADBACA"
+  dark-accent: "#66C0F4"
+  dark-accent-text: "#10283C"
+  dark-play: "#4C8018"
+  dark-play-text: "#FFFFFF"
+  dark-error: "#F28B82"
+  dark-hover: "#35465C"
+  dark-selected: "#324D69"
+  light-canvas: "#EDF1F6"
+  light-sidebar: "#E1E7EF"
+  light-surface: "#FFFFFF"
+  light-raised: "#F6F8FB"
+  light-line: "#BAC6D4"
+  light-text: "#182B40"
+  light-muted: "#50627A"
+  light-accent: "#0B5F98"
+  light-accent-text: "#FFFFFF"
+  light-play: "#426F16"
+  light-play-text: "#FFFFFF"
+  light-error: "#9A2424"
+  light-hover: "#D6E2EE"
+  light-selected: "#C7DFF0"
+typography:
+  display:
+    fontFamily: "Segoe UI"
+    fontSize: "36px"
+    fontWeight: 600
+  headline:
+    fontFamily: "Segoe UI"
+    fontSize: "30px"
+    fontWeight: 600
+  library-heading:
+    fontFamily: "Segoe UI"
+    fontSize: "28px"
+    fontWeight: 300
+  title:
+    fontFamily: "Segoe UI"
+    fontSize: "19px"
+    fontWeight: 400
+  navigation:
+    fontFamily: "Segoe UI"
+    fontSize: "18px"
+    fontWeight: 400
+  metric:
+    fontFamily: "Segoe UI"
+    fontSize: "24px"
+    fontWeight: 600
+  body:
+    fontFamily: "Segoe UI"
+    fontSize: "14px"
+    fontWeight: 400
+  compact:
+    fontFamily: "Segoe UI"
+    fontSize: "12px"
+    fontWeight: 400
+  label:
+    fontFamily: "Segoe UI"
+    fontSize: "11px"
+    fontWeight: 600
+rounded:
+  item: "2px"
+  control: "3px"
+  thumbnail: "4px"
+  panel: "9px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  panel: "20px"
+  section: "24px"
+  page: "30px"
+components:
+  button-primary:
+    backgroundColor: "{colors.dark-accent}"
+    textColor: "{colors.dark-accent-text}"
+    rounded: "{rounded.control}"
+    padding: "8px 13px"
+  button-primary-light:
+    backgroundColor: "{colors.light-accent}"
+    textColor: "{colors.light-accent-text}"
+    rounded: "{rounded.control}"
+    padding: "8px 13px"
+  button-secondary:
+    backgroundColor: "{colors.dark-raised}"
+    textColor: "{colors.dark-text}"
+    rounded: "{rounded.control}"
+    padding: "8px 13px"
+  button-play:
+    backgroundColor: "{colors.dark-play}"
+    textColor: "{colors.dark-play-text}"
+    rounded: "{rounded.control}"
+    padding: "13px 24px"
+  button-play-light:
+    backgroundColor: "{colors.light-play}"
+    textColor: "{colors.light-play-text}"
+    rounded: "{rounded.control}"
+    padding: "13px 24px"
+  input:
+    backgroundColor: "{colors.dark-raised}"
+    textColor: "{colors.dark-text}"
+    rounded: "{rounded.control}"
+    padding: "9px 12px"
+  navigation:
+    textColor: "{colors.dark-muted}"
+    typography: "{typography.navigation}"
+    padding: "10px 0px 12px"
+  cover-card:
+    rounded: "{rounded.item}"
+    width: "154px"
+  select:
+    backgroundColor: "{colors.dark-raised}"
+    textColor: "{colors.dark-text}"
+    rounded: "{rounded.control}"
+    height: "36px"
+---
+
+# Design System: LauncherLess
+
+## Overview
+
+**Creative North Star: "The Familiar PC Library"**
+
+LauncherLess is a native Windows library with the familiar organization of Steam: a compact persistent game rail, artwork-led shelves, a wide game header, blue navigation and a green launch action. The visual character is practical, dense and calm. Segoe UI and WPF controls keep text and interaction at home on Windows.
+
+Slate layers separate navigation, content and controls without cast shadows. Dark and light palettes preserve the same hierarchy and control templates. Artwork supplies the expressive color; interface chrome stays restrained so titles, copies and the next action remain legible.
+
+**Key Characteristics:**
+
+- Slate and blue-gray tonal layers.
+- Compact persistent navigation and artwork-led browsing.
+- Blue selection and focus; green launch action.
+- Native Segoe UI and visible keyboard focus.
+
+This document records the implemented WPF system. Sources are `src/LauncherLess.Desktop/App.xaml`, `MainWindow.xaml`, `MainWindow.xaml.cs`, `Models/Game.cs` and `Services/GameArtworkResolver.cs`. The approved reference and image provenance are recorded in `docs/STEAM_INTERFACE_STUDY.md`; the first-surface contract is in `.impeccable/surfaces/src-launcherless-desktop-mainwindow-xaml.md`.
+
+## Colors
+
+Cool slate neutrals carry the shell; clear blue marks orientation and setup, while leaf green marks play. Frontmatter tokens are normative. Theme prefixes map to the same WPF brush roles; theme changes replace those shared resources. Claro, Oscuro and Sistema are supported, with Sistema reading the Windows app theme preference.
+
+### Primary
+
+- **Library Blue** (`dark-accent` / `light-accent`): navigation selection, active tab underline, focus borders, links, progress and primary setup buttons.
+- **Blue Contrast Ink** (`dark-accent-text` / `light-accent-text`): text on blue setup buttons.
+
+### Secondary
+
+- **Play Green** (`dark-play` / `light-play`): the prominent Jugar action.
+- **Play White** (`dark-play-text` / `light-play-text`): the play label and triangle.
+
+### Tertiary
+
+- **Error Coral / Error Red** (`dark-error` / `light-error`): semantic error brush.
+
+### Neutral
+
+- **Canvas Slate / Cool Paper** (`*-canvas`): application content background.
+- **Deep Rail / Pale Rail** (`*-sidebar`): top navigation, game rail and status strip.
+- **Content Slate / White Panel** (`*-surface`): launch strip and information panels.
+- **Raised Slate / Frosted Control** (`*-raised`): fields, buttons, artwork fallback and progress tracks.
+- **Divider Slate / Cool Divider** (`*-line`): thin borders, dividers, splitter and scrollbar thumb.
+- **Reading Ink** (`*-text`): primary interface text.
+- **Quiet Ink** (`*-muted`): metadata, labels and inactive navigation.
+- **Hover Layer** (`*-hover`): hovered list and popup entries.
+- **Selection Layer** (`*-selected`): selected game and dropdown entry.
+
+**The Launch Color Rule.** Reserve the green play treatment for launching a game; use blue for navigation, selection, focus and primary setup actions.
+
+**The Readable Artwork Rule.** Keep title and source text outside portrait artwork, and retain the dark hero scrim with white title text in both themes.
+
+## Typography
+
+**Display Font:** Segoe UI, supplied by Windows.
+**Body Font:** Segoe UI, supplied by Windows.
+
+Text uses native WPF font rendering and device-independent units. The portable frontmatter uses px for those numeric sizes; it does not imply browser rendering. No explicit global line-height or tracking is set.
+
+### Hierarchy
+
+- **Display:** semibold (36), game title over the hero.
+- **Headline:** semibold (30), profile, settings and connections headings.
+- **Library heading:** light (28), library home title.
+- **Title:** regular (19), shelf headings; supporting section titles also use semibold (17–19).
+- **Navigation:** regular (18), uppercase application destinations with a blue selected underline.
+- **Metric:** semibold (24), profile totals; detail statistics use (20).
+- **Body:** regular (14), inherited window text and descriptions.
+- **Compact:** regular or semibold (12), game rail, card titles and supporting labels.
+- **Label:** semibold (11), section labels and metadata; connection state uses bold (10).
+
+Trimming uses character ellipsis by default. Long descriptions and hero titles explicitly wrap; card and rail tooltips preserve access to full game titles.
+
+## Layout
+
+The desktop window starts at (1440 × 900) and enforces a minimum of (1080 × 700). These are native window constraints, not web breakpoints. There is no mobile layout. Layout rounding and pixel snapping are enabled.
+
+The shell has a top navigation region (94) and bottom status strip (32). In the library, the persistent rail begins at (258), is constrained to (220–360), and resizes with a splitter (5). The remaining column expands. Rail controls use compact insets; library content begins with approximately (28) horizontal and (25) vertical inset.
+
+Collection cards have portrait artwork (154 × 231), trailing gap (16) and bottom gap (20). The complete collection uses a wrapping panel as width changes. Recent games form a horizontal shelf with its own scrollbar; content pages scroll vertically. The rail stays available on library home and game detail.
+
+Game detail uses a hero (250 high), followed by a launch strip with (30,20) padding, play action, time and a copy selector (200 wide). Detail tabs use a (330) high content area. Profile content is limited to (1120) wide; settings and connections to (900). Those pages use approximately (30) side margins. Spacing is a compact observed vocabulary rather than a strict universal grid.
+
+## Elevation & Depth
+
+Depth comes from darker navigation, the canvas, panel surfaces and raised controls. Thin borders organize controls and tabs. There are no cast-shadow tokens or drop-shadow effects in the shared styles. The hero uses a fixed dark slate gradient scrim; favorite cover ribbons use translucent dark slate. Those image treatments deliberately remain dark in the light theme.
+
+**The Flat Layers Rule.** Separate surfaces with tonal steps and thin borders, without adding cast shadows.
+
+Motion is restrained: control state changes are immediate. The native ComboBox popup uses WPF's built-in Fade animation; no custom duration or easing token is defined.
+
+## Shapes
+
+Library geometry is mostly square with small softened corners: list items and portrait covers (2), controls and scrollbar thumbs (3), compact profile thumbnails (4). Larger supporting profile, settings and connections panels use softer corners (9). Controls use thin borders (1); selected navigation and tabs use underlines (2). Artwork is clipped within its assigned frame and fills with `UniformToFill`.
+
+## Components
+
+### Buttons
+
+Compact, direct controls use semibold text, a small radius and shared templates. Secondary buttons use raised surfaces and divider borders with padding (13,8). Primary setup actions use blue with theme-specific contrast text. Hover and press lower the button surface opacity to (0.8); disabled buttons use (0.42). Keyboard focus changes the border to the accent brush.
+
+Jugar is the signature action: green, white text and a vector play triangle, padding (24,13), minimum width (168), with an (18) label inside a button whose default font size is (19). It sits beside real playtime and copy selection.
+
+### Inputs / Fields
+
+Text fields use raised surfaces, divider borders and a small control radius, with padding (12,9). Search overrides this to a compact height (36) and padding (10,6). Password input uses the same palette and host template with padding (12,8) and minimum height (38). Focus turns the border blue; disabled fields use opacity (0.45).
+
+ComboBox uses a raised frame, vector chevron, minimum height (36), blue focus-within border and a themed popup with maximum height (320). Highlighted entries use the hover layer and selected entries the selection layer. Preserve the actual WPF content hosts and popup parts when extending templates.
+
+### Navigation
+
+Horizontal uppercase application buttons use muted text at rest and blue text with an underline when selected. The library rail contains home, search, filters, collection selection, game count and a compact virtualized list. Each game row carries an (18 × 18) icon, title and an optional vector favorite star. Selection uses a tonal fill; keyboard focus adds a blue border.
+
+Detail tabs use muted inactive text, a selected underline and a raised hover background. Scrollbar tracks are transparent and use a thin divider-colored thumb (10 wide).
+
+Ctrl+F returns to library home and focuses/selects search text. F5 refreshes; Alt+Left returns home. Search, filters, collection ordering, game cards and copy selection have accessible names. These implementation affordances do not establish that screen reader, high-contrast or DPI testing has passed.
+
+### Cards / Containers
+
+Portrait cards are buttons with no added panel chrome: artwork, title and store/copy metadata form one unit. Missing artwork exposes initials and the game title over the raised surface. Favorite artwork ribbons retain readable light text. Supporting information panels use the surface brush and generous internal padding (18–22).
+
+No chip or pill component is implemented. Filters use native themed ComboBox controls.
+
+### Artwork
+
+Portraits identify games in shelves; wide heroes anchor game details; small icons support fast scanning in the rail; profile thumbnails repeat portrait artwork. New interface iconography is vector geometry, not raster imagery.
+
+No new raster artwork is distributed with this redesign. Portraits prefer the user's `CoverPath`, then Steam's `library_600x900.jpg`. Heroes prefer Steam's `library_hero.jpg`, then the user's cover. Steam images resolve from the local installation's `appcache/librarycache/<appid>/` first and otherwise from the public Steam CDN. Rail icons prefer imported copy icon URLs and fall back to the user's cover. Failed or absent imagery leaves readable titles/fallback content.
+
+Image decoding follows display classes (48 for rail icons, 320 for covers, 1400 for heroes) with weak-reference memory caching. Review images under `artifacts/review/` are development evidence from real WPF renders against a disposable 70-game library copy, not shipping assets or captures of Steam. They precede the final explicit window text-brush correction; the final source and targeted closeout are recorded in `artifacts/review/finish-verdict.md`. Steam's observed accessibility structure informed the reference; live Steam screenshot capture failed.
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** reuse the shared dynamic brushes in both themes.
+- **Do** keep green for Jugar and blue for selection, focus and setup actions.
+- **Do** preserve the portrait, hero and icon artwork roles and readable missing-art fallbacks.
+- **Do** retain visible keyboard focus and the existing Windows shortcuts.
+- **Do** let collection tiles wrap while keeping the game rail available.
+
+### Don't:
+
+- **Don't** replace Segoe UI with a web or display font.
+- **Don't** introduce pill-shaped controls or decorative cast shadows into the library.
+- **Don't** bundle fetched Steam artwork or treat runtime image URLs as shipped assets.
+- **Don't** invent mobile breakpoints or a browser layout for this WPF application.
+

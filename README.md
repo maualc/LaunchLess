@@ -30,6 +30,7 @@ Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The
 The alpha installer is not code-signed, so Windows may show an unknown-publisher notice when it is downloaded or opened.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the local data model, connector flow, and planned provider boundaries.
+The current interface tokens and component rules are in [DESIGN.md](DESIGN.md); the observed Steam reference and implementation mapping are recorded in [the interface study](docs/STEAM_INTERFACE_STUDY.md).
 
 ## Steam
 

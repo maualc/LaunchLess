@@ -1,0 +1,553 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-27T15:41:20.574Z",
+  "title": "Design System: LauncherLess",
+  "extensions": {
+    "colorMeta": {
+      "dark-canvas": {
+        "role": "neutral",
+        "displayName": "Dark canvas",
+        "tonalRamp": [
+          "oklch(15% 0.0349 254.1)",
+          "oklch(26% 0.0349 254.1)",
+          "oklch(38% 0.0349 254.1)",
+          "oklch(49% 0.0349 254.1)",
+          "oklch(61% 0.0349 254.1)",
+          "oklch(72% 0.0349 254.1)",
+          "oklch(84% 0.0349 254.1)",
+          "oklch(95% 0.0349 254.1)"
+        ]
+      },
+      "dark-sidebar": {
+        "role": "neutral",
+        "displayName": "Dark sidebar",
+        "tonalRamp": [
+          "oklch(15% 0.0180 255.7)",
+          "oklch(26% 0.0180 255.7)",
+          "oklch(38% 0.0180 255.7)",
+          "oklch(49% 0.0180 255.7)",
+          "oklch(61% 0.0180 255.7)",
+          "oklch(72% 0.0180 255.7)",
+          "oklch(84% 0.0180 255.7)",
+          "oklch(95% 0.0180 255.7)"
+        ]
+      },
+      "dark-surface": {
+        "role": "neutral",
+        "displayName": "Dark surface",
+        "tonalRamp": [
+          "oklch(15% 0.0333 257.7)",
+          "oklch(26% 0.0333 257.7)",
+          "oklch(38% 0.0333 257.7)",
+          "oklch(49% 0.0333 257.7)",
+          "oklch(61% 0.0333 257.7)",
+          "oklch(72% 0.0333 257.7)",
+          "oklch(84% 0.0333 257.7)",
+          "oklch(95% 0.0333 257.7)"
+        ]
+      },
+      "dark-raised": {
+        "role": "neutral",
+        "displayName": "Dark raised",
+        "tonalRamp": [
+          "oklch(15% 0.0364 256.6)",
+          "oklch(26% 0.0364 256.6)",
+          "oklch(38% 0.0364 256.6)",
+          "oklch(49% 0.0364 256.6)",
+          "oklch(61% 0.0364 256.6)",
+          "oklch(72% 0.0364 256.6)",
+          "oklch(84% 0.0364 256.6)",
+          "oklch(95% 0.0364 256.6)"
+        ]
+      },
+      "dark-line": {
+        "role": "neutral",
+        "displayName": "Dark line",
+        "tonalRamp": [
+          "oklch(15% 0.0389 255.7)",
+          "oklch(26% 0.0389 255.7)",
+          "oklch(38% 0.0389 255.7)",
+          "oklch(49% 0.0389 255.7)",
+          "oklch(61% 0.0389 255.7)",
+          "oklch(72% 0.0389 255.7)",
+          "oklch(84% 0.0389 255.7)",
+          "oklch(95% 0.0389 255.7)"
+        ]
+      },
+      "dark-text": {
+        "role": "neutral",
+        "displayName": "Dark text",
+        "tonalRamp": [
+          "oklch(15% 0.0097 252.8)",
+          "oklch(26% 0.0097 252.8)",
+          "oklch(38% 0.0097 252.8)",
+          "oklch(49% 0.0097 252.8)",
+          "oklch(61% 0.0097 252.8)",
+          "oklch(72% 0.0097 252.8)",
+          "oklch(84% 0.0097 252.8)",
+          "oklch(95% 0.0097 252.8)"
+        ]
+      },
+      "dark-muted": {
+        "role": "neutral",
+        "displayName": "Dark muted",
+        "tonalRamp": [
+          "oklch(15% 0.0270 253.6)",
+          "oklch(26% 0.0270 253.6)",
+          "oklch(38% 0.0270 253.6)",
+          "oklch(49% 0.0270 253.6)",
+          "oklch(61% 0.0270 253.6)",
+          "oklch(72% 0.0270 253.6)",
+          "oklch(84% 0.0270 253.6)",
+          "oklch(95% 0.0270 253.6)"
+        ]
+      },
+      "dark-accent": {
+        "role": "primary",
+        "displayName": "Dark accent",
+        "tonalRamp": [
+          "oklch(15% 0.1140 236.2)",
+          "oklch(26% 0.1140 236.2)",
+          "oklch(38% 0.1140 236.2)",
+          "oklch(49% 0.1140 236.2)",
+          "oklch(61% 0.1140 236.2)",
+          "oklch(72% 0.1140 236.2)",
+          "oklch(84% 0.1140 236.2)",
+          "oklch(95% 0.1140 236.2)"
+        ]
+      },
+      "dark-accent-text": {
+        "role": "primary",
+        "displayName": "Dark accent text",
+        "tonalRamp": [
+          "oklch(15% 0.0480 246.0)",
+          "oklch(26% 0.0480 246.0)",
+          "oklch(38% 0.0480 246.0)",
+          "oklch(49% 0.0480 246.0)",
+          "oklch(61% 0.0480 246.0)",
+          "oklch(72% 0.0480 246.0)",
+          "oklch(84% 0.0480 246.0)",
+          "oklch(95% 0.0480 246.0)"
+        ]
+      },
+      "dark-play": {
+        "role": "secondary",
+        "displayName": "Dark play",
+        "tonalRamp": [
+          "oklch(15% 0.1421 133.2)",
+          "oklch(26% 0.1421 133.2)",
+          "oklch(38% 0.1421 133.2)",
+          "oklch(49% 0.1421 133.2)",
+          "oklch(61% 0.1421 133.2)",
+          "oklch(72% 0.1421 133.2)",
+          "oklch(84% 0.1421 133.2)",
+          "oklch(95% 0.1421 133.2)"
+        ]
+      },
+      "dark-play-text": {
+        "role": "secondary",
+        "displayName": "Dark play text",
+        "tonalRamp": [
+          "oklch(15% 0.0000 89.9)",
+          "oklch(26% 0.0000 89.9)",
+          "oklch(38% 0.0000 89.9)",
+          "oklch(49% 0.0000 89.9)",
+          "oklch(61% 0.0000 89.9)",
+          "oklch(72% 0.0000 89.9)",
+          "oklch(84% 0.0000 89.9)",
+          "oklch(95% 0.0000 89.9)"
+        ]
+      },
+      "dark-error": {
+        "role": "tertiary",
+        "displayName": "Dark error",
+        "tonalRamp": [
+          "oklch(15% 0.1269 25.8)",
+          "oklch(26% 0.1269 25.8)",
+          "oklch(38% 0.1269 25.8)",
+          "oklch(49% 0.1269 25.8)",
+          "oklch(61% 0.1269 25.8)",
+          "oklch(72% 0.1269 25.8)",
+          "oklch(84% 0.1269 25.8)",
+          "oklch(95% 0.1269 25.8)"
+        ]
+      },
+      "dark-hover": {
+        "role": "neutral",
+        "displayName": "Dark hover",
+        "tonalRamp": [
+          "oklch(15% 0.0435 255.1)",
+          "oklch(26% 0.0435 255.1)",
+          "oklch(38% 0.0435 255.1)",
+          "oklch(49% 0.0435 255.1)",
+          "oklch(61% 0.0435 255.1)",
+          "oklch(72% 0.0435 255.1)",
+          "oklch(84% 0.0435 255.1)",
+          "oklch(95% 0.0435 255.1)"
+        ]
+      },
+      "dark-selected": {
+        "role": "neutral",
+        "displayName": "Dark selected",
+        "tonalRamp": [
+          "oklch(15% 0.0576 250.2)",
+          "oklch(26% 0.0576 250.2)",
+          "oklch(38% 0.0576 250.2)",
+          "oklch(49% 0.0576 250.2)",
+          "oklch(61% 0.0576 250.2)",
+          "oklch(72% 0.0576 250.2)",
+          "oklch(84% 0.0576 250.2)",
+          "oklch(95% 0.0576 250.2)"
+        ]
+      },
+      "light-canvas": {
+        "role": "neutral",
+        "displayName": "Light canvas",
+        "tonalRamp": [
+          "oklch(15% 0.0080 253.9)",
+          "oklch(26% 0.0080 253.9)",
+          "oklch(38% 0.0080 253.9)",
+          "oklch(49% 0.0080 253.9)",
+          "oklch(61% 0.0080 253.9)",
+          "oklch(72% 0.0080 253.9)",
+          "oklch(84% 0.0080 253.9)",
+          "oklch(95% 0.0080 253.9)"
+        ]
+      },
+      "light-sidebar": {
+        "role": "neutral",
+        "displayName": "Light sidebar",
+        "tonalRamp": [
+          "oklch(15% 0.0126 255.5)",
+          "oklch(26% 0.0126 255.5)",
+          "oklch(38% 0.0126 255.5)",
+          "oklch(49% 0.0126 255.5)",
+          "oklch(61% 0.0126 255.5)",
+          "oklch(72% 0.0126 255.5)",
+          "oklch(84% 0.0126 255.5)",
+          "oklch(95% 0.0126 255.5)"
+        ]
+      },
+      "light-surface": {
+        "role": "neutral",
+        "displayName": "Light surface",
+        "tonalRamp": [
+          "oklch(15% 0.0000 89.9)",
+          "oklch(26% 0.0000 89.9)",
+          "oklch(38% 0.0000 89.9)",
+          "oklch(49% 0.0000 89.9)",
+          "oklch(61% 0.0000 89.9)",
+          "oklch(72% 0.0000 89.9)",
+          "oklch(84% 0.0000 89.9)",
+          "oklch(95% 0.0000 89.9)"
+        ]
+      },
+      "light-raised": {
+        "role": "neutral",
+        "displayName": "Light raised",
+        "tonalRamp": [
+          "oklch(15% 0.0045 258.3)",
+          "oklch(26% 0.0045 258.3)",
+          "oklch(38% 0.0045 258.3)",
+          "oklch(49% 0.0045 258.3)",
+          "oklch(61% 0.0045 258.3)",
+          "oklch(72% 0.0045 258.3)",
+          "oklch(84% 0.0045 258.3)",
+          "oklch(95% 0.0045 258.3)"
+        ]
+      },
+      "light-line": {
+        "role": "neutral",
+        "displayName": "Light line",
+        "tonalRamp": [
+          "oklch(15% 0.0237 252.2)",
+          "oklch(26% 0.0237 252.2)",
+          "oklch(38% 0.0237 252.2)",
+          "oklch(49% 0.0237 252.2)",
+          "oklch(61% 0.0237 252.2)",
+          "oklch(72% 0.0237 252.2)",
+          "oklch(84% 0.0237 252.2)",
+          "oklch(95% 0.0237 252.2)"
+        ]
+      },
+      "light-text": {
+        "role": "neutral",
+        "displayName": "Light text",
+        "tonalRamp": [
+          "oklch(15% 0.0462 252.0)",
+          "oklch(26% 0.0462 252.0)",
+          "oklch(38% 0.0462 252.0)",
+          "oklch(49% 0.0462 252.0)",
+          "oklch(61% 0.0462 252.0)",
+          "oklch(72% 0.0462 252.0)",
+          "oklch(84% 0.0462 252.0)",
+          "oklch(95% 0.0462 252.0)"
+        ]
+      },
+      "light-muted": {
+        "role": "neutral",
+        "displayName": "Light muted",
+        "tonalRamp": [
+          "oklch(15% 0.0445 255.7)",
+          "oklch(26% 0.0445 255.7)",
+          "oklch(38% 0.0445 255.7)",
+          "oklch(49% 0.0445 255.7)",
+          "oklch(61% 0.0445 255.7)",
+          "oklch(72% 0.0445 255.7)",
+          "oklch(84% 0.0445 255.7)",
+          "oklch(95% 0.0445 255.7)"
+        ]
+      },
+      "light-accent": {
+        "role": "primary",
+        "displayName": "Light accent",
+        "tonalRamp": [
+          "oklch(15% 0.1169 246.2)",
+          "oklch(26% 0.1169 246.2)",
+          "oklch(38% 0.1169 246.2)",
+          "oklch(49% 0.1169 246.2)",
+          "oklch(61% 0.1169 246.2)",
+          "oklch(72% 0.1169 246.2)",
+          "oklch(84% 0.1169 246.2)",
+          "oklch(95% 0.1169 246.2)"
+        ]
+      },
+      "light-accent-text": {
+        "role": "primary",
+        "displayName": "Light accent text",
+        "tonalRamp": [
+          "oklch(15% 0.0000 89.9)",
+          "oklch(26% 0.0000 89.9)",
+          "oklch(38% 0.0000 89.9)",
+          "oklch(49% 0.0000 89.9)",
+          "oklch(61% 0.0000 89.9)",
+          "oklch(72% 0.0000 89.9)",
+          "oklch(84% 0.0000 89.9)",
+          "oklch(95% 0.0000 89.9)"
+        ]
+      },
+      "light-play": {
+        "role": "secondary",
+        "displayName": "Light play",
+        "tonalRamp": [
+          "oklch(15% 0.1265 133.2)",
+          "oklch(26% 0.1265 133.2)",
+          "oklch(38% 0.1265 133.2)",
+          "oklch(49% 0.1265 133.2)",
+          "oklch(61% 0.1265 133.2)",
+          "oklch(72% 0.1265 133.2)",
+          "oklch(84% 0.1265 133.2)",
+          "oklch(95% 0.1265 133.2)"
+        ]
+      },
+      "light-play-text": {
+        "role": "secondary",
+        "displayName": "Light play text",
+        "tonalRamp": [
+          "oklch(15% 0.0000 89.9)",
+          "oklch(26% 0.0000 89.9)",
+          "oklch(38% 0.0000 89.9)",
+          "oklch(49% 0.0000 89.9)",
+          "oklch(61% 0.0000 89.9)",
+          "oklch(72% 0.0000 89.9)",
+          "oklch(84% 0.0000 89.9)",
+          "oklch(95% 0.0000 89.9)"
+        ]
+      },
+      "light-error": {
+        "role": "tertiary",
+        "displayName": "Light error",
+        "tonalRamp": [
+          "oklch(15% 0.1543 25.9)",
+          "oklch(26% 0.1543 25.9)",
+          "oklch(38% 0.1543 25.9)",
+          "oklch(49% 0.1543 25.9)",
+          "oklch(61% 0.1543 25.9)",
+          "oklch(72% 0.1543 25.9)",
+          "oklch(84% 0.1543 25.9)",
+          "oklch(95% 0.1543 25.9)"
+        ]
+      },
+      "light-hover": {
+        "role": "neutral",
+        "displayName": "Light hover",
+        "tonalRamp": [
+          "oklch(15% 0.0209 248.1)",
+          "oklch(26% 0.0209 248.1)",
+          "oklch(38% 0.0209 248.1)",
+          "oklch(49% 0.0209 248.1)",
+          "oklch(61% 0.0209 248.1)",
+          "oklch(72% 0.0209 248.1)",
+          "oklch(84% 0.0209 248.1)",
+          "oklch(95% 0.0209 248.1)"
+        ]
+      },
+      "light-selected": {
+        "role": "neutral",
+        "displayName": "Light selected",
+        "tonalRamp": [
+          "oklch(15% 0.0347 238.7)",
+          "oklch(26% 0.0347 238.7)",
+          "oklch(38% 0.0347 238.7)",
+          "oklch(49% 0.0347 238.7)",
+          "oklch(61% 0.0347 238.7)",
+          "oklch(72% 0.0347 238.7)",
+          "oklch(84% 0.0347 238.7)",
+          "oklch(95% 0.0347 238.7)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Game hero",
+        "purpose": "Semibold game title over the wide artwork."
+      },
+      "headline": {
+        "displayName": "Page heading",
+        "purpose": "Profile, settings and connections headings."
+      },
+      "library-heading": {
+        "displayName": "Library heading",
+        "purpose": "Light-weight library home title."
+      },
+      "title": {
+        "displayName": "Shelf heading",
+        "purpose": "Shelf and section titles."
+      },
+      "navigation": {
+        "displayName": "Application destination",
+        "purpose": "Uppercase horizontal navigation."
+      },
+      "metric": {
+        "displayName": "Profile metric",
+        "purpose": "Local activity totals."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Native window body text."
+      },
+      "compact": {
+        "displayName": "Compact text",
+        "purpose": "Game rail and card text."
+      },
+      "label": {
+        "displayName": "Section label",
+        "purpose": "Metadata and section labels."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "combo-popup-fade",
+        "value": "WPF PopupAnimation.Fade",
+        "purpose": "Native ComboBox popup animation; no custom timing or easing is defined."
+      }
+    ],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "Primary setup button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Dark-theme WPF PrimaryButton translated for the design panel; uses contrast ink on library blue.",
+      "html": "<button class=\"ds-btn ds-primary\">Importar / actualizar Steam</button>",
+      "css": ".ds-btn {font:600 14px 'Segoe UI',sans-serif;border:1px solid #3C4B5F;border-radius:3px;padding:8px 13px;cursor:pointer;} .ds-btn:hover,.ds-btn:active{opacity:.8;} .ds-btn:focus-visible{outline:1px solid #66C0F4;outline-offset:1px;} .ds-btn:disabled{opacity:.42;}.ds-primary{background:#66C0F4;color:#10283C;border-color:#66C0F4;}"
+    },
+    {
+      "name": "Secondary button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Raised secondary action used for refresh, edit and organization.",
+      "html": "<button class=\"ds-btn ds-secondary\">Actualizar</button>",
+      "css": ".ds-btn {font:600 14px 'Segoe UI',sans-serif;border:1px solid #3C4B5F;border-radius:3px;padding:8px 13px;cursor:pointer;} .ds-btn:hover,.ds-btn:active{opacity:.8;} .ds-btn:focus-visible{outline:1px solid #66C0F4;outline-offset:1px;} .ds-btn:disabled{opacity:.42;}.ds-secondary{background:#2A3749;color:#E7ECF2;}"
+    },
+    {
+      "name": "Play button",
+      "kind": "button",
+      "refersTo": "button-play",
+      "description": "Signature green launch action with a vector play triangle.",
+      "html": "<button class=\"ds-btn ds-play\"><svg width=\"13\" height=\"16\" viewBox=\"0 0 13 16\" aria-hidden=\"true\"><path d=\"M0 0v16l13-8Z\" fill=\"currentColor\"/></svg>JUGAR</button>",
+      "css": ".ds-btn {font:600 14px 'Segoe UI',sans-serif;border:1px solid #3C4B5F;border-radius:3px;padding:8px 13px;cursor:pointer;} .ds-btn:hover,.ds-btn:active{opacity:.8;} .ds-btn:focus-visible{outline:1px solid #66C0F4;outline-offset:1px;} .ds-btn:disabled{opacity:.42;}.ds-play{display:inline-flex;align-items:center;gap:14px;background:#4C8018;color:#fff;border-color:transparent;min-width:168px;padding:13px 24px;font-size:18px;}"
+    },
+    {
+      "name": "Search field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Compact library search; browser snippet represents the native template's appearance.",
+      "html": "<input class=\"ds-search\" aria-label=\"Buscar en tu biblioteca\" placeholder=\"Buscar en tu biblioteca\">",
+      "css": ".ds-search{font:14px 'Segoe UI',sans-serif;color:#E7ECF2;background:#2A3749;border:1px solid #3C4B5F;border-radius:3px;height:36px;padding:0 10px;width:224px;} .ds-search::placeholder{color:#ADBACA;} .ds-search:hover{border-color:#3C4B5F;} .ds-search:focus-visible{outline:none;border-color:#66C0F4;} .ds-search:disabled{opacity:.45;}"
+    },
+    {
+      "name": "Application navigation",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "Uppercase destinations with blue selected text and an underline.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Aplicación\"><button class=\"ds-nav-item ds-nav-current\">BIBLIOTECA</button><button class=\"ds-nav-item\">PERFIL</button><button class=\"ds-nav-item\">CONEXIONES</button></nav>",
+      "css": ".ds-nav{display:flex;gap:28px;background:#171D25;padding:12px 26px 0;} .ds-nav-item{font:18px 'Segoe UI',sans-serif;background:transparent;color:#ADBACA;border:0;border-bottom:2px solid transparent;padding:10px 0 12px;cursor:pointer;} .ds-nav-current{color:#66C0F4;border-bottom-color:#66C0F4;} .ds-nav-item:hover,.ds-nav-item:active{opacity:.8;} .ds-nav-item:focus-visible{outline:1px solid #66C0F4;outline-offset:1px;}"
+    },
+    {
+      "name": "Portrait game card",
+      "kind": "card",
+      "refersTo": "cover-card",
+      "description": "Missing-art representation of the actual 154 × 231 portrait frame with title and source below; includes no remote imagery.",
+      "html": "<button class=\"ds-card\"><span class=\"ds-portrait\"><span class=\"ds-initials\">LL</span><span class=\"ds-fallback-title\">LauncherLess</span></span><span class=\"ds-card-title\">LauncherLess</span><span class=\"ds-card-meta\">Este equipo</span></button>",
+      "css": ".ds-card{display:flex;flex-direction:column;width:154px;padding:0;background:transparent;border:1px solid transparent;border-radius:3px;color:#E7ECF2;text-align:left;font-family:'Segoe UI',sans-serif;cursor:pointer;} .ds-portrait{display:flex;flex-direction:column;align-items:center;justify-content:center;width:154px;height:231px;background:#2A3749;border-radius:2px;overflow:hidden;} .ds-initials{font-size:32px;font-weight:300;color:#66C0F4;} .ds-fallback-title{font-size:14px;margin:12px 14px 0;text-align:center;} .ds-card-title{font-size:12px;font-weight:600;margin-top:8px;} .ds-card-meta{font-size:11px;color:#ADBACA;margin-top:3px;} .ds-card:hover,.ds-card:active{opacity:.8;} .ds-card:focus-visible{outline:1px solid #66C0F4;outline-offset:1px;}"
+    },
+    {
+      "name": "Copy selector",
+      "kind": "input",
+      "refersTo": "select",
+      "description": "Native ComboBox appearance for choosing the copy to launch; the panel uses an HTML select.",
+      "html": "<select class=\"ds-select\" aria-label=\"Elegir copia para jugar\"><option>Steam</option><option>Este equipo</option></select>",
+      "css": ".ds-select{font:14px 'Segoe UI',sans-serif;background:#2A3749;color:#E7ECF2;min-height:36px;width:200px;border:1px solid #3C4B5F;border-radius:3px;padding:6px 9px;} .ds-select:hover{border-color:#3C4B5F;} .ds-select:focus-visible{outline:none;border-color:#66C0F4;} .ds-select:disabled{opacity:.45;} .ds-select option:checked{background:#324D69;}"
+    },
+    {
+      "name": "Detail tabs",
+      "kind": "nav",
+      "description": "Muted tab labels, selected underline and tonal hover; no extra elevation.",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab ds-tab-selected\" role=\"tab\" aria-selected=\"true\">Resumen</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">Logros</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">Organización</button></div>",
+      "css": ".ds-tabs{display:flex;border-bottom:1px solid #3C4B5F;background:#1B2838;} .ds-tab{font:14px 'Segoe UI',sans-serif;color:#ADBACA;background:transparent;border:0;border-bottom:2px solid transparent;padding:12px 18px;cursor:pointer;} .ds-tab-selected{color:#E7ECF2;border-bottom-color:#66C0F4;} .ds-tab:hover{background:#2A3749;} .ds-tab:focus-visible{outline:none;border-bottom-color:#66C0F4;} .ds-tab:active{background:#2A3749;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Familiar PC Library",
+    "overview": "LauncherLess is a native Windows library with the familiar organization of Steam: a compact persistent game rail, artwork-led shelves, a wide game header, blue navigation and a green launch action. The visual character is practical, dense and calm. Segoe UI and WPF controls keep text and interaction at home on Windows.\n\nSlate layers separate navigation, content and controls without cast shadows. Dark and light palettes preserve the same hierarchy and control templates. Artwork supplies the expressive color; interface chrome stays restrained so titles, copies and the next action remain legible.",
+    "keyCharacteristics": [
+      "Slate and blue-gray tonal layers.",
+      "Compact persistent navigation and artwork-led browsing.",
+      "Blue selection and focus; green launch action.",
+      "Native Segoe UI and visible keyboard focus."
+    ],
+    "rules": [
+      {
+        "name": "Launch Color",
+        "body": "Reserve the green play treatment for launching a game; use blue for navigation, selection, focus and primary setup actions.",
+        "section": "colors"
+      },
+      {
+        "name": "Readable Artwork",
+        "body": "Keep title and source text outside portrait artwork, and retain the dark hero scrim with white title text in both themes.",
+        "section": "colors"
+      },
+      {
+        "name": "Flat Layers",
+        "body": "Separate surfaces with tonal steps and thin borders, without adding cast shadows.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do reuse the shared dynamic brushes in both themes.",
+      "Do keep green for Jugar and blue for selection, focus and setup actions.",
+      "Do preserve the portrait, hero and icon artwork roles and readable missing-art fallbacks.",
+      "Do retain visible keyboard focus and the existing Windows shortcuts.",
+      "Do let collection tiles wrap while keeping the game rail available."
+    ],
+    "donts": [
+      "Don't replace Segoe UI with a web or display font.",
+      "Don't introduce pill-shaped controls or decorative cast shadows into the library.",
+      "Don't bundle fetched Steam artwork or treat runtime image URLs as shipped assets.",
+      "Don't invent mobile breakpoints or a browser layout for this WPF application."
+    ]
+  }
+}
