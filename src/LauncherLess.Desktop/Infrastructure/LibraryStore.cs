@@ -609,6 +609,115 @@ public sealed class LibraryStore(string databasePath)
         return new SteamSyncReport(added, linked, updated, steamGames.Count);
     }
 
+    public async Task<InstalledImportReport> UpsertInstalledGamesAsync(
+        IReadOnlyList<InstalledGameImport> importedGames,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var added = 0;
+        var linked = 0;
+        var updated = 0;
+
+        foreach (var imported in importedGames)
+        {
+            if (imported.Store is not ("Epic" or "GOG")
+                || string.IsNullOrWhiteSpace(imported.ExternalId)
+                || string.IsNullOrWhiteSpace(imported.Name)
+                || string.IsNullOrWhiteSpace(imported.LaunchTarget))
+            {
+                continue;
+            }
+
+            long? gameId = null;
+            await using (var existingCopy = connection.CreateCommand())
+            {
+                existingCopy.Transaction = (SqliteTransaction)transaction;
+                existingCopy.CommandText = "SELECT GameId FROM GameCopies WHERE Store = $store AND ExternalId = $external ORDER BY Id LIMIT 1;";
+                existingCopy.Parameters.AddWithValue("$store", imported.Store);
+                existingCopy.Parameters.AddWithValue("$external", imported.ExternalId);
+                var value = await existingCopy.ExecuteScalarAsync(cancellationToken);
+                gameId = value is null or DBNull ? null : Convert.ToInt64(value, CultureInfo.InvariantCulture);
+            }
+
+            if (gameId is not null)
+            {
+                updated++;
+                await using var updateCopy = connection.CreateCommand();
+                updateCopy.Transaction = (SqliteTransaction)transaction;
+                updateCopy.CommandText = """
+                    UPDATE GameCopies SET LaunchTarget=$launch, Arguments=$arguments,
+                        WorkingDirectory=$working, LastSyncedAtUtc=$synced
+                    WHERE Store=$store AND ExternalId=$external;
+                    """;
+                updateCopy.Parameters.AddWithValue("$launch", imported.LaunchTarget);
+                updateCopy.Parameters.AddWithValue("$arguments", imported.Arguments);
+                updateCopy.Parameters.AddWithValue("$working", imported.WorkingDirectory);
+                updateCopy.Parameters.AddWithValue("$synced", UtcNow());
+                updateCopy.Parameters.AddWithValue("$store", imported.Store);
+                updateCopy.Parameters.AddWithValue("$external", imported.ExternalId);
+                await updateCopy.ExecuteNonQueryAsync(cancellationToken);
+                continue;
+            }
+
+            var matchingGames = new List<long>(2);
+            await using (var match = connection.CreateCommand())
+            {
+                match.Transaction = (SqliteTransaction)transaction;
+                match.CommandText = "SELECT Id FROM Games WHERE Title = $title COLLATE NOCASE ORDER BY Id LIMIT 2;";
+                match.Parameters.AddWithValue("$title", imported.Name);
+                await using var reader = await match.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    matchingGames.Add(reader.GetInt64(0));
+                }
+            }
+
+            if (matchingGames.Count == 1)
+            {
+                gameId = matchingGames[0];
+                linked++;
+            }
+            else
+            {
+                await using var insertGame = connection.CreateCommand();
+                insertGame.Transaction = (SqliteTransaction)transaction;
+                insertGame.CommandText = """
+                    INSERT INTO Games (Title, Platform, ExecutablePath, Arguments, WorkingDirectory, AddedAtUtc)
+                    VALUES ($title, $store, $launch, $arguments, $working, $added);
+                    SELECT last_insert_rowid();
+                    """;
+                insertGame.Parameters.AddWithValue("$title", imported.Name);
+                insertGame.Parameters.AddWithValue("$store", imported.Store);
+                insertGame.Parameters.AddWithValue("$launch", imported.LaunchTarget);
+                insertGame.Parameters.AddWithValue("$arguments", imported.Arguments);
+                insertGame.Parameters.AddWithValue("$working", imported.WorkingDirectory);
+                insertGame.Parameters.AddWithValue("$added", UtcNow());
+                gameId = Convert.ToInt64(await insertGame.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+                added++;
+            }
+
+            await using var insertCopy = connection.CreateCommand();
+            insertCopy.Transaction = (SqliteTransaction)transaction;
+            insertCopy.CommandText = """
+                INSERT INTO GameCopies (
+                    GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory, LastSyncedAtUtc)
+                VALUES ($game, $store, $external, $launch, $arguments, $working, $synced);
+                """;
+            insertCopy.Parameters.AddWithValue("$game", gameId!.Value);
+            insertCopy.Parameters.AddWithValue("$store", imported.Store);
+            insertCopy.Parameters.AddWithValue("$external", imported.ExternalId);
+            insertCopy.Parameters.AddWithValue("$launch", imported.LaunchTarget);
+            insertCopy.Parameters.AddWithValue("$arguments", imported.Arguments);
+            insertCopy.Parameters.AddWithValue("$working", imported.WorkingDirectory);
+            insertCopy.Parameters.AddWithValue("$synced", UtcNow());
+            await insertCopy.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return new InstalledImportReport(added, linked, updated, importedGames.Count);
+    }
+
     public async Task SaveSteamAchievementsAsync(
         long gameId,
         uint appId,

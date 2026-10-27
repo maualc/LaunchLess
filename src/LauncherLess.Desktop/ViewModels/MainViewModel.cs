@@ -13,6 +13,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private readonly GameLaunchService _launcher;
     private readonly SteamIntegrationService _steam;
     private readonly SteamCredentialStore _steamCredentials;
+    private readonly InstalledStoreScanner _installedStoreScanner = new();
     private CancellationTokenSource? _searchCancellation;
     private CancellationTokenSource? _achievementCancellation;
     private string _searchText = string.Empty;
@@ -392,6 +393,33 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    public async Task ScanInstalledStoreGamesAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            IsLoading = true;
+            StatusMessage = "Buscando juegos instalados de Epic Games y GOG…";
+            var importedGames = await Task.Run(_installedStoreScanner.Scan, cancellationToken);
+            if (importedGames.Count == 0)
+            {
+                StatusMessage = "No se encontraron instalaciones de Epic Games o GOG en este equipo.";
+                return;
+            }
+
+            var report = await _store.UpsertInstalledGamesAsync(importedGames, cancellationToken);
+            await RefreshAsync(cancellationToken);
+            StatusMessage = $"Epic y GOG: {report.TotalGames} instalaciones · {report.AddedGames} juegos añadidos · {report.LinkedCopies} copias agrupadas · {report.UpdatedCopies} actualizadas.";
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"No se pudieron importar las instalaciones: {exception.Message}";
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
     public async Task DisconnectSteamAsync(CancellationToken cancellationToken = default)
     {
         await _steamCredentials.RemoveAsync(cancellationToken);
@@ -495,10 +523,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var title = SelectedGame.Title;
             var store = SelectedGameCopy.Store;
             await _launcher.LaunchAsync(SelectedGame, SelectedGameCopy);
-            StatusMessage = store == "Steam"
-                ? $"Se ha enviado {title} a Steam. Sus horas se actualizarán al sincronizar la biblioteca."
-                : $"Se ha iniciado {title}. Registraré la sesión mientras siga abierto.";
-            if (store != "Steam")
+            StatusMessage = store switch
+            {
+                "Steam" => $"Se ha enviado {title} a Steam. Sus horas se actualizarán al sincronizar la biblioteca.",
+                "Epic" => $"Se ha enviado {title} a Epic Games. La tienda no proporciona horas importables en esta integración.",
+                _ => $"Se ha iniciado {title}. Registraré la sesión mientras siga abierto."
+            };
+            if (store is not ("Steam" or "Epic"))
             {
                 _ = RefreshAfterSessionAsync();
             }

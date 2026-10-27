@@ -479,7 +479,7 @@
         <TabItem>
           <ScrollViewer VerticalScrollBarVisibility="Auto">
             <Grid Margin="0,7,0,25" MaxWidth="900" HorizontalAlignment="Left">
-              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
               <StackPanel>
                 <TextBlock Text="Tiendas" FontSize="30" FontWeight="SemiBold" />
                 <TextBlock Text="Conecta tus bibliotecas para reunir juegos, horas y logros en el perfil local."
@@ -516,6 +516,15 @@
                   </StackPanel>
                 </StackPanel>
               </Border>
+              <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="22" Margin="0,12,0,0">
+                <StackPanel>
+                  <TextBlock Text="Epic Games y GOG" FontSize="19" FontWeight="SemiBold" />
+                  <TextBlock Text="Importa juegos instalados en este equipo. LauncherLess busca los manifiestos locales y los vuelve a consultar cuando pulses el botón. No se inicia sesión ni se leen contraseñas."
+                             Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" MaxWidth="720" Margin="0,5,0,14" />
+                  <Button x:Name="ScanInstalledStoresButton" Style="{StaticResource SecondaryButton}"
+                          Content="Buscar juegos instalados" Click="ScanInstalledStores_Click" HorizontalAlignment="Left" />
+                </StackPanel>
+              </Border>
             </Grid>
           </ScrollViewer>
         </TabItem>
@@ -523,7 +532,7 @@
 
       <DockPanel Grid.Row="1" Margin="1,9,1,0">
         <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" />
-        <TextBlock DockPanel.Dock="Right" Text="v0.3.0-alpha.1" Foreground="{DynamicResource MutedBrush}" FontSize="11" HorizontalAlignment="Right" />
+        <TextBlock DockPanel.Dock="Right" Text="v0.4.0-alpha.1" Foreground="{DynamicResource MutedBrush}" FontSize="11" HorizontalAlignment="Right" />
       </DockPanel>
     </Grid>
   </Grid>

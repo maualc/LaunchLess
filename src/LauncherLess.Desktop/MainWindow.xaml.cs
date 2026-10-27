@@ -123,6 +123,24 @@ public partial class MainWindow : Window
         await _viewModel.DisconnectSteamAsync();
     }
 
+    private async void ScanInstalledStores_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.IsLoading)
+        {
+            return;
+        }
+
+        ScanInstalledStoresButton.IsEnabled = false;
+        try
+        {
+            await _viewModel.ScanInstalledStoreGamesAsync();
+        }
+        finally
+        {
+            ScanInstalledStoresButton.IsEnabled = true;
+        }
+    }
+
     private void OpenSteamKeyPage_Click(object sender, RequestNavigateEventArgs e)
     {
         Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });

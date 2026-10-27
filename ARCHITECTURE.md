@@ -1,6 +1,6 @@
 # LauncherLess technical architecture
 
-## Current release: 0.3.0-alpha.1
+## Current release: 0.4.0-alpha.1
 
 LauncherLess is a native Windows desktop app built with .NET 10, WPF/XAML, and MVVM. The UI lives in `MainWindow.xaml`; `MainViewModel` coordinates view state and commands; `LibraryStore` owns local SQLite persistence; and launchers/connectors live under `Services/`.
 
@@ -35,9 +35,14 @@ Achievement synchronization is on demand from a game's **Logros** tab. It combin
 
 Steam provides small app icons in `GetOwnedGames`, not full poster artwork. Imported games use those icons in compact library/profile rows until the user supplies a local cover. A private game-details setting, unavailable network, or Steam API errors remain visible as connector status rather than being treated as an empty successful result.
 
+## Epic Games and GOG installed-game discovery
+
+These two adapters currently discover installed games locally and do not ask for account credentials. Epic scans its `.item` manifests under the launcher data directory, ignores incomplete installs, and launches through the Epic Games Launcher URI so the client can apply its authentication and launch rules. GOG scans the current user's and machine's Windows uninstall registry views, validates the game ID and install directory, then reads the matching `goggame-<id>.info` file and starts its primary play task. The scanner skips incomplete or malformed entries instead of failing the full import.
+
+Repeated scans update the provider copy's launch path. New installed titles are grouped only when their title has one exact, unambiguous match. This local discovery does not reveal an account's uninstalled library, achievements, or store playtime. Epic URI launches are not counted as local sessions; GOG executable launches are. Provider-specific online library access and achievement support need separate authorization and API work.
+
 ## Planned connector boundaries
 
-- **0.4.0-alpha.1, Epic and GOG:** implement separate providers only after confirming the account authorization flow, owned-library endpoint, playtime fields, achievement visibility, and artwork availability. Keep authentication user-initiated and store refresh tokens with Windows DPAPI; never save account passwords.
 - **0.5.0-beta.1, emulation:** represent an emulator as a launch profile with executable, command-line template, ROM path, platform, and artwork/metadata identity. A game copy is one profile-specific ROM target. RetroAchievements is a separate optional provider because it has different account and achievement semantics.
 - **1.0.0, EA App and Rockstar:** prefer official launcher protocols and installed-game manifests when no supported public user-library API exists. Do not scrape authenticated web sessions or claim ownership/achievement coverage that cannot be verified.
 - **1.1.0, offers:** add read-only store catalog adapters separately from owned-library connectors. Persist source, region, currency, price, and observation time so stale offers can be identified.

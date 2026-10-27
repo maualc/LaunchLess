@@ -8,14 +8,14 @@ public sealed class GameLaunchService(LibraryStore store)
 {
     public async Task LaunchAsync(Game game, GameCopy copy, CancellationToken cancellationToken = default)
     {
-        if (copy.Store == "Steam")
+        if (copy.Store is "Steam" or "Epic")
         {
-            var steamProcess = Process.Start(new ProcessStartInfo
+            var launcherProcess = Process.Start(new ProcessStartInfo
             {
                 FileName = copy.LaunchTarget,
                 UseShellExecute = true
             });
-            steamProcess?.Dispose();
+            launcherProcess?.Dispose();
             return;
         }
 

@@ -4,7 +4,7 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 ## Development status
 
-The `0.3.0-alpha.1` preview includes the local-library slice and the first Steam connection: import owned games and playtime, launch a Steam copy, and sync a game's achievements on demand. The Steam API key is protected for the current Windows user. Epic, GOG, EA, Rockstar, emulator profiles, and store offers remain planned for later versions.
+The `0.4.0-alpha.1` preview includes local-library management, Steam library/playtime/achievements, and installed-game discovery for Epic Games and GOG. Epic games start through the Epic Games Launcher; installed GOG games start through their primary local launch task. The Steam API key is protected for the current Windows user. Emulator profiles, full Epic/GOG account libraries and achievements, EA, Rockstar, and store offers remain planned for later versions.
 
 ## Requirements
 
@@ -27,6 +27,10 @@ Open **Tiendas** and enter the numeric SteamID64 plus a Steam Web API key. Launc
 
 The connection uses Steam's [GetOwnedGames API](https://partner.steamgames.com/doc/webapi/iplayerservice) and [achievement APIs](https://partner.steamgames.com/doc/webapi/ISteamUserStats?l=spanish). A private profile, a game without published achievements, or a Steam API failure may prevent some data from appearing.
 
+## Epic Games and GOG
+
+Open **Tiendas** and choose **Buscar juegos instalados**. Epic Games titles are found from the launcher's local `.item` manifests and launched using its `com.epicgames.launcher` protocol. GOG titles are found from Windows uninstall entries plus each game's `goggame-<id>.info` primary launch task. Imports are local and repeatable; exact, unambiguous title matches join an existing game. This version does not import uninstalled entitlements, provider playtime, or achievements for Epic/GOG. Epic is launched by its client and its session time is not tracked locally; direct GOG game launches are tracked.
+
 ## Planned releases
 
 | Phase | Version | Delivery |
@@ -34,7 +38,7 @@ The connection uses Steam's [GetOwnedGames API](https://partner.steamgames.com/d
 | Base and integration feasibility | 0.1.0-dev.1 | App foundation, local persistence, build pipeline, and provider spikes |
 | Local library | 0.2.0-alpha.1 | Local games, collections, launching, sessions, and profile |
 | Steam | 0.3.0-alpha.1 | Steam library, playtime, and per-game achievements |
-| Epic and GOG | 0.4.0-alpha.1 | Store aggregation and verified achievement support |
+| Epic and GOG | 0.4.0-alpha.1 | Installed-game discovery, launch actions, and grouping with existing titles |
 | Emulation and public beta | 0.5.0-beta.1 | Emulator profiles, complete profile, portable and installer packages |
 | EA App, Rockstar, stable release | 1.0.0 | Verified integrations and stable distribution |
 | Free games and discounts | 1.1.0 | Store discovery and offers |

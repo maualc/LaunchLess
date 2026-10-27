@@ -72,18 +72,26 @@ public sealed record GameCopy(
     {
         "Equipo" => "Este equipo",
         "Steam" => "Steam",
+        "Epic" => "Epic Games",
         _ => Store
     };
 
-    public string StatusLabel => Store == "Steam"
-        ? "Abrir en Steam"
-        : File.Exists(LaunchTarget) ? "Instalado" : "Ruta no disponible";
+    public string StatusLabel => Store switch
+    {
+        "Steam" => "Abrir en Steam",
+        "Epic" => IsInstalled ? "Instalado en Epic Games" : "Abrir en Epic Games",
+        _ => File.Exists(LaunchTarget) ? "Instalado" : "Ruta no disponible"
+    };
 
-    public string LaunchDescription => Store == "Steam"
-        ? $"Steam · AppID {ExternalId}"
-        : LaunchTarget;
+    public string LaunchDescription => Store switch
+    {
+        "Steam" => $"Steam · AppID {ExternalId}",
+        "Epic" => $"Epic Games · {ExternalId}",
+        _ => LaunchTarget
+    };
 
-    public bool IsInstalled => File.Exists(LaunchTarget);
+    public bool IsInstalled => File.Exists(LaunchTarget)
+        || Store == "Epic" && Directory.Exists(WorkingDirectory);
 }
 
 public sealed record GameAchievement(
@@ -103,6 +111,16 @@ public sealed record SteamOwnedGame(
     string? IconUrl = null);
 
 public sealed record SteamSyncReport(int AddedGames, int LinkedCopies, int UpdatedGames, int TotalGames);
+
+public sealed record InstalledGameImport(
+    string Store,
+    string ExternalId,
+    string Name,
+    string LaunchTarget,
+    string Arguments,
+    string WorkingDirectory);
+
+public sealed record InstalledImportReport(int AddedGames, int LinkedCopies, int UpdatedCopies, int TotalGames);
 
 public sealed record SteamAchievementDefinition(
     string ApiName,
