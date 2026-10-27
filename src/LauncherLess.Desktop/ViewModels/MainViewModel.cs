@@ -281,7 +281,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
             }
 
             await LoadSteamConnectionStateAsync(cancellationToken);
-            await RefreshAsync(cancellationToken);
+            if (!await RefreshAsync(cancellationToken))
+            {
+                return;
+            }
+
             StatusMessage = Profile.GamesTotal == 0
                 ? "Añade un juego para empezar a construir tu biblioteca."
                 : $"{Profile.GamesTotal} juegos guardados en este equipo.";
@@ -296,7 +300,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    public async Task RefreshAsync(CancellationToken cancellationToken = default)
+    public async Task<bool> RefreshAsync(CancellationToken cancellationToken = default)
     {
         var selectedId = SelectedGame?.Id;
         IsLoading = true;
@@ -329,10 +333,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
             StatusMessage = games.Count == 0
                 ? "No hay juegos que coincidan. Prueba otros filtros o añade uno a tu biblioteca."
                 : $"{games.Count} juegos · los cambios se guardan en este equipo.";
+            return true;
         }
         catch (Exception exception)
         {
             StatusMessage = $"No se pudo actualizar la biblioteca: {exception.Message}";
+            return false;
         }
         finally
         {
@@ -384,7 +390,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 ResetLibraryFilters();
             }
 
-            await RefreshAsync(cancellationToken);
+            if (!await RefreshAsync(cancellationToken))
+            {
+                return;
+            }
+
             if (report.TotalGames > 0)
             {
                 SelectedPageIndex = 0;

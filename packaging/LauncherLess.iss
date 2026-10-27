@@ -1,6 +1,6 @@
 #define AppName "LauncherLess"
 #ifndef AppVersion
-#define AppVersion "0.5.0-alpha.3"
+#define AppVersion "0.5.0-alpha.4"
 #endif
 #define AppExeName "LauncherLess.exe"
 #define PublishDir AddBackslash(SourcePath) + "..\artifacts\publish\win-x64"
@@ -25,8 +25,8 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName={#AppName} {#AppVersion}
 UninstallDisplayIcon={app}\{#AppExeName}
-VersionInfoVersion=0.5.0.3
-VersionInfoProductVersion=0.5.0.3
+VersionInfoVersion=0.5.0.4
+VersionInfoProductVersion=0.5.0.4
 
 [Tasks]
 Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; GroupDescription: "Accesos directos:"; Flags: unchecked

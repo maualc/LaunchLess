@@ -196,7 +196,8 @@ public sealed class LibraryStore(string databasePath)
                        SELECT MAX(s.StartedAtUtc) AS PlayedAt FROM PlaySessions s
                        WHERE s.GameId = g.Id AND s.State IN ('Finished', 'Interrupted')
                        UNION ALL
-                       SELECT MAX(c.LastPlayedAtUtc) AS PlayedAt FROM GameCopies c WHERE c.GameId = g.Id)),
+                       SELECT MAX(c.LastPlayedAtUtc) AS PlayedAt FROM GameCopies c WHERE c.GameId = g.Id
+                   ) AS recent),
                    COALESCE((SELECT group_concat(c.Name, ', ')
                              FROM Collections c JOIN GameCollections gc ON gc.CollectionId = c.Id
                              WHERE gc.GameId = g.Id), '')
@@ -860,7 +861,8 @@ public sealed class LibraryStore(string databasePath)
                    SELECT MAX(s.StartedAtUtc) AS PlayedAt FROM PlaySessions s
                    WHERE s.GameId = g.Id AND s.State IN ('Finished', 'Interrupted')
                    UNION ALL
-                   SELECT MAX(c.LastPlayedAtUtc) AS PlayedAt FROM GameCopies c WHERE c.GameId = g.Id)) AS LastPlayed,
+                   SELECT MAX(c.LastPlayedAtUtc) AS PlayedAt FROM GameCopies c WHERE c.GameId = g.Id
+               ) AS recent) AS LastPlayed,
                COALESCE((SELECT group_concat(c.Name, ', ') FROM Collections c
                          JOIN GameCollections gc ON gc.CollectionId = c.Id WHERE gc.GameId = g.Id), '')
         FROM Games g
