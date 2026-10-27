@@ -79,6 +79,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public IReadOnlyList<string> SortOptions { get; } = ["Orden alfabético", "Jugados recientemente", "Tiempo jugado"];
     public IReadOnlyList<string> ThemeOptions { get; } = ["Oscuro", "Claro", "Sistema"];
     public string DatabaseLocation { get; }
+    public string ApplicationVersion => "v" + (System.Reflection.Assembly.GetExecutingAssembly()
+        .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.6.0");
 
     public ProfileData Profile
     {

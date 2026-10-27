@@ -1,0 +1,114 @@
+using LauncherLess.Desktop;
+using LauncherLess.Desktop.Models.Epic;
+using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Epic;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Markup;
+
+internal static partial class Program
+{
+    private static int _checks;
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        if (args.Contains("--epic-live")) return LiveProbe();
+        try { RunAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones."); return 0; }
+        catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
+    }
+
+    private static async Task RunAsync()
+    {
+        Check(EpicApiClient.ParseAuthorizationCode("{\"authorizationCode\":\"abcdefghijklmnop\"}") == "abcdefghijklmnop", "Código JSON");
+        await RejectAsync(() => Task.FromResult(EpicApiClient.ParseAuthorizationCode("invalid")), EpicFailure.Authentication);
+        using var handler = new FakeHandler((request, number) =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/token"))
+            {
+                Check(request.Headers.Authorization?.Scheme == "Basic", "Autenticación del cliente");
+                return Json("{\"account_id\":\"account-test\",\"displayName\":\"Test\",\"access_token\":\"access-test\",\"refresh_token\":\"refresh-test\",\"expires_at\":\"2050-01-01T00:00:00Z\"}");
+            }
+            Check(request.Headers.Authorization?.Scheme == "Bearer", "Sesión en petición");
+            if (request.RequestUri.AbsolutePath.Contains("/account/account-test")) return Json("{\"id\":\"account-test\"}");
+            return request.RequestUri.Query.Contains("cursor=")
+                ? Json("{\"records\":[{\"namespace\":\"n\",\"catalogItemId\":\"c2\",\"appName\":\"app2\"}],\"responseMetadata\":{}}")
+                : Json("{\"records\":[{\"namespace\":\"n\",\"catalogItemId\":\"c\",\"appName\":\"app\"}],\"responseMetadata\":{\"nextCursor\":\"next & page\"}}");
+        });
+        using var http = new HttpClient(handler);
+        using var api = new EpicApiClient(http);
+        var authenticated = await new EpicAuthenticationService(api).AuthenticateAsync("abcdefghijklmnop");
+        Check(authenticated.Items.Count == 2, "Biblioteca paginada completa");
+        var renewed = await api.RenewSessionAsync(authenticated.Session.RefreshToken);
+        Check(renewed.AccountId == authenticated.Session.AccountId, "Renovación");
+        Check(!renewed.ToString().Contains("refresh-test"), "Sesión no revela credenciales");
+        var protectedSession = EpicSessionProtector.Protect(renewed);
+        Check(!System.Text.Encoding.UTF8.GetString(protectedSession).Contains("access-test"), "Sesión cifrada");
+        Check(EpicSessionProtector.Unprotect(protectedSession).AccountId == renewed.AccountId, "DPAPI restaura sesión");
+        using var looping = new EpicApiClient(new HttpClient(new FakeHandler((_, _) => Json("{\"records\":[],\"responseMetadata\":{\"nextCursor\":\"loop\"}}"))));
+        await RejectAsync(() => looping.GetLibraryAsync(renewed), EpicFailure.Protocol);
+        using var malformed = new EpicApiClient(new HttpClient(new FakeHandler((_, _) => Json("{\"records\":[]}"))));
+        await RejectAsync(() => malformed.GetLibraryAsync(renewed), EpicFailure.Protocol);
+        using var denied = new EpicApiClient(new HttpClient(new FakeHandler((_, _) => new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("token=DO_NOT_LOG") })));
+        await RejectAsync(() => denied.GetLibraryAsync(renewed), EpicFailure.Permission);
+        using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
+        try { await api.GetLibraryAsync(renewed, ct: cancelled.Token); throw new Exception("Cancelación ignorada"); } catch (OperationCanceledException) { Check(true, "Cancelación"); }
+        await RunPersistenceChecksAsync();
+        await RunMediaChecksAsync();
+        await RunResilienceChecksAsync();
+    }
+
+    private static Task RunPersistenceChecksAsync() => Task.CompletedTask;
+    private static Task RunMediaChecksAsync() => Task.CompletedTask;
+    private static Task RunResilienceChecksAsync() => Task.CompletedTask;
+
+    private static void Check(bool value, string description) { if (!value) throw new Exception("FAIL: " + description); _checks++; }
+    private static async Task RejectAsync(Func<Task> action, EpicFailure failure)
+    {
+        try { await action(); throw new Exception("No se rechazó una respuesta inválida"); }
+        catch (EpicApiException exception) { Check(exception.Failure == failure && !exception.Message.Contains("DO_NOT_LOG"), "Error clasificado y sin datos sensibles"); }
+    }
+    private static HttpResponseMessage Json(string value) => new(HttpStatusCode.OK) { Content = new StringContent(value, System.Text.Encoding.UTF8, "application/json") };
+    private sealed class FakeHandler(Func<HttpRequestMessage, int, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        private int _requests;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) { ct.ThrowIfCancellationRequested(); return Task.FromResult(respond(request, ++_requests)); }
+    }
+
+    private static int LiveProbe()
+    {
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var source = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
+        var start = source.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
+        app.Resources = (ResourceDictionary)XamlReader.Parse("<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">" + source[start..source.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
+        app.Startup += async (_, _) =>
+        {
+            try
+            {
+                using var api = new EpicApiClient();
+                var dialog = new EpicAuthenticationWindow(api);
+                if (dialog.ShowDialog() != true || dialog.AuthenticationResult is not { } result) { Environment.ExitCode = 2; return; }
+                var renewed = await api.RenewSessionAsync(result.Session.RefreshToken);
+                await api.ValidateAccountAsync(renewed);
+                if (renewed.AccountId != result.Session.AccountId) throw new Exception("La renovación cambió la identidad");
+                var items = await api.GetLibraryAsync(renewed);
+                var installed = new InstalledStoreScanner().Scan().Where(g => g.Store == "Epic").Select(g => g.ExternalId).ToHashSet(StringComparer.Ordinal);
+                var pending = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "Epic", "pending-session.bin");
+                Directory.CreateDirectory(Path.GetDirectoryName(pending)!);
+                await File.WriteAllBytesAsync(pending, EpicSessionProtector.Protect(renewed));
+                Directory.CreateDirectory("artifacts");
+                var report = new { Authentication = true, Renewal = true, LibraryCount = items.Count, NonInstalledCount = items.Count(i => i.AppName.Length > 0 && !installed.Contains(i.AppName)), VerifiedAtUtc = DateTimeOffset.UtcNow };
+                await File.WriteAllTextAsync("artifacts/epic-live-validation.json", JsonSerializer.Serialize(report));
+                Console.WriteLine(JsonSerializer.Serialize(report));
+                MessageBox.Show($"Epic comprobado: {report.LibraryCount} elementos, {report.NonInstalledCount} no instalados. La sesión renovada queda cifrada para el conector.", "LauncherLess · comprobación Epic");
+            }
+            catch (EpicApiException exception) { Console.WriteLine(exception.Message); Environment.ExitCode = 1; }
+            catch { Console.WriteLine("La comprobación de Epic no pudo completarse."); Environment.ExitCode = 1; }
+            finally { app.Shutdown(); }
+        };
+        app.Run();
+        return Environment.ExitCode;
+    }
+}

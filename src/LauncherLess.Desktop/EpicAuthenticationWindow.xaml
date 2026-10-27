@@ -1,0 +1,11 @@
+<Window x:Class="LauncherLess.Desktop.EpicAuthenticationWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Conectar Epic Games" Width="620" Height="450" MinWidth="560" MinHeight="420" WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI">
+  <Grid Margin="28"><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+    <StackPanel><TextBlock Text="Conectar Epic Games" FontSize="25" FontWeight="SemiBold" /><TextBlock Text="Inicia sesión en la web oficial de Epic. Cuando aparezca la respuesta con authorizationCode, cópiala y pégala aquí. La contraseña y la verificación se completan en el navegador." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,18" /></StackPanel>
+    <Button Grid.Row="1" Content="Abrir inicio de sesión de Epic" Style="{StaticResource SecondaryButton}" Click="OpenSignIn_Click" HorizontalAlignment="Left" />
+    <StackPanel Grid.Row="2" Margin="0,22,0,0"><TextBlock Text="Código de autorización o respuesta JSON" Margin="0,0,0,8" /><PasswordBox x:Name="CodeInput" AutomationProperties.Name="Código de autorización de Epic" /><TextBlock x:Name="StatusText" Text="El código es temporal. Pégalo aquí, no en el chat." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,0" /></StackPanel>
+    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right"><Button Content="Cancelar" Style="{StaticResource SecondaryButton}" Click="Cancel_Click" Margin="0,0,10,0" /><Button x:Name="ConnectButton" Content="Conectar y comprobar biblioteca" Style="{StaticResource PrimaryButton}" Click="Connect_Click" IsDefault="True" /></StackPanel>
+  </Grid>
+</Window>
