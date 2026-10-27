@@ -1,6 +1,8 @@
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Models.Achievements;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Achievements;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
@@ -13,8 +15,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private readonly GameLaunchService _launcher;
     private readonly SteamIntegrationService _steam;
     private readonly SteamCredentialStore _steamCredentials;
+    private readonly AchievementSyncService _achievementSync;
+    private readonly AchievementIconCache _achievementIcons;
     private CancellationTokenSource? _searchCancellation;
     private CancellationTokenSource? _achievementCancellation;
+    private CancellationTokenSource? _achievementSyncCancellation;
+    private CancellationTokenSource? _achievementQueueCancellation;
     private string _searchText = string.Empty;
     private string _selectedFilter = "Todos";
     private string _selectedCollection = "Todas las colecciones";
@@ -29,6 +35,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private bool _isLoading;
     private bool _isLibraryHome = true;
     private string _selectedSort = "Orden alfabético";
+    private string _selectedAchievementStatus = "Selecciona una copia para ver sus logros.";
+    private string _selectedAchievementAccountLabel = "";
+    private string _selectedAchievementFilter = "Todos";
+    private string _selectedAchievementSearchText = "";
+    private string _selectedAchievementSort = "Por estado";
+    private string _achievementQueueStatus = "";
+    private bool _isAchievementQueueBusy;
 
     public MainViewModel(
         LibraryStore store,
@@ -41,8 +54,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _launcher = launcher;
         _steam = steam;
         _steamCredentials = steamCredentials;
+        _achievementIcons = new AchievementIconCache(Path.Combine(Path.GetDirectoryName(databasePath)!, "Media", "Achievements"));
         DatabaseLocation = databasePath;
         InitializeEpic();
+        _achievementSync = new AchievementSyncService(_store,
+        [
+            new SteamAchievementProvider(_steam, _steamCredentials, () => SteamProfileId),
+            new EpicAchievementProvider(EpicApi, _epicSessions)
+        ], _achievementIcons);
         NavigateCommand = new RelayCommand<int>(page => SelectedPageIndex = Math.Clamp(page, 0, 3));
         ShowLibraryHomeCommand = new RelayCommand(() => { SelectedPageIndex = 0; IsLibraryHome = true; });
         SelectLibraryGameCommand = new RelayCommand<Game>(game =>
@@ -60,7 +79,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         ToggleFavoriteCommand = new AsyncRelayCommand(ToggleFavoriteAsync, () => SelectedGame is not null);
         ToggleHiddenCommand = new AsyncRelayCommand(ToggleHiddenAsync, () => SelectedGame is not null);
         RefreshCommand = new AsyncRelayCommand(() => RefreshAsync());
-        SyncAchievementsCommand = new AsyncRelayCommand(SyncSelectedAchievementsAsync, () => SelectedGame?.HasSteamCopy == true);
+        SyncAchievementsCommand = new AsyncRelayCommand(SyncSelectedAchievementsAsync, () => CanSyncSelectedCopy);
+        SyncAllAchievementsCommand = new AsyncRelayCommand(SyncAllAchievementsAsync, () => CanSyncAllAchievements && !IsAchievementQueueBusy);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -74,14 +94,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<Game> MostPlayed { get; } = [];
     public ObservableCollection<ActivityBar> ActivityWeeks { get; } = [];
     public ObservableCollection<GameAchievement> SelectedAchievements { get; } = [];
+    public ObservableCollection<GameAchievement> VisibleAchievements { get; } = [];
     public ObservableCollection<string> CollectionFilters { get; } = ["Todas las colecciones"];
     public IReadOnlyList<string> Filters { get; } = ["Todos", "Favoritos", "Ocultos"];
     public IReadOnlyList<string> SortOptions { get; } = ["Orden alfabético", "Jugados recientemente", "Tiempo jugado"];
     public IReadOnlyList<string> ThemeOptions { get; } = ["Oscuro", "Claro", "Sistema"];
+    public IReadOnlyList<string> AchievementFilters { get; } = ["Todos", "Conseguidos", "Pendientes", "Secretos"];
+    public IReadOnlyList<string> AchievementSortOptions { get; } = ["Por estado", "Fecha reciente", "Nombre"];
     public string DatabaseLocation { get; }
     public string ApplicationVersion => "v" + (System.Reflection.Assembly.GetExecutingAssembly()
         .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
-        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.6.0");
+        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.7.0-dev.1");
 
     public ProfileData Profile
     {
@@ -103,6 +126,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 return;
             }
 
+            var preserveCopyId = _selectedGame?.Id == value?.Id ? _selectedCopy?.Id : null;
             _selectedGame = value;
             if (value is not null && !IsLoading)
             {
@@ -118,7 +142,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(FavoriteLabel));
             OnPropertyChanged(nameof(HiddenLabel));
             (SyncAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
-            SelectedGameCopy = value?.Copies.FirstOrDefault();
+            SelectedGameCopy = value?.Copies.FirstOrDefault(copy => copy.Id == preserveCopyId) ?? value?.Copies.FirstOrDefault();
         }
     }
 
@@ -139,12 +163,48 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(IsEpicInstallAction));
             OnPropertyChanged(nameof(SelectedHeroArtwork));
             OnPropertyChanged(nameof(SelectedCopyPlaytimeStatus));
+            OnPropertyChanged(nameof(CanSyncSelectedCopy));
+            OnPropertyChanged(nameof(SelectedAchievementProviderLabel));
+            (SyncAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
             _ = LoadSelectedAchievementsAsync();
         }
     }
 
     public string SelectedCopyStatus => SelectedGameCopy?.StatusLabel ?? "Sin una copia disponible";
     public bool HasSteamCopy => SelectedGame?.HasSteamCopy == true;
+    public bool CanSyncSelectedCopy => SelectedGameCopy?.Store is "Steam" or "Epic";
+    public string SelectedAchievementProviderLabel => SelectedGameCopy?.Store switch
+    {
+        "Steam" => "Sincronizar Steam",
+        "Epic" => "Sincronizar Epic",
+        _ => "Sincronizar logros"
+    };
+    public string SelectedAchievementStatus
+    {
+        get => _selectedAchievementStatus;
+        private set
+        {
+            if (_selectedAchievementStatus == value) return;
+            _selectedAchievementStatus = value; OnPropertyChanged(); OnPropertyChanged(nameof(SelectedAchievementCountLabel));
+        }
+    }
+    public string SelectedAchievementAccountLabel => string.IsNullOrWhiteSpace(_selectedAchievementAccountLabel)
+        ? "" : $"Perfil: {_selectedAchievementAccountLabel}";
+    public string SelectedAchievementFilter
+    {
+        get => _selectedAchievementFilter;
+        set { if (_selectedAchievementFilter == value) return; _selectedAchievementFilter = value; OnPropertyChanged(); ApplyAchievementFilters(); }
+    }
+    public string SelectedAchievementSearchText
+    {
+        get => _selectedAchievementSearchText;
+        set { if (_selectedAchievementSearchText == value) return; _selectedAchievementSearchText = value; OnPropertyChanged(); ApplyAchievementFilters(); }
+    }
+    public string SelectedAchievementSort
+    {
+        get => _selectedAchievementSort;
+        set { if (_selectedAchievementSort == value) return; _selectedAchievementSort = value; OnPropertyChanged(); ApplyAchievementFilters(); }
+    }
 
     public string SteamProfileId
     {
@@ -168,18 +228,29 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             _isSteamConnected = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(CanSyncAllAchievements));
+            (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
         }
     }
 
-    public int SelectedAchievementsUnlocked => SelectedAchievements.Count(achievement => achievement.IsUnlocked);
+    public int SelectedAchievementsUnlocked => SelectedAchievements.Count(achievement => achievement.IsVerified && achievement.IsUnlocked);
     public string SelectedAchievementCountLabel => SelectedAchievements.Count == 0
-        ? "Logros pendientes de sincronizar"
-        : $"{SelectedAchievementsUnlocked} de {SelectedAchievements.Count} desbloqueados";
+        ? SelectedAchievementStatus
+        : SelectedAchievements.All(item => !item.IsVerified)
+            ? $"{SelectedAchievements.Count} logros antiguos · sin verificar"
+            : HasVerifiedAchievementProgress
+                ? $"{SelectedAchievementsUnlocked} de {SelectedAchievements.Count} desbloqueados"
+                : $"{SelectedAchievements.Count} logros en el catálogo · progreso desconocido";
     public double SelectedAchievementProgress => SelectedAchievements.Count == 0
         ? 0
         : (double)SelectedAchievementsUnlocked / SelectedAchievements.Count;
-    public string SelectedPlatinumLabel => SelectedAchievements.Count > 0 && SelectedAchievementsUnlocked == SelectedAchievements.Count
-        ? "Juego al 100 % · platino"
+    public bool HasVerifiedAchievementProgress => SelectedAchievements.Count > 0
+        && SelectedAchievements.All(item => item.IsVerified && item.State != AchievementState.Unknown);
+    public string SelectedAchievementProgressLabel => HasVerifiedAchievementProgress
+        ? $"{SelectedAchievementProgress:P0} completado" : "";
+    public string SelectedPlatinumLabel => SelectedAchievements.Count > 0 && SelectedAchievements.All(item => item.IsVerified && item.State != AchievementState.Unknown)
+        && SelectedAchievementProgress >= 1
+        ? "Juego al 100 %"
         : string.Empty;
 
     public string FavoriteLabel => SelectedGame?.IsFavorite == true ? "Quitar de favoritos" : "Añadir a favoritos";
@@ -311,6 +382,19 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public AsyncRelayCommand ToggleHiddenCommand { get; }
     public AsyncRelayCommand RefreshCommand { get; }
     public AsyncRelayCommand SyncAchievementsCommand { get; }
+    public AsyncRelayCommand SyncAllAchievementsCommand { get; }
+    public bool IsAchievementQueueBusy
+    {
+        get => _isAchievementQueueBusy;
+        private set { if (_isAchievementQueueBusy == value) return; _isAchievementQueueBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsAchievementQueueIdle)); (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged(); }
+    }
+    public bool IsAchievementQueueIdle => !IsAchievementQueueBusy;
+    public bool CanSyncAllAchievements => IsSteamConnected || IsEpicConnected;
+    public string AchievementQueueStatus
+    {
+        get => _achievementQueueStatus;
+        private set { if (_achievementQueueStatus == value) return; _achievementQueueStatus = value; OnPropertyChanged(); }
+    }
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
@@ -511,9 +595,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public async Task DisconnectSteamAsync(CancellationToken cancellationToken = default)
     {
+        await _store.DisconnectAchievementProviderAsync("Steam", cancellationToken);
         await _steamCredentials.RemoveAsync(cancellationToken);
         IsSteamConnected = false;
         SteamProfileId = string.Empty;
+        await LoadSelectedAchievementsAsync();
         StatusMessage = "Steam desconectado. Los juegos, horas y logros importados siguen en la biblioteca local.";
     }
 
@@ -534,33 +620,95 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private async Task SyncSelectedAchievementsAsync()
     {
-        var steamCopy = SelectedGame?.Copies.FirstOrDefault(copy => copy.Store == "Steam");
-        if (SelectedGame is null || steamCopy is null
-            || !uint.TryParse(steamCopy.ExternalId, out var appId))
+        var copy = SelectedGameCopy;
+        if (SelectedGame is null || copy is null || !CanSyncSelectedCopy)
         {
-            StatusMessage = "Este juego no tiene una copia de Steam sincronizable.";
+            StatusMessage = "Selecciona una copia de Steam o Epic para sincronizar sus logros.";
             return;
         }
 
+        _achievementSyncCancellation?.Cancel();
+        _achievementSyncCancellation?.Dispose();
+        var syncCancellation = new CancellationTokenSource();
+        _achievementSyncCancellation = syncCancellation;
         try
         {
-            var apiKey = await _steamCredentials.GetApiKeyAsync();
-            if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(SteamProfileId))
+            var summary = await _achievementSync.SyncAsync(copy, syncCancellation.Token);
+            if (SelectedGameCopy?.Id == copy.Id)
             {
-                StatusMessage = "Conecta Steam desde Conexiones para importar los logros.";
-                return;
+                await LoadSelectedAchievementsAsync();
             }
-
-            var unlocked = await _steam.SyncAchievementsAsync(SelectedGame.Id, appId, apiKey, SteamProfileId);
-            await LoadSelectedAchievementsAsync();
-            await RefreshAsync();
-            StatusMessage = $"Logros de Steam actualizados: {unlocked} desbloqueados de {SelectedAchievements.Count}.";
+            Profile = await _store.GetProfileAsync();
+            StatusMessage = summary.Status switch
+            {
+                "Unsupported" => $"{copy.Store} no publica logros para este juego.",
+                "NotExposed" or "PrivateOrUnavailable" => $"{copy.Store} no expone el progreso de esta cuenta para este juego.",
+                "AuthenticationRequired" => $"Vuelve a conectar {copy.Store} para consultar el progreso.",
+                _ when summary.ProgressComplete => $"Logros de {copy.Store} actualizados: {summary.Unlocked} desbloqueados de {summary.Definitions}.",
+                _ => $"{copy.Store} devolvió datos parciales. Se conservó el progreso completo anterior."
+            };
+        }
+        catch (OperationCanceledException) when (syncCancellation.IsCancellationRequested)
+        {
         }
         catch (Exception exception)
         {
             StatusMessage = $"No se pudieron sincronizar los logros: {exception.Message}";
         }
+        finally
+        {
+            if (ReferenceEquals(_achievementSyncCancellation, syncCancellation)) _achievementSyncCancellation = null;
+            syncCancellation.Dispose();
+        }
     }
+
+    private async Task SyncAllAchievementsAsync()
+    {
+        _achievementQueueCancellation?.Cancel();
+        _achievementQueueCancellation?.Dispose();
+        var cancellation = new CancellationTokenSource();
+        _achievementQueueCancellation = cancellation;
+        IsAchievementQueueBusy = true;
+        AchievementQueueStatus = "Preparando logros…";
+        try
+        {
+            var candidates = await _store.GetAchievementSyncCandidatesAsync(cancellation.Token);
+            candidates = candidates.Where(copy => copy.Store switch
+            {
+                "Steam" => IsSteamConnected,
+                "Epic" => IsEpicConnected,
+                _ => false
+            }).ToArray();
+            if (candidates.Count == 0)
+            {
+                AchievementQueueStatus = "Conecta Steam o Epic y sincroniza su biblioteca antes de importar logros.";
+                return;
+            }
+            var progress = new Progress<AchievementSyncQueueProgress>(update =>
+                AchievementQueueStatus = $"{update.Finished}/{update.Total} · {update.Item} · {update.Outcome}");
+            var result = await _achievementSync.SyncAllAsync(candidates, progress, cancellation.Token);
+            Profile = await _store.GetProfileAsync(cancellation.Token);
+            AchievementQueueStatus = $"Terminada · {result.Updated} actualizados · {result.Cached} en caché · {result.Unsupported} sin logros · {result.NotExposed} progreso privado/no expuesto · {result.Failed} errores.";
+            StatusMessage = AchievementQueueStatus;
+            if (SelectedGameCopy is { } selected) await LoadSelectedAchievementsAsync();
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            AchievementQueueStatus = "Sincronización cancelada. Se conservan los juegos ya actualizados.";
+        }
+        catch (Exception exception)
+        {
+            AchievementQueueStatus = $"No se pudo completar la sincronización: {exception.Message}";
+        }
+        finally
+        {
+            if (ReferenceEquals(_achievementQueueCancellation, cancellation)) _achievementQueueCancellation = null;
+            cancellation.Dispose();
+            IsAchievementQueueBusy = false;
+        }
+    }
+
+    public void CancelAchievementQueue() => _achievementQueueCancellation?.Cancel();
 
     private async Task LoadSelectedAchievementsAsync()
     {
@@ -568,30 +716,77 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _achievementCancellation?.Dispose();
         _achievementCancellation = new CancellationTokenSource();
         var cancellationToken = _achievementCancellation.Token;
-        var gameCopy = SelectedGame?.Copies.FirstOrDefault(copy => copy.Store == "Steam");
+        var gameCopy = SelectedGameCopy;
+        Replace(SelectedAchievements, []);
+        Replace(VisibleAchievements, []);
+        _selectedAchievementAccountLabel = "";
+        OnPropertyChanged(nameof(SelectedAchievementAccountLabel));
+        OnPropertyChanged(nameof(SelectedAchievementCountLabel));
+        OnPropertyChanged(nameof(SelectedAchievementProgress));
+        OnPropertyChanged(nameof(HasVerifiedAchievementProgress));
+        OnPropertyChanged(nameof(SelectedAchievementProgressLabel));
+        OnPropertyChanged(nameof(SelectedPlatinumLabel));
+        if (gameCopy is not null) SelectedAchievementStatus = $"Cargando logros de {gameCopy.Store}…";
         try
         {
-            var achievements = gameCopy is null
-                ? Array.Empty<GameAchievement>()
-                : await _store.GetAchievementsAsync(gameCopy.Id, cancellationToken);
-            if (cancellationToken.IsCancellationRequested)
+            if (gameCopy is null)
             {
-                return;
+                Replace(SelectedAchievements, []);
+                _selectedAchievementAccountLabel = "";
+                OnPropertyChanged(nameof(SelectedAchievementAccountLabel));
+                SelectedAchievementStatus = "Selecciona una copia para ver sus logros.";
             }
-
-            Replace(SelectedAchievements, achievements);
+            else
+            {
+                var view = await _store.GetAchievementViewAsync(gameCopy.Id, cancellationToken);
+                if (cancellationToken.IsCancellationRequested || SelectedGameCopy?.Id != gameCopy.Id) return;
+                Replace(SelectedAchievements, view.Achievements.Select(item => item with
+                {
+                    IconUrl = _achievementIcons.GetCachedPath(item.IconUrl)
+                }));
+                _selectedAchievementAccountLabel = view.AccountName;
+                OnPropertyChanged(nameof(SelectedAchievementAccountLabel));
+                SelectedAchievementStatus = view.Status;
+            }
             OnPropertyChanged(nameof(SelectedAchievementsUnlocked));
             OnPropertyChanged(nameof(SelectedAchievementCountLabel));
             OnPropertyChanged(nameof(SelectedAchievementProgress));
+            OnPropertyChanged(nameof(HasVerifiedAchievementProgress));
+            OnPropertyChanged(nameof(SelectedAchievementProgressLabel));
             OnPropertyChanged(nameof(SelectedPlatinumLabel));
+            ApplyAchievementFilters();
         }
         catch (OperationCanceledException)
         {
         }
         catch (Exception exception)
         {
+            SelectedAchievementStatus = "No se pudieron cargar los logros guardados.";
             StatusMessage = $"No se pudieron cargar los logros: {exception.Message}";
         }
+    }
+
+    private void ApplyAchievementFilters()
+    {
+        IEnumerable<GameAchievement> filtered = SelectedAchievements;
+        filtered = SelectedAchievementFilter switch
+        {
+            "Conseguidos" => filtered.Where(item => item.IsUnlocked),
+            "Pendientes" => filtered.Where(item => item.IsVerified && item.State == AchievementState.Locked),
+            "Secretos" => filtered.Where(item => item.IsSecret),
+            _ => filtered
+        };
+        var query = SelectedAchievementSearchText.Trim();
+        if (query.Length > 0)
+            filtered = filtered.Where(item => item.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || item.Description.Contains(query, StringComparison.CurrentCultureIgnoreCase));
+        filtered = SelectedAchievementSort switch
+        {
+            "Fecha reciente" => filtered.OrderByDescending(item => item.UnlockedAtUtc).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
+            "Nombre" => filtered.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
+            _ => filtered.OrderByDescending(item => item.IsUnlocked).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+        };
+        Replace(VisibleAchievements, filtered);
     }
 
     private async Task LaunchSelectedAsync()
@@ -714,6 +909,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _searchCancellation?.Dispose();
         _achievementCancellation?.Cancel();
         _achievementCancellation?.Dispose();
+        _achievementSyncCancellation?.Cancel();
+        _achievementSyncCancellation?.Dispose();
+        _achievementQueueCancellation?.Cancel();
+        _achievementQueueCancellation?.Dispose();
+        _achievementIcons.Dispose();
     }
 
     private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> values)

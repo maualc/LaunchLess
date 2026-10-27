@@ -21,7 +21,7 @@ public sealed partial class MainViewModel
 
     public bool IsEpicBusy { get => _isEpicBusy; private set { _isEpicBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsEpicIdle)); } }
     public bool IsEpicIdle => !IsEpicBusy;
-    public bool IsEpicConnected { get => _isEpicConnected; private set { _isEpicConnected = value; OnPropertyChanged(); } }
+    public bool IsEpicConnected { get => _isEpicConnected; private set { _isEpicConnected = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanSyncAllAchievements)); (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged(); } }
     public string EpicDisplayName { get => _epicDisplayName; private set { _epicDisplayName = value; OnPropertyChanged(); } }
     public string EpicStatus { get => _epicStatus; private set { _epicStatus = value; OnPropertyChanged(); } }
     public string EpicLastSyncLabel { get => _epicLastSync; private set { _epicLastSync = value; OnPropertyChanged(); } }
@@ -124,6 +124,7 @@ public sealed partial class MainViewModel
     {
         if (IsEpicBusy) return;
         await _epicSessions.DisconnectAsync();
+        await _store.DisconnectAchievementProviderAsync("Epic");
         await LoadEpicConnectionAsync();
         await RefreshAsync();
         EpicStatus = StatusMessage = "Epic desconectado. Se conservan los juegos y el historial; su cuenta se muestra sin verificar.";

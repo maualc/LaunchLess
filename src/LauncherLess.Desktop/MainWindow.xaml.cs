@@ -169,6 +169,7 @@ public partial class MainWindow : Window
     }
     private async void SyncEpic_Click(object sender, RoutedEventArgs e) => await _viewModel.SyncEpicAsync();
     private void CancelEpic_Click(object sender, RoutedEventArgs e) => _viewModel.CancelEpicSync();
+    private void CancelAchievementQueue_Click(object sender, RoutedEventArgs e) => _viewModel.CancelAchievementQueue();
     private async void DisconnectEpic_Click(object sender, RoutedEventArgs e)
     {
         try { await _viewModel.DisconnectEpicAsync(); }

@@ -139,7 +139,7 @@
                         <TabControl  Margin="30,8,30,26" Background="Transparent" BorderBrush="{DynamicResource LineBrush}" Height="330">
                           <TabItem Header="Resumen">
                             <Grid Margin="3,13,3,3">
-                              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                               <Grid.ColumnDefinitions><ColumnDefinition Width="125" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                               <TextBlock Text="Tiempo jugado" Foreground="{DynamicResource MutedBrush}" />
                               <TextBlock Grid.Column="1" Text="{Binding PlaytimeLabel}" FontWeight="SemiBold" />
@@ -151,27 +151,41 @@
                           </TabItem>
                           <TabItem Header="Logros">
                             <Grid Margin="3,13,3,3">
-                              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                               <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                 <StackPanel>
                                   <TextBlock Text="{Binding DataContext.SelectedAchievementCountLabel, RelativeSource={RelativeSource AncestorType=Window}}" FontWeight="SemiBold" />
                                   <ProgressBar Value="{Binding DataContext.SelectedAchievementProgress, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"
                                                Maximum="1" Height="5" Margin="0,9,20,0" Background="{DynamicResource RaisedBrush}"
-                                               Foreground="{DynamicResource AccentBrush}" />
+                                               Foreground="{DynamicResource AccentBrush}"
+                                               Visibility="{Binding DataContext.HasVerifiedAchievementProgress, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
+                                  <TextBlock Text="{Binding DataContext.SelectedAchievementProgressLabel, RelativeSource={RelativeSource AncestorType=Window}}"
+                                             Foreground="{DynamicResource AccentBrush}" FontSize="11" Margin="0,5,0,0" />
                                   <TextBlock Text="{Binding DataContext.SelectedPlatinumLabel, RelativeSource={RelativeSource AncestorType=Window}}"
                                              Foreground="{DynamicResource AccentBrush}" FontSize="11" Margin="0,7,0,0" />
+                                  <TextBlock Text="{Binding DataContext.SelectedAchievementAccountLabel, RelativeSource={RelativeSource AncestorType=Window}}"
+                                             Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,5,12,0" />
+                                  <TextBlock Text="{Binding DataContext.SelectedAchievementStatus, RelativeSource={RelativeSource AncestorType=Window}}"
+                                             Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,5,12,0" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <Button Grid.Column="1" Style="{StaticResource SecondaryButton}"
+                                        VerticalAlignment="Top"
                                         Command="{Binding DataContext.SyncAchievementsCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                        Content="Sincronizar Steam"
-                                        Visibility="{Binding DataContext.HasSteamCopy, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
+                                        Content="{Binding DataContext.SelectedAchievementProviderLabel, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Visibility="{Binding DataContext.CanSyncSelectedCopy, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
                               </Grid>
-                              <TextBlock Grid.Row="1" Text="Este juego no tiene una copia de Steam. Conecta Steam desde Conexiones para importar sus logros."
-                                         Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,7"
-                                         Visibility="{Binding DataContext.HasSteamCopy, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" />
-                              <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
-                                <ItemsControl ItemsSource="{Binding DataContext.SelectedAchievements, RelativeSource={RelativeSource AncestorType=Window}}">
+                              <Grid Grid.Row="1" Margin="0,12,0,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <ComboBox Width="130" Margin="0,0,8,0" ItemsSource="{Binding DataContext.AchievementFilters, RelativeSource={RelativeSource AncestorType=Window}}"
+                                          SelectedItem="{Binding DataContext.SelectedAchievementFilter, RelativeSource={RelativeSource AncestorType=Window}, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBox Grid.Column="1" Margin="0,0,8,0" VerticalContentAlignment="Center" ToolTip="Buscar en los logros"
+                                         Text="{Binding DataContext.SelectedAchievementSearchText, RelativeSource={RelativeSource AncestorType=Window}, UpdateSourceTrigger=PropertyChanged}" />
+                                <ComboBox Grid.Column="2" Width="135" ItemsSource="{Binding DataContext.AchievementSortOptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                                          SelectedItem="{Binding DataContext.SelectedAchievementSort, RelativeSource={RelativeSource AncestorType=Window}, UpdateSourceTrigger=PropertyChanged}" />
+                              </Grid>
+                              <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+                                <ItemsControl ItemsSource="{Binding DataContext.VisibleAchievements, RelativeSource={RelativeSource AncestorType=Window}}">
                                   <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type models:GameAchievement}">
                                       <Grid Margin="0,0,0,9">
@@ -186,10 +200,11 @@
                                           <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
                                           <TextBlock Text="{Binding Description}" Foreground="{DynamicResource MutedBrush}" FontSize="11"
                                                      TextWrapping="Wrap" Margin="0,3,0,0" />
+                                          <TextBlock Text="{Binding DetailLabel}" Foreground="{DynamicResource AccentBrush}" FontSize="10"
+                                                     TextWrapping="Wrap" Margin="0,3,0,0" />
                                         </StackPanel>
-                                        <TextBlock Grid.Column="2" Text="Desbloqueado" Foreground="{DynamicResource AccentBrush}"
-                                                   FontSize="10" VerticalAlignment="Top" Margin="6,2,0,0"
-                                                   Visibility="{Binding IsUnlocked, Converter={StaticResource BooleanToVisibility}}" />
+                                        <TextBlock Grid.Column="2" Text="{Binding StateLabel}" Foreground="{DynamicResource MutedBrush}"
+                                                   FontSize="10" VerticalAlignment="Top" Margin="6,2,0,0" />
                                       </Grid>
                                     </DataTemplate>
                                   </ItemsControl.ItemTemplate>
@@ -307,9 +322,29 @@
 
               <Border Grid.Row="4" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18,15" Margin="0,16,0,0">
                 <Grid>
-                  <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
-                  <StackPanel><TextBlock Text="LOGROS CONSEGUIDOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.AchievementCountLabel}" FontSize="20" FontWeight="SemiBold" Margin="0,7,20,0" /></StackPanel>
-                  <StackPanel Grid.Column="1"><TextBlock Text="JUEGOS PLATINADOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.PlatinumGames}" FontSize="20" FontWeight="SemiBold" Margin="0,7,0,0" /></StackPanel>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+                    <StackPanel><TextBlock Text="LOGROS CONSEGUIDOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.AchievementCountLabel}" FontSize="20" FontWeight="SemiBold" Margin="0,7,14,0" /><TextBlock Text="{Binding Profile.AchievementPendingLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,12,0" /></StackPanel>
+                    <StackPanel Grid.Column="1"><TextBlock Text="JUEGOS AL 100 %" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.AchievementsHundredPercentGames}" FontSize="20" FontWeight="SemiBold" Margin="0,7,14,0" /></StackPanel>
+                    <StackPanel Grid.Column="2"><TextBlock Text="PREMIOS PLATINO EPIC" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.PlatinumGames}" FontSize="20" FontWeight="SemiBold" Margin="0,7,0,0" /><TextBlock Text="{Binding Profile.EpicXpLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" /></StackPanel>
+                  </Grid>
+                  <TextBlock Grid.Row="1" Text="Últimos logros" FontWeight="SemiBold" Margin="0,16,0,5" />
+                  <StackPanel Grid.Row="2">
+                    <ItemsControl ItemsSource="{Binding Profile.RecentAchievements}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type models:AchievementRecentUnlock}">
+                          <Grid Margin="0,4,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <StackPanel><TextBlock Text="{Binding AchievementName}" FontSize="12" FontWeight="SemiBold" /><TextBlock Text="{Binding GameTitle}" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" /></StackPanel>
+                            <TextBlock Grid.Column="1" Text="{Binding DetailLabel}" FontSize="10" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="Aún no hay desbloqueos con fecha verificada." Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,4,0,0"
+                               Visibility="{Binding Profile.RecentAchievements.Count, Converter={StaticResource InverseBooleanToVisibility}}" />
+                  </StackPanel>
                 </Grid>
               </Border>
             </Grid>
@@ -410,6 +445,20 @@
                              Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" MaxWidth="720" Margin="0,5,0,14" />
                   <Button x:Name="ScanInstalledStoresButton" Style="{StaticResource SecondaryButton}"
                           Content="Buscar juegos instalados" Click="ScanInstalledStores_Click" HorizontalAlignment="Left" />
+                </StackPanel>
+              </Border>
+              <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="22" Margin="0,12,0,0">
+                <StackPanel>
+                  <TextBlock Text="Logros" FontSize="19" FontWeight="SemiBold" />
+                  <TextBlock Text="Actualiza manualmente los logros de las cuentas conectadas. La cola limita la simultaneidad y reutiliza resultados recientes durante 24 horas."
+                             Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" MaxWidth="720" Margin="0,5,0,14" />
+                  <WrapPanel>
+                    <Button Content="Sincronizar logros" Command="{Binding SyncAllAchievementsCommand}" IsEnabled="{Binding CanSyncAllAchievements}"
+                            Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
+                    <Button Content="Cancelar" Click="CancelAchievementQueue_Click" IsEnabled="{Binding IsAchievementQueueBusy}"
+                            Style="{StaticResource SecondaryButton}" />
+                  </WrapPanel>
+                  <TextBlock Text="{Binding AchievementQueueStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,0" />
                 </StackPanel>
               </Border>
               </StackPanel>
