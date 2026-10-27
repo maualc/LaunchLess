@@ -43,6 +43,8 @@ These two adapters currently discover installed games locally and do not ask for
 
 Repeated scans update the provider copy's launch path. New installed titles are grouped only when their title has one exact, unambiguous match. This local discovery does not reveal an account's uninstalled library, achievements, or store playtime. Epic URI launches are not counted as local sessions; GOG executable launches are. Provider-specific online library access and achievement support need separate authorization and API work.
 
+The account-based Epic proposal is documented in [the Epic library research](docs/EPIC_LIBRARY_RESEARCH.md). It compares the inspected Playnite connector, LaunchBox's documented account import and Legendary, and proposes authenticated inventory pagination, account ownership, installed-game reconciliation and optional metadata/playtime capabilities for the 0.6.0 connector sequence. These are planned capabilities; the current release still imports installed Epic games only.
+
 ## Emulator copies
 
 An emulator game is one canonical game with `Platform` set by the user and a `GameCopies` row whose store is `Emulador`. That row stores the ROM path as its external ID, the emulator `.exe` as its launch target, the argument template, and the emulator working directory. LauncherLess replaces `{rom}` with the quoted ROM path, starts the emulator, and associates a tracked local play session with the emulator copy. The form validates that both the executable and ROM exist. A shared emulator-preset catalog and RetroAchievements integration are still pending.

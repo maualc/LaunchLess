@@ -34,13 +34,15 @@ The current interface tokens and component rules are in [DESIGN.md](DESIGN.md); 
 
 ## Steam
 
-Open **Tiendas** and enter the numeric SteamID64 plus a Steam Web API key. LauncherLess stores the key encrypted with Windows DPAPI for the current user. Steam must expose the profile's game details for library and playtime import. Importing the library refreshes owned games, playtime, last-played dates, and Steam's game icons. Achievement definitions and unlocks are synchronized per game from its **Logros** tab. The API does not provide historical play sessions, so the activity chart continues to count sessions launched from LauncherLess. When an exact game title already exists once, Steam is grouped as another launch source and its hours are added to that game's total.
+Open **Conexiones** and enter the numeric SteamID64 plus a Steam Web API key. LauncherLess stores the key encrypted with Windows DPAPI for the current user. Steam must expose the profile's game details for library and playtime import. Importing the library refreshes owned games, playtime, last-played dates, and Steam's game icons. Achievement definitions and unlocks are synchronized per game from its **Logros** tab. The API does not provide historical play sessions, so the activity chart continues to count sessions launched from LauncherLess. When an exact game title already exists once, Steam is grouped as another launch source and its hours are added to that game's total.
 
 The connection uses Steam's [GetOwnedGames API](https://partner.steamgames.com/doc/webapi/iplayerservice) and [achievement APIs](https://partner.steamgames.com/doc/webapi/ISteamUserStats?l=spanish). A private profile, a game without published achievements, or a Steam API failure may prevent some data from appearing.
 
 ## Epic Games and GOG
 
-Open **Tiendas** and choose **Buscar juegos instalados**. Epic Games titles are found from the launcher's local `.item` manifests and launched using its `com.epicgames.launcher` protocol. GOG titles are found from Windows uninstall entries plus each game's `goggame-<id>.info` primary launch task. Imports are local and repeatable; exact, unambiguous title matches join an existing game. This version does not import uninstalled entitlements, provider playtime, or achievements for Epic/GOG. Epic is launched by its client and its session time is not tracked locally; direct GOG game launches are tracked.
+Open **Conexiones** and choose **Buscar juegos instalados**. Epic Games titles are found from the launcher's local `.item` manifests and launched using its `com.epicgames.launcher` protocol. GOG titles are found from Windows uninstall entries plus each game's `goggame-<id>.info` primary launch task. Imports are local and repeatable; exact, unambiguous title matches join an existing game. This version does not import uninstalled entitlements, provider playtime, or achievements for Epic/GOG. Epic is launched by its client and its session time is not tracked locally; direct GOG game launches are tracked.
+
+Account-based Epic imports, including owned but uninstalled games, are studied in [the Epic connector research and proposed versions](docs/EPIC_LIBRARY_RESEARCH.md). The study recommends a native account connector and keeps the current local scanner as its installation detector; this online connector is not implemented yet.
 
 ## Emulators
 
