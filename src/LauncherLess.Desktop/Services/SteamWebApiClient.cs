@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace LauncherLess.Desktop.Services;
 
-public sealed class SteamWebApiClient(HttpClient? httpClient = null) : IDisposable
+public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : IDisposable
 {
     private readonly HttpClient _httpClient = httpClient ?? new HttpClient
     {
@@ -158,6 +158,8 @@ public sealed class SteamWebApiClient(HttpClient? httpClient = null) : IDisposab
         using var response = await _httpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
+            if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
+                throw new InvalidOperationException("Steam rechazó el acceso (HTTP 403). Revisa la clave Web API y los permisos del perfil desde Conexiones antes de volver a sincronizar.");
             throw new InvalidOperationException($"Steam respondió con el código HTTP {(int)response.StatusCode}. Vuelve a intentarlo más tarde.");
         }
 

@@ -1,0 +1,97 @@
+using LauncherLess.Desktop.Models.Achievements;
+using System.Globalization;
+using System.Text.Json;
+
+namespace LauncherLess.Desktop.Services;
+
+public sealed partial class SteamWebApiClient
+{
+    public async Task<AchievementSyncSnapshot> GetAchievementSnapshotAsync(string apiKey, string steamId, uint appId, CancellationToken ct = default)
+    {
+        var schemaUri = BuildUri("ISteamUserStats", "GetSchemaForGame", 2, new Dictionary<string, string>
+        {
+            ["key"] = apiKey, ["appid"] = appId.ToString(CultureInfo.InvariantCulture), ["l"] = "spanish"
+        });
+        var playerUri = BuildUri("ISteamUserStats", "GetPlayerAchievements", 1, new Dictionary<string, string>
+        {
+            ["key"] = apiKey, ["steamid"] = steamId, ["appid"] = appId.ToString(CultureInfo.InvariantCulture), ["l"] = "spanish"
+        });
+        using var schema = await GetJsonAsync(schemaUri, ct);
+        using var player = await GetJsonAsync(playerUri, ct);
+        if (!schema.RootElement.TryGetProperty("game", out var game) || game.ValueKind != JsonValueKind.Object)
+            throw new InvalidOperationException("Steam devolvió una respuesta de catálogo de logros incompatible.");
+
+        var definitions = new List<AchievementDefinition>();
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var definitionsJson = default(JsonElement);
+        var hasDefinitionArray = game.TryGetProperty("availableGameStats", out var stats)
+            && stats.ValueKind == JsonValueKind.Object
+            && stats.TryGetProperty("achievements", out definitionsJson)
+            && definitionsJson.ValueKind == JsonValueKind.Array;
+        if (hasDefinitionArray)
+        {
+            foreach (var item in definitionsJson.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) throw new InvalidOperationException("Steam devolvió una definición de logro incompatible.");
+                var id = ReadString(item, "name");
+                if (id.Length == 0 || !names.Add(id)) throw new InvalidOperationException("Steam devolvió identificadores de logro vacíos o repetidos.");
+                var isSecret = ReadInt64(item, "hidden") == 1;
+                var display = ReadString(item, "displayName");
+                var description = ReadString(item, "description");
+                definitions.Add(new AchievementDefinition(id, null,
+                    isSecret ? "Logro secreto" : display, display,
+                    isSecret ? "Desbloquea este logro para revelar su descripción." : description,
+                    description, PublicIcon(item, "icongray"), PublicIcon(item, "icon"), isSecret, true));
+            }
+        }
+
+        var catalogComplete = hasDefinitionArray;
+        var catalogStatus = hasDefinitionArray ? (definitions.Count == 0 ? "Unsupported" : "Supported") : "Unsupported";
+        var catalog = new AchievementCatalogSnapshot("Steam", appId.ToString(CultureInfo.InvariantCulture), "es-ES",
+            definitions, catalogComplete, DateTimeOffset.UtcNow, catalogStatus);
+
+        if (!player.RootElement.TryGetProperty("playerstats", out var playerStats) || playerStats.ValueKind != JsonValueKind.Object
+            || !playerStats.TryGetProperty("success", out var success) || success.ValueKind != JsonValueKind.True)
+        {
+            return new AchievementSyncSnapshot(catalog,
+                new AchievementProgressSnapshot("Steam", appId.ToString(CultureInfo.InvariantCulture),
+                    new("Steam", steamId, steamId), [], [], false, catalogStatus == "Unsupported" ? "Unsupported" : "PrivateOrUnavailable", DateTimeOffset.UtcNow));
+        }
+        var returnedId = ReadString(playerStats, "steamID");
+        if (returnedId.Length > 0 && !string.Equals(returnedId, steamId, StringComparison.Ordinal))
+            throw new InvalidOperationException("Steam devolvió el progreso de otro perfil.");
+        if (!playerStats.TryGetProperty("achievements", out var playerItems) || playerItems.ValueKind != JsonValueKind.Array)
+            throw new InvalidOperationException("Steam omitió la lista de progreso. Se conservan los logros guardados.");
+
+        var playerStates = new Dictionary<string, AchievementPlayerState>(StringComparer.Ordinal);
+        foreach (var item in playerItems.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) throw new InvalidOperationException("Steam devolvió un estado de logro incompatible.");
+            var id = ReadString(item, "apiname");
+            if (id.Length == 0 || !playerStates.TryAdd(id, new AchievementPlayerState(id, null,
+                    ReadInt64(item, "achieved") == 1 ? AchievementState.Unlocked : AchievementState.Locked,
+                    null, null, ReadUnlockDate(item))))
+                throw new InvalidOperationException("Steam devolvió estados de logro repetidos o sin identidad.");
+        }
+
+        var progressComplete = catalogComplete && definitions.Count > 0 && definitions.All(definition => playerStates.ContainsKey(definition.ExternalId));
+        var states = progressComplete ? definitions.Select(definition => playerStates[definition.ExternalId]).ToArray() : [];
+        return new AchievementSyncSnapshot(catalog,
+            new AchievementProgressSnapshot("Steam", appId.ToString(CultureInfo.InvariantCulture), new("Steam", steamId, steamId),
+                states, [], progressComplete, progressComplete ? "Current" : catalogStatus == "Unsupported" ? "Unsupported" : "Partial", DateTimeOffset.UtcNow));
+    }
+
+    private static string? PublicIcon(JsonElement item, string name)
+    {
+        var value = ReadString(item, name);
+        return Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps ? value : null;
+    }
+
+    private static DateTimeOffset? ReadUnlockDate(JsonElement achievement)
+    {
+        var seconds = ReadInt64(achievement, "unlocktime");
+        if (seconds <= 0) return null;
+        try { return DateTimeOffset.FromUnixTimeSeconds(seconds); }
+        catch (ArgumentOutOfRangeException) { return null; }
+    }
+}

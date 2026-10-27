@@ -140,7 +140,33 @@ public sealed record GameAchievement(
     string? IconUrl,
     bool IsUnlocked,
     DateTimeOffset? UnlockedAtUtc,
-    bool IsSecret);
+    bool IsSecret,
+    string Provider = "Steam",
+    string State = "Unlocked",
+    long? ProgressValue = null,
+    long? ProgressTarget = null,
+    int? ExperiencePoints = null,
+    string? Tier = null,
+    double? RarityPercent = null,
+    bool IsVerified = true,
+    DateTimeOffset? ObservedAtUtc = null)
+{
+    public string StateLabel => !IsVerified ? "Sin verificar"
+        : IsUnlocked ? "Desbloqueado"
+        : State == LauncherLess.Desktop.Models.Achievements.AchievementState.Locked ? "Pendiente"
+        : "Sin datos";
+    public string UnlockedAtLabel => IsUnlocked && UnlockedAtUtc is not null
+        ? $"Conseguido {UnlockedAtUtc.Value.ToLocalTime():d MMM yyyy}" : "";
+    public string MetadataLabel => string.Join(" · ", new[]
+        {
+            ExperiencePoints is > 0 ? $"{ExperiencePoints} XP" : null,
+            string.IsNullOrWhiteSpace(Tier) ? null : Tier,
+            RarityPercent is >= 0 and <= 100 ? $"{RarityPercent.Value.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture)} % de jugadores" : null
+        }.Where(value => value is not null));
+    public string DetailLabel => string.Join(" · ", new[]
+        { string.IsNullOrWhiteSpace(UnlockedAtLabel) ? null : UnlockedAtLabel, string.IsNullOrWhiteSpace(MetadataLabel) ? null : MetadataLabel }
+        .Where(value => value is not null));
+}
 
 public sealed record SteamOwnedGame(
     uint AppId,
@@ -186,6 +212,11 @@ public sealed record GameDraft(
 
 public sealed record ActivityBar(string Label, int Sessions, double Height);
 
+public sealed record AchievementRecentUnlock(string GameTitle, string AchievementName, string Provider, DateTimeOffset UnlockedAtUtc)
+{
+    public string DetailLabel => $"{Provider} · {UnlockedAtUtc.ToLocalTime():d MMM yyyy}";
+}
+
 public sealed record ProfileData(
     int GamesTotal,
     long PlaytimeSeconds,
@@ -200,7 +231,16 @@ public sealed record ProfileData(
 {
     public string PlaytimeLabel => Game.FormatDuration(PlaytimeSeconds);
 
+    public IReadOnlyList<AchievementRecentUnlock> RecentAchievements { get; init; } = Array.Empty<AchievementRecentUnlock>();
+    public int AchievementsHundredPercentGames { get; init; }
+    public int EpicAchievementXp { get; init; }
+    public int AchievementSyncPending { get; init; }
+    public string AchievementCountLabel => $"{AchievementsUnlocked:N0} / {AchievementsTotal:N0}";
+    public string AchievementPendingLabel => AchievementSyncPending == 0
+        ? "No hay juegos pendientes de sincronizar"
+        : $"{AchievementSyncPending:N0} juegos pendientes de sincronizar";
+    public string EpicXpLabel => $"{EpicAchievementXp:N0} XP Epic";
+
     public string HoursTotalLabel => $"{Math.Max(0, PlaytimeSeconds) / 3600:N0} h";
 
-    public string AchievementCountLabel => $"{AchievementsUnlocked} / {AchievementsTotal}";
 }

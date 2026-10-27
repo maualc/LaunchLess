@@ -23,6 +23,7 @@ public sealed class EpicApiException(EpicFailure failure, string message) : Exce
 {
     public EpicFailure Failure { get; } = failure;
     public string? OperationId { get; internal set; }
+    public bool IsTransient { get; internal set; }
 }
 
 public sealed record EpicAuthenticationResult(EpicSession Session, IReadOnlyList<EpicLibraryItem> Items);

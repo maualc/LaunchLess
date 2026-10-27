@@ -172,10 +172,10 @@ public sealed partial class EpicApiClient : IDisposable
             catch (Exception exception) when (exception is HttpRequestException or IOException)
             {
                 if(attempt + 1 < attempts) await Task.Delay(_options.RetryBaseDelay * (attempt + 1), ct);
-                else throw new EpicApiException(EpicFailure.Service, "No se pudo contactar con Epic. Comprueba la conexión y vuelve a intentarlo.");
+                else throw new EpicApiException(EpicFailure.Service, "No se pudo contactar con Epic. Comprueba la conexión y vuelve a intentarlo.") { IsTransient = true };
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested && attempt + 1 < attempts) { await Task.Delay(_options.RetryBaseDelay * (attempt + 1), ct); }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new EpicApiException(EpicFailure.Service, "Epic tardó demasiado en responder. Vuelve a intentarlo."); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new EpicApiException(EpicFailure.Service, "Epic tardó demasiado en responder. Vuelve a intentarlo.") { IsTransient = true }; }
         }
         throw HttpError(HttpStatusCode.ServiceUnavailable);
     }
@@ -187,13 +187,19 @@ public sealed partial class EpicApiClient : IDisposable
         return request;
     }
 
-    private static EpicApiException HttpError(HttpStatusCode status) => status switch
+    private static EpicApiException HttpError(HttpStatusCode status)
     {
-        HttpStatusCode.Unauthorized or HttpStatusCode.BadRequest => new(EpicFailure.Authentication, "Epic rechazó el código o la sesión. Solicita un código nuevo y vuelve a conectar."),
-        HttpStatusCode.Forbidden => new(EpicFailure.Permission, "Epic no permite acceder a la biblioteca con esta sesión. Vuelve a conectar; si continúa, el conector necesita una actualización."),
-        HttpStatusCode.TooManyRequests => new(EpicFailure.RateLimited, "Epic está limitando las peticiones. Espera un momento antes de volver a sincronizar."),
-        _ => new(EpicFailure.Service, "El servicio de Epic no está disponible. Se conservan los datos anteriores.")
-    };
+        var exception = status switch
+        {
+            HttpStatusCode.Unauthorized or HttpStatusCode.BadRequest => new EpicApiException(EpicFailure.Authentication, "Epic rechazó el código o la sesión. Solicita un código nuevo y vuelve a conectar."),
+            HttpStatusCode.Forbidden => new EpicApiException(EpicFailure.Permission, "Epic no permite acceder a la biblioteca con esta sesión. Vuelve a conectar; si continúa, el conector necesita una actualización."),
+            HttpStatusCode.TooManyRequests => new EpicApiException(EpicFailure.RateLimited, "Epic está limitando las peticiones. Espera un momento antes de volver a sincronizar."),
+            _ => new EpicApiException(EpicFailure.Service, "El servicio de Epic no está disponible. Se conservan los datos anteriores.")
+        };
+        exception.IsTransient = status is HttpStatusCode.RequestTimeout or HttpStatusCode.InternalServerError
+            or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout;
+        return exception;
+    }
 
     internal static string Text(JsonElement value, string name) => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String ? field.GetString() ?? "" : "";
     internal static DateTimeOffset? ReadDate(JsonElement value, string name) => DateTimeOffset.TryParse(Text(value, name), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var date) ? date : null;
