@@ -3,9 +3,14 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:models="clr-namespace:LauncherLess.Desktop.Models"
         xmlns:converters="clr-namespace:LauncherLess.Desktop.Presentation"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         x:Name="AppWindow" Title="LauncherLess" Width="1440" Height="900" MinWidth="1080" MinHeight="700"
         Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI"
+        WindowStyle="None" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True" SnapsToDevicePixels="True">
+  <shell:WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+  </shell:WindowChrome.WindowChrome>
   <Window.InputBindings>
     <KeyBinding Key="F" Modifiers="Control" Command="ApplicationCommands.Find" />
     <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
@@ -17,6 +22,28 @@
     <converters:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibility" />
     <converters:NotNullToVisibilityConverter x:Key="NotNullToVisibility" />
     <converters:FileImageConverter x:Key="FileImage" />
+    <converters:CollectionLabelConverter x:Key="CollectionLabel" />
+    <SolidColorBrush x:Key="CloseWindowHoverBrush" Color="#C42B1C" />
+    <Style x:Key="WindowCaptionButton" TargetType="Button">
+      <Setter Property="Width" Value="46" /><Setter Property="Height" Value="36" />
+      <Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="0" />
+      <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+      <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="CaptionSurface" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource HoverBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="CaptionSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="CloseWindowButton" TargetType="Button" BasedOn="{StaticResource WindowCaptionButton}">
+      <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource CloseWindowHoverBrush}" /><Setter Property="Foreground" Value="White" /></Trigger></Style.Triggers>
+    </Style>
     <Style x:Key="MetricNumber" TargetType="TextBlock"><Setter Property="FontSize" Value="24" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
     <Style x:Key="LaunchActionButton" TargetType="Button" BasedOn="{StaticResource PlayButton}">
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -50,11 +77,21 @@
   <Grid Background="{DynamicResource CanvasBrush}">
     <Grid.RowDefinitions><RowDefinition Height="94" /><RowDefinition Height="*" /><RowDefinition Height="32" /></Grid.RowDefinitions>
     <Border Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
-      <Grid Margin="26,12,26,0">
-        <Grid.RowDefinitions><RowDefinition Height="27" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-        <DockPanel>
-          <TextBlock DockPanel.Dock="Right" Text="Perfil local" Foreground="{DynamicResource MutedBrush}" FontSize="12" HorizontalAlignment="Right" />
-          <StackPanel Orientation="Horizontal"><Path Data="M0,0 H17 V4 H4 V17 H0 Z M8,8 H17 V12 H8 Z" Fill="{DynamicResource AccentBrush}" Width="17" Height="17" Stretch="Uniform" Margin="0,0,9,0" /><TextBlock Text="LAUNCHERLESS" Foreground="{DynamicResource TextBrush}" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" /></StackPanel>
+      <Grid Margin="26,0,0,0">
+        <Grid.RowDefinitions><RowDefinition Height="40" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+        <DockPanel LastChildFill="True">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+            <TextBlock Text="Perfil local" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,20,0" />
+            <Button x:Name="MinimizeWindowButton" Style="{StaticResource WindowCaptionButton}" ToolTip="Minimizar" Click="MinimizeWindow_Click"><Path Data="M0,5 L10,5" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" /></Button>
+            <Button x:Name="MaximizeWindowButton" Click="MaximizeWindow_Click">
+              <Button.Style><Style TargetType="Button" BasedOn="{StaticResource WindowCaptionButton}"><Setter Property="ToolTip" Value="Maximizar" /><Style.Triggers><DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized"><Setter Property="ToolTip" Value="Restaurar" /></DataTrigger></Style.Triggers></Style></Button.Style>
+              <Path Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1">
+                <Path.Style><Style TargetType="Path"><Setter Property="Data" Value="M0,0 H10 V10 H0 Z" /><Style.Triggers><DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized"><Setter Property="Data" Value="M2,2 V0 H10 V8 H8 M0,2 H8 V10 H0 Z" /></DataTrigger></Style.Triggers></Style></Path.Style>
+              </Path>
+            </Button>
+            <Button x:Name="CloseWindowButton" Style="{StaticResource CloseWindowButton}" ToolTip="Cerrar" Click="CloseWindow_Click"><Path Data="M0,0 L10,10 M10,0 L0,10" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" /></Button>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="M0,0 H17 V4 H4 V17 H0 Z M8,8 H17 V12 H8 Z" Fill="{DynamicResource AccentBrush}" Width="17" Height="17" Stretch="Uniform" Margin="0,0,9,0" /><TextBlock Text="LAUNCHERLESS" Foreground="{DynamicResource TextBrush}" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" /></StackPanel>
         </DockPanel>
         <StackPanel Grid.Row="1" Orientation="Horizontal">
           <Button Content="BIBLIOTECA" Style="{StaticResource NavLibrary}" Command="{Binding ShowLibraryHomeCommand}" />
@@ -78,11 +115,16 @@
                   <TextBlock Text="Buscar en tu biblioteca" Margin="11,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
                 </Grid>
                 <ComboBox ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" AutomationProperties.Name="Filtrar juegos" Margin="0,0,0,8" />
-                <ComboBox ItemsSource="{Binding CollectionFilters}" SelectedItem="{Binding SelectedCollection}" AutomationProperties.Name="Filtrar por colección" Margin="0,0,0,14" />
+                <ComboBox ItemsSource="{Binding CollectionFilters}" SelectedItem="{Binding SelectedCollection}" AutomationProperties.Name="Filtrar por colección" Margin="0,0,0,14">
+                  <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={StaticResource CollectionLabel}}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
                 <DockPanel Margin="6,0,4,8"><TextBlock Text="JUEGOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Games.Count}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" FontSize="11" /></DockPanel>
               </StackPanel>
               <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="12"><Button Content="Añadir juego" Command="{Binding AddGameCommand}" Style="{StaticResource SecondaryButton}" HorizontalContentAlignment="Left" /></Border>
-              <ListBox ItemsSource="{Binding Games}" SelectedItem="{Binding SelectedGame, Mode=TwoWay}" Margin="6,0,6,8" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Lista de juegos">
+              <ListBox x:Name="SidebarGameList" ItemsSource="{Binding SidebarGames}" SelectedItem="{Binding SelectedGame, Mode=TwoWay}" Margin="6,0,6,8" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Lista de juegos">
+                <ListBox.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate>
+                  <DockPanel Margin="10,14,10,6"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" /><TextBlock Text="{Binding ItemCount}" FontSize="11" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" Margin="8,0,0,0" /></DockPanel>
+                </DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></ListBox.GroupStyle>
                 <ListBox.ItemTemplate><DataTemplate DataType="{x:Type models:Game}">
                   <Button Style="{StaticResource NavigationButton}" Padding="6,5" FontWeight="Normal" Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" HorizontalContentAlignment="Stretch" ToolTip="{Binding Title}">
                     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /></Grid.ColumnDefinitions>
@@ -97,7 +139,7 @@
           </Border>
           <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="{DynamicResource LineBrush}" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
           <Grid Grid.Column="2">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource BooleanToVisibility}}">
+            <ScrollViewer x:Name="LibraryHomeScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource BooleanToVisibility}}">
               <StackPanel Margin="28,25,12,20">
                 <DockPanel Margin="0,0,16,24">
                   <Button DockPanel.Dock="Right" Content="Actualizar" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
@@ -106,10 +148,11 @@
                 <StackPanel>
                   <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding LibraryRecentlyPlayed.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></StackPanel.Style>
                   <TextBlock Text="Jugados recientemente" FontSize="19" Margin="0,0,0,14" />
-                  <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,16,25"><ItemsControl ItemsSource="{Binding LibraryRecentlyPlayed}" ItemTemplate="{StaticResource CoverCard}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl></ScrollViewer>
+                  <ScrollViewer x:Name="RecentGamesScroll" PreviewMouseWheel="RecentGamesScroll_PreviewMouseWheel" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,16,25"><ItemsControl ItemsSource="{Binding LibraryRecentlyPlayed}" ItemTemplate="{StaticResource CoverCard}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl></ScrollViewer>
                 </StackPanel>
                 <DockPanel Margin="0,0,16,16"><ComboBox DockPanel.Dock="Right" Width="210" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSort}" AutomationProperties.Name="Ordenar biblioteca" /><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="{Binding SelectedFilter}" FontSize="19" /><TextBlock Text="{Binding Games.Count, StringFormat= ' ({0})'}" Foreground="{DynamicResource MutedBrush}" FontSize="19" /></StackPanel></DockPanel>
-                <ItemsControl ItemsSource="{Binding Games}" ItemTemplate="{StaticResource CoverCard}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
+                <ItemsControl ItemsSource="{Binding GalleryGames}" ItemTemplate="{StaticResource CoverCard}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
+                <Button Content="Mostrar más juegos" Command="{Binding LoadMoreGamesCommand}" HorizontalAlignment="Center" Style="{StaticResource SecondaryButton}" Margin="0,0,16,16" Visibility="{Binding HasMoreGalleryGames, Converter={StaticResource BooleanToVisibility}}" />
                 <StackPanel Margin="30,60,46,60" HorizontalAlignment="Center" MaxWidth="380" Visibility="{Binding HasGames, Converter={StaticResource InverseBooleanToVisibility}}"><TextBlock Text="{Binding EmptyStateTitle}" FontSize="23" TextAlignment="Center" /><TextBlock Text="{Binding EmptyStateDescription}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,22" /><Button Content="Añadir juego" Style="{StaticResource PrimaryButton}" Command="{Binding AddGameCommand}" HorizontalAlignment="Center" /></StackPanel>
               </StackPanel>
             </ScrollViewer>

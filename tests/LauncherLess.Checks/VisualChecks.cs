@@ -27,6 +27,21 @@ internal static partial class Program
               (1,1,'Unlocked','2026-10-26T12:00:00Z','2026-10-27T12:00:00Z'),(1,2,'Locked',NULL,'2026-10-27T12:00:00Z');
             INSERT INTO AchievementSyncStates(ProviderAccountId,CatalogId,ProgressReadState) VALUES(1,1,'Current');
             """).GetAwaiter().GetResult();
+        library.SqlAsync("""
+            WITH RECURSIVE numbers(n) AS (SELECT 2 UNION ALL SELECT n+1 FROM numbers WHERE n<1201)
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc)
+            SELECT n,'Stress Game '||n,'Equipo','missing-'||n,'2026-01-01' FROM numbers;
+            INSERT INTO Collections(Id,Name) VALUES(1,'A, B');
+            INSERT INTO GameCollections(GameId,CollectionId) VALUES(1,1);
+            UPDATE Games SET IsFavorite=1 WHERE Id IN (1,2);
+            INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,LastPlayedAtUtc) VALUES
+              (1,'Epic','test-epic-1','','2026-10-26T12:00:00Z'),
+              (2,'Epic','test-epic-2','','2026-10-26T11:00:00Z'),
+              (3,'Steam','','','2026-10-26T10:00:00Z'),
+              (4,'Equipo','','','2026-10-26T09:00:00Z'),
+              (5,'Equipo','','','2026-10-26T08:00:00Z'),
+              (6,'Equipo','','','2026-10-26T07:00:00Z');
+            """).GetAwaiter().GetResult();
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
         var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
@@ -39,7 +54,15 @@ internal static partial class Program
                 var window = new MainWindow(library.DatabasePath) { ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000 };
                 window.Show(); await Task.Delay(900);
                 var vm = (MainViewModel)window.DataContext;
-                vm.SelectLibraryGameCommand.Execute(vm.Games.Single());
+                if (window.WindowStyle != WindowStyle.None || System.Windows.Shell.WindowChrome.GetWindowChrome(window)?.CaptionHeight != 40)
+                    throw new Exception("La cabecera no integra el área nativa de ventana");
+                foreach (var buttonName in new[] { "MinimizeWindowButton", "MaximizeWindowButton", "CloseWindowButton" })
+                    if (!System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome((UIElement)window.FindName(buttonName)))
+                        throw new Exception("Un control de ventana no recibe entrada en la cabecera");
+                for (var attempt = 0; (!vm.HasGames || vm.IsLoading) && attempt < 100; attempt++) await Task.Delay(100);
+                await RunSearchInteractionChecksAsync(window, vm);
+                vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id == 1));
+                vm.SelectedGameCopy = vm.SelectedGame!.Copies.First(copy => copy.Store == "Steam");
                 await Task.Delay(200);
                 System.Windows.Controls.TabControl? FindTabs(DependencyObject node)
                 {
@@ -65,7 +88,22 @@ internal static partial class Program
                         using var output = File.Create($"artifacts/achievement-ui/{theme}-{size.Item1}.png"); encoder.Save(output);
                     }
                 }
-                window.Close();
+                var maximize = (System.Windows.Controls.Button)window.FindName("MaximizeWindowButton");
+                maximize.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                if (window.WindowState != WindowState.Maximized || !Equals(maximize.ToolTip, "Restaurar")) throw new Exception("Maximizar no actualiza el estado y la acción");
+                maximize.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                if (window.WindowState != WindowState.Normal) throw new Exception("Restaurar no devuelve la ventana normal");
+                ((System.Windows.Controls.Button)window.FindName("MinimizeWindowButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                if (window.WindowState != WindowState.Minimized) throw new Exception("Minimizar no funciona");
+                SystemCommands.RestoreWindow(window);
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                ((System.Windows.Controls.Button)window.FindName("CloseWindowButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                if (window.IsVisible) throw new Exception("Cerrar no termina la ventana");
+                Console.WriteLine("PASS: integrated caption, minimize, maximize, restore and close.");
             }
             catch (Exception exception) { Console.WriteLine(exception); result = 1; }
             finally { app.Shutdown(); }

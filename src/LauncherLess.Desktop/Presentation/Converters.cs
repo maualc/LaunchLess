@@ -32,6 +32,17 @@ public sealed class NotNullToVisibilityConverter : IValueConverter
         throw new NotSupportedException();
 }
 
+public sealed class CollectionLabelConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value switch
+    {
+        LauncherLess.Desktop.ViewModels.MainViewModel.SteamSourceFilter => "Steam",
+        LauncherLess.Desktop.ViewModels.MainViewModel.EpicSourceFilter => "Epic Games",
+        _ => value
+    };
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 public sealed class FileImageConverter : IValueConverter
 {
     private readonly Dictionary<string, WeakReference<BitmapImage>> _images = new();

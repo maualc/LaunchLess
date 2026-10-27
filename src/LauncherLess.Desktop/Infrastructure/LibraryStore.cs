@@ -78,6 +78,22 @@ public sealed partial class LibraryStore(string databasePath)
         return await ReadGamesAsync(command, cancellationToken);
     }
 
+    public async Task<IReadOnlyDictionary<string, HashSet<long>>> GetCollectionMembershipsAsync(CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT c.Name,gc.GameId FROM Collections c JOIN GameCollections gc ON gc.CollectionId=c.Id;";
+        var result = new Dictionary<string, HashSet<long>>(StringComparer.Ordinal);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var name = reader.GetString(0);
+            if (!result.TryGetValue(name, out var ids)) result[name] = ids = [];
+            ids.Add(reader.GetInt64(1));
+        }
+        return result;
+    }
+
     public async Task<IReadOnlyList<string>> GetCollectionsAsync(CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);

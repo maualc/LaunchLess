@@ -31,6 +31,10 @@ internal static partial class Program
 
     private static async Task RunAsync()
     {
+        var collectionLabel = new LauncherLess.Desktop.Presentation.CollectionLabelConverter();
+        Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.SteamSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Steam"), "Etiqueta Steam sin prefijo");
+        Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.EpicSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Epic Games"), "Etiqueta Epic sin prefijo");
+        Check(Equals(collectionLabel.Convert("Mi colección", typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Mi colección"), "Etiqueta personalizada conservada");
         Check(EpicApiClient.ParseAuthorizationCode("{\"authorizationCode\":\"abcdefghijklmnop\"}") == "abcdefghijklmnop", "Código JSON");
         await RejectAsync(() => Task.FromResult(EpicApiClient.ParseAuthorizationCode("invalid")), EpicFailure.Authentication);
         await RejectAsync(() => Task.FromResult(EpicApiClient.ParseAuthorizationCode("{\"authorizationCode\":null,\"sid\":null}")), EpicFailure.Authentication);

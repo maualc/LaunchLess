@@ -19,6 +19,7 @@ public sealed record Game(
     IReadOnlyList<GameCopy>? AvailableCopies = null)
 {
     public IReadOnlyList<GameCopy> Copies => AvailableCopies ?? [];
+    public string SidebarGroup => IsFavorite ? "Favoritos" : "Todos";
 
     private string? SteamAppId => Copies.FirstOrDefault(copy => copy.Store == "Steam")?.ExternalId;
 

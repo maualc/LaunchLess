@@ -6,6 +6,7 @@ using LauncherLess.Desktop.Services.Achievements;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Windows.Data;
 
 namespace LauncherLess.Desktop.ViewModels;
 
@@ -17,6 +18,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private readonly SteamCredentialStore _steamCredentials;
     private readonly AchievementSyncService _achievementSync;
     private readonly AchievementIconCache _achievementIcons;
+    private IReadOnlyList<Game> _libraryGames = Array.Empty<Game>();
+    private IReadOnlyDictionary<string, HashSet<long>> _collectionMemberships = new Dictionary<string, HashSet<long>>();
+    private int _refreshGeneration;
+    private bool _applyingLibrary;
+    private bool _disposed;
+    private int _galleryLimit = 32;
     private CancellationTokenSource? _searchCancellation;
     private CancellationTokenSource? _achievementCancellation;
     private CancellationTokenSource? _achievementSyncCancellation;
@@ -54,6 +61,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _launcher = launcher;
         _steam = steam;
         _steamCredentials = steamCredentials;
+        SidebarGames = CollectionViewSource.GetDefaultView(Games);
+        SidebarGames.SortDescriptions.Add(new SortDescription(nameof(Game.IsFavorite), ListSortDirection.Descending));
+        SidebarGames.SortDescriptions.Add(new SortDescription(nameof(Game.Title), ListSortDirection.Ascending));
+        SidebarGames.GroupDescriptions.Add(new PropertyGroupDescription(nameof(Game.SidebarGroup)));
         _achievementIcons = new AchievementIconCache(Path.Combine(Path.GetDirectoryName(databasePath)!, "Media", "Achievements"));
         DatabaseLocation = databasePath;
         InitializeEpic();
@@ -70,6 +81,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             SelectedGame = game;
             IsLibraryHome = false;
             SelectedPageIndex = 0;
+            _ = LoadSelectedAchievementsAsync();
         });
         AddGameCommand = new RelayCommand(() => AddGameRequested?.Invoke(this, EventArgs.Empty));
         EditGameCommand = new RelayCommand(
@@ -81,6 +93,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         RefreshCommand = new AsyncRelayCommand(() => RefreshAsync());
         SyncAchievementsCommand = new AsyncRelayCommand(SyncSelectedAchievementsAsync, () => CanSyncSelectedCopy);
         SyncAllAchievementsCommand = new AsyncRelayCommand(SyncAllAchievementsAsync, () => CanSyncAllAchievements && !IsAchievementQueueBusy);
+        LoadMoreGamesCommand = new RelayCommand(() => { _galleryLimit += 32; UpdateGallery(); });
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -88,14 +101,20 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public event EventHandler? EditGameRequested;
     public event Action<string>? ThemeChanged;
 
-    public ObservableCollection<Game> Games { get; } = [];
+    public ObservableCollection<Game> Games { get; } = new ResettableObservableCollection<Game>();
+    public ObservableCollection<Game> GalleryGames { get; } = new ResettableObservableCollection<Game>();
+    public ICollectionView SidebarGames { get; }
+    public const string SteamSourceFilter = "Origen: Steam";
+    public const string EpicSourceFilter = "Origen: Epic Games";
+    public RelayCommand LoadMoreGamesCommand { get; }
+    public bool HasMoreGalleryGames => GalleryGames.Count < Games.Count;
     public ObservableCollection<Game> RecentlyPlayed { get; } = [];
     public ObservableCollection<Game> LibraryRecentlyPlayed { get; } = [];
     public ObservableCollection<Game> MostPlayed { get; } = [];
     public ObservableCollection<ActivityBar> ActivityWeeks { get; } = [];
     public ObservableCollection<GameAchievement> SelectedAchievements { get; } = [];
     public ObservableCollection<GameAchievement> VisibleAchievements { get; } = [];
-    public ObservableCollection<string> CollectionFilters { get; } = ["Todas las colecciones"];
+    public ObservableCollection<string> CollectionFilters { get; } = new ResettableObservableCollection<string> { "Todas las colecciones" };
     public IReadOnlyList<string> Filters { get; } = ["Todos", "Favoritos", "Ocultos"];
     public IReadOnlyList<string> SortOptions { get; } = ["Orden alfabético", "Jugados recientemente", "Tiempo jugado"];
     public IReadOnlyList<string> ThemeOptions { get; } = ["Oscuro", "Claro", "Sistema"];
@@ -104,7 +123,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public string DatabaseLocation { get; }
     public string ApplicationVersion => "v" + (System.Reflection.Assembly.GetExecutingAssembly()
         .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
-        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.7.0-dev.1");
+        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.7.0-dev.4");
 
     public ProfileData Profile
     {
@@ -121,6 +140,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         get => _selectedGame;
         set
         {
+            if (_applyingLibrary && value is null) return;
             if (ReferenceEquals(_selectedGame, value))
             {
                 return;
@@ -128,7 +148,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
             var preserveCopyId = _selectedGame?.Id == value?.Id ? _selectedCopy?.Id : null;
             _selectedGame = value;
-            if (value is not null && !IsLoading)
+            if (value is not null && !IsLoading && !_applyingLibrary)
             {
                 IsLibraryHome = false;
             }
@@ -166,7 +186,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanSyncSelectedCopy));
             OnPropertyChanged(nameof(SelectedAchievementProviderLabel));
             (SyncAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
-            _ = LoadSelectedAchievementsAsync();
+            if (!IsLibraryHome) _ = LoadSelectedAchievementsAsync();
         }
     }
 
@@ -278,7 +298,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         get => _selectedFilter;
         set
         {
-            if (_selectedFilter == value)
+            if (string.IsNullOrWhiteSpace(value) || _selectedFilter == value)
             {
                 return;
             }
@@ -286,7 +306,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _selectedFilter = value;
             IsLibraryHome = true;
             OnPropertyChanged();
-            _ = RefreshAsync();
+            ScheduleSearch();
         }
     }
 
@@ -295,7 +315,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         get => _selectedCollection;
         set
         {
-            if (_selectedCollection == value)
+            if (_applyingLibrary || string.IsNullOrWhiteSpace(value) || _selectedCollection == value)
             {
                 return;
             }
@@ -303,7 +323,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _selectedCollection = value;
             IsLibraryHome = true;
             OnPropertyChanged();
-            _ = RefreshAsync();
+            ScheduleSearch();
         }
     }
 
@@ -372,7 +392,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (_selectedSort == value) return;
             _selectedSort = value;
             OnPropertyChanged();
-            _ = RefreshAsync();
+            ScheduleSearch();
         }
     }
     public RelayCommand AddGameCommand { get; }
@@ -401,7 +421,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         IsLoading = true;
         try
         {
-            await _store.InitializeAsync(cancellationToken);
+            await Task.Run(() => _store.InitializeAsync(cancellationToken), cancellationToken);
             var savedTheme = await _store.GetPreferenceAsync("appearance", cancellationToken);
             if (savedTheme is "Oscuro" or "Claro" or "Sistema")
             {
@@ -438,58 +458,96 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public async Task<bool> RefreshAsync(CancellationToken cancellationToken = default)
     {
-        var selectedId = SelectedGame?.Id;
+        var generation = Interlocked.Increment(ref _refreshGeneration);
         IsLoading = true;
         try
         {
-            var filter = SelectedFilter switch
+            var snapshot = await Task.Run(async () =>
             {
-                "Favoritos" => "favorites",
-                "Ocultos" => "hidden",
-                _ => "all"
-            };
-            var games = await _store.GetGamesAsync(SearchText, filter, SelectedCollection, cancellationToken);
-            var sortedGames = SelectedSort switch
+                var visible = await _store.GetGamesAsync("", "all", "Todas las colecciones", cancellationToken);
+                var hidden = await _store.GetGamesAsync("", "hidden", "Todas las colecciones", cancellationToken);
+                var collections = await _store.GetCollectionsAsync(cancellationToken);
+                var profile = await _store.GetProfileAsync(cancellationToken);
+                var memberships = await _store.GetCollectionMembershipsAsync(cancellationToken);
+                return (Games: visible.Concat(hidden).ToArray(), Collections: collections, Profile: profile, Memberships: memberships);
+            }, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_disposed || generation != _refreshGeneration) return false;
+            _libraryGames = snapshot.Games;
+            _collectionMemberships = snapshot.Memberships;
+            Profile = snapshot.Profile;
+            _applyingLibrary = true;
+            try
             {
-                "Jugados recientemente" => games.OrderByDescending(game => game.LastPlayedAtUtc).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
-                "Tiempo jugado" => games.OrderByDescending(game => game.PlaytimeSeconds).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
-                _ => games.OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase)
-            };
-            Replace(Games, sortedGames);
-            Replace(LibraryRecentlyPlayed, games.Where(game => !game.IsHidden && game.LastPlayedAtUtc is not null)
-                .OrderByDescending(game => game.LastPlayedAtUtc).Take(6));
-            Replace(CollectionFilters, new[] { "Todas las colecciones" }.Concat(await _store.GetCollectionsAsync(cancellationToken)));
-            if (!CollectionFilters.Contains(SelectedCollection))
-            {
-                _selectedCollection = "Todas las colecciones";
+                var collections = new[] { "Todas las colecciones", SteamSourceFilter, EpicSourceFilter }.Concat(snapshot.Collections).Distinct().ToArray();
+                if (!collections.Contains(SelectedCollection)) _selectedCollection = "Todas las colecciones";
+                Replace(CollectionFilters, collections);
                 OnPropertyChanged(nameof(SelectedCollection));
             }
-
-            Profile = await _store.GetProfileAsync(cancellationToken);
-            OnPropertyChanged(nameof(EmptyStateTitle));
-            OnPropertyChanged(nameof(EmptyStateDescription));
+            finally { _applyingLibrary = false; }
             Replace(RecentlyPlayed, Profile.RecentlyPlayed);
             Replace(MostPlayed, Profile.MostPlayed);
             Replace(ActivityWeeks, Profile.ActivityWeeks);
-            SelectedGame = games.FirstOrDefault(game => game.Id == selectedId) ?? games.FirstOrDefault();
-            if (games.Count == 0) IsLibraryHome = true;
-            OnPropertyChanged(nameof(HasGames));
-            OnPropertyChanged(nameof(HasSelection));
-            StatusMessage = games.Count == 0
-                ? "No hay juegos que coincidan. Prueba otros filtros o añade uno a tu biblioteca."
-                : $"{games.Count} juegos · los cambios se guardan en este equipo.";
+            Replace(LibraryRecentlyPlayed, _libraryGames.Where(game => !game.IsHidden && game.LastPlayedAtUtc is not null)
+                .OrderByDescending(game => game.LastPlayedAtUtc).Take(6));
+            ApplyLibraryFilters();
+            OnPropertyChanged(nameof(EmptyStateTitle));
+            OnPropertyChanged(nameof(EmptyStateDescription));
             return true;
         }
-        catch(OperationCanceledException) when(cancellationToken.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception exception)
         {
-            StatusMessage = $"No se pudo actualizar la biblioteca: {exception.Message}";
+            if (!_disposed && generation == _refreshGeneration) StatusMessage = $"No se pudo actualizar la biblioteca: {exception.Message}";
             return false;
         }
-        finally
+        finally { if (!_disposed && generation == _refreshGeneration) IsLoading = false; }
+    }
+
+    private void ApplyLibraryFilters()
+    {
+        if (_disposed) return;
+        var selectedId = SelectedGame?.Id;
+        var query = SearchText.Trim();
+        IEnumerable<Game> games = _libraryGames.Where(game => SelectedFilter == "Ocultos" ? game.IsHidden : !game.IsHidden);
+        if (SelectedFilter == "Favoritos") games = games.Where(game => game.IsFavorite);
+        if (SelectedCollection == SteamSourceFilter)
+            games = games.Where(game => game.Copies.Any(copy => copy.Store == "Steam"));
+        else if (SelectedCollection == EpicSourceFilter)
+            games = games.Where(game => game.Copies.Any(copy => copy.Store == "Epic"));
+        else if (SelectedCollection != "Todas las colecciones")
+            games = games.Where(game => _collectionMemberships.TryGetValue(SelectedCollection, out var ids) && ids.Contains(game.Id));
+        if (query.Length > 0)
+            games = games.Where(game => game.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || game.Platform.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || game.Tags.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || game.Collections.Contains(query, StringComparison.CurrentCultureIgnoreCase));
+        games = SelectedSort switch
         {
-            IsLoading = false;
+            "Jugados recientemente" => games.OrderByDescending(game => game.LastPlayedAtUtc).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
+            "Tiempo jugado" => games.OrderByDescending(game => game.PlaytimeSeconds).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
+            _ => games.OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase)
+        };
+        var filtered = games.ToArray();
+        _applyingLibrary = true;
+        try
+        {
+            Replace(Games, filtered);
+            SelectedGame = filtered.FirstOrDefault(game => game.Id == selectedId) ?? filtered.FirstOrDefault();
+            _galleryLimit = 32;
+            UpdateGallery();
         }
+        finally { _applyingLibrary = false; }
+        if (filtered.Length == 0) IsLibraryHome = true;
+        OnPropertyChanged(nameof(HasGames));
+        OnPropertyChanged(nameof(HasSelection));
+        StatusMessage = filtered.Length == 0 ? "No hay juegos que coincidan. Prueba otros filtros." : $"{filtered.Length} juegos · los cambios se guardan en este equipo.";
+    }
+
+    private void UpdateGallery()
+    {
+        Replace(GalleryGames, Games.Take(_galleryLimit));
+        OnPropertyChanged(nameof(HasMoreGalleryGames));
     }
 
     public bool HasGames => Games.Count > 0;
@@ -738,7 +796,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             }
             else
             {
-                var view = await _store.GetAchievementViewAsync(gameCopy.Id, cancellationToken);
+                var view = await Task.Run(() => _store.GetAchievementViewAsync(gameCopy.Id, cancellationToken), cancellationToken);
                 if (cancellationToken.IsCancellationRequested || SelectedGameCopy?.Id != gameCopy.Id) return;
                 Replace(SelectedAchievements, view.Achievements.Select(item => item with
                 {
@@ -893,7 +951,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         try
         {
             await Task.Delay(150, cancellationToken);
-            await RefreshAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            ApplyLibraryFilters();
         }
         catch (OperationCanceledException)
         {
@@ -902,6 +961,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public void Dispose()
     {
+        _disposed = true;
+        Interlocked.Increment(ref _refreshGeneration);
         _epicCancellation?.Cancel();
         _epicSync.Dispose();
         EpicApi.Dispose();
@@ -918,8 +979,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> values)
     {
+        var snapshot = values.ToArray();
+        if (target.SequenceEqual(snapshot)) return;
+        if (target is ResettableObservableCollection<T> resettable) { resettable.ReplaceWith(snapshot); return; }
         target.Clear();
-        foreach (var value in values)
+        foreach (var value in snapshot)
         {
             target.Add(value);
         }

@@ -45,6 +45,14 @@ public partial class MainWindow : Window
         await _viewModel.LoadAsync();
     }
 
+    private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+    private void MaximizeWindow_Click(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
+    }
+    private void CloseWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
+
     private void SearchLibrary_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         _viewModel.SelectedPageIndex = 0;
@@ -54,6 +62,16 @@ public partial class MainWindow : Window
             LibrarySearchInput.Focus();
             LibrarySearchInput.SelectAll();
         }));
+    }
+
+    private void RecentGamesScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.ScrollViewer recent) return;
+        if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0 && recent.ScrollableWidth > 0)
+            recent.ScrollToHorizontalOffset(recent.HorizontalOffset - e.Delta);
+        else
+            LibraryHomeScroll.ScrollToVerticalOffset(LibraryHomeScroll.VerticalOffset - e.Delta);
+        e.Handled = true;
     }
 
     private async void AddGameRequested(object? sender, EventArgs e)
