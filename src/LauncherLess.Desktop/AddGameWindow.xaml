@@ -1,0 +1,66 @@
+<Window x:Class="LauncherLess.Desktop.AddGameWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Añadir juego" Width="630" Height="690" MinWidth="570" MinHeight="630"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip">
+  <Grid Margin="26,23,26,20">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <StackPanel>
+      <TextBlock x:Name="DialogHeading" Text="Añadir un juego" FontSize="24" FontWeight="SemiBold" />
+      <TextBlock Text="Elige el ejecutable que abre el juego. LauncherLess guardará su ruta y tus sesiones en este equipo."
+                 Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,21,0,16">
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="132" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="Nombre" VerticalAlignment="Center" Margin="0,0,12,13" />
+        <TextBox x:Name="TitleInput" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,0,0,13" />
+
+        <TextBlock Grid.Row="1" Text="Plataforma" VerticalAlignment="Center" Margin="0,0,12,13" />
+        <TextBox x:Name="PlatformInput" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="Windows" Margin="0,0,0,13" />
+
+        <TextBlock Grid.Row="2" Text="Ejecutable" VerticalAlignment="Center" Margin="0,0,12,13" />
+        <TextBox x:Name="ExecutableInput" Grid.Row="2" Grid.Column="1" Margin="0,0,8,13" />
+        <Button Grid.Row="2" Grid.Column="2" Click="BrowseExecutable_Click" Style="{StaticResource SecondaryButton}" Content="Buscar" Margin="0,0,0,13" />
+
+        <TextBlock Grid.Row="3" Text="Argumentos" VerticalAlignment="Center" Margin="0,0,12,13" />
+        <TextBox x:Name="ArgumentsInput" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" ToolTip="Argumentos opcionales del ejecutable" Margin="0,0,0,13" />
+
+        <TextBlock Grid.Row="4" Text="Carpeta de inicio" VerticalAlignment="Center" Margin="0,0,12,13" />
+        <TextBox x:Name="WorkingDirectoryInput" Grid.Row="4" Grid.Column="1" Margin="0,0,8,13" />
+        <Button Grid.Row="4" Grid.Column="2" Click="BrowseWorkingDirectory_Click" Style="{StaticResource SecondaryButton}" Content="Buscar" Margin="0,0,0,13" />
+
+        <TextBlock Grid.Row="5" Text="Carátula" VerticalAlignment="Center" Margin="0,0,12,13" />
+        <TextBox x:Name="CoverInput" Grid.Row="5" Grid.Column="1" Margin="0,0,8,13" />
+        <Button Grid.Row="5" Grid.Column="2" Click="BrowseCover_Click" Style="{StaticResource SecondaryButton}" Content="Buscar" Margin="0,0,0,13" />
+
+        <TextBlock Grid.Row="6" Text="Colecciones" VerticalAlignment="Center" Margin="0,0,12,13" />
+        <TextBox x:Name="CollectionInput" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" ToolTip="Separa varias colecciones con comas" Margin="0,0,0,13" />
+
+        <TextBlock Grid.Row="7" Text="Etiquetas" VerticalAlignment="Center" Margin="0,0,12,13" />
+        <TextBox x:Name="TagsInput" Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="2" ToolTip="Por ejemplo: historia, cooperativo" Margin="0,0,0,13" />
+
+        <TextBlock x:Name="ErrorMessage" Grid.Row="8" Grid.Column="1" Grid.ColumnSpan="2" Foreground="{DynamicResource ErrorBrush}"
+                   TextWrapping="Wrap" Visibility="Collapsed" Margin="0,0,0,4" />
+      </Grid>
+    </ScrollViewer>
+
+    <DockPanel Grid.Row="2" LastChildFill="False">
+      <TextBlock Text="De momento, LauncherLess registra el ejecutable seleccionado." Foreground="{DynamicResource MutedBrush}"
+                 FontSize="11" VerticalAlignment="Center" Width="335" TextWrapping="Wrap" />
+      <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+        <Button Style="{StaticResource SecondaryButton}" Content="Cancelar" IsCancel="True" Margin="0,0,8,0" />
+        <Button x:Name="SaveButton" Style="{StaticResource PrimaryButton}" Content="Guardar juego" Click="Save_Click" IsDefault="True" />
+      </StackPanel>
+    </DockPanel>
+  </Grid>
+</Window>

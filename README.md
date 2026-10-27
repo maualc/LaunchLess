@@ -4,7 +4,7 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 ## Development status
 
-The repository is at the start of implementation. The first usable slice focuses on a local library: add executable paths, organize games, launch them, track sessions, and view local play statistics. Storefront connections and emulator profiles are added in later versions after their account and data flows are validated.
+The `0.2.0-alpha.1` preview implements the local-library slice: add and edit executable paths, group games into collections, search and filter, mark favorites, hide games, launch them, track play sessions, and view a local play profile. Store connections, achievement imports, emulator profiles, and store offers remain planned for later versions and are not represented as available features yet.
 
 ## Requirements
 
