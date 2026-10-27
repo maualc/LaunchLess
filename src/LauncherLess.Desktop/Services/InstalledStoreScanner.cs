@@ -18,65 +18,7 @@ public sealed class InstalledStoreScanner
             .ToArray();
     }
 
-    private static IReadOnlyList<InstalledGameImport> ScanEpicGames()
-    {
-        var imports = new List<InstalledGameImport>();
-        foreach (var directory in GetEpicManifestDirectories())
-        {
-            if (!Directory.Exists(directory))
-            {
-                continue;
-            }
-
-            string[] manifests;
-            try
-            {
-                manifests = Directory.GetFiles(directory, "*.item", SearchOption.TopDirectoryOnly);
-            }
-            catch (Exception)
-            {
-                continue;
-            }
-
-            foreach (var manifestPath in manifests)
-            {
-                try
-                {
-                    using var document = JsonDocument.Parse(File.ReadAllText(manifestPath));
-                    var root = document.RootElement;
-                    if (ReadBoolean(root, "bIsIncompleteInstall")
-                        || root.TryGetProperty("bIsApplication", out var isApplication)
-                        && isApplication.ValueKind == JsonValueKind.False)
-                    {
-                        continue;
-                    }
-
-                    var appName = ReadString(root, "AppName");
-                    var name = ReadString(root, "DisplayName");
-                    var installLocation = ReadString(root, "InstallLocation");
-                    if (appName.Length == 0 || name.Length == 0 || !Directory.Exists(installLocation))
-                    {
-                        continue;
-                    }
-
-                    var launchTarget = BuildEpicLaunchUri(root, appName);
-                    imports.Add(new InstalledGameImport(
-                        "Epic",
-                        appName,
-                        name,
-                        launchTarget,
-                        string.Empty,
-                        Path.GetFullPath(installLocation)));
-                }
-                catch (Exception)
-                {
-                    // Epic occasionally leaves empty or partially written manifest files behind.
-                }
-            }
-        }
-
-        return imports;
-    }
+    private static IReadOnlyList<InstalledGameImport> ScanEpicGames() => new Epic.EpicInstalledGameScanner().Scan().Games;
 
     private static IReadOnlyList<InstalledGameImport> ScanGogGames()
     {
@@ -113,7 +55,7 @@ public sealed class InstalledStoreScanner
         return imports;
     }
 
-    private static IEnumerable<string> GetEpicManifestDirectories()
+    internal static IEnumerable<string> GetEpicManifestDirectories()
     {
         var candidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -263,7 +205,7 @@ public sealed class InstalledStoreScanner
         }
     }
 
-    private static string BuildEpicLaunchUri(JsonElement manifest, string appName)
+    internal static string BuildEpicLaunchUri(JsonElement manifest, string appName)
     {
         var catalogNamespace = ReadString(manifest, "CatalogNamespace");
         var catalogItemId = ReadString(manifest, "CatalogItemId");
@@ -275,12 +217,12 @@ public sealed class InstalledStoreScanner
         return $"com.epicgames.launcher://apps/{Uri.EscapeDataString(appName)}?action=launch&silent=true";
     }
 
-    private static string ReadString(JsonElement element, string property) =>
+    internal static string ReadString(JsonElement element, string property) =>
         TryGetProperty(element, property, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()?.Trim() ?? string.Empty
             : string.Empty;
 
-    private static bool ReadBoolean(JsonElement element, string property) =>
+    internal static bool ReadBoolean(JsonElement element, string property) =>
         TryGetProperty(element, property, out var value) && value.ValueKind == JsonValueKind.True;
 
     private static bool TryGetProperty(JsonElement element, string property, out JsonElement value)

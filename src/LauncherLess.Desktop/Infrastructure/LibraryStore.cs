@@ -4,7 +4,7 @@ using System.Globalization;
 
 namespace LauncherLess.Desktop.Infrastructure;
 
-public sealed class LibraryStore(string databasePath)
+public sealed partial class LibraryStore(string databasePath)
 {
     private readonly string _connectionString = new SqliteConnectionStringBuilder
     {
@@ -16,157 +16,8 @@ public sealed class LibraryStore(string databasePath)
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        var folder = Path.GetDirectoryName(databasePath);
-        if (!string.IsNullOrWhiteSpace(folder))
-        {
-            Directory.CreateDirectory(folder);
-        }
-
+        await DatabaseMigrations.ApplyAsync(databasePath, _connectionString, cancellationToken);
         await using var connection = await OpenAsync(cancellationToken);
-        await using (var command = connection.CreateCommand())
-        {
-            command.CommandText = """
-                CREATE TABLE IF NOT EXISTS Games (
-                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    Title TEXT NOT NULL COLLATE NOCASE,
-                    Platform TEXT NOT NULL DEFAULT 'Windows',
-                    ExecutablePath TEXT NOT NULL,
-                    Arguments TEXT NOT NULL DEFAULT '',
-                    WorkingDirectory TEXT NOT NULL DEFAULT '',
-                    CoverPath TEXT,
-                    Tags TEXT NOT NULL DEFAULT '',
-                    IsFavorite INTEGER NOT NULL DEFAULT 0,
-                    IsHidden INTEGER NOT NULL DEFAULT 0,
-                    AddedAtUtc TEXT NOT NULL
-                );
-
-                CREATE TABLE IF NOT EXISTS Collections (
-                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    Name TEXT NOT NULL UNIQUE COLLATE NOCASE
-                );
-
-                CREATE TABLE IF NOT EXISTS GameCopies (
-                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
-                    Store TEXT NOT NULL,
-                    ExternalId TEXT NOT NULL,
-                    LaunchTarget TEXT NOT NULL,
-                    Arguments TEXT NOT NULL DEFAULT '',
-                    WorkingDirectory TEXT NOT NULL DEFAULT '',
-                    PlaytimeSeconds INTEGER NOT NULL DEFAULT 0,
-                    LastPlayedAtUtc TEXT,
-                    LastSyncedAtUtc TEXT,
-                    IconUrl TEXT
-                );
-
-                CREATE TABLE IF NOT EXISTS GameAchievements (
-                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    GameCopyId INTEGER NOT NULL REFERENCES GameCopies(Id) ON DELETE CASCADE,
-                    ExternalId TEXT NOT NULL,
-                    Name TEXT NOT NULL,
-                    Description TEXT NOT NULL DEFAULT '',
-                    IconUrl TEXT,
-                    IsUnlocked INTEGER NOT NULL DEFAULT 0,
-                    UnlockedAtUtc TEXT,
-                    IsSecret INTEGER NOT NULL DEFAULT 0,
-                    UNIQUE (GameCopyId, ExternalId)
-                );
-
-                CREATE TABLE IF NOT EXISTS GameCollections (
-                    GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
-                    CollectionId INTEGER NOT NULL REFERENCES Collections(Id) ON DELETE CASCADE,
-                    PRIMARY KEY (GameId, CollectionId)
-                );
-
-                CREATE TABLE IF NOT EXISTS PlaySessions (
-                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
-                    StartedAtUtc TEXT NOT NULL,
-                    EndedAtUtc TEXT,
-                    DurationSeconds INTEGER NOT NULL DEFAULT 0,
-                    State TEXT NOT NULL DEFAULT 'Running'
-                );
-
-                CREATE TABLE IF NOT EXISTS Preferences (
-                    Key TEXT PRIMARY KEY,
-                    Value TEXT NOT NULL
-                );
-
-                CREATE INDEX IF NOT EXISTS IX_Games_Title ON Games(Title COLLATE NOCASE);
-                CREATE INDEX IF NOT EXISTS IX_PlaySessions_Game_Started ON PlaySessions(GameId, StartedAtUtc DESC);
-                CREATE INDEX IF NOT EXISTS IX_PlaySessions_Started ON PlaySessions(StartedAtUtc DESC);
-                CREATE INDEX IF NOT EXISTS IX_GameCopies_Game ON GameCopies(GameId, Store);
-                CREATE INDEX IF NOT EXISTS IX_GameCopies_Store_External ON GameCopies(Store, ExternalId);
-                """;
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        var hasGameCopyColumn = false;
-        await using (var columns = connection.CreateCommand())
-        {
-            columns.CommandText = "PRAGMA table_info(PlaySessions);";
-            await using var reader = await columns.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                if (string.Equals(reader.GetString(1), "GameCopyId", StringComparison.OrdinalIgnoreCase))
-                {
-                    hasGameCopyColumn = true;
-                    break;
-                }
-            }
-        }
-
-        if (!hasGameCopyColumn)
-        {
-            await using var migrate = connection.CreateCommand();
-            migrate.CommandText = "ALTER TABLE PlaySessions ADD COLUMN GameCopyId INTEGER REFERENCES GameCopies(Id) ON DELETE SET NULL;";
-            await migrate.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        var hasIconColumn = false;
-        await using (var columns = connection.CreateCommand())
-        {
-            columns.CommandText = "PRAGMA table_info(GameCopies);";
-            await using var reader = await columns.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                if (string.Equals(reader.GetString(1), "IconUrl", StringComparison.OrdinalIgnoreCase))
-                {
-                    hasIconColumn = true;
-                    break;
-                }
-            }
-        }
-
-        if (!hasIconColumn)
-        {
-            await using var migrate = connection.CreateCommand();
-            migrate.CommandText = "ALTER TABLE GameCopies ADD COLUMN IconUrl TEXT;";
-            await migrate.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        await using (var seedCopies = connection.CreateCommand())
-        {
-            seedCopies.CommandText = """
-                INSERT INTO GameCopies (GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory)
-                SELECT g.Id, 'Equipo', g.ExecutablePath, g.ExecutablePath, g.Arguments, g.WorkingDirectory
-                FROM Games g
-                WHERE INSTR(g.ExecutablePath, '://') = 0
-                  AND NOT EXISTS (SELECT 1 FROM GameCopies c WHERE c.GameId = g.Id AND c.Store = 'Equipo')
-                  AND NOT EXISTS (SELECT 1 FROM GameCopies c WHERE c.GameId = g.Id AND c.Store <> 'Equipo');
-
-                UPDATE PlaySessions
-                SET GameCopyId = (
-                    SELECT c.Id FROM GameCopies c
-                    WHERE c.GameId = PlaySessions.GameId AND c.Store = 'Equipo'
-                    ORDER BY c.Id LIMIT 1)
-                WHERE GameCopyId IS NULL;
-
-                PRAGMA user_version = 2;
-                """;
-            await seedCopies.ExecuteNonQueryAsync(cancellationToken);
-        }
-
         await using var recover = connection.CreateCommand();
         recover.CommandText = """
             UPDATE PlaySessions
@@ -946,7 +797,13 @@ public sealed class LibraryStore(string databasePath)
                        c.PlaytimeSeconds + COALESCE((
                            SELECT SUM(s.DurationSeconds) FROM PlaySessions s
                            WHERE s.GameCopyId = c.Id AND s.State IN ('Finished', 'Interrupted')), 0),
-                       c.LastPlayedAtUtc, c.IconUrl
+                       c.LastPlayedAtUtc, c.IconUrl,c.ProviderNamespace,c.CatalogItemId,c.ArtifactId,c.InstallState,
+                       CASE
+                         WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1 AND o.IsPresent=1) THEN 'CurrentAccount'
+                         WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1) THEN 'Missing'
+                         WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o WHERE o.GameCopyId=c.Id) THEN
+                           CASE WHEN EXISTS(SELECT 1 FROM ProviderAccounts a WHERE a.Provider=c.Store AND a.IsActive=1) THEN 'OtherAccount' ELSE 'Disconnected' END
+                         ELSE 'Local' END,c.ManagedBy
                 FROM GameCopies c WHERE c.GameId IN ({string.Join(",", parameters)})
                 ORDER BY CASE Store WHEN 'Equipo' THEN 0 ELSE 1 END, Store COLLATE NOCASE;
                 """;
@@ -966,7 +823,11 @@ public sealed class LibraryStore(string databasePath)
                     copiesReader.GetString(6),
                     copiesReader.GetInt64(7),
                     lastPlayed,
-                    copiesReader.IsDBNull(9) ? null : copiesReader.GetString(9)));
+                    copiesReader.IsDBNull(9) ? null : copiesReader.GetString(9),
+                    copiesReader.IsDBNull(10) ? null : copiesReader.GetString(10),
+                    copiesReader.IsDBNull(11) ? null : copiesReader.GetString(11),
+                    copiesReader.IsDBNull(12) ? null : copiesReader.GetString(12),
+                    copiesReader.GetString(13), copiesReader.GetString(14), copiesReader.IsDBNull(15) ? null : copiesReader.GetString(15)));
             }
         }
 

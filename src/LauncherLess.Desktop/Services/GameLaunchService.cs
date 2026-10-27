@@ -12,7 +12,7 @@ public sealed class GameLaunchService(LibraryStore store)
         {
             var launcherProcess = Process.Start(new ProcessStartInfo
             {
-                FileName = copy.LaunchTarget,
+                FileName = copy.Store == "Epic" && !copy.IsInstalled ? "com.epicgames.launcher://library" : copy.LaunchTarget,
                 UseShellExecute = true
             });
             launcherProcess?.Dispose();

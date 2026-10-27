@@ -104,7 +104,7 @@ public partial class MainWindow : Window
 
     private async void SyncSteam_Click(object sender, RoutedEventArgs e)
     {
-        if (_viewModel.IsLoading)
+        if (_viewModel.IsLoading || _viewModel.IsEpicBusy)
         {
             return;
         }
@@ -137,7 +137,7 @@ public partial class MainWindow : Window
 
     private async void ScanInstalledStores_Click(object sender, RoutedEventArgs e)
     {
-        if (_viewModel.IsLoading)
+        if (_viewModel.IsLoading || _viewModel.IsEpicBusy)
         {
             return;
         }
@@ -157,6 +157,22 @@ public partial class MainWindow : Window
     {
         Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
         e.Handled = true;
+    }
+
+    private async void ConnectEpic_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.IsEpicBusy || _viewModel.IsLoading) return;
+        var dialog = new EpicAuthenticationWindow(_viewModel.EpicApi) { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        if (dialog.ShowDialog() != true || dialog.AuthenticationResult is not { } result) return;
+        try { await _viewModel.ConnectEpicAsync(result); }
+        catch { _viewModel.SetStatusMessage("No se pudo guardar la conexión Epic. Vuelve a conectar la cuenta."); }
+    }
+    private async void SyncEpic_Click(object sender, RoutedEventArgs e) => await _viewModel.SyncEpicAsync();
+    private void CancelEpic_Click(object sender, RoutedEventArgs e) => _viewModel.CancelEpicSync();
+    private async void DisconnectEpic_Click(object sender, RoutedEventArgs e)
+    {
+        try { await _viewModel.DisconnectEpicAsync(); }
+        catch { _viewModel.SetStatusMessage("No se pudo desconectar Epic. Vuelve a intentarlo."); }
     }
 
     private static void ApplyTheme(string theme)

@@ -36,7 +36,7 @@ public sealed record Game(
     public string PlaytimeLabel => FormatDuration(PlaytimeSeconds);
 
     public string LastPlayedLabel => LastPlayedAtUtc is null
-        ? "Todavía no has jugado"
+        ? PlaytimeSeconds > 0 ? "Última partida no disponible" : "Sin última partida registrada"
         : $"Última partida {LastPlayedAtUtc.Value.ToLocalTime():d MMM yyyy}";
 
     public string Initials => string.Concat(Title.Split(' ', StringSplitOptions.RemoveEmptyEntries)
@@ -50,7 +50,7 @@ public sealed record Game(
 
     public string AvailabilityLabel => IsInstalled
         ? "Instalado en este equipo"
-        : HasSteamCopy ? "Disponible en la biblioteca de Steam" : "No se encuentra el ejecutable";
+        : HasSteamCopy ? "Disponible en la biblioteca de Steam" : Copies.Any(copy => copy.Store == "Epic") ? "Guardado en Epic · consulta la copia para ver su cuenta" : "No se encuentra el ejecutable";
 
     public static string FormatDuration(long totalSeconds)
     {
@@ -76,7 +76,13 @@ public sealed record GameCopy(
     string WorkingDirectory,
     long PlaytimeSeconds,
     DateTimeOffset? LastPlayedAtUtc,
-    string? IconUrl = null)
+    string? IconUrl = null,
+    string? ProviderNamespace = null,
+    string? CatalogItemId = null,
+    string? ArtifactId = null,
+    string InstallState = "Unknown",
+    string OwnershipStatus = "Local",
+    string? ManagedBy = null)
 {
     public string PlaytimeLabel => Game.FormatDuration(PlaytimeSeconds);
 
@@ -92,7 +98,14 @@ public sealed record GameCopy(
     public string StatusLabel => Store switch
     {
         "Steam" => "Abrir en Steam",
-        "Epic" => IsInstalled ? "Instalado en Epic Games" : "Abrir en Epic Games",
+        "Epic" => IsInstalled ? "Instalado en Epic Games" : OwnershipStatus switch
+        {
+            "CurrentAccount" => "Adquirido en Epic · no instalado",
+            "OtherAccount" => "Guardado de otra cuenta de Epic · verifica el acceso en el cliente",
+            "Disconnected" => "Cuenta Epic desconectada · acceso sin verificar",
+            "Missing" => "No aparece en la última biblioteca de Epic",
+            _ => "Instalación de Epic sin verificar"
+        },
         "Emulador" => IsInstalled ? "Emulador y ROM disponibles" : "Falta el emulador o la ROM",
         _ => File.Exists(LaunchTarget) ? "Instalado" : "Ruta no disponible"
     };
@@ -100,14 +113,14 @@ public sealed record GameCopy(
     public string LaunchDescription => Store switch
     {
         "Steam" => $"Steam · AppID {ExternalId}",
-        "Epic" => $"Epic Games · {ExternalId}",
+        "Epic" => string.IsNullOrWhiteSpace(ManagedBy) ? $"Epic Games · {ExternalId}" : $"Epic Games · requiere {ManagedBy}",
         "Emulador" => $"{Path.GetFileName(LaunchTarget)} · {ExternalId}",
         _ => LaunchTarget
     };
 
     public bool IsInstalled => Store switch
     {
-        "Epic" => Directory.Exists(WorkingDirectory),
+        "Epic" => InstallState != "NotInstalled" && Directory.Exists(WorkingDirectory),
         "Emulador" => File.Exists(LaunchTarget) && File.Exists(ExternalId),
         "Steam" => false,
         _ => File.Exists(LaunchTarget)

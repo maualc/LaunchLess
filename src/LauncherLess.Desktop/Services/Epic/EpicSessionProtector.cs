@@ -10,7 +10,11 @@ public static class EpicSessionProtector
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("LauncherLess/EpicSession/v1");
     public static byte[] Protect(EpicSession session)
     {
-        var plain = JsonSerializer.SerializeToUtf8Bytes(session);
+        var plain = JsonSerializer.SerializeToUtf8Bytes(new EpicSession
+        {
+            AccountId = session.AccountId, DisplayName = session.DisplayName, RefreshToken = session.RefreshToken,
+            AccessToken = "", ExpiresAtUtc = DateTimeOffset.MinValue, RefreshExpiresAtUtc = session.RefreshExpiresAtUtc
+        });
         try { return ProtectedData.Protect(plain, Entropy, DataProtectionScope.CurrentUser); }
         finally { CryptographicOperations.ZeroMemory(plain); }
     }

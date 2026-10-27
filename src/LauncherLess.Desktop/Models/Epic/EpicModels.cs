@@ -25,3 +25,13 @@ public sealed class EpicApiException(EpicFailure failure, string message) : Exce
 }
 
 public sealed record EpicAuthenticationResult(EpicSession Session, IReadOnlyList<EpicLibraryItem> Items);
+
+public sealed record EpicCatalogItem(string Title, IReadOnlyList<string> Categories, bool IsAddon, string? ManagedBy,
+    IReadOnlyList<EpicImage> Images);
+public sealed record EpicImage(string Type, string Url);
+public sealed record EpicOwnedGame(EpicLibraryItem Item, string Title, string? ManagedBy, EpicCatalogItem? Catalog = null);
+public sealed record EpicInstalledScan(IReadOnlyList<InstalledGameImport> Games, bool IsComplete, int PendingManifests = 0);
+public sealed record EpicLibrarySnapshot(string AccountId, IReadOnlyList<EpicLibraryItem> AllItems, IReadOnlyList<EpicOwnedGame> Games,
+    EpicInstalledScan Installed, int Excluded, int Pending, bool OnlyInstalled = false);
+public sealed record EpicSyncReport(int TotalItems, int Added, int Updated, int Linked, int Installed, int Excluded, int Pending, bool InstallationComplete);
+public sealed record EpicAccount(long Id, string ExternalId, string DisplayName, DateTimeOffset? LastSyncUtc);

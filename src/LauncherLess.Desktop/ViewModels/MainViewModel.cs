@@ -7,7 +7,7 @@ using System.Runtime.CompilerServices;
 
 namespace LauncherLess.Desktop.ViewModels;
 
-public sealed class MainViewModel : INotifyPropertyChanged
+public sealed partial class MainViewModel : INotifyPropertyChanged
 {
     private readonly LibraryStore _store;
     private readonly GameLaunchService _launcher;
@@ -43,6 +43,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _steam = steam;
         _steamCredentials = steamCredentials;
         DatabaseLocation = databasePath;
+        InitializeEpic();
         NavigateCommand = new RelayCommand<int>(page => SelectedPageIndex = Math.Clamp(page, 0, 3));
         ShowLibraryHomeCommand = new RelayCommand(() => { SelectedPageIndex = 0; IsLibraryHome = true; });
         SelectLibraryGameCommand = new RelayCommand<Game>(game =>
@@ -135,6 +136,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             _selectedCopy = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedCopyStatus));
+            OnPropertyChanged(nameof(SelectedLaunchLabel));
+            OnPropertyChanged(nameof(IsEpicInstallAction));
             _ = LoadSelectedAchievementsAsync();
         }
     }
@@ -323,6 +326,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             }
 
             await LoadSteamConnectionStateAsync(cancellationToken);
+            await LoadEpicConnectionAsync(cancellationToken);
             if (!await RefreshAsync(cancellationToken))
             {
                 return;
@@ -692,6 +696,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public void Dispose()
     {
+        _epicCancellation?.Cancel();
+        EpicApi.Dispose();
         _searchCancellation?.Cancel();
         _searchCancellation?.Dispose();
         _achievementCancellation?.Cancel();

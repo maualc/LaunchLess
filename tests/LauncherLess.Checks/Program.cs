@@ -60,7 +60,6 @@ internal static partial class Program
         await RunResilienceChecksAsync();
     }
 
-    private static Task RunPersistenceChecksAsync() => Task.CompletedTask;
     private static Task RunMediaChecksAsync() => Task.CompletedTask;
     private static Task RunResilienceChecksAsync() => Task.CompletedTask;
 

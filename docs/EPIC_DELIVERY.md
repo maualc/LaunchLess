@@ -5,7 +5,7 @@ Implementación autorizada en cuatro fases, con un commit por fase. La autorizac
 | Fase | Versión | Código y comprobaciones |
 | --- | --- | --- |
 | Acceso | 0.6.0-dev.1 | Cliente HTTP, autorización web/código, cuenta, renovación y paginación; 16 comprobaciones simuladas correctas. Comprobación autenticada abierta al usuario, todavía pendiente. |
-| Biblioteca | 0.6.0-alpha.1 | Pendiente |
+| Biblioteca | 0.6.0-alpha.1 | Esquema v3 con copia previa y migraciones ordenadas; cuentas, sesión DPAPI, propiedad por cuenta, conciliación de instalaciones y tarjeta Epic en Conexiones. 38 comprobaciones simuladas y de SQLite correctas; cuenta real pendiente. |
 | Medios y horas | 0.6.0-alpha.2 | Pendiente |
 | Recuperación y distribución | 0.6.0-beta.1 | Pendiente |
 

@@ -1,0 +1,94 @@
+using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Models.Epic;
+using LauncherLess.Desktop.Services.Epic;
+using Microsoft.Data.Sqlite;
+using System.IO;
+
+internal static partial class Program
+{
+    private static EpicSession TestSession(string account = "account-test") => new()
+    {
+        AccountId = account, DisplayName = "Cuenta de prueba", AccessToken = "access-test", RefreshToken = "refresh-test",
+        ExpiresAtUtc = DateTimeOffset.UtcNow.AddHours(1), RefreshExpiresAtUtc = DateTimeOffset.UtcNow.AddDays(1)
+    };
+
+    private static async Task RunPersistenceChecksAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.SqlAsync(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "v2.sql")));
+        await library.SqlAsync("""
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,IsFavorite,IsHidden,Tags,AddedAtUtc) VALUES
+              (1,'Legacy Epic','Epic','com.epicgames.launcher://apps/legacy',1,1,'conservar','2026-01-01T00:00:00Z'),
+              (2,'Shared Game','Steam','steam://rungameid/100',0,0,'','2026-01-01T00:00:00Z');
+            INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget,PlaytimeSeconds) VALUES
+              (1,1,'Epic','legacy','com.epicgames.launcher://apps/legacy',0),
+              (2,2,'Steam','100','steam://rungameid/100',300);
+            INSERT INTO Collections(Id,Name) VALUES(1,'Mi colección');
+            INSERT INTO GameCollections(GameId,CollectionId) VALUES(1,1);
+            """);
+        await library.Store.InitializeAsync();
+        Check(await library.ScalarAsync("PRAGMA user_version;") == 3, "Migración v2 a v3");
+        Check(Directory.GetFiles(Path.Combine(library.Root, "Backups"), "*.db").Length == 1, "Copia consistente antes de migrar");
+        await library.Store.InitializeAsync();
+        Check(Directory.GetFiles(Path.Combine(library.Root, "Backups"), "*.db").Length == 1, "Migración no se repite");
+        var vault = new EpicSessionStore(library.Store);
+        await vault.SaveAsync(TestSession());
+        Check((await vault.LoadAsync())?.AccessToken == "", "Access token solo en memoria");
+        var items = new[] { new EpicLibraryItem("ns", "cat-legacy", "legacy", "PUBLIC", null), new EpicLibraryItem("ns", "cat-shared", "shared", "PUBLIC", null), new EpicLibraryItem("ns", "cat-new", "new", "PUBLIC", null) };
+        var games = new[] { new EpicOwnedGame(items[0], "Nombre actualizado del proveedor", null), new EpicOwnedGame(items[1], "Shared Game", null), new EpicOwnedGame(items[2], "Epic Only", null) };
+        var snapshot = new EpicLibrarySnapshot("account-test", items, games, new([], true), 0, 0);
+        var first = await library.Store.ApplyEpicSnapshotAsync(snapshot);
+        Check(first.Added == 1 && first.Linked == 1 && first.Updated == 1, "Añade, vincula y reconcilia legado");
+        await library.Store.ApplyEpicSnapshotAsync(snapshot);
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM Games;") == 3 && await library.ScalarAsync("SELECT COUNT(*) FROM GameCopies;") == 4, "Importación repetible sin duplicados");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Id=1 AND ProviderNamespace='ns' AND ArtifactId='legacy';") == 1, "Conserva ID de copia heredada");
+        var hidden = await library.Store.GetGamesAsync("", "hidden", "Todas las colecciones");
+        Check(hidden.Single().Title == "Legacy Epic" && hidden[0].IsFavorite && hidden[0].Collections == "Mi colección" && hidden[0].Tags == "conservar", "Organización y título personalizado conservados");
+        Check((await library.Store.GetProfileAsync()).GamesTotal == 3, "Perfil compatible tras migrar");
+        var only = (await library.Store.GetGamesAsync("Epic Only", "all", "Todas las colecciones")).Single().Copies.Single();
+        Check(!only.IsInstalled && only.OwnershipStatus == "CurrentAccount", "Adquirido no instalado");
+        await RejectAsync(() => library.Store.ApplyEpicSnapshotAsync(snapshot with { AllItems = [], Games = [] }), EpicFailure.Protocol);
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameCopyOwnership WHERE IsPresent=1;") == 3, "Vacío sospechoso conserva propiedad");
+        await library.Store.ApplyEpicSnapshotAsync(snapshot with { Games = [], Pending = 3 });
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameCopyOwnership WHERE IsPresent=1;") == 3, "Catálogo parcial no pierde propiedad conocida");
+        await vault.SaveAsync(TestSession("second-account"));
+        var other = (await library.Store.GetGamesAsync("Epic Only", "all", "Todas las colecciones")).Single().Copies.Single();
+        Check(other.OwnershipStatus == "OtherAccount", "Cambio de cuenta no atribuye adquisiciones ajenas");
+        await library.Store.ApplyEpicSnapshotAsync(snapshot with { AccountId = "second-account", AllItems = [items[1]], Games = [games[1]] });
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM ProviderAccounts WHERE IsActive=1;") == 1, "Una cuenta activa por proveedor");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameCopies;") == 4, "Cuenta nueva reutiliza identidad estable");
+        await vault.DisconnectAsync();
+        Check(await library.Store.GetEpicSessionAsync() is null && await library.ScalarAsync("SELECT COUNT(*) FROM Games;") == 3, "Desconexión conserva biblioteca");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM pragma_foreign_key_check;") == 0, "Integridad referencial");
+        var scanRoot = Path.Combine(library.Root, "manifests"); Directory.CreateDirectory(scanRoot);
+        await File.WriteAllTextAsync(Path.Combine(scanRoot, "valid.item"), System.Text.Json.JsonSerializer.Serialize(new { AppName = "new", DisplayName = "Epic Only", InstallLocation = library.Root, CatalogNamespace = "ns", CatalogItemId = "cat-new" }));
+        await File.WriteAllTextAsync(Path.Combine(scanRoot, "broken.item"), "{");
+        var scan = new EpicInstalledGameScanner().Scan([scanRoot]);
+        Check(scan.Games.Count == 1 && !scan.IsComplete && scan.PendingManifests == 1, "Escaneo parcial distingue manifiestos dañados");
+        Check(!EpicApiClient.IsPlayableCatalogItem(new("DLC", ["applications"], true, null, [])), "DLC no ejecutable excluido");
+        Check(EpicApiClient.IsPlayableCatalogItem(new("Addon", ["applications", "addons/launchable"], true, null, [])), "Complemento ejecutable admitido");
+        using var fresh = new TemporaryLibrary();
+        await fresh.Store.InitializeAsync();
+        Check(await fresh.ScalarAsync("PRAGMA user_version;") == 3 && (await fresh.Store.GetProfileAsync()).GamesTotal == 0, "Instalación nueva utilizable");
+    }
+
+    private sealed class TemporaryLibrary : IDisposable
+    {
+        public string Root { get; } = Path.Combine(Path.GetTempPath(), "LauncherLessChecks-" + Guid.NewGuid().ToString("N"));
+        public string DatabasePath => Path.Combine(Root, "library.db");
+        public LibraryStore Store { get; }
+        public TemporaryLibrary() { Directory.CreateDirectory(Root); Store = new LibraryStore(DatabasePath); }
+        public async Task SqlAsync(string sql)
+        {
+            await using var connection = new SqliteConnection($"Data Source={DatabasePath};Pooling=False"); await connection.OpenAsync();
+            await using var command = connection.CreateCommand(); command.CommandText = sql; await command.ExecuteNonQueryAsync();
+        }
+        public async Task<long> ScalarAsync(string sql)
+        {
+            await using var connection = new SqliteConnection($"Data Source={DatabasePath};Pooling=False"); await connection.OpenAsync();
+            await using var command = connection.CreateCommand(); command.CommandText = sql; return Convert.ToInt64(await command.ExecuteScalarAsync());
+        }
+        public void Dispose() { SqliteConnection.ClearAllPools(); try { Directory.Delete(Root, true); } catch (IOException) { } }
+    }
+}

@@ -1,0 +1,231 @@
+using Microsoft.Data.Sqlite;
+using System.Collections.Concurrent;
+
+namespace LauncherLess.Desktop.Infrastructure;
+
+public static class DatabaseMigrations
+{
+    public const int CurrentVersion = 3;
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
+    public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
+    {
+        var fullPath = Path.GetFullPath(path);
+        var gate = Locks.GetOrAdd(fullPath, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+            await using var connection = new SqliteConnection(connectionString);
+            await connection.OpenAsync(ct);
+            await using var versionCommand = connection.CreateCommand();
+            versionCommand.CommandText = "PRAGMA user_version;";
+            var version = Convert.ToInt32(await versionCommand.ExecuteScalarAsync(ct));
+            if (version > CurrentVersion) throw new InvalidOperationException("Esta biblioteca requiere una versión más reciente de LauncherLess.");
+            if (version == CurrentVersion) return;
+            await using var tables = connection.CreateCommand();
+            tables.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';";
+            if (Convert.ToInt32(await tables.ExecuteScalarAsync(ct)) > 0)
+            {
+                var backups = Path.Combine(Path.GetDirectoryName(fullPath)!, "Backups");
+                Directory.CreateDirectory(backups);
+                var backupPath = Path.Combine(backups, $"library-v{version}-before-v{CurrentVersion}-{DateTime.UtcNow:yyyyMMddHHmmssfffffff}.db");
+                await using var backup = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = backupPath, Pooling = false }.ToString());
+                await backup.OpenAsync(ct);
+                connection.BackupDatabase(backup);
+            }
+            using var transaction = connection.BeginTransaction();
+            if (version < 2)
+            {
+                await using (var command = Command(connection, transaction))
+                {
+                    command.CommandText = """
+                CREATE TABLE IF NOT EXISTS Games (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Title TEXT NOT NULL COLLATE NOCASE,
+                    Platform TEXT NOT NULL DEFAULT 'Windows',
+                    ExecutablePath TEXT NOT NULL,
+                    Arguments TEXT NOT NULL DEFAULT '',
+                    WorkingDirectory TEXT NOT NULL DEFAULT '',
+                    CoverPath TEXT,
+                    Tags TEXT NOT NULL DEFAULT '',
+                    IsFavorite INTEGER NOT NULL DEFAULT 0,
+                    IsHidden INTEGER NOT NULL DEFAULT 0,
+                    AddedAtUtc TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS Collections (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Name TEXT NOT NULL UNIQUE COLLATE NOCASE
+                );
+
+                CREATE TABLE IF NOT EXISTS GameCopies (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                    Store TEXT NOT NULL,
+                    ExternalId TEXT NOT NULL,
+                    LaunchTarget TEXT NOT NULL,
+                    Arguments TEXT NOT NULL DEFAULT '',
+                    WorkingDirectory TEXT NOT NULL DEFAULT '',
+                    PlaytimeSeconds INTEGER NOT NULL DEFAULT 0,
+                    LastPlayedAtUtc TEXT,
+                    LastSyncedAtUtc TEXT,
+                    IconUrl TEXT
+                );
+
+                CREATE TABLE IF NOT EXISTS GameAchievements (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    GameCopyId INTEGER NOT NULL REFERENCES GameCopies(Id) ON DELETE CASCADE,
+                    ExternalId TEXT NOT NULL,
+                    Name TEXT NOT NULL,
+                    Description TEXT NOT NULL DEFAULT '',
+                    IconUrl TEXT,
+                    IsUnlocked INTEGER NOT NULL DEFAULT 0,
+                    UnlockedAtUtc TEXT,
+                    IsSecret INTEGER NOT NULL DEFAULT 0,
+                    UNIQUE (GameCopyId, ExternalId)
+                );
+
+                CREATE TABLE IF NOT EXISTS GameCollections (
+                    GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                    CollectionId INTEGER NOT NULL REFERENCES Collections(Id) ON DELETE CASCADE,
+                    PRIMARY KEY (GameId, CollectionId)
+                );
+
+                CREATE TABLE IF NOT EXISTS PlaySessions (
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                    StartedAtUtc TEXT NOT NULL,
+                    EndedAtUtc TEXT,
+                    DurationSeconds INTEGER NOT NULL DEFAULT 0,
+                    State TEXT NOT NULL DEFAULT 'Running'
+                );
+
+                CREATE TABLE IF NOT EXISTS Preferences (
+                    Key TEXT PRIMARY KEY,
+                    Value TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS IX_Games_Title ON Games(Title COLLATE NOCASE);
+                CREATE INDEX IF NOT EXISTS IX_PlaySessions_Game_Started ON PlaySessions(GameId, StartedAtUtc DESC);
+                CREATE INDEX IF NOT EXISTS IX_PlaySessions_Started ON PlaySessions(StartedAtUtc DESC);
+                CREATE INDEX IF NOT EXISTS IX_GameCopies_Game ON GameCopies(GameId, Store);
+                CREATE INDEX IF NOT EXISTS IX_GameCopies_Store_External ON GameCopies(Store, ExternalId);
+                """;
+                    await command.ExecuteNonQueryAsync(ct);
+                }
+        var hasGameCopyColumn = false;
+        await using (var columns = Command(connection, transaction))
+        {
+            columns.CommandText = "PRAGMA table_info(PlaySessions);";
+            await using var reader = await columns.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                if (string.Equals(reader.GetString(1), "GameCopyId", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasGameCopyColumn = true;
+                    break;
+                }
+            }
+        }
+
+        if (!hasGameCopyColumn)
+        {
+            await using var migrate = Command(connection, transaction);
+            migrate.CommandText = "ALTER TABLE PlaySessions ADD COLUMN GameCopyId INTEGER REFERENCES GameCopies(Id) ON DELETE SET NULL;";
+            await migrate.ExecuteNonQueryAsync(ct);
+        }
+
+        var hasIconColumn = false;
+        await using (var columns = Command(connection, transaction))
+        {
+            columns.CommandText = "PRAGMA table_info(GameCopies);";
+            await using var reader = await columns.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                if (string.Equals(reader.GetString(1), "IconUrl", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasIconColumn = true;
+                    break;
+                }
+            }
+        }
+
+        if (!hasIconColumn)
+        {
+            await using var migrate = Command(connection, transaction);
+            migrate.CommandText = "ALTER TABLE GameCopies ADD COLUMN IconUrl TEXT;";
+            await migrate.ExecuteNonQueryAsync(ct);
+        }
+
+        await using (var seedCopies = Command(connection, transaction))
+        {
+            seedCopies.CommandText = """
+                INSERT INTO GameCopies (GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory)
+                SELECT g.Id, 'Equipo', g.ExecutablePath, g.ExecutablePath, g.Arguments, g.WorkingDirectory
+                FROM Games g
+                WHERE INSTR(g.ExecutablePath, '://') = 0
+                  AND NOT EXISTS (SELECT 1 FROM GameCopies c WHERE c.GameId = g.Id AND c.Store = 'Equipo')
+                  AND NOT EXISTS (SELECT 1 FROM GameCopies c WHERE c.GameId = g.Id AND c.Store <> 'Equipo');
+
+                UPDATE PlaySessions
+                SET GameCopyId = (
+                    SELECT c.Id FROM GameCopies c
+                    WHERE c.GameId = PlaySessions.GameId AND c.Store = 'Equipo'
+                    ORDER BY c.Id LIMIT 1)
+                WHERE GameCopyId IS NULL;
+
+                PRAGMA user_version = 2;
+                """;
+            await seedCopies.ExecuteNonQueryAsync(ct);
+        }
+
+
+            }
+            if (version < 3)
+            {
+                foreach (var column in new[] {
+                    ("ProviderNamespace", "TEXT"), ("CatalogItemId", "TEXT"), ("ArtifactId", "TEXT"), ("ProviderTitle", "TEXT"), ("ManagedBy", "TEXT"),
+                    ("InstallState", "TEXT NOT NULL DEFAULT 'Unknown'"), ("InstallationObservedAtUtc", "TEXT"),
+                    ("PlaytimeState", "TEXT NOT NULL DEFAULT 'Unknown'"), ("PlaytimeObservedAtUtc", "TEXT"),
+                    ("CoverUrl", "TEXT"), ("BackgroundUrl", "TEXT"), ("CoverCachePath", "TEXT"), ("BackgroundCachePath", "TEXT") })
+                {
+                    await using var command = Command(connection, transaction);
+                    command.CommandText = $"ALTER TABLE GameCopies ADD COLUMN {column.Item1} {column.Item2};";
+                    await command.ExecuteNonQueryAsync(ct);
+                }
+                await using var schema = Command(connection, transaction);
+                schema.CommandText = """
+                    CREATE TABLE ProviderAccounts (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT, Provider TEXT NOT NULL, ExternalAccountId TEXT NOT NULL,
+                        DisplayName TEXT NOT NULL, IsActive INTEGER NOT NULL DEFAULT 0, LastSuccessfulSyncUtc TEXT,
+                        UNIQUE(Provider, ExternalAccountId));
+                    CREATE UNIQUE INDEX IX_ProviderAccounts_Active ON ProviderAccounts(Provider) WHERE IsActive=1;
+                    CREATE TABLE ProviderSessions (
+                        AccountId INTEGER PRIMARY KEY REFERENCES ProviderAccounts(Id) ON DELETE CASCADE,
+                        ProtectedSession BLOB NOT NULL, UpdatedAtUtc TEXT NOT NULL);
+                    CREATE TABLE GameCopyOwnership (
+                        AccountId INTEGER NOT NULL REFERENCES ProviderAccounts(Id) ON DELETE CASCADE,
+                        GameCopyId INTEGER NOT NULL REFERENCES GameCopies(Id) ON DELETE CASCADE,
+                        IsPresent INTEGER NOT NULL, LastSeenAtUtc TEXT NOT NULL, LastCompleteSyncId TEXT NOT NULL,
+                        PlaytimeSeconds INTEGER, PlaytimeObservedAtUtc TEXT,
+                        PRIMARY KEY(AccountId, GameCopyId));
+                    CREATE TABLE ProviderSyncRuns (
+                        Id TEXT PRIMARY KEY, AccountId INTEGER NOT NULL REFERENCES ProviderAccounts(Id),
+                        CompletedAtUtc TEXT NOT NULL, ItemsCount INTEGER NOT NULL);
+                    CREATE INDEX IX_GameCopyOwnership_Copy ON GameCopyOwnership(GameCopyId, AccountId);
+                    CREATE UNIQUE INDEX IX_Epic_Identity ON GameCopies(ProviderNamespace, CatalogItemId, ArtifactId)
+                        WHERE Store='Epic' AND ProviderNamespace IS NOT NULL AND CatalogItemId IS NOT NULL AND ArtifactId IS NOT NULL;
+                    PRAGMA user_version=3;
+                    """;
+                await schema.ExecuteNonQueryAsync(ct);
+            }
+            transaction.Commit();
+        }
+        finally { gate.Release(); }
+    }
+
+    internal static SqliteCommand Command(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        var command = connection.CreateCommand(); command.Transaction = transaction; return command;
+    }
+}
