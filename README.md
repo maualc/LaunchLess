@@ -19,6 +19,12 @@ dotnet run --project src/LauncherLess.Desktop/LauncherLess.Desktop.csproj
 
 The library is stored under `%LocalAppData%\LauncherLess`.
 
+## Build the Windows installer
+
+Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.5.0-alpha.1.exe`. The installer is per-user and does not require administrator access. Uninstalling the app leaves the local library and its database under `%LocalAppData%\LauncherLess`.
+
+The alpha installer is not code-signed, so Windows may show an unknown-publisher notice when it is downloaded or opened.
+
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the local data model, connector flow, and planned provider boundaries.
 
 ## Steam
