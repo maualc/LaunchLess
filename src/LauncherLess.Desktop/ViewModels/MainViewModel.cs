@@ -45,7 +45,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         AddGameCommand = new RelayCommand(() => AddGameRequested?.Invoke(this, EventArgs.Empty));
         EditGameCommand = new RelayCommand(
             () => EditGameRequested?.Invoke(this, EventArgs.Empty),
-            () => SelectedGame?.Copies.Any(copy => copy.Store == "Equipo") == true);
+            () => SelectedGame?.Copies.Any(copy => copy.Store is "Equipo" or "Emulador") == true);
         LaunchGameCommand = new AsyncRelayCommand(LaunchSelectedAsync, () => SelectedGame is not null);
         ToggleFavoriteCommand = new AsyncRelayCommand(ToggleFavoriteAsync, () => SelectedGame is not null);
         ToggleHiddenCommand = new AsyncRelayCommand(ToggleHiddenAsync, () => SelectedGame is not null);

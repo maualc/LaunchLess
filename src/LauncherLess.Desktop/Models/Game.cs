@@ -73,6 +73,7 @@ public sealed record GameCopy(
         "Equipo" => "Este equipo",
         "Steam" => "Steam",
         "Epic" => "Epic Games",
+        "Emulador" => "Emulador",
         _ => Store
     };
 
@@ -80,6 +81,7 @@ public sealed record GameCopy(
     {
         "Steam" => "Abrir en Steam",
         "Epic" => IsInstalled ? "Instalado en Epic Games" : "Abrir en Epic Games",
+        "Emulador" => IsInstalled ? "Emulador y ROM disponibles" : "Falta el emulador o la ROM",
         _ => File.Exists(LaunchTarget) ? "Instalado" : "Ruta no disponible"
     };
 
@@ -87,11 +89,17 @@ public sealed record GameCopy(
     {
         "Steam" => $"Steam · AppID {ExternalId}",
         "Epic" => $"Epic Games · {ExternalId}",
+        "Emulador" => $"{Path.GetFileName(LaunchTarget)} · {ExternalId}",
         _ => LaunchTarget
     };
 
-    public bool IsInstalled => File.Exists(LaunchTarget)
-        || Store == "Epic" && Directory.Exists(WorkingDirectory);
+    public bool IsInstalled => Store switch
+    {
+        "Epic" => Directory.Exists(WorkingDirectory),
+        "Emulador" => File.Exists(LaunchTarget) && File.Exists(ExternalId),
+        "Steam" => false,
+        _ => File.Exists(LaunchTarget)
+    };
 }
 
 public sealed record GameAchievement(
@@ -139,7 +147,9 @@ public sealed record GameDraft(
     string WorkingDirectory,
     string? CoverPath,
     string Tags,
-    string Collection);
+    string Collection,
+    bool IsEmulated = false,
+    string RomPath = "");
 
 public sealed record ActivityBar(string Label, int Sessions, double Height);
 

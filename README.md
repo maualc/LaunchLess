@@ -4,7 +4,7 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 ## Development status
 
-The `0.4.0-alpha.1` preview includes local-library management, Steam library/playtime/achievements, and installed-game discovery for Epic Games and GOG. Epic games start through the Epic Games Launcher; installed GOG games start through their primary local launch task. The Steam API key is protected for the current Windows user. Emulator profiles, full Epic/GOG account libraries and achievements, EA, Rockstar, and store offers remain planned for later versions.
+The `0.5.0-alpha.1` preview includes local-library management, Steam library/playtime/achievements, installed-game discovery for Epic Games and GOG, and per-game emulator launch settings. Epic games start through the Epic Games Launcher; installed GOG games start through their primary local launch task. Emulator games pair a ROM file with an emulator executable and argument template. The Steam API key is protected for the current Windows user. RetroAchievements, full Epic/GOG account libraries and achievements, EA, Rockstar, and store offers remain planned for later versions.
 
 ## Requirements
 
@@ -31,6 +31,10 @@ The connection uses Steam's [GetOwnedGames API](https://partner.steamgames.com/d
 
 Open **Tiendas** and choose **Buscar juegos instalados**. Epic Games titles are found from the launcher's local `.item` manifests and launched using its `com.epicgames.launcher` protocol. GOG titles are found from Windows uninstall entries plus each game's `goggame-<id>.info` primary launch task. Imports are local and repeatable; exact, unambiguous title matches join an existing game. This version does not import uninstalled entitlements, provider playtime, or achievements for Epic/GOG. Epic is launched by its client and its session time is not tracked locally; direct GOG game launches are tracked.
 
+## Emulators
+
+Choose **Juego emulado** in **Añadir juego** or **Editar juego**, enter its platform, emulator `.exe`, and ROM file, then set the emulator arguments. Use `{rom}` where the ROM path should appear; if omitted, LauncherLess appends it. The selected emulator process is tracked as a local play session. Emulator presets shared across games and RetroAchievements are planned for a later phase.
+
 ## Planned releases
 
 | Phase | Version | Delivery |
@@ -39,7 +43,8 @@ Open **Tiendas** and choose **Buscar juegos instalados**. Epic Games titles are 
 | Local library | 0.2.0-alpha.1 | Local games, collections, launching, sessions, and profile |
 | Steam | 0.3.0-alpha.1 | Steam library, playtime, and per-game achievements |
 | Epic and GOG | 0.4.0-alpha.1 | Installed-game discovery, launch actions, and grouping with existing titles |
-| Emulation and public beta | 0.5.0-beta.1 | Emulator profiles, complete profile, portable and installer packages |
+| Emulation alpha | 0.5.0-alpha.1 | Per-game emulator executable, ROM path, arguments, platform, and session tracking |
+| Emulation and public beta | 0.5.0-beta.1 | Reusable emulator presets, RetroAchievements feasibility, metadata improvements, and distribution packages |
 | EA App, Rockstar, stable release | 1.0.0 | Verified integrations and stable distribution |
 | Free games and discounts | 1.1.0 | Store discovery and offers |
 

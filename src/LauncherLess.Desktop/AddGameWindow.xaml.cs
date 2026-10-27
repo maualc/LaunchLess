@@ -28,6 +28,16 @@ public partial class AddGameWindow : Window
         CoverInput.Text = game.CoverPath ?? string.Empty;
         CollectionInput.Text = game.Collections;
         TagsInput.Text = game.Tags;
+
+        var emulatorCopy = game.Copies.FirstOrDefault(copy => copy.Store == "Emulador");
+        if (emulatorCopy is not null)
+        {
+            GameTypeInput.SelectedIndex = 1;
+            ExecutableInput.Text = emulatorCopy.LaunchTarget;
+            ArgumentsInput.Text = emulatorCopy.Arguments;
+            WorkingDirectoryInput.Text = emulatorCopy.WorkingDirectory;
+            RomInput.Text = emulatorCopy.ExternalId;
+        }
     }
 
     public long? GameId => _existingGame?.Id;
@@ -81,6 +91,31 @@ public partial class AddGameWindow : Window
         }
     }
 
+    private void BrowseRom_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Selecciona el archivo de juego o ROM",
+            Filter = "Todos los archivos|*.*",
+            CheckFileExists = true,
+            Multiselect = false,
+            InitialDirectory = Directory.Exists(WorkingDirectoryInput.Text)
+                ? WorkingDirectoryInput.Text
+                : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+        };
+
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        RomInput.Text = dialog.FileName;
+        if (string.IsNullOrWhiteSpace(TitleInput.Text))
+        {
+            TitleInput.Text = Path.GetFileNameWithoutExtension(dialog.FileName);
+        }
+    }
+
     private void BrowseCover_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog
@@ -99,6 +134,7 @@ public partial class AddGameWindow : Window
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
+        var isEmulated = GameTypeInput.SelectedIndex == 1;
         var path = ExecutableInput.Text.Trim();
         if (TitleInput.Text.Trim().Length == 0)
         {
@@ -109,8 +145,25 @@ public partial class AddGameWindow : Window
 
         if (!File.Exists(path) || !string.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase))
         {
-            ShowError("Selecciona un ejecutable .exe que exista.");
+            ShowError(isEmulated
+                ? "Selecciona el ejecutable .exe del emulador."
+                : "Selecciona un ejecutable .exe que exista.");
             ExecutableInput.Focus();
+            return;
+        }
+
+        var romPath = RomInput.Text.Trim();
+        if (isEmulated && !File.Exists(romPath))
+        {
+            ShowError("Selecciona un archivo ROM o de juego que exista.");
+            RomInput.Focus();
+            return;
+        }
+
+        if (isEmulated && string.Equals(PlatformInput.Text.Trim(), "Windows", StringComparison.OrdinalIgnoreCase))
+        {
+            ShowError("Indica la plataforma emulada, por ejemplo SNES, PlayStation o Game Boy Advance.");
+            PlatformInput.Focus();
             return;
         }
 
@@ -121,16 +174,65 @@ public partial class AddGameWindow : Window
             return;
         }
 
+        var arguments = ArgumentsInput.Text;
+        if (isEmulated && !arguments.Contains("{rom}", StringComparison.OrdinalIgnoreCase))
+        {
+            arguments = string.IsNullOrWhiteSpace(arguments) ? "{rom}" : $"{arguments} {{rom}}";
+        }
+
         Draft = new GameDraft(
             TitleInput.Text,
             PlatformInput.Text,
             path,
-            ArgumentsInput.Text,
+            arguments,
             WorkingDirectoryInput.Text,
             string.IsNullOrWhiteSpace(CoverInput.Text) ? null : CoverInput.Text.Trim(),
             TagsInput.Text,
-            CollectionInput.Text);
+            CollectionInput.Text,
+            isEmulated,
+            isEmulated ? romPath : string.Empty);
         DialogResult = true;
+    }
+
+    private void GameType_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (RomLabel is null || RomInput is null || RomBrowseButton is null || ExecutableLabel is null
+            || DialogHint is null || PlatformInput is null || ArgumentsInput is null)
+        {
+            return;
+        }
+
+        var isEmulated = GameTypeInput.SelectedIndex == 1;
+        var visibility = isEmulated ? Visibility.Visible : Visibility.Collapsed;
+        RomLabel.Visibility = visibility;
+        RomInput.Visibility = visibility;
+        RomBrowseButton.Visibility = visibility;
+        ExecutableLabel.Text = isEmulated ? "Ejecutable del emulador" : "Ejecutable";
+        DialogHint.Text = isEmulated
+            ? "Usa {rom} en los argumentos para insertar la ruta de la ROM. El tiempo se registrará mientras el emulador permanezca abierto."
+            : "LauncherLess registrará el tiempo que el juego de Windows permanezca abierto.";
+
+        if (isEmulated)
+        {
+            if (string.Equals(PlatformInput.Text.Trim(), "Windows", StringComparison.OrdinalIgnoreCase))
+            {
+                PlatformInput.Text = "Emulación";
+            }
+
+            if (string.IsNullOrWhiteSpace(ArgumentsInput.Text))
+            {
+                ArgumentsInput.Text = "{rom}";
+            }
+        }
+        else if (string.Equals(PlatformInput.Text.Trim(), "Emulación", StringComparison.OrdinalIgnoreCase))
+        {
+            PlatformInput.Text = "Windows";
+        }
+
+        if (!isEmulated && ArgumentsInput.Text.Contains("{rom}", StringComparison.OrdinalIgnoreCase))
+        {
+            ArgumentsInput.Text = ArgumentsInput.Text.Replace("{rom}", string.Empty, StringComparison.OrdinalIgnoreCase).Trim();
+        }
     }
 
     private void ShowError(string message)

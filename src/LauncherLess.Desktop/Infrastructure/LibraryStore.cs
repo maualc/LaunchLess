@@ -151,8 +151,9 @@ public sealed class LibraryStore(string databasePath)
                 INSERT INTO GameCopies (GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory)
                 SELECT g.Id, 'Equipo', g.ExecutablePath, g.ExecutablePath, g.Arguments, g.WorkingDirectory
                 FROM Games g
-                WHERE g.ExecutablePath NOT LIKE 'steam://%'
-                  AND NOT EXISTS (SELECT 1 FROM GameCopies c WHERE c.GameId = g.Id AND c.Store = 'Equipo');
+                WHERE INSTR(g.ExecutablePath, '://') = 0
+                  AND NOT EXISTS (SELECT 1 FROM GameCopies c WHERE c.GameId = g.Id AND c.Store = 'Equipo')
+                  AND NOT EXISTS (SELECT 1 FROM GameCopies c WHERE c.GameId = g.Id AND c.Store <> 'Equipo');
 
                 UPDATE PlaySessions
                 SET GameCopyId = (
@@ -247,6 +248,12 @@ public sealed class LibraryStore(string databasePath)
             throw new InvalidOperationException("Selecciona un archivo .exe que exista.");
         }
 
+        var romPath = draft.IsEmulated ? Path.GetFullPath(draft.RomPath.Trim()) : string.Empty;
+        if (draft.IsEmulated && !File.Exists(romPath))
+        {
+            throw new InvalidOperationException("Selecciona un archivo ROM o de juego que exista.");
+        }
+
         var workingDirectory = string.IsNullOrWhiteSpace(draft.WorkingDirectory)
             ? Path.GetDirectoryName(executable) ?? string.Empty
             : Path.GetFullPath(draft.WorkingDirectory.Trim());
@@ -336,14 +343,29 @@ public sealed class LibraryStore(string databasePath)
             }
         }
 
-        await UpsertLocalCopyAsync(
-            connection,
-            (SqliteTransaction)transaction,
-            gameId.Value,
-            executable,
-            draft.Arguments.Trim(),
-            workingDirectory,
-            cancellationToken);
+        if (draft.IsEmulated)
+        {
+            await UpsertEmulatorCopyAsync(
+                connection,
+                (SqliteTransaction)transaction,
+                gameId.Value,
+                romPath,
+                executable,
+                draft.Arguments.Trim(),
+                workingDirectory,
+                cancellationToken);
+        }
+        else
+        {
+            await UpsertLocalCopyAsync(
+                connection,
+                (SqliteTransaction)transaction,
+                gameId.Value,
+                executable,
+                draft.Arguments.Trim(),
+                workingDirectory,
+                cancellationToken);
+        }
 
         await transaction.CommitAsync(cancellationToken);
     }
@@ -918,9 +940,12 @@ public sealed class LibraryStore(string databasePath)
             }
 
             copiesCommand.CommandText = $"""
-                SELECT Id, GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory,
-                       PlaytimeSeconds, LastPlayedAtUtc, IconUrl
-                FROM GameCopies WHERE GameId IN ({string.Join(",", parameters)})
+                SELECT c.Id, c.GameId, c.Store, c.ExternalId, c.LaunchTarget, c.Arguments, c.WorkingDirectory,
+                       c.PlaytimeSeconds + COALESCE((
+                           SELECT SUM(s.DurationSeconds) FROM PlaySessions s
+                           WHERE s.GameCopyId = c.Id AND s.State IN ('Finished', 'Interrupted')), 0),
+                       c.LastPlayedAtUtc, c.IconUrl
+                FROM GameCopies c WHERE c.GameId IN ({string.Join(",", parameters)})
                 ORDER BY CASE Store WHEN 'Equipo' THEN 0 ELSE 1 END, Store COLLATE NOCASE;
                 """;
             await using var copiesReader = await copiesCommand.ExecuteReaderAsync(cancellationToken);
@@ -997,6 +1022,47 @@ public sealed class LibraryStore(string databasePath)
         insert.Parameters.AddWithValue("$game", gameId);
         insert.Parameters.AddWithValue("$external", executable);
         insert.Parameters.AddWithValue("$launch", executable);
+        insert.Parameters.AddWithValue("$arguments", arguments);
+        insert.Parameters.AddWithValue("$working", workingDirectory);
+        await insert.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task UpsertEmulatorCopyAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        long gameId,
+        string romPath,
+        string emulatorPath,
+        string arguments,
+        string workingDirectory,
+        CancellationToken cancellationToken)
+    {
+        await using var update = connection.CreateCommand();
+        update.Transaction = transaction;
+        update.CommandText = """
+            UPDATE GameCopies
+            SET ExternalId=$rom, LaunchTarget=$emulator, Arguments=$arguments, WorkingDirectory=$working
+            WHERE GameId=$game AND Store='Emulador';
+            """;
+        update.Parameters.AddWithValue("$rom", romPath);
+        update.Parameters.AddWithValue("$emulator", emulatorPath);
+        update.Parameters.AddWithValue("$arguments", arguments);
+        update.Parameters.AddWithValue("$working", workingDirectory);
+        update.Parameters.AddWithValue("$game", gameId);
+        if (await update.ExecuteNonQueryAsync(cancellationToken) > 0)
+        {
+            return;
+        }
+
+        await using var insert = connection.CreateCommand();
+        insert.Transaction = transaction;
+        insert.CommandText = """
+            INSERT INTO GameCopies (GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory)
+            VALUES ($game, 'Emulador', $rom, $emulator, $arguments, $working);
+            """;
+        insert.Parameters.AddWithValue("$game", gameId);
+        insert.Parameters.AddWithValue("$rom", romPath);
+        insert.Parameters.AddWithValue("$emulator", emulatorPath);
         insert.Parameters.AddWithValue("$arguments", arguments);
         insert.Parameters.AddWithValue("$working", workingDirectory);
         await insert.ExecuteNonQueryAsync(cancellationToken);

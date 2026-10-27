@@ -19,18 +19,26 @@ public sealed class GameLaunchService(LibraryStore store)
             return;
         }
 
-        if (!File.Exists(copy.LaunchTarget))
+        if (copy.Store == "Emulador" && !File.Exists(copy.ExternalId))
         {
-            throw new FileNotFoundException("No encuentro el ejecutable. Edita la ruta del juego para actualizarla.", copy.LaunchTarget);
+            throw new FileNotFoundException("No encuentro la ROM. Edita el juego para seleccionar su ubicación actual.", copy.ExternalId);
         }
 
+        if (!File.Exists(copy.LaunchTarget))
+        {
+            throw new FileNotFoundException("No encuentro el ejecutable o emulador. Edita el juego para actualizar su ruta.", copy.LaunchTarget);
+        }
+
+        var arguments = copy.Store == "Emulador"
+            ? ApplyRomArgument(copy.Arguments, copy.ExternalId)
+            : copy.Arguments;
         var sessionId = await store.StartSessionAsync(game.Id, copy.Id, cancellationToken);
         try
         {
             var process = Process.Start(new ProcessStartInfo
             {
                 FileName = copy.LaunchTarget,
-                Arguments = copy.Arguments,
+                Arguments = arguments,
                 WorkingDirectory = Directory.Exists(copy.WorkingDirectory)
                     ? copy.WorkingDirectory
                     : Path.GetDirectoryName(copy.LaunchTarget) ?? Environment.CurrentDirectory,
@@ -50,6 +58,14 @@ public sealed class GameLaunchService(LibraryStore store)
             await store.FinishSessionAsync(sessionId, 0, "Failed", CancellationToken.None);
             throw;
         }
+    }
+
+    private static string ApplyRomArgument(string template, string romPath)
+    {
+        var quotedRom = $"\"{romPath}\"";
+        return template.Contains("{rom}", StringComparison.OrdinalIgnoreCase)
+            ? template.Replace("{rom}", quotedRom, StringComparison.OrdinalIgnoreCase)
+            : string.IsNullOrWhiteSpace(template) ? quotedRom : $"{template} {quotedRom}";
     }
 
     private async Task TrackSessionAsync(Process process, long sessionId, CancellationToken cancellationToken)

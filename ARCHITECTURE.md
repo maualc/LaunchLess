@@ -1,6 +1,6 @@
 # LauncherLess technical architecture
 
-## Current release: 0.4.0-alpha.1
+## Current release: 0.5.0-alpha.1
 
 LauncherLess is a native Windows desktop app built with .NET 10, WPF/XAML, and MVVM. The UI lives in `MainWindow.xaml`; `MainViewModel` coordinates view state and commands; `LibraryStore` owns local SQLite persistence; and launchers/connectors live under `Services/`.
 
@@ -41,9 +41,13 @@ These two adapters currently discover installed games locally and do not ask for
 
 Repeated scans update the provider copy's launch path. New installed titles are grouped only when their title has one exact, unambiguous match. This local discovery does not reveal an account's uninstalled library, achievements, or store playtime. Epic URI launches are not counted as local sessions; GOG executable launches are. Provider-specific online library access and achievement support need separate authorization and API work.
 
+## Emulator copies
+
+An emulator game is one canonical game with `Platform` set by the user and a `GameCopies` row whose store is `Emulador`. That row stores the ROM path as its external ID, the emulator `.exe` as its launch target, the argument template, and the emulator working directory. LauncherLess replaces `{rom}` with the quoted ROM path, starts the emulator, and associates a tracked local play session with the emulator copy. The form validates that both the executable and ROM exist. A shared emulator-preset catalog and RetroAchievements integration are still pending.
+
 ## Planned connector boundaries
 
-- **0.5.0-beta.1, emulation:** represent an emulator as a launch profile with executable, command-line template, ROM path, platform, and artwork/metadata identity. A game copy is one profile-specific ROM target. RetroAchievements is a separate optional provider because it has different account and achievement semantics.
+- **0.5.0-beta.1, emulation:** add reusable emulator presets, ROM metadata/artwork lookup, and assess RetroAchievements as a separate optional provider because it has different account and achievement semantics.
 - **1.0.0, EA App and Rockstar:** prefer official launcher protocols and installed-game manifests when no supported public user-library API exists. Do not scrape authenticated web sessions or claim ownership/achievement coverage that cannot be verified.
 - **1.1.0, offers:** add read-only store catalog adapters separately from owned-library connectors. Persist source, region, currency, price, and observation time so stale offers can be identified.
 
