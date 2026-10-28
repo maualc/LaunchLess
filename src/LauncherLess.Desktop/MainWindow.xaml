@@ -455,6 +455,11 @@
                                Foreground="{DynamicResource AccentBrush}">steamcommunity.com/dev/apikey</Hyperlink>
                     <Run Text=". LauncherLess la cifra con DPAPI para este usuario y solo la envía a la API oficial de Steam al sincronizar. Para importar juegos y logros, Steam debe permitir que este perfil vea los detalles de la biblioteca." />
                   </TextBlock>
+                  <TextBlock Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,9,0,0" MaxWidth="720">
+                    <Run Text="Si Steam indica que los logros son privados, revisa " />
+                    <Hyperlink NavigateUri="https://steamcommunity.com/my/edit/settings" RequestNavigate="OpenSteamKeyPage_Click" Foreground="{DynamicResource AccentBrush}">la privacidad de los detalles de juegos</Hyperlink>
+                    <Run Text=". Puedes mantenerlos privados; el progreso guardado se conserva." />
+                  </TextBlock>
                   <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
                     <Button x:Name="SyncSteamButton" Style="{StaticResource PrimaryButton}"
                             Content="Importar / actualizar Steam" Click="SyncSteam_Click" />

@@ -1,6 +1,6 @@
 #define AppName "LauncherLess"
 #ifndef AppVersion
-#define AppVersion "0.7.0-dev.4"
+#define AppVersion "0.7.0-dev.6"
 #endif
 #define AppExeName "LauncherLess.exe"
 #define PublishDir AddBackslash(SourcePath) + "..\artifacts\publish\win-x64"
@@ -25,8 +25,8 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName={#AppName} {#AppVersion}
 UninstallDisplayIcon={app}\{#AppExeName}
-VersionInfoVersion=0.7.0.4
-VersionInfoProductVersion=0.7.0.4
+VersionInfoVersion=0.7.0.6
+VersionInfoProductVersion=0.7.0.6
 CloseApplications=yes
 RestartApplications=no
 

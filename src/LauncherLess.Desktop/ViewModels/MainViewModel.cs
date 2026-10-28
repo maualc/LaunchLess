@@ -123,7 +123,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public string DatabaseLocation { get; }
     public string ApplicationVersion => "v" + (System.Reflection.Assembly.GetExecutingAssembly()
         .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
-        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.7.0-dev.4");
+        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.7.0-dev.6");
 
     public ProfileData Profile
     {
@@ -701,6 +701,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             {
                 "Unsupported" => $"{copy.Store} no publica logros para este juego.",
                 "NotExposed" or "PrivateOrUnavailable" => $"{copy.Store} no expone el progreso de esta cuenta para este juego.",
+                "Private" => "Steam mantiene privados los detalles de juegos de esta cuenta. Revisa su configuración de privacidad antes de sincronizar los logros.",
                 "AuthenticationRequired" => $"Vuelve a conectar {copy.Store} para consultar el progreso.",
                 _ when summary.ProgressComplete => $"Logros de {copy.Store} actualizados: {summary.Unlocked} desbloqueados de {summary.Definitions}.",
                 _ => $"{copy.Store} devolvió datos parciales. Se conservó el progreso completo anterior."

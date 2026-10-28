@@ -75,8 +75,8 @@ Choose **Juego emulado** in **Añadir juego** or **Editar juego**, enter its pla
 
 Every phase will ship only capabilities that are verified for its providers. Store limitations remain visible in the app.
 
-The first Steam/Epic achievement implementation is available as development version `0.7.0-dev.1`. Epic achievements have been read successfully for one real-account title; Steam access currently returns HTTP 403. See [delivery evidence](docs/ACHIEVEMENTS_DELIVERY.md) and [the implementation plan and current phase status](docs/ACHIEVEMENTS_IMPLEMENTATION_PLAN.md) before treating either integration as validated.
+The current achievement build is `0.7.0-dev.6`. Live validation checked 406 Epic scopes, with complete progress for 19 and 196 unlocked achievements; no official platinum award was exposed. After game details were made public, the Steam sample read nine complete achievement snapshots and 179 unlocks successfully. The app distinguishes private-statistics responses from rejected keys and retains cached progress. A completed schema without achievements avoids unnecessary player-stat requests. See [the latest validation](docs/ACHIEVEMENTS_VALIDATION_2026-10-28.md), [initial delivery evidence](docs/ACHIEVEMENTS_DELIVERY.md) and [the implementation plan](docs/ACHIEVEMENTS_IMPLEMENTATION_PLAN.md).
 
 ## Checks
 
-Run `dotnet run --project tests/LauncherLess.Checks --configuration Release` for 101 deterministic checks using synthetic HTTP and disposable databases. Real-account and native WPF-render checks are documented separately in [EPIC_DELIVERY.md](docs/EPIC_DELIVERY.md).
+Run `dotnet run --project tests/LauncherLess.Checks --configuration Release` for 115 deterministic checks using synthetic HTTP and disposable databases. The latest account diagnostic and explicit maintenance-import commands are documented in [the achievement validation report](docs/ACHIEVEMENTS_VALIDATION_2026-10-28.md). Native WPF interaction checks are documented in [SEARCH_PERFORMANCE.md](docs/SEARCH_PERFORMANCE.md).

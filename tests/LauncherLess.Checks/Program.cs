@@ -15,7 +15,18 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args.Contains("--achievement-live")) return RunAchievementLiveAsync().GetAwaiter().GetResult();
+        if (args.Contains("--achievement-import-status")) return ReadAchievementImportStatusAsync(args.Contains("--diagnose")).GetAwaiter().GetResult();
+        if (args.Contains("--import-achievements"))
+        {
+            try { return ImportLocalAchievementsAsync().GetAwaiter().GetResult(); }
+            catch { Console.WriteLine("No se completó la importación local. Se conservan las transacciones terminadas y la copia de seguridad previa."); return 2; }
+        }
+        if (args.Contains("--achievement-live")) return RunAchievementLiveAsync(args.Contains("--all") ? 500 : 60).GetAwaiter().GetResult();
+        if (args.Contains("--steam-access") || args.Contains("--steam-achievements-live"))
+        {
+            try { return args.Contains("--steam-access") ? RunSteamAccessAsync().GetAwaiter().GetResult() : RunSteamAchievementsLiveAsync().GetAwaiter().GetResult(); }
+            catch { Console.WriteLine("No se pudo completar la comprobación de Steam. Revisa la conexión y las credenciales locales."); return 2; }
+        }
         if (args.Contains("--render-achievements")) return RenderAchievementUi();
         if (args.Contains("--epic-live")) return LiveProbe();
         if(args.Contains("--render-epic-ui"))return RenderEpicUi();

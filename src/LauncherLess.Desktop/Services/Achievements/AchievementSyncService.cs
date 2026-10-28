@@ -155,7 +155,7 @@ public sealed class AchievementSyncService(LibraryStore store, IEnumerable<IAchi
                             "Cached" => "Cached",
                             "Unsupported" => "Unsupported",
                             "NotExposed" => "NotExposed",
-                            "PrivateOrUnavailable" or "AuthenticationRequired" => "NotExposed",
+                            "Private" or "PrivateOrUnavailable" or "AuthenticationRequired" => "NotExposed",
                             "Current" => "Current",
                             _ => "Partial"
                         };
@@ -167,6 +167,7 @@ public sealed class AchievementSyncService(LibraryStore store, IEnumerable<IAchi
                             case "Unsupported": Interlocked.Increment(ref unsupported); outcome = "sin logros"; break;
                             case "NotExposed": Interlocked.Increment(ref notExposed); outcome = "progreso no expuesto"; break;
                             case "PrivateOrUnavailable": Interlocked.Increment(ref notExposed); outcome = "perfil privado o progreso no disponible"; break;
+                            case "Private": Interlocked.Increment(ref notExposed); outcome = "detalles de juegos privados"; break;
                             case "AuthenticationRequired": Interlocked.Increment(ref notExposed); outcome = "requiere volver a conectar"; break;
                             default: Interlocked.Increment(ref updated); outcome = result.ProgressComplete ? "sincronizado" : "parcial"; break;
                         }

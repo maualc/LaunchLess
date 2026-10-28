@@ -390,7 +390,7 @@ public sealed partial class LibraryStore
         var catalogState = catalog.IsComplete ? catalog.Status : "Partial";
         var progressState = catalog.Status == "Unsupported" ? "Unsupported"
             : statesComplete ? progress.Status
-            : progress.Status is "NotExposed" or "PrivateOrUnavailable" or "AuthenticationRequired" ? progress.Status
+            : progress.Status is "NotExposed" or "Private" or "PrivateOrUnavailable" or "AuthenticationRequired" ? progress.Status
             : "Partial";
         await using (var saveSync = AchievementCommand(connection, transaction, """
             INSERT INTO AchievementSyncStates(ProviderAccountId,CatalogId,CatalogReadState,ProgressReadState,LastCatalogSuccessUtc,
@@ -526,6 +526,7 @@ public sealed partial class LibraryStore
                 "Current" => "Progreso sincronizado",
                 "NotExposed" => "El proveedor no expone el progreso de esta cuenta para este juego",
                 "PrivateOrUnavailable" => "Perfil privado o progreso no disponible en el proveedor",
+                "Private" => "Steam mantiene privados los detalles de juegos de esta cuenta. Revisa su configuración de privacidad.",
                 "AuthenticationRequired" => "Vuelve a conectar esta cuenta para consultar el progreso",
                 "Unsupported" => "Este juego no publica logros compatibles",
                 "Partial" => "Respuesta parcial · se conservan los datos anteriores",

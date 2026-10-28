@@ -153,11 +153,28 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
             .ToArray();
     }
 
-    private async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken cancellationToken)
+    private async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken cancellationToken, bool allowUnavailablePlayerStats = false)
     {
         using var response = await _httpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
+            // Steam uses 400/403 for unavailable per-game statistics as well as access failures.
+            // Accept only the documented playerstats failure shape, never an HTML key rejection.
+            if (allowUnavailablePlayerStats && response.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Forbidden)
+            {
+                try
+                {
+                    await using var errorStream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                    var unavailable = await JsonDocument.ParseAsync(errorStream, cancellationToken: cancellationToken);
+                    if (unavailable.RootElement.ValueKind == JsonValueKind.Object
+                        && unavailable.RootElement.TryGetProperty("playerstats", out var stats)
+                        && stats.ValueKind == JsonValueKind.Object
+                        && stats.TryGetProperty("success", out var success) && success.ValueKind == JsonValueKind.False)
+                        return unavailable;
+                    unavailable.Dispose();
+                }
+                catch (JsonException) { }
+            }
             if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
                 throw new InvalidOperationException("Steam rechazó el acceso (HTTP 403). Revisa la clave Web API y los permisos del perfil desde Conexiones antes de volver a sincronizar.");
             throw new InvalidOperationException($"Steam respondió con el código HTTP {(int)response.StatusCode}. Vuelve a intentarlo más tarde.");

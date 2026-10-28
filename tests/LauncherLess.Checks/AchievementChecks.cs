@@ -61,5 +61,100 @@ internal static partial class Program
         using var steam = new LauncherLess.Desktop.Services.SteamWebApiClient(steamHttp);
         var steamSnapshot = await steam.GetAchievementSnapshotAsync("synthetic", "76561198000000001", 100);
         Check(steamSnapshot.Progress.IsComplete && steamSnapshot.Progress.States.Single().State == AchievementState.Unlocked, "Steam reconcilia esquema y jugador por identificador estable");
+        using var unavailableHandler = new FakeHandler((request, number) => number == 1
+            ? Json("""{"game":{"availableGameStats":{"achievements":[{"name":"one","displayName":"One","hidden":0}]}}}""")
+            : new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.Forbidden)
+                { Content = new System.Net.Http.StringContent("""{"playerstats":{"success":false,"error":"Requested app has no stats"}}""") });
+        using var unavailableHttp = new System.Net.Http.HttpClient(unavailableHandler);
+        using var unavailableSteam = new LauncherLess.Desktop.Services.SteamWebApiClient(unavailableHttp);
+        var unavailableSnapshot = await unavailableSteam.GetAchievementSnapshotAsync("synthetic", "76561198000000001", 100);
+        Check(unavailableSnapshot.Catalog.IsComplete && unavailableSnapshot.Catalog.Definitions.Count == 1,
+            "Steam 403 de progreso conserva catálogo accesible");
+        Check(!unavailableSnapshot.Progress.IsComplete && unavailableSnapshot.Progress.States.Count == 0
+            && unavailableSnapshot.Progress.Status == "PrivateOrUnavailable", "Steam 403 de estadísticas no inventa cero desbloqueos ni acusa clave inválida");
+        using var rejectedHandler = new FakeHandler((request, number) => number == 1
+            ? Json("""{"game":{"availableGameStats":{"achievements":[{"name":"one","displayName":"One","hidden":0}]}}}""")
+            : new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.Forbidden)
+                { Content = new System.Net.Http.StringContent("<html>Access denied. Verify your key parameter.</html>") });
+        using var rejectedHttp = new System.Net.Http.HttpClient(rejectedHandler);
+        using var rejectedSteam = new LauncherLess.Desktop.Services.SteamWebApiClient(rejectedHttp);
+        try { await rejectedSteam.GetAchievementSnapshotAsync("synthetic", "76561198000000001", 100); throw new Exception("Se aceptó rechazo HTML de credencial"); }
+        catch (InvalidOperationException exception) { Check(exception.Message.Contains("HTTP 403"), "Rechazo real de acceso Steam sigue siendo error explícito"); }
+        using var privateHandler = new FakeHandler((request, number) => number == 1
+            ? Json("""{"game":{"availableGameStats":{"achievements":[{"name":"one","displayName":"One","hidden":0}]}}}""")
+            : new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.Forbidden)
+                { Content = new System.Net.Http.StringContent("""{"playerstats":{"success":false,"error":"Profile is not public"}}""") });
+        using var privateHttp = new System.Net.Http.HttpClient(privateHandler);
+        using var privateSteam = new LauncherLess.Desktop.Services.SteamWebApiClient(privateHttp);
+        var privateSnapshot = await privateSteam.GetAchievementSnapshotAsync("synthetic", "76561198000000001", 100);
+        Check(privateSnapshot.Progress.Status == "Private", "Privacidad confirmada de Steam se distingue de juego sin estadísticas");
+        await library.Store.EnsureAchievementAccountAsync(account);
+        await library.Store.SaveAchievementSnapshotAsync(snapshot with { Progress = progress with { IsComplete = false, States = [], Status = "Private" } });
+        var privateView = await library.Store.GetAchievementViewAsync(1);
+        Check(privateView.Status.Contains("privados") && privateView.Achievements.Count(item => item.IsUnlocked) == 2,
+            "Privacidad Steam conserva desbloqueos anteriores y explica acción necesaria");
+
+        using var noProgressHandler = new FakeHandler((request, number) => number == 1
+            ? Json("""{"data":{"Achievement":{"productAchievementsRecordBySandbox":{"sandboxId":"scope","totalAchievements":1,"achievements":[{"achievement":{"name":"first"}}]}}}}""")
+            : Json("""{"data":{"PlayerAchievement":{"playerAchievementGameRecordsBySandbox":{"records":null}}}}"""));
+        using var noProgressHttp = new System.Net.Http.HttpClient(noProgressHandler);
+        using var noProgressApi = new LauncherLess.Desktop.Services.Epic.EpicApiClient(noProgressHttp);
+        var noProgress = await noProgressApi.GetAchievementSnapshotAsync(TestSession(), "scope");
+        Check(noProgress.Catalog.IsComplete && !noProgress.Progress.IsComplete && noProgress.Progress.Status == "NotExposed",
+            "Epic records null conserva catálogo y distingue progreso no expuesto");
+
+        using var awardHandler = new FakeHandler((request, number) => number == 1
+            ? Json("""{"data":{"Achievement":{"productAchievementsRecordBySandbox":{"sandboxId":"scope","totalAchievements":1,"achievements":[{"achievement":{"name":"first","XP":250}}]}}}}""")
+            : Json("""{"data":{"PlayerAchievement":{"playerAchievementGameRecordsBySandbox":{"records":[{"totalUnlocked":1,"playerAwards":[{"awardType":"PLATINUM","achievementSetId":"base","unlockedDateTime":"2026-10-26T12:00:00Z"}],"playerAchievements":[{"playerAchievement":{"sandboxId":"scope","epicAccountId":"account-test","achievementName":"first","unlocked":true}}]}]}}}}"""));
+        using var awardHttp = new System.Net.Http.HttpClient(awardHandler);
+        using var awardApi = new LauncherLess.Desktop.Services.Epic.EpicApiClient(awardHttp);
+        var awarded = await awardApi.GetAchievementSnapshotAsync(TestSession(), "scope");
+        Check(awarded.Progress.AwardsComplete && awarded.Progress.Awards.Single().AwardType == "PLATINUM", "Lector Epic conserva premio oficial con conjunto y fecha");
+        using var awardsLibrary = new TemporaryLibrary();
+        await awardsLibrary.Store.InitializeAsync();
+        await awardsLibrary.SqlAsync("""
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Synthetic award game','Epic','','2026-01-01');
+            INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,ProviderNamespace) VALUES(1,'Epic','first','','scope'),(1,'Epic','second','','scope');
+            """);
+        await awardsLibrary.Store.SaveAchievementSnapshotAsync(awarded);
+        await awardsLibrary.Store.SaveAchievementSnapshotAsync(awarded);
+        var awardProfile = await awardsLibrary.Store.GetProfileAsync();
+        Check(awardProfile.PlatinumGames == 1 && awardProfile.EpicAchievementXp == 250
+            && await awardsLibrary.ScalarAsync("SELECT COUNT(*) FROM AchievementPlayerAwards;") == 1,
+            "Premio y XP no se duplican por sincronización ni artefactos Epic");
+        await awardsLibrary.SqlAsync("UPDATE AchievementSyncStates SET LastProgressSuccessUtc='2020-01-01T00:00:00Z';");
+        var provider = new SnapshotAchievementProvider(awarded);
+        var queue = new LauncherLess.Desktop.Services.Achievements.AchievementSyncService(awardsLibrary.Store, [provider]);
+        var candidates = await awardsLibrary.Store.GetAchievementSyncCandidatesAsync();
+        var imported = await queue.SyncAllAsync(candidates);
+        Check(imported.Total == 1 && imported.Updated == 1 && provider.ReadCount == 1,
+            "Cola importa un ámbito una sola vez para varias copias Epic");
+        var cached = await queue.SyncAllAsync(candidates);
+        Check(cached.Cached == 1 && provider.ReadCount == 1 && (await awardsLibrary.Store.GetProfileAsync()).PlatinumGames == 1,
+            "Reimportar reutiliza progreso reciente y no duplica premios");
+        var noAchievementsRequests = 0;
+        using var noAchievementsHandler = new FakeHandler((request, number) =>
+        {
+            noAchievementsRequests++;
+            if (!request.RequestUri!.AbsolutePath.Contains("GetSchemaForGame")) throw new Exception("No debe consultar progreso sin logros publicados");
+            return Json("""{"game":{"gameName":"No achievements","availableGameStats":{"stats":[]}}}""");
+        });
+        using var noAchievementsHttp = new System.Net.Http.HttpClient(noAchievementsHandler);
+        using var noAchievementsApi = new LauncherLess.Desktop.Services.SteamWebApiClient(noAchievementsHttp);
+        var noAchievements = await noAchievementsApi.GetAchievementSnapshotAsync("synthetic", "76561198000000001", 100);
+        Check(noAchievements.Catalog.IsComplete && noAchievements.Catalog.Status == "Unsupported"
+            && noAchievements.Progress.Status == "Unsupported" && noAchievementsRequests == 1,
+            "Esquema Steam sin logros evita pedir progreso ausente o HTTP 500");
+    }
+
+    private sealed class SnapshotAchievementProvider(AchievementSyncSnapshot snapshot) : LauncherLess.Desktop.Services.Achievements.IAchievementProvider
+    {
+        public string Provider => snapshot.Catalog.Provider;
+        public int ReadCount { get; private set; }
+        public bool CanHandle(LauncherLess.Desktop.Models.GameCopy copy) => copy.Store == Provider;
+        public Task<AchievementSyncSnapshot> ReadAsync(LauncherLess.Desktop.Models.GameCopy copy, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested(); ReadCount++; return Task.FromResult(snapshot);
+        }
     }
 }

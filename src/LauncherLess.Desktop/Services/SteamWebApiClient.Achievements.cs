@@ -17,15 +17,15 @@ public sealed partial class SteamWebApiClient
             ["key"] = apiKey, ["steamid"] = steamId, ["appid"] = appId.ToString(CultureInfo.InvariantCulture), ["l"] = "spanish"
         });
         using var schema = await GetJsonAsync(schemaUri, ct);
-        using var player = await GetJsonAsync(playerUri, ct);
         if (!schema.RootElement.TryGetProperty("game", out var game) || game.ValueKind != JsonValueKind.Object)
             throw new InvalidOperationException("Steam devolvió una respuesta de catálogo de logros incompatible.");
 
         var definitions = new List<AchievementDefinition>();
         var names = new HashSet<string>(StringComparer.Ordinal);
         var definitionsJson = default(JsonElement);
-        var hasDefinitionArray = game.TryGetProperty("availableGameStats", out var stats)
-            && stats.ValueKind == JsonValueKind.Object
+        var hasStats = game.TryGetProperty("availableGameStats", out var stats)
+            && stats.ValueKind == JsonValueKind.Object;
+        var hasDefinitionArray = hasStats
             && stats.TryGetProperty("achievements", out definitionsJson)
             && definitionsJson.ValueKind == JsonValueKind.Array;
         if (hasDefinitionArray)
@@ -45,17 +45,28 @@ public sealed partial class SteamWebApiClient
             }
         }
 
-        var catalogComplete = hasDefinitionArray;
+        var catalogComplete = hasDefinitionArray || hasStats && !stats.TryGetProperty("achievements", out _);
         var catalogStatus = hasDefinitionArray ? (definitions.Count == 0 ? "Unsupported" : "Supported") : "Unsupported";
         var catalog = new AchievementCatalogSnapshot("Steam", appId.ToString(CultureInfo.InvariantCulture), "es-ES",
             definitions, catalogComplete, DateTimeOffset.UtcNow, catalogStatus);
 
+        if (catalogComplete && definitions.Count == 0)
+            return new AchievementSyncSnapshot(catalog,
+                new AchievementProgressSnapshot("Steam", appId.ToString(CultureInfo.InvariantCulture), new("Steam", steamId, steamId),
+                    [], [], false, "Unsupported", DateTimeOffset.UtcNow));
+
+        using var player = await GetJsonAsync(playerUri, ct, allowUnavailablePlayerStats: true);
+
         if (!player.RootElement.TryGetProperty("playerstats", out var playerStats) || playerStats.ValueKind != JsonValueKind.Object
             || !playerStats.TryGetProperty("success", out var success) || success.ValueKind != JsonValueKind.True)
         {
+            var error = player.RootElement.TryGetProperty("playerstats", out var unavailableStats)
+                && unavailableStats.ValueKind == JsonValueKind.Object ? ReadString(unavailableStats, "error") : "";
+            var privateProfile = error.Contains("not public", StringComparison.OrdinalIgnoreCase)
+                || error.Contains("private", StringComparison.OrdinalIgnoreCase);
             return new AchievementSyncSnapshot(catalog,
                 new AchievementProgressSnapshot("Steam", appId.ToString(CultureInfo.InvariantCulture),
-                    new("Steam", steamId, steamId), [], [], false, catalogStatus == "Unsupported" ? "Unsupported" : "PrivateOrUnavailable", DateTimeOffset.UtcNow));
+                    new("Steam", steamId, steamId), [], [], false, privateProfile ? "Private" : catalogStatus == "Unsupported" ? "Unsupported" : "PrivateOrUnavailable", DateTimeOffset.UtcNow));
         }
         var returnedId = ReadString(playerStats, "steamID");
         if (returnedId.Length > 0 && !string.Equals(returnedId, steamId, StringComparison.Ordinal))

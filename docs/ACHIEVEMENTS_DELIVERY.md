@@ -2,6 +2,8 @@
 
 Fecha: 27 de octubre de 2026.
 
+Actualización del 28 de octubre: véase [la validación ampliada](ACHIEVEMENTS_VALIDATION_2026-10-28.md). Tras hacer públicos los detalles de juegos, Steam devuelve progreso completo en nueve juegos de la muestra y 179 desbloqueos. Epic se ha comprobado sobre los 406 ámbitos locales, con 19 lecturas completas y sin premio platino expuesto. Los datos siguientes conservan la evidencia de la entrega inicial.
+
 ## Implementación por fase
 
 1. Contratos: catálogo, estados por cuenta, premios e integridad independientes. Steam reconcilia IDs; Epic admite respuestas dispersas solo si el contador oficial acredita todos los desbloqueos. Un ámbito Epic sin catálogo se registra como no expuesto.

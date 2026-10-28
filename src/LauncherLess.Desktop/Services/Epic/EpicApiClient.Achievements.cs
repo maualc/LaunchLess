@@ -75,9 +75,9 @@ public sealed partial class EpicApiClient
             using (playerRoot)
             {
                 var records = Required(playerRoot.RootElement, "data", "PlayerAchievement", "playerAchievementGameRecordsBySandbox", "records");
-                if (records.ValueKind != JsonValueKind.Array)
+                if (records.ValueKind is not (JsonValueKind.Array or JsonValueKind.Null))
                     throw new EpicApiException(EpicFailure.Protocol, "Epic devolvió el progreso de logros en un formato incompatible.");
-                if (records.GetArrayLength() == 0)
+                if (records.ValueKind == JsonValueKind.Null || records.GetArrayLength() == 0)
                     return new AchievementSyncSnapshot(catalog,
                         new AchievementProgressSnapshot("Epic", sandboxId, new("Epic", session.AccountId, session.DisplayName), [], [], false,
                             catalog.Status == "Unsupported" ? "Unsupported" : "NotExposed", DateTimeOffset.UtcNow));
