@@ -1,0 +1,625 @@
+using LauncherLess.Desktop.Infrastructure;
+using Microsoft.Data.Sqlite;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace LauncherLess.Desktop.Services;
+
+public sealed record BackupFileEntry(string Path, long Length, string Sha256);
+public sealed record BackupManifest(int FormatVersion, int SchemaVersion, string ApplicationVersion, DateTimeOffset CreatedAtUtc, IReadOnlyList<BackupFileEntry> Files);
+public sealed record BackupPreview(string ApplicationVersion, DateTimeOffset CreatedAtUtc, int Games, int Copies, int Sessions, int Achievements, int Accounts, int SchemaVersion);
+public sealed record BackupMergePreview(int IncomingGames, int NewGames, int MatchingGames, int TitleConflicts, int CoverConflicts, int GroupingConflicts, int NewSessions, IReadOnlyList<string> ExampleTitleConflicts);
+
+public sealed class LibraryBackupService(LibraryStore store)
+{
+    private const long MaxExpandedLength = 2L * 1024 * 1024 * 1024;
+    private const int MaxEntries = 10_000;
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true, WriteIndented = true };
+    private string DataRoot => Path.GetDirectoryName(Path.GetFullPath(store.DatabasePath))!;
+
+    public async Task ExportAsync(string destinationPath, CancellationToken ct = default)
+    {
+        var target = Path.GetFullPath(destinationPath);
+        if (!target.EndsWith(".llbackup", StringComparison.OrdinalIgnoreCase)) target += ".llbackup";
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        var temp = Path.Combine(Path.GetTempPath(), "LauncherLess", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        try
+        {
+            var database = Path.Combine(temp, "library.db");
+            await SnapshotDatabaseAsync(store.DatabasePath, database, ct);
+            var covers = await PrepareExportSnapshotAsync(database, ct);
+            var files = new List<(string ArchivePath, string LocalPath)> { ("database/library.db", database) };
+            files.AddRange(covers.Select(item => ("covers/" + item.Name, item.Path)));
+            if (files.Count + 1 > MaxEntries) throw new InvalidDataException("La copia contiene demasiados archivos para importarse de forma segura.");
+            var fileEntries = new List<BackupFileEntry>(); long expanded = 0;
+            foreach (var (archivePath, localPath) in files)
+            {
+                var info = new FileInfo(localPath); expanded += info.Length;
+                if (expanded > MaxExpandedLength) throw new InvalidDataException("La copia supera el límite de 2 GB descomprimidos.");
+                fileEntries.Add(new BackupFileEntry(archivePath, info.Length, await HashFileAsync(localPath, ct)));
+            }
+            var manifest = new BackupManifest(1, DatabaseMigrations.CurrentVersion, GetAppVersion(), DateTimeOffset.UtcNow, fileEntries);
+            var tempArchive = Path.Combine(temp, "export.llbackup");
+            await using (var output = new FileStream(tempArchive, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 128 * 1024, FileOptions.Asynchronous))
+            using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: false))
+            {
+                foreach (var (archivePath, localPath) in files)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var entry = archive.CreateEntry(archivePath, CompressionLevel.Optimal);
+                    await using var entryStream = entry.Open();
+                    await using var input = new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.Read, 128 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                    await input.CopyToAsync(entryStream, ct);
+                }
+                var manifestEntry = archive.CreateEntry("manifest.json", CompressionLevel.Optimal);
+                await using var manifestStream = manifestEntry.Open();
+                await JsonSerializer.SerializeAsync(manifestStream, manifest, JsonOptions, ct);
+            }
+            File.Move(tempArchive, target, overwrite: true);
+        }
+        finally { TryDeleteDirectory(temp); }
+    }
+
+    public async Task<BackupPreview> InspectAsync(string path, CancellationToken ct = default)
+    {
+        var validated = await ValidateArchiveAsync(path, ct); await using var archiveStream = validated.Stream; using var archive = validated.Archive;
+        var manifest = validated.Manifest;
+        var temp = Path.Combine(Path.GetTempPath(), "LauncherLess", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(temp);
+        try
+        {
+            var db = Path.Combine(temp, "library.db");
+            await ExtractDatabaseAsync(archive, db, ct);
+            await using var connection = await OpenDatabaseAsync(db, ct);
+            return new BackupPreview(manifest.ApplicationVersion, manifest.CreatedAtUtc,
+                await CountAsync(connection, "Games", ct), await CountAsync(connection, "GameCopies", ct),
+                await CountAsync(connection, "PlaySessions", ct), await CountAsync(connection, "AchievementDefinitions", ct),
+                await CountAsync(connection, "ProviderAccounts", ct), manifest.SchemaVersion);
+        }
+        finally { TryDeleteDirectory(temp); }
+    }
+
+    public async Task RestoreReplaceAsync(string path, CancellationToken ct = default)
+    {
+        var validated = await ValidateArchiveAsync(path, ct); await using var archiveStream = validated.Stream; using var archive = validated.Archive;
+        var manifest = validated.Manifest;
+        if (await HasRunningSessionsAsync(store.DatabasePath, ct)) throw new InvalidOperationException("Cierra los juegos controlados por LauncherLess antes de restaurar una copia completa.");
+        var backupDirectory = Path.Combine(DataRoot, "Backups"); Directory.CreateDirectory(backupDirectory);
+        var autoBackup = Path.Combine(backupDirectory, $"before-restore-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}.llbackup");
+        await ExportAsync(autoBackup, ct);
+        var stagingRoot = Path.Combine(DataRoot, ".restore-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(stagingRoot);
+        try
+        {
+            var stagedDatabase = Path.Combine(stagingRoot, "library.db");
+            await ExtractDatabaseAsync(archive, stagedDatabase, ct);
+            await new LibraryStore(stagedDatabase).InitializeAsync(ct);
+            await RewriteBackupCoversAsync(archive, stagedDatabase, stagingRoot, ct);
+            await RemoveSecretsAndDisconnectAsync(stagedDatabase, ct);
+            await CopyMachinePreferencesAsync(store.DatabasePath, stagedDatabase, ct);
+            await ValidateDatabaseAsync(stagedDatabase, ct);
+            await SwapDatabaseAsync(stagedDatabase, store.DatabasePath, ct);
+            try
+            {
+                await new LibraryStore(store.DatabasePath).InitializeAsync(ct);
+                await ValidateDatabaseAsync(store.DatabasePath, ct);
+                var rollback = store.DatabasePath + ".before-restore";
+                if (File.Exists(rollback)) File.Delete(rollback);
+            }
+            catch
+            {
+                await RollbackDatabaseSwapAsync(store.DatabasePath, stagingRoot, ct);
+                throw;
+            }
+        }
+        finally { TryDeleteDirectory(stagingRoot); }
+    }
+
+    public async Task RestoreMergeAsync(string path, CancellationToken ct = default)
+    {
+        var validated = await ValidateArchiveAsync(path, ct); await using var archiveStream = validated.Stream; using var archive = validated.Archive;
+        if (await HasRunningSessionsAsync(store.DatabasePath, ct)) throw new InvalidOperationException("Cierra los juegos controlados por LauncherLess antes de combinar una copia.");
+        var backupDirectory = Path.Combine(DataRoot, "Backups"); Directory.CreateDirectory(backupDirectory);
+        await ExportAsync(Path.Combine(backupDirectory, $"before-merge-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}.llbackup"), ct);
+        var stagingRoot = Path.Combine(DataRoot, ".merge-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(stagingRoot);
+        try
+        {
+            var incomingDatabase = Path.Combine(stagingRoot, "incoming.db");
+            await ExtractDatabaseAsync(archive, incomingDatabase, ct);
+            await new LibraryStore(incomingDatabase).InitializeAsync(ct);
+            await RewriteBackupCoversAsync(archive, incomingDatabase, stagingRoot, ct);
+            await RemoveSecretsAndDisconnectAsync(incomingDatabase, ct);
+            await MergeDatabaseAsync(store.DatabasePath, incomingDatabase, ct);
+            await ValidateDatabaseAsync(store.DatabasePath, ct);
+        }
+        finally { TryDeleteDirectory(stagingRoot); }
+    }
+
+    public async Task<BackupMergePreview> InspectMergeAsync(string path, CancellationToken ct = default)
+    {
+        var validated = await ValidateArchiveAsync(path, ct); await using var archiveStream = validated.Stream; using var archive = validated.Archive;
+        var tempRoot = Path.Combine(Path.GetTempPath(), "LauncherLess", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var incoming = Path.Combine(tempRoot, "incoming.db"); await ExtractDatabaseAsync(archive, incoming, ct);
+            await new LibraryStore(incoming).InitializeAsync(ct);
+            await using var connection = await OpenDatabaseAsync(store.DatabasePath, ct);
+            await using (var attach = connection.CreateCommand()) { attach.CommandText = "ATTACH DATABASE $path AS incoming;"; attach.Parameters.AddWithValue("$path", incoming); await attach.ExecuteNonQueryAsync(ct); }
+            try
+            {
+                var incomingGames = await ScalarIntAsync(connection, "SELECT COUNT(*) FROM incoming.Games;", ct);
+                var newGames = await ScalarIntAsync(connection, """
+                    SELECT COUNT(*) FROM incoming.Games g WHERE NOT EXISTS(SELECT 1 FROM main.Games d WHERE d.StableId=g.StableId)
+                      AND NOT EXISTS(SELECT 1 FROM incoming.GameCopies i JOIN main.GameCopies d ON d.Store=i.Store AND d.ExternalId=i.ExternalId AND d.ProviderNamespace IS i.ProviderNamespace AND d.CatalogItemId IS i.CatalogItemId WHERE i.GameId=g.Id);
+                    """, ct);
+                var titleConflicts = await ScalarIntAsync(connection, """
+                    SELECT COUNT(DISTINCT g.Id) FROM incoming.Games g JOIN main.Games d ON d.StableId=g.StableId OR EXISTS(
+                      SELECT 1 FROM incoming.GameCopies i JOIN main.GameCopies c ON c.Store=i.Store AND c.ExternalId=i.ExternalId AND c.ProviderNamespace IS i.ProviderNamespace AND c.CatalogItemId IS i.CatalogItemId WHERE i.GameId=g.Id AND c.GameId=d.Id)
+                    WHERE g.Title<>d.Title COLLATE NOCASE;
+                    """, ct);
+                var coverConflicts = await ScalarIntAsync(connection, """
+                    SELECT COUNT(DISTINCT g.Id) FROM incoming.Games g JOIN main.Games d ON d.StableId=g.StableId OR EXISTS(
+                      SELECT 1 FROM incoming.GameCopies i JOIN main.GameCopies c ON c.Store=i.Store AND c.ExternalId=i.ExternalId AND c.ProviderNamespace IS i.ProviderNamespace AND c.CatalogItemId IS i.CatalogItemId WHERE i.GameId=g.Id AND c.GameId=d.Id)
+                    WHERE g.CoverPath IS NOT NULL AND d.CoverPath IS NOT NULL AND g.CoverPath<>d.CoverPath;
+                    """, ct);
+                var groupingConflicts = await ScalarIntAsync(connection, """
+                    SELECT COUNT(*) FROM incoming.Games g WHERE (SELECT COUNT(DISTINCT c.GameId) FROM incoming.GameCopies i JOIN main.GameCopies c
+                      ON c.Store=i.Store AND c.ExternalId=i.ExternalId AND c.ProviderNamespace IS i.ProviderNamespace AND c.CatalogItemId IS i.CatalogItemId WHERE i.GameId=g.Id)>1;
+                    """, ct);
+                var newSessions = await ScalarIntAsync(connection, "SELECT COUNT(*) FROM incoming.PlaySessions i WHERE NOT EXISTS(SELECT 1 FROM main.PlaySessions d WHERE d.StableId=i.StableId);", ct);
+                var examples = new List<string>();
+                await using (var query = connection.CreateCommand())
+                {
+                    query.CommandText = """
+                        SELECT g.Title,d.Title FROM incoming.Games g JOIN main.Games d ON d.StableId=g.StableId OR EXISTS(
+                          SELECT 1 FROM incoming.GameCopies i JOIN main.GameCopies c ON c.Store=i.Store AND c.ExternalId=i.ExternalId AND c.ProviderNamespace IS i.ProviderNamespace AND c.CatalogItemId IS i.CatalogItemId WHERE i.GameId=g.Id AND c.GameId=d.Id)
+                        WHERE g.Title<>d.Title COLLATE NOCASE LIMIT 5;
+                        """;
+                    await using var reader = await query.ExecuteReaderAsync(ct);
+                    while (await reader.ReadAsync(ct)) examples.Add($"{reader.GetString(0)} → {reader.GetString(1)}");
+                }
+                return new BackupMergePreview(incomingGames, newGames, incomingGames - newGames, titleConflicts, coverConflicts, groupingConflicts, newSessions, examples);
+            }
+            finally { await using var detach = connection.CreateCommand(); detach.CommandText = "DETACH DATABASE incoming;"; await detach.ExecuteNonQueryAsync(CancellationToken.None); }
+        }
+        finally { TryDeleteDirectory(tempRoot); }
+    }
+
+    private async Task<List<(string Name, string Path)>> PrepareExportSnapshotAsync(string database, CancellationToken ct)
+    {
+        var covers = new List<(string Name, string Path)>();
+        await using var connection = await OpenDatabaseAsync(database, ct);
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                PRAGMA secure_delete=ON;
+                UPDATE PlaySessions SET State='Interrupted',EndedAtUtc=COALESCE(EndedAtUtc,$now) WHERE State='Running';
+                UPDATE ProviderAccounts SET IsActive=0;
+                DELETE FROM ProviderSessions;
+                DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) IN ('sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported');
+                UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END;
+                """;
+            command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O")); await command.ExecuteNonQueryAsync(ct);
+        }
+        var rows = new List<(long Id, string StableId, string? Path)>();
+        await using (var query = connection.CreateCommand())
+        {
+            query.CommandText = "SELECT Id,StableId,CoverPath FROM Games WHERE CoverPath IS NOT NULL AND CoverPath<>'';";
+            await using var reader = await query.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) rows.Add((reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
+        }
+        foreach (var (id, stableId, coverPath) in rows)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (coverPath is null || !Path.IsPathFullyQualified(coverPath) || !File.Exists(coverPath)) continue;
+            var info = new FileInfo(coverPath); if (info.Length > 100 * 1024 * 1024) continue;
+            var ext = Path.GetExtension(coverPath).ToLowerInvariant();
+            if (ext is not (".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp")) continue;
+            var name = stableId + ext; var local = Path.Combine(Path.GetDirectoryName(database)!, "cover-" + name);
+            File.Copy(coverPath, local, overwrite: true); covers.Add((name, local));
+            await using var update = connection.CreateCommand(); update.CommandText = "UPDATE Games SET CoverPath=$path WHERE Id=$id;";
+            update.Parameters.AddWithValue("$path", "backup://" + name); update.Parameters.AddWithValue("$id", id); await update.ExecuteNonQueryAsync(ct);
+        }
+        await using (var vacuum = connection.CreateCommand()) { vacuum.CommandText = "VACUUM;"; await vacuum.ExecuteNonQueryAsync(ct); }
+        return covers;
+    }
+
+    private async Task<(FileStream Stream, ZipArchive Archive, BackupManifest Manifest)> ValidateArchiveAsync(string path, CancellationToken ct)
+    {
+        var full = Path.GetFullPath(path);
+        var info = new FileInfo(full);
+        if (!info.Exists || info.Length > MaxExpandedLength) throw new InvalidDataException("El archivo de copia no existe o es demasiado grande.");
+        var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        try
+        {
+            var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
+            if (archive.Entries.Count is 0 or > MaxEntries) throw new InvalidDataException("La copia contiene un número de archivos no válido.");
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase); long expanded = 0;
+            foreach (var entry in archive.Entries)
+            {
+                var name = entry.FullName;
+                if (name.Contains('\\') || !names.Add(name) || !IsSafeArchivePath(name) || IsSymbolicLink(entry)) throw new InvalidDataException("La copia contiene rutas duplicadas o no permitidas.");
+                expanded = checked(expanded + entry.Length); if (expanded > MaxExpandedLength) throw new InvalidDataException("La copia supera el límite de 2 GB descomprimidos.");
+            }
+            var manifestEntry = archive.GetEntry("manifest.json") ?? throw new InvalidDataException("Falta el manifiesto de la copia.");
+            BackupManifest? manifest;
+            await using (var input = manifestEntry.Open()) manifest = await JsonSerializer.DeserializeAsync<BackupManifest>(input, JsonOptions, ct);
+            if (manifest is null || manifest.Files is null || manifest.FormatVersion != 1 || manifest.SchemaVersion > DatabaseMigrations.CurrentVersion || manifest.SchemaVersion < 4)
+                throw new InvalidDataException("Esta copia tiene un formato o esquema que esta versión no admite.");
+            if (archive.GetEntry("database/library.db") is null || manifest.Files.Count + 1 != archive.Entries.Count)
+                throw new InvalidDataException("La lista de archivos de la copia está incompleta.");
+            var declaredFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var file in manifest.Files)
+            {
+                if (file is null || file.Path is null || file.Sha256 is null || file.Path == "manifest.json" || !IsSafeArchivePath(file.Path)
+                    || !declaredFiles.Add(file.Path) || !IsValidSha256(file.Sha256)
+                    || archive.GetEntry(file.Path) is not { } entry || entry.Length != file.Length)
+                    throw new InvalidDataException("La copia contiene un archivo distinto al declarado en el manifiesto.");
+                if (!string.Equals(await HashEntryAsync(entry, ct), file.Sha256, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"No se pudo verificar el contenido de {file.Path}.");
+            }
+            names.Remove("manifest.json");
+            if (!declaredFiles.SetEquals(names) || !declaredFiles.Contains("database/library.db"))
+                throw new InvalidDataException("El manifiesto no describe exactamente todos los archivos de la copia.");
+            return (stream, archive, manifest);
+        }
+        catch { stream.Dispose(); throw; }
+    }
+
+    private static async Task ExtractDatabaseAsync(ZipArchive archive, string destination, CancellationToken ct)
+    {
+        var entry = archive.GetEntry("database/library.db") ?? throw new InvalidDataException("Falta la base de datos de la copia.");
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        await using var input = entry.Open(); await using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 128 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        await input.CopyToAsync(output, ct);
+    }
+
+    private async Task RewriteBackupCoversAsync(ZipArchive archive, string database, string tempRoot, CancellationToken ct)
+    {
+        var coverRoot = Path.Combine(DataRoot, "Media", "Covers"); Directory.CreateDirectory(coverRoot);
+        var incoming = new List<(long Id, string Marker)>();
+        await using (var connection = await OpenDatabaseAsync(database, ct))
+        {
+            await using var query = connection.CreateCommand(); query.CommandText = "SELECT Id,CoverPath FROM Games WHERE CoverPath LIKE 'backup://%';";
+            await using var reader = await query.ExecuteReaderAsync(ct); while (await reader.ReadAsync(ct)) incoming.Add((reader.GetInt64(0), reader.GetString(1)[9..]));
+        }
+        await using var db = await OpenDatabaseAsync(database, ct);
+        foreach (var (id, name) in incoming)
+        {
+            var entry = archive.GetEntry("covers/" + name);
+            if (entry is null) continue;
+            var safeName = Path.GetFileName(name);
+            if (!string.Equals(name, safeName, StringComparison.Ordinal)) throw new InvalidDataException("Nombre de portada no válido.");
+            var finalPath = Path.Combine(coverRoot, Guid.NewGuid().ToString("N") + Path.GetExtension(safeName).ToLowerInvariant());
+            var temp = Path.Combine(tempRoot, safeName);
+            await using (var input = entry.Open()) await using (var output = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous)) await input.CopyToAsync(output, ct);
+            File.Move(temp, finalPath, overwrite: true);
+            await using var update = db.CreateCommand(); update.CommandText = "UPDATE Games SET CoverPath=$path WHERE Id=$id;";
+            update.Parameters.AddWithValue("$path", finalPath); update.Parameters.AddWithValue("$id", id); await update.ExecuteNonQueryAsync(ct);
+        }
+    }
+
+    private static async Task RemoveSecretsAndDisconnectAsync(string database, CancellationToken ct)
+    {
+        await using var connection = await OpenDatabaseAsync(database, ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA secure_delete=ON; DELETE FROM ProviderSessions; UPDATE ProviderAccounts SET IsActive=0; DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) IN ('sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported'); UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END; VACUUM;";
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private async Task CopyMachinePreferencesAsync(string source, string target, CancellationToken ct)
+    {
+        var local = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (File.Exists(source))
+        {
+            await using var current = await OpenDatabaseAsync(source, ct);
+            await using var query = current.CreateCommand(); query.CommandText = "SELECT Key,Value FROM Preferences WHERE Key LIKE 'startup.%' OR Key='sync.paused';";
+            await using var reader = await query.ExecuteReaderAsync(ct); while (await reader.ReadAsync(ct)) local[reader.GetString(0)] = reader.GetString(1);
+        }
+        await using var restored = await OpenDatabaseAsync(target, ct);
+        foreach (var item in local)
+        {
+            await using var save = restored.CreateCommand(); save.CommandText = "INSERT INTO Preferences(Key,Value) VALUES($key,$value) ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value;";
+            save.Parameters.AddWithValue("$key", item.Key); save.Parameters.AddWithValue("$value", item.Value); await save.ExecuteNonQueryAsync(ct);
+        }
+    }
+
+    private async Task MergeDatabaseAsync(string destination, string incoming, CancellationToken ct)
+    {
+        await using var connection = await OpenDatabaseAsync(destination, ct);
+        await using (var attach = connection.CreateCommand()) { attach.CommandText = "ATTACH DATABASE $path AS incoming;"; attach.Parameters.AddWithValue("$path", incoming); await attach.ExecuteNonQueryAsync(ct); }
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        try
+        {
+            await MergeGamesAsync(connection, (SqliteTransaction)transaction, ct);
+            await MergeCollectionsAndCopiesAsync(connection, (SqliteTransaction)transaction, ct);
+            await MergeSessionsAndLegacyAchievementsAsync(connection, (SqliteTransaction)transaction, ct);
+            await MergeProviderAchievementsAsync(connection, (SqliteTransaction)transaction, ct);
+            await using (var check = connection.CreateCommand())
+            {
+                check.Transaction = (SqliteTransaction)transaction; check.CommandText = "PRAGMA main.foreign_key_check;";
+                await using var reader = await check.ExecuteReaderAsync(ct);
+                if (await reader.ReadAsync(ct)) throw new InvalidDataException("La combinación produciría relaciones de datos no válidas.");
+            }
+            await transaction.CommitAsync(ct);
+        }
+        catch { await transaction.RollbackAsync(CancellationToken.None); throw; }
+        finally { await using var detach = connection.CreateCommand(); detach.CommandText = "DETACH DATABASE incoming;"; await detach.ExecuteNonQueryAsync(CancellationToken.None); }
+    }
+
+    private static async Task MergeGamesAsync(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        var rows = new List<(long Id, string StableId, string Title, string Tags, bool Favorite, bool Hidden)>();
+        await using (var read = connection.CreateCommand())
+        {
+            read.Transaction = tx; read.CommandText = "SELECT Id,StableId,Title,Tags,IsFavorite,IsHidden FROM incoming.Games;";
+            await using var reader = await read.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) rows.Add((reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetInt64(4) != 0, reader.GetInt64(5) != 0));
+        }
+        foreach (var row in rows)
+        {
+            await using var current = connection.CreateCommand(); current.Transaction = tx;
+            current.CommandText = """
+                SELECT DISTINCT d.Id,d.Tags,d.IsFavorite,d.IsHidden FROM main.Games d WHERE d.StableId=$stable OR EXISTS(
+                  SELECT 1 FROM incoming.GameCopies i JOIN main.GameCopies c ON c.Store=i.Store AND c.ExternalId=i.ExternalId AND c.ProviderNamespace IS i.ProviderNamespace AND c.CatalogItemId IS i.CatalogItemId
+                  WHERE i.GameId=$incoming AND c.GameId=d.Id);
+                """;
+            current.Parameters.AddWithValue("$stable", row.StableId); current.Parameters.AddWithValue("$incoming", row.Id);
+            await using var reader = await current.ExecuteReaderAsync(ct);
+            if (await reader.ReadAsync(ct))
+            {
+                if (await reader.ReadAsync(ct)) throw new InvalidDataException($"Las copias de «{row.Title}» corresponden a varios grupos existentes. Se canceló la combinación para evitar unirlos incorrectamente.");
+                await reader.DisposeAsync();
+                await using var mapped = connection.CreateCommand(); mapped.Transaction = tx;
+                mapped.CommandText = """
+                    SELECT d.Id,d.Tags,d.IsFavorite,d.IsHidden FROM main.Games d WHERE d.StableId=$stable OR EXISTS(
+                      SELECT 1 FROM incoming.GameCopies i JOIN main.GameCopies c ON c.Store=i.Store AND c.ExternalId=i.ExternalId AND c.ProviderNamespace IS i.ProviderNamespace AND c.CatalogItemId IS i.CatalogItemId
+                      WHERE i.GameId=$incoming AND c.GameId=d.Id) LIMIT 1;
+                    """;
+                mapped.Parameters.AddWithValue("$stable", row.StableId); mapped.Parameters.AddWithValue("$incoming", row.Id);
+                await using var mappedReader = await mapped.ExecuteReaderAsync(ct); await mappedReader.ReadAsync(ct);
+                var id = mappedReader.GetInt64(0); var tags = SplitTags(mappedReader.GetString(1)).Concat(SplitTags(row.Tags)).Distinct(StringComparer.OrdinalIgnoreCase);
+                var favorite = mappedReader.GetInt64(2) != 0 || row.Favorite; var hidden = mappedReader.GetInt64(3) != 0 && row.Hidden; await mappedReader.DisposeAsync();
+                await using var update = connection.CreateCommand(); update.Transaction = tx; update.CommandText = "UPDATE main.Games SET Tags=$tags,IsFavorite=$favorite,IsHidden=$hidden WHERE Id=$id;";
+                update.Parameters.AddWithValue("$tags", string.Join(", ", tags)); update.Parameters.AddWithValue("$favorite", favorite ? 1 : 0); update.Parameters.AddWithValue("$hidden", hidden ? 1 : 0); update.Parameters.AddWithValue("$id", id);
+                await update.ExecuteNonQueryAsync(ct);
+            }
+        }
+        await using var insert = connection.CreateCommand(); insert.Transaction = tx;
+        insert.CommandText = """
+            INSERT INTO main.Games(Title,Platform,ExecutablePath,Arguments,WorkingDirectory,CoverPath,Tags,IsFavorite,IsHidden,AddedAtUtc,StableId)
+            SELECT i.Title,i.Platform,i.ExecutablePath,i.Arguments,i.WorkingDirectory,i.CoverPath,i.Tags,i.IsFavorite,i.IsHidden,i.AddedAtUtc,i.StableId FROM incoming.Games i
+            WHERE NOT EXISTS(SELECT 1 FROM main.Games d WHERE d.StableId=i.StableId OR EXISTS(
+              SELECT 1 FROM incoming.GameCopies ic JOIN main.GameCopies c ON c.Store=ic.Store AND c.ExternalId=ic.ExternalId AND c.ProviderNamespace IS ic.ProviderNamespace AND c.CatalogItemId IS ic.CatalogItemId WHERE ic.GameId=i.Id AND c.GameId=d.Id));
+            """;
+        await insert.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task MergeCollectionsAndCopiesAsync(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        await using (var collections = connection.CreateCommand())
+        {
+            collections.Transaction = tx;
+            collections.CommandText = "INSERT INTO main.Collections(Name,StableId) SELECT i.Name,i.StableId FROM incoming.Collections i WHERE NOT EXISTS(SELECT 1 FROM main.Collections d WHERE d.StableId=i.StableId OR d.Name=i.Name COLLATE NOCASE);";
+            await collections.ExecuteNonQueryAsync(ct);
+        }
+        var columns = await GetTableColumnsAsync(connection, "GameCopies", ct);
+        var names = columns.Where(column => column != "Id").ToArray();
+        var projection = names.Select(column => column switch
+        {
+            "GameId" => "(SELECT d.Id FROM main.Games d JOIN incoming.Games g ON g.StableId=d.StableId OR EXISTS(SELECT 1 FROM incoming.GameCopies ic JOIN main.GameCopies c ON c.Store=ic.Store AND c.ExternalId=ic.ExternalId AND c.ProviderNamespace IS ic.ProviderNamespace AND c.CatalogItemId IS ic.CatalogItemId WHERE ic.GameId=g.Id AND c.GameId=d.Id) WHERE g.Id=i.GameId LIMIT 1) AS GameId",
+            _ => "i.[" + column + "]"
+        });
+        var notExists = "NOT EXISTS(SELECT 1 FROM main.GameCopies d WHERE d.StableId=i.StableId OR (d.Store=i.Store AND d.ExternalId=i.ExternalId AND d.ProviderNamespace IS i.ProviderNamespace AND d.CatalogItemId IS i.CatalogItemId))";
+        await using (var copies = connection.CreateCommand())
+        {
+            copies.Transaction = tx;
+            copies.CommandText = $"INSERT OR IGNORE INTO main.GameCopies({string.Join(',', names.Select(name => "[" + name + "]"))}) SELECT {string.Join(',', projection)} FROM incoming.GameCopies i WHERE {notExists} AND EXISTS(SELECT 1 FROM main.Games d JOIN incoming.Games g ON g.StableId=d.StableId OR EXISTS(SELECT 1 FROM incoming.GameCopies ic JOIN main.GameCopies c ON c.Store=ic.Store AND c.ExternalId=ic.ExternalId AND c.ProviderNamespace IS ic.ProviderNamespace AND c.CatalogItemId IS ic.CatalogItemId WHERE ic.GameId=g.Id AND c.GameId=d.Id) WHERE g.Id=i.GameId);";
+            await copies.ExecuteNonQueryAsync(ct);
+        }
+        await using (var times = connection.CreateCommand())
+        {
+            times.Transaction = tx;
+            times.CommandText = """
+                UPDATE main.GameCopies AS d SET PlaytimeSeconds=(SELECT i.PlaytimeSeconds FROM incoming.GameCopies i WHERE i.StableId=d.StableId OR (i.Store=d.Store AND i.ExternalId=d.ExternalId AND i.ProviderNamespace IS d.ProviderNamespace AND i.CatalogItemId IS d.CatalogItemId) ORDER BY i.LastSyncedAtUtc DESC LIMIT 1),
+                    LastPlayedAtUtc=(SELECT i.LastPlayedAtUtc FROM incoming.GameCopies i WHERE i.StableId=d.StableId OR (i.Store=d.Store AND i.ExternalId=d.ExternalId AND i.ProviderNamespace IS d.ProviderNamespace AND i.CatalogItemId IS d.CatalogItemId) ORDER BY i.LastSyncedAtUtc DESC LIMIT 1),
+                    LastSyncedAtUtc=(SELECT i.LastSyncedAtUtc FROM incoming.GameCopies i WHERE i.StableId=d.StableId OR (i.Store=d.Store AND i.ExternalId=d.ExternalId AND i.ProviderNamespace IS d.ProviderNamespace AND i.CatalogItemId IS d.CatalogItemId) ORDER BY i.LastSyncedAtUtc DESC LIMIT 1)
+                WHERE EXISTS(SELECT 1 FROM incoming.GameCopies i WHERE (i.StableId=d.StableId OR (i.Store=d.Store AND i.ExternalId=d.ExternalId AND i.ProviderNamespace IS d.ProviderNamespace AND i.CatalogItemId IS d.CatalogItemId)) AND i.LastSyncedAtUtc IS NOT NULL AND (d.LastSyncedAtUtc IS NULL OR i.LastSyncedAtUtc>d.LastSyncedAtUtc));
+                """;
+            await times.ExecuteNonQueryAsync(ct);
+        }
+        await using (var links = connection.CreateCommand())
+        {
+            links.Transaction = tx;
+            links.CommandText = "INSERT OR IGNORE INTO main.GameCollections(GameId,CollectionId) SELECT d.Id,c.Id FROM incoming.GameCollections link JOIN incoming.Games ig ON ig.Id=link.GameId JOIN main.Games d ON d.StableId=ig.StableId OR EXISTS(SELECT 1 FROM incoming.GameCopies i JOIN main.GameCopies mc ON mc.Store=i.Store AND mc.ExternalId=i.ExternalId AND mc.ProviderNamespace IS i.ProviderNamespace AND mc.CatalogItemId IS i.CatalogItemId WHERE i.GameId=ig.Id AND mc.GameId=d.Id) JOIN incoming.Collections ic ON ic.Id=link.CollectionId JOIN main.Collections c ON c.Name=ic.Name COLLATE NOCASE;";
+            await links.ExecuteNonQueryAsync(ct);
+        }
+    }
+
+    private static async Task MergeSessionsAndLegacyAchievementsAsync(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        await using (var sessions = connection.CreateCommand())
+        {
+            sessions.Transaction = tx;
+            sessions.CommandText = """
+                INSERT OR IGNORE INTO main.PlaySessions(GameId,GameCopyId,StartedAtUtc,EndedAtUtc,DurationSeconds,State,StableId)
+                SELECT g.Id,(SELECT d.Id FROM main.GameCopies d WHERE d.StableId=c.StableId OR (d.Store=c.Store AND d.ExternalId=c.ExternalId AND d.ProviderNamespace IS c.ProviderNamespace AND d.CatalogItemId IS c.CatalogItemId) LIMIT 1),s.StartedAtUtc,s.EndedAtUtc,s.DurationSeconds,CASE WHEN s.State='Running' THEN 'Interrupted' ELSE s.State END,s.StableId
+                FROM incoming.PlaySessions s JOIN incoming.Games ig ON ig.Id=s.GameId JOIN main.Games g ON g.StableId=ig.StableId OR EXISTS(SELECT 1 FROM incoming.GameCopies linked JOIN main.GameCopies local ON local.Store=linked.Store AND local.ExternalId=linked.ExternalId AND local.ProviderNamespace IS linked.ProviderNamespace AND local.CatalogItemId IS linked.CatalogItemId WHERE linked.GameId=ig.Id AND local.GameId=g.Id)
+                LEFT JOIN incoming.GameCopies c ON c.Id=s.GameCopyId;
+                """;
+            await sessions.ExecuteNonQueryAsync(ct);
+        }
+        await using var achievements = connection.CreateCommand(); achievements.Transaction = tx;
+        achievements.CommandText = "INSERT OR IGNORE INTO main.GameAchievements(GameCopyId,ExternalId,Name,Description,IconUrl,IsUnlocked,UnlockedAtUtc,IsSecret) SELECT d.Id,a.ExternalId,a.Name,a.Description,a.IconUrl,a.IsUnlocked,a.UnlockedAtUtc,a.IsSecret FROM incoming.GameAchievements a JOIN incoming.GameCopies c ON c.Id=a.GameCopyId JOIN main.GameCopies d ON d.StableId=c.StableId OR (d.Store=c.Store AND d.ExternalId=c.ExternalId AND d.ProviderNamespace IS c.ProviderNamespace AND d.CatalogItemId IS c.CatalogItemId);";
+        await achievements.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task MergeProviderAchievementsAsync(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        await using (var accounts = connection.CreateCommand())
+        {
+            accounts.Transaction = tx; accounts.CommandText = "INSERT OR IGNORE INTO main.ProviderAccounts(Provider,ExternalAccountId,DisplayName,IsActive,LastSuccessfulSyncUtc) SELECT Provider,ExternalAccountId,DisplayName,0,LastSuccessfulSyncUtc FROM incoming.ProviderAccounts;";
+            await accounts.ExecuteNonQueryAsync(ct);
+        }
+        await using (var ownership = connection.CreateCommand())
+        {
+            ownership.Transaction = tx;
+            ownership.CommandText = """
+                INSERT INTO main.GameCopyOwnership(AccountId,GameCopyId,IsPresent,LastSeenAtUtc,LastCompleteSyncId,PlaytimeSeconds,PlaytimeObservedAtUtc)
+                SELECT a.Id,d.Id,o.IsPresent,o.LastSeenAtUtc,o.LastCompleteSyncId,o.PlaytimeSeconds,o.PlaytimeObservedAtUtc FROM incoming.GameCopyOwnership o
+                JOIN incoming.ProviderAccounts ia ON ia.Id=o.AccountId JOIN main.ProviderAccounts a ON a.Provider=ia.Provider AND a.ExternalAccountId=ia.ExternalAccountId
+                JOIN incoming.GameCopies ic ON ic.Id=o.GameCopyId JOIN main.GameCopies d ON d.StableId=ic.StableId OR (d.Store=ic.Store AND d.ExternalId=ic.ExternalId AND d.ProviderNamespace IS ic.ProviderNamespace AND d.CatalogItemId IS ic.CatalogItemId)
+                WHERE 1=1
+                ON CONFLICT(AccountId,GameCopyId) DO UPDATE SET IsPresent=excluded.IsPresent,LastSeenAtUtc=excluded.LastSeenAtUtc,LastCompleteSyncId=excluded.LastCompleteSyncId,PlaytimeSeconds=COALESCE(excluded.PlaytimeSeconds,GameCopyOwnership.PlaytimeSeconds),PlaytimeObservedAtUtc=COALESCE(excluded.PlaytimeObservedAtUtc,GameCopyOwnership.PlaytimeObservedAtUtc) WHERE excluded.LastSeenAtUtc>GameCopyOwnership.LastSeenAtUtc;
+                """;
+            await ownership.ExecuteNonQueryAsync(ct);
+        }
+        await using (var catalogs = connection.CreateCommand())
+        {
+            catalogs.Transaction = tx; catalogs.CommandText = "INSERT OR IGNORE INTO main.AchievementCatalogs(Provider,ScopeId,Locale,CatalogState,CatalogObservedAtUtc,UniqueDefinitionCount) SELECT Provider,ScopeId,Locale,CatalogState,CatalogObservedAtUtc,UniqueDefinitionCount FROM incoming.AchievementCatalogs;";
+            await catalogs.ExecuteNonQueryAsync(ct);
+        }
+        await using (var definitions = connection.CreateCommand())
+        {
+            definitions.Transaction = tx;
+            definitions.CommandText = """
+                INSERT OR IGNORE INTO main.AchievementDefinitions(CatalogId,ExternalId,SetId,LockedName,UnlockedName,LockedDescription,UnlockedDescription,LockedIconUrl,UnlockedIconUrl,IsSecret,IsBase,ExperiencePoints,Tier,RarityPercent,IsActive)
+                SELECT d.Id,i.ExternalId,i.SetId,i.LockedName,i.UnlockedName,i.LockedDescription,i.UnlockedDescription,i.LockedIconUrl,i.UnlockedIconUrl,i.IsSecret,i.IsBase,i.ExperiencePoints,i.Tier,i.RarityPercent,i.IsActive
+                FROM incoming.AchievementDefinitions i JOIN incoming.AchievementCatalogs ic ON ic.Id=i.CatalogId JOIN main.AchievementCatalogs d ON d.Provider=ic.Provider AND d.ScopeId=ic.ScopeId;
+                """;
+            await definitions.ExecuteNonQueryAsync(ct);
+        }
+        await using (var links = connection.CreateCommand())
+        {
+            links.Transaction = tx;
+            links.CommandText = "INSERT OR IGNORE INTO main.AchievementCatalogCopies(GameCopyId,CatalogId) SELECT d.Id,c.Id FROM incoming.AchievementCatalogCopies l JOIN incoming.GameCopies ic ON ic.Id=l.GameCopyId JOIN main.GameCopies d ON d.StableId=ic.StableId OR (d.Store=ic.Store AND d.ExternalId=ic.ExternalId AND d.ProviderNamespace IS ic.ProviderNamespace AND d.CatalogItemId IS ic.CatalogItemId) JOIN incoming.AchievementCatalogs ix ON ix.Id=l.CatalogId JOIN main.AchievementCatalogs c ON c.Provider=ix.Provider AND c.ScopeId=ix.ScopeId;";
+            await links.ExecuteNonQueryAsync(ct);
+        }
+        await using (var states = connection.CreateCommand())
+        {
+            states.Transaction = tx;
+            states.CommandText = """
+                INSERT INTO main.AchievementSyncStates(ProviderAccountId,CatalogId,CatalogReadState,ProgressReadState,LastCatalogSuccessUtc,LastProgressSuccessUtc,LastAttemptUtc,LastErrorCategory)
+                SELECT a.Id,c.Id,s.CatalogReadState,s.ProgressReadState,s.LastCatalogSuccessUtc,s.LastProgressSuccessUtc,s.LastAttemptUtc,s.LastErrorCategory
+                FROM incoming.AchievementSyncStates s JOIN incoming.ProviderAccounts ia ON ia.Id=s.ProviderAccountId JOIN main.ProviderAccounts a ON a.Provider=ia.Provider AND a.ExternalAccountId=ia.ExternalAccountId
+                JOIN incoming.AchievementCatalogs ic ON ic.Id=s.CatalogId JOIN main.AchievementCatalogs c ON c.Provider=ic.Provider AND c.ScopeId=ic.ScopeId WHERE s.ProgressReadState='Current'
+                ON CONFLICT(ProviderAccountId,CatalogId) DO UPDATE SET CatalogReadState=excluded.CatalogReadState,ProgressReadState=excluded.ProgressReadState,LastCatalogSuccessUtc=excluded.LastCatalogSuccessUtc,LastProgressSuccessUtc=excluded.LastProgressSuccessUtc,LastAttemptUtc=excluded.LastAttemptUtc,LastErrorCategory=excluded.LastErrorCategory
+                WHERE excluded.LastProgressSuccessUtc IS NOT NULL AND (AchievementSyncStates.LastProgressSuccessUtc IS NULL OR excluded.LastProgressSuccessUtc>AchievementSyncStates.LastProgressSuccessUtc);
+                """;
+            await states.ExecuteNonQueryAsync(ct);
+        }
+        await using (var playerStates = connection.CreateCommand())
+        {
+            playerStates.Transaction = tx;
+            playerStates.CommandText = """
+                INSERT INTO main.AchievementPlayerStates(ProviderAccountId,DefinitionId,State,Progress,ProgressTarget,UnlockedAtUtc,ObservedAtUtc)
+                SELECT a.Id,d.Id,s.State,s.Progress,s.ProgressTarget,s.UnlockedAtUtc,s.ObservedAtUtc FROM incoming.AchievementPlayerStates s
+                JOIN incoming.ProviderAccounts ia ON ia.Id=s.ProviderAccountId JOIN main.ProviderAccounts a ON a.Provider=ia.Provider AND a.ExternalAccountId=ia.ExternalAccountId
+                JOIN incoming.AchievementDefinitions id ON id.Id=s.DefinitionId JOIN incoming.AchievementCatalogs ic ON ic.Id=id.CatalogId JOIN main.AchievementCatalogs c ON c.Provider=ic.Provider AND c.ScopeId=ic.ScopeId
+                JOIN main.AchievementDefinitions d ON d.CatalogId=c.Id AND d.SetId=id.SetId AND d.ExternalId=id.ExternalId
+                JOIN incoming.AchievementSyncStates sourceState ON sourceState.ProviderAccountId=s.ProviderAccountId AND sourceState.CatalogId=id.CatalogId AND sourceState.ProgressReadState='Current' WHERE 1=1
+                ON CONFLICT(ProviderAccountId,DefinitionId) DO UPDATE SET State=excluded.State,Progress=excluded.Progress,ProgressTarget=excluded.ProgressTarget,UnlockedAtUtc=excluded.UnlockedAtUtc,ObservedAtUtc=excluded.ObservedAtUtc WHERE excluded.ObservedAtUtc>AchievementPlayerStates.ObservedAtUtc;
+                """;
+            await playerStates.ExecuteNonQueryAsync(ct);
+        }
+        await using var awards = connection.CreateCommand(); awards.Transaction = tx;
+        awards.CommandText = """
+            INSERT INTO main.AchievementPlayerAwards(ProviderAccountId,CatalogId,SetId,AwardType,UnlockedAtUtc,ObservedAtUtc)
+            SELECT a.Id,c.Id,s.SetId,s.AwardType,s.UnlockedAtUtc,s.ObservedAtUtc FROM incoming.AchievementPlayerAwards s
+            JOIN incoming.ProviderAccounts ia ON ia.Id=s.ProviderAccountId JOIN main.ProviderAccounts a ON a.Provider=ia.Provider AND a.ExternalAccountId=ia.ExternalAccountId
+            JOIN incoming.AchievementCatalogs ic ON ic.Id=s.CatalogId JOIN main.AchievementCatalogs c ON c.Provider=ic.Provider AND c.ScopeId=ic.ScopeId
+            JOIN incoming.AchievementSyncStates sourceState ON sourceState.ProviderAccountId=s.ProviderAccountId AND sourceState.CatalogId=s.CatalogId AND sourceState.ProgressReadState='Current' WHERE 1=1
+            ON CONFLICT(ProviderAccountId,CatalogId,SetId,AwardType) DO UPDATE SET UnlockedAtUtc=excluded.UnlockedAtUtc,ObservedAtUtc=excluded.ObservedAtUtc WHERE excluded.ObservedAtUtc>AchievementPlayerAwards.ObservedAtUtc;
+            """;
+        await awards.ExecuteNonQueryAsync(ct);
+    }
+
+    private static IEnumerable<string> SplitTags(string value) => value.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(item => item.Length > 0);
+    private static async Task<string[]> GetTableColumnsAsync(SqliteConnection connection, string table, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand(); command.CommandText = $"PRAGMA main.table_info([{table}]);";
+        var result = new List<string>(); await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct)) result.Add(reader.GetString(1)); return result.ToArray();
+    }
+    private static async Task<bool> HasRunningSessionsAsync(string database, CancellationToken ct)
+    {
+        await using var connection = await OpenDatabaseAsync(database, ct); await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT EXISTS(SELECT 1 FROM PlaySessions WHERE State='Running');"; return Convert.ToInt32(await command.ExecuteScalarAsync(ct)) != 0;
+    }
+    private static async Task<int> CountAsync(SqliteConnection connection, string table, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand(); command.CommandText = $"SELECT COUNT(*) FROM [{table}];"; return Convert.ToInt32(await command.ExecuteScalarAsync(ct));
+    }
+    private static async Task<int> ScalarIntAsync(SqliteConnection connection, string sql, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand(); command.CommandText = sql; return Convert.ToInt32(await command.ExecuteScalarAsync(ct));
+    }
+    private static async Task<SqliteConnection> OpenDatabaseAsync(string path, CancellationToken ct, bool create = false)
+    {
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = create ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite, ForeignKeys = true, Pooling = false }.ToString());
+        await connection.OpenAsync(ct); return connection;
+    }
+    private static async Task SnapshotDatabaseAsync(string sourcePath, string destinationPath, CancellationToken ct)
+    {
+        await using var source = await OpenDatabaseAsync(sourcePath, ct); await using var destination = await OpenDatabaseAsync(destinationPath, ct, create: true); source.BackupDatabase(destination);
+    }
+    private static async Task ValidateDatabaseAsync(string path, CancellationToken ct)
+    {
+        await using var connection = await OpenDatabaseAsync(path, ct);
+        await using var integrity = connection.CreateCommand(); integrity.CommandText = "PRAGMA integrity_check;";
+        if (!string.Equals(Convert.ToString(await integrity.ExecuteScalarAsync(ct)), "ok", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("La base de datos de la copia no supera la verificación de integridad.");
+        await using var foreign = connection.CreateCommand(); foreign.CommandText = "PRAGMA foreign_key_check;";
+        await using var reader = await foreign.ExecuteReaderAsync(ct); if (await reader.ReadAsync(ct)) throw new InvalidDataException("La copia contiene relaciones de datos no válidas.");
+    }
+    private static async Task SwapDatabaseAsync(string staged, string destination, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested(); Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        await CheckpointAndCloseAsync(destination, ct);
+        await CheckpointAndCloseAsync(staged, ct);
+        var rollback = destination + ".before-restore"; if (File.Exists(rollback)) File.Delete(rollback);
+        if (File.Exists(destination)) File.Move(destination, rollback, overwrite: true);
+        try { File.Move(staged, destination); }
+        catch { if (File.Exists(rollback)) File.Move(rollback, destination, overwrite: true); throw; }
+    }
+    private static async Task RollbackDatabaseSwapAsync(string destination, string stagingRoot, CancellationToken ct)
+    {
+        await Task.Yield(); SqliteConnection.ClearAllPools(); DeleteSqliteSidecars(destination); var rollback = destination + ".before-restore";
+        if (File.Exists(destination)) File.Delete(destination);
+        if (File.Exists(rollback)) File.Move(rollback, destination, overwrite: true);
+    }
+    private static async Task CheckpointAndCloseAsync(string database, CancellationToken ct)
+    {
+        if (!File.Exists(database)) return;
+        SqliteConnection.ClearAllPools();
+        await using (var connection = await OpenDatabaseAsync(database, ct))
+        {
+            await using var checkpoint = connection.CreateCommand(); checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);"; await checkpoint.ExecuteNonQueryAsync(ct);
+            await using var journal = connection.CreateCommand(); journal.CommandText = "PRAGMA journal_mode=DELETE;"; await journal.ExecuteScalarAsync(ct);
+        }
+        SqliteConnection.ClearAllPools();
+        DeleteSqliteSidecars(database);
+    }
+    private static void DeleteSqliteSidecars(string database)
+    {
+        foreach (var suffix in new[] { "-wal", "-shm", "-journal" })
+        {
+            var sidecar = database + suffix;
+            if (File.Exists(sidecar)) File.Delete(sidecar);
+        }
+    }
+    private static bool IsSafeArchivePath(string path) => !string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path) && !path.Contains('\\') && !path.Contains(':')
+        && path.Split('/').All(part => part is not ("" or "." or "..")) && (path == "manifest.json" || path == "database/library.db" || path.StartsWith("covers/", StringComparison.Ordinal));
+    private static bool IsValidSha256(string value) => value.Length == 64 && value.All(character => char.IsAsciiHexDigit(character));
+    private static bool IsSymbolicLink(ZipArchiveEntry entry) => ((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000;
+    private static async Task<string> HashFileAsync(string path, CancellationToken ct)
+    {
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 128 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        return Convert.ToHexString(await SHA256.HashDataAsync(stream, ct));
+    }
+    private static async Task<string> HashEntryAsync(ZipArchiveEntry entry, CancellationToken ct)
+    {
+        await using var stream = entry.Open(); return Convert.ToHexString(await SHA256.HashDataAsync(stream, ct));
+    }
+    private static string GetAppVersion() => typeof(LibraryBackupService).Assembly.GetName().Version?.ToString() ?? "unknown";
+    private static void TryDeleteDirectory(string path) { try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { } }
+}

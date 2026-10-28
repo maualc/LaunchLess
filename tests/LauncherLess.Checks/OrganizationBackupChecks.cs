@@ -1,0 +1,139 @@
+using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Services;
+using Microsoft.Data.Sqlite;
+using System.IO;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+internal static partial class Program
+{
+    private static async Task RunOrganizationChecksAsync()
+    {
+        using var library = new TemporaryLibrary(); await library.Store.InitializeAsync();
+        await library.SqlAsync("""
+            INSERT INTO Games(Title,Platform,ExecutablePath,Tags,IsFavorite,IsHidden,AddedAtUtc) VALUES
+              ('Portal 2','Steam','steam://rungameid/1','historia',1,0,'2026-01-01T00:00:00Z'),
+              ('Portal 2','Epic','com.epicgames.launcher://apps/p2','cooperativo',0,1,'2026-01-01T00:00:00Z');
+            INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,SourceTitle) VALUES
+              (1,'Steam','1','steam://rungameid/1','Portal 2'),(2,'Epic','p2','com.epicgames.launcher://apps/p2','Portal 2 Deluxe');
+            INSERT INTO Collections(Name) VALUES('A'),('B');
+            INSERT INTO GameCollections(GameId,CollectionId) SELECT 1,Id FROM Collections WHERE Name='A';
+            INSERT INTO GameCollections(GameId,CollectionId) SELECT 2,Id FROM Collections WHERE Name='B';
+            INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,EndedAtUtc,DurationSeconds,State) VALUES
+              (1,1,'2026-01-01T00:00:00Z','2026-01-01T00:10:00Z',600,'Finished'),
+              (2,2,'2026-01-02T00:00:00Z','2026-01-02T00:15:00Z',900,'Finished'),
+              (2,NULL,'2026-01-03T00:00:00Z','2026-01-03T00:02:00Z',120,'Finished');
+            INSERT INTO GameAchievements(GameCopyId,ExternalId,Name,IsUnlocked) VALUES(2,'epic-award','Premio Epic',1);
+            INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,State) VALUES(2,2,'2026-01-04T00:00:00Z','Running');
+            """);
+        try { await library.Store.MergeGamesAsync(1, 2); throw new Exception("La fusión permitió una sesión activa"); }
+        catch (InvalidOperationException) { Check(true, "Fusión bloqueada durante sesión activa"); }
+        await library.SqlAsync("UPDATE PlaySessions SET State='Finished',EndedAtUtc='2026-01-04T00:10:00Z',DurationSeconds=600 WHERE State='Running';");
+        await library.Store.MergeGamesAsync(1, 2);
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM Games;") == 1, "Fusión explícita conserva un juego principal");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE GameId=1;") == 2, "Fusión conserva todas las copias");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM PlaySessions WHERE GameId=1;") == 4, "Fusión mueve sesiones ligadas y conserva legado");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameCollections gc JOIN Collections c ON c.Id=gc.CollectionId WHERE gc.GameId=1 AND c.Name IN('A','B');") == 2, "Fusión une colecciones");
+        Check(await library.ScalarAsync("SELECT IsFavorite*10+IsHidden FROM Games WHERE Id=1;") == 10, "Fusión conserva favoritos y aclara oculto");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameAchievements WHERE GameCopyId=2 AND ExternalId='epic-award';") == 1, "Premios continúan en su copia de origen tras la fusión");
+        await library.SqlAsync("INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,State) VALUES(1,1,'2026-01-05T00:00:00Z','Running');");
+        try { await library.Store.SplitGameCopiesAsync(1, [1], "Steam copy"); throw new Exception("La separación permitió una sesión activa"); }
+        catch (InvalidOperationException) { Check(true, "Separación bloqueada durante sesión activa"); }
+        await library.SqlAsync("UPDATE PlaySessions SET State='Finished',EndedAtUtc='2026-01-04T00:10:00Z',DurationSeconds=600 WHERE State='Running';");
+        var newId = await library.Store.SplitGameCopiesAsync(1, [1], "Portal 2");
+        Check(await library.ScalarAsync($"SELECT COUNT(*) FROM Games WHERE Id={newId};") == 1, "Separación crea juego independiente");
+        Check(await library.ScalarAsync($"SELECT COUNT(*) FROM GameCopies WHERE GameId={newId};") == 1, "Separación mueve la copia elegida");
+        Check(await library.ScalarAsync($"SELECT COUNT(*) FROM PlaySessions WHERE GameId={newId} AND GameCopyId=1;") == 2, "Separación mueve sesiones con la copia");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM PlaySessions WHERE GameId=1 AND GameCopyId IS NULL;") == 1, "Sesión anterior sin copia sigue en el grupo original");
+        Check(await library.ScalarAsync("SELECT COUNT(DISTINCT StableId) FROM Games;") == 2, "Juegos conservan identidades estables distintas");
+
+        using var suggestionsLibrary = new TemporaryLibrary(); await suggestionsLibrary.Store.InitializeAsync();
+        await suggestionsLibrary.SqlAsync("""
+            INSERT INTO Games(Title,ExecutablePath,AddedAtUtc) VALUES('Portal 2','one','2026-01-01T00:00:00Z'),('Portals 2','two','2026-01-01T00:00:00Z'),('Portal 2 Deluxe','three','2026-01-01T00:00:00Z');
+            """);
+        var suggestions = await suggestionsLibrary.Store.GetDuplicateSuggestionsAsync();
+        Check(suggestions.Any(item => item.First.Title == "Portal 2" && item.Second.Title == "Portals 2"), "Se sugieren coincidencias aproximadas sin fusionar automáticamente");
+        Check(suggestions.All(item => !(item.First.Title == "Portal 2" && item.Second.Title == "Portal 2 Deluxe")), "No se sugieren ediciones distintas como duplicados");
+    }
+
+    private static async Task RunBackupChecksAsync()
+    {
+        using var source = new TemporaryLibrary(); await source.Store.InitializeAsync();
+        var cover = Path.Combine(source.Root, "manual.png"); await File.WriteAllBytesAsync(cover, [137, 80, 78, 71]);
+        await source.SqlAsync("""
+            INSERT INTO Games(Title,ExecutablePath,CoverPath,AddedAtUtc) VALUES('Backup game','missing.exe',$cover,'2026-01-01T00:00:00Z');
+            INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,SourceTitle) VALUES(1,'Equipo','missing.exe','missing.exe','Backup game');
+            INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,DurationSeconds,State) VALUES(1,1,'2026-01-02T00:00:00Z',123,'Running');
+            INSERT INTO ProviderAccounts(Provider,ExternalAccountId,DisplayName,IsActive) VALUES('Steam','76561198000000000','Cuenta backup',1);
+            INSERT INTO ProviderSessions(AccountId,ProtectedSession,UpdatedAtUtc) VALUES(1,x'010203','2026-01-02T00:00:00Z');
+            INSERT INTO Preferences(Key,Value) VALUES('steam.apiKey.protected','SECRET_DO_NOT_EXPORT'),('appearance','Oscuro'),('startup.tray','true');
+            """.Replace("$cover", $"'{cover.Replace("'", "''", StringComparison.Ordinal)}'", StringComparison.Ordinal));
+        var backup = Path.Combine(source.Root, "library.llbackup");
+        await new LibraryBackupService(source.Store).ExportAsync(backup);
+        var preview = await new LibraryBackupService(source.Store).InspectAsync(backup);
+        Check(preview.Games == 1 && preview.Copies == 1 && preview.Sessions == 1, "Copia cifrada en formato versionado e inspección previa");
+
+        using var destination = new TemporaryLibrary(); await destination.Store.InitializeAsync();
+        var targetBackup = new LibraryBackupService(destination.Store);
+        await targetBackup.RestoreReplaceAsync(backup);
+        Check((await destination.Store.GetProfileAsync()).GamesTotal == 1, "Restauración completa sustituye la biblioteca mediante staging");
+        Check(await destination.ScalarAsync("SELECT COUNT(*) FROM PlaySessions WHERE State='Interrupted';") == 1, "Sesiones activas del respaldo quedan interrumpidas en la copia restaurada");
+        Check(await destination.ScalarAsync("SELECT COUNT(*) FROM ProviderSessions;") == 0 && await destination.ScalarAsync("SELECT COUNT(*) FROM Preferences WHERE Key='steam.apiKey.protected';") == 0, "La copia restaura sin sesiones ni credenciales protegidas");
+        Check(await destination.ScalarAsync("SELECT IsActive FROM ProviderAccounts WHERE Provider='Steam';") == 0, "Las cuentas restauradas quedan desconectadas");
+        Check(await destination.ScalarAsync("SELECT COUNT(*) FROM Games WHERE CoverPath IS NOT NULL AND CoverPath LIKE '%\\Media\\Covers\\%';") == 1, "Portadas manuales se restauran a la carpeta de medios local");
+        Check(Directory.GetFiles(Path.Combine(destination.Root, "Backups"), "before-restore-*.llbackup").Length == 1, "Restauración crea copia automática de recuperación");
+        await targetBackup.RestoreMergeAsync(backup);
+        await targetBackup.RestoreMergeAsync(backup);
+        Check(await destination.ScalarAsync("SELECT COUNT(*) FROM Games;") == 1 && await destination.ScalarAsync("SELECT COUNT(*) FROM GameCopies;") == 1, "Combinar la misma copia dos veces es idempotente");
+        Check(await destination.ScalarAsync("SELECT COUNT(*) FROM PlaySessions;") == 1, "Combinar no duplica sesiones con ID estable");
+
+        using var independentSource = new TemporaryLibrary(); await independentSource.Store.InitializeAsync();
+        using var independentTarget = new TemporaryLibrary(); await independentTarget.Store.InitializeAsync();
+        await independentSource.SqlAsync("INSERT INTO Games(Title,Platform,ExecutablePath,AddedAtUtc) VALUES('Steam Portal 2','Steam','','2026-01-01T00:00:00Z'); INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,SourceTitle) VALUES(1,'Steam','620','steam://rungameid/620','Steam Portal 2'); INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,DurationSeconds,State) VALUES(1,1,'2026-01-02T00:00:00Z',60,'Finished');");
+        await independentTarget.SqlAsync("INSERT INTO Games(Title,Platform,ExecutablePath,Tags,IsFavorite,AddedAtUtc) VALUES('Portal 2','Steam','','co-op',1,'2026-01-01T00:00:00Z'); INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,SourceTitle) VALUES(1,'Steam','620','steam://rungameid/620','Portal 2'); INSERT INTO Collections(Name) VALUES('Pendientes');");
+        var independentBackup = Path.Combine(independentSource.Root, "independent.llbackup");
+        await new LibraryBackupService(independentSource.Store).ExportAsync(independentBackup);
+        var independentService = new LibraryBackupService(independentTarget.Store);
+        var mergePreview = await independentService.InspectMergeAsync(independentBackup);
+        Check(mergePreview.MatchingGames == 1 && mergePreview.NewGames == 0 && mergePreview.TitleConflicts == 1, "La vista previa reconoce el mismo juego por la identidad de tienda entre bibliotecas independientes");
+        await independentService.RestoreMergeAsync(independentBackup);
+        await independentService.RestoreMergeAsync(independentBackup);
+        Check(await independentTarget.ScalarAsync("SELECT COUNT(*) FROM Games;") == 1 && await independentTarget.ScalarAsync("SELECT COUNT(*) FROM GameCopies;") == 1, "Combinar bibliotecas independientes agrupa copias por identidad de tienda y es idempotente");
+        Check(await independentTarget.ScalarAsync("SELECT COUNT(*) FROM PlaySessions;") == 1 && await independentTarget.ScalarAsync("SELECT SUM(DurationSeconds) FROM PlaySessions;") == 60, "La combinación independiente conserva una sesión sin duplicarla");
+        Check(await independentTarget.ScalarAsync("SELECT COUNT(*) FROM Games WHERE Title='Portal 2' AND Tags='co-op' AND IsFavorite=1;") == 1, "La combinación conserva el título local, etiquetas y favoritos");
+
+        var corrupt = Path.Combine(source.Root, "corrupt.llbackup"); await File.WriteAllBytesAsync(corrupt, [1, 2, 3, 4]);
+        try { await targetBackup.InspectAsync(corrupt); throw new Exception("Se aceptó una copia corrupta"); }
+        catch (InvalidDataException) { Check(true, "Se rechaza una copia corrupta antes de escribir datos"); }
+
+        var malformed = Path.Combine(source.Root, "malformed-manifest.llbackup");
+        using (var input = ZipFile.OpenRead(backup))
+        await using (var outputStream = new FileStream(malformed, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+        using (var output = new ZipArchive(outputStream, ZipArchiveMode.Create, leaveOpen: false))
+        {
+            var databaseEntry = input.GetEntry("database/library.db")!;
+            var bytes = new byte[checked((int)databaseEntry.Length)];
+            await using (var entryStream = databaseEntry.Open()) await entryStream.ReadExactlyAsync(bytes);
+            var fileInfo = new BackupFileEntry("database/library.db", bytes.Length, Convert.ToHexString(SHA256.HashData(bytes)));
+            var badManifest = new BackupManifest(1, 6, "test", DateTimeOffset.UtcNow, [fileInfo, fileInfo]);
+            var databaseOutput = output.CreateEntry("database/library.db");
+            await using (var entryStream = databaseOutput.Open()) await entryStream.WriteAsync(bytes);
+            var undeclaredOutput = output.CreateEntry("covers/undeclared.png");
+            await using (var entryStream = undeclaredOutput.Open()) await entryStream.WriteAsync(new byte[] { 1, 2, 3 });
+            var manifestOutput = output.CreateEntry("manifest.json");
+            await using (var entryStream = manifestOutput.Open()) await JsonSerializer.SerializeAsync(entryStream, badManifest);
+        }
+        try { await targetBackup.InspectAsync(malformed); throw new Exception("Se aceptó un manifiesto con archivos repetidos"); }
+        catch (InvalidDataException) { Check(true, "Se rechazan entradas repetidas en el manifiesto antes de importar"); }
+
+        var traversal = Path.Combine(source.Root, "traversal.llbackup");
+        using (var output = ZipFile.Open(traversal, ZipArchiveMode.Create))
+        {
+            using (var escaped = output.CreateEntry("../outside.txt").Open()) await escaped.WriteAsync(new byte[] { 1 });
+            using (var manifestStream = output.CreateEntry("manifest.json").Open()) await JsonSerializer.SerializeAsync(manifestStream, new BackupManifest(1, 6, "test", DateTimeOffset.UtcNow, []));
+        }
+        try { await targetBackup.InspectAsync(traversal); throw new Exception("Se aceptó una ruta fuera del respaldo"); }
+        catch (InvalidDataException) { Check(true, "Se rechazan rutas Zip Slip antes de extraer la copia"); }
+    }
+}
