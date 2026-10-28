@@ -117,15 +117,18 @@ public sealed partial class LibraryStore
     {
         await using var connection = await OpenAsync(ct);
         await using var command = AchievementCommand(connection, null, """
-            SELECT Id,GameId,Store,ExternalId,ProviderNamespace FROM GameCopies
-            WHERE Store='Steam' OR (Store='Epic' AND ProviderNamespace IS NOT NULL AND ProviderNamespace<>'')
-            ORDER BY Store,Id;
+            SELECT c.Id,c.GameId,c.Store,c.ExternalId,c.ProviderNamespace,c.LastPlayedAtUtc,c.LastSyncedAtUtc,g.AddedAtUtc FROM GameCopies c JOIN Games g ON g.Id=c.GameId
+            WHERE c.Store='Steam' OR (c.Store='Epic' AND c.ProviderNamespace IS NOT NULL AND c.ProviderNamespace<>'')
+            ORDER BY c.Store,c.Id;
             """);
         var result = new List<GameCopy>();
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
-            result.Add(new GameCopy(reader.GetInt64(0), reader.GetInt64(1), reader.GetString(2), reader.GetString(3), "", "", "", 0, null,
-                ProviderNamespace: reader.IsDBNull(4) ? null : reader.GetString(4)));
+            result.Add(new GameCopy(reader.GetInt64(0), reader.GetInt64(1), reader.GetString(2), reader.GetString(3), "", "", "", 0,
+                reader.IsDBNull(5) ? null : DateTimeOffset.Parse(reader.GetString(5), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                ProviderNamespace: reader.IsDBNull(4) ? null : reader.GetString(4),
+                LastSyncedAtUtc: reader.IsDBNull(6) ? null : DateTimeOffset.Parse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                GameAddedAtUtc: DateTimeOffset.Parse(reader.GetString(7), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)));
         return result;
     }
 

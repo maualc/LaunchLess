@@ -136,8 +136,8 @@ public sealed partial class LibraryStore
                     gameId = Convert.ToInt64(await insert.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture); added++;
                 }
                 await using var copy = EpicCommand(connection, transaction, """
-                    INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,WorkingDirectory,ProviderNamespace,CatalogItemId,ArtifactId,ProviderTitle,ManagedBy,InstallState,LastSyncedAtUtc)
-                    VALUES($game,'Epic',$app,$launch,$working,$namespace,$catalog,$app,$title,$managed,$state,$now); SELECT last_insert_rowid();
+                    INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,WorkingDirectory,ProviderNamespace,CatalogItemId,ArtifactId,ProviderTitle,ManagedBy,InstallState,LastSyncedAtUtc,SourceTitle)
+                    VALUES($game,'Epic',$app,$launch,$working,$namespace,$catalog,$app,$title,$managed,$state,$now,$title); SELECT last_insert_rowid();
                     """, ("$game", gameId), ("$app", item.AppName), ("$launch", installed?.LaunchTarget ?? EpicLaunchUri(item)), ("$working", installed?.WorkingDirectory ?? ""),
                     ("$namespace", item.Namespace), ("$catalog", item.CatalogItemId), ("$title", owned.Title), ("$managed", owned.ManagedBy), ("$state", installed is not null ? "Installed" : snapshot.Installed.IsComplete ? "NotInstalled" : "Unknown"), ("$now", now));
                 copyId = Convert.ToInt64(await copy.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);

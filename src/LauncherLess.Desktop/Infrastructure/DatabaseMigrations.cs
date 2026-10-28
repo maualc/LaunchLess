@@ -5,7 +5,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 6;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -315,6 +315,63 @@ public static class DatabaseMigrations
                 // Preserve the original GameAchievements rows as legacy data. They have no
                 // proven account identity and are read only with an explicit legacy label.
                 await achievements.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 5)
+            {
+                await using var identity = Command(connection, transaction);
+                identity.CommandText = """
+                    ALTER TABLE Games ADD COLUMN StableId TEXT;
+                    ALTER TABLE GameCopies ADD COLUMN StableId TEXT;
+                    ALTER TABLE GameCopies ADD COLUMN SourceTitle TEXT NOT NULL DEFAULT '';
+                    ALTER TABLE PlaySessions ADD COLUMN StableId TEXT;
+                    ALTER TABLE Collections ADD COLUMN StableId TEXT;
+                    UPDATE Games SET StableId=lower(hex(randomblob(16))) WHERE COALESCE(StableId,'')='';
+                    UPDATE GameCopies SET StableId=lower(hex(randomblob(16))),
+                        SourceTitle=COALESCE((SELECT Title FROM Games WHERE Id=GameCopies.GameId),'') WHERE COALESCE(StableId,'')='';
+                    UPDATE PlaySessions SET StableId=lower(hex(randomblob(16))) WHERE COALESCE(StableId,'')='';
+                    UPDATE Collections SET StableId=lower(hex(randomblob(16))) WHERE COALESCE(StableId,'')='';
+                    CREATE UNIQUE INDEX IX_Games_StableId ON Games(StableId);
+                    CREATE UNIQUE INDEX IX_GameCopies_StableId ON GameCopies(StableId);
+                    CREATE UNIQUE INDEX IX_PlaySessions_StableId ON PlaySessions(StableId);
+                    CREATE UNIQUE INDEX IX_Collections_StableId ON Collections(StableId);
+                    CREATE TRIGGER TR_Games_StableId AFTER INSERT ON Games WHEN NEW.StableId IS NULL OR NEW.StableId='' BEGIN UPDATE Games SET StableId=lower(hex(randomblob(16))) WHERE Id=NEW.Id; END;
+                    CREATE TRIGGER TR_GameCopies_StableId AFTER INSERT ON GameCopies WHEN NEW.StableId IS NULL OR NEW.StableId='' BEGIN UPDATE GameCopies SET StableId=lower(hex(randomblob(16))) WHERE Id=NEW.Id; END;
+                    CREATE TRIGGER TR_PlaySessions_StableId AFTER INSERT ON PlaySessions WHEN NEW.StableId IS NULL OR NEW.StableId='' BEGIN UPDATE PlaySessions SET StableId=lower(hex(randomblob(16))) WHERE Id=NEW.Id; END;
+                    CREATE TRIGGER TR_Collections_StableId AFTER INSERT ON Collections WHEN NEW.StableId IS NULL OR NEW.StableId='' BEGIN UPDATE Collections SET StableId=lower(hex(randomblob(16))) WHERE Id=NEW.Id; END;
+                    PRAGMA user_version=5;
+                    """;
+                await identity.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 6)
+            {
+                await using var scheduler = Command(connection, transaction);
+                scheduler.CommandText = """
+                    CREATE TABLE SyncJobs (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Kind TEXT NOT NULL,
+                        Provider TEXT NOT NULL,
+                        ScopeId TEXT NOT NULL DEFAULT '',
+                        DueAtUtc TEXT,
+                        LastRunAtUtc TEXT,
+                        State TEXT NOT NULL DEFAULT 'Pending' CHECK(State IN ('Pending','Running','Succeeded','NeedsReconnect','Deferred','Failed')),
+                        Attempts INTEGER NOT NULL DEFAULT 0,
+                        LastErrorCategory TEXT,
+                        UpdatedAtUtc TEXT NOT NULL,
+                        UNIQUE(Kind,Provider,ScopeId));
+                    CREATE INDEX IX_SyncJobs_Due ON SyncJobs(State,DueAtUtc);
+                    CREATE TABLE SyncRunHistory (
+                        Id TEXT PRIMARY KEY,
+                        Kind TEXT NOT NULL,
+                        Provider TEXT NOT NULL,
+                        StartedAtUtc TEXT NOT NULL,
+                        EndedAtUtc TEXT,
+                        State TEXT NOT NULL,
+                        ItemsProcessed INTEGER NOT NULL DEFAULT 0,
+                        ErrorCategory TEXT);
+                    CREATE INDEX IX_SyncRunHistory_Recent ON SyncRunHistory(StartedAtUtc DESC);
+                    PRAGMA user_version=6;
+                    """;
+                await scheduler.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

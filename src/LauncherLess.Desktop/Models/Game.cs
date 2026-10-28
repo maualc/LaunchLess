@@ -60,7 +60,7 @@ public sealed record Game(
     {
         if (totalSeconds < 60)
         {
-            return "0 h";
+            return totalSeconds > 0 ? $"{totalSeconds} s" : "0 h";
         }
 
         var totalMinutes = totalSeconds / 60;
@@ -88,7 +88,10 @@ public sealed record GameCopy(
     string OwnershipStatus = "Local",
     string? ManagedBy = null,
     string? CoverUrl = null, string? BackgroundUrl = null, string? CoverCachePath = null, string? BackgroundCachePath = null,
-    string PlaytimeState = "Unknown")
+    string PlaytimeState = "Unknown",
+    string SourceTitle = "",
+    DateTimeOffset? LastSyncedAtUtc = null,
+    DateTimeOffset? GameAddedAtUtc = null)
 {
     public string PlaytimeLabel => Store is "Epic" or "GOG" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? "Horas sin datos" : Game.FormatDuration(PlaytimeSeconds);
     public string PlaytimeStatusLabel => Store is "Epic" or "GOG" ? PlaytimeState switch { "Available" => $"Horas importadas de {DisplayLabel}", "Stale" => "Horas guardadas · actualización pendiente", _ => $"{DisplayLabel} aún no ha proporcionado las horas" } : "";
@@ -251,6 +254,6 @@ public sealed record ProfileData(
         : $"{AchievementSyncPending:N0} juegos pendientes de sincronizar";
     public string EpicXpLabel => $"{EpicAchievementXp:N0} XP Epic";
 
-    public string HoursTotalLabel => $"{Math.Max(0, PlaytimeSeconds) / 3600:N0} h";
+    public string HoursTotalLabel => Game.FormatDuration(Math.Max(0, PlaytimeSeconds));
 
 }

@@ -103,8 +103,8 @@ internal static partial class Program
         }
         using(var newer=new TemporaryLibrary())
         {
-            await newer.SqlAsync("PRAGMA user_version=5;");
-            try{await newer.Store.InitializeAsync();throw new Exception("Se permitió esquema futuro");}catch(InvalidOperationException){Check(await newer.ScalarAsync("PRAGMA user_version;")==5,"No degrada esquema futuro");}
+            await newer.SqlAsync("PRAGMA user_version=7;");
+            try{await newer.Store.InitializeAsync();throw new Exception("Se permitió esquema futuro");}catch(InvalidOperationException){Check(await newer.ScalarAsync("PRAGMA user_version;")==7,"No degrada esquema futuro");}
         }
         using(var cancelled=new TemporaryLibrary())
         {
@@ -135,7 +135,7 @@ internal static partial class Program
         {
             await concurrent.SqlAsync(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"Fixtures","v2.sql")));
             await Task.WhenAll(concurrent.Store.InitializeAsync(),new LibraryStore(concurrent.DatabasePath).InitializeAsync());
-            Check(await concurrent.ScalarAsync("PRAGMA user_version;")==4 && Directory.GetFiles(Path.Combine(concurrent.Root,"Backups")).Length==1,"Inicializaciones concurrentes migran una vez");
+            Check(await concurrent.ScalarAsync("PRAGMA user_version;")==6 && Directory.GetFiles(Path.Combine(concurrent.Root,"Backups")).Length==1,"Inicializaciones concurrentes migran una vez");
         }
         using(var broken=new TemporaryLibrary())
         {

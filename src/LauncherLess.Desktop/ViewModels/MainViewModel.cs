@@ -33,6 +33,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private string _selectedCollection = "Todas las colecciones";
     private string _statusMessage = "Tu biblioteca se guarda en este equipo.";
     private string _themePreference = "Oscuro";
+    private string _accentPreference = "Steam";
+    private string _customAccentHex = "#66C0F4";
+    private string _coverSizePreference = "Mediano";
+    private string _densityPreference = "Cómoda";
+    private bool _showRecent = true;
+    private bool _showShelf = true;
+    private bool _showStats = true;
     private Game? _selectedGame;
     private GameCopy? _selectedCopy;
     private ProfileData _profile = new(0, 0, 0, 0, [], [], []);
@@ -59,6 +66,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         _store = store;
         _launcher = launcher;
+        _launcher.SessionChanged += LauncherSessionChanged;
+        _launcher.TrackingFailed += LauncherTrackingFailed;
         _steam = steam;
         _steamCredentials = steamCredentials;
         SidebarGames = CollectionViewSource.GetDefaultView(Games);
@@ -94,12 +103,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         SyncAchievementsCommand = new AsyncRelayCommand(SyncSelectedAchievementsAsync, () => CanSyncSelectedCopy);
         SyncAllAchievementsCommand = new AsyncRelayCommand(SyncAllAchievementsAsync, () => CanSyncAllAchievements && !IsAchievementQueueBusy);
         LoadMoreGamesCommand = new RelayCommand(() => { _galleryLimit += 32; UpdateGallery(); });
+        ManageGroupsCommand = new RelayCommand(() => ManageGroupsRequested?.Invoke(this, EventArgs.Empty), () => SelectedGame is not null);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? AddGameRequested;
     public event EventHandler? EditGameRequested;
+    public event EventHandler? ManageGroupsRequested;
     public event Action<string>? ThemeChanged;
+    public event Action<string>? AccentChanged;
+    public event Action<string>? CoverSizeChanged;
+    public event Action<string>? DensityChanged;
 
     public ObservableCollection<Game> Games { get; } = new ResettableObservableCollection<Game>();
     public ObservableCollection<Game> GalleryGames { get; } = new ResettableObservableCollection<Game>();
@@ -120,12 +134,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public IReadOnlyList<string> Filters { get; } = ["Todos", "Favoritos", "Ocultos"];
     public IReadOnlyList<string> SortOptions { get; } = ["Orden alfabético", "Jugados recientemente", "Tiempo jugado"];
     public IReadOnlyList<string> ThemeOptions { get; } = ["Oscuro", "Claro", "Sistema"];
+    public IReadOnlyList<string> AccentOptions { get; } = ["Steam", "Verde", "Violeta", "Ámbar", "Personalizado"];
+    public IReadOnlyList<string> CoverSizeOptions { get; } = ["Pequeño", "Mediano", "Grande"];
+    public IReadOnlyList<string> DensityOptions { get; } = ["Compacta", "Cómoda"];
+    public IReadOnlyList<string> SyncIntervalOptions { get; } = ["1", "4", "12", "24"];
     public IReadOnlyList<string> AchievementFilters { get; } = ["Todos", "Conseguidos", "Pendientes", "Secretos"];
     public IReadOnlyList<string> AchievementSortOptions { get; } = ["Por estado", "Fecha reciente", "Nombre"];
     public string DatabaseLocation { get; }
     public string ApplicationVersion => "v" + (System.Reflection.Assembly.GetExecutingAssembly()
         .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
-        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.7.0-dev.6");
+        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.9.0-beta.2");
 
     public ProfileData Profile
     {
@@ -347,6 +365,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    public string AccentPreference { get => _accentPreference; set { if (_accentPreference == value) return; _accentPreference = value; OnPropertyChanged(); AccentChanged?.Invoke(value); _ = SaveSettingAsync("appearance.accent", value); } }
+    public string CustomAccentHex { get => _customAccentHex; set { if (_customAccentHex == value) return; _customAccentHex = value; OnPropertyChanged(); if (AccentPreference == "Personalizado") AccentChanged?.Invoke(value); _ = SaveSettingAsync("appearance.customAccent", value); } }
+    public string CoverSizePreference { get => _coverSizePreference; set { if (_coverSizePreference == value) return; _coverSizePreference = value; OnPropertyChanged(); CoverSizeChanged?.Invoke(value); _ = SaveSettingAsync("library.coverSize", value); } }
+    public string DensityPreference { get => _densityPreference; set { if (_densityPreference == value) return; _densityPreference = value; OnPropertyChanged(); DensityChanged?.Invoke(value); _ = SaveSettingAsync("library.density", value); } }
+    public bool ShowRecent { get => _showRecent; set { if (_showRecent == value) return; _showRecent = value; OnPropertyChanged(); _ = SaveSettingAsync("library.showRecent", value ? "true" : "false"); } }
+    public bool ShowShelf { get => _showShelf; set { if (_showShelf == value) return; _showShelf = value; OnPropertyChanged(); _ = SaveSettingAsync("library.showShelf", value ? "true" : "false"); } }
+    public bool ShowStats { get => _showStats; set { if (_showStats == value) return; _showStats = value; OnPropertyChanged(); _ = SaveSettingAsync("library.showStats", value ? "true" : "false"); } }
+
     public string StatusMessage
     {
         get => _statusMessage;
@@ -395,11 +421,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (_selectedSort == value) return;
             _selectedSort = value;
             OnPropertyChanged();
+            _ = SaveSettingAsync("library.defaultSort", value);
             ScheduleSearch();
         }
     }
     public RelayCommand AddGameCommand { get; }
     public RelayCommand EditGameCommand { get; }
+    public RelayCommand ManageGroupsCommand { get; }
     public AsyncRelayCommand LaunchGameCommand { get; }
     public AsyncRelayCommand ToggleFavoriteCommand { get; }
     public AsyncRelayCommand ToggleHiddenCommand { get; }
@@ -433,6 +461,21 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 ThemeChanged?.Invoke(savedTheme);
             }
 
+            var accent = await _store.GetPreferenceAsync("appearance.accent", cancellationToken);
+            if (accent is "Steam" or "Verde" or "Violeta" or "Ámbar" or "Personalizado") _accentPreference = accent;
+            _customAccentHex = await _store.GetPreferenceAsync("appearance.customAccent", cancellationToken) ?? _customAccentHex;
+            _coverSizePreference = await _store.GetPreferenceAsync("library.coverSize", cancellationToken) ?? _coverSizePreference;
+            _densityPreference = await _store.GetPreferenceAsync("library.density", cancellationToken) ?? _densityPreference;
+            _selectedSort = await _store.GetPreferenceAsync("library.defaultSort", cancellationToken) ?? _selectedSort;
+            _showRecent = !string.Equals(await _store.GetPreferenceAsync("library.showRecent", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
+            _showShelf = !string.Equals(await _store.GetPreferenceAsync("library.showShelf", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
+            _showStats = !string.Equals(await _store.GetPreferenceAsync("library.showStats", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
+            OnPropertyChanged(nameof(AccentPreference)); OnPropertyChanged(nameof(CustomAccentHex)); OnPropertyChanged(nameof(CoverSizePreference));
+            OnPropertyChanged(nameof(DensityPreference)); OnPropertyChanged(nameof(SelectedSort)); OnPropertyChanged(nameof(ShowRecent));
+            OnPropertyChanged(nameof(ShowShelf)); OnPropertyChanged(nameof(ShowStats));
+            AccentChanged?.Invoke(AccentPreference);
+            CoverSizeChanged?.Invoke(CoverSizePreference); DensityChanged?.Invoke(DensityPreference);
+
             await LoadSteamConnectionStateAsync(cancellationToken);
             await LoadEpicConnectionAsync(cancellationToken);
             await LoadAccountLibrariesAsync(cancellationToken);
@@ -444,11 +487,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             StatusMessage = Profile.GamesTotal == 0
                 ? "Añade un juego para empezar a construir tu biblioteca."
                 : $"{Profile.GamesTotal} juegos guardados en este equipo.";
-            if(_epicJustAdopted && IsEpicConnected)
-            {
-                _epicJustAdopted=false;
-                await SyncEpicAsync();
-            }
         }
         catch (Exception exception)
         {
@@ -460,7 +498,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    public async Task<bool> RefreshAsync(CancellationToken cancellationToken = default)
+    public async Task<bool> RefreshAsync(CancellationToken cancellationToken = default, bool preserveGallery = false)
     {
         var generation = Interlocked.Increment(ref _refreshGeneration);
         IsLoading = true;
@@ -494,7 +532,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             Replace(ActivityWeeks, Profile.ActivityWeeks);
             Replace(LibraryRecentlyPlayed, _libraryGames.Where(game => !game.IsHidden && game.LastPlayedAtUtc is not null)
                 .OrderByDescending(game => game.LastPlayedAtUtc).Take(6));
-            ApplyLibraryFilters();
+            ApplyLibraryFilters(resetGallery: !preserveGallery);
             OnPropertyChanged(nameof(EmptyStateTitle));
             OnPropertyChanged(nameof(EmptyStateDescription));
             return true;
@@ -508,7 +546,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         finally { if (!_disposed && generation == _refreshGeneration) IsLoading = false; }
     }
 
-    private void ApplyLibraryFilters()
+    private void ApplyLibraryFilters(bool resetGallery = true)
     {
         if (_disposed) return;
         var selectedId = SelectedGame?.Id;
@@ -542,7 +580,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             Replace(Games, filtered);
             SelectedGame = filtered.FirstOrDefault(game => game.Id == selectedId) ?? filtered.FirstOrDefault();
-            _galleryLimit = 32;
+            if (resetGallery) _galleryLimit = 32;
             UpdateGallery();
         }
         finally { _applyingLibrary = false; }
@@ -586,7 +624,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    public async Task SyncSteamLibraryAsync(string apiKey, string steamId, CancellationToken cancellationToken = default)
+    public async Task RefreshAfterGroupChangeAsync(CancellationToken ct = default)
+    {
+        var selectedId = SelectedGame?.Id;
+        await RefreshAsync(ct);
+        if (selectedId is { } id) SelectedGame = Games.FirstOrDefault(game => game.Id == id) ?? Games.FirstOrDefault();
+        IsLibraryHome = SelectedGame is null;
+    }
+
+    public async Task<int> SyncSteamLibraryAsync(string apiKey, string steamId, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -604,7 +650,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
             if (!await RefreshAsync(cancellationToken))
             {
-                return;
+                return report.TotalGames;
             }
 
             if (report.TotalGames > 0)
@@ -616,6 +662,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             {
                 StatusMessage = "Steam se conectó, pero no devolvió juegos. Comprueba que el perfil tenga los detalles del juego visibles.";
             }
+            return report.TotalGames;
         }
         catch (Exception exception)
         {
@@ -626,6 +673,41 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             IsLoading = false;
         }
+    }
+
+    public async Task<int> SyncSteamInBackgroundAsync(CancellationToken ct = default)
+    {
+        var apiKey = await _steamCredentials.GetApiKeyAsync(ct);
+        var steamId = await _steamCredentials.GetSteamIdAsync(ct);
+        if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(steamId))
+            throw new InvalidOperationException("Vuelve a conectar Steam para actualizar la biblioteca.");
+        SteamIntegrationService.ValidateCredentials(apiKey, steamId);
+        var report = await _steam.SyncLibraryAsync(apiKey, steamId, ct);
+        await RefreshAsync(ct);
+        return report.TotalGames;
+    }
+
+    public async Task<int> SyncAchievementsInBackgroundAsync(string provider, bool full, CancellationToken ct = default)
+    {
+        if (provider == "Steam" && !IsSteamConnected || provider == "Epic" && !IsEpicConnected)
+            throw new InvalidOperationException($"Vuelve a conectar {provider} para sincronizar los logros.");
+        var candidates = await _store.GetAchievementSyncCandidatesAsync(ct);
+        if (!full)
+        {
+            var cutoff = DateTimeOffset.UtcNow.AddDays(-30);
+            candidates = candidates.Where(copy => copy.GameAddedAtUtc >= cutoff || copy.LastPlayedAtUtc >= cutoff).ToArray();
+        }
+        var matching = candidates.Where(copy => copy.Store == provider).ToArray();
+        var updated = 0;
+        foreach (var copy in matching)
+        {
+            ct.ThrowIfCancellationRequested();
+            var result = await _achievementSync.SyncAsync(copy, ct, forceRefresh: full);
+            if (result.Status != "Cached" && result.ProgressComplete) updated++;
+        }
+        await RefreshAsync(ct, preserveGallery: true);
+        if (SelectedGameCopy is { } selected) await LoadSelectedAchievementsAsync();
+        return updated;
     }
 
     public async Task ScanInstalledStoreGamesAsync(CancellationToken cancellationToken = default)
@@ -883,10 +965,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 "Rockstar" => $"Se ha enviado {title} al launcher de Rockstar Games.",
                 _ => $"Se ha iniciado {title}. Registraré la sesión mientras siga abierto."
             };
-            if (store is not ("Steam" or "Epic"))
-            {
-                _ = RefreshAfterSessionAsync();
-            }
         }
         catch (Exception exception)
         {
@@ -917,11 +995,24 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         IsLibraryHome = true;
     }
 
-    private async Task RefreshAfterSessionAsync()
+    private void LauncherSessionChanged()
     {
-        await Task.Delay(TimeSpan.FromSeconds(31));
-        await RefreshAsync();
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (_disposed || dispatcher is null || dispatcher.HasShutdownStarted) return;
+        dispatcher.BeginInvoke(new Action(async () =>
+        {
+            if (!_disposed) await RefreshAsync(preserveGallery: true);
+        }), System.Windows.Threading.DispatcherPriority.Background);
     }
+
+    private void LauncherTrackingFailed()
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (_disposed || dispatcher is null || dispatcher.HasShutdownStarted) return;
+        dispatcher.BeginInvoke(new Action(() => StatusMessage = "No se pudo completar el registro de la sesión. Se conserva el último tiempo guardado."));
+    }
+
+    public Task StopSessionTrackingAsync() => _launcher.StopTrackingAsync();
 
     private async Task SaveThemeAsync(string value)
     {
@@ -933,6 +1024,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             StatusMessage = $"No se pudo guardar la apariencia: {exception.Message}";
         }
+    }
+
+    private async Task SaveSettingAsync(string key, string value)
+    {
+        try { await _store.SetPreferenceAsync(key, value); }
+        catch { StatusMessage = "No se pudo guardar uno de los ajustes."; }
     }
 
     private void ScheduleSearch()
@@ -974,6 +1071,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public void Dispose()
     {
         _disposed = true;
+        _launcher.SessionChanged -= LauncherSessionChanged;
+        _launcher.TrackingFailed -= LauncherTrackingFailed;
+        _ = _launcher.StopTrackingAsync();
         Interlocked.Increment(ref _refreshGeneration);
         _epicCancellation?.Cancel();
         _epicSync.Dispose();

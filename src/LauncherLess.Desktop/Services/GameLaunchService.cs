@@ -7,8 +7,29 @@ namespace LauncherLess.Desktop.Services;
 public sealed class GameLaunchService(LibraryStore store)
 {
     private readonly System.Collections.Concurrent.ConcurrentDictionary<long, byte> _launcherSessions = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, Task> _tracking = new();
+    private readonly CancellationTokenSource _shutdown = new();
+    public event Action? SessionChanged;
+    public event Action? TrackingFailed;
+
+    public Task WhenIdleAsync() => Task.WhenAll(_tracking.Values.ToArray());
+    public async Task StopTrackingAsync() { _shutdown.Cancel(); await WhenIdleAsync(); }
+
+    private void QueueTracking(long copyId, Func<CancellationToken, Task> action, CancellationToken ct)
+    {
+        var task = Task.Run(async () =>
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _shutdown.Token);
+            try { await action(linked.Token); }
+            catch { TrackingFailed?.Invoke(); }
+            finally { _launcherSessions.TryRemove(copyId, out _); }
+        });
+        _tracking[copyId] = task;
+        _ = task.ContinueWith(_ => ((ICollection<KeyValuePair<long, Task>>)_tracking).Remove(new(copyId, task)), TaskScheduler.Default);
+    }
     public async Task LaunchAsync(Game game, GameCopy copy, CancellationToken cancellationToken = default)
     {
+        _shutdown.Token.ThrowIfCancellationRequested();
         if (copy.Store == "GOG" && !File.Exists(copy.LaunchTarget))
         {
             var scheme = "goggalaxy";
@@ -27,7 +48,7 @@ public sealed class GameLaunchService(LibraryStore store)
             var start = new ProcessStartInfo(launcher) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(launcher)! };
             start.ArgumentList.Add("-launchTitleInFolder"); start.ArgumentList.Add(copy.WorkingDirectory);
             Process.Start(start)?.Dispose();
-            if (_launcherSessions.TryAdd(copy.Id, 0)) _ = TrackRockstarGameAsync(game, copy, cancellationToken);
+            if (_launcherSessions.TryAdd(copy.Id, 0)) QueueTracking(copy.Id, ct => TrackRockstarGameAsync(game, copy, ct), cancellationToken);
             return;
         }
         if (copy.Store is "Steam" or "Epic")
@@ -60,9 +81,11 @@ public sealed class GameLaunchService(LibraryStore store)
         var arguments = copy.Store == "Emulador"
             ? ApplyRomArgument(copy.Arguments, copy.ExternalId)
             : copy.Arguments;
-        var sessionId = await store.StartSessionAsync(game.Id, copy.Id, cancellationToken);
+        if (!_launcherSessions.TryAdd(copy.Id, 0)) throw new InvalidOperationException("Ya se está registrando una sesión de este juego.");
+        long sessionId = 0;
         try
         {
+            sessionId = await store.StartSessionAsync(game.Id, copy.Id, cancellationToken);
             var process = Process.Start(new ProcessStartInfo
             {
                 FileName = copy.LaunchTarget,
@@ -79,11 +102,15 @@ public sealed class GameLaunchService(LibraryStore store)
                 throw new InvalidOperationException("Windows no pudo iniciar el juego.");
             }
 
-            _ = TrackSessionAsync(process, sessionId, cancellationToken);
+            var directory = Directory.Exists(copy.WorkingDirectory) ? copy.WorkingDirectory : Path.GetDirectoryName(copy.LaunchTarget)!;
+            QueueTracking(copy.Id, ct => TrackSessionAsync(process, sessionId, directory, ct), cancellationToken);
+            SessionChanged?.Invoke();
         }
         catch
         {
-            await store.FinishSessionAsync(sessionId, 0, "Failed", CancellationToken.None);
+            _launcherSessions.TryRemove(copy.Id, out _);
+            if (sessionId != 0) await store.FinishSessionAsync(sessionId, 0, "Failed", CancellationToken.None);
+            SessionChanged?.Invoke();
             throw;
         }
     }
@@ -102,7 +129,8 @@ public sealed class GameLaunchService(LibraryStore store)
                     {
                         if (!string.Equals(process.MainModule?.FileName, copy.LaunchTarget, StringComparison.OrdinalIgnoreCase)) continue;
                         var session = await store.StartSessionAsync(game.Id, copy.Id, ct);
-                        selected = true; await TrackSessionAsync(process, session, ct); return;
+                        SessionChanged?.Invoke();
+                        selected = true; await TrackSessionAsync(process, session, copy.WorkingDirectory, ct); return;
                     }
                     catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
                     finally { if (!selected) process.Dispose(); }
@@ -111,7 +139,6 @@ public sealed class GameLaunchService(LibraryStore store)
             }
         }
         catch (OperationCanceledException) { }
-        finally { _launcherSessions.TryRemove(copy.Id, out _); }
     }
 
     private static string ApplyRomArgument(string template, string romPath)
@@ -122,35 +149,38 @@ public sealed class GameLaunchService(LibraryStore store)
             : string.IsNullOrWhiteSpace(template) ? quotedRom : $"{template} {quotedRom}";
     }
 
-    private async Task TrackSessionAsync(Process process, long sessionId, CancellationToken cancellationToken)
+    private async Task TrackSessionAsync(Process process, long sessionId, string directory, CancellationToken cancellationToken)
     {
         using (process)
         {
-            var watch = Stopwatch.StartNew();
+            var tree = new LocalProcessTree(process, directory);
+            var state = "Finished";
             try
             {
-                while (!process.HasExited)
+                await tree.ObserveAsync(async seconds =>
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
-                    if (!process.HasExited)
-                    {
-                        await store.CheckpointSessionAsync(sessionId, (long)watch.Elapsed.TotalSeconds, cancellationToken);
-                    }
-                }
-
-                await store.FinishSessionAsync(sessionId, (long)watch.Elapsed.TotalSeconds, "Finished", CancellationToken.None);
+                    await store.CheckpointSessionAsync(sessionId, seconds, cancellationToken);
+                    SessionChanged?.Invoke();
+                }, cancellationToken);
             }
             catch (OperationCanceledException)
             {
-                await store.FinishSessionAsync(sessionId, (long)watch.Elapsed.TotalSeconds, "Interrupted", CancellationToken.None);
+                state = "Interrupted";
             }
             catch (InvalidOperationException)
             {
-                await store.FinishSessionAsync(sessionId, (long)watch.Elapsed.TotalSeconds, "Interrupted", CancellationToken.None);
+                state = "Interrupted";
+                TrackingFailed?.Invoke();
             }
             catch (System.ComponentModel.Win32Exception)
             {
-                await store.FinishSessionAsync(sessionId, 0, "Failed", CancellationToken.None);
+                state = "Interrupted";
+                TrackingFailed?.Invoke();
+            }
+            finally
+            {
+                await store.FinishSessionAsync(sessionId, tree.ElapsedSeconds, state, CancellationToken.None);
+                SessionChanged?.Invoke();
             }
         }
     }

@@ -25,6 +25,12 @@ public sealed partial class LibraryStore(string databasePath)
             recoverAchievementRuns.Parameters.AddWithValue("$now", UtcNow());
             await recoverAchievementRuns.ExecuteNonQueryAsync(cancellationToken);
         }
+        await using (var recoverSync = connection.CreateCommand())
+        {
+            recoverSync.CommandText = "UPDATE SyncJobs SET State='Pending',LastRunAtUtc=NULL,LastErrorCategory='interrupted',UpdatedAtUtc=$now WHERE State='Running'; UPDATE SyncRunHistory SET State='Interrupted',EndedAtUtc=COALESCE(EndedAtUtc,$now),ErrorCategory='interrupted' WHERE State='Running';";
+            recoverSync.Parameters.AddWithValue("$now", UtcNow());
+            await recoverSync.ExecuteNonQueryAsync(cancellationToken);
+        }
         await using var recover = connection.CreateCommand();
         recover.CommandText = """
             UPDATE PlaySessions
@@ -48,11 +54,11 @@ public sealed partial class LibraryStore(string databasePath)
             SELECT g.Id, g.Title, g.Platform, g.ExecutablePath, g.Arguments, g.WorkingDirectory,
                    g.CoverPath, g.Tags, g.IsFavorite, g.IsHidden,
                    COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s
-                             WHERE s.GameId = g.Id AND s.State IN ('Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.Store = 'GOG' AND remote.PlaytimeState IN ('Available','Stale'))), 0)
+                             WHERE s.GameId = g.Id AND s.State IN ('Running', 'Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.Store = 'GOG' AND remote.PlaytimeState IN ('Available','Stale'))), 0)
                    + COALESCE((SELECT SUM(c.PlaytimeSeconds) FROM GameCopies c WHERE c.GameId = g.Id), 0),
                    (SELECT MAX(recent.PlayedAt) FROM (
                        SELECT MAX(s.StartedAtUtc) AS PlayedAt FROM PlaySessions s
-                       WHERE s.GameId = g.Id AND s.State IN ('Finished', 'Interrupted')
+                       WHERE s.GameId = g.Id AND s.State IN ('Running', 'Finished', 'Interrupted')
                        UNION ALL
                        SELECT MAX(c.LastPlayedAtUtc) AS PlayedAt FROM GameCopies c WHERE c.GameId = g.Id
                    ) AS recent),
@@ -228,6 +234,7 @@ public sealed partial class LibraryStore(string databasePath)
                 executable,
                 draft.Arguments.Trim(),
                 workingDirectory,
+                title,
                 cancellationToken);
         }
         else
@@ -239,6 +246,7 @@ public sealed partial class LibraryStore(string databasePath)
                 executable,
                 draft.Arguments.Trim(),
                 workingDirectory,
+                title,
                 cancellationToken);
         }
 
@@ -313,11 +321,11 @@ public sealed partial class LibraryStore(string databasePath)
         var statsCommand = connection.CreateCommand();
         statsCommand.CommandText = """
             SELECT (SELECT COUNT(*) FROM Games),
-                   COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s WHERE s.State IN ('Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.Store = 'GOG' AND remote.PlaytimeState IN ('Available','Stale'))), 0)
+                   COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s WHERE s.State IN ('Running', 'Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.Store = 'GOG' AND remote.PlaytimeState IN ('Available','Stale'))), 0)
                        + COALESCE((SELECT SUM(PlaytimeSeconds) FROM GameCopies), 0),
-                   (SELECT COUNT(*) FROM PlaySessions WHERE State IN ('Finished', 'Interrupted')),
+                   (SELECT COUNT(*) FROM PlaySessions WHERE State IN ('Running', 'Finished', 'Interrupted')),
                    (SELECT COUNT(*) FROM PlaySessions
-                    WHERE State IN ('Finished', 'Interrupted') AND StartedAtUtc >= $cutoff),
+                    WHERE State IN ('Running', 'Finished', 'Interrupted') AND StartedAtUtc >= $cutoff),
                    (SELECT COUNT(DISTINCT state.DefinitionId)
                     FROM AchievementPlayerStates state
                     JOIN AchievementDefinitions definition ON definition.Id=state.DefinitionId AND definition.IsActive=1
@@ -515,8 +523,8 @@ public sealed partial class LibraryStore(string databasePath)
             insertCopy.Transaction = (SqliteTransaction)transaction;
             insertCopy.CommandText = """
                 INSERT INTO GameCopies (
-                    GameId, Store, ExternalId, LaunchTarget, PlaytimeSeconds, LastPlayedAtUtc, LastSyncedAtUtc, IconUrl)
-                VALUES ($game, 'Steam', $appId, $launch, $playtime, $lastPlayed, $synced, $icon);
+                    GameId, Store, ExternalId, LaunchTarget, PlaytimeSeconds, LastPlayedAtUtc, LastSyncedAtUtc, IconUrl, SourceTitle)
+                VALUES ($game, 'Steam', $appId, $launch, $playtime, $lastPlayed, $synced, $icon, $title);
                 """;
             insertCopy.Parameters.AddWithValue("$game", gameId!.Value);
             insertCopy.Parameters.AddWithValue("$appId", appId);
@@ -525,6 +533,7 @@ public sealed partial class LibraryStore(string databasePath)
             insertCopy.Parameters.AddWithValue("$lastPlayed", lastPlayedAt);
             insertCopy.Parameters.AddWithValue("$synced", syncedAt);
             insertCopy.Parameters.AddWithValue("$icon", (object?)steamGame.IconUrl ?? DBNull.Value);
+            insertCopy.Parameters.AddWithValue("$title", steamGame.Name);
             await insertCopy.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -633,8 +642,8 @@ public sealed partial class LibraryStore(string databasePath)
             insertCopy.Transaction = (SqliteTransaction)transaction;
             insertCopy.CommandText = """
                 INSERT INTO GameCopies (
-                    GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory, LastSyncedAtUtc,InstallState,InstallationObservedAtUtc,ProviderNamespace,CatalogItemId,ArtifactId)
-                VALUES ($game, $store, $external, $launch, $arguments, $working, $synced,'Installed',$synced,$namespace,$catalog,$artifact);
+                    GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory, LastSyncedAtUtc,InstallState,InstallationObservedAtUtc,ProviderNamespace,CatalogItemId,ArtifactId,SourceTitle)
+                VALUES ($game, $store, $external, $launch, $arguments, $working, $synced,'Installed',$synced,$namespace,$catalog,$artifact,$title);
                 """;
             insertCopy.Parameters.AddWithValue("$game", gameId!.Value);
             insertCopy.Parameters.AddWithValue("$store", imported.Store);
@@ -646,6 +655,7 @@ public sealed partial class LibraryStore(string databasePath)
             insertCopy.Parameters.AddWithValue("$namespace",(object?)imported.ProviderNamespace??DBNull.Value);
             insertCopy.Parameters.AddWithValue("$catalog",(object?)imported.CatalogItemId??DBNull.Value);
             insertCopy.Parameters.AddWithValue("$artifact", imported.Store=="Epic" && imported.ProviderNamespace is not null && imported.CatalogItemId is not null ? imported.ExternalId : DBNull.Value);
+            insertCopy.Parameters.AddWithValue("$title", imported.Name);
             await insertCopy.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -767,11 +777,11 @@ public sealed partial class LibraryStore(string databasePath)
         SELECT g.Id, g.Title, g.Platform, g.ExecutablePath, g.Arguments, g.WorkingDirectory,
                g.CoverPath, g.Tags, g.IsFavorite, g.IsHidden,
                COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s
-                         WHERE s.GameId = g.Id AND s.State IN ('Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.Store = 'GOG' AND remote.PlaytimeState IN ('Available','Stale'))), 0)
+                         WHERE s.GameId = g.Id AND s.State IN ('Running', 'Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.Store = 'GOG' AND remote.PlaytimeState IN ('Available','Stale'))), 0)
                + COALESCE((SELECT SUM(c.PlaytimeSeconds) FROM GameCopies c WHERE c.GameId = g.Id), 0) AS Playtime,
                (SELECT MAX(recent.PlayedAt) FROM (
                    SELECT MAX(s.StartedAtUtc) AS PlayedAt FROM PlaySessions s
-                   WHERE s.GameId = g.Id AND s.State IN ('Finished', 'Interrupted')
+                   WHERE s.GameId = g.Id AND s.State IN ('Running', 'Finished', 'Interrupted')
                    UNION ALL
                    SELECT MAX(c.LastPlayedAtUtc) AS PlayedAt FROM GameCopies c WHERE c.GameId = g.Id
                ) AS recent) AS LastPlayed,
@@ -792,7 +802,7 @@ public sealed partial class LibraryStore(string databasePath)
         {
             command.CommandText = """
                 SELECT StartedAtUtc FROM PlaySessions
-                WHERE State IN ('Finished', 'Interrupted') AND StartedAtUtc >= $cutoff;
+                WHERE State IN ('Running', 'Finished', 'Interrupted') AND StartedAtUtc >= $cutoff;
                 """;
             command.Parameters.AddWithValue("$cutoff", DateTimeOffset.UtcNow.AddDays(-365).ToString("O", CultureInfo.InvariantCulture));
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -857,15 +867,15 @@ public sealed partial class LibraryStore(string databasePath)
                 SELECT c.Id, c.GameId, c.Store, c.ExternalId, c.LaunchTarget, c.Arguments, c.WorkingDirectory,
                        c.PlaytimeSeconds + COALESCE((
                            SELECT SUM(s.DurationSeconds) FROM PlaySessions s
-                           WHERE s.GameCopyId = c.Id AND s.State IN ('Finished', 'Interrupted') AND (c.Store <> 'GOG' OR c.PlaytimeState NOT IN ('Available','Stale'))), 0),
+                           WHERE s.GameCopyId = c.Id AND s.State IN ('Running', 'Finished', 'Interrupted') AND (c.Store <> 'GOG' OR c.PlaytimeState NOT IN ('Available','Stale'))), 0),
                        c.LastPlayedAtUtc, c.IconUrl,c.ProviderNamespace,c.CatalogItemId,c.ArtifactId,c.InstallState,
                        CASE
                          WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1 AND o.IsPresent=1) THEN 'CurrentAccount'
                          WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1) THEN 'Missing'
                          WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o WHERE o.GameCopyId=c.Id) THEN
                            CASE WHEN EXISTS(SELECT 1 FROM ProviderAccounts a WHERE a.Provider=c.Store AND a.IsActive=1) THEN 'OtherAccount' ELSE 'Disconnected' END
-                         ELSE 'Local' END,c.ManagedBy,c.CoverUrl,c.BackgroundUrl,c.CoverCachePath,c.BackgroundCachePath,c.PlaytimeState
-                FROM GameCopies c WHERE c.GameId IN ({string.Join(",", parameters)})
+                         ELSE 'Local' END,c.ManagedBy,c.CoverUrl,c.BackgroundUrl,c.CoverCachePath,c.BackgroundCachePath,c.PlaytimeState,c.SourceTitle,c.LastSyncedAtUtc,g.AddedAtUtc
+                FROM GameCopies c JOIN Games g ON g.Id=c.GameId WHERE c.GameId IN ({string.Join(",", parameters)})
                 ORDER BY CASE Store WHEN 'Equipo' THEN 0 ELSE 1 END, Store COLLATE NOCASE;
                 """;
             await using var copiesReader = await copiesCommand.ExecuteReaderAsync(cancellationToken);
@@ -890,7 +900,9 @@ public sealed partial class LibraryStore(string databasePath)
                     copiesReader.IsDBNull(12) ? null : copiesReader.GetString(12),
                     copiesReader.GetString(13), copiesReader.GetString(14), copiesReader.IsDBNull(15) ? null : copiesReader.GetString(15),
                     copiesReader.IsDBNull(16) ? null : copiesReader.GetString(16), copiesReader.IsDBNull(17) ? null : copiesReader.GetString(17),
-                    copiesReader.IsDBNull(18) ? null : copiesReader.GetString(18), copiesReader.IsDBNull(19) ? null : copiesReader.GetString(19), copiesReader.GetString(20)));
+                    copiesReader.IsDBNull(18) ? null : copiesReader.GetString(18), copiesReader.IsDBNull(19) ? null : copiesReader.GetString(19), copiesReader.GetString(20), copiesReader.GetString(21),
+                    copiesReader.IsDBNull(22) ? null : DateTimeOffset.Parse(copiesReader.GetString(22), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                    DateTimeOffset.Parse(copiesReader.GetString(23), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)));
             }
         }
 
@@ -920,19 +932,22 @@ public sealed partial class LibraryStore(string databasePath)
         string executable,
         string arguments,
         string workingDirectory,
+        string title,
         CancellationToken cancellationToken)
     {
         await using var update = connection.CreateCommand();
         update.Transaction = transaction;
         update.CommandText = """
             UPDATE GameCopies
-            SET ExternalId = $external, LaunchTarget = $launch, Arguments = $arguments, WorkingDirectory = $working
+            SET ExternalId = $external, LaunchTarget = $launch, Arguments = $arguments, WorkingDirectory = $working,
+                SourceTitle=CASE WHEN SourceTitle='' THEN $title ELSE SourceTitle END
             WHERE GameId = $game AND Store = 'Equipo';
             """;
         update.Parameters.AddWithValue("$external", executable);
         update.Parameters.AddWithValue("$launch", executable);
         update.Parameters.AddWithValue("$arguments", arguments);
         update.Parameters.AddWithValue("$working", workingDirectory);
+        update.Parameters.AddWithValue("$title", title);
         update.Parameters.AddWithValue("$game", gameId);
         if (await update.ExecuteNonQueryAsync(cancellationToken) > 0)
         {
@@ -942,14 +957,15 @@ public sealed partial class LibraryStore(string databasePath)
         await using var insert = connection.CreateCommand();
         insert.Transaction = transaction;
         insert.CommandText = """
-            INSERT INTO GameCopies (GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory)
-            VALUES ($game, 'Equipo', $external, $launch, $arguments, $working);
+            INSERT INTO GameCopies (GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory, SourceTitle)
+            VALUES ($game, 'Equipo', $external, $launch, $arguments, $working, $title);
             """;
         insert.Parameters.AddWithValue("$game", gameId);
         insert.Parameters.AddWithValue("$external", executable);
         insert.Parameters.AddWithValue("$launch", executable);
         insert.Parameters.AddWithValue("$arguments", arguments);
         insert.Parameters.AddWithValue("$working", workingDirectory);
+        insert.Parameters.AddWithValue("$title", title);
         await insert.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -961,19 +977,22 @@ public sealed partial class LibraryStore(string databasePath)
         string emulatorPath,
         string arguments,
         string workingDirectory,
+        string title,
         CancellationToken cancellationToken)
     {
         await using var update = connection.CreateCommand();
         update.Transaction = transaction;
         update.CommandText = """
             UPDATE GameCopies
-            SET ExternalId=$rom, LaunchTarget=$emulator, Arguments=$arguments, WorkingDirectory=$working
+            SET ExternalId=$rom, LaunchTarget=$emulator, Arguments=$arguments, WorkingDirectory=$working,
+                SourceTitle=CASE WHEN SourceTitle='' THEN $title ELSE SourceTitle END
             WHERE GameId=$game AND Store='Emulador';
             """;
         update.Parameters.AddWithValue("$rom", romPath);
         update.Parameters.AddWithValue("$emulator", emulatorPath);
         update.Parameters.AddWithValue("$arguments", arguments);
         update.Parameters.AddWithValue("$working", workingDirectory);
+        update.Parameters.AddWithValue("$title", title);
         update.Parameters.AddWithValue("$game", gameId);
         if (await update.ExecuteNonQueryAsync(cancellationToken) > 0)
         {
@@ -983,14 +1002,15 @@ public sealed partial class LibraryStore(string databasePath)
         await using var insert = connection.CreateCommand();
         insert.Transaction = transaction;
         insert.CommandText = """
-            INSERT INTO GameCopies (GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory)
-            VALUES ($game, 'Emulador', $rom, $emulator, $arguments, $working);
+            INSERT INTO GameCopies (GameId, Store, ExternalId, LaunchTarget, Arguments, WorkingDirectory, SourceTitle)
+            VALUES ($game, 'Emulador', $rom, $emulator, $arguments, $working, $title);
             """;
         insert.Parameters.AddWithValue("$game", gameId);
         insert.Parameters.AddWithValue("$rom", romPath);
         insert.Parameters.AddWithValue("$emulator", emulatorPath);
         insert.Parameters.AddWithValue("$arguments", arguments);
         insert.Parameters.AddWithValue("$working", workingDirectory);
+        insert.Parameters.AddWithValue("$title", title);
         await insert.ExecuteNonQueryAsync(cancellationToken);
     }
 
