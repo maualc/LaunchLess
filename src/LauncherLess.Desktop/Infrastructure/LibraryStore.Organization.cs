@@ -1,0 +1,193 @@
+using LauncherLess.Desktop.Models;
+using Microsoft.Data.Sqlite;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace LauncherLess.Desktop.Infrastructure;
+
+public sealed partial class LibraryStore
+{
+    private static readonly HashSet<string> EditionMarkers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "goty", "game", "year", "deluxe", "ultimate", "collector", "collectors", "complete",
+        "definitive", "remastered", "remake", "vr", "classic", "anniversary", "edition", "enhanced"
+    };
+
+    public async Task<IReadOnlyList<DuplicateSuggestion>> GetDuplicateSuggestionsAsync(CancellationToken ct = default)
+    {
+        var games = (await GetGamesAsync("", "all", "Todas las colecciones", ct))
+            .Concat(await GetGamesAsync("", "hidden", "Todas las colecciones", ct))
+            .GroupBy(game => game.Id).Select(group => group.First()).ToArray();
+        return await Task.Run<IReadOnlyList<DuplicateSuggestion>>(() =>
+        {
+            var normalized = games.Select(game =>
+            {
+                var title = NormalizeTitle(game.Title);
+                return (Game: game, Markers: EditionMarkersIn(title), Base: string.Join(' ', title.Split(' ').Where(token => !EditionMarkers.Contains(token))));
+            }).ToArray();
+            var suggestions = new List<DuplicateSuggestion>();
+            for (var i = 0; i < normalized.Length; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                for (var j = i + 1; j < normalized.Length; j++)
+                {
+                    var left = normalized[i]; var right = normalized[j];
+                    if (!left.Markers.SetEquals(right.Markers) || left.Base.Length < 4 || right.Base.Length < 4) continue;
+                    var similarity = Similarity(left.Base, right.Base);
+                    if (similarity >= 0.84) suggestions.Add(new DuplicateSuggestion(left.Game, right.Game, similarity));
+                }
+            }
+            return suggestions.OrderByDescending(item => item.Similarity).ThenBy(item => item.First.Title, StringComparer.OrdinalIgnoreCase).Take(200).ToArray();
+        }, ct);
+    }
+
+    public async Task MergeGamesAsync(long keepGameId, long mergeGameId, CancellationToken ct = default)
+    {
+        if (keepGameId == mergeGameId) throw new InvalidOperationException("Selecciona dos juegos diferentes.");
+        await using var connection = await OpenAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        var games = new Dictionary<long, (string Tags, bool Favorite, bool Hidden)>();
+        await using (var read = connection.CreateCommand())
+        {
+            read.Transaction = (SqliteTransaction)transaction;
+            read.CommandText = "SELECT Id,Tags,IsFavorite,IsHidden FROM Games WHERE Id IN ($keep,$merge);";
+            read.Parameters.AddWithValue("$keep", keepGameId); read.Parameters.AddWithValue("$merge", mergeGameId);
+            await using var reader = await read.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) games.Add(reader.GetInt64(0), (reader.GetString(1), reader.GetInt64(2) != 0, reader.GetInt64(3) != 0));
+        }
+        if (games.Count != 2) throw new InvalidOperationException("Uno de los juegos seleccionados ya no está en la biblioteca.");
+        await EnsureNoActiveSessionsAsync(connection, (SqliteTransaction)transaction, [keepGameId, mergeGameId], ct);
+        var keep = games[keepGameId]; var merge = games[mergeGameId];
+        var tags = string.Join(", ", ParseTags(keep.Tags).Concat(ParseTags(merge.Tags)).Distinct(StringComparer.OrdinalIgnoreCase));
+        await using (var update = connection.CreateCommand())
+        {
+            update.Transaction = (SqliteTransaction)transaction;
+            update.CommandText = "UPDATE Games SET Tags=$tags,IsFavorite=$favorite,IsHidden=$hidden WHERE Id=$id;";
+            update.Parameters.AddWithValue("$tags", tags); update.Parameters.AddWithValue("$favorite", keep.Favorite || merge.Favorite ? 1 : 0);
+            update.Parameters.AddWithValue("$hidden", keep.Hidden && merge.Hidden ? 1 : 0); update.Parameters.AddWithValue("$id", keepGameId);
+            await update.ExecuteNonQueryAsync(ct);
+        }
+        await using (var collections = connection.CreateCommand())
+        {
+            collections.Transaction = (SqliteTransaction)transaction;
+            collections.CommandText = "INSERT OR IGNORE INTO GameCollections(GameId,CollectionId) SELECT $keep,CollectionId FROM GameCollections WHERE GameId=$merge;";
+            collections.Parameters.AddWithValue("$keep", keepGameId); collections.Parameters.AddWithValue("$merge", mergeGameId);
+            await collections.ExecuteNonQueryAsync(ct);
+        }
+        await using (var move = connection.CreateCommand())
+        {
+            move.Transaction = (SqliteTransaction)transaction;
+            move.CommandText = "UPDATE GameCopies SET GameId=$keep WHERE GameId=$merge; UPDATE PlaySessions SET GameId=$keep WHERE GameId=$merge; DELETE FROM Games WHERE Id=$merge;";
+            move.Parameters.AddWithValue("$keep", keepGameId); move.Parameters.AddWithValue("$merge", mergeGameId);
+            await move.ExecuteNonQueryAsync(ct);
+        }
+        await transaction.CommitAsync(ct);
+    }
+
+    public async Task<long> SplitGameCopiesAsync(long gameId, IReadOnlyCollection<long> copyIds, string? newTitle = null, CancellationToken ct = default)
+    {
+        var selected = copyIds.Distinct().ToArray();
+        if (selected.Length == 0) throw new InvalidOperationException("Selecciona al menos una copia para separar.");
+        await using var connection = await OpenAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        string title; string platform; string executable; string arguments; string working; string? cover; string tags; int favorite; int hidden;
+        await using (var readGame = connection.CreateCommand())
+        {
+            readGame.Transaction = (SqliteTransaction)transaction;
+            readGame.CommandText = "SELECT Title,Platform,ExecutablePath,Arguments,WorkingDirectory,CoverPath,Tags,IsFavorite,IsHidden FROM Games WHERE Id=$id;";
+            readGame.Parameters.AddWithValue("$id", gameId);
+            await using var reader = await readGame.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct)) throw new InvalidOperationException("El juego ya no está en la biblioteca.");
+            title = reader.GetString(0); platform = reader.GetString(1); executable = reader.GetString(2); arguments = reader.GetString(3);
+            working = reader.GetString(4); cover = reader.IsDBNull(5) ? null : reader.GetString(5); tags = reader.GetString(6);
+            favorite = reader.GetInt32(7); hidden = reader.GetInt32(8);
+        }
+        var copyCount = Convert.ToInt32(await ScalarAsync(connection, (SqliteTransaction)transaction,
+            "SELECT COUNT(*) FROM GameCopies WHERE GameId=$game;", ct, ("$game", gameId)), CultureInfo.InvariantCulture);
+        if (selected.Length >= copyCount) throw new InvalidOperationException("Deja al menos una copia en el juego original.");
+        foreach (var copyId in selected)
+        {
+            var belongs = Convert.ToInt32(await ScalarAsync(connection, (SqliteTransaction)transaction,
+                "SELECT COUNT(*) FROM GameCopies WHERE Id=$copy AND GameId=$game;", ct, ("$copy", copyId), ("$game", gameId)), CultureInfo.InvariantCulture);
+            if (belongs == 0) throw new InvalidOperationException("Una de las copias seleccionadas ya no pertenece a este juego.");
+        }
+        await using (var active = connection.CreateCommand())
+        {
+            active.Transaction = (SqliteTransaction)transaction;
+            active.CommandText = $"SELECT COUNT(*) FROM PlaySessions WHERE State='Running' AND GameCopyId IN ({string.Join(',', selected.Select((_, i) => "$copy" + i))});";
+            for (var i = 0; i < selected.Length; i++) active.Parameters.AddWithValue("$copy" + i, selected[i]);
+            if (Convert.ToInt32(await active.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) != 0)
+                throw new InvalidOperationException("Cierra el juego antes de separar su copia activa.");
+        }
+        var sourceTitles = new List<string>();
+        await using (var copies = connection.CreateCommand())
+        {
+            copies.Transaction = (SqliteTransaction)transaction;
+            copies.CommandText = $"SELECT SourceTitle FROM GameCopies WHERE Id IN ({string.Join(',', selected.Select((_, i) => "$copy" + i))}) ORDER BY Id LIMIT 1;";
+            for (var i = 0; i < selected.Length; i++) copies.Parameters.AddWithValue("$copy" + i, selected[i]);
+            var source = await copies.ExecuteScalarAsync(ct) as string;
+            if (!string.IsNullOrWhiteSpace(source)) sourceTitles.Add(source);
+        }
+        var splitTitle = string.IsNullOrWhiteSpace(newTitle) ? sourceTitles.FirstOrDefault() ?? title : newTitle.Trim();
+        if (splitTitle.Length == 0) throw new InvalidOperationException("Escribe el nombre del nuevo juego.");
+        long newGameId;
+        await using (var create = connection.CreateCommand())
+        {
+            create.Transaction = (SqliteTransaction)transaction;
+            create.CommandText = "INSERT INTO Games(Title,Platform,ExecutablePath,Arguments,WorkingDirectory,CoverPath,Tags,IsFavorite,IsHidden,AddedAtUtc,StableId) VALUES($title,$platform,$exe,$args,$working,$cover,$tags,$favorite,$hidden,$added,lower(hex(randomblob(16)))); SELECT last_insert_rowid();";
+            create.Parameters.AddWithValue("$title", splitTitle); create.Parameters.AddWithValue("$platform", platform); create.Parameters.AddWithValue("$exe", executable);
+            create.Parameters.AddWithValue("$args", arguments); create.Parameters.AddWithValue("$working", working); create.Parameters.AddWithValue("$cover", (object?)cover ?? DBNull.Value);
+            create.Parameters.AddWithValue("$tags", tags); create.Parameters.AddWithValue("$favorite", favorite); create.Parameters.AddWithValue("$hidden", hidden); create.Parameters.AddWithValue("$added", UtcNow());
+            newGameId = Convert.ToInt64(await create.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+        }
+        await using (var collections = connection.CreateCommand())
+        {
+            collections.Transaction = (SqliteTransaction)transaction;
+            collections.CommandText = "INSERT INTO GameCollections(GameId,CollectionId) SELECT $new,CollectionId FROM GameCollections WHERE GameId=$old;";
+            collections.Parameters.AddWithValue("$new", newGameId); collections.Parameters.AddWithValue("$old", gameId); await collections.ExecuteNonQueryAsync(ct);
+        }
+        await using (var move = connection.CreateCommand())
+        {
+            move.Transaction = (SqliteTransaction)transaction;
+            move.CommandText = $"UPDATE GameCopies SET GameId=$new WHERE GameId=$old AND Id IN ({string.Join(',', selected.Select((_, i) => "$copy" + i))}); UPDATE PlaySessions SET GameId=$new WHERE GameCopyId IN ({string.Join(',', selected.Select((_, i) => "$session" + i))});";
+            move.Parameters.AddWithValue("$new", newGameId); move.Parameters.AddWithValue("$old", gameId);
+            for (var i = 0; i < selected.Length; i++) { move.Parameters.AddWithValue("$copy" + i, selected[i]); move.Parameters.AddWithValue("$session" + i, selected[i]); }
+            await move.ExecuteNonQueryAsync(ct);
+        }
+        await transaction.CommitAsync(ct);
+        return newGameId;
+    }
+
+    private static async Task EnsureNoActiveSessionsAsync(SqliteConnection connection, SqliteTransaction transaction, long[] gameIds, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand(); command.Transaction = transaction;
+        command.CommandText = $"SELECT COUNT(*) FROM PlaySessions WHERE State='Running' AND GameId IN ({string.Join(',', gameIds.Select((_, i) => "$game" + i))});";
+        for (var i = 0; i < gameIds.Length; i++) command.Parameters.AddWithValue("$game" + i, gameIds[i]);
+        if (Convert.ToInt32(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) != 0)
+            throw new InvalidOperationException("Cierra el juego antes de cambiar su agrupación.");
+    }
+
+    private static async Task<object?> ScalarAsync(SqliteConnection connection, SqliteTransaction transaction, string sql, CancellationToken ct, params (string Name, object Value)[] parameters)
+    {
+        await using var command = connection.CreateCommand(); command.Transaction = transaction; command.CommandText = sql;
+        foreach (var parameter in parameters) command.Parameters.AddWithValue(parameter.Name, parameter.Value);
+        return await command.ExecuteScalarAsync(ct);
+    }
+
+    private static IEnumerable<string> ParseTags(string value) => value.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(tag => tag.Length > 0);
+    private static string NormalizeTitle(string value) => Regex.Replace(value.Normalize(NormalizationForm.FormKC).ToLowerInvariant(), "[^\\p{L}\\p{N}]+", " ").Trim();
+    private static HashSet<string> EditionMarkersIn(string value) => value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(EditionMarkers.Contains).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    private static double Similarity(string left, string right)
+    {
+        if (left == right) return 1;
+        var previous = Enumerable.Range(0, right.Length + 1).ToArray();
+        for (var i = 1; i <= left.Length; i++)
+        {
+            var current = new int[right.Length + 1]; current[0] = i;
+            for (var j = 1; j <= right.Length; j++) current[j] = Math.Min(Math.Min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + (left[i - 1] == right[j - 1] ? 0 : 1));
+            previous = current;
+        }
+        return 1d - (double)previous[right.Length] / Math.Max(left.Length, right.Length);
+    }
+}
