@@ -185,6 +185,13 @@ public partial class MainWindow : Window
         try { await _viewModel.ConnectEpicAsync(result); }
         catch { _viewModel.SetStatusMessage("No se pudo guardar la conexión Epic. Vuelve a conectar la cuenta."); }
     }
+    private async void ConnectAccountStore_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.IsLoading || _viewModel.IsEpicBusy || sender is not System.Windows.Controls.Button { Tag: string provider }) return;
+        var dialog = new StoreAccountWindow(provider) { Owner = this };
+        if (dialog.ShowDialog() == true && dialog.Result is { } snapshot) await _viewModel.ImportAccountLibraryAsync(snapshot);
+    }
+
     private async void SyncEpic_Click(object sender, RoutedEventArgs e) => await _viewModel.SyncEpicAsync();
     private void CancelEpic_Click(object sender, RoutedEventArgs e) => _viewModel.CancelEpicSync();
     private void CancelAchievementQueue_Click(object sender, RoutedEventArgs e) => _viewModel.CancelAchievementQueue();

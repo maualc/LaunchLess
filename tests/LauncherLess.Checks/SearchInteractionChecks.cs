@@ -49,12 +49,17 @@ internal static partial class Program
             if (vm.Games.Count != 1 || vm.Games[0].Id != 1) throw new Exception("Filtro de colección con coma incorrecto");
             vm.SelectedCollection = null!;
             if (vm.SelectedCollection != "A, B") throw new Exception("La selección transitoria nula provoca otra carga");
+            foreach (var (filter, store) in new[] { (MainViewModel.GogSourceFilter, "GOG"), (MainViewModel.RockstarSourceFilter, "Rockstar") })
+            {
+                vm.SelectedCollection = filter; await Task.Delay(300);
+                if (vm.Games.Count != 1 || vm.Games.Any(game => game.Copies.All(copy => copy.Store != store))) throw new Exception($"Filtro {store} incorrecto");
+            }
             vm.SelectedCollection = "Todas las colecciones";
             await Task.Delay(300);
             vm.LoadMoreGamesCommand.Execute(null);
             if (vm.GalleryGames.Count != 64) throw new Exception("Mostrar más no aumenta el bloque de portadas");
             await Task.WhenAll(vm.RefreshAsync(), vm.RefreshAsync());
-            if (vm.IsLoading || vm.Games.Count != 1201 || vm.CollectionFilters.Count != 4)
+            if (vm.IsLoading || vm.Games.Count != 1201 || vm.CollectionFilters.Count != 6)
                 throw new Exception("Las recargas simultáneas dejan resultados o filtros inconsistentes");
             var groups = vm.SidebarGames.Groups!.Cast<CollectionViewGroup>().ToArray();
             if (groups.Length != 2 || (string)groups[0].Name != "Favoritos" || groups[0].ItemCount != 2

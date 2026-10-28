@@ -122,7 +122,7 @@ public sealed partial class LibraryStore
                 installedByApp.TryGetValue(item.AppName, out var installed);
                 if (snapshot.OnlyInstalled && installed is null) { excluded++; continue; }
                 var matching = new List<long>();
-                await using (var match = EpicCommand(connection, transaction, "SELECT Id FROM Games WHERE Title=$title COLLATE NOCASE AND Platform IN('Windows','Steam','Epic','GOG','Equipo') LIMIT 2;", ("$title", owned.Title)))
+                await using (var match = EpicCommand(connection, transaction, "SELECT Id FROM Games WHERE Title=$title COLLATE NOCASE AND Platform IN('Windows','Steam','Epic','GOG','Rockstar','Equipo') LIMIT 2;", ("$title", owned.Title)))
                 {
                     await using var reader = await match.ExecuteReaderAsync(ct);
                     while (await reader.ReadAsync(ct)) matching.Add(reader.GetInt64(0));

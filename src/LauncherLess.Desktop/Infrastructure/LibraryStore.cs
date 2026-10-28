@@ -48,7 +48,7 @@ public sealed partial class LibraryStore(string databasePath)
             SELECT g.Id, g.Title, g.Platform, g.ExecutablePath, g.Arguments, g.WorkingDirectory,
                    g.CoverPath, g.Tags, g.IsFavorite, g.IsHidden,
                    COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s
-                             WHERE s.GameId = g.Id AND s.State IN ('Finished', 'Interrupted')), 0)
+                             WHERE s.GameId = g.Id AND s.State IN ('Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.Store = 'GOG' AND remote.PlaytimeState IN ('Available','Stale'))), 0)
                    + COALESCE((SELECT SUM(c.PlaytimeSeconds) FROM GameCopies c WHERE c.GameId = g.Id), 0),
                    (SELECT MAX(recent.PlayedAt) FROM (
                        SELECT MAX(s.StartedAtUtc) AS PlayedAt FROM PlaySessions s
@@ -313,7 +313,7 @@ public sealed partial class LibraryStore(string databasePath)
         var statsCommand = connection.CreateCommand();
         statsCommand.CommandText = """
             SELECT (SELECT COUNT(*) FROM Games),
-                   COALESCE((SELECT SUM(DurationSeconds) FROM PlaySessions WHERE State IN ('Finished', 'Interrupted')), 0)
+                   COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s WHERE s.State IN ('Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.Store = 'GOG' AND remote.PlaytimeState IN ('Available','Stale'))), 0)
                        + COALESCE((SELECT SUM(PlaytimeSeconds) FROM GameCopies), 0),
                    (SELECT COUNT(*) FROM PlaySessions WHERE State IN ('Finished', 'Interrupted')),
                    (SELECT COUNT(*) FROM PlaySessions
@@ -544,7 +544,7 @@ public sealed partial class LibraryStore(string databasePath)
 
         foreach (var imported in importedGames)
         {
-            if (imported.Store is not ("Epic" or "GOG")
+            if (imported.Store is not ("Epic" or "GOG" or "Rockstar")
                 || string.IsNullOrWhiteSpace(imported.ExternalId)
                 || string.IsNullOrWhiteSpace(imported.Name)
                 || string.IsNullOrWhiteSpace(imported.LaunchTarget))
@@ -596,7 +596,7 @@ public sealed partial class LibraryStore(string databasePath)
             await using (var match = connection.CreateCommand())
             {
                 match.Transaction = (SqliteTransaction)transaction;
-                match.CommandText = "SELECT Id FROM Games WHERE Title=$title COLLATE NOCASE AND Platform IN('Windows','Steam','Epic','GOG','Equipo') ORDER BY Id LIMIT 2;";
+                match.CommandText = "SELECT Id FROM Games WHERE Title=$title COLLATE NOCASE AND Platform IN('Windows','Steam','Epic','GOG','Rockstar','Equipo') ORDER BY Id LIMIT 2;";
                 match.Parameters.AddWithValue("$title", imported.Name);
                 await using var reader = await match.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))
@@ -767,7 +767,7 @@ public sealed partial class LibraryStore(string databasePath)
         SELECT g.Id, g.Title, g.Platform, g.ExecutablePath, g.Arguments, g.WorkingDirectory,
                g.CoverPath, g.Tags, g.IsFavorite, g.IsHidden,
                COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s
-                         WHERE s.GameId = g.Id AND s.State IN ('Finished', 'Interrupted')), 0)
+                         WHERE s.GameId = g.Id AND s.State IN ('Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.Store = 'GOG' AND remote.PlaytimeState IN ('Available','Stale'))), 0)
                + COALESCE((SELECT SUM(c.PlaytimeSeconds) FROM GameCopies c WHERE c.GameId = g.Id), 0) AS Playtime,
                (SELECT MAX(recent.PlayedAt) FROM (
                    SELECT MAX(s.StartedAtUtc) AS PlayedAt FROM PlaySessions s
@@ -857,7 +857,7 @@ public sealed partial class LibraryStore(string databasePath)
                 SELECT c.Id, c.GameId, c.Store, c.ExternalId, c.LaunchTarget, c.Arguments, c.WorkingDirectory,
                        c.PlaytimeSeconds + COALESCE((
                            SELECT SUM(s.DurationSeconds) FROM PlaySessions s
-                           WHERE s.GameCopyId = c.Id AND s.State IN ('Finished', 'Interrupted')), 0),
+                           WHERE s.GameCopyId = c.Id AND s.State IN ('Finished', 'Interrupted') AND (c.Store <> 'GOG' OR c.PlaytimeState NOT IN ('Available','Stale'))), 0),
                        c.LastPlayedAtUtc, c.IconUrl,c.ProviderNamespace,c.CatalogItemId,c.ArtifactId,c.InstallState,
                        CASE
                          WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1 AND o.IsPresent=1) THEN 'CurrentAccount'

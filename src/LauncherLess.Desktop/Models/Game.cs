@@ -37,7 +37,7 @@ public sealed record Game(
 
     public string CopiesLabel => Copies.Count > 1 ? $"{Copies.Count} copias disponibles" : SourcesLabel;
 
-    public string PlaytimeLabel => PlaytimeSeconds==0 && Copies.Count>0 && Copies.All(c=>c.Store=="Epic" && c.PlaytimeState=="Unknown") ? "Sin datos" : FormatDuration(PlaytimeSeconds);
+    public string PlaytimeLabel => PlaytimeSeconds==0 && Copies.Count>0 && Copies.All(c=>c.Store is "Epic" or "GOG" && c.PlaytimeState=="Unknown") ? "Sin datos" : FormatDuration(PlaytimeSeconds);
 
     public string LastPlayedLabel => LastPlayedAtUtc is null
         ? PlaytimeSeconds > 0 ? "Última partida no disponible" : "Sin última partida registrada"
@@ -54,7 +54,7 @@ public sealed record Game(
 
     public string AvailabilityLabel => IsInstalled
         ? "Instalado en este equipo"
-        : HasSteamCopy ? "Disponible en la biblioteca de Steam" : Copies.Any(copy => copy.Store == "Epic") ? "Guardado en Epic · consulta la copia para ver su cuenta" : "No se encuentra el ejecutable";
+        : HasSteamCopy ? "Disponible en la biblioteca de Steam" : Copies.Any(copy => copy.Store is "Epic" or "GOG") ? "Guardado en tu biblioteca · consulta la copia para ver su cuenta" : "No se encuentra el ejecutable";
 
     public static string FormatDuration(long totalSeconds)
     {
@@ -90,14 +90,15 @@ public sealed record GameCopy(
     string? CoverUrl = null, string? BackgroundUrl = null, string? CoverCachePath = null, string? BackgroundCachePath = null,
     string PlaytimeState = "Unknown")
 {
-    public string PlaytimeLabel => Store == "Epic" && PlaytimeState == "Unknown" ? "Horas sin datos" : Game.FormatDuration(PlaytimeSeconds);
-    public string PlaytimeStatusLabel => Store == "Epic" ? PlaytimeState switch { "Available" => "Horas importadas de Epic", "Stale" => "Horas guardadas · actualización pendiente", _ => "Epic aún no ha proporcionado las horas" } : "";
+    public string PlaytimeLabel => Store is "Epic" or "GOG" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? "Horas sin datos" : Game.FormatDuration(PlaytimeSeconds);
+    public string PlaytimeStatusLabel => Store is "Epic" or "GOG" ? PlaytimeState switch { "Available" => $"Horas importadas de {DisplayLabel}", "Stale" => "Horas guardadas · actualización pendiente", _ => $"{DisplayLabel} aún no ha proporcionado las horas" } : "";
 
     public string DisplayLabel => Store switch
     {
         "Equipo" => "Este equipo",
         "Steam" => "Steam",
         "Epic" => "Epic Games",
+        "Rockstar" => "Rockstar Games",
         "Emulador" => "Emulador",
         _ => Store
     };
@@ -105,6 +106,14 @@ public sealed record GameCopy(
     public string StatusLabel => Store switch
     {
         "Steam" => "Abrir en Steam",
+        "GOG" => OwnershipStatus switch
+        {
+            "OtherAccount" => "Guardado de otra cuenta · verifica el acceso en el cliente",
+            "Missing" => "No aparece en la última biblioteca de la cuenta",
+            "Disconnected" => "Cuenta sin conexión · acceso sin verificar",
+            "Local" => IsInstalled ? "Instalado en este equipo" : "No se encuentra el ejecutable local",
+            _ => IsInstalled ? "Instalado en este equipo" : "Disponible en la biblioteca de cuenta"
+        },
         "Epic" => IsInstalled ? "Instalado en Epic Games" : OwnershipStatus switch
         {
             "CurrentAccount" => "Adquirido en Epic · no instalado",

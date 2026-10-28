@@ -42,6 +42,11 @@ internal static partial class Program
               (5,'Equipo','','','2026-10-26T08:00:00Z'),
               (6,'Equipo','','','2026-10-26T07:00:00Z');
             """).GetAwaiter().GetResult();
+        library.SqlAsync("""
+            INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget) VALUES
+              (3,'GOG','gog-test','goggalaxy://openGameView/1'),
+              (5,'Rockstar','rdr2','missing-rdr2.exe');
+            """).GetAwaiter().GetResult();
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
         var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
@@ -79,6 +84,7 @@ internal static partial class Program
                     vm.ThemePreference = theme;
                     foreach (var size in new[] { (1080, 700), (1440, 900) })
                     {
+                        vm.SelectedPageIndex = 0;
                         window.Width = size.Item1; window.Height = size.Item2;
                         tabs.BringIntoView();
                         await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
@@ -86,6 +92,15 @@ internal static partial class Program
                         var image = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(root);
                         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
                         using var output = File.Create($"artifacts/achievement-ui/{theme}-{size.Item1}.png"); encoder.Save(output);
+                        vm.SelectedPageIndex = 3;
+                        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
+                        var connections = (System.Windows.Controls.ScrollViewer)window.FindName("ConnectionsScroll");
+                        connections.ScrollToEnd();
+                        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
+                        if (connections.ScrollableHeight <= 0) throw new Exception("Las conexiones nuevas no permiten desplazar la página");
+                        var connectionImage = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32); connectionImage.Render(root);
+                        var connectionEncoder = new PngBitmapEncoder(); connectionEncoder.Frames.Add(BitmapFrame.Create(connectionImage));
+                        using var connectionOutput = File.Create($"artifacts/achievement-ui/connections-{theme}-{size.Item1}.png"); connectionEncoder.Save(connectionOutput);
                     }
                 }
                 var maximize = (System.Windows.Controls.Button)window.FindName("MaximizeWindowButton");

@@ -26,7 +26,8 @@ public sealed partial class MainViewModel
     public string EpicStatus { get => _epicStatus; private set { _epicStatus = value; OnPropertyChanged(); } }
     public string EpicLastSyncLabel { get => _epicLastSync; private set { _epicLastSync = value; OnPropertyChanged(); } }
     public bool IsEpicInstallAction => SelectedGameCopy?.Store == "Epic" && !SelectedGameCopy.IsInstalled;
-    public string SelectedLaunchLabel => IsEpicInstallAction ? "ABRIR EPIC" : "JUGAR";
+    public bool IsLauncherOpenAction => IsEpicInstallAction || SelectedGameCopy is { Store: "GOG" } gog && !File.Exists(gog.LaunchTarget);
+    public string SelectedLaunchLabel => IsLauncherOpenAction ? SelectedGameCopy?.Store switch { "GOG" => "ABRIR GOG", _ => "ABRIR EPIC" } : "JUGAR";
     public string? SelectedHeroArtwork => SelectedGame?.CoverPath ?? (SelectedGameCopy is { } copy ? Services.GameArtworkResolver.EpicBackground(copy) : null) ?? SelectedGame?.HeroArtworkSource;
     public string SelectedCopyPlaytimeStatus => SelectedGameCopy?.PlaytimeStatusLabel ?? "";
     public bool EpicOnlyInstalled

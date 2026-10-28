@@ -9,8 +9,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>LauncherLess</AssemblyName>
     <RootNamespace>LauncherLess.Desktop</RootNamespace>
-    <Version>0.7.0-dev.6</Version>
-    <FileVersion>0.7.0.6</FileVersion>
+    <Version>0.8.0-dev.1</Version>
+    <FileVersion>0.8.0.1</FileVersion>
     <Authors>LauncherLess</Authors>
     <Description>Tu biblioteca de juegos, en un solo lugar.</Description>
     <Platforms>x64</Platforms>
@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
   </ItemGroup>
 
   <ItemGroup>

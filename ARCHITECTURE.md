@@ -1,6 +1,6 @@
 # LauncherLess technical architecture
 
-## Current release: 0.6.0-beta.1
+## Current release: 0.8.0-dev.1
 
 LauncherLess is a native Windows desktop app built with .NET 10, WPF/XAML, and MVVM. The UI lives in `MainWindow.xaml`; `MainViewModel` coordinates view state and commands; `LibraryStore` owns local SQLite persistence; and launchers/connectors live under `Services/`.
 
@@ -54,7 +54,7 @@ GET requests retry transient failures up to three times with bounded backoff and
 
 ## Epic and GOG installation discovery
 
-`EpicInstalledGameScanner` reads `.item` manifests and distinguishes a complete empty scan from an incomplete one. Only reliable scans clear missing installations. Installed Epic copies launch through the registered official launcher protocol; uninstalled copies open its library. GOG scans Windows uninstall registry views and reads `goggame-<id>.info` primary launch tasks. Repeated scans preserve identity and organization. Epic URI launches rely on provider time; direct GOG executable launches create local sessions. Full GOG account access remains pending.
+`EpicInstalledGameScanner` reads `.item` manifests and distinguishes a complete empty scan from an incomplete one. Only reliable scans clear missing installations. Installed Epic copies launch through the registered official launcher protocol; uninstalled copies open its library. GOG scans Windows uninstall registry views and reads `goggame-<id>.info` primary launch tasks. Repeated scans preserve identity and organization. Epic URI launches rely on provider time; direct GOG executable launches create local sessions. GOG account access is implemented separately through isolated WebView2 sign-in and provider JSON services; see [coverage and synchronization](docs/GOG_ROCKSTAR.md).
 
 ## Emulator copies
 
@@ -63,7 +63,7 @@ An emulator game is one canonical game with `Platform` set by the user and a `Ga
 ## Planned connector boundaries
 
 - **Version pending, emulation:** add reusable emulator presets, ROM metadata/artwork lookup, and assess RetroAchievements as a separate optional provider because it has different account and achievement semantics.
-- **1.0.0, EA App and Rockstar:** prefer official launcher protocols and installed-game manifests when no supported public user-library API exists. Do not scrape authenticated web sessions or claim ownership/achievement coverage that cannot be verified.
+- **1.0.0, connector hardening:** expand live-account verification of the GOG compatibility endpoints and Rockstar installation recognition. Rockstar remote ownership and achievements remain unavailable. Do not claim coverage that cannot be verified.
 - **1.1.0, offers:** add read-only store catalog adapters separately from owned-library connectors. Persist source, region, currency, price, and observation time so stale offers can be identified.
 
 Future store adapters should return provider-neutral game-copy and achievement records. `LibraryStore` remains responsible for grouping and aggregation, while each adapter owns its own credentials, remote API requests, rate limits, and capability reporting.

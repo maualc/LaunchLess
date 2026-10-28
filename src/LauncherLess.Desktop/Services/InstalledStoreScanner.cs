@@ -13,6 +13,7 @@ public sealed class InstalledStoreScanner
     {
         return ScanEpicGames()
             .Concat(ScanGogGames())
+            .Concat(new AccountLibraries.InstalledLauncherScanner().Scan())
             .GroupBy(game => $"{game.Store}:{game.ExternalId}", StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
             .ToArray();
@@ -89,7 +90,7 @@ public sealed class InstalledStoreScanner
         return candidates;
     }
 
-    private static IReadOnlyList<GogUninstallEntry> GetGogUninstallEntries()
+    internal static IReadOnlyList<GogUninstallEntry> GetGogUninstallEntries()
     {
         var entries = new List<GogUninstallEntry>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -109,7 +110,7 @@ public sealed class InstalledStoreScanner
 
                     foreach (var keyName in uninstallKey.GetSubKeyNames())
                     {
-                        if (!seen.Add(keyName))
+                        if (!seen.Add($"{hive}:{view}:{keyName}"))
                         {
                             continue;
                         }
@@ -126,7 +127,9 @@ public sealed class InstalledStoreScanner
                                 keyName,
                                 gameKey.GetValue("Publisher") as string ?? string.Empty,
                                 gameKey.GetValue("DisplayName") as string ?? string.Empty,
-                                gameKey.GetValue("InstallLocation") as string ?? string.Empty));
+                                gameKey.GetValue("InstallLocation") as string ?? string.Empty,
+                                gameKey.GetValue("UninstallString") as string ?? string.Empty,
+                                gameKey.GetValue("DisplayIcon") as string ?? string.Empty));
                         }
                         catch (Exception)
                         {
@@ -252,5 +255,5 @@ public sealed class InstalledStoreScanner
             && !relative.StartsWith($"..{Path.AltDirectorySeparatorChar}", StringComparison.Ordinal);
     }
 
-    private sealed record GogUninstallEntry(string Key, string Publisher, string DisplayName, string InstallLocation);
+    internal sealed record GogUninstallEntry(string Key, string Publisher, string DisplayName, string InstallLocation, string UninstallString, string DisplayIcon);
 }

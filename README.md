@@ -4,12 +4,13 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 ## Development status
 
-The `0.6.0-beta.1` preview adds an Epic account library, including owned games that are not installed, account-specific playtime when available, and cached covers/backgrounds. Its Steam-inspired interface includes top navigation, a searchable game list, shelves and game details with a launch-source chooser. Local games, Steam library/playtime/achievements, GOG installed-game discovery and per-game emulator settings remain available. Credentials use Windows DPAPI for the current user. Epic/GOG achievements, full GOG account libraries, RetroAchievements, EA, Rockstar and store offers remain planned.
+The `0.8.0-dev.1` preview adds a GOG account-library connector and Rockstar installed-game discovery. Steam and Epic libraries and achievements, local games, favorites, collections, source filters, profiles and emulator copies remain available. GOG imports covers and available playtime. EA is deferred. Rockstar coverage is local. These two new connectors do not import achievements. Live account validation is separate from deterministic checks; see [connector coverage and validation](docs/GOG_ROCKSTAR.md).
 
 ## Requirements
 
 - Windows 10 22H2 or Windows 11
 - .NET 10 SDK for development
+- Microsoft Edge WebView2 Runtime for the GOG sign-in window
 
 ## Run
 
@@ -25,7 +26,7 @@ Keyboard shortcuts: **Ctrl+F** focuses library search; **F5** refreshes; **Alt+L
 
 ## Build the Windows installer
 
-Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.6.0-beta.1.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
+Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.8.0-dev.1.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
 
 The preview installer is not code-signed, so Windows may show an unknown-publisher notice when it is downloaded or opened.
 
@@ -48,9 +49,13 @@ The app imports the account's Windows games by default. **Importar nuevos juegos
 
 Images are cached under `%LocalAppData%\LauncherLess\Media\Epic`; manual covers take precedence. Renewable sessions are DPAPI-encrypted; access tokens stay in memory. Bounded diagnostic logs under `%LocalAppData%\LauncherLess\Logs` contain operation stages and error categories, without account identifiers or token payloads. This compatibility connector uses Epic launcher services; EOS does not guarantee a universal account-library API. See [research](docs/EPIC_LIBRARY_RESEARCH.md) and [delivery evidence](docs/EPIC_DELIVERY.md).
 
-## GOG installed games
+## GOG and Rockstar
 
-Choose **Buscar juegos instalados** in **Conexiones**. GOG games are discovered from Windows uninstall entries and `goggame-<id>.info`, then launched directly with local session tracking. Full GOG account libraries and achievements remain pending. The same action refreshes Epic's local installation state independently of account synchronization.
+In **Conexiones**, choose **Conectar / sincronizar GOG**, sign in using the official GOG form, then press **Importar biblioteca**. The embedded browser keeps an isolated local profile. Passwords and authentication payloads are never written to application diagnostics.
+
+Choose **Buscar juegos instalados** to discover Epic, GOG and Rockstar installations. GOG reads `goggame-<id>.info`. Rockstar recognizes supported launcher uninstall identifiers and verifies the game executable before offering launch through the official launcher. Library filters display store names without a source prefix.
+
+Remote counters replace older counters for the same account/copy. GOG local sessions remain in activity history but are not added a second time to an available remote counter. Missing remote hours appear as unavailable or cached, rather than a freshly verified zero. EA integration, GOG/Rockstar achievement import and Rockstar account-library import remain pending.
 
 ## Emulators
 
@@ -70,13 +75,14 @@ Choose **Juego emulado** in **Añadir juego** or **Editar juego**, enter its pla
 | Epic media and playtime | 0.6.0-alpha.2 | Cached artwork and authoritative counters per account/copy |
 | Epic connector beta | 0.6.0-beta.1 | Recovery, cancellation, retries, verification and Windows installer |
 | Emulation improvements | Version pending | Reusable emulator presets and RetroAchievements feasibility |
-| EA App, Rockstar, stable release | 1.0.0 | Verified integrations and stable distribution |
+| GOG account library and Rockstar local discovery | 0.8.0-dev.1 | Initial compatibility connectors; live account validation required |
+| Connector hardening and stable release | 1.0.0 | Broader provider verification and stable distribution |
 | Free games and discounts | 1.1.0 | Store discovery and offers |
 
 Every phase will ship only capabilities that are verified for its providers. Store limitations remain visible in the app.
 
-The current achievement build is `0.7.0-dev.6`. Live validation checked 406 Epic scopes, with complete progress for 19 and 196 unlocked achievements; no official platinum award was exposed. After game details were made public, the Steam sample read nine complete achievement snapshots and 179 unlocks successfully. The app distinguishes private-statistics responses from rejected keys and retains cached progress. A completed schema without achievements avoids unnecessary player-stat requests. See [the latest validation](docs/ACHIEVEMENTS_VALIDATION_2026-10-28.md), [initial delivery evidence](docs/ACHIEVEMENTS_DELIVERY.md) and [the implementation plan](docs/ACHIEVEMENTS_IMPLEMENTATION_PLAN.md).
+The previous achievement build was `0.7.0-dev.6`. Live validation checked 406 Epic scopes, with complete progress for 19 and 196 unlocked achievements; no official platinum award was exposed. After game details were made public, the Steam sample read nine complete achievement snapshots and 179 unlocks successfully. The app distinguishes private-statistics responses from rejected keys and retains cached progress. A completed schema without achievements avoids unnecessary player-stat requests. See [the latest validation](docs/ACHIEVEMENTS_VALIDATION_2026-10-28.md), [initial delivery evidence](docs/ACHIEVEMENTS_DELIVERY.md) and [the implementation plan](docs/ACHIEVEMENTS_IMPLEMENTATION_PLAN.md).
 
 ## Checks
 
-Run `dotnet run --project tests/LauncherLess.Checks --configuration Release` for 115 deterministic checks using synthetic HTTP and disposable databases. The latest account diagnostic and explicit maintenance-import commands are documented in [the achievement validation report](docs/ACHIEVEMENTS_VALIDATION_2026-10-28.md). Native WPF interaction checks are documented in [SEARCH_PERFORMANCE.md](docs/SEARCH_PERFORMANCE.md).
+Run `dotnet run --project tests/LauncherLess.Checks --configuration Release` for 129 deterministic checks using synthetic HTTP and disposable databases. The latest account diagnostic and explicit maintenance-import commands are documented in [the achievement validation report](docs/ACHIEVEMENTS_VALIDATION_2026-10-28.md). Native WPF interaction checks are documented in [SEARCH_PERFORMANCE.md](docs/SEARCH_PERFORMANCE.md).

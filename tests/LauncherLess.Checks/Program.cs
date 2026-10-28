@@ -15,6 +15,7 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--connect-store") return ConnectStore(args[1]);
         if (args.Contains("--achievement-import-status")) return ReadAchievementImportStatusAsync(args.Contains("--diagnose")).GetAwaiter().GetResult();
         if (args.Contains("--import-achievements"))
         {
@@ -81,6 +82,7 @@ internal static partial class Program
         using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
         try { await api.GetLibraryAsync(renewed, ct: cancelled.Token); throw new Exception("Cancelación ignorada"); } catch (OperationCanceledException) { Check(true, "Cancelación"); }
         await RunPersistenceChecksAsync();
+        await RunAccountLibraryChecksAsync();
         await RunAchievementChecksAsync();
         await RunMediaChecksAsync();
         await RunResilienceChecksAsync();

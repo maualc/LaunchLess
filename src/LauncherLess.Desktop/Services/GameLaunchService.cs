@@ -6,8 +6,30 @@ namespace LauncherLess.Desktop.Services;
 
 public sealed class GameLaunchService(LibraryStore store)
 {
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, byte> _launcherSessions = new();
     public async Task LaunchAsync(Game game, GameCopy copy, CancellationToken cancellationToken = default)
     {
+        if (copy.Store == "GOG" && !File.Exists(copy.LaunchTarget))
+        {
+            var scheme = "goggalaxy";
+            if (!Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var uri) || uri.Scheme != scheme)
+                throw new InvalidOperationException("La dirección de la tienda no es válida. Vuelve a sincronizar la cuenta.");
+            using var protocol = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(scheme + @"\shell\open\command");
+            if (protocol is null) throw new InvalidOperationException($"Instala o abre el cliente oficial de {copy.DisplayLabel} para iniciar o instalar el juego.");
+            Process.Start(new ProcessStartInfo(copy.LaunchTarget) { UseShellExecute = true })?.Dispose();
+            return;
+        }
+        if (copy.Store == "Rockstar")
+        {
+            if (!File.Exists(copy.LaunchTarget) || !Directory.Exists(copy.WorkingDirectory)) throw new FileNotFoundException("No se encuentra la instalación de Rockstar. Vuelve a buscar los juegos instalados.");
+            var launcher = AccountLibraries.InstalledLauncherScanner.FindRockstarLauncher();
+            if (launcher is null) throw new FileNotFoundException("No se encuentra Rockstar Games Launcher. Instálalo o vuelve a abrir su cliente oficial.");
+            var start = new ProcessStartInfo(launcher) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(launcher)! };
+            start.ArgumentList.Add("-launchTitleInFolder"); start.ArgumentList.Add(copy.WorkingDirectory);
+            Process.Start(start)?.Dispose();
+            if (_launcherSessions.TryAdd(copy.Id, 0)) _ = TrackRockstarGameAsync(game, copy, cancellationToken);
+            return;
+        }
         if (copy.Store is "Steam" or "Epic")
         {
             if(copy.Store=="Epic")
@@ -64,6 +86,32 @@ public sealed class GameLaunchService(LibraryStore store)
             await store.FinishSessionAsync(sessionId, 0, "Failed", CancellationToken.None);
             throw;
         }
+    }
+
+    private async Task TrackRockstarGameAsync(Game game, GameCopy copy, CancellationToken ct)
+    {
+        try
+        {
+            var timeout = Stopwatch.StartNew();
+            while (timeout.Elapsed < TimeSpan.FromSeconds(90))
+            {
+                foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(copy.LaunchTarget)))
+                {
+                    var selected = false;
+                    try
+                    {
+                        if (!string.Equals(process.MainModule?.FileName, copy.LaunchTarget, StringComparison.OrdinalIgnoreCase)) continue;
+                        var session = await store.StartSessionAsync(game.Id, copy.Id, ct);
+                        selected = true; await TrackSessionAsync(process, session, ct); return;
+                    }
+                    catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                    finally { if (!selected) process.Dispose(); }
+                }
+                await Task.Delay(TimeSpan.FromSeconds(2), ct);
+            }
+        }
+        catch (OperationCanceledException) { }
+        finally { _launcherSessions.TryRemove(copy.Id, out _); }
     }
 
     private static string ApplyRomArgument(string template, string romPath)

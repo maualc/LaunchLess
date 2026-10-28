@@ -47,7 +47,7 @@
     <Style x:Key="MetricNumber" TargetType="TextBlock"><Setter Property="FontSize" Value="24" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
     <Style x:Key="LaunchActionButton" TargetType="Button" BasedOn="{StaticResource PlayButton}">
       <Setter Property="VerticalAlignment" Value="Center" />
-      <Style.Triggers><DataTrigger Binding="{Binding DataContext.IsEpicInstallAction, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"><Setter Property="Background" Value="{DynamicResource AccentBrush}" /><Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" /></DataTrigger></Style.Triggers>
+      <Style.Triggers><DataTrigger Binding="{Binding DataContext.IsLauncherOpenAction, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"><Setter Property="Background" Value="{DynamicResource AccentBrush}" /><Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" /></DataTrigger></Style.Triggers>
     </Style>
     <Style x:Key="SectionLabel" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
     <Style x:Key="TopNavigation" TargetType="Button" BasedOn="{StaticResource NavigationButton}">
@@ -170,7 +170,7 @@
                     </Border>
                     <Border Background="{DynamicResource SurfaceBrush}" Padding="30,20">
                       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <Button Style="{StaticResource LaunchActionButton}" Command="{Binding DataContext.LaunchGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"><StackPanel Orientation="Horizontal"><Path Data="M0,0 L0,16 13,8 Z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="13" Height="16" Margin="0,0,14,0" VerticalAlignment="Center" Visibility="{Binding DataContext.IsEpicInstallAction, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" /><TextBlock Text="{Binding DataContext.SelectedLaunchLabel, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="18" FontWeight="SemiBold" /></StackPanel></Button>
+                        <Button Style="{StaticResource LaunchActionButton}" Command="{Binding DataContext.LaunchGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"><StackPanel Orientation="Horizontal"><Path Data="M0,0 L0,16 13,8 Z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="13" Height="16" Margin="0,0,14,0" VerticalAlignment="Center" Visibility="{Binding DataContext.IsLauncherOpenAction, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" /><TextBlock Text="{Binding DataContext.SelectedLaunchLabel, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="18" FontWeight="SemiBold" /></StackPanel></Button>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="26,0,18,0"><TextBlock Text="TIEMPO JUGADO" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding PlaytimeLabel}" FontSize="20" Margin="0,5,0,0" /><TextBlock Text="{Binding DataContext.SelectedCopyPlaytimeStatus, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0" /></StackPanel>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock Text="INICIAR DESDE" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" /><ComboBox Width="200" ItemsSource="{Binding Copies}" SelectedItem="{Binding DataContext.SelectedGameCopy, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}" AutomationProperties.Name="Elegir copia para jugar"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding DisplayLabel}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox><TextBlock Text="{Binding DataContext.SelectedCopyStatus, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Width="200" TextWrapping="Wrap" Margin="0,6,0,0" /></StackPanel>
                       </Grid>
@@ -424,7 +424,7 @@
         </TabItem>
 
         <TabItem>
-          <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="30,26,30,20">
+          <ScrollViewer x:Name="ConnectionsScroll" VerticalScrollBarVisibility="Auto" Margin="30,26,30,20">
             <Grid Margin="0,7,0,25" MaxWidth="900" HorizontalAlignment="Left">
               <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
               <StackPanel>
@@ -488,8 +488,17 @@
               </Border>
               <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="22" Margin="0,12,0,0">
                 <StackPanel>
-                  <TextBlock Text="Epic Games y GOG" FontSize="19" FontWeight="SemiBold" />
-                  <TextBlock Text="Importa juegos instalados en este equipo. LauncherLess busca los manifiestos locales y los vuelve a consultar cuando pulses el botón. No se inicia sesión ni se leen contraseñas."
+                  <TextBlock Text="GOG" FontSize="19" FontWeight="SemiBold" />
+                  <TextBlock Text="Importa tu biblioteca de cuenta, portadas y horas disponibles. No requiere tener los juegos instalados. Este conector todavía no importa logros." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,12" />
+                  <TextBlock Text="{Binding GogConnectionStatus}" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
+                  <Button Content="Conectar / sincronizar GOG" Tag="GOG" Click="ConnectAccountStore_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" />
+                </StackPanel>
+              </Border>
+
+              <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="22" Margin="0,12,0,0">
+                <StackPanel>
+                  <TextBlock Text="Rockstar Games y juegos instalados" FontSize="19" FontWeight="SemiBold" />
+                  <TextBlock Text="Busca instalaciones de Epic, GOG y Rockstar. Los juegos de Rockstar se abren con su launcher oficial. Rockstar tiene cobertura local: su biblioteca de cuenta, horas remotas y logros no están disponibles."
                              Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" MaxWidth="720" Margin="0,5,0,14" />
                   <Button x:Name="ScanInstalledStoresButton" Style="{StaticResource SecondaryButton}"
                           Content="Buscar juegos instalados" Click="ScanInstalledStores_Click" HorizontalAlignment="Left" />
@@ -498,7 +507,7 @@
               <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="22" Margin="0,12,0,0">
                 <StackPanel>
                   <TextBlock Text="Logros" FontSize="19" FontWeight="SemiBold" />
-                  <TextBlock Text="Actualiza manualmente los logros de las cuentas conectadas. La cola limita la simultaneidad y reutiliza resultados recientes durante 24 horas."
+                  <TextBlock Text="Actualiza manualmente los logros de Steam y Epic. La cola limita la simultaneidad y reutiliza resultados recientes durante 24 horas."
                              Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" MaxWidth="720" Margin="0,5,0,14" />
                   <WrapPanel>
                     <Button Content="Sincronizar logros" Command="{Binding SyncAllAchievementsCommand}" IsEnabled="{Binding CanSyncAllAchievements}"

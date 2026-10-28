@@ -106,6 +106,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public ICollectionView SidebarGames { get; }
     public const string SteamSourceFilter = "Origen: Steam";
     public const string EpicSourceFilter = "Origen: Epic Games";
+    public const string GogSourceFilter = "Origen: GOG";
+    public const string RockstarSourceFilter = "Origen: Rockstar";
     public RelayCommand LoadMoreGamesCommand { get; }
     public bool HasMoreGalleryGames => GalleryGames.Count < Games.Count;
     public ObservableCollection<Game> RecentlyPlayed { get; } = [];
@@ -181,6 +183,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(SelectedCopyStatus));
             OnPropertyChanged(nameof(SelectedLaunchLabel));
             OnPropertyChanged(nameof(IsEpicInstallAction));
+            OnPropertyChanged(nameof(IsLauncherOpenAction));
             OnPropertyChanged(nameof(SelectedHeroArtwork));
             OnPropertyChanged(nameof(SelectedCopyPlaytimeStatus));
             OnPropertyChanged(nameof(CanSyncSelectedCopy));
@@ -432,6 +435,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
             await LoadSteamConnectionStateAsync(cancellationToken);
             await LoadEpicConnectionAsync(cancellationToken);
+            await LoadAccountLibrariesAsync(cancellationToken);
             if (!await RefreshAsync(cancellationToken))
             {
                 return;
@@ -479,7 +483,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _applyingLibrary = true;
             try
             {
-                var collections = new[] { "Todas las colecciones", SteamSourceFilter, EpicSourceFilter }.Concat(snapshot.Collections).Distinct().ToArray();
+                var collections = new[] { "Todas las colecciones", SteamSourceFilter, EpicSourceFilter, GogSourceFilter, RockstarSourceFilter }.Concat(snapshot.Collections).Distinct().ToArray();
                 if (!collections.Contains(SelectedCollection)) _selectedCollection = "Todas las colecciones";
                 Replace(CollectionFilters, collections);
                 OnPropertyChanged(nameof(SelectedCollection));
@@ -515,6 +519,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             games = games.Where(game => game.Copies.Any(copy => copy.Store == "Steam"));
         else if (SelectedCollection == EpicSourceFilter)
             games = games.Where(game => game.Copies.Any(copy => copy.Store == "Epic"));
+        else if (SelectedCollection == GogSourceFilter)
+            games = games.Where(game => game.Copies.Any(copy => copy.Store == "GOG"));
+        else if (SelectedCollection == RockstarSourceFilter)
+            games = games.Where(game => game.Copies.Any(copy => copy.Store == "Rockstar"));
         else if (SelectedCollection != "Todas las colecciones")
             games = games.Where(game => _collectionMemberships.TryGetValue(SelectedCollection, out var ids) && ids.Contains(game.Id));
         if (query.Length > 0)
@@ -625,21 +633,22 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         try
         {
             IsLoading = true;
-            StatusMessage = "Buscando juegos instalados de Epic Games y GOG…";
+            StatusMessage = "Buscando juegos instalados de Epic, GOG y Rockstar…";
             var epicScan=await Task.Run(()=>new Services.Epic.EpicInstalledGameScanner().Scan(),cancellationToken);
             var importedGames=epicScan.Games.Concat(await Task.Run(InstalledStoreScanner.ScanGogGames,cancellationToken))
+                .Concat(await Task.Run(() => new Services.AccountLibraries.InstalledLauncherScanner().Scan(), cancellationToken))
                 .GroupBy(g=>$"{g.Store}:{g.ExternalId}",StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).ToArray();
             await _store.ReconcileEpicInstallationsAsync(epicScan,cancellationToken);
             if (importedGames.Length == 0)
             {
                 await RefreshAsync(cancellationToken);
-                StatusMessage = "No se encontraron instalaciones de Epic Games o GOG en este equipo.";
+                StatusMessage = "No se encontraron instalaciones de Epic, GOG o Rockstar en este equipo.";
                 return;
             }
 
             var report = await _store.UpsertInstalledGamesAsync(importedGames, cancellationToken);
             await RefreshAsync(cancellationToken);
-            StatusMessage = $"Epic y GOG: {report.TotalGames} instalaciones · {report.AddedGames} juegos añadidos · {report.LinkedCopies} copias agrupadas · {report.UpdatedCopies} actualizadas.";
+            StatusMessage = $"Tiendas: {report.TotalGames} instalaciones · {report.AddedGames} juegos añadidos · {report.LinkedCopies} copias agrupadas · {report.UpdatedCopies} actualizadas.";
         }
         catch (Exception exception)
         {
@@ -870,6 +879,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             {
                 "Steam" => $"Se ha enviado {title} a Steam. Sus horas se actualizarán al sincronizar la biblioteca.",
                 "Epic" => SelectedGameCopy.IsInstalled ? $"Se ha enviado {title} a Epic Games. Sus horas se actualizan al sincronizar Epic." : "Se ha abierto la biblioteca de Epic. Instala el juego en el cliente y después actualiza las instalaciones en LauncherLess.",
+                "GOG" when !File.Exists(SelectedGameCopy.LaunchTarget) => "Se ha abierto la ficha de GOG Galaxy. Instala el juego en el cliente y busca las instalaciones en LauncherLess.",
+                "Rockstar" => $"Se ha enviado {title} al launcher de Rockstar Games.",
                 _ => $"Se ha iniciado {title}. Registraré la sesión mientras siga abierto."
             };
             if (store is not ("Steam" or "Epic"))
