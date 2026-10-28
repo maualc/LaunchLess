@@ -58,10 +58,10 @@
     <Style x:Key="NavConnections" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="3"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,0,2" /></DataTrigger></Style.Triggers></Style>
     <Style x:Key="NavSettings" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="2"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,0,2" /></DataTrigger></Style.Triggers></Style>
     <DataTemplate x:Key="CoverCard" DataType="{x:Type models:Game}">
-      <Button Style="{StaticResource NavigationButton}" Padding="0" Margin="0,0,16,20" Width="154"
+      <Button Style="{StaticResource NavigationButton}" Padding="0" Margin="0,0,16,20" Width="{DynamicResource LibraryCoverWidth}"
               Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}">
-        <StackPanel Width="154">
-          <Border Height="231" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" CornerRadius="2">
+        <StackPanel Width="{DynamicResource LibraryCoverWidth}">
+          <Border Height="{DynamicResource LibraryCoverHeight}" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" CornerRadius="2">
             <Grid>
               <StackPanel VerticalAlignment="Center" Margin="14"><TextBlock Text="{Binding Initials}" FontSize="32" Foreground="{DynamicResource AccentBrush}" FontWeight="Light" HorizontalAlignment="Center" /><TextBlock Text="{Binding Title}" TextWrapping="Wrap" TextAlignment="Center" FontSize="14" Margin="0,12,0,0" /></StackPanel>
               <Image Source="{Binding ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=320}" Stretch="UniformToFill" />
@@ -126,7 +126,7 @@
                   <DockPanel Margin="10,14,10,6"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" /><TextBlock Text="{Binding ItemCount}" FontSize="11" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" Margin="8,0,0,0" /></DockPanel>
                 </DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></ListBox.GroupStyle>
                 <ListBox.ItemTemplate><DataTemplate DataType="{x:Type models:Game}">
-                  <Button Style="{StaticResource NavigationButton}" Padding="6,5" FontWeight="Normal" Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" HorizontalContentAlignment="Stretch" ToolTip="{Binding Title}">
+                  <Button Style="{StaticResource NavigationButton}" Padding="{DynamicResource LibraryRowPadding}" FontWeight="Normal" Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" HorizontalContentAlignment="Stretch" ToolTip="{Binding Title}">
                     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /></Grid.ColumnDefinitions>
                       <Image Source="{Binding IconSource, Converter={StaticResource FileImage}, ConverterParameter=48}" Width="18" Height="18" />
                       <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12" VerticalAlignment="Center" Margin="4,0,2,0" />
@@ -145,14 +145,14 @@
                   <Button DockPanel.Dock="Right" Content="Actualizar" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
                   <StackPanel><TextBlock Text="Tu biblioteca" FontSize="28" FontWeight="Light" /><StackPanel Orientation="Horizontal" Margin="0,6,0,0"><TextBlock Text="{Binding Profile.GamesTotal}" Foreground="{DynamicResource MutedBrush}" /><TextBlock Text=" juegos en un solo lugar" Foreground="{DynamicResource MutedBrush}" /></StackPanel></StackPanel>
                 </DockPanel>
-                <StackPanel>
-                  <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding LibraryRecentlyPlayed.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+                  <StackPanel>
+                  <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding LibraryRecentlyPlayed.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger><DataTrigger Binding="{Binding ShowRecent}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></StackPanel.Style>
                   <TextBlock Text="Jugados recientemente" FontSize="19" Margin="0,0,0,14" />
                   <ScrollViewer x:Name="RecentGamesScroll" PreviewMouseWheel="RecentGamesScroll_PreviewMouseWheel" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,16,25"><ItemsControl ItemsSource="{Binding LibraryRecentlyPlayed}" ItemTemplate="{StaticResource CoverCard}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl></ScrollViewer>
                 </StackPanel>
                 <DockPanel Margin="0,0,16,16"><ComboBox DockPanel.Dock="Right" Width="210" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSort}" AutomationProperties.Name="Ordenar biblioteca" /><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="{Binding SelectedFilter}" FontSize="19" /><TextBlock Text="{Binding Games.Count, StringFormat= ' ({0})'}" Foreground="{DynamicResource MutedBrush}" FontSize="19" /></StackPanel></DockPanel>
-                <ItemsControl ItemsSource="{Binding GalleryGames}" ItemTemplate="{StaticResource CoverCard}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
-                <Button Content="Mostrar más juegos" Command="{Binding LoadMoreGamesCommand}" HorizontalAlignment="Center" Style="{StaticResource SecondaryButton}" Margin="0,0,16,16" Visibility="{Binding HasMoreGalleryGames, Converter={StaticResource BooleanToVisibility}}" />
+                <ItemsControl ItemsSource="{Binding GalleryGames}" ItemTemplate="{StaticResource CoverCard}" Visibility="{Binding ShowShelf, Converter={StaticResource BooleanToVisibility}}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
+                <Button Content="Mostrar más juegos" Command="{Binding LoadMoreGamesCommand}" HorizontalAlignment="Center" Style="{StaticResource SecondaryButton}" Margin="0,0,16,16" Visibility="{Binding ShowShelf, Converter={StaticResource BooleanToVisibility}}" />
                 <StackPanel Margin="30,60,46,60" HorizontalAlignment="Center" MaxWidth="380" Visibility="{Binding HasGames, Converter={StaticResource InverseBooleanToVisibility}}"><TextBlock Text="{Binding EmptyStateTitle}" FontSize="23" TextAlignment="Center" /><TextBlock Text="{Binding EmptyStateDescription}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,22" /><Button Content="Añadir juego" Style="{StaticResource PrimaryButton}" Command="{Binding AddGameCommand}" HorizontalAlignment="Center" /></StackPanel>
               </StackPanel>
             </ScrollViewer>
@@ -176,7 +176,7 @@
                       </Grid>
                     </Border>
                     <DockPanel Margin="30,17,30,8">
-                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button Content="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" /><Button Content="Editar" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.EditGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" /></StackPanel>
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button Content="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" /><Button Content="Agrupar juegos" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ManageGroupsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" /><Button Content="Editar" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.EditGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" /></StackPanel>
                       <TextBlock Text="{Binding LastPlayedLabel}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
                     </DockPanel>
                         <TabControl  Margin="30,8,30,26" Background="Transparent" BorderBrush="{DynamicResource LineBrush}" Height="330">
@@ -285,7 +285,7 @@
                 <TextBlock Text="Tu actividad de juego, guardada solo en este equipo." Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" />
               </StackPanel>
 
-              <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18,15" Margin="0,24,0,0">
+              <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18,15" Margin="0,24,0,0" Visibility="{Binding ShowStats, Converter={StaticResource BooleanToVisibility}}">
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
                   <StackPanel><TextBlock Text="JUEGOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.GamesTotal}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
@@ -295,8 +295,8 @@
                 </Grid>
               </Border>
 
-              <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18,16" Margin="0,12,0,0">
-                <StackPanel>
+              <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18,16" Margin="0,12,0,0" Visibility="{Binding ShowStats, Converter={StaticResource BooleanToVisibility}}">
+                <StackPanel Visibility="{Binding ShowRecent, Converter={StaticResource BooleanToVisibility}}">
                   <TextBlock Text="Actividad · últimas 52 semanas" FontSize="15" FontWeight="SemiBold" />
                   <ItemsControl ItemsSource="{Binding ActivityWeeks}" Margin="0,14,0,0" Height="58">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -338,7 +338,7 @@
                   <TextBlock Text="Todavía no hay sesiones registradas." Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0"
                              Visibility="{Binding RecentlyPlayed.Count, Converter={StaticResource InverseBooleanToVisibility}}" />
                 </StackPanel>
-                <StackPanel Grid.Column="2">
+                <StackPanel Grid.Column="2" Visibility="{Binding ShowStats, Converter={StaticResource BooleanToVisibility}}">
                   <TextBlock Text="Más jugados" FontSize="18" FontWeight="SemiBold" />
                   <ItemsControl ItemsSource="{Binding MostPlayed}" Margin="0,10,0,0">
                     <ItemsControl.ItemTemplate>
@@ -407,6 +407,15 @@
                   <TextBlock Text="Apariencia" FontSize="17" FontWeight="SemiBold" />
                   <TextBlock Text="Elige cómo se ve la biblioteca." Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,13" />
                   <ComboBox Width="190" HorizontalAlignment="Left" ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding ThemePreference}" />
+                  <TextBlock Text="Color de énfasis" Margin="0,14,0,5" />
+                  <WrapPanel>
+                    <ComboBox Width="165" ItemsSource="{Binding AccentOptions}" SelectedItem="{Binding AccentPreference}" />
+                    <TextBox Width="120" Margin="8,0,0,0" Text="{Binding CustomAccentHex, UpdateSourceTrigger=PropertyChanged}" ToolTip="Color personalizado en formato #RRGGBB" />
+                  </WrapPanel>
+                  <TextBlock Text="Portadas" Margin="0,14,0,5" />
+                  <ComboBox Width="190" HorizontalAlignment="Left" ItemsSource="{Binding CoverSizeOptions}" SelectedItem="{Binding CoverSizePreference}" />
+                  <TextBlock Text="Densidad de la lista lateral" Margin="0,14,0,5" />
+                  <ComboBox Width="190" HorizontalAlignment="Left" ItemsSource="{Binding DensityOptions}" SelectedItem="{Binding DensityPreference}" />
                 </StackPanel>
               </Border>
               <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="20" Margin="0,12,0,0">
@@ -415,8 +424,33 @@
                   <TextBlock Text="Juegos, colecciones, sesiones y preferencias quedan en este equipo." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,14" />
                   <TextBlock Text="ARCHIVO DE DATOS" Style="{StaticResource SectionLabel}" />
                   <TextBlock Text="{Binding DatabaseLocation}" TextWrapping="Wrap" Margin="0,6,0,0" />
-                  <TextBlock Text="Las copias exportables y la sincronización entre equipos llegarán en una versión posterior."
-                             Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,16,0,0" />
+                  <WrapPanel Margin="0,12,0,0">
+                    <Button Content="Exportar copia de seguridad" Click="ExportBackup_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" />
+                    <Button Content="Restaurar o combinar copia" Click="ImportBackup_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" />
+                  </WrapPanel>
+                  <Separator Margin="0,18,0,14" />
+                  <TextBlock Text="SINCRONIZACIÓN AUTOMÁTICA" Style="{StaticResource SectionLabel}" />
+                  <CheckBox x:Name="AutoSyncToggle" Content="Actualizar bibliotecas y logros en segundo plano" Margin="0,8,0,0"
+                            Checked="AutoSyncToggle_Changed" Unchecked="AutoSyncToggle_Changed" />
+                  <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                    <TextBlock Text="Actualizar bibliotecas cada" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <ComboBox x:Name="SyncIntervalCombo" Width="82" ItemsSource="{Binding SyncIntervalOptions}"
+                              SelectionChanged="SyncIntervalCombo_SelectionChanged" />
+                    <TextBlock Text="horas" VerticalAlignment="Center" Margin="8,0,0,0" />
+                  </StackPanel>
+                  <TextBlock Text="Los logros recientes se revisan a diario y el catálogo completo semanalmente. Una conexión caducada queda pendiente de reconectar, sin abrir ventanas de acceso." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0" />
+                  <Separator Margin="0,18,0,14" />
+                  <TextBlock Text="INICIO DE WINDOWS" Style="{StaticResource SectionLabel}" />
+                  <CheckBox x:Name="StartWithWindowsToggle" Content="Iniciar LauncherLess al entrar en Windows" Margin="0,8,0,0"
+                            Checked="StartWithWindowsToggle_Changed" Unchecked="StartWithWindowsToggle_Changed" />
+                  <CheckBox x:Name="StartInTrayToggle" Content="Iniciar minimizado en la bandeja" Margin="0,7,0,0"
+                            Checked="StartInTrayToggle_Changed" Unchecked="StartInTrayToggle_Changed" />
+                  <Separator Margin="0,18,0,14" />
+                  <TextBlock Text="SECCIONES VISIBLES" Style="{StaticResource SectionLabel}" />
+                  <CheckBox Content="Juegos recientes" IsChecked="{Binding ShowRecent}" Margin="0,8,0,0" />
+                  <CheckBox Content="Estantería de la biblioteca" IsChecked="{Binding ShowShelf}" Margin="0,6,0,0" />
+                  <CheckBox Content="Estadísticas del perfil" IsChecked="{Binding ShowStats}" Margin="0,6,0,0" />
+                  <Button Content="Restaurar valores predeterminados" Click="ResetSettings_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,16,0,0" />
                 </StackPanel>
               </Border>
             </Grid>

@@ -6,6 +6,7 @@ using System.Net;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
+using Button = System.Windows.Controls.Button;
 
 namespace LauncherLess.Desktop;
 

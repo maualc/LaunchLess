@@ -7,6 +7,8 @@ using System.Windows.Navigation;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Input;
+using System.Windows.Threading;
+using Forms = System.Windows.Forms;
 
 namespace LauncherLess.Desktop;
 
@@ -14,6 +16,16 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
     private readonly SteamWebApiClient _steamApi;
+    private readonly LibraryStore _store;
+    private bool _closingSessions;
+    private bool _sessionsStopped;
+    private bool _allowExit;
+    private bool _loadingSettings;
+    private readonly Forms.NotifyIcon _trayIcon;
+    private readonly SyncCoordinator _syncCoordinator;
+    private readonly DispatcherTimer _syncTimer;
+    private readonly LibraryBackupService _backupService;
+    private Forms.ToolStripMenuItem? _syncPauseMenuItem;
 
     public MainWindow() : this(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "library.db"))
@@ -23,26 +35,244 @@ public partial class MainWindow : Window
     public MainWindow(string databasePath)
     {
         InitializeComponent();
-        var store = new LibraryStore(databasePath);
+        var store = _store = new LibraryStore(databasePath);
+        _backupService = new LibraryBackupService(store);
         _steamApi = new SteamWebApiClient();
         var steam = new SteamIntegrationService(store, _steamApi);
         var steamCredentials = new SteamCredentialStore(store);
         _viewModel = new MainViewModel(store, new GameLaunchService(store), steam, steamCredentials, databasePath);
         _viewModel.AddGameRequested += AddGameRequested;
         _viewModel.EditGameRequested += EditGameRequested;
+        _viewModel.ManageGroupsRequested += ManageGroupsRequested;
         _viewModel.ThemeChanged += ApplyTheme;
+        _viewModel.AccentChanged += ApplyAccent;
+        _viewModel.CoverSizeChanged += ApplyCoverSize;
+        _viewModel.DensityChanged += ApplyDensity;
+        _syncCoordinator = new SyncCoordinator(store,
+            provider => provider == "Steam" ? _viewModel.IsSteamConnected : _viewModel.IsEpicConnected,
+            (provider, ct) => provider == "Steam" ? _viewModel.SyncSteamInBackgroundAsync(ct) : _viewModel.SyncEpicInBackgroundAsync(ct),
+            (provider, full, ct) => _viewModel.SyncAchievementsInBackgroundAsync(provider, full, ct));
+        _trayIcon = CreateTrayIcon();
+        _syncCoordinator.ReconnectRequired += provider => Dispatcher.BeginInvoke(new Action(() =>
+            _trayIcon.ShowBalloonTip(5000, "Vuelve a conectar tu cuenta", $"La sincronización de {provider} necesita que conectes la cuenta.", Forms.ToolTipIcon.Warning)));
+        _syncTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        _syncTimer.Tick += async (_, _) => await _syncCoordinator.TickAsync();
         DataContext = _viewModel;
         Loaded += Window_Loaded;
+        Closing += Window_Closing;
         Closed += (_, _) =>
         {
+            _syncTimer.Stop();
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+            Microsoft.Win32.SystemEvents.PowerModeChanged -= SystemEvents_PowerModeChanged;
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
             _viewModel.Dispose();
             _steamApi.Dispose();
         };
+        Microsoft.Win32.SystemEvents.PowerModeChanged += SystemEvents_PowerModeChanged;
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += SystemEvents_UserPreferenceChanged;
+        Application.Current.SessionEnding += (_, _) => _allowExit = true;
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         await _viewModel.LoadAsync();
+        await LoadSettingsControlsAsync();
+        _syncTimer.Start();
+        if (StartInTrayToggle.IsChecked == true && StartupRegistryService.IsEnabled()) Hide();
+        _ = _syncCoordinator.TickAsync();
+    }
+
+    private async Task LoadSettingsControlsAsync()
+    {
+        _loadingSettings = true;
+        try
+        {
+            _syncCoordinator.IsPaused = string.Equals(await _store.GetPreferenceAsync("sync.paused"), "true", StringComparison.OrdinalIgnoreCase);
+            if (_syncPauseMenuItem is { } pauseMenu)
+            {
+                pauseMenu.Checked = _syncCoordinator.IsPaused;
+                pauseMenu.Text = _syncCoordinator.IsPaused ? "Reanudar sincronización automática" : "Pausar sincronización automática";
+            }
+            AutoSyncToggle.IsChecked = !string.Equals(await _store.GetPreferenceAsync("sync.enabled"), "false", StringComparison.OrdinalIgnoreCase);
+            SyncIntervalCombo.SelectedItem = await _store.GetPreferenceAsync("sync.intervalHours") ?? "4";
+            StartWithWindowsToggle.IsChecked = StartupRegistryService.IsEnabled();
+            StartInTrayToggle.IsChecked = string.Equals(await _store.GetPreferenceAsync("startup.tray"), "true", StringComparison.OrdinalIgnoreCase);
+        }
+        finally { _loadingSettings = false; }
+    }
+
+    private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_allowExit && _sessionsStopped) return;
+        e.Cancel = true;
+        if (!_allowExit) { Hide(); return; }
+        if (_closingSessions) return;
+        _closingSessions = true;
+        Dispatcher.BeginInvoke(new Action(async () =>
+        {
+            try { await _viewModel.StopSessionTrackingAsync(); }
+            finally { _sessionsStopped = true; Close(); }
+        }));
+    }
+
+    private Forms.NotifyIcon CreateTrayIcon()
+    {
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("Abrir LauncherLess", null, (_, _) => BringToFront());
+        menu.Items.Add("Sincronizar ahora", null, async (_, _) => await _syncCoordinator.SyncNowAsync());
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        var pause = new Forms.ToolStripMenuItem("Pausar sincronización automática") { CheckOnClick = true };
+        _syncPauseMenuItem = pause;
+        pause.CheckedChanged += async (_, _) =>
+        {
+            if (_syncCoordinator.IsPaused == pause.Checked) return;
+            _syncCoordinator.IsPaused = pause.Checked;
+            await _store.SetPreferenceAsync("sync.paused", pause.Checked ? "true" : "false");
+            pause.Text = pause.Checked ? "Reanudar sincronización automática" : "Pausar sincronización automática";
+        };
+        menu.Items.Add(pause);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("Salir", null, async (_, _) => await ExitFromTrayAsync());
+        var icon = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Application, Text = "LauncherLess está en ejecución", ContextMenuStrip = menu, Visible = true };
+        icon.DoubleClick += (_, _) => BringToFront();
+        return icon;
+    }
+
+    private void BringToFront()
+    {
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    private async Task ExitFromTrayAsync()
+    {
+        _allowExit = true;
+        await _viewModel.StopSessionTrackingAsync();
+        _sessionsStopped = true;
+        Close();
+        Application.Current.Shutdown();
+    }
+
+    private void SystemEvents_PowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == Microsoft.Win32.PowerModes.Resume)
+            Dispatcher.BeginInvoke(new Action(() => _ = _syncCoordinator.TickAsync()));
+    }
+
+    private void SystemEvents_UserPreferenceChanged(object? sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        if ((e.Category is Microsoft.Win32.UserPreferenceCategory.General or Microsoft.Win32.UserPreferenceCategory.Color)
+            && _viewModel.ThemePreference == "Sistema") Dispatcher.BeginInvoke(new Action(() => ApplyTheme("Sistema")));
+    }
+
+    private async void AutoSyncToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (IsLoaded && !_loadingSettings) await _store.SetPreferenceAsync("sync.enabled", AutoSyncToggle.IsChecked == true ? "true" : "false");
+    }
+
+    private async void SyncIntervalCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (IsLoaded && !_loadingSettings && SyncIntervalCombo.SelectedItem is string hours) await _store.SetPreferenceAsync("sync.intervalHours", hours);
+    }
+
+    private async void StartWithWindowsToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _loadingSettings) return;
+        try { StartupRegistryService.SetEnabled(StartWithWindowsToggle.IsChecked == true, StartInTrayToggle.IsChecked == true); }
+        catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo cambiar el inicio de Windows", MessageBoxButton.OK, MessageBoxImage.Warning); StartWithWindowsToggle.IsChecked = StartupRegistryService.IsEnabled(); }
+        await _store.SetPreferenceAsync("startup.enabled", StartWithWindowsToggle.IsChecked == true ? "true" : "false");
+    }
+
+    private async void StartInTrayToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _loadingSettings) return;
+        await _store.SetPreferenceAsync("startup.tray", StartInTrayToggle.IsChecked == true ? "true" : "false");
+        if (StartWithWindowsToggle.IsChecked == true)
+            try { StartupRegistryService.SetEnabled(true, StartInTrayToggle.IsChecked == true); }
+            catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo actualizar el inicio de Windows", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+
+    private async void ResetSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this, "Restaurar el tema, el color, la biblioteca y la sincronización automática a sus valores iniciales?", "Restaurar ajustes", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        _loadingSettings = true;
+        _viewModel.ThemePreference = "Oscuro";
+        _viewModel.AccentPreference = "Steam";
+        _viewModel.CustomAccentHex = "#66C0F4";
+        _viewModel.CoverSizePreference = "Mediano";
+        _viewModel.DensityPreference = "Cómoda";
+        _viewModel.SelectedSort = "Orden alfabético";
+        _viewModel.ShowRecent = _viewModel.ShowShelf = _viewModel.ShowStats = true;
+        AutoSyncToggle.IsChecked = true; SyncIntervalCombo.SelectedItem = "4";
+        StartWithWindowsToggle.IsChecked = false; StartInTrayToggle.IsChecked = false;
+        _syncCoordinator.IsPaused = false;
+        if (_syncPauseMenuItem is { } pauseMenu) { pauseMenu.Checked = false; pauseMenu.Text = "Pausar sincronización automática"; }
+        _loadingSettings = false;
+        try { StartupRegistryService.SetEnabled(false, false); }
+        catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo cambiar el inicio de Windows", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        await _store.SetPreferenceAsync("sync.enabled", "true");
+        await _store.SetPreferenceAsync("sync.intervalHours", "4");
+        await _store.SetPreferenceAsync("sync.paused", "false");
+        await _store.SetPreferenceAsync("startup.enabled", "false");
+        await _store.SetPreferenceAsync("startup.tray", "false");
+        _viewModel.SetStatusMessage("Se restauraron los ajustes predeterminados.");
+    }
+
+    private async void ExportBackup_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog { Filter = "LauncherLess backup (*.llbackup)|*.llbackup", DefaultExt = ".llbackup", AddExtension = true, FileName = $"LauncherLess-{DateTime.Now:yyyy-MM-dd}.llbackup" };
+        if (dialog.ShowDialog(this) != true) return;
+        var wasPaused = _syncCoordinator.IsPaused;
+        try
+        {
+            await _syncCoordinator.PauseAndWaitAsync();
+            await _backupService.ExportAsync(dialog.FileName);
+            _viewModel.SetStatusMessage("Copia de seguridad exportada. Incluye juegos, sesiones, logros, preferencias y portadas manuales; requiere volver a conectar las cuentas al restaurarla.");
+        }
+        catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo exportar la copia", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        finally { _syncCoordinator.IsPaused = wasPaused; }
+    }
+
+    private async void ImportBackup_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = "LauncherLess backup (*.llbackup)|*.llbackup", CheckFileExists = true, Multiselect = false };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            var preview = await _backupService.InspectAsync(dialog.FileName);
+            var details = $"Copia {preview.ApplicationVersion} · {preview.CreatedAtUtc.ToLocalTime():g}\n{preview.Games:N0} juegos · {preview.Copies:N0} copias · {preview.Sessions:N0} sesiones · {preview.Achievements:N0} logros · esquema {preview.SchemaVersion}.\n\nSí: reemplazar la biblioteca actual.\nNo: combinarla con la biblioteca actual.\nCancelar: no cambiar nada.";
+            var choice = MessageBox.Show(this, details, "Restaurar copia de seguridad", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (choice == MessageBoxResult.Cancel) return;
+            if (choice == MessageBoxResult.No)
+            {
+                var merge = await _backupService.InspectMergeAsync(dialog.FileName);
+                if (merge.GroupingConflicts > 0)
+                {
+                    MessageBox.Show(this, $"La copia contiene {merge.GroupingConflicts} juego(s) cuyas copias corresponden a varios grupos de esta biblioteca. No se han cambiado datos; separa o agrupa esas copias y vuelve a revisar el respaldo.", "Hay grupos incompatibles", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                var conflictExamples = merge.ExampleTitleConflicts.Count == 0 ? "" : "\n\nTítulos distintos:\n" + string.Join("\n", merge.ExampleTitleConflicts);
+                var mergeDetails = $"Juegos nuevos: {merge.NewGames:N0} · coincidentes: {merge.MatchingGames:N0}\nConflictos de título: {merge.TitleConflicts:N0} · de portada: {merge.CoverConflicts:N0}\nSesiones nuevas: {merge.NewSessions:N0}\n\nSe conservarán títulos, portadas y grupos actuales en los juegos coincidentes. Se unirán etiquetas, colecciones y favoritos; las horas de tienda tomarán la observación más reciente.{conflictExamples}\n\n¿Combinar esta copia?";
+                if (MessageBox.Show(this, mergeDetails, "Vista previa de la combinación", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            }
+            var wasPaused = _syncCoordinator.IsPaused;
+            try
+            {
+                await _syncCoordinator.PauseAndWaitAsync();
+                if (choice == MessageBoxResult.Yes) await _backupService.RestoreReplaceAsync(dialog.FileName);
+                else await _backupService.RestoreMergeAsync(dialog.FileName);
+                await _viewModel.LoadAsync();
+                await LoadSettingsControlsAsync();
+                _viewModel.SetStatusMessage(choice == MessageBoxResult.Yes
+                    ? "Biblioteca restaurada. Las cuentas están desconectadas; vuelve a conectarlas y verifica las rutas instaladas. Se creó una copia automática anterior a la restauración."
+                    : "Biblioteca combinada. Se conservaron tus cuentas y agrupaciones actuales; se creó una copia automática anterior al cambio.");
+            }
+            finally { _syncCoordinator.IsPaused = wasPaused; }
+        }
+        catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo restaurar la copia", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
@@ -101,6 +331,13 @@ public partial class MainWindow : Window
         await SaveFromDialogAsync(dialog);
     }
 
+    private async void ManageGroupsRequested(object? sender, EventArgs e)
+    {
+        var dialog = new GameGroupManagerWindow(_store) { Owner = this };
+        dialog.ShowDialog();
+        await _viewModel.RefreshAfterGroupChangeAsync();
+    }
+
     private async Task SaveFromDialogAsync(AddGameWindow dialog)
     {
         try
@@ -128,10 +365,13 @@ public partial class MainWindow : Window
         }
 
         SyncSteamButton.IsEnabled = false;
+        var wasPaused = _syncCoordinator.IsPaused;
         try
         {
-            await _viewModel.SyncSteamLibraryAsync(SteamApiKeyInput.Password, _viewModel.SteamProfileId.Trim());
+            await _syncCoordinator.PauseAndWaitAsync();
+            var imported = await _viewModel.SyncSteamLibraryAsync(SteamApiKeyInput.Password, _viewModel.SteamProfileId.Trim());
             SteamApiKeyInput.Clear();
+            if (_viewModel.IsSteamConnected) await _syncCoordinator.RecordManualLibrarySuccessAsync("Steam", imported);
         }
         catch (Exception exception)
         {
@@ -139,6 +379,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            _syncCoordinator.IsPaused = wasPaused;
             SyncSteamButton.IsEnabled = true;
         }
     }
@@ -182,8 +423,14 @@ public partial class MainWindow : Window
         if (_viewModel.IsEpicBusy || _viewModel.IsLoading) return;
         var dialog = new EpicAuthenticationWindow(_viewModel.EpicApi) { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         if (dialog.ShowDialog() != true || dialog.AuthenticationResult is not { } result) return;
-        try { await _viewModel.ConnectEpicAsync(result); }
+        var wasPaused = _syncCoordinator.IsPaused;
+        try
+        {
+            await _syncCoordinator.PauseAndWaitAsync();
+            if (await _viewModel.ConnectEpicAsync(result) is { } imported) await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", imported);
+        }
         catch { _viewModel.SetStatusMessage("No se pudo guardar la conexión Epic. Vuelve a conectar la cuenta."); }
+        finally { _syncCoordinator.IsPaused = wasPaused; }
     }
     private async void ConnectAccountStore_Click(object sender, RoutedEventArgs e)
     {
@@ -192,7 +439,16 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() == true && dialog.Result is { } snapshot) await _viewModel.ImportAccountLibraryAsync(snapshot);
     }
 
-    private async void SyncEpic_Click(object sender, RoutedEventArgs e) => await _viewModel.SyncEpicAsync();
+    private async void SyncEpic_Click(object sender, RoutedEventArgs e)
+    {
+        var wasPaused = _syncCoordinator.IsPaused;
+        try
+        {
+            await _syncCoordinator.PauseAndWaitAsync();
+            if (await _viewModel.SyncEpicAsync() is { } imported) await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", imported);
+        }
+        finally { _syncCoordinator.IsPaused = wasPaused; }
+    }
     private void CancelEpic_Click(object sender, RoutedEventArgs e) => _viewModel.CancelEpicSync();
     private void CancelAchievementQueue_Click(object sender, RoutedEventArgs e) => _viewModel.CancelAchievementQueue();
     private async void DisconnectEpic_Click(object sender, RoutedEventArgs e)
@@ -251,6 +507,38 @@ public partial class MainWindow : Window
             Application.Current.Resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
         }
     }
+
+    private static void ApplyAccent(string value)
+    {
+        var custom = Application.Current.MainWindow is MainWindow window ? window._viewModel.CustomAccentHex : "#66C0F4";
+        var hex = value switch
+        {
+            "Steam" => "#66C0F4",
+            "Verde" => "#83C55B",
+            "Violeta" => "#B59CFF",
+            "Ámbar" => "#E8AB4A",
+            "Personalizado" => custom,
+            _ => value
+        };
+        try
+        {
+            var color = (Color)ColorConverter.ConvertFromString(hex);
+            Application.Current.Resources["AccentBrush"] = new SolidColorBrush(color);
+            var luminance = (0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B) / 255d;
+            Application.Current.Resources["AccentTextBrush"] = new SolidColorBrush(luminance > 0.56 ? Colors.Black : Colors.White);
+        }
+        catch (FormatException) { }
+    }
+
+    private static void ApplyCoverSize(string size)
+    {
+        var (width, height) = size switch { "Pequeño" => (120d, 180d), "Grande" => (190d, 285d), _ => (154d, 231d) };
+        Application.Current.Resources["LibraryCoverWidth"] = width;
+        Application.Current.Resources["LibraryCoverHeight"] = height;
+    }
+
+    private static void ApplyDensity(string density) =>
+        Application.Current.Resources["LibraryRowPadding"] = density == "Compacta" ? new Thickness(3, 2, 3, 2) : new Thickness(7, 5, 7, 5);
 
     private static bool IsWindowsLightTheme()
     {

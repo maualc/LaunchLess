@@ -66,6 +66,7 @@ internal static partial class Program
                         throw new Exception("Un control de ventana no recibe entrada en la cabecera");
                 for (var attempt = 0; (!vm.HasGames || vm.IsLoading) && attempt < 100; attempt++) await Task.Delay(100);
                 await RunSearchInteractionChecksAsync(window, vm);
+                await RunLocalSessionUiChecksAsync(window, vm, library);
                 vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id == 1));
                 vm.SelectedGameCopy = vm.SelectedGame!.Copies.First(copy => copy.Store == "Steam");
                 await Task.Delay(200);
@@ -115,9 +116,13 @@ internal static partial class Program
                 if (window.WindowState != WindowState.Minimized) throw new Exception("Minimizar no funciona");
                 SystemCommands.RestoreWindow(window);
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                await RunSessionWindowCloseSetupAsync(window, vm, library);
                 ((System.Windows.Controls.Button)window.FindName("CloseWindowButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                await WaitUntilAsync(() => Task.FromResult(!window.IsVisible), TimeSpan.FromSeconds(5));
                 if (window.IsVisible) throw new Exception("Cerrar no termina la ventana");
+                if (await library.ScalarAsync("SELECT COUNT(*) FROM PlaySessions WHERE State='Running'") != 0
+                    || await library.ScalarAsync("SELECT COALESCE(MAX(DurationSeconds),0) FROM PlaySessions WHERE State='Interrupted'") < 2)
+                    throw new Exception("Cerrar la ventana no guarda el último intervalo de la partida");
                 Console.WriteLine("PASS: integrated caption, minimize, maximize, restore and close.");
             }
             catch (Exception exception) { Console.WriteLine(exception); result = 1; }
