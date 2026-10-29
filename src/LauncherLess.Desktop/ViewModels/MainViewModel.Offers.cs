@@ -45,8 +45,8 @@ public sealed partial class MainViewModel
     public IReadOnlyList<Game> OfferLinkCandidates => _libraryGames.Where(game => !game.IsHidden).OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
     public string CurrentOfferCountry => SelectedOfferCountry;
     public IReadOnlySet<string> CurrentOfferStoreIds => SelectedOfferStores();
-    public IReadOnlyList<string> OfferKindFilters { get; } = ["Todas", "Gratis", "Descuentos", "Seguimiento"];
-    public IReadOnlyList<string> OfferStoreFilters { get; } = ["Todas las tiendas", "Steam", "Epic Games Store", "GOG", "Humble", "Fanatical", "GMG"];
+    public IReadOnlyList<string> OfferKindFilters { get; } = ["Todas", "Gratis", "Gratis próximamente", "Descuentos", "Seguimiento"];
+    public IReadOnlyList<string> OfferStoreFilters { get; } = ["Todas las tiendas", "Steam", "Epic Games Store", "GOG", "Humble", "GMG"];
     public IReadOnlyList<int> OfferPageSizeOptions { get; } = [20, 50, 100];
     public int FilteredOfferCount => FilteredOfferListings.Cast<OfferListing>().Count();
     public string OfferPageLabel => FilteredOfferCount == 0
@@ -446,7 +446,9 @@ public sealed partial class MainViewModel
     private bool OfferMatchesFilter(object item)
     {
         if (item is not OfferListing listing) return false;
-        if (SelectedOfferKind == "Gratis" && listing.Offer.Kind != GameOfferKind.Giveaway) return false;
+        if (listing.Offer.GetPromotionState(DateTimeOffset.UtcNow) == OfferPromotionState.Ended) return false;
+        if (SelectedOfferKind == "Gratis" && (listing.Offer.Kind != GameOfferKind.Giveaway || listing.Offer.IsUpcoming)) return false;
+        if (SelectedOfferKind == "Gratis próximamente" && (listing.Offer.Kind != GameOfferKind.Giveaway || !listing.Offer.IsUpcoming)) return false;
         if (SelectedOfferKind == "Descuentos" && listing.Offer.Kind != GameOfferKind.Discount) return false;
         if (SelectedOfferKind == "Seguimiento" && !listing.IsTracked) return false;
         if (SelectedOfferStore != "Todas las tiendas" && !MatchesSelectedStore(listing.Offer.Store, SelectedOfferStore)) return false;
@@ -473,7 +475,6 @@ public sealed partial class MainViewModel
         "Epic Games Store" => offerStore.Equals("Epic Games Store", StringComparison.CurrentCultureIgnoreCase),
         "GOG" => offerStore.Equals("GOG", StringComparison.CurrentCultureIgnoreCase) || offerStore.Equals("GOG.com", StringComparison.CurrentCultureIgnoreCase),
         "Humble" => offerStore.Contains("Humble", StringComparison.CurrentCultureIgnoreCase),
-        "Fanatical" => offerStore.Equals("Fanatical", StringComparison.CurrentCultureIgnoreCase),
         "Green Man Gaming" or "GMG" => offerStore.Equals("Green Man Gaming", StringComparison.CurrentCultureIgnoreCase) || offerStore.Equals("GMG", StringComparison.CurrentCultureIgnoreCase),
         _ => false
     };
@@ -494,6 +495,7 @@ public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGa
     private long? _linkedGameId = linkedGameId;
     private string? _linkedGameTitle = linkedGameTitle;
     public GameOffer Offer { get; } = offer;
+    public string OfferActionLabel => Offer.IsUpcoming && Offer.EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway ? "Próximamente" : "Ver";
     public bool CanWatchPrice => Offer.Provider == "IsThereAnyDeal" && Guid.TryParse(Offer.CanonicalGameId, out _);
     public bool CanLinkToGame => Offer.Provider == "IsThereAnyDeal" && Guid.TryParse(Offer.OfferId, out _);
     public long? LinkedGameId => _linkedGameId;

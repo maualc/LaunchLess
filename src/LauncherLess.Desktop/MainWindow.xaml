@@ -130,7 +130,7 @@
     </Style>
     <DataTemplate x:Key="OfferCardActions">
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <Button Content="Ver" Tag="{Binding Offer.Url}" Click="OpenOffer_Click" ToolTip="Abrir la oferta">
+          <Button Content="{Binding OfferActionLabel}" Tag="{Binding Offer.Url}" Click="OpenOffer_Click" ToolTip="Abrir la oferta" AutomationProperties.Name="{Binding OfferActionLabel}">
           <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}"><Setter Property="Padding" Value="8,5" /><Setter Property="MinWidth" Value="48" /><Setter Property="Height" Value="30" /><Setter Property="ToolTip" Value="Abrir la oferta" /><Setter Property="AutomationProperties.Name" Value="Abrir oferta" /><Style.Triggers><DataTrigger Binding="{Binding Offer.Url}" Value="{x:Null}"><Setter Property="IsEnabled" Value="False" /></DataTrigger></Style.Triggers></Style></Button.Style>
         </Button>
         <ToggleButton Style="{StaticResource OfferFollowButton}" IsChecked="{Binding IsTracked, Mode=OneWay}"

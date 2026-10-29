@@ -117,7 +117,7 @@ internal static class OfferHttp
         if (status == HttpStatusCode.Unauthorized)
             return new OfferApiException(OfferApiFailure.Authentication, "La clave de IsThereAnyDeal no es válida. Revisa su configuración.");
         if (status == HttpStatusCode.Forbidden)
-            return new OfferApiException(OfferApiFailure.Permission, "El proveedor no permite esta consulta con la clave configurada.");
+            return new OfferApiException(OfferApiFailure.Permission, "El proveedor no permite esta consulta en este momento.");
         if (status == HttpStatusCode.TooManyRequests)
             return new OfferApiException(OfferApiFailure.RateLimited, "El proveedor ha limitado las consultas. Se reintentará en la próxima actualización.");
         if ((int)status >= 500)

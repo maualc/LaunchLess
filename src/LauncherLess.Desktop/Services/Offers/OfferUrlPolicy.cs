@@ -8,7 +8,8 @@ internal static class OfferUrlPolicy
         var host = uri.IdnHost;
         if (IsStoreDomain(host, "gog.com") || IsStoreDomain(host, "isthereanydeal.com")
             || IsStoreDomain(host, "gamerpower.com") || IsStoreDomain(host, "greenmangaming.com")
-            || IsStoreDomain(host, "humblebundle.com") || host.Equals("itad.link", StringComparison.OrdinalIgnoreCase)) return true;
+            || IsStoreDomain(host, "humblebundle.com") || IsStoreDomain(host, "steampowered.com")
+            || IsStoreDomain(host, "epicgames.com") || host.Equals("itad.link", StringComparison.OrdinalIgnoreCase)) return true;
 
         if (host.Equals("greenmangaming.sjv.io", StringComparison.OrdinalIgnoreCase))
             return HasApprovedAffiliateDestination(uri, "greenmangaming.com");
@@ -47,8 +48,18 @@ internal static class OfferUrlPolicy
         {
             "gmg" => IsStoreDomain(uri.IdnHost, "greenmangaming.com") || IsStoreDomain(uri.IdnHost, "gmgcdn.com"),
             "humble" => IsStoreDomain(uri.IdnHost, "humblebundle.com"),
+            "steam" => IsStoreDomain(uri.IdnHost, "steamstatic.com") || IsStoreDomain(uri.IdnHost, "steamcontent.com"),
+            "epic" => IsStoreDomain(uri.IdnHost, "epicgames.com"),
             _ => false
         };
+    }
+
+    public static bool IsTrustedOfferImageUrl(Uri uri)
+    {
+        if (uri.Scheme != Uri.UriSchemeHttps || uri.Port != 443 || !string.IsNullOrEmpty(uri.UserInfo)) return false;
+        return IsStoreDomain(uri.IdnHost, "steamstatic.com")
+            || IsStoreDomain(uri.IdnHost, "steamcontent.com")
+            || IsStoreDomain(uri.IdnHost, "epicgames.com");
     }
 
     private static bool HasApprovedAffiliateDestination(Uri uri, string storeDomain)

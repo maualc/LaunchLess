@@ -73,6 +73,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _steam = steam;
         _steamCredentials = steamCredentials;
         _offersService = offersCatalogService;
+        if (_offersService is not null) _offersService.FeedUpdated += ForwardOffersFeedUpdate;
         SidebarGames = CollectionViewSource.GetDefaultView(Games);
         SidebarGames.SortDescriptions.Add(new SortDescription(nameof(Game.IsFavorite), ListSortDirection.Descending));
         SidebarGames.SortDescriptions.Add(new SortDescription(nameof(Game.Title), ListSortDirection.Ascending));
@@ -118,6 +119,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public event Action<string>? AccentChanged;
     public event Action<string>? CoverSizeChanged;
     public event Action<string>? DensityChanged;
+    public event Action<OfferFeedSnapshot>? OffersFeedUpdated;
+
+    private void ForwardOffersFeedUpdate(OfferFeedSnapshot feed) => OffersFeedUpdated?.Invoke(feed);
 
     public ObservableCollection<Game> Games { get; } = new ResettableObservableCollection<Game>();
     public ObservableCollection<Game> GalleryGames { get; } = new ResettableObservableCollection<Game>();
@@ -147,7 +151,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public string DatabaseLocation { get; }
     public string ApplicationVersion => "v" + (System.Reflection.Assembly.GetExecutingAssembly()
         .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
-        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.10.1");
+        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.10.2");
 
     public ProfileData Profile
     {
@@ -1107,7 +1111,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _achievementQueueCancellation?.Cancel();
         _achievementQueueCancellation?.Dispose();
         _achievementIcons.Dispose();
-        _offersService?.Dispose();
+        if (_offersService is not null)
+        {
+            _offersService.FeedUpdated -= ForwardOffersFeedUpdate;
+            _offersService.Dispose();
+        }
     }
 
     private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> values)

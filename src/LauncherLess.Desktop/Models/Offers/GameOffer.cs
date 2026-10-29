@@ -27,6 +27,22 @@ public enum OfferAccessType
     DirectDownload
 }
 
+public enum OfferPromotionMode
+{
+    Discount,
+    TemporaryGiveaway,
+    PermanentFree,
+    TemporaryAccess
+}
+
+public enum OfferPromotionState
+{
+    Upcoming,
+    Active,
+    Ended,
+    Unknown
+}
+
 public enum OfferProviderState
 {
     Ready,
@@ -38,6 +54,15 @@ public enum OfferProviderState
 public sealed record OfferMoney(long MinorUnits, string Currency, byte FractionDigits)
 {
     public decimal Amount => MinorUnits / DecimalScale(FractionDigits);
+
+    public static bool TryFromMinorUnits(long minorUnits, string? currency, int fractionDigits, out OfferMoney? money)
+    {
+        money = null;
+        if (minorUnits < 0 || currency is null || currency.Length != 3
+            || currency.Any(ch => !char.IsAsciiLetter(ch)) || fractionDigits is < 0 or > 3) return false;
+        money = new OfferMoney(minorUnits, currency.ToUpperInvariant(), (byte)fractionDigits);
+        return true;
+    }
 
     public string ToDisplayString(CultureInfo? culture = null)
     {
@@ -68,6 +93,8 @@ public sealed record OfferMoney(long MinorUnits, string Currency, byte FractionD
         "BHD" or "IQD" or "JOD" or "KWD" or "LYD" or "OMR" or "TND" => 3,
         _ => 2
     };
+
+    public static byte GetFractionDigitsForCurrency(string currency) => CurrencyFractionDigits(currency.ToUpperInvariant());
 
     private static decimal DecimalScale(byte fractionDigits) => fractionDigits switch
     {
@@ -129,12 +156,30 @@ public sealed record GameOffer(
     OfferAccessType AccessType = OfferAccessType.Unknown,
     string? ActivationPlatform = null,
     string? ReferenceWorth = null,
-    DateTimeOffset? ReleaseDate = null)
+    DateTimeOffset? ReleaseDate = null,
+    string? StoreProductType = null,
+    string? StoreProductId = null,
+    OfferPromotionMode? PromotionMode = null)
 {
     public string StableKey => $"{Provider}:{OfferId}";
     public bool IsDiscount => Kind == GameOfferKind.Discount && DiscountPercent is > 0;
-    public string CurrentPriceLabel => CurrentPrice?.ToDisplayString() ?? "Gratis · consulta las condiciones";
-    public string CardPriceLabel => Kind == GameOfferKind.Giveaway ? "Gratis" : CurrentPriceLabel;
+    public OfferPromotionMode EffectivePromotionMode => PromotionMode ?? (Kind == GameOfferKind.Giveaway
+        ? OfferPromotionMode.TemporaryGiveaway
+        : OfferPromotionMode.Discount);
+    public OfferPromotionState GetPromotionState(DateTimeOffset nowUtc)
+    {
+        if (EndsAtUtc is { } end && end <= nowUtc) return OfferPromotionState.Ended;
+        if (StartsAtUtc is { } start && start > nowUtc) return OfferPromotionState.Upcoming;
+        if (StartsAtUtc is not null || EndsAtUtc is not null) return OfferPromotionState.Active;
+        return OfferPromotionState.Unknown;
+    }
+    public bool IsUpcoming => GetPromotionState(DateTimeOffset.UtcNow) == OfferPromotionState.Upcoming;
+    public string CurrentPriceLabel => CurrentPrice?.ToDisplayString() ?? "Precio no disponible";
+    public string CardPriceLabel => Kind == GameOfferKind.Giveaway
+        ? EffectivePromotionMode == OfferPromotionMode.TemporaryAccess
+            ? "Acceso temporal"
+            : IsUpcoming && StartsAtUtc is { } start ? $"Disponible {start.ToLocalTime():g}" : "Gratis"
+        : CurrentPriceLabel;
     public string OriginalPriceLabel => OriginalPrice?.ToDisplayString() ?? string.Empty;
     public string StoreBadgeLabel => Store switch
     {
@@ -150,14 +195,20 @@ public sealed record GameOffer(
         OfferProductKind.Beta => "Beta",
         _ => null
     };
-    public string ShortKindLabel => Kind switch
+    public string ShortKindLabel => IsUpcoming && EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway
+        ? "PRÓXIMAMENTE"
+        : Kind switch
     {
+        GameOfferKind.Giveaway when EffectivePromotionMode == OfferPromotionMode.TemporaryAccess => "ACCESO TEMPORAL",
         GameOfferKind.Giveaway => "GRATIS",
         GameOfferKind.Discount when DiscountPercent is > 0 => $"-{DiscountPercent}%",
         _ => "OFERTA"
     };
-    public string KindLabel => Kind switch
+    public string KindLabel => IsUpcoming && EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway
+        ? "Gratis próximamente"
+        : Kind switch
     {
+        GameOfferKind.Giveaway when EffectivePromotionMode == OfferPromotionMode.TemporaryAccess => "Acceso temporal",
         GameOfferKind.Giveaway => "Oferta gratuita",
         GameOfferKind.Discount => $"-{DiscountPercent ?? 0}%",
         _ => "Oferta"

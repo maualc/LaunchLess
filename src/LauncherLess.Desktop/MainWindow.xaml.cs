@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _syncTimer;
     private readonly LibraryBackupService _backupService;
     private readonly IsThereAnyDealCredentialStore _offersCredentials;
+    private readonly OffersCatalogService _offersService;
     private readonly LibraryOperationGate _libraryOperationGate = new();
     private Forms.ToolStripMenuItem? _syncPauseMenuItem;
 
@@ -48,16 +49,20 @@ public partial class MainWindow : Window
         var dataDirectory = Path.GetDirectoryName(Path.GetFullPath(databasePath))!;
         _offersCredentials = new IsThereAnyDealCredentialStore(dataDirectory);
         _offersCache = new OffersCacheStore(Path.Combine(dataDirectory, "offers.db"));
-        var offersService = new OffersCatalogService(
+        var offersService = _offersService = new OffersCatalogService(
             _offersCache,
             _offersCredentials,
             new GamerPowerOffersProvider(),
             new IsThereAnyDealOffersProvider(),
             new GogOffersProvider(),
             new PartnerCatalogOffersProvider("gmg"),
-            new PartnerCatalogOffersProvider("humble"));
+            new PartnerCatalogOffersProvider("humble"),
+            new SteamStoreOffersProvider(),
+            new EpicStoreOffersProvider(),
+            new EpicPromotionsOffersProvider());
         _offerPriceWatch = new OfferPriceWatchService(store, _offersCache, _offersCredentials, new IsThereAnyDealOffersProvider());
         _viewModel = new MainViewModel(store, new GameLaunchService(store), steam, steamCredentials, databasePath, offersService);
+        _viewModel.OffersFeedUpdated += feed => _ = Dispatcher.BeginInvoke(new Action(() => _viewModel.ApplyOffersFeed(feed)));
         _viewModel.AddGameRequested += AddGameRequested;
         _viewModel.EditGameRequested += EditGameRequested;
         _viewModel.ManageGroupsRequested += ManageGroupsRequested;
@@ -76,7 +81,9 @@ public partial class MainWindow : Window
                 await Dispatcher.InvokeAsync(() => _viewModel.ApplyOffersFeed(result.Feed));
                 await CheckOfferPricesAndNotifyAsync(ct);
                 return result.Feed.Offers.Count;
-            });
+            },
+            offersNeedContinuation: ct => _offersService.HasPendingCatalogsAsync(
+                _viewModel.CurrentOfferCountry, _viewModel.CurrentOfferStoreIds, ct));
         _viewModel.OffersManuallyRefreshed += items => _ = RecordManualOfferRefreshAsync(items);
         _trayIcon = CreateTrayIcon();
         _syncCoordinator.ReconnectRequired += provider => Dispatcher.BeginInvoke(new Action(() =>
@@ -113,6 +120,7 @@ public partial class MainWindow : Window
     {
         _viewModel.SetIsThereAnyDealApiKeyConfigured(_offersCredentials.IsConfigured);
         await _viewModel.LoadAsync();
+        if (_viewModel.OffersAutoRefreshEnabled) _ = BootstrapMissingOfferSourcesAsync();
         await DeliverPendingOfferNotificationsAsync(_exitCancellation.Token);
         await LoadSettingsControlsAsync();
         _syncTimer.Start();
@@ -120,6 +128,19 @@ public partial class MainWindow : Window
         UpdateSyncPresentation(_syncCoordinator.Status);
         _ = _syncCoordinator.TickAsync();
         if (await _store.GetPreferenceAsync("controller.startup") == "true" && IsVisible) OpenControllerMode();
+    }
+
+    private async Task BootstrapMissingOfferSourcesAsync()
+    {
+        try
+        {
+            if (!await _offersService.HasMissingStoreSourceCacheAsync(
+                    _viewModel.CurrentOfferCountry, _viewModel.CurrentOfferStoreIds, _exitCancellation.Token)) return;
+            var result = await _viewModel.RefreshOffersInBackgroundAsync(_exitCancellation.Token);
+            await Dispatcher.InvokeAsync(() => _viewModel.ApplyOffersFeed(result.Feed));
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception) { }
     }
 
     private async Task LoadSettingsControlsAsync()

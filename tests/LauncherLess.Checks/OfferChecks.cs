@@ -70,6 +70,7 @@ internal static partial class Program
         var parsedQuotes = IsThereAnyDealOffersProvider.ParsePriceQuotes(Encoding.UTF8.GetBytes(priceJson), "ES", new HashSet<int>([61]), DateTimeOffset.UtcNow);
         Check(parsedQuotes.Count == 1 && parsedQuotes[0].GameId == gameId && parsedQuotes[0].Price is { MinorUnits: 1250, Currency: "EUR" },
             "ITAD interpreta precios observados para alertas y valida tienda, moneda e identidad");
+        await RunStoreOfferParserChecksAsync();
 
         const string apiKey = "private-api-key-secret";
         using (var provider = new IsThereAnyDealOffersProvider(new HttpClient(new OfferFakeHandler((request, _) =>
@@ -112,7 +113,7 @@ internal static partial class Program
                 await legacyConnection.OpenAsync();
                 await using var legacyVersion = legacyConnection.CreateCommand();
                 legacyVersion.CommandText = "PRAGMA user_version;";
-                Check(Convert.ToInt32(await legacyVersion.ExecuteScalarAsync()) == 2,
+                Check(Convert.ToInt32(await legacyVersion.ExecuteScalarAsync()) == OffersCacheStore.CurrentSchemaVersion,
                     "La caché de ofertas existente se migra sin perder sus instantáneas");
             }
 
@@ -123,7 +124,7 @@ internal static partial class Program
                 await schemaConnection.OpenAsync();
                 await using var schemaCommand = schemaConnection.CreateCommand();
                 schemaCommand.CommandText = "PRAGMA user_version;";
-                Check(Convert.ToInt32(await schemaCommand.ExecuteScalarAsync()) == 2, "La caché nueva instala el esquema de observaciones y notificaciones");
+                Check(Convert.ToInt32(await schemaCommand.ExecuteScalarAsync()) == OffersCacheStore.CurrentSchemaVersion, "La caché nueva instala el esquema de observaciones y notificaciones");
             }
             var offer = parsed[0] with { ObservedAtUtc = DateTimeOffset.UtcNow };
             await cache.SaveCompleteSnapshotAsync("IsThereAnyDeal", "deals:ES:steam", DateTimeOffset.UtcNow, [offer]);
@@ -138,11 +139,17 @@ internal static partial class Program
                 Interlocked.Increment(ref freeCalls) == 1 ? JsonResponse(freeFeedJson) : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable))));
             using var dealsProvider = new IsThereAnyDealOffersProvider(new HttpClient(new OfferFakeHandler((_, _) =>
                 throw new InvalidOperationException("ITAD must not be called without a key."))));
-            var catalog = new OffersCatalogService(cache, new IsThereAnyDealCredentialStore(temp), freeProvider, dealsProvider);
+            var catalog = new OffersCatalogService(cache, new IsThereAnyDealCredentialStore(temp), freeProvider, dealsProvider,
+                new FixedOfferProvider("GogCatalog"), new FixedOfferProvider("GmgCatalog"), new FixedOfferProvider("HumbleCatalog"),
+                new FixedOfferProvider("SteamStore"), new FixedOfferProvider("EpicStore"), new FixedOfferProvider("EpicPromotions"));
             await catalog.InitializeAsync();
+            Check(await catalog.HasMissingStoreSourceCacheAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble", "fanatical"])),
+                "La caché antigua detecta fuentes de tienda nuevas que aún debe cargar");
             var initialFeed = await catalog.RefreshAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble", "fanatical"]));
-            Check(initialFeed.SuccessfulProviders == 1 && !initialFeed.HadFailures && initialFeed.Feed.Offers.Single().Title == "Free Sample",
-                "El catálogo combina la promoción disponible con ITAD opcional sin clave");
+            Check(initialFeed.SuccessfulProviders == 6 && !initialFeed.HadFailures && initialFeed.Feed.Offers.Single().Title == "Free Sample",
+                "El catálogo carga automáticamente las fuentes ausentes sin exigir la clave de ITAD");
+            Check(!await catalog.HasMissingStoreSourceCacheAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble", "fanatical"])),
+                "El bootstrap deja de repetirse cuando cada tienda ya tiene una caché completa");
             var failedRefresh = await catalog.RefreshAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble", "fanatical"]));
             Check(failedRefresh.HadFailures && failedRefresh.Feed.Offers.Single().Title == "Free Sample",
                 "Un proveedor caído conserva en el catálogo la última lista completa");
@@ -236,6 +243,171 @@ internal static partial class Program
         Content = new StringContent(json, Encoding.UTF8, "application/json")
     };
 
+    private static async Task RunStoreOfferParserChecksAsync()
+    {
+        Check(SteamStoreOffersProvider.TryParseLocalizedMoney("1.299,99 €", "EUR", 2, out var esMoney)
+            && esMoney is { MinorUnits: 129999, Currency: "EUR" }, "Steam analiza precios españoles con separadores de miles y decimales");
+        Check(SteamStoreOffersProvider.TryParseLocalizedMoney("¥1,299", "JPY", 0, out var jpMoney)
+            && jpMoney is { MinorUnits: 1299, Currency: "JPY", FractionDigits: 0 }, "Steam conserva monedas sin decimales");
+        Check(!SteamStoreOffersProvider.TryParseLocalizedMoney("precio no disponible", "EUR", 2, out _),
+            "Steam rechaza precios localizados no numéricos");
+
+        var steamHtml = """
+            <div id="search_result_container">
+              <a class="search_result_row" href="https://store.steampowered.com/app/12345/test-game/">
+                <div class="search_capsule"><img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/12345/capsule.jpg"></div>
+                <div class="search_name ellipsis"><span class="title">Test &amp; Game</span></div>
+                <div class="search_price_discount_combined"><div class="discount_block" data-price-final="499" data-discount="50"><div class="discount_original_price">9,99€</div></div></div>
+              </a>
+              <a class="search_result_row" href="https://store.steampowered.com/sub/98765/">
+                <div class="search_name ellipsis"><span class="title">Weekend Trial</span></div>
+                <div class="discount_block" data-price-final="0" data-discount="100"><div class="discount_original_price">4,99€</div></div>
+              </a>
+              <div class="search_result_row"><span class="title">No price data</span></div>
+            </div>
+            """;
+        var steamPage = SteamStoreOffersProvider.ParsePage(Encoding.UTF8.GetBytes(steamHtml), "ES");
+        Check(steamPage.RowCount == 3 && steamPage.Offers.Count == 2, "Steam conserva la paginación aunque descarte filas que no son ofertas válidas");
+        var steamOffer = steamPage.Offers.Single(offer => offer.OfferId == "app:12345");
+        Check(steamOffer.Title == "Test & Game" && steamOffer.CurrentPrice is { MinorUnits: 499, Currency: "EUR" }
+            && steamOffer.OriginalPrice is { MinorUnits: 999 } && steamOffer.DiscountPercent == 50,
+            "Steam extrae identidad, título y precio sin consultar cada ficha individual");
+        var steamPackage = steamPage.Offers.Single(offer => offer.OfferId == "sub:98765");
+        Check(steamPackage.ProductKind == OfferProductKind.Bundle && steamPackage.Kind == GameOfferKind.Giveaway
+            && steamPackage.EffectivePromotionMode == OfferPromotionMode.TemporaryAccess,
+            "Steam mantiene paquetes separados y distingue el acceso temporal gratuito");
+        try
+        {
+            SteamStoreOffersProvider.ParsePage(Encoding.UTF8.GetBytes("<html><body>Access denied</body></html>"), "ES");
+            throw new Exception("Una página de bloqueo de Steam se aceptó como catálogo vacío.");
+        }
+        catch (OfferApiException error) { Check(error.Failure == OfferApiFailure.Protocol, "Steam no convierte páginas de bloqueo en catálogos vacíos"); }
+
+        var now = DateTimeOffset.UtcNow;
+        var currentStart = now.AddHours(-2).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        var currentEnd = now.AddDays(5).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        var upcomingStart = now.AddDays(3).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        var upcomingEnd = now.AddDays(10).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        var epicPromotionsJson = $$$$$"""
+            {"data":{"Catalog":{"searchStore":{"elements":[
+              {"id":"current-id","namespace":"current-ns","title":"Current Free Game","productSlug":"current-free","price":{"totalPrice":{"discountPrice":0,"originalPrice":1999,"currencyCode":"EUR","currencyInfo":{"decimals":2}}},"keyImages":[{"type":"OfferImageTall","url":"https://cdn1.epicgames.com/offer/current.jpg"}],"promotions":{"promotionalOffers":[{"promotionalOffers":[{"startDate":"{{{{{currentStart}}}}}","endDate":"{{{{{currentEnd}}}}}","discountSetting":{"discountType":"PERCENTAGE","discountPercentage":0}}]}]}},
+              {"id":"upcoming-id","namespace":"upcoming-ns","title":"Upcoming Free Game","productSlug":"upcoming-free","price":{"totalPrice":{"discountPrice":1299,"originalPrice":1299,"currencyCode":"EUR","currencyInfo":{"decimals":2}}},"keyImages":[],"promotions":{"upcomingPromotionalOffers":[{"promotionalOffers":[{"startDate":"{{{{{upcomingStart}}}}}","endDate":"{{{{{upcomingEnd}}}}}","discountSetting":{"discountType":"PERCENTAGE","discountPercentage":0}}]}]}},
+              {"id":"f2p-id","namespace":"f2p-ns","title":"Permanent Free Game","productSlug":"permanent-free","price":{"totalPrice":{"discountPrice":0,"originalPrice":0,"currencyCode":"EUR","currencyInfo":{"decimals":2}}},"promotions":{"upcomingPromotionalOffers":[{"promotionalOffers":[{"startDate":"{{{{{upcomingStart}}}}}","endDate":"{{{{{upcomingEnd}}}}}","discountSetting":{"discountType":"PERCENTAGE","discountPercentage":0}}]}]}},
+              {"id":"partial-id","namespace":"partial-ns","title":"Not Fully Free","productSlug":"partial-free","price":{"totalPrice":{"discountPrice":0,"originalPrice":1999,"currencyCode":"EUR","currencyInfo":{"decimals":2}}},"promotions":{"promotionalOffers":[{"promotionalOffers":[{"startDate":"{{{{{currentStart}}}}}","endDate":"{{{{{currentEnd}}}}}","discountSetting":{"discountType":"PERCENTAGE","discountPercentage":50}}]}]}}
+            ]}}}}
+            """;
+        var epicFreeBatch = EpicOfferParsing.ParsePromotions(Encoding.UTF8.GetBytes(epicPromotionsJson), "ES", "es-ES");
+        Check(epicFreeBatch.IsComplete && epicFreeBatch.Offers.Count == 2,
+            "Epic incluye juegos gratis actuales y próximos pero excluye F2P y promociones parciales");
+        var upcomingOffer = epicFreeBatch.Offers.Single(offer => offer.OfferId == "upcoming-ns:upcoming-id");
+        Check(upcomingOffer.IsUpcoming && upcomingOffer.CurrentPrice is { MinorUnits: 0 }
+            && upcomingOffer.OriginalPrice is { MinorUnits: 1299 } && upcomingOffer.Url!.Contains("/p/upcoming-free", StringComparison.Ordinal),
+            "Epic conserva fechas, precio gratuito futuro y enlace del producto");
+        var currentEpicOffer = epicFreeBatch.Offers.Single(offer => offer.OfferId == "current-ns:current-id");
+        Check(currentEpicOffer.EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway
+            && currentEpicOffer.AccessType == OfferAccessType.StoreClaim && currentEpicOffer.EndsAtUtc.HasValue,
+            "Epic identifica los regalos temporales y sus fechas de disponibilidad");
+        using (var epicFreeProvider = new EpicPromotionsOffersProvider(new HttpClient(new OfferFakeHandler((request, _) =>
+        {
+            Check(request.RequestUri!.Query.Contains("country=ES") && request.RequestUri.Query.Contains("locale=es-ES"),
+                "La consulta pública de promociones Epic usa la región y el idioma seleccionados");
+            return JsonResponse(epicPromotionsJson);
+        }))))
+        {
+            var batch = await epicFreeProvider.FetchAsync(new GameOffersRequest("ES", new HashSet<string>(["epic"]), null, 1));
+            Check(batch.IsComplete && batch.Offers.Count == 2, "El proveedor Epic integra las promociones gratuitas del endpoint público");
+        }
+
+        var expiredStart = now.AddDays(-10).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        var expiredEnd = now.AddDays(-1).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        var epicSaleJson = $$$$$"""
+            {"data":{"Catalog":{"searchStore":{"elements":[
+              {"id":"sale-id","namespace":"sale-ns","title":"Epic Sale Game","productSlug":"sale-game","keyImages":[{"type":"OfferImageWide","url":"https://cdn1.epicgames.com/offer/sale.jpg"}],"price":{"totalPrice":{"discountPrice":999,"originalPrice":2499,"currencyCode":"KWD","currencyInfo":{"decimals":3}}},"promotions":{"promotionalOffers":[{"promotionalOffers":[{"startDate":"{{{{{currentStart}}}}}","endDate":"{{{{{currentEnd}}}}}","discountSetting":{"discountType":"PERCENTAGE","discountPercentage":20}}]}]}},
+              {"id":"expired-id","namespace":"sale-ns","title":"Expired Sale","productSlug":"expired-sale","keyImages":[],"price":{"totalPrice":{"discountPrice":500,"originalPrice":1000,"currencyCode":"EUR","currencyInfo":{"decimals":2}}},"promotions":{"promotionalOffers":[{"promotionalOffers":[{"startDate":"{{{{{expiredStart}}}}}","endDate":"{{{{{expiredEnd}}}}}","discountSetting":{"discountType":"PERCENTAGE","discountPercentage":50}}]}]}},
+              {"id":"f2p-id","namespace":"f2p-ns","title":"Permanent Free","productSlug":"free-game","keyImages":[],"price":{"totalPrice":{"discountPrice":0,"originalPrice":0,"currencyCode":"EUR","currencyInfo":{"decimals":2}}},"promotions":{"promotionalOffers":[{"promotionalOffers":[{"startDate":"{{{{{currentStart}}}}}","endDate":"{{{{{currentEnd}}}}}","discountSetting":{"discountType":"PERCENTAGE","discountPercentage":0}}]}]}}
+            ]}}}}
+            """;
+        var epicSalesBatch = EpicOfferParsing.ParseStorePromotions(Encoding.UTF8.GetBytes(epicSaleJson), "ES", "es-ES");
+        Check(epicSalesBatch.IsComplete && epicSalesBatch.Offers.Count == 1
+            && epicSalesBatch.Offers[0].OfferId == "sale-ns:sale-id"
+            && epicSalesBatch.Offers[0].CurrentPrice is { MinorUnits: 999, Currency: "KWD", FractionDigits: 3 }
+            && epicSalesBatch.Offers[0].DiscountPercent == 60,
+            "Epic toma descuentos activos del feed, conserva decimales de moneda y excluye promociones vencidas y F2P");
+        using (var epicStoreProvider = new EpicStoreOffersProvider(new HttpClient(new OfferFakeHandler((request, _) =>
+        {
+            var uri = request.RequestUri!;
+            Check(request.Method == HttpMethod.Get && uri.Host == "store-site-backend-static.ak.epicgames.com"
+                && uri.AbsolutePath == "/freeGamesPromotions",
+                "Los descuentos Epic usan el feed público promocional accesible");
+            Check(uri.Query.Contains("country=ES") && uri.Query.Contains("locale=es-ES"),
+                "Epic aplica región e idioma al consultar el feed de descuentos");
+            return JsonResponse(epicSaleJson);
+        }))))
+        {
+            var batch = await epicStoreProvider.FetchAsync(new GameOffersRequest("ES", new HashSet<string>(["epic"]), null, 1));
+            Check(batch.IsComplete && batch.Offers.Count == 1 && batch.Offers[0].Provider == "EpicStore",
+                "El proveedor de descuentos Epic publica las rebajas encontradas en el feed");
+        }
+
+        var steamRows = new StringBuilder("<div id=\"search_result_container\">");
+        for (var index = 0; index < 100; index++)
+            steamRows.Append($"<a class=\"search_result_row\" href=\"https://store.steampowered.com/app/{1000 + index}/game/\"><div class=\"search_name\"><span class=\"title\">Game {index}</span></div><div class=\"discount_block\" data-price-final=\"499\" data-discount=\"50\"><div class=\"discount_original_price\">9,99€</div></div></a>");
+        steamRows.Append("</div>");
+        using (var steamProvider = new SteamStoreOffersProvider(new HttpClient(new OfferFakeHandler((request, _) =>
+        {
+            Check(request.RequestUri!.Query.Contains("specials=1") && request.RequestUri.Query.Contains("category1=998")
+                && request.RequestUri.Query.Contains("cc=es"), "La búsqueda de Steam limita los resultados a ofertas de juegos de la región seleccionada");
+            var content = request.RequestUri.Query.Contains("start=100") ? steamHtml : steamRows.ToString();
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(content, Encoding.UTF8, "text/html") };
+        }))))
+        {
+            var first = await steamProvider.FetchAsync(new GameOffersRequest("ES", new HashSet<string>(["steam"]), null, 1));
+            Check(!first.IsComplete && first.NextCursor == "100" && first.Offers.Count == 100,
+                "Steam conserva el cursor y todas las identidades app en un lote completo");
+            var resumed = await steamProvider.FetchAsync(new GameOffersRequest("ES", new HashSet<string>(["steam"]), null, 1,
+                first.NextCursor, first.Offers));
+            Check(resumed.IsComplete && resumed.Offers.Count == 102,
+                "Steam reanuda en el siguiente offset y combina la página final con la caché parcial");
+        }
+        try
+        {
+            EpicOfferParsing.ParseStorePromotions(Encoding.UTF8.GetBytes("{}"), "ES", "es-ES");
+            throw new Exception("Una respuesta Epic con esquema inválido se aceptó como catálogo vacío.");
+        }
+        catch (OfferApiException error) { Check(error.Failure == OfferApiFailure.Protocol, "Epic clasifica respuestas incompletas y no simula un catálogo vacío"); }
+        await Task.CompletedTask;
+    }
+
+    private static async Task RunOfferLiveChecksAsync()
+    {
+        var providers = new IGameOffersProvider[]
+        {
+            new SteamStoreOffersProvider(),
+            new EpicStoreOffersProvider(),
+            new EpicPromotionsOffersProvider()
+        };
+        try
+        {
+            foreach (var provider in providers)
+            {
+                try
+                {
+                    var store = provider.Provider.StartsWith("Steam", StringComparison.Ordinal) ? "steam" : "epic";
+                    var batch = await provider.FetchAsync(new GameOffersRequest("ES", new HashSet<string>([store]), null, 1));
+                    Console.WriteLine($"{provider.Provider}: {batch.State}, {batch.Offers.Count} ofertas, completo={batch.IsComplete}, cursor={batch.NextCursor ?? "ninguno"}.");
+                }
+                catch (OfferApiException error)
+                {
+                    Console.WriteLine($"{provider.Provider}: no disponible ({error.Failure}).");
+                }
+            }
+        }
+        finally
+        {
+            foreach (var disposable in providers.OfType<IDisposable>()) disposable.Dispose();
+        }
+    }
+
     private sealed class OfferFakeHandler(Func<HttpRequestMessage, int, HttpResponseMessage> respond) : HttpMessageHandler
     {
         private int _requests;
@@ -244,5 +416,12 @@ internal static partial class Program
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(respond(request, Interlocked.Increment(ref _requests)));
         }
+    }
+
+    private sealed class FixedOfferProvider(string provider) : IGameOffersProvider
+    {
+        public string Provider { get; } = provider;
+        public Task<OfferProviderBatch> FetchAsync(GameOffersRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new OfferProviderBatch(Provider, OfferProviderState.Empty, true, [], DateTimeOffset.UtcNow, "No hay resultados de prueba."));
     }
 }

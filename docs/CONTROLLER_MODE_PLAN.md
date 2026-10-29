@@ -1,6 +1,6 @@
 # Fullscreen controller mode
 
-Status: implemented in 0.10.1, with physical-controller acceptance still pending. Visual direction: PS5-inspired horizontal recent games and selected-game background, with Steam Big Picture-style controller navigation. This is a separate presentation of the existing local library.
+Status: implemented in 0.10.2, with physical-controller acceptance still pending. Visual direction: PS5-inspired horizontal recent games and selected-game background, with Steam Big Picture-style controller navigation. This is a separate presentation of the existing local library.
 
 ## Confirmed controller compatibility
 

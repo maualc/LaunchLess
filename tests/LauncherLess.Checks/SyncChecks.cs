@@ -49,6 +49,19 @@ internal static partial class Program
             Check(offerRefreshes == 1, "La preferencia de actualización automática de ofertas detiene su programación");
         }
 
+        using var continuationLibrary = new TemporaryLibrary(); await continuationLibrary.Store.InitializeAsync();
+        var priorOfferRun = DateTimeOffset.UtcNow.AddMinutes(-5);
+        await continuationLibrary.Store.SaveSyncJobAsync("offers-refresh", "Offers", "", priorOfferRun, "Succeeded", 1, cadence: TimeSpan.FromHours(4));
+        var continuationRuns = 0;
+        await using (var continuationCoordinator = new SyncCoordinator(continuationLibrary.Store, _ => false,
+            (_, _) => Task.FromResult(0), (_, _, _) => Task.FromResult(0),
+            syncOffers: _ => Task.FromResult(++continuationRuns),
+            offersNeedContinuation: _ => Task.FromResult(true)))
+        {
+            await continuationCoordinator.TickAsync();
+            Check(continuationRuns == 1, "Los catálogos parciales continúan a los pocos minutos sin esperar al ciclo de cuatro horas");
+        }
+
         var operationGate = new LibraryOperationGate();
         var firstLibraryLease = await operationGate.EnterAsync();
         var waitingLibraryLease = operationGate.EnterAsync();

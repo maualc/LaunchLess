@@ -25,6 +25,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
     private readonly Func<string, CancellationToken, Task<int>> _syncLibrary;
     private readonly Func<string, bool, CancellationToken, Task<int>> _syncAchievements;
     private readonly Func<CancellationToken, Task<int>>? _syncOffers;
+    private readonly Func<CancellationToken, Task<bool>>? _offersNeedContinuation;
     private readonly IConnectivityMonitor? _connectivityMonitor;
     private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _reconnectDebounce;
@@ -52,13 +53,15 @@ public sealed class SyncCoordinator : IAsyncDisposable
         IConnectivityMonitor? connectivityMonitor = null,
         TimeProvider? timeProvider = null,
         TimeSpan? reconnectDebounce = null,
-        Func<CancellationToken, Task<int>>? syncOffers = null)
+        Func<CancellationToken, Task<int>>? syncOffers = null,
+        Func<CancellationToken, Task<bool>>? offersNeedContinuation = null)
     {
         _store = store;
         _canSync = canSync;
         _syncLibrary = syncLibrary;
         _syncAchievements = syncAchievements;
         _syncOffers = syncOffers;
+        _offersNeedContinuation = offersNeedContinuation;
         _connectivityMonitor = connectivityMonitor;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _reconnectDebounce = reconnectDebounce ?? TimeSpan.FromSeconds(3);
@@ -288,7 +291,17 @@ public sealed class SyncCoordinator : IAsyncDisposable
             await gate.WaitAsync(ct).ConfigureAwait(false);
             acquiredProvider = true;
             SetActiveProvider("Ofertas");
-            await RunJobIfDueAsync("offers-refresh", provider, TimeSpan.FromHours(4), false,
+            var cadence = TimeSpan.FromHours(4);
+            if (_offersNeedContinuation is not null)
+            {
+                try
+                {
+                    if (await _offersNeedContinuation(ct).ConfigureAwait(false)) cadence = TimeSpan.FromMinutes(2);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch { }
+            }
+            await RunJobIfDueAsync("offers-refresh", provider, cadence, false,
                 token => _syncOffers!(token), ct, networkToken, callerToken).ConfigureAwait(false);
         }
         finally

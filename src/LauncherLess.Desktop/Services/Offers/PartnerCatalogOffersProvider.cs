@@ -32,7 +32,7 @@ public sealed class PartnerCatalogOffersProvider : IGameOffersProvider, IDisposa
             _ => throw new ArgumentOutOfRangeException(nameof(storeId), "Solo se admiten catálogos GMG y Humble.")
         };
         _ownsHttp = httpClient is null;
-        _http = httpClient ?? OfferHttp.CreateClient("LauncherLess/0.10.1 (+https://github.com/LauncherLess/LauncherLess)");
+        _http = httpClient ?? OfferHttp.CreateClient("LauncherLess/0.10.2 (+https://github.com/LauncherLess/LauncherLess)");
     }
 
     public string Provider => _provider;

@@ -16,7 +16,7 @@ public sealed class IsThereAnyDealOffersProvider : IGameOffersProvider, IDisposa
     public IsThereAnyDealOffersProvider(HttpClient? httpClient = null)
     {
         _ownsHttp = httpClient is null;
-        _http = httpClient ?? OfferHttp.CreateClient("LauncherLess/0.10.1 (+https://github.com/LauncherLess/LauncherLess)");
+        _http = httpClient ?? OfferHttp.CreateClient("LauncherLess/0.10.2 (+https://github.com/LauncherLess/LauncherLess)");
     }
 
     public string Provider => "IsThereAnyDeal";

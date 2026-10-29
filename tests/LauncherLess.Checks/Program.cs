@@ -20,6 +20,11 @@ internal static partial class Program
             try { RunOfferChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones de ofertas."); return 0; }
             catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
         }
+        if (args.Contains("--offers-live"))
+        {
+            try { RunOfferLiveChecksAsync().GetAwaiter().GetResult(); return 0; }
+            catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
+        }
         if (args.Contains("--controller")) return RunControllerUiChecks();
         if (args.Contains("--controller-library")) return ReportControllerLibrary();
         if (args.Length >= 2 && args[0] is "--session-fixture" or "--session-fixture-parent") return RunSessionFixture(args);
