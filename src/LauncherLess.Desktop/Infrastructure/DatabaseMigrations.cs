@@ -5,7 +5,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 9;
+    public const int CurrentVersion = 10;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -496,6 +496,49 @@ public static class DatabaseMigrations
                     PRAGMA user_version=9;
                     """;
                 await epicMetadata.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 10)
+            {
+                await using var offers = Command(connection, transaction);
+                offers.CommandText = """
+                    CREATE TABLE OfferTrackedProducts (
+                        Provider TEXT NOT NULL,
+                        ProductId TEXT NOT NULL,
+                        Title TEXT NOT NULL,
+                        Store TEXT NOT NULL DEFAULT '',
+                        CountryCode TEXT NOT NULL CHECK(length(CountryCode)=2),
+                        CanonicalGameId TEXT,
+                        AddedAtUtc TEXT NOT NULL,
+                        PRIMARY KEY(Provider,ProductId,CountryCode));
+                    CREATE TABLE OfferWatchRules (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Provider TEXT NOT NULL,
+                        ProductId TEXT NOT NULL,
+                        CountryCode TEXT NOT NULL CHECK(length(CountryCode)=2),
+                        TargetAmountMinor INTEGER,
+                        Currency TEXT,
+                        FractionDigits INTEGER,
+                        NotificationsEnabled INTEGER NOT NULL DEFAULT 0 CHECK(NotificationsEnabled IN (0,1)),
+                        IsEnabled INTEGER NOT NULL DEFAULT 1 CHECK(IsEnabled IN (0,1)),
+                        CreatedAtUtc TEXT NOT NULL,
+                        UpdatedAtUtc TEXT NOT NULL,
+                        UNIQUE(Provider,ProductId,CountryCode),
+                        FOREIGN KEY(Provider,ProductId,CountryCode)
+                            REFERENCES OfferTrackedProducts(Provider,ProductId,CountryCode) ON DELETE CASCADE,
+                        CHECK((TargetAmountMinor IS NULL AND Currency IS NULL AND FractionDigits IS NULL)
+                           OR (TargetAmountMinor IS NOT NULL AND Currency IS NOT NULL AND FractionDigits IS NOT NULL AND FractionDigits BETWEEN 0 AND 3)));
+                    CREATE TABLE OfferProductLinks (
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        Provider TEXT NOT NULL,
+                        ProductId TEXT NOT NULL,
+                        MatchMethod TEXT NOT NULL CHECK(MatchMethod IN ('UserApproved','ExactStoreId')),
+                        ApprovedAtUtc TEXT NOT NULL,
+                        PRIMARY KEY(GameId,Provider,ProductId));
+                    CREATE INDEX IX_OfferWatchRules_Enabled ON OfferWatchRules(IsEnabled,CountryCode);
+                    CREATE INDEX IX_OfferProductLinks_Product ON OfferProductLinks(Provider,ProductId);
+                    PRAGMA user_version=10;
+                    """;
+                await offers.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

@@ -1,0 +1,159 @@
+using System.Globalization;
+using System.Text.Json;
+
+namespace LauncherLess.Desktop.Models.Offers;
+
+public enum GameOfferKind
+{
+    Giveaway,
+    Discount
+}
+
+public enum OfferProductKind
+{
+    Game,
+    InGameContent,
+    Beta,
+    Unknown
+}
+
+public enum OfferAccessType
+{
+    Unknown,
+    StoreClaim,
+    Key,
+    DirectDownload
+}
+
+public enum OfferProviderState
+{
+    Ready,
+    Empty,
+    RequiresConfiguration,
+    Failed
+}
+
+public sealed record OfferMoney(long MinorUnits, string Currency, byte FractionDigits)
+{
+    public decimal Amount => MinorUnits / DecimalScale(FractionDigits);
+
+    public string ToDisplayString(CultureInfo? culture = null)
+    {
+        culture ??= CultureInfo.CurrentCulture;
+        return $"{Amount.ToString($"N{FractionDigits}", culture)} {Currency}";
+    }
+
+    public static OfferMoney? FromApi(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Object) return null;
+        var currency = ReadString(value, "currency");
+        if (currency is null || currency.Length != 3 || currency.Any(ch => !char.IsAsciiLetter(ch))) return null;
+        currency = currency.ToUpperInvariant();
+        var fractionDigits = CurrencyFractionDigits(currency);
+        if (TryReadInt64(value, "amountInt", out var minor))
+            return minor < 0 ? null : new OfferMoney(minor, currency, fractionDigits);
+        if (!TryReadDecimal(value, "amount", out var amount)) return null;
+        if (amount < 0) return null;
+
+        var scaled = amount * DecimalScale(fractionDigits);
+        if (scaled != decimal.Truncate(scaled) || scaled > long.MaxValue || scaled < long.MinValue) return null;
+        return new OfferMoney(decimal.ToInt64(scaled), currency, fractionDigits);
+    }
+
+    private static byte CurrencyFractionDigits(string currency) => currency switch
+    {
+        "BIF" or "CLP" or "DJF" or "GNF" or "ISK" or "JPY" or "KMF" or "KRW" or "PYG" or "RWF" or "UGX" or "VND" or "VUV" or "XAF" or "XOF" or "XPF" => 0,
+        "BHD" or "IQD" or "JOD" or "KWD" or "LYD" or "OMR" or "TND" => 3,
+        _ => 2
+    };
+
+    private static decimal DecimalScale(byte fractionDigits) => fractionDigits switch
+    {
+        0 => 1m,
+        1 => 10m,
+        2 => 100m,
+        3 => 1000m,
+        _ => throw new ArgumentOutOfRangeException(nameof(fractionDigits))
+    };
+
+    internal static string? ReadString(JsonElement parent, string property)
+    {
+        if (!parent.TryGetProperty(property, out var value) || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) return null;
+        return value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString(),
+            JsonValueKind.Number => value.GetRawText(),
+            _ => null
+        };
+    }
+
+    internal static bool TryReadInt64(JsonElement parent, string property, out long result)
+    {
+        result = 0;
+        if (!parent.TryGetProperty(property, out var value)) return false;
+        return value.ValueKind == JsonValueKind.Number ? value.TryGetInt64(out result)
+            : value.ValueKind == JsonValueKind.String && long.TryParse(value.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out result);
+    }
+
+    internal static bool TryReadDecimal(JsonElement parent, string property, out decimal result)
+    {
+        result = 0;
+        if (!parent.TryGetProperty(property, out var value)) return false;
+        return value.ValueKind == JsonValueKind.Number ? value.TryGetDecimal(out result)
+            : value.ValueKind == JsonValueKind.String && decimal.TryParse(value.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out result);
+    }
+}
+
+public sealed record GameOffer(
+    string Provider,
+    string OfferId,
+    string Title,
+    GameOfferKind Kind,
+    OfferProductKind ProductKind,
+    string Store,
+    string CountryCode,
+    OfferMoney? CurrentPrice,
+    OfferMoney? OriginalPrice,
+    int? DiscountPercent,
+    string? Url,
+    string? ImageUrl,
+    DateTimeOffset? StartsAtUtc,
+    DateTimeOffset? EndsAtUtc,
+    string? Conditions,
+    string? CanonicalGameId,
+    string SourceName,
+    string? SourceUrl,
+    DateTimeOffset ObservedAtUtc,
+    OfferAccessType AccessType = OfferAccessType.Unknown,
+    string? ActivationPlatform = null,
+    string? ReferenceWorth = null)
+{
+    public string StableKey => $"{Provider}:{OfferId}";
+    public bool IsDiscount => Kind == GameOfferKind.Discount && DiscountPercent is > 0;
+    public string CurrentPriceLabel => CurrentPrice?.ToDisplayString() ?? "Gratis · consulta las condiciones";
+    public string OriginalPriceLabel => OriginalPrice?.ToDisplayString() ?? string.Empty;
+    public string KindLabel => Kind switch
+    {
+        GameOfferKind.Giveaway => "Oferta gratuita",
+        GameOfferKind.Discount => $"-{DiscountPercent ?? 0}%",
+        _ => "Oferta"
+    };
+    public string StoreAndPlatformLabel => string.IsNullOrWhiteSpace(ActivationPlatform)
+        ? Store
+        : $"{Store} · activa en {ActivationPlatform}";
+}
+
+public sealed record OfferProviderBatch(
+    string Provider,
+    OfferProviderState State,
+    bool IsComplete,
+    IReadOnlyList<GameOffer> Offers,
+    DateTimeOffset ObservedAtUtc,
+    string Message,
+    string? ErrorCategory = null);
+
+public sealed record GameOffersRequest(
+    string CountryCode,
+    IReadOnlySet<string> StoreIds,
+    string? ApiKey,
+    int PageLimit = 20);
