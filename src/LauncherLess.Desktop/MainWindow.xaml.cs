@@ -1,5 +1,6 @@
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Connectivity;
 using LauncherLess.Desktop.ViewModels;
 using Microsoft.Win32;
 using System.Diagnostics;
@@ -21,10 +22,12 @@ public partial class MainWindow : Window
     private bool _sessionsStopped;
     private bool _allowExit;
     private bool _loadingSettings;
+    private readonly CancellationTokenSource _exitCancellation = new();
     private readonly Forms.NotifyIcon _trayIcon;
     private readonly SyncCoordinator _syncCoordinator;
     private readonly DispatcherTimer _syncTimer;
     private readonly LibraryBackupService _backupService;
+    private readonly LibraryOperationGate _libraryOperationGate = new();
     private Forms.ToolStripMenuItem? _syncPauseMenuItem;
 
     public MainWindow() : this(Path.Combine(
@@ -51,18 +54,23 @@ public partial class MainWindow : Window
         _syncCoordinator = new SyncCoordinator(store,
             provider => provider == "Steam" ? _viewModel.IsSteamConnected : _viewModel.IsEpicConnected,
             (provider, ct) => provider == "Steam" ? _viewModel.SyncSteamInBackgroundAsync(ct) : _viewModel.SyncEpicInBackgroundAsync(ct),
-            (provider, full, ct) => _viewModel.SyncAchievementsInBackgroundAsync(provider, full, ct));
+            (provider, full, ct) => _viewModel.SyncAchievementsInBackgroundAsync(provider, full, ct),
+            new WindowsConnectivityMonitor());
         _trayIcon = CreateTrayIcon();
         _syncCoordinator.ReconnectRequired += provider => Dispatcher.BeginInvoke(new Action(() =>
             _trayIcon.ShowBalloonTip(5000, "Vuelve a conectar tu cuenta", $"La sincronización de {provider} necesita que conectes la cuenta.", Forms.ToolTipIcon.Warning)));
+        _syncCoordinator.StatusChanged += SyncCoordinator_StatusChanged;
         _syncTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         _syncTimer.Tick += async (_, _) => await _syncCoordinator.TickAsync();
         DataContext = _viewModel;
         Loaded += Window_Loaded;
         Closing += Window_Closing;
-        Closed += (_, _) =>
+        Closed += async (_, _) =>
         {
             _syncTimer.Stop();
+            _syncCoordinator.StatusChanged -= SyncCoordinator_StatusChanged;
+            await _syncCoordinator.DisposeAsync();
+            _exitCancellation.Dispose();
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
             Microsoft.Win32.SystemEvents.PowerModeChanged -= SystemEvents_PowerModeChanged;
@@ -81,6 +89,7 @@ public partial class MainWindow : Window
         await LoadSettingsControlsAsync();
         _syncTimer.Start();
         if (StartInTrayToggle.IsChecked == true && StartupRegistryService.IsEnabled()) Hide();
+        UpdateSyncPresentation(_syncCoordinator.Status);
         _ = _syncCoordinator.TickAsync();
     }
 
@@ -112,8 +121,24 @@ public partial class MainWindow : Window
         _closingSessions = true;
         Dispatcher.BeginInvoke(new Action(async () =>
         {
-            try { await _viewModel.StopSessionTrackingAsync(); }
-            finally { _sessionsStopped = true; Close(); }
+            try
+            {
+                try { _exitCancellation.Cancel(); }
+                catch { }
+                _viewModel.CancelEpicSync();
+                _syncTimer.Stop();
+                await _syncCoordinator.StopAsync();
+                await using var libraryDrain = await _libraryOperationGate.EnterAsync();
+                await _viewModel.StopSessionTrackingAsync();
+                _sessionsStopped = true;
+                Close();
+                Application.Current.Shutdown();
+            }
+            catch
+            {
+                _closingSessions = false;
+                _viewModel.SetStatusMessage("No se pudo cerrar la sincronización de forma segura. Vuelve a intentarlo.");
+            }
         }));
     }
 
@@ -122,6 +147,11 @@ public partial class MainWindow : Window
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Abrir LauncherLess", null, (_, _) => BringToFront());
         menu.Items.Add("Sincronizar ahora", null, async (_, _) => await _syncCoordinator.SyncNowAsync());
+        _syncStatusMenuItem = new Forms.ToolStripMenuItem("Sincronización lista") { Enabled = false };
+        menu.Items.Add(_syncStatusMenuItem);
+        _cancelPendingSyncMenuItem = new Forms.ToolStripMenuItem("Cancelar sincronización pendiente") { Enabled = false };
+        _cancelPendingSyncMenuItem.Click += (_, _) => _syncCoordinator.CancelPendingManualSync();
+        menu.Items.Add(_cancelPendingSyncMenuItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
         var pause = new Forms.ToolStripMenuItem("Pausar sincronización automática") { CheckOnClick = true };
         _syncPauseMenuItem = pause;
@@ -147,19 +177,21 @@ public partial class MainWindow : Window
         Activate();
     }
 
-    private async Task ExitFromTrayAsync()
+    private Task ExitFromTrayAsync()
     {
         _allowExit = true;
-        await _viewModel.StopSessionTrackingAsync();
-        _sessionsStopped = true;
         Close();
-        Application.Current.Shutdown();
+        return Task.CompletedTask;
     }
 
     private void SystemEvents_PowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
     {
         if (e.Mode == Microsoft.Win32.PowerModes.Resume)
-            Dispatcher.BeginInvoke(new Action(() => _ = _syncCoordinator.TickAsync()));
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _syncCoordinator.RefreshConnectivity();
+                _ = _syncCoordinator.TickAsync();
+            }));
     }
 
     private void SystemEvents_UserPreferenceChanged(object? sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
@@ -225,15 +257,14 @@ public partial class MainWindow : Window
     {
         var dialog = new SaveFileDialog { Filter = "LauncherLess backup (*.llbackup)|*.llbackup", DefaultExt = ".llbackup", AddExtension = true, FileName = $"LauncherLess-{DateTime.Now:yyyy-MM-dd}.llbackup" };
         if (dialog.ShowDialog(this) != true) return;
-        var wasPaused = _syncCoordinator.IsPaused;
         try
         {
-            await _syncCoordinator.PauseAndWaitAsync();
+            await using var maintenance = await EnterBackupMaintenanceAsync(_exitCancellation.Token);
             await _backupService.ExportAsync(dialog.FileName);
-            _viewModel.SetStatusMessage("Copia de seguridad exportada. Incluye juegos, sesiones, logros, preferencias y portadas manuales; requiere volver a conectar las cuentas al restaurarla.");
+            _viewModel.SetStatusMessage("Copia de seguridad exportada. Incluye juegos, sesiones, logros, preferencias e imágenes personalizadas manuales; las cuentas deben volver a conectarse al restaurarla.");
         }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo exportar la copia", MessageBoxButton.OK, MessageBoxImage.Warning); }
-        finally { _syncCoordinator.IsPaused = wasPaused; }
     }
 
     private async void ImportBackup_Click(object sender, RoutedEventArgs e)
@@ -243,35 +274,33 @@ public partial class MainWindow : Window
         try
         {
             var preview = await _backupService.InspectAsync(dialog.FileName);
+            if (_exitCancellation.IsCancellationRequested) return;
             var details = $"Copia {preview.ApplicationVersion} · {preview.CreatedAtUtc.ToLocalTime():g}\n{preview.Games:N0} juegos · {preview.Copies:N0} copias · {preview.Sessions:N0} sesiones · {preview.Achievements:N0} logros · esquema {preview.SchemaVersion}.\n\nSí: reemplazar la biblioteca actual.\nNo: combinarla con la biblioteca actual.\nCancelar: no cambiar nada.";
             var choice = MessageBox.Show(this, details, "Restaurar copia de seguridad", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (choice == MessageBoxResult.Cancel) return;
             if (choice == MessageBoxResult.No)
             {
                 var merge = await _backupService.InspectMergeAsync(dialog.FileName);
+                if (_exitCancellation.IsCancellationRequested) return;
                 if (merge.GroupingConflicts > 0)
                 {
                     MessageBox.Show(this, $"La copia contiene {merge.GroupingConflicts} juego(s) cuyas copias corresponden a varios grupos de esta biblioteca. No se han cambiado datos; separa o agrupa esas copias y vuelve a revisar el respaldo.", "Hay grupos incompatibles", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
                 var conflictExamples = merge.ExampleTitleConflicts.Count == 0 ? "" : "\n\nTítulos distintos:\n" + string.Join("\n", merge.ExampleTitleConflicts);
-                var mergeDetails = $"Juegos nuevos: {merge.NewGames:N0} · coincidentes: {merge.MatchingGames:N0}\nConflictos de título: {merge.TitleConflicts:N0} · de portada: {merge.CoverConflicts:N0}\nSesiones nuevas: {merge.NewSessions:N0}\n\nSe conservarán títulos, portadas y grupos actuales en los juegos coincidentes. Se unirán etiquetas, colecciones y favoritos; las horas de tienda tomarán la observación más reciente.{conflictExamples}\n\n¿Combinar esta copia?";
+                var mergeDetails = $"Juegos nuevos: {merge.NewGames:N0} · coincidentes: {merge.MatchingGames:N0}\nConflictos de título: {merge.TitleConflicts:N0} · de portada: {merge.CoverConflicts:N0}\nConflictos manuales de metadatos e imágenes: {merge.MetadataConflicts:N0}\nSesiones nuevas: {merge.NewSessions:N0}\n\nSe conservarán títulos, portadas y grupos actuales en los juegos coincidentes. Se unirán etiquetas, colecciones y favoritos; las horas de tienda tomarán la observación más reciente.{conflictExamples}\n\n¿Combinar esta copia?";
                 if (MessageBox.Show(this, mergeDetails, "Vista previa de la combinación", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             }
-            var wasPaused = _syncCoordinator.IsPaused;
-            try
-            {
-                await _syncCoordinator.PauseAndWaitAsync();
-                if (choice == MessageBoxResult.Yes) await _backupService.RestoreReplaceAsync(dialog.FileName);
-                else await _backupService.RestoreMergeAsync(dialog.FileName);
-                await _viewModel.LoadAsync();
-                await LoadSettingsControlsAsync();
-                _viewModel.SetStatusMessage(choice == MessageBoxResult.Yes
-                    ? "Biblioteca restaurada. Las cuentas están desconectadas; vuelve a conectarlas y verifica las rutas instaladas. Se creó una copia automática anterior a la restauración."
-                    : "Biblioteca combinada. Se conservaron tus cuentas y agrupaciones actuales; se creó una copia automática anterior al cambio.");
-            }
-            finally { _syncCoordinator.IsPaused = wasPaused; }
+            await using var maintenance = await EnterBackupMaintenanceAsync(_exitCancellation.Token);
+            if (choice == MessageBoxResult.Yes) await _backupService.RestoreReplaceAsync(dialog.FileName);
+            else await _backupService.RestoreMergeAsync(dialog.FileName);
+            await _viewModel.LoadAsync();
+            await LoadSettingsControlsAsync();
+            _viewModel.SetStatusMessage(choice == MessageBoxResult.Yes
+                ? "Biblioteca restaurada. Las cuentas están desconectadas; vuelve a conectarlas y verifica las rutas instaladas. Se creó una copia automática anterior a la restauración."
+                : "Biblioteca combinada. Se conservaron tus cuentas y agrupaciones actuales; se creó una copia automática anterior al cambio.");
         }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo restaurar la copia", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
@@ -342,8 +371,10 @@ public partial class MainWindow : Window
     {
         try
         {
-            await _viewModel.SaveGameAsync(dialog.Draft!, dialog.GameId);
+            await using var library = await _libraryOperationGate.EnterAsync(_exitCancellation.Token);
+            await _viewModel.SaveGameAsync(dialog.Draft!, dialog.GameId, _exitCancellation.Token);
         }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception exception)
         {
             MessageBox.Show(this, exception.Message, "No se pudo guardar el juego", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -365,21 +396,20 @@ public partial class MainWindow : Window
         }
 
         SyncSteamButton.IsEnabled = false;
-        var wasPaused = _syncCoordinator.IsPaused;
         try
         {
-            await _syncCoordinator.PauseAndWaitAsync();
-            var imported = await _viewModel.SyncSteamLibraryAsync(SteamApiKeyInput.Password, _viewModel.SteamProfileId.Trim());
+            await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
+            var imported = await _viewModel.SyncSteamLibraryAsync(SteamApiKeyInput.Password, _viewModel.SteamProfileId.Trim(), _exitCancellation.Token);
             SteamApiKeyInput.Clear();
             if (_viewModel.IsSteamConnected) await _syncCoordinator.RecordManualLibrarySuccessAsync("Steam", imported);
         }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception exception)
         {
             MessageBox.Show(this, exception.Message, "No se pudo conectar con Steam", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         finally
         {
-            _syncCoordinator.IsPaused = wasPaused;
             SyncSteamButton.IsEnabled = true;
         }
     }
@@ -423,31 +453,41 @@ public partial class MainWindow : Window
         if (_viewModel.IsEpicBusy || _viewModel.IsLoading) return;
         var dialog = new EpicAuthenticationWindow(_viewModel.EpicApi) { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         if (dialog.ShowDialog() != true || dialog.AuthenticationResult is not { } result) return;
-        var wasPaused = _syncCoordinator.IsPaused;
         try
         {
-            await _syncCoordinator.PauseAndWaitAsync();
-            if (await _viewModel.ConnectEpicAsync(result) is { } imported) await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", imported);
+            await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
+            if (await _viewModel.ConnectEpicAsync(result, _exitCancellation.Token) is { } imported) await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", imported);
         }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch { _viewModel.SetStatusMessage("No se pudo guardar la conexión Epic. Vuelve a conectar la cuenta."); }
-        finally { _syncCoordinator.IsPaused = wasPaused; }
     }
     private async void ConnectAccountStore_Click(object sender, RoutedEventArgs e)
     {
         if (_viewModel.IsLoading || _viewModel.IsEpicBusy || sender is not System.Windows.Controls.Button { Tag: string provider }) return;
         var dialog = new StoreAccountWindow(provider) { Owner = this };
-        if (dialog.ShowDialog() == true && dialog.Result is { } snapshot) await _viewModel.ImportAccountLibraryAsync(snapshot);
+        if (dialog.ShowDialog() == true && dialog.Result is { } snapshot)
+        {
+            try
+            {
+                await using var library = await _libraryOperationGate.EnterAsync(_exitCancellation.Token);
+                await _viewModel.ImportAccountLibraryAsync(snapshot, _exitCancellation.Token);
+            }
+            catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+            catch (Exception exception)
+            {
+                MessageBox.Show(this, exception.Message, "No se pudo importar la biblioteca de la cuenta", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
     }
 
     private async void SyncEpic_Click(object sender, RoutedEventArgs e)
     {
-        var wasPaused = _syncCoordinator.IsPaused;
         try
         {
-            await _syncCoordinator.PauseAndWaitAsync();
-            if (await _viewModel.SyncEpicAsync() is { } imported) await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", imported);
+            await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
+            if (await _viewModel.SyncEpicAsync(_exitCancellation.Token) is { } imported) await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", imported);
         }
-        finally { _syncCoordinator.IsPaused = wasPaused; }
+        catch (Exception error) { _viewModel.SetStatusMessage($"No se pudo sincronizar Epic: {error.Message}"); }
     }
     private void CancelEpic_Click(object sender, RoutedEventArgs e) => _viewModel.CancelEpicSync();
     private void CancelAchievementQueue_Click(object sender, RoutedEventArgs e) => _viewModel.CancelAchievementQueue();

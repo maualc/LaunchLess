@@ -1,0 +1,270 @@
+using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Metadata;
+using Microsoft.Data.Sqlite;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+internal static partial class Program
+{
+    private static async Task RunMetadataChecksAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.SqlAsync("INSERT INTO Games(Title,Platform,ExecutablePath,AddedAtUtc) VALUES('Sample game','Windows','sample.exe','2026-01-01T00:00:00Z');");
+        var gameId = await library.ScalarAsync("SELECT Id FROM Games WHERE Title='Sample game';");
+        var identity = await library.Store.GetMetadataLibraryIdentityAsync();
+
+        var manual = new GameMetadataEdit(gameId,
+            new Dictionary<GameMetadataField, MetadataFieldEdit>
+            {
+                [GameMetadataField.UserRating] = new(MetadataChangeAction.Set, "8.5")
+            }, new Dictionary<MetadataImageRole, MetadataImageEdit>());
+        var firstPreview = await library.Store.CreateMetadataPreviewAsync([manual]);
+        var firstSave = await library.Store.SaveMetadataPreviewItemAsync(firstPreview.Items[0], identity, new Dictionary<MetadataImageRole, PreparedMetadataImage>());
+        Check(firstSave.State == MetadataApplyState.Applied, "Edición manual de metadatos aplicada");
+
+        var remote = new GameMetadataEdit(gameId,
+            new Dictionary<GameMetadataField, MetadataFieldEdit>
+            {
+                [GameMetadataField.UserRating] = new(MetadataChangeAction.Set, "94", MetadataFieldSource.Igdb, "igdb-1"),
+                [GameMetadataField.Description] = new(MetadataChangeAction.Set, "Una descripción de prueba.", MetadataFieldSource.Igdb, "igdb-1")
+            }, new Dictionary<MetadataImageRole, MetadataImageEdit>());
+        var remotePreview = await library.Store.CreateMetadataPreviewAsync([remote]);
+        Check(remotePreview.Items[0].Fields.Single(field => field.Field == GameMetadataField.UserRating).Action == MetadataChangeAction.Keep,
+            "La vista previa conserva la edición manual frente al proveedor");
+        var remoteSave = await library.Store.SaveMetadataPreviewItemAsync(remotePreview.Items[0], identity, new Dictionary<MetadataImageRole, PreparedMetadataImage>());
+        Check(remoteSave.State == MetadataApplyState.Applied, "Metadatos remotos completan campos sin edición manual");
+        var snapshot = await library.Store.GetMetadataSnapshotAsync(gameId);
+        Check(snapshot.GetValue(GameMetadataField.UserRating) == "8.5" && snapshot.Fields[GameMetadataField.UserRating].IsManualOverride,
+            "Una actualización remota mantiene la valoración personal");
+        Check(snapshot.GetValue(GameMetadataField.Description) == "Una descripción de prueba." && snapshot.Fields[GameMetadataField.Description].Source == MetadataFieldSource.Igdb,
+            "Procedencia del valor remoto persistida");
+
+        var oldPreview = await library.Store.CreateMetadataPreviewAsync([
+            new GameMetadataEdit(gameId, new Dictionary<GameMetadataField, MetadataFieldEdit>
+            {
+                [GameMetadataField.Genres] = new(MetadataChangeAction.Set, "Aventura; Rol")
+            }, new Dictionary<MetadataImageRole, MetadataImageEdit>())
+        ]);
+        var ratingEdit = await library.Store.CreateMetadataPreviewAsync([
+            new GameMetadataEdit(gameId, new Dictionary<GameMetadataField, MetadataFieldEdit>
+            {
+                [GameMetadataField.UserRating] = new(MetadataChangeAction.Set, "9")
+            }, new Dictionary<MetadataImageRole, MetadataImageEdit>())
+        ]);
+        await library.Store.SaveMetadataPreviewItemAsync(ratingEdit.Items[0], ratingEdit.LibraryIdentity, new Dictionary<MetadataImageRole, PreparedMetadataImage>());
+        var stale = await library.Store.SaveMetadataPreviewItemAsync(oldPreview.Items[0], oldPreview.LibraryIdentity, new Dictionary<MetadataImageRole, PreparedMetadataImage>());
+        Check(stale.State == MetadataApplyState.Conflict, "La revisión detecta una edición concurrente");
+
+        var newIdentity = Guid.NewGuid().ToString("N");
+        await library.Store.SetPreferenceAsync("metadata.libraryIdentity", newIdentity);
+        var restoredConflict = await library.Store.SaveMetadataPreviewItemAsync(oldPreview.Items[0], oldPreview.LibraryIdentity, new Dictionary<MetadataImageRole, PreparedMetadataImage>());
+        Check(restoredConflict.State == MetadataApplyState.Conflict, "La identidad detecta restauración entre vista previa y aplicación");
+
+        var credentials = new IgdbCredentialStore(library.Store);
+        await credentials.SaveAsync("client-id-test", "secret-do-not-export");
+        var protectedSecret = await library.Store.GetPreferenceAsync("metadata.igdb.clientSecret.protected");
+        Check(!string.IsNullOrWhiteSpace(protectedSecret) && !protectedSecret.Contains("secret-do-not-export", StringComparison.Ordinal), "El secreto de IGDB se almacena cifrado con DPAPI");
+        using (var readCredentials = await credentials.GetAsync())
+            Check(readCredentials is not null && new string(readCredentials.ClientSecret) == "secret-do-not-export", "Las credenciales DPAPI se recuperan para el usuario actual");
+
+        var providerHandler = new MetadataFixtureHandler();
+        using var providerHttp = new HttpClient(providerHandler);
+        using var provider = new IgdbMetadataProvider(credentials, providerHttp);
+        var query = new MetadataSearchQuery("Sample game", "Windows", 2020);
+        var matches = await provider.SearchAsync(query);
+        Check(matches.Count == 1 && matches[0].ExternalId == "101" && matches[0].Title == "Sample game" && matches[0].ReleaseDate?.Year == 2020,
+            "IGDB convierte la identidad numérica en texto y normaliza título, plataforma y fecha");
+        Check(matches[0].Images.ContainsKey(MetadataImageRole.Cover) && matches[0].Fields[GameMetadataField.Developers] == "Studio Test",
+            "IGDB normaliza imágenes y desarrolladoras");
+        var requestCount = providerHandler.RequestCount;
+        await provider.SearchAsync(query);
+        Check(providerHandler.RequestCount == requestCount, "La búsqueda repetida usa caché local en memoria");
+
+        var rateLimitHandler = new MetadataRateLimitHandler();
+        using (var rateLimitHttp = new HttpClient(rateLimitHandler))
+        using (var rateLimitProvider = new IgdbMetadataProvider(credentials, rateLimitHttp))
+        {
+            try
+            {
+                await rateLimitProvider.SearchAsync(new MetadataSearchQuery("Rate limited title"));
+                throw new Exception("IGDB no informó del límite de solicitudes");
+            }
+            catch (MetadataProviderException exception)
+            {
+                Check(exception.Failure == MetadataProviderFailure.RateLimited && rateLimitHandler.RequestCount == 2,
+                    "Un Retry-After largo se devuelve como límite sin reintentar antes del plazo indicado");
+            }
+        }
+
+        var missingValueCandidate = new MetadataCandidate("IGDB", "empty-1", "Sample game", [], null,
+            new Dictionary<GameMetadataField, string?> { [GameMetadataField.Description] = null },
+            new Dictionary<MetadataImageRole, string?>());
+        using var serviceImages = new MetadataImageStore(library.Root);
+        var service = new GameMetadataService(library.Store, provider, serviceImages, new LibraryOperationGate(), credentials);
+        var emptyCandidatePreview = await service.CreateCandidatePreviewAsync(gameId, missingValueCandidate, [GameMetadataField.Description], []);
+        Check(emptyCandidatePreview.Items[0].Edit.Fields.Count == 0,
+            "Una respuesta remota vacía no crea una acción de vaciado ni borra valores existentes");
+        var resetCandidate = new MetadataCandidate("IGDB", "101", "Sample game", ["PC (Microsoft Windows)"], null,
+            new Dictionary<GameMetadataField, string?> { [GameMetadataField.UserRating] = "7.5" },
+            new Dictionary<MetadataImageRole, string?>());
+        var resetPreview = await service.CreateCandidatePreviewAsync(gameId, resetCandidate, [GameMetadataField.UserRating], []);
+        Check(resetPreview.Items[0].Edit.Fields[GameMetadataField.UserRating].ResetManualOverride,
+            "Restablecer a IGDB solo se marca al incluir explícitamente el campo manual en la revisión");
+        var resetReport = await service.ApplyPreviewAsync(resetPreview);
+        var resetSnapshot = await library.Store.GetMetadataSnapshotAsync(gameId);
+        Check(resetReport.Applied == 1 && resetSnapshot.GetValue(GameMetadataField.UserRating) == "7.5"
+              && !resetSnapshot.Fields[GameMetadataField.UserRating].IsManualOverride,
+            "La acción explícita restablece el campo al valor actual de IGDB");
+
+        var pngPath = Path.Combine(library.Root, "sample.png");
+        await WritePngAsync(pngPath);
+        using var imageStore = new MetadataImageStore(library.Root);
+        var prepared = await imageStore.PrepareAsync(MetadataImageRole.Cover,
+            new MetadataImageEdit(MetadataChangeAction.Set, LocalPath: pngPath));
+        Check(File.Exists(prepared.LocalPath) && imageStore.IsManagedMetadataPath(prepared.LocalPath), "La imagen manual validada se copia al almacén de LauncherLess");
+        imageStore.DeletePrepared(prepared);
+
+        await library.SqlAsync("UPDATE Games SET CoverPath='legacy-cover.png' WHERE Id=" + gameId + ";");
+        var staleCoverPreview = await service.CreateManualPreviewAsync([gameId], new Dictionary<GameMetadataField, MetadataFieldEdit>(),
+            new Dictionary<MetadataImageRole, MetadataImageEdit>
+            {
+                [MetadataImageRole.Cover] = new(MetadataChangeAction.Set, LocalPath: pngPath)
+            });
+        await library.SqlAsync("UPDATE Games SET CoverPath='changed-cover.png' WHERE Id=" + gameId + ";");
+        var staleCover = await library.Store.SaveMetadataPreviewItemAsync(staleCoverPreview.Items[0], staleCoverPreview.LibraryIdentity,
+            new Dictionary<MetadataImageRole, PreparedMetadataImage>());
+        Check(staleCover.State == MetadataApplyState.Conflict, "La vista previa detecta cambios concurrentes en la portada existente");
+        await library.SqlAsync("UPDATE Games SET CoverPath='legacy-cover.png' WHERE Id=" + gameId + ";");
+
+        var imagePreview = await service.CreateManualPreviewAsync([gameId], new Dictionary<GameMetadataField, MetadataFieldEdit>(),
+            new Dictionary<MetadataImageRole, MetadataImageEdit>
+            {
+                [MetadataImageRole.Cover] = new(MetadataChangeAction.Set, LocalPath: pngPath)
+            });
+        var imageReport = await service.ApplyPreviewAsync(imagePreview);
+        Check(imageReport.Applied == 1, "La vista previa aplica una imagen manual usando la compuerta de biblioteca");
+        Check(await library.ScalarAsync("SELECT CoverPath IS NULL FROM Games WHERE Id=" + gameId + ";") == 1
+              && (await library.Store.GetGamesAsync("", "all", "Todas las colecciones")).Single(game => game.Id == gameId).MetadataCoverPath is { } selectedMetadataCover && File.Exists(selectedMetadataCover),
+            "Una portada elegida reemplaza explícitamente la portada manual antigua y pasa a mostrarse desde metadatos");
+
+        var redirectHandler = new MetadataRedirectHandler();
+        using var redirectHttp = new HttpClient(redirectHandler);
+        using var safeImageStore = new MetadataImageStore(library.Root, redirectHttp);
+        try { await safeImageStore.LoadPreviewAsync("https://images.igdb.com/igdb/image/upload/t_thumb/test.jpg"); throw new Exception("Se aceptó una redirección de imagen no confiable"); }
+        catch (InvalidDataException) { Check(redirectHandler.RequestCount == 1, "Las imágenes remotas no siguen redirecciones fuera del host permitido"); }
+
+        using var backupTarget = new TemporaryLibrary();
+        await backupTarget.Store.InitializeAsync();
+        var backupService = new LibraryBackupService(library.Store);
+        var backupPath = Path.Combine(library.Root, "metadata.llbackup");
+        await backupService.ExportAsync(backupPath);
+        var sameLibraryMerge = await backupService.InspectMergeAsync(backupPath);
+        Check(sameLibraryMerge.MetadataConflicts == 0,
+            "La comparación de imágenes manuales usa la entrada metadata/ del archivo de respaldo y detecta contenido idéntico");
+        using (var archive = System.IO.Compression.ZipFile.OpenRead(backupPath))
+        {
+            Check(archive.Entries.Any(entry => entry.FullName.StartsWith("metadata/", StringComparison.Ordinal)), "El respaldo incluye medios manuales de metadatos");
+            var databaseEntry = archive.GetEntry("database/library.db")!;
+            var stagedDb = Path.Combine(library.Root, "snapshot.db");
+            await using (var input = databaseEntry.Open())
+            await using (var output = File.Create(stagedDb)) await input.CopyToAsync(output);
+            await using var snapshotDb = new SqliteConnection($"Data Source={stagedDb};Mode=ReadOnly;Pooling=False");
+            await snapshotDb.OpenAsync();
+            await using var checkSecrets = snapshotDb.CreateCommand();
+            checkSecrets.CommandText = "SELECT COUNT(*) FROM Preferences WHERE lower(Key) LIKE 'metadata.igdb.%' OR Key='metadata.libraryIdentity';";
+            Check(Convert.ToInt64(await checkSecrets.ExecuteScalarAsync()) == 0, "Los respaldos excluyen credenciales e identidad local de metadatos");
+        }
+        var mergeIdentityBefore = await library.Store.GetMetadataLibraryIdentityAsync();
+        var preMergePreview = await library.Store.CreateMetadataPreviewAsync([
+            new GameMetadataEdit(gameId, new Dictionary<GameMetadataField, MetadataFieldEdit>
+            {
+                [GameMetadataField.Genres] = new(MetadataChangeAction.Set, "Pendiente")
+            }, new Dictionary<MetadataImageRole, MetadataImageEdit>())
+        ]);
+        await backupService.RestoreMergeAsync(backupPath);
+        var mergeIdentityAfter = await library.Store.GetMetadataLibraryIdentityAsync();
+        Check(mergeIdentityAfter != mergeIdentityBefore, "La combinación de un respaldo cambia la identidad de biblioteca");
+        var preMergeSave = await library.Store.SaveMetadataPreviewItemAsync(preMergePreview.Items[0], preMergePreview.LibraryIdentity,
+            new Dictionary<MetadataImageRole, PreparedMetadataImage>());
+        Check(preMergeSave.State == MetadataApplyState.Conflict, "Una combinación invalida vistas previas de metadatos abiertas");
+
+        var targetService = new LibraryBackupService(backupTarget.Store);
+        var targetIdentityBefore = await backupTarget.Store.GetMetadataLibraryIdentityAsync();
+        await targetService.RestoreReplaceAsync(backupPath);
+        var targetIdentityAfter = await backupTarget.Store.GetMetadataLibraryIdentityAsync();
+        Check(targetIdentityAfter != targetIdentityBefore, "La restauración completa cambia la identidad de la biblioteca");
+        Check(await backupTarget.ScalarAsync("SELECT COUNT(*) FROM GameMetadataMedia WHERE Role='Cover' AND IsManual=1 AND LocalPath LIKE '%\\Media\\Metadata\\%';") == 1,
+            "La restauración reconstruye referencias a imágenes personalizadas");
+        var restoredImage = await backupTarget.Store.GetMetadataSnapshotAsync(gameId);
+        Check(restoredImage.Images.TryGetValue(MetadataImageRole.Cover, out var cover) && File.Exists(cover.LocalPath),
+            "El archivo de imagen restaurado existe en la biblioteca local");
+    }
+
+    private static Task WritePngAsync(string path)
+    {
+        var pixels = new byte[40 * 40 * 4];
+        for (var i = 0; i < pixels.Length; i += 4) { pixels[i] = 40; pixels[i + 1] = 120; pixels[i + 2] = 210; pixels[i + 3] = 255; }
+        var bitmap = BitmapSource.Create(40, 40, 96, 96, PixelFormats.Bgra32, null, pixels, 40 * 4);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var output = File.Create(path); encoder.Save(output);
+        return Task.CompletedTask;
+    }
+
+    private sealed class MetadataFixtureHandler : HttpMessageHandler
+    {
+        private const string ResultJson = """
+            [{"id":101,"name":"Sample game","version_title":"Standard Edition","summary":"Test summary","first_release_date":1577836800,"rating":82.4,"platforms":[{"name":"PC (Microsoft Windows)"}],"genres":[{"name":"Adventure"}],"involved_companies":[{"developer":true,"publisher":false,"company":{"name":"Studio Test"}}],"cover":{"image_id":"cover_test"},"artworks":[{"image_id":"art_test"}]}]
+            """;
+        public int RequestCount { get; private set; }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            RequestCount++;
+            if (request.RequestUri?.Host == "id.twitch.tv")
+            {
+                var form = await request.Content!.ReadAsStringAsync(cancellationToken);
+                if (!form.Contains("client_secret=secret-do-not-export", StringComparison.Ordinal)) throw new InvalidOperationException("IGDB no recibió el secreto de la prueba para autenticarse.");
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"access_token\":\"test-token\",\"expires_in\":3600}", Encoding.UTF8, "application/json") };
+            }
+            if (request.RequestUri?.Host != "api.igdb.com" || request.Headers.Authorization?.Parameter != "test-token" || request.Headers.GetValues("Client-ID").Single() != "client-id-test")
+                throw new InvalidOperationException("Los encabezados de IGDB no coinciden con el contrato.");
+            var query = await request.Content!.ReadAsStringAsync(cancellationToken);
+            if (!query.Contains("fields id,name", StringComparison.Ordinal) || query.Contains("client_secret", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("La búsqueda de IGDB contiene una consulta o credencial no válida.");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(ResultJson, Encoding.UTF8, "application/json") };
+        }
+    }
+
+    private sealed class MetadataRedirectHandler : HttpMessageHandler
+    {
+        public int RequestCount { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            RequestCount++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Redirect) { Headers = { Location = new Uri("https://example.invalid/image.png") } });
+        }
+    }
+
+    private sealed class MetadataRateLimitHandler : HttpMessageHandler
+    {
+        public int RequestCount { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            RequestCount++;
+            if (request.RequestUri?.Host == "id.twitch.tv")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"access_token\":\"test-token\",\"expires_in\":3600}", Encoding.UTF8, "application/json")
+                });
+            var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(30));
+            return Task.FromResult(response);
+        }
+    }
+}

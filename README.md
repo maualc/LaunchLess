@@ -4,7 +4,7 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 ## Development status
 
-The `0.9.0-beta.2` preview adds cautious duplicate grouping and splitting, scheduled Steam/Epic library and achievement synchronization, expanded local appearance and library settings, full versioned backups, and merge restore. The app can run from the system tray and resume queued jobs after restart. GOG account import remains user initiated; EA is deferred. Rockstar coverage is local. Live account validation is separate from deterministic checks; see [connector coverage and validation](docs/GOG_ROCKSTAR.md).
+The `0.9.0-beta.2` preview adds cautious duplicate grouping and splitting, scheduled Steam/Epic library and achievement synchronization, game metadata and artwork management, offline-aware sync recovery, expanded local appearance and library settings, full versioned backups, and merge restore. The app can run from the system tray and resume queued jobs after restart. GOG account import remains user initiated; EA is deferred. Rockstar coverage is local. Live account validation is separate from deterministic checks; see [connector coverage and validation](docs/GOG_ROCKSTAR.md).
 
 ## Requirements
 
@@ -40,7 +40,7 @@ The delivered organization, background sync, settings and backup behavior is des
 
 Open **Conexiones** and enter the numeric SteamID64 plus a Steam Web API key. LauncherLess stores the key encrypted with Windows DPAPI for the current user. Steam must expose the profile's game details for library and playtime import. Importing the library refreshes owned games, playtime, last-played dates, and Steam's game icons. Achievement definitions and unlocks are synchronized per game from its **Logros** tab. The API does not provide historical play sessions, so the activity chart continues to count sessions launched from LauncherLess. When an exact game title already exists once, Steam is grouped as another launch source and its hours are added to that game's total.
 
-The connection uses Steam's [GetOwnedGames API](https://partner.steamgames.com/doc/webapi/iplayerservice) and [achievement APIs](https://partner.steamgames.com/doc/webapi/ISteamUserStats?l=spanish). A private profile, a game without published achievements, or a Steam API failure may prevent some data from appearing.
+The connection uses Steam's [GetOwnedGames API](https://partner.steamgames.com/doc/webapi/iplayerservice) and [achievement APIs](https://partner.steamgames.com/doc/webapi/ISteamUserStats?l=spanish). Game descriptions, release dates, genres, developers, publishers and available Metacritic ratings are also filled from Steam Store data during synchronization and when opening a game; manual edits are kept, and temporary store failures retry later. Covers and header artwork use Steam's game artwork when available. A private profile, a game without published achievements, or a Steam API failure may prevent some data from appearing.
 
 ## Epic Games
 
@@ -77,7 +77,7 @@ Choose **Juego emulado** in **Añadir juego** or **Editar juego**, enter its pla
 | Epic account library | 0.6.0-alpha.1 | Ownership, installation reconciliation and versioned database migration |
 | Epic media and playtime | 0.6.0-alpha.2 | Cached artwork and authoritative counters per account/copy |
 | Epic connector beta | 0.6.0-beta.1 | Recovery, cancellation, retries, verification and Windows installer |
-| Emulation improvements | Version pending | Reusable emulator presets and RetroAchievements feasibility |
+| Emulation improvements | Version pending | Reusable emulator presets, ROM metadata and artwork lookup, and RetroAchievements feasibility |
 | GOG account library and Rockstar local discovery | 0.8.0-dev.2 | Initial compatibility connectors; live account validation required |
 | Duplicate suggestions and manual grouping/splitting | 0.9.0-alpha.1 | Conservative suggestions, merge and split copies with sessions preserved |
 | Background sync queue | 0.9.0-alpha.2 | Persisted Steam/Epic library sync; daily recent and weekly full achievement scans; tray controls |
@@ -86,6 +86,20 @@ Choose **Juego emulado** in **Añadir juego** or **Editar juego**, enter its pla
 | Merge restore | 0.9.0-beta.2 | Conflict preview and idempotent merge by stable IDs or provider copy identity |
 | Connector hardening and stable release | 1.0.0 | Broader provider verification and stable distribution |
 | Free games and discounts | 1.1.0 | Store discovery and offers |
+
+### Planned improvements
+
+These proposals have no release version assigned yet. Provider capabilities and unsupported data must remain explicit; remote save synchronization follows local save management.
+
+See [metadata, artwork and offline synchronization](docs/METADATA_AND_OFFLINE_SYNC.md).
+
+- [x] **Enriched game metadata and batch media management:** Automatically import available descriptions, release dates, genres, developers and publishers from Steam; search and review optional IGDB data per game, with source attribution and manual metadata and artwork editing for multiple games.
+- [ ] **Game progress and saved filters:** Add user-defined backlog/completion states and reusable filter presets or smart collections, separate from provider achievement progress.
+- [ ] **Local save management:** Configure save paths per game, create versioned local snapshots, restore a chosen version and apply a retention limit.
+- [ ] **Cloud save synchronization:** After local save management, assess provider-specific support for manual or automatic sync, with clear conflict states and confirmation before overwriting local or remote saves.
+- [ ] **Fullscreen controller mode:** Add a couch-oriented library view with controller navigation, visible focus and saved filter presets.
+- [ ] **Provider connector contracts and expansion:** Define provider-neutral capabilities for library, install state, playtime, artwork and achievements; add storefront adapters one at a time after validating their data and access. Amazon Games is a candidate; EA remains deferred.
+- [x] **Offline-aware background sync:** Detect connectivity loss, pause provider sync safely, resume when online and publish clear queue progress and status.
 
 Every phase will ship only capabilities that are verified for its providers. Store limitations remain visible in the app.
 

@@ -176,6 +176,30 @@ public sealed partial class LibraryStore(string databasePath)
         }
         else
         {
+            string? currentCoverPath;
+            string? metadataCoverPath;
+            await using (var readCover = connection.CreateCommand())
+            {
+                readCover.Transaction = (SqliteTransaction)transaction;
+                readCover.CommandText = "SELECT g.CoverPath,m.LocalPath FROM Games g LEFT JOIN GameMetadataMedia m ON m.GameId=g.Id AND m.Role='Cover' WHERE g.Id=$id;";
+                readCover.Parameters.AddWithValue("$id", gameId.Value);
+                await using var reader = await readCover.ExecuteReaderAsync(cancellationToken);
+                if (await reader.ReadAsync(cancellationToken))
+                {
+                    currentCoverPath = reader.IsDBNull(0) ? null : reader.GetString(0);
+                    metadataCoverPath = reader.IsDBNull(1) ? null : reader.GetString(1);
+                }
+                else
+                {
+                    currentCoverPath = null;
+                    metadataCoverPath = null;
+                }
+            }
+            var requestedCoverPath = string.IsNullOrWhiteSpace(draft.CoverPath) ? null : Path.GetFullPath(draft.CoverPath.Trim());
+            var coverChanged = !SamePath(currentCoverPath, requestedCoverPath);
+            var keepsMetadataCover = SamePath(metadataCoverPath, requestedCoverPath);
+            var updateDraft = keepsMetadataCover ? draft with { CoverPath = currentCoverPath } : draft;
+
             await using var update = connection.CreateCommand();
             update.Transaction = (SqliteTransaction)transaction;
             update.CommandText = """
@@ -183,9 +207,22 @@ public sealed partial class LibraryStore(string databasePath)
                     Arguments=$arguments, WorkingDirectory=$working, CoverPath=$cover, Tags=$tags
                 WHERE Id=$id;
                 """;
-            AddGameParameters(update, draft, title, executable, workingDirectory);
+            AddGameParameters(update, updateDraft, title, executable, workingDirectory);
             update.Parameters.AddWithValue("$id", gameId.Value);
             await update.ExecuteNonQueryAsync(cancellationToken);
+
+            if (coverChanged && !keepsMetadataCover)
+            {
+                await using var clearMetadataCover = connection.CreateCommand();
+                clearMetadataCover.Transaction = (SqliteTransaction)transaction;
+                clearMetadataCover.CommandText = """
+                    DELETE FROM GameMetadataMedia WHERE GameId=$id AND Role='Cover';
+                    UPDATE GameMetadata SET Revision=Revision+1,UpdatedAtUtc=$updated WHERE GameId=$id;
+                    """;
+                clearMetadataCover.Parameters.AddWithValue("$id", gameId.Value);
+                clearMetadataCover.Parameters.AddWithValue("$updated", UtcNow());
+                await clearMetadataCover.ExecuteNonQueryAsync(cancellationToken);
+            }
 
             await using var clear = connection.CreateCommand();
             clear.Transaction = (SqliteTransaction)transaction;
@@ -905,8 +942,37 @@ public sealed partial class LibraryStore(string databasePath)
                     DateTimeOffset.Parse(copiesReader.GetString(23), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)));
             }
         }
+        var metadataImages = games.ToDictionary(game => game.Id, _ => new Dictionary<MetadataImageRole, string>());
+        foreach (var batch in games.Select(game => game.Id).Chunk(400))
+        {
+            await using var imagesCommand = connection.CreateCommand();
+            var parameters = new List<string>(batch.Length);
+            for (var index = 0; index < batch.Length; index++)
+            {
+                var parameter = $"$metadataGame{index}";
+                parameters.Add(parameter);
+                imagesCommand.Parameters.AddWithValue(parameter, batch[index]);
+            }
+            imagesCommand.CommandText = $"SELECT GameId,Role,LocalPath FROM GameMetadataMedia WHERE GameId IN ({string.Join(',', parameters)});";
+            await using var imagesReader = await imagesCommand.ExecuteReaderAsync(cancellationToken);
+            while (await imagesReader.ReadAsync(cancellationToken))
+            {
+                if (!Enum.TryParse<MetadataImageRole>(imagesReader.GetString(1), ignoreCase: false, out var role)) continue;
+                metadataImages[imagesReader.GetInt64(0)][role] = imagesReader.GetString(2);
+            }
+        }
 
-        return games.Select(game => game with { AvailableCopies = copiesByGame[game.Id] }).ToArray();
+        return games.Select(game =>
+        {
+            var images = metadataImages[game.Id];
+            return game with
+            {
+                AvailableCopies = copiesByGame[game.Id],
+                MetadataCoverPath = images.GetValueOrDefault(MetadataImageRole.Cover),
+                MetadataBackgroundPath = images.GetValueOrDefault(MetadataImageRole.Background),
+                MetadataIconPath = images.GetValueOrDefault(MetadataImageRole.Icon)
+            };
+        }).ToArray();
     }
 
     private static void AddGameParameters(
@@ -923,6 +989,15 @@ public sealed partial class LibraryStore(string databasePath)
         command.Parameters.AddWithValue("$working", workingDirectory);
         command.Parameters.AddWithValue("$cover", string.IsNullOrWhiteSpace(draft.CoverPath) ? DBNull.Value : Path.GetFullPath(draft.CoverPath.Trim()));
         command.Parameters.AddWithValue("$tags", draft.Tags.Trim());
+    }
+
+    private static bool SamePath(string? left, string? right)
+    {
+        if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right))
+            return string.IsNullOrWhiteSpace(left) && string.IsNullOrWhiteSpace(right);
+        try { return string.Equals(Path.GetFullPath(left.Trim()), Path.GetFullPath(right.Trim()), StringComparison.OrdinalIgnoreCase); }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        { return string.Equals(left.Trim(), right.Trim(), StringComparison.OrdinalIgnoreCase); }
     }
 
     private static async Task UpsertLocalCopyAsync(

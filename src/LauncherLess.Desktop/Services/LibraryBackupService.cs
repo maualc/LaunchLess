@@ -1,4 +1,6 @@
 using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Services.Metadata;
 using Microsoft.Data.Sqlite;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -9,7 +11,10 @@ namespace LauncherLess.Desktop.Services;
 public sealed record BackupFileEntry(string Path, long Length, string Sha256);
 public sealed record BackupManifest(int FormatVersion, int SchemaVersion, string ApplicationVersion, DateTimeOffset CreatedAtUtc, IReadOnlyList<BackupFileEntry> Files);
 public sealed record BackupPreview(string ApplicationVersion, DateTimeOffset CreatedAtUtc, int Games, int Copies, int Sessions, int Achievements, int Accounts, int SchemaVersion);
-public sealed record BackupMergePreview(int IncomingGames, int NewGames, int MatchingGames, int TitleConflicts, int CoverConflicts, int GroupingConflicts, int NewSessions, IReadOnlyList<string> ExampleTitleConflicts);
+public sealed record BackupMergePreview(int IncomingGames, int NewGames, int MatchingGames, int TitleConflicts, int CoverConflicts, int GroupingConflicts, int NewSessions, IReadOnlyList<string> ExampleTitleConflicts)
+{
+    public int MetadataConflicts { get; init; }
+}
 
 public sealed class LibraryBackupService(LibraryStore store)
 {
@@ -32,6 +37,8 @@ public sealed class LibraryBackupService(LibraryStore store)
             var covers = await PrepareExportSnapshotAsync(database, ct);
             var files = new List<(string ArchivePath, string LocalPath)> { ("database/library.db", database) };
             files.AddRange(covers.Select(item => ("covers/" + item.Name, item.Path)));
+            var metadataMedia = await PrepareExportMetadataMediaAsync(database, ct);
+            files.AddRange(metadataMedia.Select(item => ("metadata/" + item.Name, item.Path)));
             if (files.Count + 1 > MaxEntries) throw new InvalidDataException("La copia contiene demasiados archivos para importarse de forma segura.");
             var fileEntries = new List<BackupFileEntry>(); long expanded = 0;
             foreach (var (archivePath, localPath) in files)
@@ -97,6 +104,7 @@ public sealed class LibraryBackupService(LibraryStore store)
             await RewriteBackupCoversAsync(archive, stagedDatabase, stagingRoot, ct);
             await RemoveSecretsAndDisconnectAsync(stagedDatabase, ct);
             await CopyMachinePreferencesAsync(store.DatabasePath, stagedDatabase, ct);
+            await SetNewMetadataLibraryIdentityAsync(stagedDatabase, ct);
             await ValidateDatabaseAsync(stagedDatabase, ct);
             await SwapDatabaseAsync(stagedDatabase, store.DatabasePath, ct);
             try
@@ -167,6 +175,7 @@ public sealed class LibraryBackupService(LibraryStore store)
                       ON c.Store=i.Store AND c.ExternalId=i.ExternalId AND c.ProviderNamespace IS i.ProviderNamespace AND c.CatalogItemId IS i.CatalogItemId WHERE i.GameId=g.Id)>1;
                     """, ct);
                 var newSessions = await ScalarIntAsync(connection, "SELECT COUNT(*) FROM incoming.PlaySessions i WHERE NOT EXISTS(SELECT 1 FROM main.PlaySessions d WHERE d.StableId=i.StableId);", ct);
+                var metadataConflicts = await CountMetadataConflictsAsync(connection, archive, ct);
                 var examples = new List<string>();
                 await using (var query = connection.CreateCommand())
                 {
@@ -178,7 +187,8 @@ public sealed class LibraryBackupService(LibraryStore store)
                     await using var reader = await query.ExecuteReaderAsync(ct);
                     while (await reader.ReadAsync(ct)) examples.Add($"{reader.GetString(0)} → {reader.GetString(1)}");
                 }
-                return new BackupMergePreview(incomingGames, newGames, incomingGames - newGames, titleConflicts, coverConflicts, groupingConflicts, newSessions, examples);
+                return new BackupMergePreview(incomingGames, newGames, incomingGames - newGames, titleConflicts, coverConflicts, groupingConflicts, newSessions, examples)
+                { MetadataConflicts = metadataConflicts };
             }
             finally { await using var detach = connection.CreateCommand(); detach.CommandText = "DETACH DATABASE incoming;"; await detach.ExecuteNonQueryAsync(CancellationToken.None); }
         }
@@ -196,8 +206,9 @@ public sealed class LibraryBackupService(LibraryStore store)
                 UPDATE PlaySessions SET State='Interrupted',EndedAtUtc=COALESCE(EndedAtUtc,$now) WHERE State='Running';
                 UPDATE ProviderAccounts SET IsActive=0;
                 DELETE FROM ProviderSessions;
-                DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) IN ('sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported');
+                DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) IN ('sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity');
                 UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END;
+                DELETE FROM GameMetadataMedia WHERE IsManual=0;
                 """;
             command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O")); await command.ExecuteNonQueryAsync(ct);
         }
@@ -222,6 +233,75 @@ public sealed class LibraryBackupService(LibraryStore store)
         }
         await using (var vacuum = connection.CreateCommand()) { vacuum.CommandText = "VACUUM;"; await vacuum.ExecuteNonQueryAsync(ct); }
         return covers;
+    }
+
+    private async Task<List<(string Name, string Path)>> PrepareExportMetadataMediaAsync(string database, CancellationToken ct)
+    {
+        var export = new List<(string Name, string Path)>();
+        var metadataRoot = Path.Combine(DataRoot, "Media", "Metadata");
+        await using var connection = await OpenDatabaseAsync(database, ct);
+        var rows = new List<(long GameId, string? LocalPath)>();
+        await using (var query = connection.CreateCommand())
+        {
+            query.CommandText = "SELECT GameId,LocalPath FROM GameMetadataMedia WHERE IsManual=1;";
+            await using var reader = await query.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) rows.Add((reader.GetInt64(0), reader.IsDBNull(1) ? null : reader.GetString(1)));
+        }
+        foreach (var row in rows)
+        {
+            ct.ThrowIfCancellationRequested();
+            var path = row.LocalPath;
+            if (string.IsNullOrWhiteSpace(path) || !IsManagedMediaPath(metadataRoot, path) || !File.Exists(path))
+            {
+                await DeleteMetadataMediaSnapshotRowAsync(connection, row.GameId, path, ct);
+                continue;
+            }
+            var info = new FileInfo(path);
+            var extension = Path.GetExtension(path).ToLowerInvariant();
+            if (info.Length is <= 0 or > 20 * 1024 * 1024 || extension is not (".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif")
+                || (info.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                await DeleteMetadataMediaSnapshotRowAsync(connection, row.GameId, path, ct);
+                continue;
+            }
+            var stableId = await GetGameStableIdAsync(connection, row.GameId, ct);
+            if (stableId is null)
+            {
+                await DeleteMetadataMediaSnapshotRowAsync(connection, row.GameId, path, ct);
+                continue;
+            }
+            var name = Guid.NewGuid().ToString("N") + extension;
+            var local = Path.Combine(Path.GetDirectoryName(database)!, "metadata-" + name);
+            File.Copy(path, local, overwrite: true);
+            export.Add((name, local));
+            await using var update = connection.CreateCommand();
+            update.CommandText = "UPDATE GameMetadataMedia SET LocalPath=$path WHERE GameId=$game AND LocalPath=$old;";
+            update.Parameters.AddWithValue("$path", "backup://metadata/" + name); update.Parameters.AddWithValue("$game", row.GameId); update.Parameters.AddWithValue("$old", path);
+            await update.ExecuteNonQueryAsync(ct);
+        }
+        return export;
+    }
+
+    private static bool IsManagedMediaPath(string root, string path)
+    {
+        if (!Path.IsPathFullyQualified(path)) return false;
+        var full = Path.GetFullPath(path);
+        var relative = Path.GetRelativePath(root, full);
+        return relative != "." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) && !Path.IsPathRooted(relative);
+    }
+
+    private static async Task<string?> GetGameStableIdAsync(SqliteConnection connection, long gameId, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand(); command.CommandText = "SELECT StableId FROM Games WHERE Id=$id;"; command.Parameters.AddWithValue("$id", gameId);
+        return await command.ExecuteScalarAsync(ct) as string;
+    }
+
+    private static async Task DeleteMetadataMediaSnapshotRowAsync(SqliteConnection connection, long gameId, string? localPath, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM GameMetadataMedia WHERE GameId=$game AND LocalPath IS $path;";
+        command.Parameters.AddWithValue("$game", gameId); command.Parameters.AddWithValue("$path", (object?)localPath ?? DBNull.Value);
+        await command.ExecuteNonQueryAsync(ct);
     }
 
     private async Task<(FileStream Stream, ZipArchive Archive, BackupManifest Manifest)> ValidateArchiveAsync(string path, CancellationToken ct)
@@ -297,13 +377,71 @@ public sealed class LibraryBackupService(LibraryStore store)
             await using var update = db.CreateCommand(); update.CommandText = "UPDATE Games SET CoverPath=$path WHERE Id=$id;";
             update.Parameters.AddWithValue("$path", finalPath); update.Parameters.AddWithValue("$id", id); await update.ExecuteNonQueryAsync(ct);
         }
+        await RewriteBackupMetadataMediaAsync(archive, database, tempRoot, ct);
+    }
+
+    private async Task RewriteBackupMetadataMediaAsync(ZipArchive archive, string database, string tempRoot, CancellationToken ct)
+    {
+        using var imageStore = new MetadataImageStore(DataRoot);
+        var metadataRoot = Path.Combine(DataRoot, "Media", "Metadata");
+        Directory.CreateDirectory(metadataRoot);
+        var incoming = new List<(long GameId, string Role, string Marker)>();
+        await using (var connection = await OpenDatabaseAsync(database, ct))
+        {
+            await using var query = connection.CreateCommand();
+            query.CommandText = "SELECT GameId,Role,LocalPath FROM GameMetadataMedia WHERE LocalPath LIKE 'backup://metadata/%';";
+            await using var reader = await query.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) incoming.Add((reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
+        }
+        await using var db = await OpenDatabaseAsync(database, ct);
+        foreach (var (gameId, role, marker) in incoming)
+        {
+            ct.ThrowIfCancellationRequested();
+            var name = marker["backup://metadata/".Length..];
+            var extension = Path.GetExtension(name).ToLowerInvariant();
+            if (!string.Equals(name, Path.GetFileName(name), StringComparison.Ordinal) || extension is not (".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif"))
+                throw new InvalidDataException("Nombre de imagen de metadatos no válido.");
+            var entry = archive.GetEntry("metadata/" + name);
+            if (entry is null || entry.Length <= 0 || entry.Length > MetadataImageStore.MaximumFileBytes)
+            {
+                await using var remove = db.CreateCommand(); remove.CommandText = "DELETE FROM GameMetadataMedia WHERE GameId=$game AND Role=$role AND LocalPath=$marker;";
+                remove.Parameters.AddWithValue("$game", gameId); remove.Parameters.AddWithValue("$role", role); remove.Parameters.AddWithValue("$marker", marker);
+                await remove.ExecuteNonQueryAsync(ct);
+                continue;
+            }
+            var stagingPath = Path.Combine(tempRoot, "metadata-" + Guid.NewGuid().ToString("N") + extension);
+            await using (var input = entry.Open())
+            await using (var output = new FileStream(stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                await CopyArchiveEntryBoundedAsync(input, output, MetadataImageStore.MaximumFileBytes, ct);
+            if (!Enum.TryParse<MetadataImageRole>(role, ignoreCase: false, out var imageRole))
+                throw new InvalidDataException("Rol de imagen de metadatos no válido.");
+            var prepared = await imageStore.PrepareAsync(imageRole,
+                new MetadataImageEdit(MetadataChangeAction.Set, LocalPath: stagingPath, Source: MetadataFieldSource.Manual), ct);
+            await using var update = db.CreateCommand();
+            update.CommandText = "UPDATE GameMetadataMedia SET LocalPath=$path WHERE GameId=$game AND Role=$role AND LocalPath=$marker;";
+            update.Parameters.AddWithValue("$path", prepared.LocalPath); update.Parameters.AddWithValue("$game", gameId); update.Parameters.AddWithValue("$role", role); update.Parameters.AddWithValue("$marker", marker);
+            await update.ExecuteNonQueryAsync(ct);
+        }
+    }
+
+    private static async Task CopyArchiveEntryBoundedAsync(Stream input, Stream output, long maxBytes, CancellationToken ct)
+    {
+        var buffer = new byte[64 * 1024]; long total = 0;
+        while (true)
+        {
+            var read = await input.ReadAsync(buffer, ct);
+            if (read == 0) break;
+            total += read;
+            if (total > maxBytes) throw new InvalidDataException("La imagen de metadatos supera el límite permitido.");
+            await output.WriteAsync(buffer.AsMemory(0, read), ct);
+        }
     }
 
     private static async Task RemoveSecretsAndDisconnectAsync(string database, CancellationToken ct)
     {
         await using var connection = await OpenDatabaseAsync(database, ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA secure_delete=ON; DELETE FROM ProviderSessions; UPDATE ProviderAccounts SET IsActive=0; DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) IN ('sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported'); UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END; VACUUM;";
+        command.CommandText = "PRAGMA secure_delete=ON; DELETE FROM ProviderSessions; UPDATE ProviderAccounts SET IsActive=0; DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) IN ('sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity'); UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END; VACUUM;";
         await command.ExecuteNonQueryAsync(ct);
     }
 
@@ -332,9 +470,17 @@ public sealed class LibraryBackupService(LibraryStore store)
         try
         {
             await MergeGamesAsync(connection, (SqliteTransaction)transaction, ct);
+            await MergeMetadataAsync(connection, (SqliteTransaction)transaction, ct);
             await MergeCollectionsAndCopiesAsync(connection, (SqliteTransaction)transaction, ct);
             await MergeSessionsAndLegacyAchievementsAsync(connection, (SqliteTransaction)transaction, ct);
             await MergeProviderAchievementsAsync(connection, (SqliteTransaction)transaction, ct);
+            await using (var invalidatePreviews = connection.CreateCommand())
+            {
+                invalidatePreviews.Transaction = (SqliteTransaction)transaction;
+                invalidatePreviews.CommandText = "INSERT INTO main.Preferences(Key,Value) VALUES('metadata.libraryIdentity',$identity) ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value;";
+                invalidatePreviews.Parameters.AddWithValue("$identity", Guid.NewGuid().ToString("N"));
+                await invalidatePreviews.ExecuteNonQueryAsync(ct);
+            }
             await using (var check = connection.CreateCommand())
             {
                 check.Transaction = (SqliteTransaction)transaction; check.CommandText = "PRAGMA main.foreign_key_check;";
@@ -393,6 +539,171 @@ public sealed class LibraryBackupService(LibraryStore store)
               SELECT 1 FROM incoming.GameCopies ic JOIN main.GameCopies c ON c.Store=ic.Store AND c.ExternalId=ic.ExternalId AND c.ProviderNamespace IS ic.ProviderNamespace AND c.CatalogItemId IS ic.CatalogItemId WHERE ic.GameId=i.Id AND c.GameId=d.Id));
             """;
         await insert.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task<int> CountMetadataConflictsAsync(SqliteConnection connection, ZipArchive archive, CancellationToken ct)
+    {
+        var fieldConflicts = await ScalarIntAsync(connection, """
+            SELECT COUNT(*) FROM incoming.GameMetadataFields incomingField
+            JOIN incoming.Games incomingGame ON incomingGame.Id=incomingField.GameId
+            JOIN main.Games localGame ON localGame.StableId=incomingGame.StableId OR EXISTS(
+                SELECT 1 FROM incoming.GameCopies ic JOIN main.GameCopies lc ON lc.Store=ic.Store AND lc.ExternalId=ic.ExternalId
+                    AND lc.ProviderNamespace IS ic.ProviderNamespace AND lc.CatalogItemId IS ic.CatalogItemId
+                WHERE ic.GameId=incomingGame.Id AND lc.GameId=localGame.Id)
+            JOIN main.GameMetadataFields localField ON localField.GameId=localGame.Id AND localField.Field=incomingField.Field
+            WHERE incomingField.IsManualOverride=1 AND localField.IsManualOverride=1 AND incomingField.Value IS NOT localField.Value;
+            """, ct);
+        var mediaRows = new List<(string IncomingPath, string LocalPath)>();
+        await using (var query = connection.CreateCommand())
+        {
+            query.CommandText = """
+                SELECT incomingMedia.LocalPath,localMedia.LocalPath FROM incoming.GameMetadataMedia incomingMedia
+                JOIN incoming.Games incomingGame ON incomingGame.Id=incomingMedia.GameId
+                JOIN main.Games localGame ON localGame.StableId=incomingGame.StableId OR EXISTS(
+                    SELECT 1 FROM incoming.GameCopies ic JOIN main.GameCopies lc ON lc.Store=ic.Store AND lc.ExternalId=ic.ExternalId
+                        AND lc.ProviderNamespace IS ic.ProviderNamespace AND lc.CatalogItemId IS ic.CatalogItemId
+                    WHERE ic.GameId=incomingGame.Id AND lc.GameId=localGame.Id)
+                JOIN main.GameMetadataMedia localMedia ON localMedia.GameId=localGame.Id AND localMedia.Role=incomingMedia.Role
+                WHERE incomingMedia.IsManual=1 AND localMedia.IsManual=1;
+                """;
+            await using var reader = await query.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) mediaRows.Add((reader.GetString(0), reader.GetString(1)));
+        }
+        var mediaConflicts = 0;
+        foreach (var (incomingPath, localPath) in mediaRows.Distinct())
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!await ManualImagesMatchAsync(archive, incomingPath, localPath, ct)) mediaConflicts++;
+        }
+        return fieldConflicts + mediaConflicts;
+    }
+
+    private static async Task<bool> ManualImagesMatchAsync(ZipArchive archive, string incomingPath, string localPath, CancellationToken ct)
+    {
+        try
+        {
+            var markerPrefix = "backup://metadata/";
+            ZipArchiveEntry? incomingEntry = null;
+            string? incomingFilePath = null;
+            if (incomingPath.StartsWith(markerPrefix, StringComparison.Ordinal))
+            {
+                var name = incomingPath[markerPrefix.Length..];
+                if (name.Length == 0 || !string.Equals(name, Path.GetFileName(name), StringComparison.Ordinal)) return false;
+                incomingEntry = archive.GetEntry("metadata/" + name);
+                if (incomingEntry is null || incomingEntry.Length <= 0 || incomingEntry.Length > MetadataImageStore.MaximumFileBytes) return false;
+            }
+            else
+            {
+                incomingFilePath = Path.GetFullPath(incomingPath);
+                if (string.Equals(incomingFilePath, Path.GetFullPath(localPath), StringComparison.OrdinalIgnoreCase)) return true;
+            }
+
+            var local = new FileInfo(localPath);
+            var incomingLength = incomingEntry?.Length ?? new FileInfo(incomingFilePath!).Length;
+            if (!local.Exists || incomingLength <= 0 || incomingLength != local.Length || incomingLength > MetadataImageStore.MaximumFileBytes) return false;
+            await using var incomingStream = incomingEntry is not null
+                ? incomingEntry.Open()
+                : new FileStream(incomingFilePath!, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            await using var localStream = new FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            var incomingHash = await System.Security.Cryptography.SHA256.HashDataAsync(incomingStream, ct);
+            var localHash = await System.Security.Cryptography.SHA256.HashDataAsync(localStream, ct);
+            return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(incomingHash, localHash);
+        }
+        catch (ArgumentException) { return false; }
+        catch (NotSupportedException) { return false; }
+        catch (PathTooLongException) { return false; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    private static async Task MergeMetadataAsync(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        var rows = new List<(long IncomingGameId, long LocalGameId, long Revision, string? Provider, string? ExternalId, string? Approved, string? Updated)>();
+        await using (var read = connection.CreateCommand())
+        {
+            read.Transaction = tx;
+            read.CommandText = """
+                SELECT im.GameId,localGame.Id,im.Revision,im.AssociatedProvider,im.AssociatedExternalId,im.AssociationApprovedAtUtc,im.UpdatedAtUtc
+                FROM incoming.GameMetadata im JOIN incoming.Games incomingGame ON incomingGame.Id=im.GameId
+                JOIN main.Games localGame ON localGame.StableId=incomingGame.StableId OR EXISTS(
+                    SELECT 1 FROM incoming.GameCopies ic JOIN main.GameCopies lc ON lc.Store=ic.Store AND lc.ExternalId=ic.ExternalId
+                        AND lc.ProviderNamespace IS ic.ProviderNamespace AND lc.CatalogItemId IS ic.CatalogItemId
+                    WHERE ic.GameId=incomingGame.Id AND lc.GameId=localGame.Id);
+                """;
+            await using var reader = await read.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) rows.Add((reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6)));
+        }
+
+        foreach (var row in rows)
+        {
+            var changes = 0;
+            await using (var ensure = connection.CreateCommand())
+            {
+                ensure.Transaction = tx;
+                ensure.CommandText = "INSERT OR IGNORE INTO main.GameMetadata(GameId,Revision,AssociatedProvider,AssociatedExternalId,AssociationApprovedAtUtc,UpdatedAtUtc) VALUES($game,$revision,$provider,$external,$approved,$updated);";
+                ensure.Parameters.AddWithValue("$game", row.LocalGameId); ensure.Parameters.AddWithValue("$revision", row.Revision);
+                ensure.Parameters.AddWithValue("$provider", (object?)row.Provider ?? DBNull.Value); ensure.Parameters.AddWithValue("$external", (object?)row.ExternalId ?? DBNull.Value);
+                ensure.Parameters.AddWithValue("$approved", (object?)row.Approved ?? DBNull.Value); ensure.Parameters.AddWithValue("$updated", row.Updated ?? DateTimeOffset.UtcNow.ToString("O"));
+                await ensure.ExecuteNonQueryAsync(ct);
+            }
+            await using (var fields = connection.CreateCommand())
+            {
+                fields.Transaction = tx;
+                fields.CommandText = """
+                    INSERT INTO main.GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride)
+                    SELECT $local,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride FROM incoming.GameMetadataFields WHERE GameId=$incoming
+                    ON CONFLICT(GameId,Field) DO UPDATE SET Value=excluded.Value,Source=excluded.Source,ProviderId=excluded.ProviderId,
+                        ObservedAtUtc=excluded.ObservedAtUtc,IsManualOverride=excluded.IsManualOverride
+                    WHERE GameMetadataFields.IsManualOverride=0 AND (excluded.IsManualOverride=1 OR (GameMetadataFields.Value IS NULL AND excluded.Value IS NOT NULL));
+                    """;
+                fields.Parameters.AddWithValue("$local", row.LocalGameId); fields.Parameters.AddWithValue("$incoming", row.IncomingGameId);
+                changes += await fields.ExecuteNonQueryAsync(ct);
+            }
+            await using (var media = connection.CreateCommand())
+            {
+                media.Transaction = tx;
+                media.CommandText = """
+                    INSERT INTO main.GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc)
+                    SELECT $local,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc FROM incoming.GameMetadataMedia WHERE GameId=$incoming
+                    ON CONFLICT(GameId,Role) DO UPDATE SET LocalPath=excluded.LocalPath,Source=excluded.Source,ProviderUrl=excluded.ProviderUrl,
+                        IsManual=excluded.IsManual,UpdatedAtUtc=excluded.UpdatedAtUtc
+                    WHERE GameMetadataMedia.IsManual=0 AND excluded.IsManual=1;
+                    """;
+                media.Parameters.AddWithValue("$local", row.LocalGameId); media.Parameters.AddWithValue("$incoming", row.IncomingGameId);
+                changes += await media.ExecuteNonQueryAsync(ct);
+            }
+            await using (var association = connection.CreateCommand())
+            {
+                association.Transaction = tx;
+                association.CommandText = """
+                    UPDATE main.GameMetadata SET AssociatedProvider=$provider,AssociatedExternalId=$external,AssociationApprovedAtUtc=$approved
+                    WHERE GameId=$local AND AssociatedProvider IS NULL AND $provider IS NOT NULL;
+                    """;
+                association.Parameters.AddWithValue("$provider", (object?)row.Provider ?? DBNull.Value);
+                association.Parameters.AddWithValue("$external", (object?)row.ExternalId ?? DBNull.Value);
+                association.Parameters.AddWithValue("$approved", (object?)row.Approved ?? DBNull.Value);
+                association.Parameters.AddWithValue("$local", row.LocalGameId);
+                changes += await association.ExecuteNonQueryAsync(ct);
+            }
+            if (changes > 0)
+            {
+                await using var revision = connection.CreateCommand(); revision.Transaction = tx;
+                revision.CommandText = "UPDATE main.GameMetadata SET Revision=Revision+1,UpdatedAtUtc=$now WHERE GameId=$game;";
+                revision.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O")); revision.Parameters.AddWithValue("$game", row.LocalGameId);
+                await revision.ExecuteNonQueryAsync(ct);
+            }
+        }
+    }
+
+    private static async Task SetNewMetadataLibraryIdentityAsync(string database, CancellationToken ct)
+    {
+        await using var connection = await OpenDatabaseAsync(database, ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "INSERT INTO Preferences(Key,Value) VALUES('metadata.libraryIdentity',$value) ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value;";
+        command.Parameters.AddWithValue("$value", Guid.NewGuid().ToString("N"));
+        await command.ExecuteNonQueryAsync(ct);
     }
 
     private static async Task MergeCollectionsAndCopiesAsync(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)

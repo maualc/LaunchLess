@@ -20,17 +20,21 @@ public sealed record Game(
 {
     public IReadOnlyList<GameCopy> Copies => AvailableCopies ?? [];
     public string SidebarGroup => IsFavorite ? "Favoritos" : "Todos";
+    public string? MetadataCoverPath { get; init; }
+    public string? MetadataBackgroundPath { get; init; }
+    public string? MetadataIconPath { get; init; }
 
     private string? SteamAppId => Copies.FirstOrDefault(copy => copy.Store == "Steam")?.ExternalId;
 
-    public string? IconSource => Copies.Select(copy => copy.IconUrl).FirstOrDefault(icon => !string.IsNullOrWhiteSpace(icon)) ?? CoverPath
-        ?? Copies.Select(GameArtworkResolver.EpicCover).FirstOrDefault(path=>path is not null);
+    public string? IconSource => CoverPath ?? MetadataIconPath
+        ?? Copies.Select(copy => copy.IconUrl).FirstOrDefault(icon => !string.IsNullOrWhiteSpace(icon))
+        ?? MetadataCoverPath ?? Copies.Select(GameArtworkResolver.EpicCover).FirstOrDefault(path=>path is not null);
 
-    public string? ArtworkSource => CoverPath
+    public string? ArtworkSource => CoverPath ?? MetadataCoverPath
         ?? Copies.Select(GameArtworkResolver.EpicCover).FirstOrDefault(path => path is not null)
         ?? GameArtworkResolver.ForSteamApp(SteamAppId, "library_600x900.jpg");
 
-    public string? HeroArtworkSource => CoverPath ?? Copies.Select(GameArtworkResolver.EpicBackground).FirstOrDefault(path => path is not null)
+    public string? HeroArtworkSource => CoverPath ?? MetadataBackgroundPath ?? MetadataCoverPath ?? Copies.Select(GameArtworkResolver.EpicBackground).FirstOrDefault(path => path is not null)
         ?? GameArtworkResolver.ForSteamApp(SteamAppId, "library_hero.jpg");
 
     public string SourcesLabel => string.Join(" · ", Copies.Select(copy => copy.DisplayLabel).Distinct());
@@ -188,7 +192,7 @@ public sealed record SteamOwnedGame(
     DateTimeOffset? LastPlayedAtUtc,
     string? IconUrl = null);
 
-public sealed record SteamSyncReport(int AddedGames, int LinkedCopies, int UpdatedGames, int TotalGames);
+public sealed record SteamSyncReport(int AddedGames, int LinkedCopies, int UpdatedGames, int TotalGames, int MetadataGamesUpdated = 0);
 
 public sealed record InstalledGameImport(
     string Store,

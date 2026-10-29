@@ -1,5 +1,6 @@
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Connectivity;
 
 internal static partial class Program
 {
@@ -32,5 +33,158 @@ internal static partial class Program
         await retryCoordinator.TickAsync();
         var failedJob = await retryLibrary.Store.GetSyncJobAsync("library", "Steam");
         Check(failures == 1 && failedJob is { State: "Failed", Attempts: 1, LastErrorCategory: "InvalidOperationException" }, "Los fallos quedan en cola con categoría y se reintentan según el intervalo configurado");
+
+        var operationGate = new LibraryOperationGate();
+        var firstLibraryLease = await operationGate.EnterAsync();
+        var waitingLibraryLease = operationGate.EnterAsync();
+        Check(!waitingLibraryLease.IsCompleted, "El gate de biblioteca serializa las operaciones exclusivas");
+        await firstLibraryLease.DisposeAsync();
+        await firstLibraryLease.DisposeAsync();
+        var secondLibraryLease = await waitingLibraryLease.WaitAsync(TimeSpan.FromSeconds(5));
+        await secondLibraryLease.DisposeAsync();
+
+        using var offlineLibrary = new TemporaryLibrary(); await offlineLibrary.Store.InitializeAsync();
+        await offlineLibrary.Store.SetPreferenceAsync("sync.enabled", "false");
+        var offlineMonitor = new FakeConnectivityMonitor(ConnectivityState.Unavailable);
+        var offlineRuns = 0;
+        var resumed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var offlineCoordinator = new SyncCoordinator(offlineLibrary.Store, provider => provider == "Steam",
+            (_, _) => { Interlocked.Increment(ref offlineRuns); resumed.TrySetResult(); return Task.FromResult(1); },
+            (_, _, _) => Task.FromResult(0), offlineMonitor, reconnectDebounce: TimeSpan.Zero);
+        await offlineCoordinator.TickAsync();
+        var missingOfflineJob = await offlineLibrary.Store.GetSyncJobAsync("library", "Steam");
+        Check(offlineRuns == 0 && missingOfflineJob is null,
+            "El arranque sin red no llama al proveedor ni crea intentos falsos");
+        offlineCoordinator.IsPaused = true;
+        await offlineCoordinator.SyncNowAsync();
+        Check(offlineCoordinator.Status.HasPendingManualRequest, "Sincronizar ahora conserva una petición única mientras no hay red");
+        Check(offlineCoordinator.CancelPendingManualSync() && !offlineCoordinator.Status.HasPendingManualRequest,
+            "La petición manual pendiente se puede cancelar");
+        await offlineCoordinator.SyncNowAsync();
+        offlineMonitor.Set(ConnectivityState.Available);
+        await resumed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await WaitForAsync(() => !offlineCoordinator.Status.IsRunning, TimeSpan.FromSeconds(5));
+        Check(offlineRuns == 1 && offlineCoordinator.IsPaused && !offlineCoordinator.Status.HasPendingManualRequest,
+            "La petición forzada se reanuda una vez aunque la automatización esté desactivada y pausada");
+
+        using var interruptedLibrary = new TemporaryLibrary(); await interruptedLibrary.Store.InitializeAsync();
+        var interruptedMonitor = new FakeConnectivityMonitor(ConnectivityState.Available);
+        var interruptedCalls = 0;
+        var firstCallStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var recoveryCallStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var interruptedCoordinator = new SyncCoordinator(interruptedLibrary.Store, provider => provider == "Steam",
+            async (_, ct) =>
+            {
+                var call = Interlocked.Increment(ref interruptedCalls);
+                if (call == 1)
+                {
+                    firstCallStarted.TrySetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                }
+                else recoveryCallStarted.TrySetResult();
+                return 1;
+            }, (_, _, _) => Task.FromResult(0), interruptedMonitor, reconnectDebounce: TimeSpan.Zero);
+        var interruptedTick = interruptedCoordinator.TickAsync();
+        await firstCallStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        interruptedMonitor.Set(ConnectivityState.Unavailable);
+        await interruptedTick.WaitAsync(TimeSpan.FromSeconds(5));
+        var pendingJob = await interruptedLibrary.Store.GetSyncJobAsync("library", "Steam");
+        Check(pendingJob is { State: "Pending", Attempts: 1, LastRunAtUtc: null, LastErrorCategory: "offline" }
+            && await interruptedLibrary.ScalarAsync("SELECT COUNT(*) FROM SyncRunHistory WHERE State='Interrupted' AND ErrorCategory='offline';") == 1,
+            "El corte durante una llamada conserva la fecha del último éxito y registra el trabajo como pendiente");
+        interruptedMonitor.Set(ConnectivityState.Available);
+        await recoveryCallStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await WaitForAsync(async () => (await interruptedLibrary.Store.GetSyncJobAsync("library", "Steam"))?.State == "Succeeded", TimeSpan.FromSeconds(5));
+        Check(interruptedCalls == 2, "La recuperación vuelve a ejecutar una sola vez el trabajo pendiente");
+
+        using var ignoredCancellationLibrary = new TemporaryLibrary(); await ignoredCancellationLibrary.Store.InitializeAsync();
+        var ignoredCancellationMonitor = new FakeConnectivityMonitor(ConnectivityState.Available);
+        var ignoredCancellationStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseIgnoredCancellation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var ignoredCancellationCoordinator = new SyncCoordinator(ignoredCancellationLibrary.Store, provider => provider == "Steam",
+            async (_, _) => { ignoredCancellationStarted.TrySetResult(); await releaseIgnoredCancellation.Task; return 1; },
+            (_, _, _) => Task.FromResult(0), ignoredCancellationMonitor, reconnectDebounce: TimeSpan.Zero);
+        var ignoredCancellationTick = ignoredCancellationCoordinator.TickAsync();
+        await ignoredCancellationStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        ignoredCancellationMonitor.Set(ConnectivityState.Unavailable);
+        await Task.Delay(20);
+        releaseIgnoredCancellation.TrySetResult();
+        await ignoredCancellationTick.WaitAsync(TimeSpan.FromSeconds(5));
+        var ignoredCancellationJob = await ignoredCancellationLibrary.Store.GetSyncJobAsync("library", "Steam");
+        Check(ignoredCancellationJob is { State: "Pending", LastErrorCategory: "offline" }
+              && await ignoredCancellationLibrary.ScalarAsync("SELECT COUNT(*) FROM SyncRunHistory WHERE State='Interrupted' AND ErrorCategory='offline';") == 1,
+            "Un proveedor que ignora la cancelación no publica un éxito después del corte de red");
+
+        using var maintenanceLibrary = new TemporaryLibrary(); await maintenanceLibrary.Store.InitializeAsync();
+        var maintenanceRuns = 0;
+        var maintenanceStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var maintenanceCoordinator = new SyncCoordinator(maintenanceLibrary.Store, provider => provider == "Steam",
+            (_, _) => { Interlocked.Increment(ref maintenanceRuns); maintenanceStarted.TrySetResult(); return Task.FromResult(1); },
+            (_, _, _) => Task.FromResult(0), new FakeConnectivityMonitor(ConnectivityState.Available), reconnectDebounce: TimeSpan.Zero);
+        var maintenanceLease = await maintenanceCoordinator.EnterMaintenanceAsync();
+        await maintenanceCoordinator.SyncNowAsync();
+        Check(maintenanceRuns == 0 && maintenanceCoordinator.Status.HasPendingManualRequest,
+            "El mantenimiento retiene también las peticiones forzadas");
+        await maintenanceLease.DisposeAsync();
+        await maintenanceStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await WaitForAsync(() => !maintenanceCoordinator.Status.IsRunning, TimeSpan.FromSeconds(5));
+        Check(maintenanceRuns == 1 && !maintenanceCoordinator.Status.IsInMaintenance,
+            "Al finalizar el mantenimiento se ejecuta una vez la petición pendiente");
+
+        using var coalescedLibrary = new TemporaryLibrary(); await coalescedLibrary.Store.InitializeAsync();
+        var coalescedCalls = 0;
+        var coalescedFirstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstCall = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var coalescedCoordinator = new SyncCoordinator(coalescedLibrary.Store, provider => provider == "Steam",
+            async (_, _) =>
+            {
+                if (Interlocked.Increment(ref coalescedCalls) == 1)
+                {
+                    coalescedFirstStarted.TrySetResult();
+                    await releaseFirstCall.Task;
+                }
+                return 1;
+            }, (_, _, _) => Task.FromResult(0));
+        var initialTick = coalescedCoordinator.TickAsync();
+        await coalescedFirstStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await coalescedCoordinator.SyncNowAsync();
+        await coalescedCoordinator.SyncNowAsync();
+        releaseFirstCall.TrySetResult();
+        await initialTick.WaitAsync(TimeSpan.FromSeconds(5));
+        Check(coalescedCalls == 2, "Varias peticiones forzadas durante un tick se agrupan en una sola pasada posterior");
+    }
+
+    private static async Task WaitForAsync(Func<bool> condition, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (!condition())
+        {
+            if (DateTime.UtcNow >= deadline) throw new TimeoutException("La sincronización no alcanzó el estado esperado.");
+            await Task.Delay(10);
+        }
+    }
+
+    private static async Task WaitForAsync(Func<Task<bool>> condition, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (!await condition())
+        {
+            if (DateTime.UtcNow >= deadline) throw new TimeoutException("La sincronización no alcanzó el estado esperado.");
+            await Task.Delay(10);
+        }
+    }
+
+    private sealed class FakeConnectivityMonitor(ConnectivityState initial) : IConnectivityMonitor
+    {
+        public ConnectivityState Current { get; private set; } = initial;
+        public event Action<ConnectivityState>? Changed;
+        public void Set(ConnectivityState state)
+        {
+            if (Current == state) return;
+            Current = state;
+            Changed?.Invoke(state);
+        }
+        public void Refresh() { }
+        public void Dispose() => Changed = null;
     }
 }

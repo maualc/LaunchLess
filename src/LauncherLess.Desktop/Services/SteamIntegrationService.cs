@@ -1,11 +1,16 @@
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Achievements;
+using System.Collections.Concurrent;
+using System.Globalization;
 
 namespace LauncherLess.Desktop.Services;
 
 public sealed class SteamIntegrationService(LibraryStore store, SteamWebApiClient api)
 {
+    private const int MetadataImportBatchSize = 8;
+    private readonly ConcurrentDictionary<(long GameId, uint AppId), SemaphoreSlim> _metadataLocks = new();
+
     public async Task<SteamSyncReport> SyncLibraryAsync(
         string apiKey,
         string steamId,
@@ -15,7 +20,57 @@ public sealed class SteamIntegrationService(LibraryStore store, SteamWebApiClien
         var games = await api.GetOwnedGamesAsync(apiKey, steamId, cancellationToken);
         var report = await store.UpsertSteamGamesAsync(games, cancellationToken);
         await store.EnsureAchievementAccountAsync(new AchievementAccount("Steam", steamId, steamId), cancellationToken);
-        return report;
+        var targets = await store.GetStoreMetadataImportTargetsAsync("Steam", MetadataImportBatchSize, cancellationToken);
+        var updated = 0;
+        await Parallel.ForEachAsync(targets, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken }, async (target, ct) =>
+        {
+            if (await EnsureSteamStoreMetadataAsync(target.GameId, target.ExternalId, ct))
+                Interlocked.Increment(ref updated);
+        });
+        return report with { MetadataGamesUpdated = updated };
+    }
+
+    public async Task<bool> EnsureSteamStoreMetadataAsync(long gameId, string externalId, CancellationToken cancellationToken = default)
+    {
+        if (!uint.TryParse(externalId, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) || appId == 0)
+            return false;
+
+        var gate = _metadataLocks.GetOrAdd((gameId, appId), static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (!await store.IsStoreMetadataImportDueAsync(gameId, "Steam", appId.ToString(CultureInfo.InvariantCulture), cancellationToken))
+                return false;
+
+            SteamStoreMetadata? metadata;
+            try
+            {
+                metadata = await api.GetStoreMetadataAsync(appId, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await store.RecordStoreMetadataImportAttemptAsync(gameId, "Steam", appId.ToString(CultureInfo.InvariantCulture),
+                    "Unavailable", TimeSpan.FromHours(6), cancellationToken);
+                return false;
+            }
+
+            if (metadata is null)
+            {
+                await store.RecordStoreMetadataImportAttemptAsync(gameId, "Steam", appId.ToString(CultureInfo.InvariantCulture),
+                    "NoStoreData", TimeSpan.FromDays(30), cancellationToken);
+                return false;
+            }
+            return await store.SaveSteamStoreMetadataAsync(gameId, metadata, cancellationToken);
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     public async Task<AchievementSyncSnapshot> GetAchievementSnapshotAsync(GameCopy copy, string apiKey, string steamId, CancellationToken cancellationToken = default)

@@ -85,6 +85,7 @@ internal static partial class Program
         await RunPersistenceChecksAsync();
         await RunOrganizationChecksAsync();
         await RunBackupChecksAsync();
+        await RunMetadataChecksAsync();
         await RunSyncChecksAsync();
         await RunAccountLibraryChecksAsync();
         await RunLocalSessionChecksAsync();

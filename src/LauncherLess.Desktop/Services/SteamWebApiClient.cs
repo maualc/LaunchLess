@@ -1,6 +1,8 @@
 using LauncherLess.Desktop.Models;
 using System.Globalization;
 using System.Net.Http;
+using System.Net;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 
 namespace LauncherLess.Desktop.Services;
@@ -67,6 +69,94 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
 
         return result;
     }
+
+    public async Task<SteamStoreMetadata?> GetStoreMetadataAsync(uint appId, CancellationToken cancellationToken = default)
+    {
+        if (appId == 0) throw new ArgumentOutOfRangeException(nameof(appId));
+        var country = RegionInfo.CurrentRegion.TwoLetterISORegionName;
+        var language = StoreLanguage(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+        var uri = new Uri($"https://store.steampowered.com/api/appdetails?appids={appId.ToString(CultureInfo.InvariantCulture)}&cc={Uri.EscapeDataString(country)}&l={Uri.EscapeDataString(language)}");
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(12));
+        using var document = await GetJsonAsync(uri, timeout.Token);
+        var key = appId.ToString(CultureInfo.InvariantCulture);
+        if (!document.RootElement.TryGetProperty(key, out var result) || result.ValueKind != JsonValueKind.Object)
+            throw new InvalidOperationException("Steam no devolvió la ficha de este juego.");
+        if (!result.TryGetProperty("success", out var success) || success.ValueKind != JsonValueKind.True
+            || !result.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
+            return null;
+        if (!string.Equals(ReadString(data, "type"), "game", StringComparison.OrdinalIgnoreCase)) return null;
+
+        var fields = new Dictionary<GameMetadataField, string?>();
+        var description = HtmlToPlainText(ReadString(data, "about_the_game"));
+        if (description.Length == 0) description = HtmlToPlainText(ReadString(data, "short_description"));
+        if (description.Length > 20_000) description = description[..20_000].TrimEnd();
+        if (description.Length > 0) fields[GameMetadataField.Description] = description;
+
+        var releaseDate = ReadReleaseDate(data);
+        if (releaseDate is not null) fields[GameMetadataField.ReleaseDate] = releaseDate;
+
+        var genres = ReadNameArray(data, "genres", "description");
+        if (genres.Length > 0) fields[GameMetadataField.Genres] = string.Join(Environment.NewLine, genres);
+        var developers = ReadStringArray(data, "developers");
+        if (developers.Length > 0) fields[GameMetadataField.Developers] = string.Join(Environment.NewLine, developers);
+        var publishers = ReadStringArray(data, "publishers");
+        if (publishers.Length > 0) fields[GameMetadataField.Publishers] = string.Join(Environment.NewLine, publishers);
+        if (data.TryGetProperty("metacritic", out var metacritic)
+            && metacritic.ValueKind == JsonValueKind.Object
+            && metacritic.TryGetProperty("score", out var score)
+            && score.TryGetInt32(out var rating)
+            && rating is >= 0 and <= 100)
+            fields[GameMetadataField.ProviderRating] = rating.ToString(CultureInfo.InvariantCulture);
+        return new SteamStoreMetadata(appId, fields);
+    }
+
+    private static string? ReadReleaseDate(JsonElement data)
+    {
+        if (!data.TryGetProperty("release_date", out var release) || release.ValueKind != JsonValueKind.Object) return null;
+        var value = ReadString(release, "date").Trim();
+        if (value.Length == 0) return null;
+        foreach (var culture in new[] { CultureInfo.CurrentUICulture, CultureInfo.GetCultureInfo("en-US"), CultureInfo.InvariantCulture })
+            if (DateTime.TryParse(value, culture, DateTimeStyles.AllowWhiteSpaces, out var parsed))
+                return parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return null;
+    }
+
+    private static string[] ReadNameArray(JsonElement data, string property, string nameProperty)
+    {
+        if (!data.TryGetProperty(property, out var values) || values.ValueKind != JsonValueKind.Array) return [];
+        return values.EnumerateArray().Select(value => ReadString(value, nameProperty)).Where(value => value.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToArray();
+    }
+
+    private static string[] ReadStringArray(JsonElement data, string property)
+    {
+        if (!data.TryGetProperty(property, out var values) || values.ValueKind != JsonValueKind.Array) return [];
+        return values.EnumerateArray().Where(value => value.ValueKind == JsonValueKind.String).Select(value => value.GetString() ?? string.Empty)
+            .Select(value => value.Trim()).Where(value => value.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToArray();
+    }
+
+    private static string HtmlToPlainText(string html)
+    {
+        if (string.IsNullOrWhiteSpace(html)) return string.Empty;
+        var text = Regex.Replace(html, "<(script|style)\\b[^>]*>.*?</\\1>", " ", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+        text = Regex.Replace(text, "</?(p|div|br|li|h[1-6]|tr)\\b[^>]*>", Environment.NewLine, RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, "<[^>]+>", " ");
+        text = WebUtility.HtmlDecode(text).Replace('\u00a0', ' ').Replace("\r", string.Empty);
+        text = Regex.Replace(text, "[ \\t]+", " ");
+        text = Regex.Replace(text, " *\\n *", Environment.NewLine);
+        text = Regex.Replace(text, "\\n{3,}", Environment.NewLine + Environment.NewLine);
+        return text.Trim();
+    }
+
+    private static string StoreLanguage(string language) => language.ToLowerInvariant() switch
+    {
+        "es" => "spanish", "fr" => "french", "de" => "german", "it" => "italian", "pt" => "portuguese",
+        "ru" => "russian", "ja" => "japanese", "ko" => "koreana", "zh" => "schinese", "pl" => "polish",
+        "nl" => "dutch", "sv" => "swedish", "da" => "danish", "fi" => "finnish", "no" => "norwegian",
+        "tr" => "turkish", "cs" => "czech", "hu" => "hungarian", "ro" => "romanian", "uk" => "ukrainian",
+        _ => "english"
+    };
 
     public async Task<IReadOnlyList<SteamAchievementDefinition>> GetAchievementsAsync(
         string apiKey,

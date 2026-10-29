@@ -183,6 +183,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(HiddenLabel));
             (SyncAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
             SelectedGameCopy = value?.Copies.FirstOrDefault(copy => copy.Id == preserveCopyId) ?? value?.Copies.FirstOrDefault();
+            OnSelectedGameChanged(value);
         }
     }
 
@@ -656,7 +657,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (report.TotalGames > 0)
             {
                 SelectedPageIndex = 0;
-                StatusMessage = $"Steam sincronizado: {report.TotalGames} juegos · {report.AddedGames} añadidos · {report.LinkedCopies} copias agrupadas · {report.UpdatedGames} actualizados.";
+                StatusMessage = $"Steam sincronizado: {report.TotalGames} juegos · {report.AddedGames} añadidos · {report.LinkedCopies} copias agrupadas · {report.UpdatedGames} actualizados · {report.MetadataGamesUpdated} fichas completadas.";
             }
             else
             {
@@ -1071,6 +1072,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public void Dispose()
     {
         _disposed = true;
+        DisposeMetadataSelection();
         _launcher.SessionChanged -= LauncherSessionChanged;
         _launcher.TrackingFailed -= LauncherTrackingFailed;
         _ = _launcher.StopTrackingAsync();

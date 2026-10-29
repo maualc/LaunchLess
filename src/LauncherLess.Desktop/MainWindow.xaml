@@ -142,7 +142,10 @@
             <ScrollViewer x:Name="LibraryHomeScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource BooleanToVisibility}}">
               <StackPanel Margin="28,25,12,20">
                 <DockPanel Margin="0,0,16,24">
-                  <Button DockPanel.Dock="Right" Content="Actualizar" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" VerticalAlignment="Center" />
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Metadatos e imágenes" Style="{StaticResource SecondaryButton}" Click="OpenMetadata_Click" Margin="0,0,8,0" />
+                    <Button Content="Actualizar" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" />
+                  </StackPanel>
                   <StackPanel><TextBlock Text="Tu biblioteca" FontSize="28" FontWeight="Light" /><StackPanel Orientation="Horizontal" Margin="0,6,0,0"><TextBlock Text="{Binding Profile.GamesTotal}" Foreground="{DynamicResource MutedBrush}" /><TextBlock Text=" juegos en un solo lugar" Foreground="{DynamicResource MutedBrush}" /></StackPanel></StackPanel>
                 </DockPanel>
                   <StackPanel>
@@ -176,13 +179,13 @@
                       </Grid>
                     </Border>
                     <DockPanel Margin="30,17,30,8">
-                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button Content="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" /><Button Content="Agrupar juegos" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ManageGroupsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" /><Button Content="Editar" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.EditGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" /></StackPanel>
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button Content="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" /><Button Content="Agrupar juegos" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ManageGroupsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" /><Button Content="Metadatos" Style="{StaticResource SecondaryButton}" Click="OpenMetadata_Click" Margin="6,0,0,0" /><Button Content="Editar" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.EditGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" /></StackPanel>
                       <TextBlock Text="{Binding LastPlayedLabel}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
                     </DockPanel>
                         <TabControl  Margin="30,8,30,26" Background="Transparent" BorderBrush="{DynamicResource LineBrush}" Height="330">
                           <TabItem Header="Resumen">
                             <Grid Margin="3,13,3,3">
-                              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                               <Grid.ColumnDefinitions><ColumnDefinition Width="125" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                               <TextBlock Text="Tiempo jugado" Foreground="{DynamicResource MutedBrush}" />
                               <TextBlock Grid.Column="1" Text="{Binding PlaytimeLabel}" FontWeight="SemiBold" />
@@ -190,6 +193,15 @@
                               <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DataContext.SelectedGameCopy.LaunchDescription, RelativeSource={RelativeSource AncestorType=Window}}" TextWrapping="Wrap" Margin="0,10,0,0" />
                               <TextBlock Grid.Row="2" Text="Etiquetas" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
                               <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Tags, TargetNullValue=Sin etiquetas}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="3" Text="Lanzamiento" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataRelease, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="4" Text="Géneros" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataGenres, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                              <TextBlock Grid.Row="5" Text="Créditos" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataCompanies, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                              <TextBlock Grid.Row="6" Text="Valoraciones" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataRatings, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                              <TextBlock Grid.Row="7" Grid.ColumnSpan="2" Text="{Binding DataContext.SelectedMetadataDescription, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" MaxHeight="110" TextTrimming="CharacterEllipsis" />
                             </Grid>
                           </TabItem>
                           <TabItem Header="Logros">

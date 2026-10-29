@@ -75,6 +75,7 @@ public sealed partial class LibraryStore
             collections.Parameters.AddWithValue("$keep", keepGameId); collections.Parameters.AddWithValue("$merge", mergeGameId);
             await collections.ExecuteNonQueryAsync(ct);
         }
+        await MergeMetadataWithinTransactionAsync(connection, (SqliteTransaction)transaction, keepGameId, mergeGameId, ct);
         await using (var move = connection.CreateCommand())
         {
             move.Transaction = (SqliteTransaction)transaction;
@@ -141,6 +142,7 @@ public sealed partial class LibraryStore
             create.Parameters.AddWithValue("$tags", tags); create.Parameters.AddWithValue("$favorite", favorite); create.Parameters.AddWithValue("$hidden", hidden); create.Parameters.AddWithValue("$added", UtcNow());
             newGameId = Convert.ToInt64(await create.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
         }
+        await CopyMetadataWithinTransactionAsync(connection, (SqliteTransaction)transaction, gameId, newGameId, ct);
         await using (var collections = connection.CreateCommand())
         {
             collections.Transaction = (SqliteTransaction)transaction;
@@ -157,6 +159,68 @@ public sealed partial class LibraryStore
         }
         await transaction.CommitAsync(ct);
         return newGameId;
+    }
+
+    private static async Task MergeMetadataWithinTransactionAsync(SqliteConnection connection, SqliteTransaction transaction, long keepGameId, long mergeGameId, CancellationToken ct)
+    {
+        var sourceExists = Convert.ToInt64(await ScalarAsync(connection, transaction,
+            "SELECT COUNT(*) FROM GameMetadata WHERE GameId=$game;", ct, ("$game", mergeGameId)), CultureInfo.InvariantCulture) != 0;
+        if (!sourceExists) return;
+
+        await using (var ensure = connection.CreateCommand())
+        {
+            ensure.Transaction = transaction;
+            ensure.CommandText = "INSERT OR IGNORE INTO GameMetadata(GameId,Revision,UpdatedAtUtc) VALUES($keep,0,$now);";
+            ensure.Parameters.AddWithValue("$keep", keepGameId); ensure.Parameters.AddWithValue("$now", UtcNow());
+            await ensure.ExecuteNonQueryAsync(ct);
+        }
+        await using (var fields = connection.CreateCommand())
+        {
+            fields.Transaction = transaction;
+            fields.CommandText = """
+                INSERT INTO GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride)
+                SELECT $keep,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride FROM GameMetadataFields WHERE GameId=$merge
+                ON CONFLICT(GameId,Field) DO UPDATE SET Value=excluded.Value,Source=excluded.Source,ProviderId=excluded.ProviderId,
+                    ObservedAtUtc=excluded.ObservedAtUtc,IsManualOverride=excluded.IsManualOverride
+                WHERE GameMetadataFields.IsManualOverride=0
+                    AND (excluded.IsManualOverride=1 OR (GameMetadataFields.Value IS NULL AND excluded.Value IS NOT NULL));
+                """;
+            fields.Parameters.AddWithValue("$keep", keepGameId); fields.Parameters.AddWithValue("$merge", mergeGameId);
+            await fields.ExecuteNonQueryAsync(ct);
+        }
+        await using (var images = connection.CreateCommand())
+        {
+            images.Transaction = transaction;
+            images.CommandText = """
+                INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc)
+                SELECT $keep,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc FROM GameMetadataMedia WHERE GameId=$merge
+                ON CONFLICT(GameId,Role) DO UPDATE SET LocalPath=excluded.LocalPath,Source=excluded.Source,ProviderUrl=excluded.ProviderUrl,
+                    IsManual=excluded.IsManual,UpdatedAtUtc=excluded.UpdatedAtUtc
+                WHERE GameMetadataMedia.IsManual=0 AND excluded.IsManual=1;
+                UPDATE GameMetadata SET
+                    AssociatedProvider=CASE WHEN AssociatedProvider IS NULL THEN (SELECT AssociatedProvider FROM GameMetadata WHERE GameId=$merge) ELSE AssociatedProvider END,
+                    AssociatedExternalId=CASE WHEN AssociatedProvider IS NULL THEN (SELECT AssociatedExternalId FROM GameMetadata WHERE GameId=$merge) ELSE AssociatedExternalId END,
+                    AssociationApprovedAtUtc=CASE WHEN AssociatedProvider IS NULL THEN (SELECT AssociationApprovedAtUtc FROM GameMetadata WHERE GameId=$merge) ELSE AssociationApprovedAtUtc END,
+                    Revision=Revision+1,UpdatedAtUtc=$now WHERE GameId=$keep;
+                """;
+            images.Parameters.AddWithValue("$keep", keepGameId); images.Parameters.AddWithValue("$merge", mergeGameId); images.Parameters.AddWithValue("$now", UtcNow());
+            await images.ExecuteNonQueryAsync(ct);
+        }
+    }
+
+    private static async Task CopyMetadataWithinTransactionAsync(SqliteConnection connection, SqliteTransaction transaction, long sourceGameId, long targetGameId, CancellationToken ct)
+    {
+        await using var copy = connection.CreateCommand(); copy.Transaction = transaction;
+        copy.CommandText = """
+            INSERT OR IGNORE INTO GameMetadata(GameId,Revision,AssociatedProvider,AssociatedExternalId,AssociationApprovedAtUtc,UpdatedAtUtc)
+                SELECT $target,Revision,AssociatedProvider,AssociatedExternalId,AssociationApprovedAtUtc,UpdatedAtUtc FROM GameMetadata WHERE GameId=$source;
+            INSERT OR IGNORE INTO GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride)
+                SELECT $target,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride FROM GameMetadataFields WHERE GameId=$source;
+            INSERT OR IGNORE INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc)
+                SELECT $target,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc FROM GameMetadataMedia WHERE GameId=$source;
+            """;
+        copy.Parameters.AddWithValue("$source", sourceGameId); copy.Parameters.AddWithValue("$target", targetGameId);
+        await copy.ExecuteNonQueryAsync(ct);
     }
 
     private static async Task EnsureNoActiveSessionsAsync(SqliteConnection connection, SqliteTransaction transaction, long[] gameIds, CancellationToken ct)

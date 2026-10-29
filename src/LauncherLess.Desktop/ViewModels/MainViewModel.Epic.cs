@@ -27,7 +27,7 @@ public sealed partial class MainViewModel
     public bool IsEpicInstallAction => SelectedGameCopy?.Store == "Epic" && !SelectedGameCopy.IsInstalled;
     public bool IsLauncherOpenAction => IsEpicInstallAction || SelectedGameCopy is { Store: "GOG" } gog && !File.Exists(gog.LaunchTarget);
     public string SelectedLaunchLabel => IsLauncherOpenAction ? SelectedGameCopy?.Store switch { "GOG" => "ABRIR GOG", _ => "ABRIR EPIC" } : "JUGAR";
-    public string? SelectedHeroArtwork => SelectedGame?.CoverPath ?? (SelectedGameCopy is { } copy ? Services.GameArtworkResolver.EpicBackground(copy) : null) ?? SelectedGame?.HeroArtworkSource;
+    public string? SelectedHeroArtwork => SelectedGame?.CoverPath ?? SelectedGame?.MetadataBackgroundPath ?? (SelectedGameCopy is { } copy ? Services.GameArtworkResolver.EpicBackground(copy) : null) ?? SelectedGame?.HeroArtworkSource;
     public string SelectedCopyPlaytimeStatus => SelectedGameCopy?.PlaytimeStatusLabel ?? "";
     public bool EpicOnlyInstalled
     {
@@ -76,20 +76,21 @@ public sealed partial class MainViewModel
         }
     }
 
-    public async Task<int?> ConnectEpicAsync(EpicAuthenticationResult result)
+    public async Task<int?> ConnectEpicAsync(EpicAuthenticationResult result, CancellationToken cancellationToken = default)
     {
         if (IsEpicBusy) return null;
-        await _epicSessions.SaveAsync(result.Session);
-        await LoadEpicConnectionAsync();
-        return await SyncEpicAsync();
+        await _epicSessions.SaveAsync(result.Session, cancellationToken);
+        await LoadEpicConnectionAsync(cancellationToken);
+        return await SyncEpicAsync(cancellationToken);
     }
 
-    public async Task<int?> SyncEpicAsync()
+    public async Task<int?> SyncEpicAsync(CancellationToken cancellationToken = default)
     {
         if (IsEpicBusy) return null;
         _epicCancellation?.Dispose();
-        _epicCancellation = new CancellationTokenSource();
-        var ct = _epicCancellation.Token;
+        var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _epicCancellation = cancellation;
+        var ct = cancellation.Token;
         IsEpicBusy = true; IsLoading = true;
         EpicStateLabel="Sincronizando";
         var acceptingProgress=true;
@@ -117,7 +118,14 @@ public sealed partial class MainViewModel
             return null;
         }
         catch (Exception) { EpicStateLabel="Error de datos";EpicStatus = StatusMessage = "No se pudo guardar o leer la biblioteca de Epic. Vuelve a intentarlo; los datos anteriores se conservan."; return null; }
-        finally { acceptingProgress=false;IsEpicBusy = false; IsLoading = false; }
+        finally
+        {
+            acceptingProgress = false;
+            IsEpicBusy = false;
+            IsLoading = false;
+            if (ReferenceEquals(_epicCancellation, cancellation)) _epicCancellation = null;
+            cancellation.Dispose();
+        }
     }
 
     public async Task<int> SyncEpicInBackgroundAsync(CancellationToken ct = default)
