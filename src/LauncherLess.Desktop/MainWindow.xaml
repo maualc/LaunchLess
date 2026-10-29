@@ -75,6 +75,145 @@
         </StackPanel>
       </Button>
     </DataTemplate>
+    <Style x:Key="OfferStoreSegment" TargetType="{x:Type ListBoxItem}">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="11,7" />
+      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="{x:Type ListBoxItem}">
+        <Border x:Name="Segment" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}">
+          <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Segment" Property="Background" Value="{DynamicResource HoverBrush}" /><Setter TargetName="Segment" Property="BorderBrush" Value="{DynamicResource LineBrush}" /></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="Segment" Property="Background" Value="{DynamicResource AccentBrush}" /><Setter TargetName="Segment" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" /></Trigger>
+          <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Segment" Property="BorderBrush" Value="{DynamicResource TextBrush}" /></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="OfferViewToggle" TargetType="{x:Type ToggleButton}">
+      <Setter Property="Width" Value="37" /><Setter Property="Height" Value="34" /><Setter Property="Padding" Value="8" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /><Setter Property="BorderThickness" Value="1" />
+      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="{x:Type ToggleButton}">
+        <Border x:Name="ToggleSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="{TemplateBinding Padding}">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ToggleSurface" Property="Background" Value="{DynamicResource HoverBrush}" /></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="ToggleSurface" Property="Background" Value="{DynamicResource AccentBrush}" /><Setter TargetName="ToggleSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" /></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ToggleSurface" Property="BorderBrush" Value="{DynamicResource TextBrush}" /></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ToggleSurface" Property="Opacity" Value="0.45" /></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="OfferActionIconButton" TargetType="{x:Type Button}" BasedOn="{StaticResource SecondaryButton}">
+      <Setter Property="Width" Value="31" /><Setter Property="Height" Value="30" /><Setter Property="Padding" Value="6" />
+      <Setter Property="ToolTipService.ShowDuration" Value="12000" />
+    </Style>
+    <Style x:Key="OfferFollowButton" TargetType="{x:Type ToggleButton}">
+      <Setter Property="Width" Value="31" /><Setter Property="Height" Value="30" /><Setter Property="Padding" Value="6" />
+      <Setter Property="Background" Value="{DynamicResource RaisedBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" /><Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="{x:Type ToggleButton}">
+        <Border x:Name="FollowSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="3" Padding="{TemplateBinding Padding}">
+          <Path x:Name="FollowStar" Data="M10,0 L12.8,6.6 L20,7.4 L14.7,12.1 L16.2,19.2 L10,15.5 L3.8,19.2 L5.3,12.1 L0,7.4 L7.2,6.6 Z" Width="14" Height="14" Stretch="Uniform" Fill="Transparent" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.4" />
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="FollowSurface" Property="Background" Value="{DynamicResource HoverBrush}" /></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="FollowSurface" Property="Background" Value="{DynamicResource SelectedBrush}" /><Setter TargetName="FollowSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter TargetName="FollowStar" Property="Fill" Value="{DynamicResource AccentBrush}" /></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="FollowSurface" Property="BorderBrush" Value="{DynamicResource TextBrush}" /></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="FollowSurface" Property="Opacity" Value="0.45" /></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <DataTemplate x:Key="OfferCardActions">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Content="Ver" Tag="{Binding Offer.Url}" Click="OpenOffer_Click" ToolTip="Abrir la oferta">
+          <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}"><Setter Property="Padding" Value="8,5" /><Setter Property="MinWidth" Value="48" /><Setter Property="Height" Value="30" /><Setter Property="ToolTip" Value="Abrir la oferta" /><Setter Property="AutomationProperties.Name" Value="Abrir oferta" /><Style.Triggers><DataTrigger Binding="{Binding Offer.Url}" Value="{x:Null}"><Setter Property="IsEnabled" Value="False" /></DataTrigger></Style.Triggers></Style></Button.Style>
+        </Button>
+        <ToggleButton Style="{StaticResource OfferFollowButton}" IsChecked="{Binding IsTracked, Mode=OneWay}"
+                      Command="{Binding DataContext.ToggleOfferTrackedCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
+                      ToolTip="{Binding TrackingActionLabel}" AutomationProperties.Name="{Binding TrackingActionLabel}" Margin="5,0,0,0" />
+        <Button Tag="{Binding}" Click="ConfigureOfferWatch_Click" Style="{StaticResource OfferActionIconButton}" ToolTip="Crear alerta de precio" AutomationProperties.Name="Crear alerta de precio" Margin="5,0,0,0" Visibility="{Binding CanWatchPrice, Converter={StaticResource BooleanToVisibility}}">
+          <Path Data="M8,1 C5,1 4,3 4,6 L4,9 L2,11 L14,11 L12,9 L12,6 C12,3 11,1 8,1 M6,13 C6.5,14.3 7,15 8,15 C9,15 9.5,14.3 10,13" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4" />
+        </Button>
+        <Button Tag="{Binding}" Click="LinkOffer_Click" Style="{StaticResource OfferActionIconButton}" ToolTip="Vincular o cambiar juego" AutomationProperties.Name="Vincular oferta con un juego" Margin="5,0,0,0" Visibility="{Binding CanLinkToGame, Converter={StaticResource BooleanToVisibility}}">
+          <Path Data="M7,9 L9,7 C10.1,5.9 11.9,5.9 13,7 C14.1,8.1 14.1,9.9 13,11 L10.5,13.5 C9.4,14.6 7.6,14.6 6.5,13.5 M9,11 L7,13 C5.9,14.1 4.1,14.1 3,13 C1.9,11.9 1.9,10.1 3,9 L5.5,6.5 C6.6,5.4 8.4,5.4 9.5,6.5" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4" />
+        </Button>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:Key="OfferGridCardTemplate">
+      <Grid Width="198" Margin="0,0,13,15">
+        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="5">
+          <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="222" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+            <Grid Grid.Row="0" Background="{DynamicResource RaisedBrush}" ClipToBounds="True">
+              <TextBlock Text="{Binding Offer.Title}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14" FontSize="14" Foreground="{DynamicResource MutedBrush}" />
+              <Image Source="{Binding Offer.ImageUrl, Converter={StaticResource FileImage}, ConverterParameter=420}" Stretch="UniformToFill" />
+              <Border Background="#D9171D25" CornerRadius="3" Padding="6,3" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="7" Visibility="{Binding Offer.ProductKindLabel, Converter={StaticResource NotNullToVisibility}}">
+                <TextBlock Text="{Binding Offer.ProductKindLabel}" Foreground="#E7ECF2" FontSize="10" FontWeight="SemiBold" />
+              </Border>
+              <Border Background="{DynamicResource PlayBrush}" CornerRadius="3" Padding="7,4" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="7">
+                <TextBlock Text="{Binding Offer.ShortKindLabel}" Foreground="{DynamicResource PlayTextBrush}" FontSize="12" FontWeight="Bold" />
+              </Border>
+              <Border Background="#D9171D25" CornerRadius="3" Padding="6,3" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="7">
+                <StackPanel Orientation="Horizontal">
+                  <Path Data="M1,5 L3,1 L13,1 L15,5 M2,5 L2,14 L14,14 L14,5 M6,14 L6,9 L10,9 L10,14" Width="13" Height="13" Stretch="Uniform" Stroke="#E7ECF2" StrokeThickness="1.2" Margin="0,0,5,0" />
+                  <TextBlock Text="{Binding Offer.StoreBadgeLabel}" Foreground="#E7ECF2" FontSize="10" FontWeight="SemiBold" />
+                </StackPanel>
+              </Border>
+            </Grid>
+            <StackPanel Grid.Row="1" Margin="10,8,10,10">
+              <TextBlock Text="{Binding Offer.Title}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" MaxHeight="36" ToolTip="{Binding Offer.Title}" />
+              <WrapPanel Margin="0,3,0,0">
+                <TextBlock Text="{Binding Offer.StoreAndPlatformLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,0,8,0" />
+                <TextBlock Text="{Binding Offer.ProductKindLabel}" Foreground="{DynamicResource AccentBrush}" FontSize="10" Visibility="{Binding Offer.ProductKindLabel, Converter={StaticResource NotNullToVisibility}}" />
+              </WrapPanel>
+              <Grid Margin="0,7,0,8">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Offer.CardPriceLabel}" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Offer.OriginalPriceLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextDecorations="Strikethrough" VerticalAlignment="Center" Margin="6,0,0,0" />
+              </Grid>
+              <ContentControl Content="{Binding}" ContentTemplate="{StaticResource OfferCardActions}" HorizontalAlignment="Left" />
+              <Button Content="{Binding Offer.SourceName}" Tag="{Binding Offer.SourceUrl}" Click="OpenOffer_Click" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource MutedBrush}" Padding="0" FontSize="10" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding Offer.SourceUrl, Converter={StaticResource NotNullToVisibility}}" ToolTip="Abrir la fuente de la oferta" />
+              <TextBlock Text="{Binding LinkedGameTitle}" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,4,0,0" ToolTip="Vinculado a este juego" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
+            </StackPanel>
+          </Grid>
+        </Border>
+        <ToolTipService.ToolTip>
+          <ToolTip><StackPanel MaxWidth="360">
+            <TextBlock Text="{Binding Offer.Conditions}" TextWrapping="Wrap" Visibility="{Binding Offer.Conditions, Converter={StaticResource NotNullToVisibility}}" />
+            <TextBlock Text="{Binding ExpirationLabel}" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" />
+          </StackPanel></ToolTip>
+        </ToolTipService.ToolTip>
+      </Grid>
+    </DataTemplate>
+    <DataTemplate x:Key="OfferListRowTemplate">
+      <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="5" Padding="10" Margin="0,0,0,9" ToolTip="{Binding Offer.Conditions}">
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="70" /><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+          <Grid Width="70" Height="82" Background="{DynamicResource RaisedBrush}" ClipToBounds="True">
+            <TextBlock Text="{Binding Offer.Title}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" FontSize="10" Margin="5" Foreground="{DynamicResource MutedBrush}" />
+            <Image Source="{Binding Offer.ImageUrl, Converter={StaticResource FileImage}, ConverterParameter=180}" Stretch="UniformToFill" />
+            <Border Background="{DynamicResource PlayBrush}" CornerRadius="2" Padding="3,2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="3"><TextBlock Text="{Binding Offer.ShortKindLabel}" Foreground="{DynamicResource PlayTextBrush}" FontSize="9" FontWeight="Bold" /></Border>
+          </Grid>
+          <StackPanel Grid.Column="2" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Offer.Title}" FontWeight="SemiBold" FontSize="15" ToolTip="{Binding Offer.Title}" />
+            <TextBlock Text="{Binding Offer.StoreAndPlatformLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0" />
+            <Button Content="{Binding Offer.SourceName}" Tag="{Binding Offer.SourceUrl}" Click="OpenOffer_Click" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource AccentBrush}" Padding="0" FontSize="10" HorizontalAlignment="Left" Margin="0,2,0,0" Visibility="{Binding Offer.SourceUrl, Converter={StaticResource NotNullToVisibility}}" ToolTip="Abrir la fuente de la oferta" />
+            <WrapPanel Margin="0,6,0,0">
+              <TextBlock Text="{Binding Offer.CardPriceLabel}" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" Margin="0,0,12,0" />
+              <TextBlock Text="{Binding Offer.OriginalPriceLabel}" Foreground="{DynamicResource MutedBrush}" TextDecorations="Strikethrough" Margin="0,0,12,0" />
+              <TextBlock Text="{Binding ExpirationLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
+            </WrapPanel>
+            <TextBlock Text="{Binding LinkedGameTitle}" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,4,0,0" ToolTip="Vinculado a este juego" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
+          </StackPanel>
+          <ContentControl Grid.Column="3" Content="{Binding}" ContentTemplate="{StaticResource OfferCardActions}" VerticalAlignment="Center" Margin="15,0,0,0" />
+        </Grid>
+      </Border>
+    </DataTemplate>
   </Window.Resources>
   <Grid Background="{DynamicResource CanvasBrush}">
     <Grid.RowDefinitions><RowDefinition Height="94" /><RowDefinition Height="*" /><RowDefinition Height="32" /></Grid.RowDefinitions>
@@ -471,6 +610,7 @@
                     <CheckBox Content="GOG" IsChecked="{Binding OfferGogEnabled}" Margin="0,5,16,0" />
                     <CheckBox Content="Humble" IsChecked="{Binding OfferHumbleEnabled}" Margin="0,5,16,0" />
                     <CheckBox Content="Fanatical" IsChecked="{Binding OfferFanaticalEnabled}" Margin="0,5,0,0" />
+                    <CheckBox Content="Green Man Gaming" IsChecked="{Binding OfferGmgEnabled}" Margin="0,5,0,0" />
                   </WrapPanel>
                   <TextBlock Text="Clave de IsThereAnyDeal" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,6" />
                   <PasswordBox x:Name="IsThereAnyDealApiKeyInput" Width="420" HorizontalAlignment="Left" ToolTip="Se cifra con DPAPI para esta cuenta de Windows; no se incluye en la biblioteca ni en sus copias." />
@@ -603,70 +743,77 @@
           </ScrollViewer>
         </TabItem>
         <TabItem>
-          <Grid Margin="30,26,30,20" MaxWidth="1120" HorizontalAlignment="Left">
-              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-              <DockPanel LastChildFill="False">
-                <StackPanel DockPanel.Dock="Left">
-                  <TextBlock Text="Descubrir" FontSize="30" FontWeight="SemiBold" />
-                  <TextBlock Text="Juegos gratuitos y descuentos de tiendas seleccionadas." Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" />
-                </StackPanel>
-                <Button DockPanel.Dock="Right" Content="Actualizar ofertas" Command="{Binding RefreshOffersCommand}" Style="{StaticResource PrimaryButton}" VerticalAlignment="Center" Margin="20,0,0,0" />
-              </DockPanel>
-              <TextBlock Grid.Row="1" Text="{Binding OffersStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,15,0,0" />
-              <WrapPanel Grid.Row="2" Margin="0,16,0,14">
-                <TextBox Width="240" Height="34" Padding="9,0" Text="{Binding OfferSearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Buscar ofertas por título" AutomationProperties.Name="Buscar ofertas" Margin="0,0,9,8" />
-                <ComboBox Width="145" ItemsSource="{Binding OfferKindFilters}" SelectedItem="{Binding SelectedOfferKind}" AutomationProperties.Name="Tipo de oferta" Margin="0,0,9,8" />
-                <ComboBox Width="180" ItemsSource="{Binding OfferStoreFilters}" SelectedItem="{Binding SelectedOfferStore}" AutomationProperties.Name="Tienda de oferta" Margin="0,0,9,8" />
-                <ComboBox Width="150" ItemsSource="{Binding OfferCountries}" DisplayMemberPath="Name" SelectedValuePath="Code" SelectedValue="{Binding SelectedOfferCountry}" AutomationProperties.Name="País de las ofertas" Margin="0,0,9,8" />
-              </WrapPanel>
-              <Grid Grid.Row="3">
-              <ListBox ItemsSource="{Binding FilteredOfferListings}" BorderThickness="0" Background="Transparent" ScrollViewer.VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" AutomationProperties.Name="Ofertas de juegos">
-                <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0,0,0,10" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style></ListBox.ItemContainerStyle>
-                <ListBox.ItemTemplate>
-                  <DataTemplate>
-                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="7" Padding="18">
-                      <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <StackPanel>
-                          <TextBlock Text="{Binding Offer.Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
-                          <Border Background="{DynamicResource RaisedBrush}" CornerRadius="4" Padding="7,3" Margin="0,7,0,0" HorizontalAlignment="Left"><TextBlock Text="{Binding Offer.KindLabel}" Foreground="{DynamicResource AccentBrush}" FontSize="11" FontWeight="SemiBold" /></Border>
-                          <TextBlock Text="{Binding Offer.StoreAndPlatformLabel}" Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0" />
-                          <WrapPanel Margin="0,9,0,0">
-                            <TextBlock Text="{Binding Offer.CurrentPriceLabel}" FontWeight="SemiBold" Margin="0,0,12,0" />
-                            <TextBlock Text="{Binding Offer.OriginalPriceLabel}" Foreground="{DynamicResource MutedBrush}" TextDecorations="Strikethrough" Margin="0,0,12,0" />
-                            <TextBlock Text="{Binding ExpirationLabel}" Foreground="{DynamicResource MutedBrush}" />
-                          </WrapPanel>
-                          <TextBlock Text="{Binding Offer.Conditions}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,9,18,0" MaxWidth="820" />
-                          <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                            <TextBlock Text="Fuente: " Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" />
-                            <Button Content="{Binding Offer.SourceName}" Tag="{Binding Offer.SourceUrl}" Click="OpenOffer_Click" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource AccentBrush}" Padding="0" FontSize="11" />
-                          </StackPanel>
-                          <StackPanel Orientation="Horizontal" Margin="0,4,0,0" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}">
-                            <TextBlock Text="Vinculado a: " Foreground="{DynamicResource MutedBrush}" FontSize="11" />
-                            <TextBlock Text="{Binding LinkedGameTitle}" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
-                          </StackPanel>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="18,0,0,0">
-                          <Button Content="Ver oferta" Tag="{Binding Offer.Url}" Click="OpenOffer_Click" Margin="0,0,0,8">
-                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}"><Setter Property="IsEnabled" Value="True" /><Style.Triggers><DataTrigger Binding="{Binding Offer.Url}" Value="{x:Null}"><Setter Property="IsEnabled" Value="False" /></DataTrigger></Style.Triggers></Style></Button.Style>
-                          </Button>
-                          <Button Command="{Binding DataContext.ToggleOfferTrackedCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}" Style="{StaticResource SecondaryButton}">
-                            <TextBlock>
-                              <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="☆ Seguir" /><Style.Triggers><DataTrigger Binding="{Binding IsTracked}" Value="True"><Setter Property="Text" Value="★ Siguiendo" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-                            </TextBlock>
-                          </Button>
-                          <Button Tag="{Binding}" Click="ConfigureOfferWatch_Click" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" Visibility="{Binding CanWatchPrice, Converter={StaticResource BooleanToVisibility}}">Precio objetivo</Button>
-                          <Button Tag="{Binding}" Click="LinkOffer_Click" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" Visibility="{Binding CanLinkToGame, Converter={StaticResource BooleanToVisibility}}">
-                            <TextBlock><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="Vincular juego" /><Style.Triggers><DataTrigger Binding="{Binding IsLinked}" Value="True"><Setter Property="Text" Value="Cambiar vínculo" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
-                          </Button>
-                        </StackPanel>
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
+          <Grid Margin="26,19,26,18">
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+            <Grid Margin="0,0,0,15">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+              <TextBlock Text="Ofertas" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0" />
+              <ListBox Grid.Column="1" ItemsSource="{Binding OfferStoreFilters}" SelectedItem="{Binding SelectedOfferStore}" ItemContainerStyle="{StaticResource OfferStoreSegment}"
+                       Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Padding="3" Height="40"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                       HorizontalContentAlignment="Left" VerticalContentAlignment="Center" AutomationProperties.Name="Filtrar ofertas por tienda">
+                <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
               </ListBox>
-              <TextBlock Text="{Binding OfferEmptyState}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" TextAlignment="Center" Visibility="{Binding HasVisibleOffers, Converter={StaticResource InverseBooleanToVisibility}}" />
+              <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                <StackPanel VerticalAlignment="Center" Margin="0,0,9,0">
+                  <TextBlock Text="REGIÓN" Style="{StaticResource SectionLabel}" Margin="0,0,0,3" />
+                  <ComboBox Width="148" ItemsSource="{Binding OfferCountries}" DisplayMemberPath="Name" SelectedValuePath="Code" SelectedValue="{Binding SelectedOfferCountry}" AutomationProperties.Name="Región de la tienda" />
+                </StackPanel>
+                <Button Command="{Binding RefreshOffersCommand}" Style="{StaticResource SecondaryButton}" Width="38" Height="36" Padding="8" VerticalAlignment="Bottom" ToolTip="Actualizar ofertas" AutomationProperties.Name="Actualizar ofertas">
+                  <Path Data="M14,5.5 A6,6 0 1 0 14.3,9 M14,5.5 L14,1 M14,5.5 L10,5.5" Width="17" Height="17" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" />
+                </Button>
+              </StackPanel>
+            </Grid>
+            <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="7" Padding="14" Margin="0,0,0,8">
+              <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <DockPanel LastChildFill="False" Margin="0,0,0,11">
+                  <TextBlock Text="FILTROS" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" />
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                      <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsOfferGridView, Mode=TwoWay}" ToolTip="Vista de cuadrícula" AutomationProperties.Name="Vista de cuadrícula" Margin="0,0,2,0">
+                        <Path Data="M1,1 H7 V7 H1 Z M9,1 H15 V7 H9 Z M1,9 H7 V15 H1 Z M9,9 H15 V15 H9 Z" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.3" />
+                      </ToggleButton>
+                      <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsOfferListView, Mode=TwoWay}" ToolTip="Vista de lista" AutomationProperties.Name="Vista de lista">
+                        <Path Data="M1,3 H15 M1,8 H15 M1,13 H15" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.5" />
+                      </ToggleButton>
+                    </StackPanel>
+                    <ComboBox Width="150" ItemsSource="{Binding OfferKindFilters}" SelectedItem="{Binding SelectedOfferKind}" AutomationProperties.Name="Filtrar por tipo de oferta" ToolTip="Filtrar por tipo de oferta" Margin="0,0,8,0" />
+                    <Button Content="Restablecer" Click="ResetOfferFilters_Click" Style="{StaticResource SecondaryButton}" Padding="9,6" />
+                  </StackPanel>
+                </DockPanel>
+                <Border Grid.Row="1" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="22" Height="44" Padding="13,0">
+                  <DockPanel LastChildFill="True">
+                    <Grid Width="18" Height="18" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,9,0">
+                      <Ellipse Width="11" Height="11" HorizontalAlignment="Left" VerticalAlignment="Top" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5" />
+                      <Path Data="M9,9 L15,15" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5" />
+                    </Grid>
+                    <TextBox Text="{Binding OfferSearchText, UpdateSourceTrigger=PropertyChanged}" Background="Transparent" BorderThickness="0" BorderBrush="Transparent" Padding="4,0" MinHeight="0" VerticalContentAlignment="Center" ToolTip="Buscar ofertas por título" AutomationProperties.Name="Buscar ofertas" />
+                  </DockPanel>
+                </Border>
               </Grid>
+            </Border>
+            <TextBlock Grid.Row="2" Text="{Binding OffersStatus}" ToolTip="{Binding OffersStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="2,3,0,8" />
+            <Grid Grid.Row="3">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsOfferGridView, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="Cuadrícula de ofertas">
+                <ItemsControl ItemsSource="{Binding VisibleOfferListings}" ItemTemplate="{StaticResource OfferGridCardTemplate}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                </ItemsControl>
+              </ScrollViewer>
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsOfferListView, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="Lista de ofertas">
+                <ItemsControl ItemsSource="{Binding VisibleOfferListings}" ItemTemplate="{StaticResource OfferListRowTemplate}" />
+              </ScrollViewer>
+              <TextBlock Text="{Binding OfferEmptyState}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" TextAlignment="Center" IsHitTestVisible="False" Visibility="{Binding HasVisibleOffers, Converter={StaticResource InverseBooleanToVisibility}}" />
+            </Grid>
+            <DockPanel Grid.Row="4" Margin="0,8,0,0" LastChildFill="False">
+              <TextBlock Text="{Binding OfferPageLabel}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="Por página" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                <ComboBox Width="72" ItemsSource="{Binding OfferPageSizeOptions}" SelectedItem="{Binding OfferPageSize}" AutomationProperties.Name="Ofertas por página" Margin="0,0,10,0" />
+                <Button Command="{Binding PreviousOfferPageCommand}" Style="{StaticResource SecondaryButton}" Padding="9,5" Content="Anterior" AutomationProperties.Name="Página anterior de ofertas" Margin="0,0,6,0" />
+                <Button Command="{Binding NextOfferPageCommand}" Style="{StaticResource SecondaryButton}" Padding="9,5" Content="Siguiente" AutomationProperties.Name="Página siguiente de ofertas" />
+              </StackPanel>
+            </DockPanel>
           </Grid>
         </TabItem>
     </TabControl>
