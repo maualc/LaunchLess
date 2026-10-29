@@ -100,6 +100,73 @@ public sealed class IsThereAnyDealOffersProvider : IGameOffersProvider, IDisposa
         }
     }
 
+    public async Task<IReadOnlyList<OfferPriceQuote>> FetchPricesAsync(
+        string countryCode,
+        IReadOnlyList<OfferShop> selectedShops,
+        IReadOnlyList<string> gameIds,
+        string apiKey,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(apiKey)) throw new OfferApiException(OfferApiFailure.Authentication, "Configura una clave de IsThereAnyDeal para consultar precios.");
+        if (gameIds.Count is < 1 or > 200 || gameIds.Any(id => !Guid.TryParse(id, out _)))
+            throw new ArgumentException("La consulta debe contener entre 1 y 200 identificadores de juego válidos.", nameof(gameIds));
+        if (selectedShops.Count == 0) return [];
+
+        var country = NormalizeCountry(countryCode);
+        var allowedShopIds = selectedShops.Select(shop => shop.Id).ToHashSet();
+        var uri = OfferHttp.WithQuery($"{ApiBase}/games/prices/v3", [
+            new("country", country),
+            new("deals", "false"),
+            new("vouchers", "false"),
+            new("shops", string.Join(',', allowedShopIds.Order()))
+        ]);
+        var (_, body) = await OfferHttp.PostJsonBytesAsync(_http, uri, JsonSerializer.Serialize(gameIds), apiKey, cancellationToken).ConfigureAwait(false);
+        return ParsePriceQuotes(body, country, allowedShopIds, DateTimeOffset.UtcNow);
+    }
+
+    public static IReadOnlyList<OfferPriceQuote> ParsePriceQuotes(
+        byte[] body, string countryCode, IReadOnlySet<int> allowedShopIds, DateTimeOffset observedAtUtc)
+    {
+        _ = NormalizeCountry(countryCode);
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+                throw new OfferApiException(OfferApiFailure.Protocol, "La respuesta de precios de IsThereAnyDeal no contiene una lista válida.");
+
+            var quotes = new List<OfferPriceQuote>();
+            foreach (var item in document.RootElement.EnumerateArray())
+            {
+                var gameId = OfferMoney.ReadString(item, "id");
+                if (string.IsNullOrWhiteSpace(gameId) || !Guid.TryParse(gameId, out _)
+                    || !item.TryGetProperty("deals", out var deals) || deals.ValueKind != JsonValueKind.Array) continue;
+
+                foreach (var deal in deals.EnumerateArray())
+                {
+                    if (!deal.TryGetProperty("shop", out var shopElement) || shopElement.ValueKind != JsonValueKind.Object
+                        || !OfferMoney.TryReadInt64(shopElement, "id", out var rawShopId) || rawShopId is <= 0 or > int.MaxValue
+                        || !allowedShopIds.Contains((int)rawShopId)) continue;
+                    var shopName = OfferMoney.ReadString(shopElement, "name")?.Trim();
+                    if (string.IsNullOrWhiteSpace(shopName) || MapStore(shopName) is null) continue;
+                    if (ParseDate(OfferMoney.ReadString(deal, "expiry")) is { } expiry && expiry <= observedAtUtc) continue;
+                    var price = ReadMoney(deal, "price");
+                    if (price is null) continue;
+                    var regular = ReadMoney(deal, "regular");
+                    var discount = OfferMoney.TryReadInt64(deal, "cut", out var rawDiscount) && rawDiscount is >= 0 and <= 100
+                        ? (int)rawDiscount : 0;
+                    quotes.Add(new OfferPriceQuote(gameId, shopName, price, regular, discount,
+                        SafeDealUrl(OfferMoney.ReadString(deal, "url")), ParseDate(OfferMoney.ReadString(deal, "expiry")),
+                        observedAtUtc));
+                }
+            }
+            return quotes;
+        }
+        catch (JsonException error)
+        {
+            throw new OfferApiException(OfferApiFailure.Protocol, "IsThereAnyDeal devolvió precios que no se pudieron leer.", error);
+        }
+    }
+
     public static IReadOnlyList<GameOffer> ParseDeals(byte[] body, string countryCode)
     {
         using var document = JsonDocument.Parse(body);
@@ -197,6 +264,15 @@ public sealed class IsThereAnyDealOffersProvider : IGameOffersProvider, IDisposa
         && uri.Host.Equals("assets.isthereanydeal.com", StringComparison.OrdinalIgnoreCase)
         ? uri
         : null;
+
+    private static string? SafeDealUrl(string? value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo)) return null;
+        return uri.IdnHost.Equals("itad.link", StringComparison.OrdinalIgnoreCase)
+            || uri.IdnHost.Equals("isthereanydeal.com", StringComparison.OrdinalIgnoreCase)
+            || uri.IdnHost.EndsWith(".isthereanydeal.com", StringComparison.OrdinalIgnoreCase)
+            ? uri.AbsoluteUri : null;
+    }
 
     private static DateTimeOffset? ParseDate(string? value) => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
         ? parsed.ToUniversalTime()

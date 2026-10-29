@@ -9,7 +9,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public sealed class OffersCacheStore(string databasePath)
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
     private readonly string _databasePath = Path.GetFullPath(databasePath);
@@ -33,39 +33,61 @@ public sealed class OffersCacheStore(string databasePath)
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             var version = await GetVersionAsync(connection, cancellationToken).ConfigureAwait(false);
             if (version > CurrentSchemaVersion) throw new InvalidOperationException("La caché de ofertas necesita una versión más reciente de LauncherLess.");
-            if (version == CurrentSchemaVersion) return;
+            if (version == 0)
+            {
+                await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                await using var command = connection.CreateCommand();
+                command.Transaction = (SqliteTransaction)transaction;
+                command.CommandText = """
+                    CREATE TABLE IF NOT EXISTS OfferSnapshots (
+                        Provider TEXT NOT NULL,
+                        ScopeId TEXT NOT NULL,
+                        FetchedAtUtc TEXT NOT NULL,
+                        OfferCount INTEGER NOT NULL CHECK(OfferCount >= 0),
+                        PayloadJson TEXT NOT NULL,
+                        PRIMARY KEY(Provider, ScopeId));
+                    CREATE TABLE IF NOT EXISTS OfferSyncState (
+                        Provider TEXT NOT NULL,
+                        ScopeId TEXT NOT NULL,
+                        LastAttemptAtUtc TEXT NOT NULL,
+                        LastSuccessAtUtc TEXT,
+                        State TEXT NOT NULL,
+                        Cursor TEXT,
+                        ErrorCategory TEXT,
+                        PRIMARY KEY(Provider, ScopeId));
+                    CREATE TABLE IF NOT EXISTS OfferNotificationLedger (
+                        RuleId INTEGER NOT NULL,
+                        DedupeKey TEXT NOT NULL,
+                        SeenAtUtc TEXT NOT NULL,
+                        DeliveredAtUtc TEXT,
+                        PRIMARY KEY(RuleId, DedupeKey));
+                    CREATE INDEX IF NOT EXISTS IX_OfferSnapshots_Fetched ON OfferSnapshots(FetchedAtUtc DESC);
+                    PRAGMA user_version=1;
+                    """;
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                version = 1;
+            }
 
-            await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            await using var command = connection.CreateCommand();
-            command.Transaction = (SqliteTransaction)transaction;
-            command.CommandText = """
-                CREATE TABLE IF NOT EXISTS OfferSnapshots (
-                    Provider TEXT NOT NULL,
-                    ScopeId TEXT NOT NULL,
-                    FetchedAtUtc TEXT NOT NULL,
-                    OfferCount INTEGER NOT NULL CHECK(OfferCount >= 0),
-                    PayloadJson TEXT NOT NULL,
-                    PRIMARY KEY(Provider, ScopeId));
-                CREATE TABLE IF NOT EXISTS OfferSyncState (
-                    Provider TEXT NOT NULL,
-                    ScopeId TEXT NOT NULL,
-                    LastAttemptAtUtc TEXT NOT NULL,
-                    LastSuccessAtUtc TEXT,
-                    State TEXT NOT NULL,
-                    Cursor TEXT,
-                    ErrorCategory TEXT,
-                    PRIMARY KEY(Provider, ScopeId));
-                CREATE TABLE IF NOT EXISTS OfferNotificationLedger (
-                    RuleId INTEGER NOT NULL,
-                    DedupeKey TEXT NOT NULL,
-                    SeenAtUtc TEXT NOT NULL,
-                    DeliveredAtUtc TEXT,
-                    PRIMARY KEY(RuleId, DedupeKey));
-                CREATE INDEX IF NOT EXISTS IX_OfferSnapshots_Fetched ON OfferSnapshots(FetchedAtUtc DESC);
-                PRAGMA user_version=1;
-                """;
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            if (version == 1)
+            {
+                await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                await using var command = connection.CreateCommand();
+                command.Transaction = (SqliteTransaction)transaction;
+                command.CommandText = """
+                    ALTER TABLE OfferNotificationLedger ADD COLUMN Title TEXT NOT NULL DEFAULT '';
+                    ALTER TABLE OfferNotificationLedger ADD COLUMN Message TEXT NOT NULL DEFAULT '';
+                    CREATE TABLE OfferPriceObservations (
+                        RuleId INTEGER PRIMARY KEY,
+                        AmountMinor INTEGER NOT NULL CHECK(AmountMinor >= 0),
+                        Currency TEXT NOT NULL CHECK(length(Currency) = 3),
+                        FractionDigits INTEGER NOT NULL CHECK(FractionDigits BETWEEN 0 AND 3),
+                        ObservedAtUtc TEXT NOT NULL);
+                    PRAGMA user_version=2;
+                    """;
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
         finally { gate.Release(); }
     }
@@ -165,6 +187,96 @@ public sealed class OffersCacheStore(string databasePath)
         return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) == 1;
     }
 
+    public async Task<bool> ObservePriceAndQueueNotificationAsync(
+        long ruleId,
+        OfferMoney currentPrice,
+        OfferMoney targetPrice,
+        DateTimeOffset observedAtUtc,
+        string title,
+        string message,
+        CancellationToken cancellationToken = default)
+    {
+        if (ruleId <= 0) throw new ArgumentOutOfRangeException(nameof(ruleId));
+        if (!string.Equals(currentPrice.Currency, targetPrice.Currency, StringComparison.Ordinal)
+            || currentPrice.FractionDigits != targetPrice.FractionDigits) return false;
+        if (title.Length > 120 || message.Length > 500 || title.Any(char.IsControl) || message.Any(char.IsControl))
+            throw new ArgumentException("El texto de la notificación supera el formato permitido.");
+
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        long? previousAmount = null;
+        string? previousCurrency = null;
+        byte? previousDigits = null;
+        await using (var read = connection.CreateCommand())
+        {
+            read.Transaction = (SqliteTransaction)transaction;
+            read.CommandText = "SELECT AmountMinor,Currency,FractionDigits FROM OfferPriceObservations WHERE RuleId=$rule;";
+            read.Parameters.AddWithValue("$rule", ruleId);
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                previousAmount = reader.GetInt64(0);
+                previousCurrency = reader.GetString(1);
+                previousDigits = checked((byte)reader.GetInt32(2));
+            }
+        }
+
+        var crossed = previousAmount is { } previous
+            && string.Equals(previousCurrency, currentPrice.Currency, StringComparison.Ordinal)
+            && previousDigits == currentPrice.FractionDigits
+            && string.Equals(currentPrice.Currency, targetPrice.Currency, StringComparison.Ordinal)
+            && previous > targetPrice.MinorUnits
+            && currentPrice.MinorUnits <= targetPrice.MinorUnits;
+
+        await using (var write = connection.CreateCommand())
+        {
+            write.Transaction = (SqliteTransaction)transaction;
+            write.CommandText = """
+                INSERT INTO OfferPriceObservations(RuleId,AmountMinor,Currency,FractionDigits,ObservedAtUtc)
+                VALUES($rule,$amount,$currency,$digits,$observed)
+                ON CONFLICT(RuleId) DO UPDATE SET AmountMinor=excluded.AmountMinor,Currency=excluded.Currency,
+                    FractionDigits=excluded.FractionDigits,ObservedAtUtc=excluded.ObservedAtUtc;
+                """;
+            write.Parameters.AddWithValue("$rule", ruleId);
+            write.Parameters.AddWithValue("$amount", currentPrice.MinorUnits);
+            write.Parameters.AddWithValue("$currency", currentPrice.Currency);
+            write.Parameters.AddWithValue("$digits", currentPrice.FractionDigits);
+            write.Parameters.AddWithValue("$observed", observedAtUtc.ToString("O", CultureInfo.InvariantCulture));
+            await write.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var queued = false;
+        if (crossed)
+        {
+            var dedupeKey = $"cross:{targetPrice.Currency}:{targetPrice.MinorUnits}:{observedAtUtc.UtcTicks}";
+            await using var enqueue = connection.CreateCommand();
+            enqueue.Transaction = (SqliteTransaction)transaction;
+            enqueue.CommandText = """
+                INSERT OR IGNORE INTO OfferNotificationLedger(RuleId,DedupeKey,SeenAtUtc,Title,Message)
+                VALUES($rule,$key,$seen,$title,$message);
+                SELECT changes();
+                """;
+            enqueue.Parameters.AddWithValue("$rule", ruleId);
+            enqueue.Parameters.AddWithValue("$key", dedupeKey);
+            enqueue.Parameters.AddWithValue("$seen", observedAtUtc.ToString("O", CultureInfo.InvariantCulture));
+            enqueue.Parameters.AddWithValue("$title", title);
+            enqueue.Parameters.AddWithValue("$message", message);
+            queued = Convert.ToInt32(await enqueue.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) == 1;
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return queued;
+    }
+
+    public async Task ClearPriceObservationAsync(long ruleId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM OfferPriceObservations WHERE RuleId=$rule;";
+        command.Parameters.AddWithValue("$rule", ruleId);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task MarkNotificationDeliveredAsync(long ruleId, string dedupeKey, DateTimeOffset deliveredAtUtc, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
@@ -176,15 +288,16 @@ public sealed class OffersCacheStore(string databasePath)
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlyList<(long RuleId, string DedupeKey)>> GetUndeliveredNotificationsAsync(int limit = 20, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<QueuedOfferNotification>> GetUndeliveredNotificationsAsync(int limit = 20, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT RuleId,DedupeKey FROM OfferNotificationLedger WHERE DeliveredAtUtc IS NULL ORDER BY SeenAtUtc LIMIT $limit;";
+        command.CommandText = "SELECT RuleId,DedupeKey,Title,Message FROM OfferNotificationLedger WHERE DeliveredAtUtc IS NULL ORDER BY SeenAtUtc LIMIT $limit;";
         command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 100));
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        var rows = new List<(long, string)>();
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) rows.Add((reader.GetInt64(0), reader.GetString(1)));
+        var rows = new List<QueuedOfferNotification>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            rows.Add(new QueuedOfferNotification(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3)));
         return rows;
     }
 

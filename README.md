@@ -4,7 +4,7 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 ## Development status
 
-The `0.9.1` preview adds cautious duplicate grouping and splitting, scheduled Steam/Epic library and achievement synchronization, game metadata and artwork management, offline-aware sync recovery, expanded local appearance and library settings, full versioned backups, and merge restore. The app can run from the system tray and resume queued jobs after restart. GOG account import remains user initiated; EA is deferred. Rockstar coverage is local. Live account validation is separate from deterministic checks; see [connector coverage and validation](docs/GOG_ROCKSTAR.md).
+The `0.9.1` preview adds cautious duplicate grouping and splitting, scheduled Steam/Epic library and achievement synchronization, game metadata and artwork management, offline-aware sync recovery, expanded local appearance and library settings, full versioned backups, merge restore, and cached store offers with opt-in price alerts. Offers can be linked manually to games and shown in controller mode only when compatibility is confirmed. The app can run from the system tray and resume queued jobs after restart. GOG account import remains user initiated; EA is deferred. Rockstar coverage is local. Live account validation is separate from deterministic checks; see [connector coverage and validation](docs/GOG_ROCKSTAR.md).
 
 ## Requirements
 
@@ -89,7 +89,7 @@ Choose **Juego emulado** in **Añadir juego** or **Editar juego**, enter its pla
 | Full backup and replace restore | 0.9.0-beta.1 | Versioned `.llbackup`, integrity verification, local credential redaction, rollback and recovery backup |
 | Merge restore | 0.9.0-beta.2 | Conflict preview and idempotent merge by stable IDs or provider copy identity |
 | Connector hardening and stable release | 1.0.0 | Broader provider verification and stable distribution |
-| Free games and discounts | 1.1.0 | Store discovery and offers |
+| Free games and discounts | 0.9.1 preview | GamerPower giveaways, selected IsThereAnyDeal shops, cached discovery, opt-in threshold alerts, manual game links, and controller-compatible discounts |
 
 ### Planned improvements
 
@@ -104,6 +104,7 @@ See [metadata, artwork and offline synchronization](docs/METADATA_AND_OFFLINE_SY
 - [x] **Fullscreen controller mode:** A PS5-inspired recent row, compatible-game library, foreground-gated SDL3 input, visible focus, on-screen search keyboard and shared saved filters. Steam/Epic feature imports and publisher-verified identities identify compatible copies. Unknown/unsupported copies are excluded; partial support is included with its limitations and can be filtered out. Physical-controller acceptance remains pending. See the [implementation plan](docs/CONTROLLER_MODE_PLAN.md).
 - [ ] **Provider connector contracts and expansion:** Define provider-neutral capabilities for library, install state, playtime, artwork and achievements; add storefront adapters one at a time after validating their data and access. Amazon Games is a candidate; EA remains deferred.
 - [x] **Offline-aware background sync:** Detect connectivity loss, pause provider sync safely, resume when online and publish clear queue progress and status.
+- [x] **Free games, discounts, and price alerts:** Cache complete provider snapshots; use a user-supplied IsThereAnyDeal key encrypted with Windows DPAPI; request prices in batches of up to 200; establish the first price silently; notify only when a sampled price crosses the exact-currency target. Manual offer links never merge or rewrite library identity. The controller view includes only linked discounts for confirmed compatible games. See [IsThereAnyDeal API documentation](https://github.com/IsThereAnyDeal/API/blob/master/dist/openapi.yaml).
 
 Every phase will ship only capabilities that are verified for its providers. Store limitations remain visible in the app.
 
@@ -111,4 +112,4 @@ The previous achievement build was `0.7.0-dev.6`. Live validation checked 406 Ep
 
 ## Checks
 
-Run `dotnet run --project tests/LauncherLess.Checks --configuration Release` for 174 checks, including controlled process fixtures, using synthetic HTTP and disposable databases. The latest account diagnostic and explicit maintenance-import commands are documented in [the achievement validation report](docs/ACHIEVEMENTS_VALIDATION_2026-10-28.md). Native WPF interaction checks are documented in [SEARCH_PERFORMANCE.md](docs/SEARCH_PERFORMANCE.md).
+Run `dotnet run --project tests/LauncherLess.Checks --configuration Release` for the deterministic suite, `dotnet run --project tests/LauncherLess.Checks --configuration Release -- --offers` for offer and price-alert checks, and `dotnet run --project tests/LauncherLess.Checks --configuration Release -- --controller` for WPF controller-mode checks. The checks use synthetic HTTP and disposable databases. The latest account diagnostic and explicit maintenance-import commands are documented in [the achievement validation report](docs/ACHIEVEMENTS_VALIDATION_2026-10-28.md). Native WPF interaction checks are documented in [SEARCH_PERFORMANCE.md](docs/SEARCH_PERFORMANCE.md).

@@ -641,6 +641,10 @@
                             <TextBlock Text="Fuente: " Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" />
                             <Button Content="{Binding Offer.SourceName}" Tag="{Binding Offer.SourceUrl}" Click="OpenOffer_Click" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource AccentBrush}" Padding="0" FontSize="11" />
                           </StackPanel>
+                          <StackPanel Orientation="Horizontal" Margin="0,4,0,0" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}">
+                            <TextBlock Text="Vinculado a: " Foreground="{DynamicResource MutedBrush}" FontSize="11" />
+                            <TextBlock Text="{Binding LinkedGameTitle}" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
+                          </StackPanel>
                         </StackPanel>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="18,0,0,0">
                           <Button Content="Ver oferta" Tag="{Binding Offer.Url}" Click="OpenOffer_Click" Margin="0,0,0,8">
@@ -650,6 +654,10 @@
                             <TextBlock>
                               <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="☆ Seguir" /><Style.Triggers><DataTrigger Binding="{Binding IsTracked}" Value="True"><Setter Property="Text" Value="★ Siguiendo" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                             </TextBlock>
+                          </Button>
+                          <Button Tag="{Binding}" Click="ConfigureOfferWatch_Click" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" Visibility="{Binding CanWatchPrice, Converter={StaticResource BooleanToVisibility}}">Precio objetivo</Button>
+                          <Button Tag="{Binding}" Click="LinkOffer_Click" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" Visibility="{Binding CanLinkToGame, Converter={StaticResource BooleanToVisibility}}">
+                            <TextBlock><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="Vincular juego" /><Style.Triggers><DataTrigger Binding="{Binding IsLinked}" Value="True"><Setter Property="Text" Value="Cambiar vínculo" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
                           </Button>
                         </StackPanel>
                       </Grid>

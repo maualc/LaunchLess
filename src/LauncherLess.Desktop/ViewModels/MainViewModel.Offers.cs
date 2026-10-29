@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Models.Offers;
+using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services.Offers;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -12,6 +13,7 @@ public sealed partial class MainViewModel
 {
     private readonly OffersCatalogService? _offersService;
     private readonly HashSet<string> _trackedOfferKeys = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyDictionary<string, long> _offerProductLinks = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
     private bool _loadingOfferSettings;
     private bool _isRefreshingOffers;
     private bool _itadKeyConfigured;
@@ -33,6 +35,9 @@ public sealed partial class MainViewModel
     public string OfferEmptyState => OfferListings.Count == 0
         ? "No hay ofertas guardadas para este país y estas tiendas. Actualiza el catálogo para buscar promociones."
         : "No hay ofertas que coincidan con estos filtros.";
+    public IReadOnlyList<Game> OfferLinkCandidates => _libraryGames.Where(game => !game.IsHidden).OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
+    public string CurrentOfferCountry => SelectedOfferCountry;
+    public IReadOnlySet<string> CurrentOfferStoreIds => SelectedOfferStores();
     public IReadOnlyList<string> OfferKindFilters { get; } = ["Todas", "Gratis", "Descuentos", "Seguimiento"];
     public IReadOnlyList<string> OfferStoreFilters { get; } = ["Todas las tiendas", "Steam", "Epic Games Store", "GOG", "Humble", "Fanatical"];
     public IReadOnlyList<OfferCountry> OfferCountries { get; } =
@@ -168,8 +173,7 @@ public sealed partial class MainViewModel
 
     public void ApplyOffersFeed(OfferFeedSnapshot feed)
     {
-        var listings = feed.Offers.Select(offer => new OfferListing(offer,
-            _trackedOfferKeys.Contains(OfferTrackingKey(offer.Provider, offer.OfferId, offer.CountryCode)))).ToArray();
+        var listings = feed.Offers.Select(CreateOfferListing).ToArray();
         OfferListings.Clear();
         foreach (var listing in listings) OfferListings.Add(listing);
         OnPropertyChanged(nameof(OfferEmptyState));
@@ -205,6 +209,7 @@ public sealed partial class MainViewModel
             var tracked = await _store.GetTrackedOffersAsync(cancellationToken);
             _trackedOfferKeys.Clear();
             foreach (var item in tracked) _trackedOfferKeys.Add(OfferTrackingKey(item.Provider, item.ProductId, item.CountryCode));
+            _offerProductLinks = await _store.GetOfferProductLinksAsync("IsThereAnyDeal", cancellationToken);
             ApplyOffersFeed(await _offersService.ReadCachedAsync(SelectedOfferCountry, SelectedOfferStores(), cancellationToken));
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -213,17 +218,41 @@ public sealed partial class MainViewModel
         }
     }
 
+    public async Task LinkOfferToGameAsync(OfferListing listing, Game game, CancellationToken cancellationToken = default)
+    {
+        if (listing.Offer.Provider != "IsThereAnyDeal" || !Guid.TryParse(listing.Offer.OfferId, out _))
+            throw new InvalidOperationException("Solo se pueden vincular ofertas de juego con un identificador confirmado de IsThereAnyDeal.");
+        await _store.LinkOfferToGameAsync(game.Id, listing.Offer.Provider, listing.Offer.OfferId, cancellationToken);
+        _offerProductLinks = await _store.GetOfferProductLinksAsync("IsThereAnyDeal", cancellationToken);
+        if (_offersService is not null)
+            ApplyOffersFeed(await _offersService.ReadCachedAsync(SelectedOfferCountry, SelectedOfferStores(), cancellationToken));
+    }
+
+    public async Task RemoveOfferLinkAsync(OfferListing listing, CancellationToken cancellationToken = default)
+    {
+        if (listing.LinkedGameId is not { } gameId) return;
+        await _store.RemoveOfferProductLinkAsync(gameId, listing.Offer.Provider, listing.Offer.OfferId, cancellationToken);
+        _offerProductLinks = await _store.GetOfferProductLinksAsync("IsThereAnyDeal", cancellationToken);
+        if (_offersService is not null)
+            ApplyOffersFeed(await _offersService.ReadCachedAsync(SelectedOfferCountry, SelectedOfferStores(), cancellationToken));
+    }
+
+    public void SetOfferTrackedState(OfferListing listing, bool isTracked)
+    {
+        var key = OfferTrackingKey(listing.Offer.Provider, listing.Offer.OfferId, listing.Offer.CountryCode);
+        if (isTracked) _trackedOfferKeys.Add(key); else _trackedOfferKeys.Remove(key);
+        listing.IsTracked = isTracked;
+        RefreshOfferFilters();
+    }
+
     private async Task ToggleOfferTrackedAsync(OfferListing listing)
     {
         if (_disposed) return;
         try
         {
             await _store.SetOfferTrackedAsync(listing.Offer, !listing.IsTracked);
-            var key = OfferTrackingKey(listing.Offer.Provider, listing.Offer.OfferId, listing.Offer.CountryCode);
-            if (listing.IsTracked) _trackedOfferKeys.Remove(key); else _trackedOfferKeys.Add(key);
-            listing.IsTracked = !listing.IsTracked;
+            SetOfferTrackedState(listing, !listing.IsTracked);
             OffersStatus = listing.IsTracked ? $"{listing.Offer.Title} se añadió al seguimiento." : $"{listing.Offer.Title} se quitó del seguimiento.";
-            RefreshOfferFilters();
         }
         catch (Exception error) { OffersStatus = $"No se pudo guardar el seguimiento: {error.Message}"; }
     }
@@ -300,6 +329,12 @@ public sealed partial class MainViewModel
     }
 
     private static string OfferTrackingKey(string provider, string product, string country) => $"{provider}:{product}:{country}";
+    private OfferListing CreateOfferListing(GameOffer offer)
+    {
+        long? linkedGameId = _offerProductLinks.TryGetValue(offer.OfferId, out var value) ? value : null;
+        var linkedTitle = linkedGameId is { } id ? _libraryGames.FirstOrDefault(game => game.Id == id)?.Title : null;
+        return new OfferListing(offer, _trackedOfferKeys.Contains(OfferTrackingKey(offer.Provider, offer.OfferId, offer.CountryCode)), linkedGameId, linkedTitle);
+    }
     private static bool MatchesSelectedStore(string offerStore, string filter) => filter switch
     {
         "Steam" => offerStore.Equals("Steam", StringComparison.CurrentCultureIgnoreCase),
@@ -318,10 +353,17 @@ public sealed partial class MainViewModel
 
 public sealed record OfferCountry(string Code, string Name);
 
-public sealed class OfferListing(GameOffer offer, bool isTracked) : INotifyPropertyChanged
+public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGameId, string? linkedGameTitle) : INotifyPropertyChanged
 {
     private bool _isTracked = isTracked;
+    private long? _linkedGameId = linkedGameId;
+    private string? _linkedGameTitle = linkedGameTitle;
     public GameOffer Offer { get; } = offer;
+    public bool CanWatchPrice => Offer.Provider == "IsThereAnyDeal" && Guid.TryParse(Offer.CanonicalGameId, out _);
+    public bool CanLinkToGame => Offer.Provider == "IsThereAnyDeal" && Guid.TryParse(Offer.OfferId, out _);
+    public long? LinkedGameId => _linkedGameId;
+    public string? LinkedGameTitle => _linkedGameTitle;
+    public bool IsLinked => _linkedGameId.HasValue;
     public bool IsTracked
     {
         get => _isTracked;

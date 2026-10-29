@@ -141,6 +141,12 @@ public sealed partial class LibraryStore
         exists.Parameters.AddWithValue("$id", gameId);
         if (await exists.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is null)
             throw new InvalidOperationException("El juego seleccionado ya no está en la biblioteca.");
+        await using var clearPrevious = connection.CreateCommand();
+        clearPrevious.Transaction = (SqliteTransaction)transaction;
+        clearPrevious.CommandText = "DELETE FROM OfferProductLinks WHERE Provider=$provider AND ProductId=$product;";
+        clearPrevious.Parameters.AddWithValue("$provider", provider);
+        clearPrevious.Parameters.AddWithValue("$product", productId);
+        await clearPrevious.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         await using var link = connection.CreateCommand();
         link.Transaction = (SqliteTransaction)transaction;
         link.CommandText = """

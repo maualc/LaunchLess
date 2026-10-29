@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Text;
 
 namespace LauncherLess.Desktop.Services.Offers;
 
@@ -19,10 +20,19 @@ internal static class OfferHttp
 
     public static async Task<(HttpStatusCode Status, byte[] Body)> GetBytesAsync(
         HttpClient http, Uri uri, string? apiKey, CancellationToken cancellationToken)
+        => await SendBytesAsync(http, HttpMethod.Get, uri, null, apiKey, cancellationToken).ConfigureAwait(false);
+
+    public static async Task<(HttpStatusCode Status, byte[] Body)> PostJsonBytesAsync(
+        HttpClient http, Uri uri, string json, string? apiKey, CancellationToken cancellationToken)
+        => await SendBytesAsync(http, HttpMethod.Post, uri, json, apiKey, cancellationToken).ConfigureAwait(false);
+
+    private static async Task<(HttpStatusCode Status, byte[] Body)> SendBytesAsync(
+        HttpClient http, HttpMethod method, Uri uri, string? json, string? apiKey, CancellationToken cancellationToken)
     {
         for (var attempt = 0; attempt < 3; attempt++)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            using var request = new HttpRequestMessage(method, uri);
+            if (json is not null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
             if (!string.IsNullOrWhiteSpace(apiKey)) request.Headers.TryAddWithoutValidation("ITAD-API-Key", apiKey);
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

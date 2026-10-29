@@ -12,6 +12,8 @@ using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Offers;
+using LauncherLess.Desktop.Models.Offers;
 using LauncherLess.Desktop.ViewModels;
 using Forms = System.Windows.Forms;
 
@@ -24,8 +26,10 @@ public sealed class ControllerWindow : Window
     private readonly LibraryStore _store;
     private readonly MainViewModel _vm;
     private readonly ControllerLibraryService _library;
+    private readonly OffersCacheStore _offersCache;
     private readonly ControllerInputService _input;
     private readonly Action<int> _desktop;
+    private readonly Action<string> _openOffer;
     private readonly Grid _root = new();
     private readonly DockPanel _shell = new() { Margin = new Thickness(40, 22, 40, 18) };
     private readonly StackPanel _body = new();
@@ -41,6 +45,7 @@ public sealed class ControllerWindow : Window
     private string _lastSignature = "";
     private readonly List<Action> _unwire = [];
     private List<Game> _games = [];
+    private List<(GameOffer Offer, Game Game)> _linkedOffers = [];
     private ControllerFilter _filter = new("current", "Biblioteca");
     private string _screen = "Inicio";
     private long? _focusedGame;
@@ -52,9 +57,9 @@ public sealed class ControllerWindow : Window
     private Game? _detail;
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly CancellationTokenSource _discoveryCancellation = new();
-    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop)
+    public ControllerWindow(LibraryStore store, MainViewModel vm, OffersCacheStore offersCache, Action<int> desktop, Action<string> openOffer)
     {
-        _store = store; _vm = vm; _desktop = desktop; _library = new(store);
+        _store = store; _vm = vm; _offersCache = offersCache; _desktop = desktop; _openOffer = openOffer; _library = new(store);
         Title = "LauncherLess · Modo mando"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.Manual; FontSize = 24;
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
@@ -67,7 +72,7 @@ public sealed class ControllerWindow : Window
         utilities.Children.Add(IconButton("Actualizar", () => _ = Safe(async () => { await _vm.RefreshAsync(); await ReloadAsync(); }))); utilities.Children.Add(IconButton("Menú", QuickMenu));
         utilities.Children.Add(_clock); DockPanel.SetDock(utilities, Dock.Right); header.Children.Add(utilities);
         var nav = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var name in new[] { "Inicio", "Biblioteca", "Perfil", "Ajustes" }) { var button = IconButton(name, () => Go(name)); _navButtons[name] = button; nav.Children.Add(button); }
+        foreach (var name in new[] { "Inicio", "Biblioteca", "Ofertas", "Perfil", "Ajustes" }) { var button = IconButton(name, () => Go(name)); _navButtons[name] = button; nav.Children.Add(button); }
         header.Children.Add(nav); DockPanel.SetDock(header, Dock.Top); _shell.Children.Add(header); _clock.Text = DateTime.Now.ToString("HH:mm");
         _shell.Children.Add(new ScrollViewer { Content = _body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         _input = new(new SdlGamepadBackend()) { OwnsFocus = () => IsActive && IsVisible && !_launching };
@@ -75,7 +80,7 @@ public sealed class ControllerWindow : Window
         _input.Action += Input;
         PreviewKeyDown += KeyInput;
         PreviewMouseMove += (_, _) => Mouse.OverrideCursor = null;
-        SizeChanged += (_, _) => { if (_games.Count > 0 && _detail is null && _modal is null && _screen is "Inicio" or "Biblioteca") Render(); };
+        SizeChanged += (_, _) => { if (_games.Count > 0 && _detail is null && _modal is null && _screen is "Inicio" or "Biblioteca" or "Ofertas") Render(); };
         Activated += async (_, _) => await Safe(async () =>
         {
             if (_detail is { } previous)
@@ -88,7 +93,7 @@ public sealed class ControllerWindow : Window
             else await ReloadAsync();
         });
         _vm.PropertyChanged += VmChanged;
-        _refresh.Tick += async (_, _) => { _clock.Text = DateTime.Now.ToString("HH:mm"); if (IsActive && _modal is null && _detail is null && _screen is "Inicio" or "Biblioteca") await Safe(ReloadAsync); };
+        _refresh.Tick += async (_, _) => { _clock.Text = DateTime.Now.ToString("HH:mm"); if (IsActive && _modal is null && _detail is null && _screen is "Inicio" or "Biblioteca" or "Ofertas") await Safe(ReloadAsync); };
         Loaded += async (_, _) =>
         {
             try
@@ -173,7 +178,10 @@ public sealed class ControllerWindow : Window
         {
             var result = await _library.LoadAsync(_partial, _filter);
             if (_closed || generation != _generation) return;
-            var signature = _screen + string.Join("|", result.Select(g => $"{g.Id}:{g.Title}:{g.IsFavorite}:{g.PlaytimeSeconds}:{string.Join(',', g.Copies.Select(c => c.Id + c.InstallState))}"));
+            _games = result.ToList();
+            if (_screen == "Ofertas") await LoadControllerOffersAsync(generation);
+            var signature = _screen + string.Join("|", result.Select(g => $"{g.Id}:{g.Title}:{g.IsFavorite}:{g.PlaytimeSeconds}:{string.Join(',', g.Copies.Select(c => c.Id + c.InstallState))}"))
+                + string.Join("|", _linkedOffers.Select(row => $"{row.Offer.OfferId}:{row.Offer.CurrentPrice?.MinorUnits}:{row.Game.Id}"));
             if (_games.Count > 0 && signature == _lastSignature && _body.Children.Count > 0) return;
             _lastSignature = signature; _games = result.ToList();
             Render();
@@ -196,9 +204,10 @@ public sealed class ControllerWindow : Window
         if (_detail is not null) { _background.Opacity = .12; _scrim.Opacity = 0; Details(_detail); return; }
         var home = _screen == "Inicio" && _detail is null;
         _background.Opacity = home ? 1 : .12; _scrim.Opacity = home ? 1 : 0;
-        if (!home) _body.Children.Add(Text(_screen, 36));
+        if (!home && _screen != "Ofertas") _body.Children.Add(Text(_screen, 36));
         if (_screen == "Ajustes") { Settings(); return; }
         if (_screen == "Perfil") { Profile(); return; }
+        if (_screen == "Ofertas") { RenderOffers(); return; }
         if (!home && _filter.Id != "current") _body.Children.Add(Text(_filter.Name, 20));
         var games = home ? _games.OrderByDescending(g => g.LastPlayedAtUtc.HasValue).ThenByDescending(g => g.LastPlayedAtUtc).ThenByDescending(g => g.PlaytimeSeconds).ThenBy(g => g.Title).Take(12).ToList() : _games;
         if (games.Count == 0)
@@ -241,6 +250,75 @@ public sealed class ControllerWindow : Window
         var chosen = _covers.FirstOrDefault(c => (long)c.Tag == _focusedGame) ?? _covers[0];
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (!_closed && _modal is null) chosen.Focus(); }));
     }
+    private async Task LoadControllerOffersAsync(int generation)
+    {
+        var country = _vm.CurrentOfferCountry;
+        var stores = _vm.CurrentOfferStoreIds;
+        var scope = OffersCatalogService.ScopeFor("IsThereAnyDeal", country, stores);
+        var snapshot = (await _offersCache.GetSnapshotsAsync()).FirstOrDefault(item => item.Provider == "IsThereAnyDeal" && item.ScopeId == scope);
+        if (_closed || generation != _generation) return;
+        if (snapshot is null || _games.Count == 0) { _linkedOffers = []; return; }
+        var gameById = _games.ToDictionary(game => game.Id);
+        var links = await _store.GetOfferProductLinksAsync("IsThereAnyDeal");
+        _linkedOffers = snapshot.Offers
+            .Where(offer => offer.Kind == GameOfferKind.Discount && offer.DiscountPercent is > 0
+                && links.TryGetValue(offer.OfferId, out var gameId) && gameById.ContainsKey(gameId))
+            .Select(offer => (offer, gameById[links[offer.OfferId]]))
+            .OrderByDescending(row => row.offer.DiscountPercent)
+            .ThenBy(row => row.offer.Title, StringComparer.CurrentCultureIgnoreCase)
+            .Select(row => (row.offer, row.Item2))
+            .ToList();
+    }
+
+    private void RenderOffers()
+    {
+        _body.Children.Add(Text("Descuentos para tus juegos compatibles", 32));
+        _body.Children.Add(Text("Solo aparecen ofertas vinculadas manualmente a juegos que admiten mando.", 19));
+        if (_linkedOffers.Count == 0)
+        {
+            _body.Children.Add(Text("No hay descuentos vinculados a juegos compatibles."));
+            _body.Children.Add(Button("Abrir ofertas en el escritorio", () => _desktop(0)));
+            FocusFirst(_body);
+            return;
+        }
+
+        var list = new StackPanel();
+        foreach (var (offer, game) in _linkedOffers)
+        {
+            var label = $"{game.Title} · {offer.Title}\n{offer.Store} · {offer.CurrentPriceLabel} · -{offer.DiscountPercent}%";
+            var item = Button(label, () => ShowOfferDetails(offer, game));
+            item.HorizontalContentAlignment = HorizontalAlignment.Left;
+            item.MinHeight = 86;
+            item.Margin = new Thickness(0, 0, 0, 10);
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = game.Title, FontSize = 22, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            text.Children.Add(new TextBlock { Text = $"{offer.Title} · {offer.Store}", FontSize = 18, TextWrapping = TextWrapping.Wrap, Opacity = .85 });
+            text.Children.Add(new TextBlock { Text = $"{offer.CurrentPriceLabel} · -{offer.DiscountPercent}%", FontSize = 19, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            item.Content = text;
+            list.Children.Add(item);
+        }
+        _body.Children.Add(list);
+        FocusFirst(list);
+    }
+
+    private void ShowOfferDetails(GameOffer offer, Game game)
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(Text(offer.Title, 32));
+        panel.Children.Add(Text($"{game.Title} · {offer.Store}", 22));
+        panel.Children.Add(Text($"{offer.CurrentPriceLabel} · {offer.KindLabel}", 24));
+        if (offer.OriginalPrice is { } original) panel.Children.Add(Text($"Antes: {original.ToDisplayString()}", 19));
+        if (offer.EndsAtUtc is { } expiry) panel.Children.Add(Text($"Termina {expiry.ToLocalTime():g}", 19));
+        if (Uri.TryCreate(offer.Url, UriKind.Absolute, out var uri) && IsTrustedOfferUrl(uri))
+            panel.Children.Add(Button("Abrir oferta", () => _openOffer(uri.AbsoluteUri)));
+        panel.Children.Add(Button("Ver juego", () => { Dismiss(); _detail = game; _vm.SelectLibraryGameCommand.Execute(game); Render(); }));
+        ShowModal(panel);
+    }
+
+    private static bool IsTrustedOfferUrl(Uri uri) => uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo)
+        && (uri.IdnHost.Equals("itad.link", StringComparison.OrdinalIgnoreCase)
+            || uri.IdnHost.Equals("isthereanydeal.com", StringComparison.OrdinalIgnoreCase)
+            || uri.IdnHost.EndsWith(".isthereanydeal.com", StringComparison.OrdinalIgnoreCase));
     private void Preview(Game game)
     {
         _focusedGame = game.Id;
@@ -377,7 +455,7 @@ public sealed class ControllerWindow : Window
     private void QuickMenu()
     {
         var panel = new StackPanel(); panel.Children.Add(Text("LauncherLess", 32)); panel.Children.Add(Text(SyncStatus, 20)); BoundText(panel, "StatusMessage", 20);
-        foreach (var screen in new[] { "Inicio", "Biblioteca", "Perfil", "Ajustes" }) panel.Children.Add(Button(screen, () => { Dismiss(); Go(screen); }));
+        foreach (var screen in new[] { "Inicio", "Biblioteca", "Ofertas", "Perfil", "Ajustes" }) panel.Children.Add(Button(screen, () => { Dismiss(); Go(screen); }));
         panel.Children.Add(AsyncButton("Actualizar biblioteca", async () => { await _vm.RefreshAsync(); Dismiss(); await ReloadAsync(); }));
         panel.Children.Add(Button("Conexiones y sincronización", () => _desktop(3)));
         panel.Children.Add(Button("Volver al escritorio", Close)); ShowModal(panel);
@@ -436,7 +514,7 @@ public sealed class ControllerWindow : Window
         if (action == ControllerAction.Search && _modal is null) { Search(); return; }
         if (action is ControllerAction.Next or ControllerAction.Previous && _modal is null)
         {
-            var screens = new[] { "Inicio", "Biblioteca", "Perfil", "Ajustes" }; var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : 3)) % 4]); return;
+            var screens = new[] { "Inicio", "Biblioteca", "Ofertas", "Perfil", "Ajustes" }; var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : screens.Length - 1)) % screens.Length]); return;
         }
         if (action == ControllerAction.Context && _modal is null) { if (_focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game); return; }
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;

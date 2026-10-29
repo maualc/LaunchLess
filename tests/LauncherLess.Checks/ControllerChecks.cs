@@ -1,6 +1,9 @@
 using LauncherLess.Desktop;
+using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Models.Offers;
+using LauncherLess.Desktop.Services.Offers;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -74,13 +77,35 @@ internal static partial class Program
         using var steamHttp = new System.Net.Http.HttpClient(new FakeHandler((_, _) => Json("{}")));
         using var api = new SteamWebApiClient(steamHttp);
         var vm = new LauncherLess.Desktop.ViewModels.MainViewModel(library.Store, new GameLaunchService(library.Store), new SteamIntegrationService(library.Store, api), new SteamCredentialStore(library.Store), library.DatabasePath);
-        var window = new ControllerWindow(library.Store, vm, _ => { }); window.Show();
+        var offersCache = new OffersCacheStore(Path.Combine(Path.GetDirectoryName(library.DatabasePath)!, "offers.db"));
+        await offersCache.InitializeAsync();
+        var eligibleGame = (await new ControllerLibraryService(library.Store).LoadAsync(true, new("current", "Biblioteca")))
+            .First(game => game.Title == "Juego con mando 10");
+        var country = vm.CurrentOfferCountry;
+        var stores = vm.CurrentOfferStoreIds;
+        var linkedId = Guid.NewGuid().ToString();
+        var unsupportedId = Guid.NewGuid().ToString();
+        var controllerOffer = new GameOffer("IsThereAnyDeal", linkedId, "Controller sale", GameOfferKind.Discount, OfferProductKind.Game,
+            "Steam", country, new OfferMoney(999, "EUR", 2), new OfferMoney(1999, "EUR", 2), 50, $"https://itad.link/{linkedId}/",
+            null, null, null, null, linkedId, "IsThereAnyDeal", "https://isthereanydeal.com/", DateTimeOffset.UtcNow);
+        var unsupportedOffer = controllerOffer with { OfferId = unsupportedId, Title = "Unsupported game sale", CanonicalGameId = unsupportedId };
+        await library.Store.LinkOfferToGameAsync(eligibleGame.Id, "IsThereAnyDeal", linkedId);
+        await library.Store.LinkOfferToGameAsync(2, "IsThereAnyDeal", unsupportedId);
+        await offersCache.SaveCompleteSnapshotAsync("IsThereAnyDeal", OffersCatalogService.ScopeFor("IsThereAnyDeal", country, stores),
+            DateTimeOffset.UtcNow, [controllerOffer, unsupportedOffer]);
+        var window = new ControllerWindow(library.Store, vm, offersCache, _ => { }, _ => { }); window.Show();
         await Task.Delay(500);
         var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         var go = typeof(ControllerWindow).GetMethod("Go", flags)!;
         go.Invoke(window, ["Biblioteca"]); await WaitUntilAsync(() => Task.FromResult(((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!).Count == 12), TimeSpan.FromSeconds(15));
         var covers = (System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!;
         Check(covers.Count == 12, "Biblioteca extensa realiza solo una página de doce portadas");
+        go.Invoke(window, ["Ofertas"]);
+        await WaitUntilAsync(() => Task.FromResult(((System.Collections.IList)typeof(ControllerWindow).GetField("_linkedOffers", flags)!.GetValue(window)!).Count == 1), TimeSpan.FromSeconds(15));
+        var controllerOffers = (System.Collections.IList)typeof(ControllerWindow).GetField("_linkedOffers", flags)!.GetValue(window)!;
+        Check(controllerOffers.Count == 1 && ((Game)((ValueTuple<GameOffer, Game>)controllerOffers[0]!).Item2).Id == eligibleGame.Id,
+            "Modo mando muestra solo descuentos enlazados a juegos con compatibilidad confirmada");
+        go.Invoke(window, ["Biblioteca"]); await Task.Delay(200);
         var output = Path.Combine("artifacts", "controller-ui"); Directory.CreateDirectory(output);
         foreach (var size in new[] { (1280d, 720d), (1920d, 1080d) })
         {

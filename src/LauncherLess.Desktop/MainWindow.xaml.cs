@@ -47,11 +47,13 @@ public partial class MainWindow : Window
         var steamCredentials = new SteamCredentialStore(store);
         var dataDirectory = Path.GetDirectoryName(Path.GetFullPath(databasePath))!;
         _offersCredentials = new IsThereAnyDealCredentialStore(dataDirectory);
+        _offersCache = new OffersCacheStore(Path.Combine(dataDirectory, "offers.db"));
         var offersService = new OffersCatalogService(
-            new OffersCacheStore(Path.Combine(dataDirectory, "offers.db")),
+            _offersCache,
             _offersCredentials,
             new GamerPowerOffersProvider(),
             new IsThereAnyDealOffersProvider());
+        _offerPriceWatch = new OfferPriceWatchService(store, _offersCache, _offersCredentials, new IsThereAnyDealOffersProvider());
         _viewModel = new MainViewModel(store, new GameLaunchService(store), steam, steamCredentials, databasePath, offersService);
         _viewModel.AddGameRequested += AddGameRequested;
         _viewModel.EditGameRequested += EditGameRequested;
@@ -69,6 +71,7 @@ public partial class MainWindow : Window
             {
                 var result = await _viewModel.RefreshOffersInBackgroundAsync(ct);
                 await Dispatcher.InvokeAsync(() => _viewModel.ApplyOffersFeed(result.Feed));
+                await CheckOfferPricesAndNotifyAsync(ct);
                 return result.Feed.Offers.Count;
             });
         _viewModel.OffersManuallyRefreshed += items => _ = RecordManualOfferRefreshAsync(items);
@@ -89,6 +92,7 @@ public partial class MainWindow : Window
             _syncTimer.Stop();
             _syncCoordinator.StatusChanged -= SyncCoordinator_StatusChanged;
             await _syncCoordinator.DisposeAsync();
+            _offerPriceWatch.Dispose();
             _exitCancellation.Dispose();
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
@@ -106,6 +110,7 @@ public partial class MainWindow : Window
     {
         _viewModel.SetIsThereAnyDealApiKeyConfigured(_offersCredentials.IsConfigured);
         await _viewModel.LoadAsync();
+        await DeliverPendingOfferNotificationsAsync(_exitCancellation.Token);
         await LoadSettingsControlsAsync();
         _syncTimer.Start();
         if (StartInTrayToggle.IsChecked == true && StartupRegistryService.IsEnabled()) Hide();
