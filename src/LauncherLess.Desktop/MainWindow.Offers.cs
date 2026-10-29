@@ -63,6 +63,13 @@ public partial class MainWindow
         catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo abrir la oferta", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
+    private void ResetOfferFilters_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.OfferSearchText = string.Empty;
+        _viewModel.SelectedOfferKind = "Todas";
+        _viewModel.SelectedOfferStore = "Todas las tiendas";
+    }
+
     private async Task RecordManualOfferRefreshAsync(int items)
     {
         try
@@ -165,16 +172,7 @@ public partial class MainWindow
         return clean.Length <= maxLength ? clean : clean[..(maxLength - 1)] + "…";
     }
 
-    private static bool IsTrustedOfferUrl(Uri uri)
-    {
-        if (uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo)) return false;
-        var host = uri.IdnHost;
-        return host.Equals("itad.link", StringComparison.OrdinalIgnoreCase)
-            || host.Equals("isthereanydeal.com", StringComparison.OrdinalIgnoreCase)
-            || host.EndsWith(".isthereanydeal.com", StringComparison.OrdinalIgnoreCase)
-            || host.Equals("gamerpower.com", StringComparison.OrdinalIgnoreCase)
-            || host.EndsWith(".gamerpower.com", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsTrustedOfferUrl(Uri uri) => OfferUrlPolicy.IsTrustedOfferUrl(uri);
 
     private void OpenTrustedOfferFromController(string rawUrl)
     {

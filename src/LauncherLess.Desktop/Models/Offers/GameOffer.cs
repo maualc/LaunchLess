@@ -13,6 +13,8 @@ public enum OfferProductKind
 {
     Game,
     InGameContent,
+    Bundle,
+    Dlc,
     Beta,
     Unknown
 }
@@ -126,12 +128,34 @@ public sealed record GameOffer(
     DateTimeOffset ObservedAtUtc,
     OfferAccessType AccessType = OfferAccessType.Unknown,
     string? ActivationPlatform = null,
-    string? ReferenceWorth = null)
+    string? ReferenceWorth = null,
+    DateTimeOffset? ReleaseDate = null)
 {
     public string StableKey => $"{Provider}:{OfferId}";
     public bool IsDiscount => Kind == GameOfferKind.Discount && DiscountPercent is > 0;
     public string CurrentPriceLabel => CurrentPrice?.ToDisplayString() ?? "Gratis · consulta las condiciones";
+    public string CardPriceLabel => Kind == GameOfferKind.Giveaway ? "Gratis" : CurrentPriceLabel;
     public string OriginalPriceLabel => OriginalPrice?.ToDisplayString() ?? string.Empty;
+    public string StoreBadgeLabel => Store switch
+    {
+        "Epic Games Store" => "EPIC",
+        "GOG.com" => "GOG",
+        _ => Store.ToUpperInvariant()
+    };
+    public string? ProductKindLabel => ProductKind switch
+    {
+        OfferProductKind.Bundle => "Lote",
+        OfferProductKind.Dlc => "DLC",
+        OfferProductKind.InGameContent => "Contenido adicional",
+        OfferProductKind.Beta => "Beta",
+        _ => null
+    };
+    public string ShortKindLabel => Kind switch
+    {
+        GameOfferKind.Giveaway => "GRATIS",
+        GameOfferKind.Discount when DiscountPercent is > 0 => $"-{DiscountPercent}%",
+        _ => "OFERTA"
+    };
     public string KindLabel => Kind switch
     {
         GameOfferKind.Giveaway => "Oferta gratuita",
@@ -150,10 +174,13 @@ public sealed record OfferProviderBatch(
     IReadOnlyList<GameOffer> Offers,
     DateTimeOffset ObservedAtUtc,
     string Message,
-    string? ErrorCategory = null);
+    string? ErrorCategory = null,
+    string? NextCursor = null);
 
 public sealed record GameOffersRequest(
     string CountryCode,
     IReadOnlySet<string> StoreIds,
     string? ApiKey,
-    int PageLimit = 20);
+    int PageLimit = 30,
+    string? ResumeCursor = null,
+    IReadOnlyList<GameOffer>? PreviousOffers = null);

@@ -8,7 +8,9 @@ public sealed class OffersCatalogService(
     OffersCacheStore cache,
     IsThereAnyDealCredentialStore credentials,
     GamerPowerOffersProvider gamerPower,
-    IsThereAnyDealOffersProvider isThereAnyDeal) : IDisposable
+    IsThereAnyDealOffersProvider isThereAnyDeal,
+    GogOffersProvider gog,
+) : IDisposable
 {
     private static readonly TimeSpan AutomaticCadence = TimeSpan.FromHours(4);
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
@@ -26,32 +28,66 @@ public sealed class OffersCatalogService(
         ThrowIfDisposed();
         var country = IsThereAnyDealOffersProvider.NormalizeCountry(countryCode);
         var snapshots = await cache.GetSnapshotsAsync(cancellationToken).ConfigureAwait(false);
-        return CreateSnapshot(country, storeIds, snapshots, null, null, false);
+        var partials = await cache.GetPartialSnapshotsAsync(cancellationToken).ConfigureAwait(false);
+        return CreateSnapshot(country, storeIds, snapshots, partials, null, null, false);
     }
 
     public async Task<OfferRefreshResult> RefreshAsync(
-        string countryCode, IReadOnlySet<string> storeIds, CancellationToken cancellationToken = default)
+        string countryCode, IReadOnlySet<string> storeIds, CancellationToken cancellationToken = default, bool forceRefresh = false)
     {
         ThrowIfDisposed();
         var country = IsThereAnyDealOffersProvider.NormalizeCountry(countryCode);
         await _refreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var request = new GameOffersRequest(country, storeIds, await credentials.GetApiKeyAsync(cancellationToken).ConfigureAwait(false));
-            var freeTask = FetchSafeAsync(gamerPower, request, cancellationToken);
-            var discountTask = FetchSafeAsync(isThereAnyDeal, request, cancellationToken);
-            var results = await Task.WhenAll(freeTask, discountTask).ConfigureAwait(false);
+            var apiKey = await credentials.GetApiKeyAsync(cancellationToken).ConfigureAwait(false);
+            var scopes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["GamerPower"] = ScopeFor("GamerPower", country, storeIds),
+                ["IsThereAnyDeal"] = ScopeFor("IsThereAnyDeal", country, storeIds),
+                ["GogCatalog"] = ScopeFor("GogCatalog", country, storeIds),
+            };
+            var partialsBeforeFetch = await cache.GetPartialSnapshotsAsync(cancellationToken).ConfigureAwait(false);
+            var snapshotsBeforeFetch = await cache.GetSnapshotsAsync(cancellationToken).ConfigureAwait(false);
+            var startedAt = DateTimeOffset.UtcNow;
+            bool ShouldFetchCatalog(string provider, TimeSpan freshness)
+            {
+                if (forceRefresh || partialsBeforeFetch.Any(snapshot =>
+                        snapshot.Provider.Equals(provider, StringComparison.OrdinalIgnoreCase) && snapshot.ScopeId == scopes[provider])) return true;
+                var cached = snapshotsBeforeFetch.FirstOrDefault(snapshot => snapshot.Provider.Equals(provider, StringComparison.OrdinalIgnoreCase)
+                    && snapshot.ScopeId == scopes[provider]);
+                return cached is null || startedAt - cached.FetchedAtUtc >= freshness;
+            }
+            OfferPartialSnapshot? Previous(string provider) => partialsBeforeFetch.FirstOrDefault(snapshot =>
+                snapshot.Provider.Equals(provider, StringComparison.OrdinalIgnoreCase) && snapshot.ScopeId == scopes[provider]);
+            GameOffersRequest Request(string provider, IReadOnlySet<string> providerStores) => new(
+                country, providerStores, apiKey, 30, Previous(provider)?.Cursor, Previous(provider)?.Offers);
+
+            var tasks = new List<Task<OfferProviderBatch>>
+            {
+                FetchSafeAsync(gamerPower, Request("GamerPower", storeIds), cancellationToken)
+            };
+            if (storeIds.Count > 0)
+                tasks.Add(FetchSafeAsync(isThereAnyDeal, Request("IsThereAnyDeal", storeIds), cancellationToken));
+            if (storeIds.Contains("gog") && ShouldFetchCatalog("GogCatalog", TimeSpan.FromHours(4)))
+                tasks.Add(FetchSafeAsync(gog, Request("GogCatalog", new HashSet<string>(["gog"], StringComparer.OrdinalIgnoreCase)), cancellationToken));
+            var results = await Task.WhenAll(tasks).ConfigureAwait(false);
             var now = DateTimeOffset.UtcNow;
             var successfulProviders = 0;
             var hadFailures = false;
 
             foreach (var result in results)
             {
-                var scope = ScopeFor(result.Provider, country, storeIds);
+                var scope = scopes[result.Provider];
                 if ((result.State is OfferProviderState.Ready or OfferProviderState.Empty) && result.IsComplete)
                 {
                     await cache.SaveCompleteSnapshotAsync(result.Provider, scope, result.ObservedAtUtc, result.Offers, cancellationToken).ConfigureAwait(false);
                     successfulProviders++;
+                }
+                else if (result.State == OfferProviderState.Ready && !result.IsComplete && result.NextCursor is { Length: > 0 })
+                {
+                    await cache.SavePartialSnapshotAsync(result.Provider, scope, result.ObservedAtUtc, result.NextCursor, result.Offers, cancellationToken).ConfigureAwait(false);
+                    hadFailures = true;
                 }
                 else if (result.State == OfferProviderState.RequiresConfiguration)
                 {
@@ -66,7 +102,8 @@ public sealed class OffersCatalogService(
             }
 
             var snapshots = await cache.GetSnapshotsAsync(cancellationToken).ConfigureAwait(false);
-            var feed = CreateSnapshot(country, storeIds, snapshots, results, now, hadFailures);
+            var partialSnapshots = await cache.GetPartialSnapshotsAsync(cancellationToken).ConfigureAwait(false);
+            var feed = CreateSnapshot(country, storeIds, snapshots, partialSnapshots, results, now, hadFailures);
             return new OfferRefreshResult(feed, successfulProviders, hadFailures);
         }
         finally { _refreshGate.Release(); }
@@ -99,23 +136,34 @@ public sealed class OffersCatalogService(
         string country,
         IReadOnlySet<string> storeIds,
         IReadOnlyList<OfferSnapshot> snapshots,
+        IReadOnlyList<OfferPartialSnapshot> partialSnapshots,
         IReadOnlyList<OfferProviderBatch>? results,
         DateTimeOffset? attemptedAt,
         bool hadFailures)
     {
         var gamerPowerScope = ScopeFor("GamerPower", country, storeIds);
         var itadScope = ScopeFor("IsThereAnyDeal", country, storeIds);
+        var gogScope = ScopeFor("GogCatalog", country, storeIds);
         var free = snapshots.FirstOrDefault(item => item.Provider == "GamerPower" && item.ScopeId == gamerPowerScope);
         var deals = snapshots.FirstOrDefault(item => item.Provider == "IsThereAnyDeal" && item.ScopeId == itadScope);
+        var gog = storeIds.Contains("gog") ? snapshots.FirstOrDefault(item => item.Provider == "GogCatalog" && item.ScopeId == gogScope) : null;
+        var freePartial = partialSnapshots.FirstOrDefault(item => item.Provider == "GamerPower" && item.ScopeId == gamerPowerScope);
+        var dealsPartial = partialSnapshots.FirstOrDefault(item => item.Provider == "IsThereAnyDeal" && item.ScopeId == itadScope);
+        var gogPartial = storeIds.Contains("gog") ? partialSnapshots.FirstOrDefault(item => item.Provider == "GogCatalog" && item.ScopeId == gogScope) : null;
         var offers = (free?.Offers ?? [])
+            .Concat(freePartial?.Offers ?? [])
             .Concat(deals?.Offers ?? [])
+            .Concat(dealsPartial?.Offers ?? [])
+            .Concat(gog?.Offers ?? [])
+            .Concat(gogPartial?.Offers ?? [])
             .GroupBy(item => item.StableKey, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.OrderByDescending(item => item.ObservedAtUtc).First())
             .OrderByDescending(item => item.Kind == GameOfferKind.Giveaway)
             .ThenByDescending(item => item.DiscountPercent ?? 0)
             .ThenBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
-        var fetchedAt = new[] { free?.FetchedAtUtc, deals?.FetchedAtUtc }
+        var fetchedAt = new[] { free?.FetchedAtUtc, freePartial?.FetchedAtUtc, deals?.FetchedAtUtc, dealsPartial?.FetchedAtUtc,
+                gog?.FetchedAtUtc, gogPartial?.FetchedAtUtc }
             .Where(value => value.HasValue)
             .Select(value => value!.Value)
             .ToArray();
@@ -124,31 +172,44 @@ public sealed class OffersCatalogService(
         var messages = new List<string>();
         var freeResult = results?.FirstOrDefault(item => item.Provider == "GamerPower");
         var dealsResult = results?.FirstOrDefault(item => item.Provider == "IsThereAnyDeal");
-        messages.Add(FormatSourceMessage("Promociones", freeResult, free, "GamerPower"));
-        messages.Add(FormatSourceMessage("Descuentos", dealsResult, deals, "IsThereAnyDeal"));
+        var gogResult = results?.FirstOrDefault(item => item.Provider == "GogCatalog");
+        messages.Add(FormatSourceMessage("Promociones", freeResult, free, freePartial, "GamerPower"));
+        messages.Add(FormatSourceMessage("Descuentos", dealsResult, deals, dealsPartial, "IsThereAnyDeal"));
+        if (storeIds.Contains("gog")) messages.Add(FormatSourceMessage("GOG", gogResult, gog, gogPartial, "GogCatalog"));
         if (attemptedAt is not null) messages.Add($"Consulta: {attemptedAt.Value.ToLocalTime():t}");
         if (stale) messages.Add("Los resultados guardados pueden haber cambiado.");
-        if (hadFailures) messages.Add("Los datos completos anteriores se conservan.");
-        return new OfferFeedSnapshot(offers, latest, stale, string.Join(" · ", messages));
+        if (hadFailures) messages.Add("Se conservaron los resultados anteriores; algunas fuentes continúan en segundo plano al actualizar.");
+        var hasPartial = freePartial is not null || dealsPartial is not null || gogPartial is not null
+            || results?.Any(result => !result.IsComplete && result.NextCursor is not null) == true;
+        return new OfferFeedSnapshot(offers, latest, stale, string.Join(" · ", messages), hasPartial);
     }
 
-    private static string FormatSourceMessage(string label, OfferProviderBatch? result, OfferSnapshot? cached, string provider)
+    private static string FormatSourceMessage(
+        string label, OfferProviderBatch? result, OfferSnapshot? cached, OfferPartialSnapshot? partial, string provider)
     {
         if (result is not null)
         {
             if (result.State == OfferProviderState.RequiresConfiguration) return $"{label}: configura la clave de ITAD en Ajustes";
             if (result.State == OfferProviderState.Failed) return $"{label}: {result.Message}";
-            if (!result.IsComplete) return $"{label}: consulta parcial; se conserva la caché anterior";
+            if (!result.IsComplete) return $"{label}: {result.Message}";
             return $"{label}: {result.Offers.Count} disponibles";
         }
+        if (partial is not null)
+            return $"{label}: {partial.Offers.Count} guardados · continúa desde la página siguiente · {partial.FetchedAtUtc.ToLocalTime():g}";
         if (cached is not null) return $"{label}: {cached.Offers.Count} guardados · {cached.FetchedAtUtc.ToLocalTime():g}";
-        return provider == "IsThereAnyDeal" ? "Descuentos: añade tu clave en Ajustes" : "Promociones: aún no se han actualizado";
+        return provider switch
+        {
+            "IsThereAnyDeal" => "Descuentos: añade tu clave en Ajustes",
+            "GogCatalog" => "GOG: aún no se han actualizado",
+            _ => "Promociones: aún no se han actualizado"
+        };
     }
 
     public static string ScopeFor(string provider, string country, IReadOnlySet<string> stores) => provider switch
     {
         "GamerPower" => $"giveaways:pc:game:{country}",
         "IsThereAnyDeal" => $"deals:{country}:{string.Join(',', stores.Select(store => store.Trim().ToLowerInvariant()).OrderBy(store => store, StringComparer.Ordinal))}",
+        "GogCatalog" => $"gog-catalog:{country}",
         _ => throw new ArgumentOutOfRangeException(nameof(provider))
     };
 
@@ -164,6 +225,7 @@ public sealed class OffersCatalogService(
         _refreshGate.Dispose();
         gamerPower.Dispose();
         isThereAnyDeal.Dispose();
+        gog.Dispose();
     }
 }
 
@@ -171,6 +233,7 @@ public sealed record OfferFeedSnapshot(
     IReadOnlyList<GameOffer> Offers,
     DateTimeOffset? LastUpdatedAtUtc,
     bool IsStale,
-    string StatusMessage);
+    string StatusMessage,
+    bool IsPartial = false);
 
 public sealed record OfferRefreshResult(OfferFeedSnapshot Feed, int SuccessfulProviders, bool HadFailures);

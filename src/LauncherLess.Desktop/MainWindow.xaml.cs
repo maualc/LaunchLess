@@ -52,7 +52,8 @@ public partial class MainWindow : Window
             _offersCache,
             _offersCredentials,
             new GamerPowerOffersProvider(),
-            new IsThereAnyDealOffersProvider());
+            new IsThereAnyDealOffersProvider(),
+            new GogOffersProvider());
         _offerPriceWatch = new OfferPriceWatchService(store, _offersCache, _offersCredentials, new IsThereAnyDealOffersProvider());
         _viewModel = new MainViewModel(store, new GameLaunchService(store), steam, steamCredentials, databasePath, offersService);
         _viewModel.AddGameRequested += AddGameRequested;

@@ -9,14 +9,14 @@ public sealed class IsThereAnyDealOffersProvider : IGameOffersProvider, IDisposa
 {
     private const string ApiBase = "https://api.isthereanydeal.com";
     private const int PageSize = 200;
-    private const int MaximumPages = 20;
+    private const int MaximumPages = 100;
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
 
     public IsThereAnyDealOffersProvider(HttpClient? httpClient = null)
     {
         _ownsHttp = httpClient is null;
-        _http = httpClient ?? OfferHttp.CreateClient("LauncherLess/0.9.1 (+https://github.com/LauncherLess/LauncherLess)");
+        _http = httpClient ?? OfferHttp.CreateClient("LauncherLess/0.10.0 (+https://github.com/LauncherLess/LauncherLess)");
     }
 
     public string Provider => "IsThereAnyDeal";
@@ -28,16 +28,25 @@ public sealed class IsThereAnyDealOffersProvider : IGameOffersProvider, IDisposa
                 "Configura tu clave de IsThereAnyDeal en Ajustes para consultar descuentos.");
 
         var country = NormalizeCountry(request.CountryCode);
-        var shops = await GetSupportedShopsAsync(country, request.StoreIds, cancellationToken).ConfigureAwait(false);
+        var offers = request.PreviousOffers?.ToList() ?? [];
+        var offset = int.TryParse(request.ResumeCursor, NumberStyles.None, CultureInfo.InvariantCulture, out var resumeOffset) && resumeOffset >= 0
+            ? resumeOffset
+            : 0;
+        IReadOnlyList<OfferShop> shops;
+        try { shops = await GetSupportedShopsAsync(country, request.StoreIds, cancellationToken).ConfigureAwait(false); }
+        catch (OfferApiException error) when (offers.Count > 0)
+        {
+            return new OfferProviderBatch(Provider, OfferProviderState.Ready, false, offers, DateTimeOffset.UtcNow,
+                $"Se han conservado {offers.Count} descuentos; se continuará desde la página pendiente.", error.Failure.ToString(), offset.ToString(CultureInfo.InvariantCulture));
+        }
         if (shops.Count == 0)
             return new OfferProviderBatch(Provider, OfferProviderState.Empty, true, [], DateTimeOffset.UtcNow,
                 "No hay tiendas seleccionadas disponibles para esta región.");
 
-        var offers = new List<GameOffer>();
         var offsets = new HashSet<int>();
-        var offset = 0;
         var complete = true;
         var pages = Math.Clamp(request.PageLimit, 1, MaximumPages);
+        string? nextCursor = null;
 
         for (var page = 0; page < pages; page++)
         {
@@ -50,15 +59,35 @@ public sealed class IsThereAnyDealOffersProvider : IGameOffersProvider, IDisposa
                 new("sort", "-cut"),
                 new("shops", string.Join(',', shops.Select(shop => shop.Id)))
             ]);
-            var (_, body) = await OfferHttp.GetBytesAsync(_http, uri, request.ApiKey, cancellationToken).ConfigureAwait(false);
+            byte[] body;
+            try { (_, body) = await OfferHttp.GetBytesAsync(_http, uri, request.ApiKey, cancellationToken).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (OfferApiException error) when (offers.Count > 0)
+            {
+                return new OfferProviderBatch(Provider, OfferProviderState.Ready, false, offers, DateTimeOffset.UtcNow,
+                    $"Se han conservado {offers.Count} descuentos; se continuará desde la página pendiente.", error.Failure.ToString(), offset.ToString(CultureInfo.InvariantCulture));
+            }
             DealPage result;
             try { result = ParseDealPage(body, country); }
-            catch (JsonException error) { throw new OfferApiException(OfferApiFailure.Protocol, "IsThereAnyDeal devolvió descuentos que no se pudieron leer.", error); }
+            catch (JsonException) when (offers.Count > 0)
+            {
+                return new OfferProviderBatch(Provider, OfferProviderState.Ready, false, offers, DateTimeOffset.UtcNow,
+                    $"Se han conservado {offers.Count} descuentos; se continuará desde la página pendiente.", "Protocol", offset.ToString(CultureInfo.InvariantCulture));
+            }
+            catch (JsonException error)
+            {
+                throw new OfferApiException(OfferApiFailure.Protocol, "IsThereAnyDeal devolvió descuentos que no se pudieron leer.", error);
+            }
             offers.AddRange(result.Offers);
+            DeduplicateOffers(offers);
             if (!result.HasMore) break;
             if (result.NextOffset <= offset) throw new OfferApiException(OfferApiFailure.Protocol, "IsThereAnyDeal devolvió un cursor de descuentos inválido.");
             offset = result.NextOffset;
-            if (page == pages - 1) complete = false;
+            if (page == pages - 1)
+            {
+                complete = false;
+                nextCursor = offset.ToString(CultureInfo.InvariantCulture);
+            }
         }
 
         var observed = DateTimeOffset.UtcNow;
@@ -69,8 +98,9 @@ public sealed class IsThereAnyDealOffersProvider : IGameOffersProvider, IDisposa
             observed,
             complete
                 ? $"{offers.Count} descuentos cargados para {country}."
-                : $"Se cargaron {offers.Count} descuentos; la consulta superó el límite de {pages} páginas y la caché anterior se conserva.",
-            complete ? null : "PageLimit");
+                : $"Se cargaron {offers.Count} descuentos; el catálogo continúa en la página siguiente.",
+            complete ? null : "PageLimit",
+            nextCursor);
     }
 
     public async Task<IReadOnlyList<OfferShop>> GetSupportedShopsAsync(
@@ -92,7 +122,8 @@ public sealed class IsThereAnyDealOffersProvider : IGameOffersProvider, IDisposa
                 if (string.IsNullOrWhiteSpace(title) || MapStore(title) is not { } store || !selectedStoreIds.Contains(store)) continue;
                 shops.Add(new OfferShop((int)id, title, store));
             }
-            return shops.GroupBy(shop => shop.StoreId, StringComparer.OrdinalIgnoreCase).Select(group => group.First()).ToArray();
+            return shops.GroupBy(shop => shop.Id).Select(group => group.First())
+                .OrderBy(shop => shop.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
         }
         catch (JsonException error)
         {
@@ -228,7 +259,17 @@ public sealed class IsThereAnyDealOffersProvider : IGameOffersProvider, IDisposa
         if (normalized.Equals("GOG", StringComparison.OrdinalIgnoreCase) || normalized.Equals("GOG.com", StringComparison.OrdinalIgnoreCase)) return "gog";
         if (normalized.Equals("Humble Store", StringComparison.OrdinalIgnoreCase) || normalized.Equals("Humble Bundle", StringComparison.OrdinalIgnoreCase)) return "humble";
         if (normalized.Equals("Fanatical", StringComparison.OrdinalIgnoreCase)) return "fanatical";
+        if (normalized.Equals("Green Man Gaming", StringComparison.OrdinalIgnoreCase) || normalized.Equals("GMG", StringComparison.OrdinalIgnoreCase)) return "gmg";
         return null;
+    }
+
+    private static void DeduplicateOffers(List<GameOffer> offers)
+    {
+        var unique = offers.GroupBy(offer => offer.StableKey, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.OrderByDescending(offer => offer.ObservedAtUtc).First())
+            .ToArray();
+        offers.Clear();
+        offers.AddRange(unique);
     }
 
     public static string NormalizeCountry(string countryCode)

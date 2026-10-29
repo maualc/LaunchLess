@@ -9,7 +9,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public sealed class OffersCacheStore(string databasePath)
 {
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
     private readonly string _databasePath = Path.GetFullPath(databasePath);
@@ -87,6 +87,27 @@ public sealed class OffersCacheStore(string databasePath)
                     """;
                 await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                version = 2;
+            }
+
+            if (version == 2)
+            {
+                await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+                await using var command = connection.CreateCommand();
+                command.Transaction = (SqliteTransaction)transaction;
+                command.CommandText = """
+                    CREATE TABLE OfferPartialSnapshots (
+                        Provider TEXT NOT NULL,
+                        ScopeId TEXT NOT NULL,
+                        FetchedAtUtc TEXT NOT NULL,
+                        Cursor TEXT NOT NULL,
+                        OfferCount INTEGER NOT NULL CHECK(OfferCount >= 0),
+                        PayloadJson TEXT NOT NULL,
+                        PRIMARY KEY(Provider,ScopeId));
+                    PRAGMA user_version=3;
+                    """;
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
         }
         finally { gate.Release(); }
@@ -118,6 +139,67 @@ public sealed class OffersCacheStore(string databasePath)
         return snapshots;
     }
 
+    public async Task<IReadOnlyList<OfferPartialSnapshot>> GetPartialSnapshotsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Provider,ScopeId,FetchedAtUtc,Cursor,PayloadJson FROM OfferPartialSnapshots ORDER BY Provider,ScopeId;";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        var snapshots = new List<OfferPartialSnapshot>();
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var provider = reader.GetString(0);
+            var scope = reader.GetString(1);
+            var fetched = DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+            var cursor = reader.GetString(3);
+            try
+            {
+                var offers = JsonSerializer.Deserialize<GameOffer[]>(reader.GetString(4), JsonOptions) ?? [];
+                snapshots.Add(new OfferPartialSnapshot(provider, scope, fetched, cursor, offers));
+            }
+            catch (JsonException error)
+            {
+                throw new InvalidDataException($"La caché parcial de ofertas de {provider} está dañada.", error);
+            }
+        }
+        return snapshots;
+    }
+
+    public async Task SavePartialSnapshotAsync(
+        string provider,
+        string scopeId,
+        DateTimeOffset fetchedAtUtc,
+        string cursor,
+        IReadOnlyList<GameOffer> offers,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(cursor)) throw new ArgumentException("La consulta parcial necesita un cursor.", nameof(cursor));
+        var payload = JsonSerializer.Serialize(offers, JsonOptions);
+        if (payload.Length > 32 * 1024 * 1024) throw new InvalidDataException("La caché parcial de ofertas supera el tamaño permitido.");
+        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
+        command.CommandText = """
+            INSERT INTO OfferPartialSnapshots(Provider,ScopeId,FetchedAtUtc,Cursor,OfferCount,PayloadJson)
+            VALUES($provider,$scope,$fetched,$cursor,$count,$payload)
+            ON CONFLICT(Provider,ScopeId) DO UPDATE SET FetchedAtUtc=excluded.FetchedAtUtc,Cursor=excluded.Cursor,
+                OfferCount=excluded.OfferCount,PayloadJson=excluded.PayloadJson;
+            INSERT INTO OfferSyncState(Provider,ScopeId,LastAttemptAtUtc,LastSuccessAtUtc,State,Cursor,ErrorCategory)
+            VALUES($provider,$scope,$fetched,NULL,'Partial',$cursor,NULL)
+            ON CONFLICT(Provider,ScopeId) DO UPDATE SET LastAttemptAtUtc=excluded.LastAttemptAtUtc,
+                State='Partial',Cursor=excluded.Cursor,ErrorCategory=NULL;
+            """;
+        command.Parameters.AddWithValue("$provider", provider);
+        command.Parameters.AddWithValue("$scope", scopeId);
+        command.Parameters.AddWithValue("$fetched", fetchedAtUtc.ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$cursor", cursor);
+        command.Parameters.AddWithValue("$count", offers.Count);
+        command.Parameters.AddWithValue("$payload", payload);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task SaveCompleteSnapshotAsync(
         string provider,
         string scopeId,
@@ -140,6 +222,7 @@ public sealed class OffersCacheStore(string databasePath)
             VALUES($provider,$scope,$fetched,$fetched,'Succeeded',NULL,NULL)
             ON CONFLICT(Provider,ScopeId) DO UPDATE SET LastAttemptAtUtc=excluded.LastAttemptAtUtc,
                 LastSuccessAtUtc=excluded.LastSuccessAtUtc,State='Succeeded',Cursor=NULL,ErrorCategory=NULL;
+            DELETE FROM OfferPartialSnapshots WHERE Provider=$provider AND ScopeId=$scope;
             """;
         command.Parameters.AddWithValue("$provider", provider);
         command.Parameters.AddWithValue("$scope", scopeId);
@@ -165,7 +248,7 @@ public sealed class OffersCacheStore(string databasePath)
             INSERT INTO OfferSyncState(Provider,ScopeId,LastAttemptAtUtc,LastSuccessAtUtc,State,Cursor,ErrorCategory)
             VALUES($provider,$scope,$attempt,NULL,$state,$cursor,$error)
             ON CONFLICT(Provider,ScopeId) DO UPDATE SET LastAttemptAtUtc=excluded.LastAttemptAtUtc,
-                State=excluded.State,Cursor=excluded.Cursor,ErrorCategory=excluded.ErrorCategory;
+                State=excluded.State,Cursor=COALESCE(excluded.Cursor,OfferSyncState.Cursor),ErrorCategory=excluded.ErrorCategory;
             """;
         command.Parameters.AddWithValue("$provider", provider);
         command.Parameters.AddWithValue("$scope", scopeId);
@@ -337,3 +420,5 @@ public sealed record OfferSnapshot(string Provider, string ScopeId, DateTimeOffs
 {
     public bool IsStale(DateTimeOffset nowUtc) => nowUtc - FetchedAtUtc > TimeSpan.FromHours(8);
 }
+
+public sealed record OfferPartialSnapshot(string Provider, string ScopeId, DateTimeOffset FetchedAtUtc, string Cursor, IReadOnlyList<GameOffer> Offers);
