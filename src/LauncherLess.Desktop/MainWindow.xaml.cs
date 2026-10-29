@@ -63,11 +63,13 @@ public partial class MainWindow : Window
         _syncTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         _syncTimer.Tick += async (_, _) => await _syncCoordinator.TickAsync();
         DataContext = _viewModel;
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.F11) { OpenControllerMode(); e.Handled = true; } };
         InitializeLibraryPresentation();
         Loaded += Window_Loaded;
         Closing += Window_Closing;
         Closed += async (_, _) =>
         {
+            _controllerWindow?.Close();
             _syncTimer.Stop();
             _syncCoordinator.StatusChanged -= SyncCoordinator_StatusChanged;
             await _syncCoordinator.DisposeAsync();
@@ -92,6 +94,7 @@ public partial class MainWindow : Window
         if (StartInTrayToggle.IsChecked == true && StartupRegistryService.IsEnabled()) Hide();
         UpdateSyncPresentation(_syncCoordinator.Status);
         _ = _syncCoordinator.TickAsync();
+        if (await _store.GetPreferenceAsync("controller.startup") == "true" && IsVisible) OpenControllerMode();
     }
 
     private async Task LoadSettingsControlsAsync()

@@ -1,0 +1,119 @@
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+
+namespace LauncherLess.Desktop.Services;
+
+public enum ControllerAction { Up, Down, Left, Right, Confirm, Back, Context, Search, Previous, Next, Menu }
+public interface IGamepadBackend : IDisposable
+{
+    string Name { get; }
+    bool PlayStation { get; }
+    HashSet<ControllerAction> Read();
+}
+
+// SDL 3.2.30 ABI. Gamepad subsystem and updates are owned by the WPF UI thread.
+public sealed class SdlGamepadBackend : IGamepadBackend
+{
+    private nint _pad;
+    private readonly Dictionary<uint, nint> _devices = [];
+    private bool _initialized;
+    private ControllerAction? _stick;
+    public string Name { get; private set; } = "Sin mando · teclado disponible";
+    public bool PlayStation { get; private set; }
+    public SdlGamepadBackend()
+    {
+        try { _initialized = SDL_InitSubSystem(0x00002000); if (!_initialized) Name = "No se pudo iniciar el mando · teclado disponible"; }
+        catch (DllNotFoundException) { Name = "SDL3 no está instalado · teclado disponible"; }
+        catch (BadImageFormatException) { Name = "SDL3 incompatible · teclado disponible"; }
+    }
+    public HashSet<ControllerAction> Read()
+    {
+        var actions = new HashSet<ControllerAction>();
+        if (!_initialized) return actions;
+        SDL_PumpEvents();
+        SDL_UpdateGamepads();
+        foreach (var (id, device) in _devices.ToArray())
+            if (!SDL_GamepadConnected(device)) { if (_pad == device) { _pad = 0; Name = "Mando desconectado · pulsa un botón para conectar"; } SDL_CloseGamepad(device); _devices.Remove(id); }
+        if (_pad == 0)
+        {
+            var list = SDL_GetGamepads(out var count);
+            try
+            {
+                for (var i = 0; i < count && list != 0; i++)
+                {
+                    var id = (uint)Marshal.ReadInt32(list, i * sizeof(uint));
+                    if (!_devices.TryGetValue(id, out var device)) { device = SDL_OpenGamepad(id); if (device != 0) _devices[id] = device; }
+                    if (device == 0) continue;
+                    if (Enumerable.Range(0, 4).Any(button => SDL_GetGamepadButton(device, button)) || Enumerable.Range(11, 4).Any(button => SDL_GetGamepadButton(device, button))) { _pad = device; break; }
+                }
+            }
+            finally { if (list != 0) SDL_free(list); }
+            if (_pad != 0)
+            {
+                Name = Marshal.PtrToStringUTF8(SDL_GetGamepadName(_pad)) ?? "Mando";
+                var type = SDL_GetGamepadType(_pad); PlayStation = type is 4 or 5 or 6;
+            }
+        }
+        if (_pad == 0) return actions;
+        var buttons = new[] { (11, ControllerAction.Up), (12, ControllerAction.Down), (13, ControllerAction.Left), (14, ControllerAction.Right), (0, ControllerAction.Confirm), (1, ControllerAction.Back), (2, ControllerAction.Context), (3, ControllerAction.Search), (9, ControllerAction.Previous), (10, ControllerAction.Next), (6, ControllerAction.Menu) };
+        foreach (var (button, action) in buttons) if (SDL_GetGamepadButton(_pad, button)) actions.Add(action);
+        var x = SDL_GetGamepadAxis(_pad, 0); var y = SDL_GetGamepadAxis(_pad, 1);
+        var magnitude = Math.Max(Math.Abs((int)x), Math.Abs((int)y));
+        if (magnitude > 16000) _stick = Math.Abs((int)x) >= Math.Abs((int)y) ? x > 0 ? ControllerAction.Right : ControllerAction.Left : y > 0 ? ControllerAction.Down : ControllerAction.Up;
+        else if (magnitude < 10000) _stick = null;
+        if (_stick is { } direction) actions.Add(direction);
+        return actions;
+    }
+    public void ReleaseDevice() { _pad = 0; Name = "Pulsa un botón en el mando que quieras utilizar"; }
+    public void Dispose() { foreach (var pad in _devices.Values) SDL_CloseGamepad(pad); _devices.Clear(); _pad = 0; if (_initialized) SDL_QuitSubSystem(0x00002000); _initialized = false; }
+    [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] private static extern bool SDL_InitSubSystem(uint flags);
+    [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)] private static extern void SDL_QuitSubSystem(uint flags);
+    [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)] private static extern void SDL_UpdateGamepads();
+    [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)] private static extern void SDL_PumpEvents();
+    [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)] private static extern nint SDL_GetGamepads(out int count);
+    [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)] private static extern nint SDL_OpenGamepad(uint id);
+    [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)] private static extern void SDL_CloseGamepad(nint pad);
+    [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)] private static extern void SDL_free(nint data);
+    [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] private static extern bool SDL_GamepadConnected(nint pad);
+    [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)] private static extern nint SDL_GetGamepadName(nint pad);
+    [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)] private static extern int SDL_GetGamepadType(nint pad);
+    [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] private static extern bool SDL_GetGamepadButton(nint pad, int button);
+    [DllImport("SDL3", CallingConvention = CallingConvention.Cdecl)] private static extern short SDL_GetGamepadAxis(nint pad, int axis);
+}
+
+public sealed class ControllerInputService : IDisposable
+{
+    private readonly IGamepadBackend _backend;
+    private readonly DispatcherTimer _timer;
+    private HashSet<ControllerAction> _held = [];
+    private bool _armed;
+    private DateTime _repeat;
+    public Func<bool> OwnsFocus { get; set; } = () => false;
+    public event Action<ControllerAction>? Action;
+    public string Name => _backend.Name;
+    public bool PlayStation => _backend.PlayStation;
+    public void ReleaseDevice() { if (_backend is SdlGamepadBackend sdl) sdl.ReleaseDevice(); _armed = false; _held = []; }
+    public ControllerInputService(IGamepadBackend backend)
+    {
+        _backend = backend;
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(32) };
+        _timer.Tick += Tick; _timer.Start();
+    }
+    private void Tick(object? sender, EventArgs e) => Process(_backend.Read(), OwnsFocus(), DateTime.UtcNow);
+    public void Process(HashSet<ControllerAction> down, bool active, DateTime now)
+    {
+        if (!active) { _armed = false; _held = []; return; }
+        if (!_armed) { if (down.Count == 0) _armed = true; return; }
+        foreach (var action in down)
+        {
+            var fresh = !_held.Contains(action);
+            var direction = action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right;
+            if (fresh || direction && now >= _repeat)
+            {
+                _repeat = now.AddMilliseconds(fresh ? 380 : 120); Action?.Invoke(action);
+            }
+        }
+        _held = down;
+    }
+    public void Dispose() { _timer.Stop(); _timer.Tick -= Tick; _backend.Dispose(); }
+}

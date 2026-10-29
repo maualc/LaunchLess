@@ -110,6 +110,14 @@ public sealed partial class LibraryStore
             await revision.ExecuteNonQueryAsync(cancellationToken);
         }
         await SaveStoreMetadataSyncStateAsync(connection, transaction, gameId, "Steam", appId, succeeded: true, errorCategory: null, TimeSpan.FromDays(30), now, cancellationToken);
+        await using (var controller = connection.CreateCommand())
+        {
+            controller.Transaction = transaction;
+            controller.CommandText = "INSERT INTO Preferences(Key,Value) VALUES($key,$value) ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value;";
+            controller.Parameters.AddWithValue("$key", "controller.support.Steam." + appId);
+            controller.Parameters.AddWithValue("$value", metadata.ControllerSupport.ToString());
+            await controller.ExecuteNonQueryAsync(cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
         return changedFields > 0;
     }

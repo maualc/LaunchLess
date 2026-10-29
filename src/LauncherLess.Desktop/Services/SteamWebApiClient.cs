@@ -108,7 +108,13 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
             && score.TryGetInt32(out var rating)
             && rating is >= 0 and <= 100)
             fields[GameMetadataField.ProviderRating] = rating.ToString(CultureInfo.InvariantCulture);
-        return new SteamStoreMetadata(appId, fields);
+        var support = ControllerSupport.Unknown;
+        if (data.TryGetProperty("categories", out var categories) && categories.ValueKind == JsonValueKind.Array)
+        {
+            var ids = categories.EnumerateArray().Where(c => c.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number).Select(c => c.GetProperty("id").GetInt32()).ToArray();
+            support = ids.Contains(28) ? ControllerSupport.Full : ids.Contains(18) ? ControllerSupport.Partial : ControllerSupport.Unknown;
+        }
+        return new SteamStoreMetadata(appId, fields, support);
     }
 
     private static string? ReadReleaseDate(JsonElement data)

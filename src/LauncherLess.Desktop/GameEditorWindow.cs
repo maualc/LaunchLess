@@ -25,6 +25,7 @@ public sealed class GameEditorWindow : Window
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
     private readonly Button _save = new() { Content = "Guardar cambios", IsDefault = true };
     private bool _saving;
+    private readonly List<(GameCopy Copy, ComboBox Support)> _controllerSupport = [];
     public bool OrganizeCopiesRequested { get; private set; }
 
     public GameEditorWindow(LibraryStore store, Game game, GameMetadataService metadata, LibraryOperationGate gate)
@@ -73,7 +74,16 @@ public sealed class GameEditorWindow : Window
                 _organization.Children.Add(Label("Copias disponibles"));
                 foreach (var copy in game.Copies) _organization.Children.Add(Label(copy.DisplayLabel + " · " + copy.LaunchDescription));
                 _organization.Children.Add(ActionButton("Guardar y organizar copias…", () => SaveAsync(true)));
-                await LoadMetadataAsync(); _save.IsEnabled = true;
+                await LoadMetadataAsync();
+                general.Children.Add(Label("Compatibilidad de mando por copia (Emulador: confirma también su configuración)"));
+                foreach (var copy in game.Copies)
+                {
+                    var choices = new[] { "Automática", "Completa (configuración verificada)", "Parcial", "Sin soporte", "Desconocida" };
+                    var saved = await _store.GetPreferenceAsync(ControllerLibraryService.OverrideKey(copy));
+                    var selector = new ComboBox { ItemsSource = choices, SelectedIndex = saved switch { "Full" => 1, "Partial" => 2, "Unsupported" => 3, "Unknown" => 4, _ => 0 } };
+                    Field(general, copy.DisplayLabel + " · mando", selector); _controllerSupport.Add((copy, selector));
+                }
+                _save.IsEnabled = true;
             }
             catch (Exception error) { _status.Text = error.Message; }
         };
@@ -126,6 +136,15 @@ public sealed class GameEditorWindow : Window
             var update = new GameDetailsUpdate(_game.Id, _title.Text, _platform.Text, _tags.Text, _favorite.IsChecked == true, _hidden.IsChecked == true,
                 _collections.Where(row => row.Toggle.IsChecked == true).Select(row => row.Collection.Id).ToArray(), string.IsNullOrWhiteSpace(_newCollection.Text) ? [] : [_newCollection.Text], routes);
             await using (await _gate.EnterAsync()) await _store.SaveGameDetailsAsync(update);
+            var savedGame = (await _store.GetGamesAsync("", _hidden.IsChecked == true ? "hidden" : "all", "Todas las colecciones")).First(game => game.Id == _game.Id);
+            foreach (var (copy, selector) in _controllerSupport)
+            {
+                var updatedCopy = savedGame.Copies.FirstOrDefault(candidate => candidate.Id == copy.Id) ?? copy;
+                var key = ControllerLibraryService.OverrideKey(updatedCopy);
+                if (key != ControllerLibraryService.OverrideKey(copy)) await _store.DeletePreferencesAsync([ControllerLibraryService.OverrideKey(copy)]);
+                if (selector.SelectedIndex == 0) await _store.DeletePreferencesAsync([key]);
+                else await _store.SetPreferenceAsync(key, selector.SelectedIndex switch { 1 => "Full", 2 => "Partial", 3 => "Unsupported", _ => "Unknown" });
+            }
             if (preview.ChangedGameCount > 0)
             {
                 var result = await _metadata.ApplyPreviewAsync(preview);

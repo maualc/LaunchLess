@@ -15,6 +15,8 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Contains("--controller")) return RunControllerUiChecks();
+        if (args.Contains("--controller-library")) return ReportControllerLibrary();
         if (args.Length >= 2 && args[0] is "--session-fixture" or "--session-fixture-parent") return RunSessionFixture(args);
         if (args.Length == 2 && args[0] == "--connect-store") return ConnectStore(args[1]);
         if (args.Contains("--achievement-import-status")) return ReadAchievementImportStatusAsync(args.Contains("--diagnose")).GetAwaiter().GetResult();

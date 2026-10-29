@@ -10,7 +10,7 @@ namespace LauncherLess.Desktop.Services.Epic;
 
 public sealed class EpicCatalogCache : IDisposable
 {
-    private const int CatalogFormatVersion = 4;
+    private const int CatalogFormatVersion = 5;
     private const int MaxImageBytes = 12 * 1024 * 1024;
     private readonly string _root;
     private readonly HttpClient _http;
@@ -85,7 +85,8 @@ public sealed class EpicCatalogCache : IDisposable
                 ReleaseDate = store.ReleaseDate ?? catalog.ReleaseDate,
                 Genres = genres,
                 Developer = store.Developer ?? catalog.Developer,
-                Publisher = store.Publisher ?? catalog.Publisher
+                Publisher = store.Publisher ?? catalog.Publisher,
+                ControllerSupport = store.ControllerSupport
             }, true);
         }
         catch (EpicApiException exception) when (exception.Failure is EpicFailure.Authentication or EpicFailure.Permission or EpicFailure.RateLimited or EpicFailure.Service or EpicFailure.Protocol)

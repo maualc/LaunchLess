@@ -30,9 +30,9 @@ public sealed record EpicAuthenticationResult(EpicSession Session, IReadOnlyList
 
 public sealed record EpicCatalogItem(string Title, IReadOnlyList<string> Categories, bool IsAddon, string? ManagedBy,
     IReadOnlyList<EpicImage> Images, string? Description = null, string? ReleaseDate = null,
-    IReadOnlyList<string>? Genres = null, string? Developer = null, string? Publisher = null);
+    IReadOnlyList<string>? Genres = null, string? Developer = null, string? Publisher = null, Services.ControllerSupport ControllerSupport = Services.ControllerSupport.Unknown);
 public sealed record EpicStoreMetadata(string? Description = null, string? ReleaseDate = null,
-    IReadOnlyList<string>? Genres = null, string? Developer = null, string? Publisher = null);
+    IReadOnlyList<string>? Genres = null, string? Developer = null, string? Publisher = null, Services.ControllerSupport ControllerSupport = Services.ControllerSupport.Unknown);
 public sealed record EpicImage(string Type, string Url, int Width = 0, int Height = 0);
 public sealed record EpicOwnedGame(EpicLibraryItem Item, string Title, string? ManagedBy, EpicCatalogItem? Catalog = null);
 public sealed record EpicInstalledScan(IReadOnlyList<InstalledGameImport> Games, bool IsComplete, int PendingManifests = 0);

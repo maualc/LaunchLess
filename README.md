@@ -4,7 +4,7 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 ## Development status
 
-The `0.9.0-beta.2` preview adds cautious duplicate grouping and splitting, scheduled Steam/Epic library and achievement synchronization, game metadata and artwork management, offline-aware sync recovery, expanded local appearance and library settings, full versioned backups, and merge restore. The app can run from the system tray and resume queued jobs after restart. GOG account import remains user initiated; EA is deferred. Rockstar coverage is local. Live account validation is separate from deterministic checks; see [connector coverage and validation](docs/GOG_ROCKSTAR.md).
+The `0.9.1` preview adds cautious duplicate grouping and splitting, scheduled Steam/Epic library and achievement synchronization, game metadata and artwork management, offline-aware sync recovery, expanded local appearance and library settings, full versioned backups, and merge restore. The app can run from the system tray and resume queued jobs after restart. GOG account import remains user initiated; EA is deferred. Rockstar coverage is local. Live account validation is separate from deterministic checks; see [connector coverage and validation](docs/GOG_ROCKSTAR.md).
 
 ## Requirements
 
@@ -28,7 +28,7 @@ Keyboard shortcuts: **Ctrl+F** focuses library search; **F5** refreshes; **Alt+L
 
 ## Build the Windows installer
 
-Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.9.0-beta.2.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
+Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.9.1.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
 
 The preview installer is not code-signed, so Windows may show an unknown-publisher notice when it is downloaded or opened.
 
@@ -101,7 +101,7 @@ See [metadata, artwork and offline synchronization](docs/METADATA_AND_OFFLINE_SY
 - [ ] **Game progress and saved filters:** Add user-defined backlog/completion states and reusable filter presets or smart collections, separate from provider achievement progress.
 - [ ] **Local save management:** Configure save paths per game, create versioned local snapshots, restore a chosen version and apply a retention limit.
 - [ ] **Cloud save synchronization:** After local save management, assess provider-specific support for manual or automatic sync, with clear conflict states and confirmation before overwriting local or remote saves.
-- [ ] **Fullscreen controller mode:** Add a couch-oriented library view with controller navigation, visible focus and saved filter presets.
+- [x] **Fullscreen controller mode:** A PS5-inspired recent row, compatible-game library, foreground-gated SDL3 input, visible focus, on-screen search keyboard and shared saved filters. Steam/Epic feature imports and publisher-verified identities identify compatible copies. Unknown/unsupported copies are excluded; partial support is included with its limitations and can be filtered out. Physical-controller acceptance remains pending. See the [implementation plan](docs/CONTROLLER_MODE_PLAN.md).
 - [ ] **Provider connector contracts and expansion:** Define provider-neutral capabilities for library, install state, playtime, artwork and achievements; add storefront adapters one at a time after validating their data and access. Amazon Games is a candidate; EA remains deferred.
 - [x] **Offline-aware background sync:** Detect connectivity loss, pause provider sync safely, resume when online and publish clear queue progress and status.
 

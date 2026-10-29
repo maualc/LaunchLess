@@ -25,7 +25,7 @@ public sealed partial class LibraryStore
             ct.ThrowIfCancellationRequested();
             if (owned.Catalog is not { } catalog) continue;
             var fields = CatalogFields(catalog);
-            if (fields.Count == 0) continue;
+            if (fields.Count == 0 && catalog.ControllerSupport == Services.ControllerSupport.Unknown) continue;
 
             long? gameId;
             await using (var copy = EpicCommand(connection, transaction, """
@@ -42,6 +42,14 @@ public sealed partial class LibraryStore
                 gameId = value is null or DBNull ? null : Convert.ToInt64(value, CultureInfo.InvariantCulture);
             }
             if (gameId is null) continue;
+            if (catalog.ControllerSupport != Services.ControllerSupport.Unknown)
+            {
+                await using var support = EpicCommand(connection, transaction,
+                    "INSERT INTO Preferences(Key,Value) VALUES($key,$value) ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value;",
+                    ("$key", "controller.support.Epic." + owned.Item.AppName), ("$value", catalog.ControllerSupport.ToString()));
+                await support.ExecuteNonQueryAsync(ct);
+            }
+            if (fields.Count == 0) continue;
 
             await using (var ensure = EpicCommand(connection, transaction,
                 "INSERT OR IGNORE INTO GameMetadata(GameId,Revision,UpdatedAtUtc) VALUES($game,0,$now);",

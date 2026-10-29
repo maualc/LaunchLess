@@ -42,6 +42,7 @@ public partial class MainWindow
                                 ? "Sincronizando bibliotecas y logros"
                                 : "Sincronización lista";
         _trayIcon.Text = $"LauncherLess · {trayText}";
+        if (_controllerWindow is not null) _controllerWindow.SyncStatus = trayText;
         if (_syncStatusMenuItem is { } statusMenu) statusMenu.Text = trayText;
 
         var presentationKey = status.Connectivity == ConnectivityState.Unavailable ? "offline"

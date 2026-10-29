@@ -36,6 +36,7 @@ public partial class App : Application
     private void ActivateMainWindow()
     {
         if (MainWindow is not { } window) return;
+        if (window is MainWindow launcher) { launcher.ActivatePresentation(); return; }
         if (!window.IsVisible) window.Show();
         if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
         window.Activate();

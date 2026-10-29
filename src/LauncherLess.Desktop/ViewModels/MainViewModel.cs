@@ -143,7 +143,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public string DatabaseLocation { get; }
     public string ApplicationVersion => "v" + (System.Reflection.Assembly.GetExecutingAssembly()
         .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
-        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.9.0-beta.2");
+        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.9.1");
 
     public ProfileData Profile
     {
@@ -524,6 +524,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             cancellationToken.ThrowIfCancellationRequested();
             if (_disposed || generation != _refreshGeneration) return false;
             _libraryGames = snapshot.Games;
+            if (_controllerPreset is not null)
+                _controllerPresetGames = await new ControllerLibraryService(_store).LoadAsync(await _store.GetPreferenceAsync("controller.partial") != "false", _controllerPreset);
             _collectionMemberships = snapshot.Memberships;
             _sidebarCollections = snapshot.Groups;
             LoadCollapsedGroups(snapshot.Collapsed);
@@ -561,7 +563,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         if (_disposed) return;
         var selectedId = SelectedGame?.Id;
         var query = SearchText.Trim();
-        IEnumerable<Game> games = _libraryGames.Where(game => SelectedFilter == "Ocultos" ? game.IsHidden : !game.IsHidden);
+        IEnumerable<Game> games = (_controllerPresetGames ?? _libraryGames).Where(game => _controllerPreset?.Hidden == true || SelectedFilter == "Ocultos" ? game.IsHidden : !game.IsHidden);
         if (SelectedFilter == "Favoritos") games = games.Where(game => game.IsFavorite);
         if (SelectedCollection == SteamSourceFilter)
             games = games.Where(game => game.Copies.Any(copy => copy.Store == "Steam"));

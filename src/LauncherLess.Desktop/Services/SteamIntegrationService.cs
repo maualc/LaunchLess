@@ -39,8 +39,11 @@ public sealed class SteamIntegrationService(LibraryStore store, SteamWebApiClien
         await gate.WaitAsync(cancellationToken);
         try
         {
-            if (!await store.IsStoreMetadataImportDueAsync(gameId, "Steam", appId.ToString(CultureInfo.InvariantCulture), cancellationToken))
+            if (!await store.IsStoreMetadataImportDueAsync(gameId, "Steam", appId.ToString(CultureInfo.InvariantCulture), cancellationToken)
+                && (await store.GetPreferenceAsync("controller.support.Steam." + appId, cancellationToken) is not null
+                    || await store.GetPreferenceAsync("controller.backfill.Steam." + appId, cancellationToken) is not null))
                 return false;
+            await store.SetPreferenceAsync("controller.backfill.Steam." + appId, "true", cancellationToken);
 
             SteamStoreMetadata? metadata;
             try
