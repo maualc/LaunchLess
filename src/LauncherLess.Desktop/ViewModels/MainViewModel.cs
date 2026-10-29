@@ -147,7 +147,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public string DatabaseLocation { get; }
     public string ApplicationVersion => "v" + (System.Reflection.Assembly.GetExecutingAssembly()
         .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
-        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.10.0");
+        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.10.1");
 
     public ProfileData Profile
     {

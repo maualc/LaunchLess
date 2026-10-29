@@ -16,7 +16,7 @@ public sealed class GogOffersProvider : IGameOffersProvider, IDisposable
     public GogOffersProvider(HttpClient? httpClient = null)
     {
         _ownsHttp = httpClient is null;
-        _http = httpClient ?? OfferHttp.CreateClient("LauncherLess/0.10.0 (+https://github.com/LauncherLess/LauncherLess)");
+        _http = httpClient ?? OfferHttp.CreateClient("LauncherLess/0.10.1 (+https://github.com/LauncherLess/LauncherLess)");
     }
 
     public string Provider => "GogCatalog";
@@ -55,7 +55,7 @@ public sealed class GogOffersProvider : IGameOffersProvider, IDisposable
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (OfferApiException error) when (offers.Count > 0)
             {
-                return Partial(offers, country, page, error.Failure.ToString());
+                return Partial(offers, page, error.Failure.ToString());
             }
 
             GogPage result;
