@@ -1,0 +1,332 @@
+using LauncherLess.Desktop.Models.Offers;
+using LauncherLess.Desktop.Services.Offers;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Text.Json;
+using System.Windows.Data;
+
+namespace LauncherLess.Desktop.ViewModels;
+
+public sealed partial class MainViewModel
+{
+    private readonly OffersCatalogService? _offersService;
+    private readonly HashSet<string> _trackedOfferKeys = new(StringComparer.OrdinalIgnoreCase);
+    private bool _loadingOfferSettings;
+    private bool _isRefreshingOffers;
+    private bool _itadKeyConfigured;
+    private bool _offersAutoRefresh = true;
+    private bool _offerSteamEnabled = true;
+    private bool _offerEpicEnabled = true;
+    private bool _offerGogEnabled = true;
+    private bool _offerHumbleEnabled = true;
+    private bool _offerFanaticalEnabled = true;
+    private string _selectedOfferCountry = GetDefaultOfferCountry();
+    private string _selectedOfferKind = "Todas";
+    private string _selectedOfferStore = "Todas las tiendas";
+    private string _offerSearchText = string.Empty;
+    private string _offersStatus = "Las promociones y descuentos aparecerán aquí.";
+
+    public ObservableCollection<OfferListing> OfferListings { get; } = [];
+    public ICollectionView FilteredOfferListings { get; private set; } = null!;
+    public bool HasVisibleOffers => FilteredOfferListings.Cast<object>().Any();
+    public string OfferEmptyState => OfferListings.Count == 0
+        ? "No hay ofertas guardadas para este país y estas tiendas. Actualiza el catálogo para buscar promociones."
+        : "No hay ofertas que coincidan con estos filtros.";
+    public IReadOnlyList<string> OfferKindFilters { get; } = ["Todas", "Gratis", "Descuentos", "Seguimiento"];
+    public IReadOnlyList<string> OfferStoreFilters { get; } = ["Todas las tiendas", "Steam", "Epic Games Store", "GOG", "Humble", "Fanatical"];
+    public IReadOnlyList<OfferCountry> OfferCountries { get; } =
+    [
+        new("ES", "España"), new("US", "Estados Unidos"), new("GB", "Reino Unido"),
+        new("DE", "Alemania"), new("FR", "Francia"), new("CA", "Canadá"),
+        new("AU", "Australia"), new("PL", "Polonia"), new("JP", "Japón")
+    ];
+
+    public RelayCommand<OfferListing> ToggleOfferTrackedCommand { get; private set; } = null!;
+    public AsyncRelayCommand RefreshOffersCommand { get; private set; } = null!;
+    public event Action<int>? OffersManuallyRefreshed;
+
+    public bool IsRefreshingOffers
+    {
+        get => _isRefreshingOffers;
+        private set
+        {
+            if (_isRefreshingOffers == value) return;
+            _isRefreshingOffers = value;
+            OnPropertyChanged();
+            RefreshOffersCommand?.NotifyCanExecuteChanged();
+        }
+    }
+
+    public bool IsThereAnyDealApiKeyConfigured
+    {
+        get => _itadKeyConfigured;
+        private set { if (_itadKeyConfigured == value) return; _itadKeyConfigured = value; OnPropertyChanged(); }
+    }
+
+    public string OffersStatus
+    {
+        get => _offersStatus;
+        private set { if (_offersStatus == value) return; _offersStatus = value; OnPropertyChanged(); }
+    }
+
+    public string SelectedOfferCountry
+    {
+        get => _selectedOfferCountry;
+        set
+        {
+            var normalized = IsThereAnyDealOffersProvider.NormalizeCountry(value);
+            if (_selectedOfferCountry == normalized) return;
+            _selectedOfferCountry = normalized;
+            OnPropertyChanged();
+            if (!_loadingOfferSettings) _ = SaveAndReloadOffersSettingAsync("offers.country", normalized);
+        }
+    }
+
+    public string SelectedOfferKind
+    {
+        get => _selectedOfferKind;
+        set { if (_selectedOfferKind == value) return; _selectedOfferKind = value; OnPropertyChanged(); RefreshOfferFilters(); }
+    }
+
+    public string SelectedOfferStore
+    {
+        get => _selectedOfferStore;
+        set { if (_selectedOfferStore == value) return; _selectedOfferStore = value; OnPropertyChanged(); RefreshOfferFilters(); }
+    }
+
+    public string OfferSearchText
+    {
+        get => _offerSearchText;
+        set { if (_offerSearchText == value) return; _offerSearchText = value; OnPropertyChanged(); RefreshOfferFilters(); }
+    }
+
+    public bool OffersAutoRefreshEnabled
+    {
+        get => _offersAutoRefresh;
+        set
+        {
+            if (_offersAutoRefresh == value) return;
+            _offersAutoRefresh = value;
+            OnPropertyChanged();
+            if (!_loadingOfferSettings) _ = SaveSettingAsync("offers.autoRefresh", value ? "true" : "false");
+        }
+    }
+
+    public bool OfferSteamEnabled { get => _offerSteamEnabled; set => SetOfferStore("steam", value); }
+    public bool OfferEpicEnabled { get => _offerEpicEnabled; set => SetOfferStore("epic", value); }
+    public bool OfferGogEnabled { get => _offerGogEnabled; set => SetOfferStore("gog", value); }
+    public bool OfferHumbleEnabled { get => _offerHumbleEnabled; set => SetOfferStore("humble", value); }
+    public bool OfferFanaticalEnabled { get => _offerFanaticalEnabled; set => SetOfferStore("fanatical", value); }
+
+    private void InitializeOffers()
+    {
+        FilteredOfferListings = CollectionViewSource.GetDefaultView(OfferListings);
+        FilteredOfferListings.Filter = OfferMatchesFilter;
+        RefreshOffersCommand = new AsyncRelayCommand(RefreshOffersAsync,
+            () => _offersService is not null && !IsRefreshingOffers);
+        ToggleOfferTrackedCommand = new RelayCommand<OfferListing>(listing => _ = ToggleOfferTrackedAsync(listing));
+    }
+
+    private async Task LoadOffersAsync(CancellationToken cancellationToken)
+    {
+        if (_offersService is null) return;
+        try
+        {
+            await _offersService.InitializeAsync(cancellationToken);
+            _loadingOfferSettings = true;
+            try
+            {
+                SelectedOfferCountry = await _store.GetPreferenceAsync("offers.country", cancellationToken) ?? _selectedOfferCountry;
+                OffersAutoRefreshEnabled = !string.Equals(await _store.GetPreferenceAsync("offers.autoRefresh", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
+                var storesJson = await _store.GetPreferenceAsync("offers.stores", cancellationToken);
+                HashSet<string> stores;
+                try { stores = JsonSerializer.Deserialize<HashSet<string>>(storesJson ?? "[]") ?? []; }
+                catch (JsonException) { stores = []; }
+                OfferSteamEnabled = storesJson is null || stores.Contains("steam");
+                OfferEpicEnabled = storesJson is null || stores.Contains("epic");
+                OfferGogEnabled = storesJson is null || stores.Contains("gog");
+                OfferHumbleEnabled = storesJson is null || stores.Contains("humble");
+                OfferFanaticalEnabled = storesJson is null || stores.Contains("fanatical");
+            }
+            finally { _loadingOfferSettings = false; }
+
+            await ReloadOffersFromCacheAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception error)
+        {
+            OffersStatus = $"No se pudo abrir la caché de ofertas: {error.Message}";
+        }
+    }
+
+    public async Task<OfferRefreshResult> RefreshOffersInBackgroundAsync(CancellationToken cancellationToken = default)
+    {
+        if (_offersService is null) throw new InvalidOperationException("El catálogo de ofertas no está disponible.");
+        return await _offersService.RefreshAsync(SelectedOfferCountry, SelectedOfferStores(), cancellationToken);
+    }
+
+    public void ApplyOffersFeed(OfferFeedSnapshot feed)
+    {
+        var listings = feed.Offers.Select(offer => new OfferListing(offer,
+            _trackedOfferKeys.Contains(OfferTrackingKey(offer.Provider, offer.OfferId, offer.CountryCode)))).ToArray();
+        OfferListings.Clear();
+        foreach (var listing in listings) OfferListings.Add(listing);
+        OnPropertyChanged(nameof(OfferEmptyState));
+        OffersStatus = FormatOffersStatus(feed);
+        RefreshOfferFilters();
+    }
+
+    public void SetIsThereAnyDealApiKeyConfigured(bool configured) => IsThereAnyDealApiKeyConfigured = configured;
+
+    private async Task RefreshOffersAsync()
+    {
+        if (_offersService is null) return;
+        IsRefreshingOffers = true;
+        OffersStatus = "Buscando promociones y descuentos…";
+        try
+        {
+            var result = await RefreshOffersInBackgroundAsync();
+            ApplyOffersFeed(result.Feed);
+            if (result.SuccessfulProviders > 0) OffersManuallyRefreshed?.Invoke(result.Feed.Offers.Count);
+        }
+        catch (Exception error)
+        {
+            OffersStatus = $"No se pudieron actualizar las ofertas: {error.Message}";
+        }
+        finally { IsRefreshingOffers = false; }
+    }
+
+    private async Task ReloadOffersFromCacheAsync(CancellationToken cancellationToken = default)
+    {
+        if (_offersService is null) return;
+        try
+        {
+            var tracked = await _store.GetTrackedOffersAsync(cancellationToken);
+            _trackedOfferKeys.Clear();
+            foreach (var item in tracked) _trackedOfferKeys.Add(OfferTrackingKey(item.Provider, item.ProductId, item.CountryCode));
+            ApplyOffersFeed(await _offersService.ReadCachedAsync(SelectedOfferCountry, SelectedOfferStores(), cancellationToken));
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            OffersStatus = $"No se pudo leer la caché de ofertas: {error.Message}";
+        }
+    }
+
+    private async Task ToggleOfferTrackedAsync(OfferListing listing)
+    {
+        if (_disposed) return;
+        try
+        {
+            await _store.SetOfferTrackedAsync(listing.Offer, !listing.IsTracked);
+            var key = OfferTrackingKey(listing.Offer.Provider, listing.Offer.OfferId, listing.Offer.CountryCode);
+            if (listing.IsTracked) _trackedOfferKeys.Remove(key); else _trackedOfferKeys.Add(key);
+            listing.IsTracked = !listing.IsTracked;
+            OffersStatus = listing.IsTracked ? $"{listing.Offer.Title} se añadió al seguimiento." : $"{listing.Offer.Title} se quitó del seguimiento.";
+            RefreshOfferFilters();
+        }
+        catch (Exception error) { OffersStatus = $"No se pudo guardar el seguimiento: {error.Message}"; }
+    }
+
+    private void SetOfferStore(string store, bool value)
+    {
+        switch (store)
+        {
+            case "steam": SetOfferStoreValue(ref _offerSteamEnabled, value, nameof(OfferSteamEnabled)); break;
+            case "epic": SetOfferStoreValue(ref _offerEpicEnabled, value, nameof(OfferEpicEnabled)); break;
+            case "gog": SetOfferStoreValue(ref _offerGogEnabled, value, nameof(OfferGogEnabled)); break;
+            case "humble": SetOfferStoreValue(ref _offerHumbleEnabled, value, nameof(OfferHumbleEnabled)); break;
+            case "fanatical": SetOfferStoreValue(ref _offerFanaticalEnabled, value, nameof(OfferFanaticalEnabled)); break;
+            default: throw new ArgumentOutOfRangeException(nameof(store));
+        }
+        if (!_loadingOfferSettings) _ = SaveOfferStoresAsync();
+    }
+
+    private void SetOfferStoreValue(ref bool field, bool value, string propertyName)
+    {
+        if (field == value) return;
+        field = value;
+        OnPropertyChanged(propertyName);
+    }
+
+    private async Task SaveOfferStoresAsync()
+    {
+        var stores = SelectedOfferStores();
+        try
+        {
+            await _store.SetPreferenceAsync("offers.stores", JsonSerializer.Serialize(stores.OrderBy(value => value, StringComparer.Ordinal)));
+            await ReloadOffersFromCacheAsync();
+        }
+        catch (Exception error) { OffersStatus = $"No se pudo guardar la selección de tiendas: {error.Message}"; }
+    }
+
+    private async Task SaveAndReloadOffersSettingAsync(string key, string value)
+    {
+        await SaveSettingAsync(key, value);
+        await ReloadOffersFromCacheAsync();
+    }
+
+    private void RefreshOfferFilters()
+    {
+        FilteredOfferListings.Refresh();
+        OnPropertyChanged(nameof(HasVisibleOffers));
+    }
+
+    private HashSet<string> SelectedOfferStores()
+    {
+        var stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (OfferSteamEnabled) stores.Add("steam");
+        if (OfferEpicEnabled) stores.Add("epic");
+        if (OfferGogEnabled) stores.Add("gog");
+        if (OfferHumbleEnabled) stores.Add("humble");
+        if (OfferFanaticalEnabled) stores.Add("fanatical");
+        return stores;
+    }
+
+    private bool OfferMatchesFilter(object item)
+    {
+        if (item is not OfferListing listing) return false;
+        if (SelectedOfferKind == "Gratis" && listing.Offer.Kind != GameOfferKind.Giveaway) return false;
+        if (SelectedOfferKind == "Descuentos" && listing.Offer.Kind != GameOfferKind.Discount) return false;
+        if (SelectedOfferKind == "Seguimiento" && !listing.IsTracked) return false;
+        if (SelectedOfferStore != "Todas las tiendas" && !MatchesSelectedStore(listing.Offer.Store, SelectedOfferStore)) return false;
+        return string.IsNullOrWhiteSpace(OfferSearchText) || listing.Offer.Title.Contains(OfferSearchText.Trim(), StringComparison.CurrentCultureIgnoreCase);
+    }
+
+    private static string FormatOffersStatus(OfferFeedSnapshot feed)
+    {
+        var updated = feed.LastUpdatedAtUtc is { } time ? $"Última consulta completa: {time.ToLocalTime():g}. " : "Aún no hay resultados guardados. ";
+        return updated + feed.StatusMessage;
+    }
+
+    private static string OfferTrackingKey(string provider, string product, string country) => $"{provider}:{product}:{country}";
+    private static bool MatchesSelectedStore(string offerStore, string filter) => filter switch
+    {
+        "Steam" => offerStore.Equals("Steam", StringComparison.CurrentCultureIgnoreCase),
+        "Epic Games Store" => offerStore.Equals("Epic Games Store", StringComparison.CurrentCultureIgnoreCase),
+        "GOG" => offerStore.Equals("GOG", StringComparison.CurrentCultureIgnoreCase) || offerStore.Equals("GOG.com", StringComparison.CurrentCultureIgnoreCase),
+        "Humble" => offerStore.Contains("Humble", StringComparison.CurrentCultureIgnoreCase),
+        "Fanatical" => offerStore.Equals("Fanatical", StringComparison.CurrentCultureIgnoreCase),
+        _ => false
+    };
+    private static string GetDefaultOfferCountry()
+    {
+        try { return IsThereAnyDealOffersProvider.NormalizeCountry(RegionInfo.CurrentRegion.TwoLetterISORegionName); }
+        catch { return "ES"; }
+    }
+}
+
+public sealed record OfferCountry(string Code, string Name);
+
+public sealed class OfferListing(GameOffer offer, bool isTracked) : INotifyPropertyChanged
+{
+    private bool _isTracked = isTracked;
+    public GameOffer Offer { get; } = offer;
+    public bool IsTracked
+    {
+        get => _isTracked;
+        set { if (_isTracked == value) return; _isTracked = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsTracked))); }
+    }
+    public string ExpirationLabel => Offer.EndsAtUtc is { } expiry ? $"Termina {expiry.ToLocalTime():g}" : "Sin fecha de fin indicada";
+    public event PropertyChangedEventHandler? PropertyChanged;
+}

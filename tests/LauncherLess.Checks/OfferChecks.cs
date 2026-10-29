@@ -94,6 +94,24 @@ internal static partial class Program
             Check(snapshots.Count == 1 && snapshots[0].Offers.Single().Title == "Sample Game", "Un fallo de sincronización conserva la última caché completa");
             Check(snapshots[0].Offers.Single().CurrentPrice is { MinorUnits: 0 }, "La caché conserva el precio numérico cero");
 
+            var freeCalls = 0;
+            var freeFeedJson = "[{\"id\":12,\"title\":\"Free Sample\",\"type\":\"game\",\"platforms\":\"PC, Steam\",\"gamerpower_url\":\"https://www.gamerpower.com/giveaway/free-sample\"}]";
+            using var freeProvider = new GamerPowerOffersProvider(new HttpClient(new OfferFakeHandler((_, _) =>
+                Interlocked.Increment(ref freeCalls) == 1 ? JsonResponse(freeFeedJson) : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable))));
+            using var dealsProvider = new IsThereAnyDealOffersProvider(new HttpClient(new OfferFakeHandler((_, _) =>
+                throw new InvalidOperationException("ITAD must not be called without a key."))));
+            var catalog = new OffersCatalogService(cache, new IsThereAnyDealCredentialStore(temp), freeProvider, dealsProvider);
+            await catalog.InitializeAsync();
+            var initialFeed = await catalog.RefreshAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble", "fanatical"]));
+            Check(initialFeed.SuccessfulProviders == 1 && !initialFeed.HadFailures && initialFeed.Feed.Offers.Single().Title == "Free Sample",
+                "El catálogo combina la promoción disponible con ITAD opcional sin clave");
+            var failedRefresh = await catalog.RefreshAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble", "fanatical"]));
+            Check(failedRefresh.HadFailures && failedRefresh.Feed.Offers.Single().Title == "Free Sample",
+                "Un proveedor caído conserva en el catálogo la última lista completa");
+            Check(failedRefresh.Feed.StatusMessage.Contains("se conserva", StringComparison.OrdinalIgnoreCase),
+                "La vista de catálogo explica que sigue mostrando resultados guardados");
+            catalog.Dispose();
+
             var library = new LibraryStore(Path.Combine(temp, "library.db"));
             await library.InitializeAsync();
             Check(DatabaseMigrations.CurrentVersion == 10, "Migración de biblioteca a la versión 10");

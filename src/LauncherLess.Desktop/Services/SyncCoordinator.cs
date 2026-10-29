@@ -24,6 +24,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
     private readonly Func<string, bool> _canSync;
     private readonly Func<string, CancellationToken, Task<int>> _syncLibrary;
     private readonly Func<string, bool, CancellationToken, Task<int>> _syncAchievements;
+    private readonly Func<CancellationToken, Task<int>>? _syncOffers;
     private readonly IConnectivityMonitor? _connectivityMonitor;
     private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _reconnectDebounce;
@@ -50,12 +51,14 @@ public sealed class SyncCoordinator : IAsyncDisposable
         Func<string, bool, CancellationToken, Task<int>> syncAchievements,
         IConnectivityMonitor? connectivityMonitor = null,
         TimeProvider? timeProvider = null,
-        TimeSpan? reconnectDebounce = null)
+        TimeSpan? reconnectDebounce = null,
+        Func<CancellationToken, Task<int>>? syncOffers = null)
     {
         _store = store;
         _canSync = canSync;
         _syncLibrary = syncLibrary;
         _syncAchievements = syncAchievements;
+        _syncOffers = syncOffers;
         _connectivityMonitor = connectivityMonitor;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _reconnectDebounce = reconnectDebounce ?? TimeSpan.FromSeconds(3);
@@ -153,6 +156,16 @@ public sealed class SyncCoordinator : IAsyncDisposable
         await _store.SaveSyncJobAsync("library", provider, "", now, "Succeeded", (job?.Attempts ?? 0) + 1, cadence: TimeSpan.FromHours(interval), ct: ct).ConfigureAwait(false);
     }
 
+    public async Task RecordManualSyncSuccessAsync(string kind, string provider, int items, TimeSpan cadence, CancellationToken ct = default)
+    {
+        var job = await _store.GetSyncJobAsync(kind, provider, ct: ct).ConfigureAwait(false);
+        var now = _timeProvider.GetUtcNow();
+        var runId = Guid.NewGuid().ToString("N");
+        await _store.StartSyncRunAsync(runId, kind, provider, now, ct).ConfigureAwait(false);
+        await _store.FinishSyncRunAsync(runId, "Succeeded", items, null, ct).ConfigureAwait(false);
+        await _store.SaveSyncJobAsync(kind, provider, "", now, "Succeeded", (job?.Attempts ?? 0) + 1, cadence: cadence, ct: ct).ConfigureAwait(false);
+    }
+
     public async Task TickAsync(bool force = false, CancellationToken ct = default)
     {
         TaskCompletionSource completion;
@@ -245,9 +258,45 @@ public sealed class SyncCoordinator : IAsyncDisposable
 
     private async Task ExecutePassAsync(bool force, CancellationToken ct, CancellationToken networkToken, CancellationToken callerToken)
     {
-        if (!force && (!bool.TryParse(await _store.GetPreferenceAsync("sync.enabled", ct).ConfigureAwait(false) ?? "true", out var enabled) || !enabled)) return;
-        var providers = new[] { "Steam", "Epic" }.Where(_canSync).ToArray();
-        await Task.WhenAll(providers.Select(provider => RunProviderAsync(provider, force, ct, networkToken, callerToken))).ConfigureAwait(false);
+        var syncSetting = await _store.GetPreferenceAsync("sync.enabled", ct).ConfigureAwait(false);
+        var librarySyncEnabled = force || !bool.TryParse(syncSetting ?? "true", out var enabled) || enabled;
+        var jobs = new List<Task>();
+        if (librarySyncEnabled)
+        {
+            var providers = new[] { "Steam", "Epic" }.Where(_canSync).ToArray();
+            jobs.AddRange(providers.Select(provider => RunProviderAsync(provider, force, ct, networkToken, callerToken)));
+        }
+
+        var offersSetting = await _store.GetPreferenceAsync("offers.autoRefresh", ct).ConfigureAwait(false);
+        var offersEnabled = !bool.TryParse(offersSetting ?? "true", out var autoRefresh) || autoRefresh;
+        if (offersEnabled && _syncOffers is not null)
+            jobs.Add(RunOffersIfDueAsync(ct, networkToken, callerToken));
+        if (jobs.Count > 0) await Task.WhenAll(jobs).ConfigureAwait(false);
+    }
+
+    private async Task RunOffersIfDueAsync(CancellationToken ct, CancellationToken networkToken, CancellationToken callerToken)
+    {
+        const string provider = "Offers";
+        var acquiredSlot = false;
+        var acquiredProvider = false;
+        SemaphoreSlim? gate = null;
+        try
+        {
+            await _providerSlots.WaitAsync(ct).ConfigureAwait(false);
+            acquiredSlot = true;
+            gate = _providerGates.GetOrAdd(provider, _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync(ct).ConfigureAwait(false);
+            acquiredProvider = true;
+            SetActiveProvider("Ofertas");
+            await RunJobIfDueAsync("offers-refresh", provider, TimeSpan.FromHours(4), false,
+                token => _syncOffers!(token), ct, networkToken, callerToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (acquiredProvider) gate!.Release();
+            if (acquiredSlot) _providerSlots.Release();
+            SetActiveProvider(null);
+        }
     }
 
     private async Task RunProviderAsync(string provider, bool force, CancellationToken ct, CancellationToken networkToken, CancellationToken callerToken)

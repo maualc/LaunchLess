@@ -3,6 +3,7 @@ using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Achievements;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Achievements;
+using LauncherLess.Desktop.Services.Offers;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
@@ -62,7 +63,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         GameLaunchService launcher,
         SteamIntegrationService steam,
         SteamCredentialStore steamCredentials,
-        string databasePath)
+        string databasePath,
+        OffersCatalogService? offersCatalogService = null)
     {
         _store = store;
         _launcher = launcher;
@@ -70,6 +72,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _launcher.TrackingFailed += LauncherTrackingFailed;
         _steam = steam;
         _steamCredentials = steamCredentials;
+        _offersService = offersCatalogService;
         SidebarGames = CollectionViewSource.GetDefaultView(Games);
         SidebarGames.SortDescriptions.Add(new SortDescription(nameof(Game.IsFavorite), ListSortDirection.Descending));
         SidebarGames.SortDescriptions.Add(new SortDescription(nameof(Game.Title), ListSortDirection.Ascending));
@@ -82,7 +85,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             new SteamAchievementProvider(_steam, _steamCredentials, () => SteamProfileId),
             new EpicAchievementProvider(EpicApi, _epicSessions)
         ], _achievementIcons);
-        NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 3); if (page == 0) IsLibraryHome = true; });
+        NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 4); if (page == 0) IsLibraryHome = true; });
         ShowLibraryHomeCommand = new RelayCommand(() => { SelectedPageIndex = 0; IsLibraryHome = true; });
         SelectLibraryGameCommand = new RelayCommand<Game>(game =>
         {
@@ -104,6 +107,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         SyncAllAchievementsCommand = new AsyncRelayCommand(SyncAllAchievementsAsync, () => CanSyncAllAchievements && !IsAchievementQueueBusy);
         LoadMoreGamesCommand = new RelayCommand(() => { _galleryLimit += 32; UpdateGallery(); });
         ManageGroupsCommand = new RelayCommand(() => ManageGroupsRequested?.Invoke(this, EventArgs.Empty), () => SelectedGame is not null);
+        InitializeOffers();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -458,6 +462,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         try
         {
             await Task.Run(() => _store.InitializeAsync(cancellationToken), cancellationToken);
+            await LoadOffersAsync(cancellationToken);
             var savedTheme = await _store.GetPreferenceAsync("appearance", cancellationToken);
             if (savedTheme is "Oscuro" or "Claro" or "Sistema")
             {
@@ -1102,6 +1107,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _achievementQueueCancellation?.Cancel();
         _achievementQueueCancellation?.Dispose();
         _achievementIcons.Dispose();
+        _offersService?.Dispose();
     }
 
     private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> values)

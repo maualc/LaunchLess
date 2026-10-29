@@ -1,6 +1,7 @@
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Connectivity;
+using LauncherLess.Desktop.Services.Offers;
 using LauncherLess.Desktop.ViewModels;
 using Microsoft.Win32;
 using System.Diagnostics;
@@ -27,6 +28,7 @@ public partial class MainWindow : Window
     private readonly SyncCoordinator _syncCoordinator;
     private readonly DispatcherTimer _syncTimer;
     private readonly LibraryBackupService _backupService;
+    private readonly IsThereAnyDealCredentialStore _offersCredentials;
     private readonly LibraryOperationGate _libraryOperationGate = new();
     private Forms.ToolStripMenuItem? _syncPauseMenuItem;
 
@@ -43,7 +45,14 @@ public partial class MainWindow : Window
         _steamApi = new SteamWebApiClient();
         var steam = new SteamIntegrationService(store, _steamApi);
         var steamCredentials = new SteamCredentialStore(store);
-        _viewModel = new MainViewModel(store, new GameLaunchService(store), steam, steamCredentials, databasePath);
+        var dataDirectory = Path.GetDirectoryName(Path.GetFullPath(databasePath))!;
+        _offersCredentials = new IsThereAnyDealCredentialStore(dataDirectory);
+        var offersService = new OffersCatalogService(
+            new OffersCacheStore(Path.Combine(dataDirectory, "offers.db")),
+            _offersCredentials,
+            new GamerPowerOffersProvider(),
+            new IsThereAnyDealOffersProvider());
+        _viewModel = new MainViewModel(store, new GameLaunchService(store), steam, steamCredentials, databasePath, offersService);
         _viewModel.AddGameRequested += AddGameRequested;
         _viewModel.EditGameRequested += EditGameRequested;
         _viewModel.ManageGroupsRequested += ManageGroupsRequested;
@@ -55,7 +64,14 @@ public partial class MainWindow : Window
             provider => provider == "Steam" ? _viewModel.IsSteamConnected : _viewModel.IsEpicConnected,
             (provider, ct) => provider == "Steam" ? _viewModel.SyncSteamInBackgroundAsync(ct) : _viewModel.SyncEpicInBackgroundAsync(ct),
             (provider, full, ct) => _viewModel.SyncAchievementsInBackgroundAsync(provider, full, ct),
-            new WindowsConnectivityMonitor());
+            new WindowsConnectivityMonitor(),
+            syncOffers: async ct =>
+            {
+                var result = await _viewModel.RefreshOffersInBackgroundAsync(ct);
+                await Dispatcher.InvokeAsync(() => _viewModel.ApplyOffersFeed(result.Feed));
+                return result.Feed.Offers.Count;
+            });
+        _viewModel.OffersManuallyRefreshed += items => _ = RecordManualOfferRefreshAsync(items);
         _trayIcon = CreateTrayIcon();
         _syncCoordinator.ReconnectRequired += provider => Dispatcher.BeginInvoke(new Action(() =>
             _trayIcon.ShowBalloonTip(5000, "Vuelve a conectar tu cuenta", $"La sincronización de {provider} necesita que conectes la cuenta.", Forms.ToolTipIcon.Warning)));
@@ -88,6 +104,7 @@ public partial class MainWindow : Window
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        _viewModel.SetIsThereAnyDealApiKeyConfigured(_offersCredentials.IsConfigured);
         await _viewModel.LoadAsync();
         await LoadSettingsControlsAsync();
         _syncTimer.Start();

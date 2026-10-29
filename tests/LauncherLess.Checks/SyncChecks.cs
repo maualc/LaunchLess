@@ -34,6 +34,21 @@ internal static partial class Program
         var failedJob = await retryLibrary.Store.GetSyncJobAsync("library", "Steam");
         Check(failures == 1 && failedJob is { State: "Failed", Attempts: 1, LastErrorCategory: "InvalidOperationException" }, "Los fallos quedan en cola con categoría y se reintentan según el intervalo configurado");
 
+        using var offersLibrary = new TemporaryLibrary(); await offersLibrary.Store.InitializeAsync();
+        await offersLibrary.Store.SetPreferenceAsync("sync.enabled", "false");
+        var offerRefreshes = 0;
+        await using (var offersCoordinator = new SyncCoordinator(offersLibrary.Store, _ => false,
+            (_, _) => Task.FromResult(0), (_, _, _) => Task.FromResult(0),
+            syncOffers: _ => Task.FromResult(++offerRefreshes)))
+        {
+            await offersCoordinator.TickAsync();
+            Check(offerRefreshes == 1 && await offersLibrary.Store.GetSyncJobAsync("offers-refresh", "Offers") is { State: "Succeeded" },
+                "Las ofertas se actualizan automáticamente aunque la sincronización de bibliotecas esté desactivada");
+            await offersLibrary.Store.SetPreferenceAsync("offers.autoRefresh", "false");
+            await offersCoordinator.TickAsync();
+            Check(offerRefreshes == 1, "La preferencia de actualización automática de ofertas detiene su programación");
+        }
+
         var operationGate = new LibraryOperationGate();
         var firstLibraryLease = await operationGate.EnterAsync();
         var waitingLibraryLease = operationGate.EnterAsync();
