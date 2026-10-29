@@ -39,7 +39,7 @@ internal static partial class Program
         await library.Store.EnsureAchievementAccountAsync(account);
         var completed = progress with { States = progress.States.Select(item => item with { State = AchievementState.Unlocked, UnlockedAtUtc = now }).ToArray() };
         await library.Store.SaveAchievementSnapshotAsync(snapshot with { Progress = completed });
-        Check((await library.Store.GetProfileAsync()).AchievementsHundredPercentGames == 1 && (await library.Store.GetProfileAsync()).PlatinumGames == 0, "100 por ciento Steam no concede premio platino");
+        Check((await library.Store.GetProfileAsync()).AchievementsHundredPercentGames == 1 && (await library.Store.GetProfileAsync()).PlatinumGames == 1, "100 por ciento Steam concede platino independiente de la tienda");
         await library.Store.DisconnectAchievementProviderAsync("Steam");
         Check(!(await library.Store.GetAchievementViewAsync(1)).IsConnected && (await library.Store.GetProfileAsync()).AchievementsUnlocked == 2, "Desconexión conserva perfil e historial");
         using var cancellation = new CancellationTokenSource(); cancellation.Cancel();

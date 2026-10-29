@@ -20,7 +20,7 @@ public partial class MainWindow
         using var provider = new IgdbMetadataProvider(credentials);
         using var images = new MetadataImageStore(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
         var metadata = new GameMetadataService(_store, provider, images, _libraryOperationGate, credentials, _exitCancellation.Token);
-        var window = new MetadataManagerWindow(_store, metadata, _viewModel.SelectedGame?.Id) { Owner = this };
+        var window = new MetadataManagerWindow(_store, metadata) { Owner = this };
         _metadataWindow = window;
         window.Closed += (_, _) =>
         {

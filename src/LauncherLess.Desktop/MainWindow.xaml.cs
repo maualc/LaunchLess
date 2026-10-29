@@ -63,6 +63,7 @@ public partial class MainWindow : Window
         _syncTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         _syncTimer.Tick += async (_, _) => await _syncCoordinator.TickAsync();
         DataContext = _viewModel;
+        InitializeLibraryPresentation();
         Loaded += Window_Loaded;
         Closing += Window_Closing;
         Closed += async (_, _) =>
@@ -351,13 +352,19 @@ public partial class MainWindow : Window
             return;
         }
 
-        var dialog = new AddGameWindow(_viewModel.SelectedGame) { Owner = this };
-        if (dialog.ShowDialog() != true || dialog.Draft is null)
+        var credentials = new LauncherLess.Desktop.Services.Metadata.IgdbCredentialStore(_store);
+        using var provider = new LauncherLess.Desktop.Services.Metadata.IgdbMetadataProvider(credentials);
+        using var images = new LauncherLess.Desktop.Services.Metadata.MetadataImageStore(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
+        var metadata = new LauncherLess.Desktop.Services.Metadata.GameMetadataService(_store, provider, images, _libraryOperationGate, credentials, _exitCancellation.Token);
+        var editedId = _viewModel.SelectedGame.Id;
+        var dialog = new GameEditorWindow(_store, _viewModel.SelectedGame, metadata, _libraryOperationGate) { Owner = this };
+        dialog.ShowDialog();
+        await _viewModel.RefreshAsync(preserveGallery: true);
+        if (dialog.OrganizeCopiesRequested)
         {
-            return;
+            new GameGroupManagerWindow(_store, editedId) { Owner = this }.ShowDialog();
+            await _viewModel.RefreshAfterGroupChangeAsync();
         }
-
-        await SaveFromDialogAsync(dialog);
     }
 
     private async void ManageGroupsRequested(object? sender, EventArgs e)

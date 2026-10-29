@@ -30,6 +30,16 @@ public sealed class GameLaunchService(LibraryStore store)
     public async Task LaunchAsync(Game game, GameCopy copy, CancellationToken cancellationToken = default)
     {
         _shutdown.Token.ThrowIfCancellationRequested();
+        if (copy.Store == "Steam" && !copy.IsInstalled)
+        {
+            if (!uint.TryParse(copy.ExternalId, System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out var appId) || appId == 0)
+                throw new InvalidOperationException("El identificador de Steam no es válido. Vuelve a sincronizar la biblioteca.");
+            using var protocol = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(@"steam\shell\open\command");
+            if (protocol is null) throw new InvalidOperationException("Instala o abre el cliente oficial de Steam para instalar este juego.");
+            Process.Start(new ProcessStartInfo($"steam://install/{appId}") { UseShellExecute = true })?.Dispose();
+            return;
+        }
         if (copy.Store == "GOG" && !File.Exists(copy.LaunchTarget))
         {
             var scheme = "goggalaxy";

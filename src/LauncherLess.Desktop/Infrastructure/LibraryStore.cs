@@ -418,11 +418,12 @@ public sealed partial class LibraryStore(string databasePath)
         var mostPlayed = await GetRankedGamesAsync(connection, mostPlayed: true, cancellationToken);
         var activity = await GetActivityAsync(connection, cancellationToken);
         return new ProfileData(games, seconds, sessions, yearSessions, recent, mostPlayed, activity,
-            achievementsUnlocked, achievementsTotal, platinumGames)
+            achievementsUnlocked, achievementsTotal, await GetAchievementHundredPercentGamesAsync(connection, cancellationToken))
         {
             RecentAchievements = await GetRecentAchievementUnlocksAsync(connection, cancellationToken),
             AchievementsHundredPercentGames = await GetAchievementHundredPercentGamesAsync(connection, cancellationToken),
             EpicAchievementXp = await GetEpicAchievementXpAsync(connection, cancellationToken),
+            EpicOfficialPlatinumAwards = platinumGames,
             AchievementSyncPending = await GetAchievementSyncPendingAsync(connection, cancellationToken)
         };
     }
@@ -827,42 +828,8 @@ public sealed partial class LibraryStore(string databasePath)
         FROM Games g
         """;
 
-    private static async Task<IReadOnlyList<ActivityBar>> GetActivityAsync(
-        SqliteConnection connection,
-        CancellationToken cancellationToken)
-    {
-        var localToday = DateTime.Today;
-        var thisWeek = localToday.AddDays(-(((int)localToday.DayOfWeek + 6) % 7));
-        var firstWeek = thisWeek.AddDays(-7 * 51);
-        var counts = new Dictionary<DateTime, int>();
-        await using (var command = connection.CreateCommand())
-        {
-            command.CommandText = """
-                SELECT StartedAtUtc FROM PlaySessions
-                WHERE State IN ('Running', 'Finished', 'Interrupted') AND StartedAtUtc >= $cutoff;
-                """;
-            command.Parameters.AddWithValue("$cutoff", DateTimeOffset.UtcNow.AddDays(-365).ToString("O", CultureInfo.InvariantCulture));
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                var utc = DateTimeOffset.Parse(reader.GetString(0), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
-                var localDate = TimeZoneInfo.ConvertTime(utc, TimeZoneInfo.Local).Date;
-                var monday = localDate.AddDays(-(((int)localDate.DayOfWeek + 6) % 7));
-                counts[monday] = counts.GetValueOrDefault(monday) + 1;
-            }
-        }
-
-        var max = Math.Max(1, counts.Values.DefaultIfEmpty().Max());
-        return Enumerable.Range(0, 52)
-            .Select(index =>
-            {
-                var week = firstWeek.AddDays(index * 7);
-                var sessions = counts.GetValueOrDefault(week);
-                var height = sessions == 0 ? 3 : Math.Max(9, 9 + 43 * (double)sessions / max);
-                return new ActivityBar(week.ToString("d MMM", CultureInfo.GetCultureInfo("es-ES")), sessions, height);
-            })
-            .ToArray();
-    }
+    private static Task<IReadOnlyList<ActivityBar>> GetActivityAsync(SqliteConnection connection, CancellationToken cancellationToken) =>
+        ReadActivityAsync(connection, ActivityPeriod.Year, cancellationToken);
 
     private static async Task<IReadOnlyList<Game>> ReadGamesAsync(SqliteCommand command, CancellationToken cancellationToken)
     {
@@ -962,12 +929,15 @@ public sealed partial class LibraryStore(string databasePath)
             }
         }
 
+        var steamInstalled = LauncherLess.Desktop.Services.SteamInstallationScanner.Scan();
         return games.Select(game =>
         {
             var images = metadataImages[game.Id];
             return game with
             {
-                AvailableCopies = copiesByGame[game.Id],
+                AvailableCopies = copiesByGame[game.Id].Select(copy => copy.Store == "Steam"
+                    ? copy with { InstallState = steamInstalled.ContainsKey(copy.ExternalId) ? "Installed" : "NotInstalled", WorkingDirectory = steamInstalled.GetValueOrDefault(copy.ExternalId) ?? "" }
+                    : copy).ToArray(),
                 MetadataCoverPath = images.GetValueOrDefault(MetadataImageRole.Cover),
                 MetadataBackgroundPath = images.GetValueOrDefault(MetadataImageRole.Background),
                 MetadataIconPath = images.GetValueOrDefault(MetadataImageRole.Icon)

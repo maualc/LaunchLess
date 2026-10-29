@@ -25,8 +25,12 @@ public sealed partial class MainViewModel
     public string EpicStatus { get => _epicStatus; private set { _epicStatus = value; OnPropertyChanged(); } }
     public string EpicLastSyncLabel { get => _epicLastSync; private set { _epicLastSync = value; OnPropertyChanged(); } }
     public bool IsEpicInstallAction => SelectedGameCopy?.Store == "Epic" && !SelectedGameCopy.IsInstalled;
-    public bool IsLauncherOpenAction => IsEpicInstallAction || SelectedGameCopy is { Store: "GOG" } gog && !File.Exists(gog.LaunchTarget);
-    public string SelectedLaunchLabel => IsLauncherOpenAction ? SelectedGameCopy?.Store switch { "GOG" => "ABRIR GOG", _ => "ABRIR EPIC" } : "JUGAR";
+    public bool IsSteamInstallAction => SelectedGameCopy is { Store: "Steam", IsInstalled: false };
+    public bool IsLauncherOpenAction => IsSteamInstallAction || IsEpicInstallAction
+        || SelectedGameCopy is { Store: "GOG" } gog && !File.Exists(gog.LaunchTarget);
+    public string SelectedLaunchLabel => IsSteamInstallAction ? "INSTALAR EN STEAM"
+        : IsLauncherOpenAction ? SelectedGameCopy?.Store switch { "GOG" => "ABRIR GOG", _ => "ABRIR EPIC" }
+        : "JUGAR";
     public string? SelectedHeroArtwork => SelectedGame?.CoverPath ?? SelectedGame?.MetadataBackgroundPath ?? (SelectedGameCopy is { } copy ? Services.GameArtworkResolver.EpicBackground(copy) : null) ?? SelectedGame?.HeroArtworkSource;
     public string SelectedCopyPlaytimeStatus => SelectedGameCopy?.PlaytimeStatusLabel ?? "";
     public bool EpicOnlyInstalled
@@ -104,7 +108,7 @@ public sealed partial class MainViewModel
             if (!await RefreshAsync(ct)) { EpicStateLabel="Error al recargar";EpicStatus = "Epic se guardó, pero la vista no pudo recargarse. Pulsa Actualizar para reintentar."; return report.TotalItems; }
             SelectedPageIndex = 0; IsLibraryHome = true;
             EpicStatus = $"Epic actualizado: {report.TotalItems} elementos · {report.Added} juegos añadidos · {report.Updated} copias actualizadas · {report.Linked} vinculadas · {report.Installed} instalados · {report.Excluded} excluidos · {report.Pending} pendientes de catálogo.";
-            EpicStatus += $" Horas actualizadas: {report.PlaytimeUpdated} · sin datos de horas: {report.PlaytimeUnavailable} · medios: {report.MediaUpdated} · tareas de medios/horas pendientes: {report.EnrichmentPending}.";
+            EpicStatus += $" Fichas con metadatos de Epic: {report.MetadataUpdated} · horas actualizadas: {report.PlaytimeUpdated} · sin datos de horas: {report.PlaytimeUnavailable} · medios: {report.MediaUpdated} · tareas de medios/horas pendientes: {report.EnrichmentPending}.";
             EpicStateLabel=report.Pending>0 || report.EnrichmentPending>0 ? "Actualizado con datos pendientes":"Conectado · biblioteca actualizada";
             if (!report.InstallationComplete) EpicStatus += " Algunas instalaciones no se pudieron verificar; se conservaron sus datos anteriores.";
             StatusMessage = EpicStatus;

@@ -23,6 +23,7 @@
     <converters:NotNullToVisibilityConverter x:Key="NotNullToVisibility" />
     <converters:FileImageConverter x:Key="FileImage" />
     <converters:CollectionLabelConverter x:Key="CollectionLabel" />
+    <converters:SelectedGameConverter x:Key="SelectedGameMatch" />
     <SolidColorBrush x:Key="CloseWindowHoverBrush" Color="#C42B1C" />
     <Style x:Key="WindowCaptionButton" TargetType="Button">
       <Setter Property="Width" Value="46" /><Setter Property="Height" Value="36" />
@@ -51,12 +52,12 @@
     </Style>
     <Style x:Key="SectionLabel" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
     <Style x:Key="TopNavigation" TargetType="Button" BasedOn="{StaticResource NavigationButton}">
-      <Setter Property="FontSize" Value="18" /><Setter Property="Padding" Value="0,10,0,12" /><Setter Property="Margin" Value="0,0,28,0" /><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="FontSize" Value="18" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Padding" Value="8,10,8,12" /><Setter Property="Margin" Value="0,0,28,0" /><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
-    <Style x:Key="NavLibrary" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="0"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,0,2" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="NavProfile" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="1"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,0,2" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="NavConnections" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="3"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,0,2" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="NavSettings" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="2"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="0,0,0,2" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="NavLibrary" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="0"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="NavProfile" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="1"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="NavConnections" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="3"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="NavSettings" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="2"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
     <DataTemplate x:Key="CoverCard" DataType="{x:Type models:Game}">
       <Button Style="{StaticResource NavigationButton}" Padding="0" Margin="0,0,16,20" Width="{DynamicResource LibraryCoverWidth}"
               Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}">
@@ -81,7 +82,6 @@
         <Grid.RowDefinitions><RowDefinition Height="40" /><RowDefinition Height="*" /></Grid.RowDefinitions>
         <DockPanel LastChildFill="True">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-            <TextBlock Text="Perfil local" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,20,0" />
             <Button x:Name="MinimizeWindowButton" Style="{StaticResource WindowCaptionButton}" ToolTip="Minimizar" Click="MinimizeWindow_Click"><Path Data="M0,5 L10,5" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" /></Button>
             <Button x:Name="MaximizeWindowButton" Click="MaximizeWindow_Click">
               <Button.Style><Style TargetType="Button" BasedOn="{StaticResource WindowCaptionButton}"><Setter Property="ToolTip" Value="Maximizar" /><Style.Triggers><DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized"><Setter Property="ToolTip" Value="Restaurar" /></DataTrigger></Style.Triggers></Style></Button.Style>
@@ -109,10 +109,9 @@
           <Border Background="{DynamicResource SidebarBrush}">
             <DockPanel>
               <StackPanel DockPanel.Dock="Top" Margin="12,14,12,0">
-                <Button Content="Página principal" Command="{Binding ShowLibraryHomeCommand}" Style="{StaticResource SecondaryButton}" HorizontalContentAlignment="Left" Margin="0,0,0,14" />
                 <Grid Margin="0,0,0,9">
-                  <TextBox x:Name="LibrarySearchInput" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Height="36" Padding="10,6" AutomationProperties.Name="Buscar en tu biblioteca" ToolTip="Buscar en tu biblioteca (Ctrl+F)" />
-                  <TextBlock Text="Buscar en tu biblioteca" Margin="11,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+                  <TextBox x:Name="LibrarySearchInput" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Height="36" Padding="10,0" AutomationProperties.Name="Buscar en tu biblioteca" ToolTip="Buscar en tu biblioteca (Ctrl+F)" />
+                  <TextBlock Text="Buscar en tu biblioteca" Margin="13,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
                 </Grid>
                 <ComboBox ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" AutomationProperties.Name="Filtrar juegos" Margin="0,0,0,8" />
                 <ComboBox ItemsSource="{Binding CollectionFilters}" SelectedItem="{Binding SelectedCollection}" AutomationProperties.Name="Filtrar por colección" Margin="0,0,0,14">
@@ -121,19 +120,26 @@
                 <DockPanel Margin="6,0,4,8"><TextBlock Text="JUEGOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Games.Count}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" FontSize="11" /></DockPanel>
               </StackPanel>
               <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="12"><Button Content="Añadir juego" Command="{Binding AddGameCommand}" Style="{StaticResource SecondaryButton}" HorizontalContentAlignment="Left" /></Border>
-              <ListBox x:Name="SidebarGameList" ItemsSource="{Binding SidebarGames}" SelectedItem="{Binding SelectedGame, Mode=TwoWay}" Margin="6,0,6,8" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Lista de juegos">
-                <ListBox.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate>
-                  <DockPanel Margin="10,14,10,6"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" /><TextBlock Text="{Binding ItemCount}" FontSize="11" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" Margin="8,0,0,0" /></DockPanel>
-                </DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></ListBox.GroupStyle>
-                <ListBox.ItemTemplate><DataTemplate DataType="{x:Type models:Game}">
-                  <Button Style="{StaticResource NavigationButton}" Padding="{DynamicResource LibraryRowPadding}" FontWeight="Normal" Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" HorizontalContentAlignment="Stretch" ToolTip="{Binding Title}">
-                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /></Grid.ColumnDefinitions>
-                      <Image Source="{Binding IconSource, Converter={StaticResource FileImage}, ConverterParameter=48}" Width="18" Height="18" />
-                      <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12" VerticalAlignment="Center" Margin="4,0,2,0" />
-                      <Path Grid.Column="2" Width="10" Height="10" Stretch="Uniform" Fill="{DynamicResource AccentBrush}" Data="M10,0 L13,7 20,7 15,12 17,20 10,16 3,20 5,12 0,7 7,7 Z" Visibility="{Binding IsFavorite, Converter={StaticResource BooleanToVisibility}}" />
-                    </Grid>
-                  </Button>
-                </DataTemplate></ListBox.ItemTemplate>
+              <ListBox x:Name="SidebarGameList" ItemsSource="{Binding SidebarEntries}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling" Margin="6,0,6,8" AutomationProperties.Name="Lista de juegos">
+                <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter /></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
+                <ListBox.Resources>
+                  <DataTemplate DataType="{x:Type models:SidebarCategory}">
+                    <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}" Margin="0,8,0,3" HorizontalContentAlignment="Stretch">
+                      <Expander.Header><DockPanel MinWidth="170"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" /><TextBlock Text="{Binding Count}" Margin="10,0,0,0" Foreground="{DynamicResource MutedBrush}" /></DockPanel></Expander.Header>
+                    </Expander>
+                  </DataTemplate>
+                  <DataTemplate DataType="{x:Type models:Game}">
+                        <Button Padding="{DynamicResource LibraryRowPadding}" HorizontalContentAlignment="Stretch" ToolTip="{Binding Title}" Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" ContextMenuOpening="SidebarGame_ContextMenuOpening">
+                          <Button.Style><Style TargetType="Button" BasedOn="{StaticResource NavigationButton}"><Setter Property="FontWeight" Value="Normal" /><Style.Triggers><DataTrigger Value="True"><DataTrigger.Binding><MultiBinding Converter="{StaticResource SelectedGameMatch}"><Binding Path="Id" /><Binding Path="DataContext.SelectedGame.Id" RelativeSource="{RelativeSource AncestorType=Window}" /></MultiBinding></DataTrigger.Binding><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                          <Button.ContextMenu><ContextMenu><MenuItem Header="Cargando acciones…" /></ContextMenu></Button.ContextMenu>
+                          <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /></Grid.ColumnDefinitions>
+                            <Image Source="{Binding IconSource, Converter={StaticResource FileImage}, ConverterParameter=48}" Width="18" Height="18" />
+                            <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="4,0,2,0" />
+                            <Path Grid.Column="2" Width="10" Height="10" Stretch="Uniform" Fill="{DynamicResource AccentBrush}" Data="M10,0 L13,7 20,7 15,12 17,20 10,16 3,20 5,12 0,7 7,7 Z" Visibility="{Binding IsFavorite, Converter={StaticResource BooleanToVisibility}}" />
+                          </Grid>
+                        </Button>
+                  </DataTemplate>
+                </ListBox.Resources>
               </ListBox>
             </DockPanel>
           </Border>
@@ -143,8 +149,8 @@
               <StackPanel Margin="28,25,12,20">
                 <DockPanel Margin="0,0,16,24">
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="Metadatos e imágenes" Style="{StaticResource SecondaryButton}" Click="OpenMetadata_Click" Margin="0,0,8,0" />
-                    <Button Content="Actualizar" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" />
+
+                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" ToolTip="Actualizar biblioteca (F5)" AutomationProperties.Name="Actualizar biblioteca" Width="38" Height="38" Padding="8"><Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="20" Height="20" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Stretch="Uniform" /></Button>
                   </StackPanel>
                   <StackPanel><TextBlock Text="Tu biblioteca" FontSize="28" FontWeight="Light" /><StackPanel Orientation="Horizontal" Margin="0,6,0,0"><TextBlock Text="{Binding Profile.GamesTotal}" Foreground="{DynamicResource MutedBrush}" /><TextBlock Text=" juegos en un solo lugar" Foreground="{DynamicResource MutedBrush}" /></StackPanel></StackPanel>
                 </DockPanel>
@@ -159,7 +165,7 @@
                 <StackPanel Margin="30,60,46,60" HorizontalAlignment="Center" MaxWidth="380" Visibility="{Binding HasGames, Converter={StaticResource InverseBooleanToVisibility}}"><TextBlock Text="{Binding EmptyStateTitle}" FontSize="23" TextAlignment="Center" /><TextBlock Text="{Binding EmptyStateDescription}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,22" /><Button Content="Añadir juego" Style="{StaticResource PrimaryButton}" Command="{Binding AddGameCommand}" HorizontalAlignment="Center" /></StackPanel>
               </StackPanel>
             </ScrollViewer>
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource InverseBooleanToVisibility}}">
+            <ScrollViewer x:Name="SelectedGameScroll" PreviewMouseWheel="SelectedGameScroll_PreviewMouseWheel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource InverseBooleanToVisibility}}">
               <ContentControl Content="{Binding SelectedGame}" HorizontalContentAlignment="Stretch">
                 <ContentControl.ContentTemplate><DataTemplate DataType="{x:Type models:Game}">
                   <StackPanel>
@@ -179,10 +185,15 @@
                       </Grid>
                     </Border>
                     <DockPanel Margin="30,17,30,8">
-                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button Content="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" /><Button Content="Agrupar juegos" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ManageGroupsCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" /><Button Content="Metadatos" Style="{StaticResource SecondaryButton}" Click="OpenMetadata_Click" Margin="6,0,0,0" /><Button Content="Editar" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.EditGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" /></StackPanel>
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <ToggleButton IsChecked="{Binding IsFavorite, Mode=OneWay}" Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=Window}}" ToolTip="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" AutomationProperties.Name="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" Width="38" Height="38" Margin="6,0,0,0">
+                          <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent" Padding="7"><Path x:Name="Star" Data="M10,0 L13,7 20,7 15,12 17,20 10,16 3,20 5,12 0,7 7,7 Z" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Fill="Transparent" /></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Star" Property="Fill" Value="{DynamicResource AccentBrush}" /></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
+                        </ToggleButton>
+                        <Button Content="Editar" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.EditGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" />
+                      </StackPanel>
                       <TextBlock Text="{Binding LastPlayedLabel}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
                     </DockPanel>
-                        <TabControl  Margin="30,8,30,26" Background="Transparent" BorderBrush="{DynamicResource LineBrush}" Height="330">
+                        <TabControl SelectedIndex="{Binding DataContext.SelectedGameTabIndex, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}" Margin="30,8,30,26" Background="Transparent" BorderBrush="{DynamicResource LineBrush}">
                           <TabItem Header="Resumen">
                             <Grid Margin="3,13,3,3">
                               <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
@@ -201,7 +212,7 @@
                               <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataCompanies, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" />
                               <TextBlock Grid.Row="6" Text="Valoraciones" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
                               <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataRatings, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" />
-                              <TextBlock Grid.Row="7" Grid.ColumnSpan="2" Text="{Binding DataContext.SelectedMetadataDescription, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" MaxHeight="110" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Grid.Row="7" Grid.ColumnSpan="2" Text="{Binding DataContext.SelectedMetadataDescription, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap"  />
                             </Grid>
                           </TabItem>
                           <TabItem Header="Logros">
@@ -239,43 +250,35 @@
                                 <ComboBox Grid.Column="2" Width="135" ItemsSource="{Binding DataContext.AchievementSortOptions, RelativeSource={RelativeSource AncestorType=Window}}"
                                           SelectedItem="{Binding DataContext.SelectedAchievementSort, RelativeSource={RelativeSource AncestorType=Window}, UpdateSourceTrigger=PropertyChanged}" />
                               </Grid>
-                              <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+                              <Border Grid.Row="3" Margin="0,14,0,0">
                                 <ItemsControl ItemsSource="{Binding DataContext.VisibleAchievements, RelativeSource={RelativeSource AncestorType=Window}}">
                                   <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type models:GameAchievement}">
                                       <Grid Margin="0,0,0,9">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="28" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                        <Border Width="23" Height="23" CornerRadius="4" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" VerticalAlignment="Top">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="58" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <Border Width="48" Height="48" CornerRadius="4" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" VerticalAlignment="Top">
                                           <Image Source="{Binding IconUrl, Converter={StaticResource FileImage}}" Stretch="UniformToFill" />
                                         </Border>
                                         <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Bottom"
                                                  HorizontalAlignment="Right" Margin="0,0,1,1"
                                                  Visibility="{Binding IsUnlocked, Converter={StaticResource BooleanToVisibility}}" />
                                         <StackPanel Grid.Column="1" Margin="5,0,0,0">
-                                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                          <TextBlock Text="{Binding Description}" Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                                          <TextBlock Text="{Binding Name}" FontSize="14" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                          <TextBlock Text="{Binding Description}" Foreground="{DynamicResource MutedBrush}" FontSize="12"
                                                      TextWrapping="Wrap" Margin="0,3,0,0" />
-                                          <TextBlock Text="{Binding DetailLabel}" Foreground="{DynamicResource AccentBrush}" FontSize="10"
+                                          <TextBlock Text="{Binding DetailLabel}" Foreground="{DynamicResource AccentBrush}" FontSize="12"
                                                      TextWrapping="Wrap" Margin="0,3,0,0" />
                                         </StackPanel>
                                         <TextBlock Grid.Column="2" Text="{Binding StateLabel}" Foreground="{DynamicResource MutedBrush}"
-                                                   FontSize="10" VerticalAlignment="Top" Margin="6,2,0,0" />
+                                                   FontSize="12" VerticalAlignment="Top" Margin="6,2,0,0" />
                                       </Grid>
                                     </DataTemplate>
                                   </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                              </ScrollViewer>
+                              </Border>
                             </Grid>
                           </TabItem>
-                          <TabItem Header="Organización">
-                            <StackPanel Margin="3,13,3,3">
-                              <TextBlock Text="Colecciones" Foreground="{DynamicResource MutedBrush}" />
-                              <TextBlock Text="{Binding Collections, TargetNullValue=Sin colección}" Margin="0,4,0,11" />
-                              <TextBlock Text="Disponibilidad" Foreground="{DynamicResource MutedBrush}" />
-                              <TextBlock Text="{Binding AvailabilityLabel}" Margin="0,4,0,0" />
-                              <Button Content="{Binding DataContext.HiddenLabel, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ToggleHiddenCommand, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Left" Margin="0,18,0,0" />
-                            </StackPanel>
-                          </TabItem>
+
                         </TabControl>
                   </StackPanel>
                 </DataTemplate></ContentControl.ContentTemplate>
@@ -294,7 +297,6 @@
               </Grid.RowDefinitions>
               <StackPanel>
                 <TextBlock Text="Tu perfil" FontSize="30" FontWeight="SemiBold" />
-                <TextBlock Text="Tu actividad de juego, guardada solo en este equipo." Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" />
               </StackPanel>
 
               <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18,15" Margin="0,24,0,0" Visibility="{Binding ShowStats, Converter={StaticResource BooleanToVisibility}}">
@@ -308,13 +310,13 @@
               </Border>
 
               <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18,16" Margin="0,12,0,0" Visibility="{Binding ShowStats, Converter={StaticResource BooleanToVisibility}}">
-                <StackPanel Visibility="{Binding ShowRecent, Converter={StaticResource BooleanToVisibility}}">
-                  <TextBlock Text="Actividad · últimas 52 semanas" FontSize="15" FontWeight="SemiBold" />
+                <StackPanel>
+                  <DockPanel><TextBlock Text="Actividad" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" /><ComboBox ItemsSource="{Binding ActivityPeriodOptions}" SelectedItem="{Binding SelectedActivityPeriod}" AutomationProperties.Name="Período de actividad" HorizontalAlignment="Right" Width="205" /></DockPanel>
                   <ItemsControl ItemsSource="{Binding ActivityWeeks}" Margin="0,14,0,0" Height="58">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate DataType="{x:Type models:ActivityBar}">
-                        <Grid VerticalAlignment="Bottom" Height="58" Margin="1,0" ToolTip="{Binding Label}">
+                        <Grid VerticalAlignment="Bottom" Height="58" Margin="1,0" ToolTip="{Binding Tooltip}" ToolTipService.ShowDuration="30000">
                           <Border Height="{Binding Height}" Background="{DynamicResource AccentBrush}" CornerRadius="2" VerticalAlignment="Bottom" Opacity="0.82" />
                         </Grid>
                       </DataTemplate>
@@ -381,8 +383,8 @@
                   <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
                     <StackPanel><TextBlock Text="LOGROS CONSEGUIDOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.AchievementCountLabel}" FontSize="20" FontWeight="SemiBold" Margin="0,7,14,0" /><TextBlock Text="{Binding Profile.AchievementPendingLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,12,0" /></StackPanel>
-                    <StackPanel Grid.Column="1"><TextBlock Text="JUEGOS AL 100 %" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.AchievementsHundredPercentGames}" FontSize="20" FontWeight="SemiBold" Margin="0,7,14,0" /></StackPanel>
-                    <StackPanel Grid.Column="2"><TextBlock Text="PREMIOS PLATINO EPIC" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.PlatinumGames}" FontSize="20" FontWeight="SemiBold" Margin="0,7,0,0" /><TextBlock Text="{Binding Profile.EpicXpLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" /></StackPanel>
+                    <StackPanel Grid.Column="1"><TextBlock Text="PLATINOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.PlatinumGames}" FontSize="20" FontWeight="SemiBold" Margin="0,7,14,0" /></StackPanel>
+                    <StackPanel Grid.Column="2"><TextBlock Text="EXPERIENCIA EPIC" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.EpicXpLabel}" ToolTip="{Binding Profile.EpicAwardLabel}" FontSize="20" FontWeight="SemiBold" Margin="0,7,0,0" /></StackPanel>
                   </Grid>
                   <TextBlock Grid.Row="1" Text="Últimos logros" FontWeight="SemiBold" Margin="0,16,0,5" />
                   <StackPanel Grid.Row="2">
@@ -407,7 +409,7 @@
         </TabItem>
 
         <TabItem>
-          <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="30,26,30,20">
+          <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" Margin="30,26,30,20">
             <Grid Margin="0,7,0,20" MaxWidth="900" HorizontalAlignment="Left">
               <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
               <StackPanel>
@@ -433,6 +435,7 @@
               <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="20" Margin="0,12,0,0">
                 <StackPanel>
                   <TextBlock Text="Biblioteca local" FontSize="17" FontWeight="SemiBold" />
+                  <Button Content="Metadatos e imágenes" Style="{StaticResource SecondaryButton}" Click="OpenMetadata_Click" HorizontalAlignment="Left" Margin="0,12,0,8" />
                   <TextBlock Text="Juegos, colecciones, sesiones y preferencias quedan en este equipo." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,14" />
                   <TextBlock Text="ARCHIVO DE DATOS" Style="{StaticResource SectionLabel}" />
                   <TextBlock Text="{Binding DatabaseLocation}" TextWrapping="Wrap" Margin="0,6,0,0" />

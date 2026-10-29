@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Models.Epic;
+using System.Collections.Concurrent;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -9,19 +10,24 @@ namespace LauncherLess.Desktop.Services.Epic;
 
 public sealed class EpicCatalogCache : IDisposable
 {
+    private const int CatalogFormatVersion = 4;
     private const int MaxImageBytes = 12 * 1024 * 1024;
     private readonly string _root;
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
     private readonly SemaphoreSlim _downloads = new(3,3);
+    private readonly ConcurrentDictionary<EpicFailure, byte> _storeMetadataFailures = new();
     public EpicCatalogCache(string root, HttpClient? http = null)
     {
         _root = Path.GetFullPath(root);
         _ownsHttp = http is null;
         _http = http ?? new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}) { Timeout = TimeSpan.FromSeconds(25) };
     }
-    private sealed record CachedCatalog(DateTimeOffset FetchedAtUtc, EpicCatalogItem Item);
+    private sealed record CachedCatalog(int Version, DateTimeOffset FetchedAtUtc, EpicCatalogItem Item, bool StoreMetadataFetched = false);
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+
+    public IReadOnlyCollection<EpicFailure> StoreMetadataFailureCategories => _storeMetadataFailures.Keys.ToArray();
+    public void ResetStoreMetadataDiagnostics() => _storeMetadataFailures.Clear();
 
     public async Task<EpicCatalogItem?> GetCatalogAsync(EpicApiClient api, EpicSession session, EpicLibraryItem item, CancellationToken ct)
     {
@@ -33,14 +39,60 @@ public sealed class EpicCatalogCache : IDisposable
                 cached = JsonSerializer.Deserialize<CachedCatalog>(await File.ReadAllTextAsync(path, ct));
         }
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException) { }
-        if (cached?.Item is { Title: not null, Categories: not null, Images: not null } && cached.Item.Images.All(i=>i is not null && i.Url is not null && i.Type is not null) && cached.FetchedAtUtc > DateTimeOffset.UtcNow.AddHours(-24)) return cached.Item;
+        if (cached is { Version: CatalogFormatVersion, Item: { Title: not null, Categories: not null, Images: not null } }
+            && cached.Item.Images.All(i=>i is not null && i.Url is not null && i.Type is not null)
+            && cached.FetchedAtUtc > DateTimeOffset.UtcNow.AddHours(-24))
+        {
+            if (cached.StoreMetadataFetched) return cached.Item;
+            var enriched = await AddStoreMetadataAsync(api, session, item, cached.Item, ct);
+            if (enriched.StoreMetadataFetched)
+            {
+                try
+                {
+                    await AtomicWriteAsync(path, JsonSerializer.SerializeToUtf8Bytes(
+                        new CachedCatalog(CatalogFormatVersion, cached.FetchedAtUtc, enriched.Item, true)), ct);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            }
+            return enriched.Item;
+        }
         var catalog = await api.GetCatalogAsync(session, item, ct);
         if (catalog is not null)
         {
-            try { await AtomicWriteAsync(path, JsonSerializer.SerializeToUtf8Bytes(new CachedCatalog(DateTimeOffset.UtcNow, catalog)), ct); }
+            var enriched = await AddStoreMetadataAsync(api, session, item, catalog, ct);
+            try { await AtomicWriteAsync(path, JsonSerializer.SerializeToUtf8Bytes(new CachedCatalog(CatalogFormatVersion,
+                DateTimeOffset.UtcNow, enriched.Item, enriched.StoreMetadataFetched)), ct); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            return enriched.Item;
         }
         return catalog;
+    }
+
+    private async Task<(EpicCatalogItem Item, bool StoreMetadataFetched)> AddStoreMetadataAsync(
+        EpicApiClient api, EpicSession session, EpicLibraryItem ownedItem, EpicCatalogItem catalog, CancellationToken ct)
+    {
+        try
+        {
+            var store = await api.GetStoreMetadataAsync(session, ownedItem, ct);
+            var fallbackDescription = string.Equals(catalog.Description?.Trim(), catalog.Title.Trim(), StringComparison.OrdinalIgnoreCase)
+                ? null : catalog.Description;
+            var storeDescription = string.Equals(store.Description?.Trim(), catalog.Title.Trim(), StringComparison.OrdinalIgnoreCase)
+                ? null : store.Description;
+            var genres = store.Genres is { Count: > 0 } ? store.Genres : catalog.Genres;
+            return (catalog with
+            {
+                Description = storeDescription ?? fallbackDescription,
+                ReleaseDate = store.ReleaseDate ?? catalog.ReleaseDate,
+                Genres = genres,
+                Developer = store.Developer ?? catalog.Developer,
+                Publisher = store.Publisher ?? catalog.Publisher
+            }, true);
+        }
+        catch (EpicApiException exception) when (exception.Failure is EpicFailure.Authentication or EpicFailure.Permission or EpicFailure.RateLimited or EpicFailure.Service or EpicFailure.Protocol)
+        {
+            _storeMetadataFailures.TryAdd(exception.Failure, 0);
+            return (catalog, false);
+        }
     }
 
     public static EpicImage? SelectImage(IReadOnlyList<EpicImage> images, bool portrait)

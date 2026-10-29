@@ -36,6 +36,10 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the local data model, connector flow,
 The current interface tokens and component rules are in [DESIGN.md](DESIGN.md); the observed Steam reference and implementation mapping are recorded in [the interface study](docs/STEAM_INTERFACE_STUDY.md).
 The delivered organization, background sync, settings and backup behavior is described in [the 0.9.0 implementation notes](docs/LIBRARY_MANAGEMENT_DELIVERY.md).
 
+Global **Metadatos e imágenes** tools live in **Ajustes**. Use **Editar** on a game for its information, local launch paths, metadata, artwork, collections and copies. The sidebar has collapsible Favorites, All and collection groups; right-click a game for its actions. Uninstall is enabled only for an installation with a verified native uninstall mechanism.
+
+Profile activity can show 52 weeks, 14 days or 7 days, with time totals and the top three games for each interval. It uses sessions recorded by LauncherLess. A game earns one profile platinum when any supported copy has a verified, nonempty achievement set at 100%; official Epic awards and XP remain provider information.
+
 ## Steam
 
 Open **Conexiones** and enter the numeric SteamID64 plus a Steam Web API key. LauncherLess stores the key encrypted with Windows DPAPI for the current user. Steam must expose the profile's game details for library and playtime import. Importing the library refreshes owned games, playtime, last-played dates, and Steam's game icons. Achievement definitions and unlocks are synchronized per game from its **Logros** tab. The API does not provide historical play sessions, so the activity chart continues to count sessions launched from LauncherLess. When an exact game title already exists once, Steam is grouped as another launch source and its hours are added to that game's total.

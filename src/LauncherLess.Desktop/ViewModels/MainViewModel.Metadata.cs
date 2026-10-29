@@ -65,7 +65,7 @@ public sealed partial class MainViewModel
             if (!string.IsNullOrWhiteSpace(provider))
             {
                 var source = SelectedGameMetadata.Fields.TryGetValue(GameMetadataField.ProviderRating, out var fieldValue)
-                    ? fieldValue.Source switch { MetadataFieldSource.Steam => "Metacritic", MetadataFieldSource.Igdb => "IGDB", _ => "Valoración del proveedor" }
+                    ? fieldValue.Source switch { MetadataFieldSource.Steam => "Metacritic", MetadataFieldSource.Igdb => "IGDB", MetadataFieldSource.Epic => "Epic Games", _ => "Valoración del proveedor" }
                     : "Valoración del proveedor";
                 values.Add(source + ": " + MetadataValueCodec.ToDisplay(GameMetadataField.ProviderRating, provider) + " / 100");
             }

@@ -32,7 +32,8 @@ public enum MetadataFieldSource
 {
     Manual,
     Igdb,
-    Steam
+    Steam,
+    Epic
 }
 
 public sealed record GameMetadataFieldValue(

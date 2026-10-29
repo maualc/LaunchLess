@@ -16,10 +16,12 @@ public sealed partial class EpicLibrarySyncService(EpicApiClient api, EpicSessio
         if (!await _sync.WaitAsync(0, ct)) throw new InvalidOperationException("Ya hay una sincronización de Epic en curso.");
         var operation=Guid.NewGuid().ToString("N");
         LastInventoryCommitted=false;
+        _cache.ResetStoreMetadataDiagnostics();
         _log.Write(operation,EpicDiagnosticStage.Started);
         try
         {
             var session = await sessions.GetValidAsync(ct: ct);
+            _log.Write(operation,EpicDiagnosticStage.SessionReady);
             async Task<T> AuthorizedAsync<T>(Func<EpicSession,Task<T>> action)
             {
                 var used=session;
@@ -32,6 +34,7 @@ public sealed partial class EpicLibrarySyncService(EpicApiClient api, EpicSessio
                 }
             }
             var items = await AuthorizedAsync(s=>api.GetLibraryAsync(s, progress, ct));
+            _log.Write(operation,EpicDiagnosticStage.LibraryRead);
             var games = new ConcurrentBag<EpicOwnedGame>(); var pending = 0; var excluded = 0; var completed=0;
             await Parallel.ForEachAsync(items,new ParallelOptions { MaxDegreeOfParallelism=3,CancellationToken=ct },async(item,token)=>
             {
@@ -46,14 +49,21 @@ public sealed partial class EpicLibrarySyncService(EpicApiClient api, EpicSessio
                 catch (EpicApiException exception) when (exception.Failure is EpicFailure.Service or EpicFailure.Protocol or EpicFailure.RateLimited) { Interlocked.Increment(ref pending); }
                 progress?.Report($"Consultando catálogo de Epic · {Interlocked.Increment(ref completed)} de {items.Count}…");
             });
+            _log.Write(operation,EpicDiagnosticStage.CatalogRead);
+            foreach (var failure in _cache.StoreMetadataFailureCategories)
+                _log.Write(operation,EpicDiagnosticStage.StoreMetadataUnavailable,failure);
             progress?.Report("Comprobando instalaciones locales de Epic…");
             var installed = await Task.Run(() => _scanner.Scan(), ct);
+            _log.Write(operation,EpicDiagnosticStage.InstallationsScanned);
             // Local discovery has no ownership semantics; the account snapshot below is atomic.
             var local = await store.UpsertInstalledGamesAsync(installed.Games, ct);
             progress?.Report("Guardando la biblioteca de Epic…");
             var report = await store.ApplyEpicSnapshotAsync(new EpicLibrarySnapshot(session.AccountId, items, games.ToArray(), installed, excluded, pending, onlyInstalled), ct);
             LastInventoryCommitted=true;
             _log.Write(operation,EpicDiagnosticStage.InventoryStored);
+            progress?.Report("Importando metadatos de Epic…");
+            var metadataUpdated = await store.ApplyEpicCatalogMetadataAsync(session.AccountId, games.ToArray(), ct);
+            _log.Write(operation,EpicDiagnosticStage.StoreMetadataImported);
             progress?.Report("Actualizando horas de Epic…");
             IReadOnlyDictionary<string,long>? times = null;
             try { times = await AuthorizedAsync(s=>api.GetPlaytimeAsync(s, ct)); }
@@ -69,7 +79,8 @@ public sealed partial class EpicLibrarySyncService(EpicApiClient api, EpicSessio
             var enrichment = await store.ApplyEpicEnrichmentAsync(session.AccountId, times, media.ToArray(), ct);
             _log.Write(operation,EpicDiagnosticStage.Completed);
             return report with { Added = report.Added + local.AddedGames, Linked = report.Linked + local.LinkedCopies,
-                PlaytimeUpdated = enrichment.PlaytimeUpdated, MediaUpdated = enrichment.MediaUpdated, EnrichmentPending = enrichment.Pending, PlaytimeUnavailable=enrichment.PlaytimeUnavailable };
+                PlaytimeUpdated = enrichment.PlaytimeUpdated, MediaUpdated = enrichment.MediaUpdated, EnrichmentPending = enrichment.Pending,
+                PlaytimeUnavailable=enrichment.PlaytimeUnavailable, MetadataUpdated=metadataUpdated };
         }
         catch(OperationCanceledException) { _log.Write(operation,EpicDiagnosticStage.Cancelled); throw; }
         catch(EpicApiException exception) { exception.OperationId=operation; _log.Write(operation,EpicDiagnosticStage.Failed,exception.Failure); throw; }

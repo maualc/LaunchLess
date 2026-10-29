@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Infrastructure;
+using System.IO;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Metadata;

@@ -1,0 +1,156 @@
+using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Metadata;
+using Microsoft.Win32;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace LauncherLess.Desktop;
+
+public sealed class GameEditorWindow : Window
+{
+    private readonly LibraryStore _store;
+    private readonly Game _game;
+    private readonly GameMetadataService _metadata;
+    private readonly LibraryOperationGate _gate;
+    private readonly TextBox _title = Input(), _platform = Input(), _tags = Input(), _newCollection = Input();
+    private readonly CheckBox _favorite = new() { Content = "Favorito" }, _hidden = new() { Content = "Oculto" };
+    private readonly List<(SidebarCollection Collection, CheckBox Toggle)> _collections = [];
+    private readonly List<(GameCopy Copy, TextBox Path, TextBox Arguments, TextBox Directory, TextBox Rom)> _routes = [];
+    private readonly Dictionary<GameMetadataField, TextBox> _fields = [];
+    private readonly Dictionary<GameMetadataField, string> _originalFields = [];
+    private readonly Dictionary<MetadataImageRole, MetadataImageEdit> _images = [];
+    private readonly StackPanel _metadataPanel = new(), _organization = new();
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
+    private readonly Button _save = new() { Content = "Guardar cambios", IsDefault = true };
+    private bool _saving;
+    public bool OrganizeCopiesRequested { get; private set; }
+
+    public GameEditorWindow(LibraryStore store, Game game, GameMetadataService metadata, LibraryOperationGate gate)
+    {
+        _store = store; _game = game; _metadata = metadata; _gate = gate;
+        Title = "Editar · " + game.Title; Width = 780; Height = 760; MinWidth = 590; MinHeight = 480;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
+        var root = new DockPanel { Margin = new Thickness(22) }; root.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush"); Content = root;
+        var actions = new DockPanel { Margin = new Thickness(0, 14, 0, 0) }; DockPanel.SetDock(actions, Dock.Bottom); root.Children.Add(actions);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        _save.SetResourceReference(StyleProperty, "PrimaryButton");
+        _save.Click += async (_, _) => await SaveAsync(false);
+        var cancel = ActionButton("Cerrar", () => { Close(); return Task.CompletedTask; });
+        cancel.IsCancel = true;
+        buttons.Children.Add(cancel); buttons.Children.Add(_save); DockPanel.SetDock(buttons, Dock.Right); actions.Children.Add(buttons); actions.Children.Add(_status);
+        var heading = new TextBlock { Text = "Editar juego", FontSize = 25, Margin = new Thickness(0, 0, 0, 15) };
+        DockPanel.SetDock(heading, Dock.Top); root.Children.Add(heading);
+        var tabs = new TabControl(); root.Children.Add(tabs);
+        var general = new StackPanel(); _title.Text = game.Title; _platform.Text = game.Platform; _tags.Text = game.Tags;
+        Field(general, "Nombre", _title); Field(general, "Plataforma", _platform); Field(general, "Etiquetas", _tags);
+        foreach (var copy in game.Copies.Where(copy => copy.Store is "Equipo" or "Emulador"))
+        {
+            var path = Input(copy.LaunchTarget); var args = Input(copy.Arguments); var directory = Input(copy.WorkingDirectory); var rom = Input(copy.Store == "Emulador" ? copy.ExternalId : "");
+            var routes = new StackPanel(); Field(routes, "Ejecutable", path); Field(routes, "Argumentos", args); Field(routes, "Carpeta de inicio", directory);
+            if (copy.Store == "Emulador") Field(routes, "ROM", rom);
+            general.Children.Add(new Expander { Header = copy.DisplayLabel + " · " + copy.LaunchTarget, Content = routes, Margin = new Thickness(0, 12, 0, 8) });
+            _routes.Add((copy, path, args, directory, rom));
+        }
+        if (_routes.Count == 0) general.Children.Add(Label("Las rutas y las identidades de tienda se gestionan desde su cliente."));
+        tabs.Items.Add(Tab("Información y rutas", general)); tabs.Items.Add(Tab("Metadatos e imágenes", _metadataPanel)); tabs.Items.Add(Tab("Organización y copias", _organization));
+        _favorite.IsChecked = game.IsFavorite; _hidden.IsChecked = game.IsHidden;
+        _organization.Children.Add(_favorite); _organization.Children.Add(_hidden);
+        _organization.Children.Add(Label("Categorías"));
+        Loaded += async (_, _) =>
+        {
+            _save.IsEnabled = false;
+            try
+            {
+                foreach (var collection in await _store.GetSidebarCollectionsAsync())
+                {
+                    var toggle = new CheckBox { Content = collection.Name, IsChecked = collection.GameIds.Contains(game.Id), Margin = new Thickness(0, 5, 0, 5) };
+                    _collections.Add((collection, toggle)); _organization.Children.Add(toggle);
+                }
+                Field(_organization, "Nueva categoría", _newCollection);
+                _organization.Children.Add(Label("Copias disponibles"));
+                foreach (var copy in game.Copies) _organization.Children.Add(Label(copy.DisplayLabel + " · " + copy.LaunchDescription));
+                _organization.Children.Add(ActionButton("Guardar y organizar copias…", () => SaveAsync(true)));
+                await LoadMetadataAsync(); _save.IsEnabled = true;
+            }
+            catch (Exception error) { _status.Text = error.Message; }
+        };
+        Closing += (_, e) => { if (_saving) e.Cancel = true; };
+    }
+    private async Task LoadMetadataAsync()
+    {
+        var snapshot = await _metadata.GetSnapshotAsync(_game.Id);
+        _metadataPanel.Children.Clear(); _fields.Clear(); _originalFields.Clear();
+        foreach (var field in Enum.GetValues<GameMetadataField>())
+        {
+            var input = Input(snapshot.GetDisplayValue(field));
+            if (field == GameMetadataField.Description) { input.AcceptsReturn = true; input.Height = 130; input.TextWrapping = TextWrapping.Wrap; input.VerticalContentAlignment = VerticalAlignment.Top; }
+            _fields[field] = input; _originalFields[field] = input.Text;
+            Field(_metadataPanel, FieldName(field), input);
+        }
+        foreach (var role in Enum.GetValues<MetadataImageRole>())
+        {
+            var roleName = role switch { MetadataImageRole.Cover => "Carátula", MetadataImageRole.Background => "Fondo", _ => "Icono" };
+            var path = new TextBlock { Text = snapshot.Images.TryGetValue(role, out var image) ? image.LocalPath : "Sin imagen manual", TextWrapping = TextWrapping.Wrap };
+            _metadataPanel.Children.Add(Label(roleName)); _metadataPanel.Children.Add(path);
+            var buttons = new WrapPanel();
+            buttons.Children.Add(ActionButton("Elegir archivo…", () =>
+            {
+                var picker = new OpenFileDialog { Filter = "Imágenes|*.png;*.jpg;*.jpeg;*.bmp;*.gif", CheckFileExists = true };
+                if (picker.ShowDialog(this) == true) { _images[role] = new(MetadataChangeAction.Set, LocalPath: picker.FileName); path.Text = picker.FileName; }
+                return Task.CompletedTask;
+            }));
+            buttons.Children.Add(ActionButton("Quitar imagen manual", () => { _images[role] = new(MetadataChangeAction.Clear); path.Text = "Se quitará la imagen manual"; return Task.CompletedTask; }));
+            _metadataPanel.Children.Add(buttons);
+        }
+        _metadataPanel.Children.Add(ActionButton("Buscar datos e imágenes del proveedor…", async () =>
+        {
+            if (MessageBox.Show(this, "La búsqueda tiene su propia vista previa y guardado. Se descartarán los cambios de metadatos que aún no hayas guardado en este editor. ¿Continuar?", "Buscar metadatos", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            new MetadataManagerWindow(_store, _metadata, _game.Id, singleGame: true) { Owner = this }.ShowDialog();
+            _images.Clear(); await LoadMetadataAsync();
+        }));
+    }
+    private async Task SaveAsync(bool organize)
+    {
+        if (_saving) return;
+        _saving = true; _save.IsEnabled = false; IsEnabled = false;
+        try
+        {
+            var fields = _fields.Where(pair => pair.Value.Text != _originalFields[pair.Key]).ToDictionary(pair => pair.Key,
+                pair => new MetadataFieldEdit(string.IsNullOrWhiteSpace(pair.Value.Text) ? MetadataChangeAction.Clear : MetadataChangeAction.Set, pair.Value.Text));
+            var preview = await _metadata.CreateManualPreviewAsync([_game.Id], fields, _images);
+            var routes = _routes.Where(row => row.Path.Text != row.Copy.LaunchTarget || row.Arguments.Text != row.Copy.Arguments || row.Directory.Text != row.Copy.WorkingDirectory || row.Copy.Store == "Emulador" && row.Rom.Text != row.Copy.ExternalId)
+                .Select(row => new LocalCopyUpdate(row.Copy.Id, row.Path.Text.Trim(), row.Arguments.Text, row.Directory.Text.Trim(), row.Rom.Text.Trim())).ToArray();
+            var update = new GameDetailsUpdate(_game.Id, _title.Text, _platform.Text, _tags.Text, _favorite.IsChecked == true, _hidden.IsChecked == true,
+                _collections.Where(row => row.Toggle.IsChecked == true).Select(row => row.Collection.Id).ToArray(), string.IsNullOrWhiteSpace(_newCollection.Text) ? [] : [_newCollection.Text], routes);
+            await using (await _gate.EnterAsync()) await _store.SaveGameDetailsAsync(update);
+            if (preview.ChangedGameCount > 0)
+            {
+                var result = await _metadata.ApplyPreviewAsync(preview);
+                if (result.Items.Any(item => item.State is not (MetadataApplyState.Applied or MetadataApplyState.Unchanged)))
+                    throw new InvalidOperationException("La información general está guardada. No se aplicaron todos los metadatos; revisa los cambios y vuelve a intentarlo.");
+            }
+            OrganizeCopiesRequested = organize; _saving = false; DialogResult = true;
+        }
+        catch (Exception error) { _status.Text = error.Message; }
+        finally { _saving = false; _save.IsEnabled = true; IsEnabled = true; }
+    }
+    private static TextBox Input(string value = "") => new() { Text = value, Margin = new Thickness(0, 3, 0, 10) };
+    private static TextBlock Label(string value) => new() { Text = value, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 4) };
+    private static void Field(Panel panel, string label, UIElement input) { panel.Children.Add(Label(label)); panel.Children.Add(input); }
+    private static TabItem Tab(string name, UIElement content) => new() { Header = name, Content = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(4, 12, 4, 0) } };
+    private Button ActionButton(string text, Func<Task> action)
+    {
+        var button = new Button { Content = text, Margin = new Thickness(0, 6, 8, 4), HorizontalAlignment = HorizontalAlignment.Left };
+        button.SetResourceReference(StyleProperty, "SecondaryButton");
+        button.Click += async (_, _) => { try { button.IsEnabled = false; await action(); } catch (Exception error) { _status.Text = error.Message; } finally { button.IsEnabled = true; } };
+        return button;
+    }
+    private static string FieldName(GameMetadataField field) => field switch
+    {
+        GameMetadataField.Description => "Descripción", GameMetadataField.ReleaseDate => "Lanzamiento (aaaa-mm-dd)", GameMetadataField.Genres => "Géneros",
+        GameMetadataField.Developers => "Desarrolladores", GameMetadataField.Publishers => "Editoras", GameMetadataField.UserRating => "Tu valoración / 10", _ => "Valoración del proveedor / 100"
+    };
+}

@@ -1,0 +1,173 @@
+using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Services;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Threading;
+
+namespace LauncherLess.Desktop;
+
+public partial class MainWindow
+{
+    private GameUninstallService? _uninstaller;
+    private readonly HashSet<long> _uninstalling = [];
+    private GameCopy? _pendingUninstall;
+    private bool _checkingInstallation;
+    private long? _detailGameId;
+    private int _detailViewGeneration;
+    private void SelectedGameScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not ScrollViewer scroll || e.Delta == 0) return;
+        for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, scroll);)
+        {
+            if (node is ComboBox { IsDropDownOpen: true }) return;
+            if (node is TextBox { AcceptsReturn: true } or Slider) return;
+            node = node is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                ? System.Windows.Media.VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
+        }
+        var step = SystemParameters.WheelScrollLines < 0 ? scroll.ViewportHeight : 16d * SystemParameters.WheelScrollLines;
+        scroll.ScrollToVerticalOffset(scroll.VerticalOffset - e.Delta / 120d * step);
+        e.Handled = true;
+    }
+    private void InitializeLibraryPresentation()
+    {
+        _uninstaller = new GameUninstallService(_store);
+        _viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(_viewModel.SelectedGame)) return;
+            var id = _viewModel.SelectedGame?.Id;
+            var changedGame = _detailGameId != id;
+            var offset = changedGame ? 0 : SelectedGameScroll.VerticalOffset;
+            _detailGameId = id;
+            var generation = ++_detailViewGeneration;
+            Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
+            {
+                if (generation == _detailViewGeneration && _viewModel.SelectedGame?.Id == id)
+                    SelectedGameScroll.ScrollToVerticalOffset(offset);
+            }));
+        };
+        Activated += async (_, _) => await CheckPendingInstallationAsync();
+    }
+    private async void SidebarGame_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: Game game } target) return;
+        e.Handled = true;
+        var menu = await BuildGameContextMenuAsync(game);
+        if (_exitCancellation.IsCancellationRequested) return;
+        menu.PlacementTarget = target; menu.Placement = PlacementMode.MousePoint;
+        target.ContextMenu = menu; menu.IsOpen = true;
+    }
+    private async Task<ContextMenu> BuildGameContextMenuAsync(Game game)
+    {
+        var menu = new ContextMenu();
+        void Action(string title, Func<Game, Task> action)
+        {
+            var item = new MenuItem { Header = title };
+            item.Click += async (_, _) =>
+            {
+                try
+                {
+                    var current = _viewModel.Games.FirstOrDefault(candidate => candidate.Id == game.Id);
+                    if (current is null) throw new InvalidOperationException("El juego ya no está en esta vista. Actualiza la biblioteca.");
+                    _viewModel.SelectedGame = current;
+                    await action(current);
+                }
+                catch (Exception error) { _viewModel.SetStatusMessage(error.Message); }
+            };
+            menu.Items.Add(item);
+        }
+        if (game.Copies.Count > 1)
+        {
+            var launch = new MenuItem { Header = "Iniciar o instalar" };
+            foreach (var copy in game.Copies)
+            {
+                var item = new MenuItem { Header = copy.DisplayLabel + " · " + CopyActionLabel(copy) };
+                item.Click += async (_, _) =>
+                {
+                    var current = _viewModel.Games.FirstOrDefault(candidate => candidate.Id == game.Id);
+                    var selectedCopy = current?.Copies.FirstOrDefault(candidate => candidate.Id == copy.Id);
+                    if (current is null || selectedCopy is null) { _viewModel.SetStatusMessage("La copia ya no está disponible."); return; }
+                    _viewModel.SelectedGame = current; _viewModel.SelectedGameCopy = selectedCopy;
+                    await _viewModel.LaunchGameCommand.ExecuteAsync();
+                };
+                launch.Items.Add(item);
+            }
+            menu.Items.Add(launch);
+        }
+        else Action(game.Copies.Count == 0 ? "Iniciar" : CopyActionLabel(game.Copies[0]), _ => _viewModel.LaunchGameCommand.ExecuteAsync());
+        Action("Editar", _ => { _viewModel.EditGameCommand.Execute(null); return Task.CompletedTask; });
+        Action(game.IsFavorite ? "Quitar de favoritos" : "Añadir a favoritos", _ => _viewModel.ToggleFavoriteCommand.ExecuteAsync());
+        Action(game.IsHidden ? "Mostrar en biblioteca" : "Ocultar", _ => _viewModel.ToggleHiddenCommand.ExecuteAsync());
+        var uninstall = new MenuItem { Header = "Desinstalar", ToolTip = "Comprobando las instalaciones…" };
+        menu.Items.Add(new Separator()); menu.Items.Add(uninstall);
+        try
+        {
+            foreach (var copy in game.Copies)
+            {
+                var capability = await Task.Run(() => _uninstaller!.GetCapabilityAsync(copy, _exitCancellation.Token));
+                var item = new MenuItem { Header = copy.DisplayLabel + " · " + (string.IsNullOrWhiteSpace(capability.Location) ? "Sin instalación" : capability.Location), IsEnabled = capability.Available && !_uninstalling.Contains(copy.Id), ToolTip = capability.Reason };
+                ToolTipService.SetShowOnDisabled(item, true);
+                if (game.Copies.Count == 1)
+                {
+                    uninstall.IsEnabled = item.IsEnabled;
+                    uninstall.ToolTip = capability.Reason + "\n" + capability.Location;
+                    ToolTipService.SetShowOnDisabled(uninstall, true);
+                    uninstall.Click += async (_, _) => await UninstallCopyAsync(game, copy, capability);
+                }
+                else
+                {
+                    item.Click += async (_, _) => await UninstallCopyAsync(game, copy, capability);
+                    uninstall.Items.Add(item);
+                }
+            }
+            if (game.Copies.Count == 0) { uninstall.IsEnabled = false; uninstall.ToolTip = "No hay una copia con desinstalador verificable."; ToolTipService.SetShowOnDisabled(uninstall, true); }
+        }
+        catch (OperationCanceledException) { menu.IsOpen = false; }
+        catch (Exception error) { uninstall.IsEnabled = false; uninstall.ToolTip = error.Message; }
+        return menu;
+    }
+
+    private static string CopyActionLabel(GameCopy copy) => copy.Store switch
+    {
+        "Steam" when !copy.IsInstalled => "Instalar en Steam",
+        "Epic" when !copy.IsInstalled => "Abrir Epic Games",
+        "GOG" when !File.Exists(copy.LaunchTarget) => "Abrir GOG Galaxy",
+        _ => "Iniciar"
+    };
+    private async Task UninstallCopyAsync(Game game, GameCopy copy, UninstallCapability capability)
+    {
+        if (!_uninstalling.Add(copy.Id)) return;
+        try
+        {
+            if (MessageBox.Show(this, $"¿Desinstalar {game.Title}?\n\n{copy.DisplayLabel}\n{capability.Location}\n\nSe conservarán la ficha y el historial de LauncherLess.", "Desinstalar juego", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            var result = await Task.Run(() => _uninstaller!.UninstallAsync(copy, _exitCancellation.Token));
+            if (result.ExitCode is { } code && code != 0) { _viewModel.SetStatusMessage($"El desinstalador terminó con el código {code}. Puede haberse cancelado."); return; }
+            _pendingUninstall = copy;
+            _viewModel.SetStatusMessage("Solicitud de desinstalación enviada. Se comprobará la instalación al regresar a LauncherLess.");
+            await CheckPendingInstallationAsync();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) { _viewModel.SetStatusMessage("No se pudo desinstalar: " + error.Message); }
+        finally { _uninstalling.Remove(copy.Id); }
+    }
+    private async Task CheckPendingInstallationAsync()
+    {
+        if (_checkingInstallation || _pendingUninstall is not { } pending || _exitCancellation.IsCancellationRequested) return;
+        _checkingInstallation = true;
+        try
+        {
+            if (pending.Store == "Epic")
+                await _store.ReconcileEpicInstallationsAsync(await Task.Run(() => new Services.Epic.EpicInstalledGameScanner().Scan(), _exitCancellation.Token), _exitCancellation.Token);
+            await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true);
+            var games = (await _store.GetGamesAsync("", "all", "Todas las colecciones", _exitCancellation.Token))
+                .Concat(await _store.GetGamesAsync("", "hidden", "Todas las colecciones", _exitCancellation.Token));
+            var copy = games.SelectMany(game => game.Copies).FirstOrDefault(copy => copy.Id == pending.Id);
+            if (copy is { IsInstalled: false }) { _pendingUninstall = null; _viewModel.SetStatusMessage("La copia ya no está instalada. Se conserva su historial."); }
+            else _viewModel.SetStatusMessage("La copia sigue instalada; la desinstalación puede estar pendiente o haberse cancelado.");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) { _viewModel.SetStatusMessage("No se pudo verificar la instalación: " + error.Message); }
+        finally { _checkingInstallation = false; }
+    }
+}

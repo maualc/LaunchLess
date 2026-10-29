@@ -5,7 +5,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 8;
+    public const int CurrentVersion = 9;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -457,6 +457,45 @@ public static class DatabaseMigrations
                     PRAGMA user_version=8;
                     """;
                 await storeMetadata.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 9)
+            {
+                await using var epicMetadata = Command(connection, transaction);
+                epicMetadata.CommandText = """
+                    DROP INDEX IF EXISTS IX_GameMetadataFields_Source;
+                    ALTER TABLE GameMetadataFields RENAME TO GameMetadataFields_v8;
+                    CREATE TABLE GameMetadataFields (
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        Field TEXT NOT NULL CHECK(Field IN ('Description','ReleaseDate','Genres','Developers','Publishers','UserRating','ProviderRating')),
+                        Value TEXT,
+                        Source TEXT NOT NULL CHECK(Source IN ('Manual','Igdb','Steam','Epic')),
+                        ProviderId TEXT,
+                        ObservedAtUtc TEXT,
+                        IsManualOverride INTEGER NOT NULL DEFAULT 0 CHECK(IsManualOverride IN (0,1)),
+                        PRIMARY KEY(GameId,Field));
+                    INSERT INTO GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride)
+                        SELECT GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride FROM GameMetadataFields_v8;
+                    DROP TABLE GameMetadataFields_v8;
+                    CREATE INDEX IX_GameMetadataFields_Source ON GameMetadataFields(Source,ProviderId);
+
+                    DROP INDEX IF EXISTS IX_GameMetadataMedia_Source;
+                    ALTER TABLE GameMetadataMedia RENAME TO GameMetadataMedia_v8;
+                    CREATE TABLE GameMetadataMedia (
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        Role TEXT NOT NULL CHECK(Role IN ('Cover','Background','Icon')),
+                        LocalPath TEXT NOT NULL,
+                        Source TEXT NOT NULL CHECK(Source IN ('Manual','Igdb','Steam','Epic')),
+                        ProviderUrl TEXT,
+                        IsManual INTEGER NOT NULL DEFAULT 0 CHECK(IsManual IN (0,1)),
+                        UpdatedAtUtc TEXT NOT NULL,
+                        PRIMARY KEY(GameId,Role));
+                    INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc)
+                        SELECT GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc FROM GameMetadataMedia_v8;
+                    DROP TABLE GameMetadataMedia_v8;
+                    CREATE INDEX IX_GameMetadataMedia_Source ON GameMetadataMedia(Source,Role);
+                    PRAGMA user_version=9;
+                    """;
+                await epicMetadata.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

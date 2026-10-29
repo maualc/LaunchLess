@@ -38,9 +38,11 @@ public sealed class AsyncRelayCommand(Func<Task> execute, Func<bool>? canExecute
 
     public bool CanExecute(object? parameter) => !_isRunning && (canExecute?.Invoke() ?? true);
 
-    public async void Execute(object? parameter)
+    public async void Execute(object? parameter) => await ExecuteAsync();
+
+    public async Task ExecuteAsync()
     {
-        if (!CanExecute(parameter))
+        if (!CanExecute(null))
         {
             return;
         }

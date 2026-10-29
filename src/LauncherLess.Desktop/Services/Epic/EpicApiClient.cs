@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -146,7 +147,7 @@ public sealed partial class EpicApiClient : IDisposable
                         await Task.Delay(delay < TimeSpan.Zero ? TimeSpan.Zero : delay, ct);
                         continue;
                     }
-                    throw HttpError(response.StatusCode);
+                    throw HttpError(response.StatusCode, await ReadErrorContentAsync(response.Content, ct));
                 }
                 if (response.Content.Headers.ContentLength > _options.MaxResponseBytes) throw new EpicApiException(EpicFailure.Protocol, "La respuesta de Epic supera el tamaño previsto. Se conserva la biblioteca anterior.");
                 await using var stream = await response.Content.ReadAsStreamAsync(ct);
@@ -187,18 +188,57 @@ public sealed partial class EpicApiClient : IDisposable
         return request;
     }
 
-    private static EpicApiException HttpError(HttpStatusCode status)
+    private static async Task<string?> ReadErrorContentAsync(HttpContent content, CancellationToken ct)
     {
+        const int maxBytes = 16 * 1024;
+        if (content.Headers.ContentLength is > maxBytes) return null;
+        try
+        {
+            await using var stream = await content.ReadAsStreamAsync(ct);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[4096];
+            while (buffer.Length <= maxBytes)
+            {
+                var read = await stream.ReadAsync(chunk.AsMemory(0, Math.Min(chunk.Length, maxBytes + 1 - (int)buffer.Length)), ct);
+                if (read == 0) break;
+                buffer.Write(chunk, 0, read);
+            }
+            if (buffer.Length > maxBytes) return null;
+            return Encoding.UTF8.GetString(buffer.ToArray());
+        }
+        catch (Exception exception) when (exception is HttpRequestException or IOException or NotSupportedException) { return null; }
+    }
+
+    private static EpicApiException HttpError(HttpStatusCode status, string? responseContent = null)
+    {
+        var authenticationRejected = status == HttpStatusCode.Unauthorized
+            || status == HttpStatusCode.BadRequest && LooksLikeAuthenticationError(responseContent);
         var exception = status switch
         {
-            HttpStatusCode.Unauthorized or HttpStatusCode.BadRequest => new EpicApiException(EpicFailure.Authentication, "Epic rechazó el código o la sesión. Solicita un código nuevo y vuelve a conectar."),
+            _ when authenticationRejected => new EpicApiException(EpicFailure.Authentication, "Epic rechazó el código o la sesión. Solicita un código nuevo y vuelve a conectar."),
             HttpStatusCode.Forbidden => new EpicApiException(EpicFailure.Permission, "Epic no permite acceder a la biblioteca con esta sesión. Vuelve a conectar; si continúa, el conector necesita una actualización."),
+            HttpStatusCode.BadRequest => new EpicApiException(EpicFailure.Protocol, "Epic rechazó una solicitud. Se conservan los datos anteriores."),
             HttpStatusCode.TooManyRequests => new EpicApiException(EpicFailure.RateLimited, "Epic está limitando las peticiones. Espera un momento antes de volver a sincronizar."),
             _ => new EpicApiException(EpicFailure.Service, "El servicio de Epic no está disponible. Se conservan los datos anteriores.")
         };
         exception.IsTransient = status is HttpStatusCode.RequestTimeout or HttpStatusCode.InternalServerError
             or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout;
         return exception;
+    }
+
+    private static bool LooksLikeAuthenticationError(string? responseContent)
+    {
+        if (string.IsNullOrWhiteSpace(responseContent)) return false;
+        var content = responseContent.ToLowerInvariant();
+        return content.Contains("invalid_grant", StringComparison.Ordinal)
+            || content.Contains("invalid_token", StringComparison.Ordinal)
+            || content.Contains("invalid_client", StringComparison.Ordinal)
+            || content.Contains("invalid_refresh_token", StringComparison.Ordinal)
+            || content.Contains("exchange_code", StringComparison.Ordinal)
+            || content.Contains("authorization_code", StringComparison.Ordinal)
+            || content.Contains("authorization code", StringComparison.Ordinal)
+            || content.Contains("oauth", StringComparison.Ordinal)
+            || content.Contains("authentication", StringComparison.Ordinal);
     }
 
     internal static string Text(JsonElement value, string name) => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String ? field.GetString() ?? "" : "";

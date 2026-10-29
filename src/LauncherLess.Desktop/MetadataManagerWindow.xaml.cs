@@ -14,6 +14,7 @@ namespace LauncherLess.Desktop;
 
 public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
 {
+    private readonly bool _singleGame;
     private readonly LibraryStore _store;
     private readonly GameMetadataService _service;
     private readonly HashSet<long> _selectedIds = [];
@@ -41,7 +42,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     private int _previewGeneration;
     private int _queryGeneration;
 
-    public MetadataManagerWindow(LibraryStore store, GameMetadataService service, long? initialGameId = null)
+    public MetadataManagerWindow(LibraryStore store, GameMetadataService service, long? initialGameId = null, bool singleGame = false)
     {
         InitializeComponent();
         _store = store;
@@ -52,6 +53,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         foreach (var role in Enum.GetValues<MetadataImageRole>()) ImageEditors.Add(new MetadataImageEditorRow(role, InvalidatePreview));
         DataContext = this;
         InitialGameId = initialGameId;
+        _singleGame = singleGame;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -142,7 +144,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
             var hidden = await _store.GetGamesAsync(string.Empty, "hidden", "Todas las colecciones");
             var games = visible.Concat(hidden).DistinctBy(game => game.Id).OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
             Rows.Clear();
-            foreach (var game in games)
+            foreach (var game in games.Where(game => !_singleGame || game.Id == InitialGameId))
             {
                 var row = new MetadataLibraryRow(game, _selectedIds.Contains(game.Id));
                 row.PropertyChanged += LibraryRow_PropertyChanged;

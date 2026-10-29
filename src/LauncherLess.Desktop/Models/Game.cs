@@ -41,7 +41,7 @@ public sealed record Game(
 
     public string CopiesLabel => Copies.Count > 1 ? $"{Copies.Count} copias disponibles" : SourcesLabel;
 
-    public string PlaytimeLabel => PlaytimeSeconds==0 && Copies.Count>0 && Copies.All(c=>c.Store is "Epic" or "GOG" && c.PlaytimeState=="Unknown") ? "Sin datos" : FormatDuration(PlaytimeSeconds);
+    public string PlaytimeLabel => PlaytimeSeconds==0 && Copies.Count>0 && Copies.All(c=>c.Store is "Epic" or "GOG" && c.PlaytimeState=="Unknown") ? "Nunca jugado" : FormatDuration(PlaytimeSeconds);
 
     public string LastPlayedLabel => LastPlayedAtUtc is null
         ? PlaytimeSeconds > 0 ? "Última partida no disponible" : "Sin última partida registrada"
@@ -97,8 +97,13 @@ public sealed record GameCopy(
     DateTimeOffset? LastSyncedAtUtc = null,
     DateTimeOffset? GameAddedAtUtc = null)
 {
-    public string PlaytimeLabel => Store is "Epic" or "GOG" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? "Horas sin datos" : Game.FormatDuration(PlaytimeSeconds);
-    public string PlaytimeStatusLabel => Store is "Epic" or "GOG" ? PlaytimeState switch { "Available" => $"Horas importadas de {DisplayLabel}", "Stale" => "Horas guardadas · actualización pendiente", _ => $"{DisplayLabel} aún no ha proporcionado las horas" } : "";
+    public string PlaytimeLabel => Store == "Epic" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? "Nunca jugado"
+        : Store == "GOG" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? "Horas sin datos" : Game.FormatDuration(PlaytimeSeconds);
+    public string PlaytimeStatusLabel => Store == "Epic" ? PlaytimeState switch
+        { "Available" => $"Horas importadas de {DisplayLabel}", "Stale" => "Horas guardadas · actualización pendiente", _ => "" }
+        : Store == "GOG" ? PlaytimeState switch
+        { "Available" => $"Horas importadas de {DisplayLabel}", "Stale" => "Horas guardadas · actualización pendiente", _ => $"{DisplayLabel} aún no ha proporcionado las horas" }
+        : "";
 
     public string DisplayLabel => Store switch
     {
@@ -112,7 +117,7 @@ public sealed record GameCopy(
 
     public string StatusLabel => Store switch
     {
-        "Steam" => "Abrir en Steam",
+        "Steam" => IsInstalled ? "Instalado en Steam" : "Disponible en la biblioteca de Steam · no instalado",
         "GOG" => OwnershipStatus switch
         {
             "OtherAccount" => "Guardado de otra cuenta · verifica el acceso en el cliente",
@@ -145,7 +150,7 @@ public sealed record GameCopy(
     {
         "Epic" => InstallState != "NotInstalled" && Directory.Exists(WorkingDirectory),
         "Emulador" => File.Exists(LaunchTarget) && File.Exists(ExternalId),
-        "Steam" => false,
+        "Steam" => InstallState == "Installed" && Directory.Exists(WorkingDirectory),
         _ => File.Exists(LaunchTarget)
     };
 }
@@ -227,7 +232,19 @@ public sealed record GameDraft(
     bool IsEmulated = false,
     string RomPath = "");
 
-public sealed record ActivityBar(string Label, int Sessions, double Height);
+public sealed record ActivityBar(string Label, int Sessions, double Height)
+{
+    public DateTimeOffset StartsAt { get; init; }
+    public DateTimeOffset EndsAt { get; init; }
+    public long DurationSeconds { get; init; }
+    public IReadOnlyList<ActivityGameTime> TopGames { get; init; } = [];
+    public string Tooltip => Label + " · " + Game.FormatDuration(DurationSeconds) +
+        (TopGames.Count == 0 ? "\nSin actividad" : "\n" + string.Join("\n", TopGames.Select(game => game.Title + " · " + Game.FormatDuration(game.Seconds))));
+}
+
+public enum ActivityPeriod { Year, Fortnight, Week }
+public sealed record ActivityGameTime(long GameId, string Title, long Seconds);
+public sealed record ActivitySession(long GameId, string Title, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, long Seconds);
 
 public sealed record AchievementRecentUnlock(string GameTitle, string AchievementName, string Provider, DateTimeOffset UnlockedAtUtc)
 {
@@ -251,6 +268,8 @@ public sealed record ProfileData(
     public IReadOnlyList<AchievementRecentUnlock> RecentAchievements { get; init; } = Array.Empty<AchievementRecentUnlock>();
     public int AchievementsHundredPercentGames { get; init; }
     public int EpicAchievementXp { get; init; }
+    public int EpicOfficialPlatinumAwards { get; init; }
+    public string EpicAwardLabel => $"Premios oficiales de Epic: {EpicOfficialPlatinumAwards:N0}";
     public int AchievementSyncPending { get; init; }
     public string AchievementCountLabel => $"{AchievementsUnlocked:N0} / {AchievementsTotal:N0}";
     public string AchievementPendingLabel => AchievementSyncPending == 0

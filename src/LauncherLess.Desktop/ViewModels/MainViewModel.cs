@@ -82,7 +82,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             new SteamAchievementProvider(_steam, _steamCredentials, () => SteamProfileId),
             new EpicAchievementProvider(EpicApi, _epicSessions)
         ], _achievementIcons);
-        NavigateCommand = new RelayCommand<int>(page => SelectedPageIndex = Math.Clamp(page, 0, 3));
+        NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 3); if (page == 0) IsLibraryHome = true; });
         ShowLibraryHomeCommand = new RelayCommand(() => { SelectedPageIndex = 0; IsLibraryHome = true; });
         SelectLibraryGameCommand = new RelayCommand<Game>(game =>
         {
@@ -95,11 +95,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         AddGameCommand = new RelayCommand(() => AddGameRequested?.Invoke(this, EventArgs.Empty));
         EditGameCommand = new RelayCommand(
             () => EditGameRequested?.Invoke(this, EventArgs.Empty),
-            () => SelectedGame?.Copies.Any(copy => copy.Store is "Equipo" or "Emulador") == true);
+            () => SelectedGame is not null);
         LaunchGameCommand = new AsyncRelayCommand(LaunchSelectedAsync, () => SelectedGame is not null);
         ToggleFavoriteCommand = new AsyncRelayCommand(ToggleFavoriteAsync, () => SelectedGame is not null);
         ToggleHiddenCommand = new AsyncRelayCommand(ToggleHiddenAsync, () => SelectedGame is not null);
-        RefreshCommand = new AsyncRelayCommand(() => RefreshAsync());
+        RefreshCommand = new AsyncRelayCommand(() => RefreshAsync(), () => !IsLoading);
         SyncAchievementsCommand = new AsyncRelayCommand(SyncSelectedAchievementsAsync, () => CanSyncSelectedCopy);
         SyncAllAchievementsCommand = new AsyncRelayCommand(SyncAllAchievementsAsync, () => CanSyncAllAchievements && !IsAchievementQueueBusy);
         LoadMoreGamesCommand = new RelayCommand(() => { _galleryLimit += 32; UpdateGallery(); });
@@ -167,6 +167,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             }
 
             var preserveCopyId = _selectedGame?.Id == value?.Id ? _selectedCopy?.Id : null;
+            if (_selectedGame?.Id != value?.Id) SelectedGameTabIndex = 0;
             _selectedGame = value;
             if (value is not null && !IsLoading && !_applyingLibrary)
             {
@@ -197,18 +198,20 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 return;
             }
 
+            var previousCopyId = _selectedCopy?.Id;
             _selectedCopy = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedCopyStatus));
             OnPropertyChanged(nameof(SelectedLaunchLabel));
             OnPropertyChanged(nameof(IsEpicInstallAction));
+            OnPropertyChanged(nameof(IsSteamInstallAction));
             OnPropertyChanged(nameof(IsLauncherOpenAction));
             OnPropertyChanged(nameof(SelectedHeroArtwork));
             OnPropertyChanged(nameof(SelectedCopyPlaytimeStatus));
             OnPropertyChanged(nameof(CanSyncSelectedCopy));
             OnPropertyChanged(nameof(SelectedAchievementProviderLabel));
             (SyncAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
-            if (!IsLibraryHome) _ = LoadSelectedAchievementsAsync();
+            if (!IsLibraryHome && previousCopyId != value?.Id) _ = LoadSelectedAchievementsAsync();
         }
     }
 
@@ -292,7 +295,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         ? $"{SelectedAchievementProgress:P0} completado" : "";
     public string SelectedPlatinumLabel => SelectedAchievements.Count > 0 && SelectedAchievements.All(item => item.IsVerified && item.State != AchievementState.Unknown)
         && SelectedAchievementProgress >= 1
-        ? "Juego al 100 %"
+        ? "Platino · 100 %"
         : string.Empty;
 
     public string FavoriteLabel => SelectedGame?.IsFavorite == true ? "Quitar de favoritos" : "Añadir a favoritos";
@@ -391,6 +394,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             _isLoading = value;
             OnPropertyChanged();
+            RefreshCommand?.NotifyCanExecuteChanged();
         }
     }
 
@@ -478,6 +482,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             CoverSizeChanged?.Invoke(CoverSizePreference); DensityChanged?.Invoke(DensityPreference);
 
             await LoadSteamConnectionStateAsync(cancellationToken);
+            LoadActivityPeriod(await _store.GetPreferenceAsync("profile.activityPeriod", cancellationToken));
             await LoadEpicConnectionAsync(cancellationToken);
             await LoadAccountLibrariesAsync(cancellationToken);
             if (!await RefreshAsync(cancellationToken))
@@ -512,12 +517,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 var collections = await _store.GetCollectionsAsync(cancellationToken);
                 var profile = await _store.GetProfileAsync(cancellationToken);
                 var memberships = await _store.GetCollectionMembershipsAsync(cancellationToken);
-                return (Games: visible.Concat(hidden).ToArray(), Collections: collections, Profile: profile, Memberships: memberships);
+                var groups = await _store.GetSidebarCollectionsAsync(cancellationToken);
+                var collapsed = await _store.GetPreferenceAsync("library.collapsedGroups", cancellationToken);
+                return (Games: visible.Concat(hidden).ToArray(), Collections: collections, Profile: profile, Memberships: memberships, Groups: groups, Collapsed: collapsed);
             }, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (_disposed || generation != _refreshGeneration) return false;
             _libraryGames = snapshot.Games;
             _collectionMemberships = snapshot.Memberships;
+            _sidebarCollections = snapshot.Groups;
+            LoadCollapsedGroups(snapshot.Collapsed);
             Profile = snapshot.Profile;
             _applyingLibrary = true;
             try
@@ -530,7 +539,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             finally { _applyingLibrary = false; }
             Replace(RecentlyPlayed, Profile.RecentlyPlayed);
             Replace(MostPlayed, Profile.MostPlayed);
-            Replace(ActivityWeeks, Profile.ActivityWeeks);
+            await RefreshActivityAsync(cancellationToken);
             Replace(LibraryRecentlyPlayed, _libraryGames.Where(game => !game.IsHidden && game.LastPlayedAtUtc is not null)
                 .OrderByDescending(game => game.LastPlayedAtUtc).Take(6));
             ApplyLibraryFilters(resetGallery: !preserveGallery);
@@ -580,6 +589,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         try
         {
             Replace(Games, filtered);
+            RebuildSidebarGroups(filtered);
             SelectedGame = filtered.FirstOrDefault(game => game.Id == selectedId) ?? filtered.FirstOrDefault();
             if (resetGallery) _galleryLimit = 32;
             UpdateGallery();
@@ -960,6 +970,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             await _launcher.LaunchAsync(SelectedGame, SelectedGameCopy);
             StatusMessage = store switch
             {
+                "Steam" when !SelectedGameCopy.IsInstalled => $"Se ha abierto la instalación de {title} en Steam.",
                 "Steam" => $"Se ha enviado {title} a Steam. Sus horas se actualizarán al sincronizar la biblioteca.",
                 "Epic" => SelectedGameCopy.IsInstalled ? $"Se ha enviado {title} a Epic Games. Sus horas se actualizan al sincronizar Epic." : "Se ha abierto la biblioteca de Epic. Instala el juego en el cliente y después actualiza las instalaciones en LauncherLess.",
                 "GOG" when !File.Exists(SelectedGameCopy.LaunchTarget) => "Se ha abierto la ficha de GOG Galaxy. Instala el juego en el cliente y busca las instalaciones en LauncherLess.",

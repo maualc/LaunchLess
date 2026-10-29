@@ -1,0 +1,79 @@
+using LauncherLess.Desktop.Models;
+using System.Collections.ObjectModel;
+using System.Text.Json;
+
+namespace LauncherLess.Desktop.ViewModels;
+
+public sealed partial class MainViewModel
+{
+    private IReadOnlyList<SidebarCollection> _sidebarCollections = [];
+    private HashSet<string> _collapsedGroups = [];
+    private bool _collapsedGroupsLoaded;
+    private Task _groupSave = Task.CompletedTask;
+    private ActivityPeriod _activityPeriod = ActivityPeriod.Year;
+    private int _activityGeneration;
+    private int _selectedGameTabIndex;
+    public int SelectedGameTabIndex { get => _selectedGameTabIndex; set { if (_selectedGameTabIndex == value) return; _selectedGameTabIndex = value; OnPropertyChanged(); } }
+    public ObservableCollection<SidebarCategory> SidebarCategories { get; } = [];
+    public ObservableCollection<object> SidebarEntries { get; } = [];
+    public IReadOnlyList<string> ActivityPeriodOptions { get; } = ["Últimas 52 semanas", "Últimas 2 semanas", "Últimos 7 días"];
+    public string SelectedActivityPeriod
+    {
+        get => ActivityPeriodOptions[(int)_activityPeriod];
+        set
+        {
+            var index = ActivityPeriodOptions.ToList().IndexOf(value);
+            if (index < 0 || (int)_activityPeriod == index) return;
+            _activityPeriod = (ActivityPeriod)index; OnPropertyChanged();
+            _ = SaveSettingAsync("profile.activityPeriod", _activityPeriod.ToString());
+            _ = RefreshActivitySafelyAsync();
+        }
+    }
+    private void LoadActivityPeriod(string? value)
+    {
+        if (Enum.TryParse<ActivityPeriod>(value, out var parsed) && Enum.IsDefined(parsed)) _activityPeriod = parsed;
+        OnPropertyChanged(nameof(SelectedActivityPeriod));
+    }
+    private async Task RefreshActivitySafelyAsync()
+    {
+        try { await RefreshActivityAsync(); }
+        catch { if (!_disposed) StatusMessage = "No se pudo actualizar la actividad."; }
+    }
+    private async Task RefreshActivityAsync(CancellationToken ct = default)
+    {
+        var generation = ++_activityGeneration;
+        var activity = await _store.GetActivityAsync(_activityPeriod, ct);
+        if (!_disposed && generation == _activityGeneration) Replace(ActivityWeeks, activity);
+    }
+    private void LoadCollapsedGroups(string? value)
+    {
+        if (_collapsedGroupsLoaded) return;
+        _collapsedGroupsLoaded = true;
+        try { _collapsedGroups = JsonSerializer.Deserialize<HashSet<string>>(value ?? "[]") ?? []; }
+        catch (JsonException) { _collapsedGroups = []; }
+    }
+    private void RebuildSidebarGroups(IReadOnlyList<Game> filtered)
+    {
+        var groups = new List<SidebarCategory>();
+        void Add(string key, string name, IReadOnlyList<Game> games) => groups.Add(new(key, name, games, !_collapsedGroups.Contains(key), GroupExpandedChanged));
+        Add("favorites", "Favoritos", filtered.Where(game => game.IsFavorite).ToArray());
+        Add("all", "Todos", filtered);
+        foreach (var collection in _sidebarCollections)
+            Add("collection:" + collection.Id, collection.Name, filtered.Where(game => collection.GameIds.Contains(game.Id)).ToArray());
+        Replace(SidebarCategories, groups);
+        RefreshSidebarEntries();
+    }
+    private void RefreshSidebarEntries() => Replace(SidebarEntries, SidebarCategories.SelectMany(group => new object[] { group }.Concat(group.IsExpanded ? group.Games.Cast<object>() : [])));
+    private void GroupExpandedChanged(string key, bool expanded)
+    {
+        if (expanded) _collapsedGroups.Remove(key); else _collapsedGroups.Add(key);
+        RefreshSidebarEntries();
+        var json = JsonSerializer.Serialize(_collapsedGroups);
+        _groupSave = SaveGroupsAfterAsync(_groupSave, json);
+    }
+    private async Task SaveGroupsAfterAsync(Task previous, string json)
+    {
+        try { await previous; await _store.SetPreferenceAsync("library.collapsedGroups", json); }
+        catch { if (!_disposed) StatusMessage = "No se pudo guardar el estado de las categorías."; }
+    }
+}

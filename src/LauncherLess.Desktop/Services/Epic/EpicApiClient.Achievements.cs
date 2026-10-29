@@ -137,7 +137,7 @@ public sealed partial class EpicApiClient
         }
     }
 
-    private async Task<JsonDocument> SendGraphQlAsync(EpicSession session, string query, object variables, CancellationToken ct)
+    private async Task<JsonDocument> SendGraphQlAsync(EpicSession session, string query, object variables, CancellationToken ct, string? protocolErrorMessage = null)
     {
         for (var attempt = 0; attempt < 3; attempt++)
         {
@@ -158,7 +158,7 @@ public sealed partial class EpicApiClient
                         || errorText.Contains("token", StringComparison.OrdinalIgnoreCase)
                         || errorText.Contains("unauthorized", StringComparison.OrdinalIgnoreCase))
                         throw new EpicApiException(EpicFailure.Authentication, "La sesión de Epic caducó. Se intentará renovarla antes de sincronizar de nuevo.");
-                    throw new EpicApiException(EpicFailure.Protocol, "Epic no permitió leer los logros de este producto. Se conservan los datos guardados.");
+                    throw new EpicApiException(EpicFailure.Protocol, protocolErrorMessage ?? "Epic no permitió leer los logros de este producto. Se conservan los datos guardados.");
                 }
                 return json;
             }

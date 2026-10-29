@@ -23,9 +23,12 @@ public sealed class GameGroupManagerWindow : Window
     private List<Game> _games = [];
     private IReadOnlyList<DuplicateSuggestion> _duplicateSuggestions = [];
 
-    public GameGroupManagerWindow(LibraryStore store)
+    private readonly long? _initialGameId;
+
+    public GameGroupManagerWindow(LibraryStore store, long? initialGameId = null)
     {
         _store = store;
+        _initialGameId = initialGameId;
         Title = "Organizar juegos"; Width = 760; Height = 620; MinWidth = 640; MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false;
         SetResourceReference(BackgroundProperty, "CanvasBrush");
@@ -95,7 +98,7 @@ public sealed class GameGroupManagerWindow : Window
             foreach (var combo in new[] { _first, _second, _canonical, _splitGame }) combo.ItemsSource = _games;
             if (_games.Count > 0)
             {
-                _first.SelectedIndex = 0; _second.SelectedIndex = Math.Min(1, _games.Count - 1); _canonical.SelectedIndex = 0;
+                _first.SelectedItem = _games.FirstOrDefault(game => game.Id == OwnerSelectedGameId()) ?? _games[0]; _second.SelectedItem = _games.FirstOrDefault(game => game.Id != ((Game)_first.SelectedItem).Id) ?? _games[0]; _canonical.SelectedItem = _first.SelectedItem;
                 _splitGame.SelectedItem = _games.FirstOrDefault(game => game.Id == OwnerSelectedGameId()) ?? _games[0];
             }
             UpdateSplitCopies(); UpdateSuggestionPreview();
@@ -103,7 +106,7 @@ public sealed class GameGroupManagerWindow : Window
         catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo cargar la biblioteca", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
-    private long OwnerSelectedGameId() => Owner?.DataContext is LauncherLess.Desktop.ViewModels.MainViewModel vm ? vm.SelectedGame?.Id ?? 0 : 0;
+    private long OwnerSelectedGameId() => _initialGameId ?? (Owner?.DataContext is LauncherLess.Desktop.ViewModels.MainViewModel vm ? vm.SelectedGame?.Id ?? 0 : 0);
 
     private void UpdateSuggestionPreview()
     {

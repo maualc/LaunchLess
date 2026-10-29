@@ -50,7 +50,7 @@ internal static partial class Program
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
         var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
-        app.Resources = (ResourceDictionary)XamlReader.Parse("<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">" + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
+        app.Resources = (ResourceDictionary)XamlReader.Parse("<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">" + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
         var result = 0;
         app.Startup += async (_, _) =>
         {
@@ -78,6 +78,7 @@ internal static partial class Program
                     return null;
                 }
                 var tabs = FindTabs(window) ?? throw new Exception("No se encontró Logros");
+                await VerifyLibraryPresentationUiAsync(window, vm, library, tabs);
                 tabs.SelectedItem = tabs.Items.OfType<System.Windows.Controls.TabItem>().Single(item => Equals(item.Header, "Logros"));
                 Directory.CreateDirectory("artifacts/achievement-ui");
                 foreach (var theme in new[] { "Oscuro", "Claro" })
@@ -117,12 +118,14 @@ internal static partial class Program
                 SystemCommands.RestoreWindow(window);
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                 await RunSessionWindowCloseSetupAsync(window, vm, library);
+                var closed = new TaskCompletionSource();
+                window.Closed += (_, _) => closed.TrySetResult();
+                typeof(MainWindow).GetField("_allowExit", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(window, true);
                 ((System.Windows.Controls.Button)window.FindName("CloseWindowButton")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-                await WaitUntilAsync(() => Task.FromResult(!window.IsVisible), TimeSpan.FromSeconds(5));
-                if (window.IsVisible) throw new Exception("Cerrar no termina la ventana");
+                await closed.Task;
                 if (await library.ScalarAsync("SELECT COUNT(*) FROM PlaySessions WHERE State='Running'") != 0
                     || await library.ScalarAsync("SELECT COALESCE(MAX(DurationSeconds),0) FROM PlaySessions WHERE State='Interrupted'") < 2)
-                    throw new Exception("Cerrar la ventana no guarda el último intervalo de la partida");
+                    throw new Exception("Salir no guarda el último intervalo de la partida");
                 Console.WriteLine("PASS: integrated caption, minimize, maximize, restore and close.");
             }
             catch (Exception exception) { Console.WriteLine(exception); result = 1; }
@@ -136,7 +139,7 @@ internal static partial class Program
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
         var xaml=File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
         var start=xaml.IndexOf("<Application.Resources>")+"<Application.Resources>".Length;
-        app.Resources=(ResourceDictionary)XamlReader.Parse("<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">"+xaml[start..xaml.IndexOf("</Application.Resources>")]+"</ResourceDictionary>");
+        app.Resources=(ResourceDictionary)XamlReader.Parse("<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">"+xaml[start..xaml.IndexOf("</Application.Resources>")]+"</ResourceDictionary>");
         app.Startup+=async(_,_)=>
         {
             try

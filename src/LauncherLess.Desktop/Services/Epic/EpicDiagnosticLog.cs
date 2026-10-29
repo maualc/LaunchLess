@@ -2,7 +2,7 @@ using LauncherLess.Desktop.Models.Epic;
 
 namespace LauncherLess.Desktop.Services.Epic;
 
-public enum EpicDiagnosticStage { Started, InventoryStored, Completed, Cancelled, Failed }
+public enum EpicDiagnosticStage { Started, SessionReady, LibraryRead, CatalogRead, StoreMetadataUnavailable, InstallationsScanned, InventoryStored, StoreMetadataImported, Completed, Cancelled, Failed }
 
 // Whitelisted fields only. Never accepts exception text, URLs, account IDs or tokens.
 public sealed class EpicDiagnosticLog(string path)
