@@ -23,8 +23,12 @@ public sealed class SteamCredentialStore(LibraryStore store)
 
         try
         {
-            await store.SetPreferenceAsync("steam.apiKey.protected", Convert.ToBase64String(protectedKey), cancellationToken);
-            await store.SetPreferenceAsync("steam.id", steamId, cancellationToken);
+            await store.SetPreferencesAsync(new Dictionary<string, string>
+            {
+                ["steam.apiKey.protected"] = Convert.ToBase64String(protectedKey),
+                ["steam.id"] = steamId,
+                ["steam.libraryAuth.method"] = "api"
+            }, cancellationToken);
         }
         finally
         {
@@ -57,5 +61,8 @@ public sealed class SteamCredentialStore(LibraryStore store)
         store.GetPreferenceAsync("steam.id", cancellationToken);
 
     public Task RemoveAsync(CancellationToken cancellationToken = default) =>
-        store.DeletePreferencesAsync(["steam.apiKey.protected", "steam.id"], cancellationToken);
+        store.DeletePreferencesAsync(["steam.apiKey.protected", "steam.id", "steam.libraryAuth.method"], cancellationToken);
+
+    public Task RemoveAllAsync(CancellationToken cancellationToken = default) =>
+        store.DeletePreferencesAsync(["steam.apiKey.protected", "steam.id", "steam.libraryAuth.method", "steam.webSession.protected.v1"], cancellationToken);
 }

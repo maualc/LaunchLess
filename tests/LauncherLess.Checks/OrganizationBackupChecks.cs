@@ -67,7 +67,7 @@ internal static partial class Program
             INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,DurationSeconds,State) VALUES(1,1,'2026-01-02T00:00:00Z',123,'Running');
             INSERT INTO ProviderAccounts(Provider,ExternalAccountId,DisplayName,IsActive) VALUES('Steam','76561198000000000','Cuenta backup',1);
             INSERT INTO ProviderSessions(AccountId,ProtectedSession,UpdatedAtUtc) VALUES(1,x'010203','2026-01-02T00:00:00Z');
-            INSERT INTO Preferences(Key,Value) VALUES('steam.apiKey.protected','SECRET_DO_NOT_EXPORT'),('appearance','Oscuro'),('startup.tray','true');
+            INSERT INTO Preferences(Key,Value) VALUES('steam.apiKey.protected','SECRET_DO_NOT_EXPORT'),('steam.webSession.protected.v1','WEB_SECRET_DO_NOT_EXPORT'),('steam.libraryAuth.method','web'),('steam.id','76561198000000000'),('appearance','Oscuro'),('startup.tray','true');
             """.Replace("$cover", $"'{cover.Replace("'", "''", StringComparison.Ordinal)}'", StringComparison.Ordinal));
         var backup = Path.Combine(source.Root, "library.llbackup");
         await new LibraryBackupService(source.Store).ExportAsync(backup);
@@ -79,7 +79,9 @@ internal static partial class Program
         await targetBackup.RestoreReplaceAsync(backup);
         Check((await destination.Store.GetProfileAsync()).GamesTotal == 1, "Restauración completa sustituye la biblioteca mediante staging");
         Check(await destination.ScalarAsync("SELECT COUNT(*) FROM PlaySessions WHERE State='Interrupted';") == 1, "Sesiones activas del respaldo quedan interrumpidas en la copia restaurada");
-        Check(await destination.ScalarAsync("SELECT COUNT(*) FROM ProviderSessions;") == 0 && await destination.ScalarAsync("SELECT COUNT(*) FROM Preferences WHERE Key='steam.apiKey.protected';") == 0, "La copia restaura sin sesiones ni credenciales protegidas");
+        Check(await destination.ScalarAsync("SELECT COUNT(*) FROM ProviderSessions;") == 0
+            && await destination.ScalarAsync("SELECT COUNT(*) FROM Preferences WHERE Key IN ('steam.apiKey.protected','steam.webSession.protected.v1','steam.libraryAuth.method','steam.id');") == 0,
+            "La copia restaura sin sesiones, método activo ni identidades/credenciales Steam");
         Check(await destination.ScalarAsync("SELECT IsActive FROM ProviderAccounts WHERE Provider='Steam';") == 0, "Las cuentas restauradas quedan desconectadas");
         Check(await destination.ScalarAsync("SELECT COUNT(*) FROM Games WHERE CoverPath IS NOT NULL AND CoverPath LIKE '%\\Media\\Covers\\%';") == 1, "Portadas manuales se restauran a la carpeta de medios local");
         Check(Directory.GetFiles(Path.Combine(destination.Root, "Backups"), "before-restore-*.llbackup").Length == 1, "Restauración crea copia automática de recuperación");

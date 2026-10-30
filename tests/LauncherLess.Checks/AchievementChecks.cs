@@ -28,9 +28,13 @@ internal static partial class Program
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM AchievementPlayerStates;") == 2, "Repetición no duplica estados");
         var profile = await library.Store.GetProfileAsync();
         Check(profile.AchievementsUnlocked == 1 && profile.AchievementsTotal == 2 && profile.AchievementsHundredPercentGames == 0, "Métricas completas sin falso 100 por ciento");
+        var verifiedView = await library.Store.GetAchievementViewAsync(1);
+        Check(verifiedView.CatalogComplete && verifiedView.ProgressComplete, "La lectura distingue catálogo y progreso completos");
         Check(profile.RecentAchievements.Count == 1, "Desbloqueos recientes usan fecha remota");
         await library.Store.SaveAchievementSnapshotAsync(snapshot with { Progress = progress with { IsComplete = false, States = [], Status = "Partial" } });
-        Check((await library.Store.GetAchievementViewAsync(1)).Achievements.Count(item => item.IsUnlocked) == 1, "Respuesta parcial conserva desbloqueos");
+        var partialView = await library.Store.GetAchievementViewAsync(1);
+        Check(partialView.Achievements.Count(item => item.IsUnlocked) == 1 && partialView.CatalogComplete && !partialView.ProgressComplete,
+            "Respuesta parcial conserva desbloqueos e informa que el progreso está incompleto");
         var second = account with { ExternalAccountId = "76561198000000002", DisplayName = "Second profile" };
         await library.Store.EnsureAchievementAccountAsync(second);
         Check((await library.Store.GetProfileAsync()).AchievementsUnlocked == 0, "Cambio de cuenta no suma historial ajeno");
@@ -122,6 +126,9 @@ internal static partial class Program
         Check(awardProfile.PlatinumGames == 1 && awardProfile.EpicAchievementXp == 250
             && await awardsLibrary.ScalarAsync("SELECT COUNT(*) FROM AchievementPlayerAwards;") == 1,
             "Premio y XP no se duplican por sincronización ni artefactos Epic");
+        var epicCopyView = await awardsLibrary.Store.GetAchievementViewAsync(1);
+        Check(epicCopyView.CatalogComplete && epicCopyView.ProgressComplete && epicCopyView.Awards?.Single().AwardType == "PLATINUM",
+            "La vista por copia conserva el premio oficial de Epic junto con el estado de integridad");
         await awardsLibrary.SqlAsync("UPDATE AchievementSyncStates SET LastProgressSuccessUtc='2020-01-01T00:00:00Z';");
         var provider = new SnapshotAchievementProvider(awarded);
         var queue = new LauncherLess.Desktop.Services.Achievements.AchievementSyncService(awardsLibrary.Store, [provider]);
@@ -145,6 +152,32 @@ internal static partial class Program
         Check(noAchievements.Catalog.IsComplete && noAchievements.Catalog.Status == "Unsupported"
             && noAchievements.Progress.Status == "Unsupported" && noAchievementsRequests == 1,
             "Esquema Steam sin logros evita pedir progreso ausente o HTTP 500");
+
+        using var perGameLibrary = new TemporaryLibrary();
+        await perGameLibrary.Store.InitializeAsync();
+        await perGameLibrary.SqlAsync("""
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(10,'First game','Steam','','2026-01-01'),(11,'Second game','Steam','','2026-01-01');
+            INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) VALUES(10,10,'Steam','100','steam://run/100'),(11,11,'Steam','200','steam://run/200');
+            """);
+        var firstCatalog = new AchievementCatalogSnapshot("Steam", "100", "en",
+            [new("first-a", null, "First A", "First A", "", "", null, null, false, true),
+             new("first-b", null, "First B", "First B", "", "", null, null, false, true)], true, now);
+        var firstProgress = new AchievementProgressSnapshot("Steam", "100", account,
+            [new("first-a", null, AchievementState.Unlocked, null, null, now), new("first-b", null, AchievementState.Locked, null, null, null)], [], true, "Current", now);
+        var secondCatalog = new AchievementCatalogSnapshot("Steam", "200", "en",
+            [new("second-a", null, "Second A", "Second A", "", "", null, null, false, true),
+             new("second-b", null, "Second B", "Second B", "", "", null, null, false, true),
+             new("second-c", null, "Second C", "Second C", "", "", null, null, false, true)], true, now);
+        var secondProgress = new AchievementProgressSnapshot("Steam", "200", account,
+            [new("second-a", null, AchievementState.Unlocked, null, null, now), new("second-b", null, AchievementState.Unlocked, null, null, now),
+             new("second-c", null, AchievementState.Locked, null, null, null)], [], true, "Current", now);
+        await perGameLibrary.Store.SaveAchievementSnapshotAsync(new(firstCatalog, firstProgress));
+        await perGameLibrary.Store.SaveAchievementSnapshotAsync(new(secondCatalog, secondProgress));
+        var firstGameView = await perGameLibrary.Store.GetAchievementViewAsync(10);
+        var secondGameView = await perGameLibrary.Store.GetAchievementViewAsync(11);
+        Check(firstGameView.Achievements.Count == 2 && firstGameView.Achievements.Count(item => item.IsUnlocked) == 1
+            && secondGameView.Achievements.Count == 3 && secondGameView.Achievements.Count(item => item.IsUnlocked) == 2,
+            "El resumen por copia mantiene contadores distintos y no mezcla el progreso entre juegos");
     }
 
     private sealed class SnapshotAchievementProvider(AchievementSyncSnapshot snapshot) : LauncherLess.Desktop.Services.Achievements.IAchievementProvider

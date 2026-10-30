@@ -22,6 +22,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
 {
     private readonly LibraryStore _store;
     private readonly Func<string, bool> _canSync;
+    private readonly Func<string, bool> _canSyncAchievements;
     private readonly Func<string, CancellationToken, Task<int>> _syncLibrary;
     private readonly Func<string, bool, CancellationToken, Task<int>> _syncAchievements;
     private readonly Func<CancellationToken, Task<int>>? _syncOffers;
@@ -54,10 +55,12 @@ public sealed class SyncCoordinator : IAsyncDisposable
         TimeProvider? timeProvider = null,
         TimeSpan? reconnectDebounce = null,
         Func<CancellationToken, Task<int>>? syncOffers = null,
-        Func<CancellationToken, Task<bool>>? offersNeedContinuation = null)
+        Func<CancellationToken, Task<bool>>? offersNeedContinuation = null,
+        Func<string, bool>? canSyncAchievements = null)
     {
         _store = store;
         _canSync = canSync;
+        _canSyncAchievements = canSyncAchievements ?? canSync;
         _syncLibrary = syncLibrary;
         _syncAchievements = syncAchievements;
         _syncOffers = syncOffers;
@@ -328,10 +331,10 @@ public sealed class SyncCoordinator : IAsyncDisposable
             var intervalText = await _store.GetPreferenceAsync("sync.intervalHours", ct).ConfigureAwait(false) ?? "4";
             var interval = int.TryParse(intervalText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours) && hours is 1 or 4 or 12 or 24 ? hours : 4;
             await RunJobIfDueAsync("library", provider, TimeSpan.FromHours(interval), force, token => _syncLibrary(provider, token), ct, networkToken, callerToken).ConfigureAwait(false);
-            if (force)
+            if (_canSyncAchievements(provider) && force)
                 await RunJobIfDueAsync("achievements-weekly", provider, TimeSpan.FromDays(7), true,
                     token => _syncAchievements(provider, true, token), ct, networkToken, callerToken).ConfigureAwait(false);
-            else
+            else if (_canSyncAchievements(provider))
             {
                 await RunJobIfDueAsync("achievements-daily", provider, TimeSpan.FromDays(1), false,
                     token => _syncAchievements(provider, false, token), ct, networkToken, callerToken).ConfigureAwait(false);

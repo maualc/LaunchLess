@@ -5,6 +5,8 @@ namespace LauncherLess.Desktop.Services.Epic;
 
 public sealed class EpicAuthenticationService(EpicApiClient api)
 {
+    public static Uri IntegratedLoginUri { get; } = new("https://www.epicgames.com/id/login?responseType=code");
+
     public static void OpenSignIn() => Process.Start(new ProcessStartInfo
     {
         FileName = "https://www.epicgames.com/id/login",

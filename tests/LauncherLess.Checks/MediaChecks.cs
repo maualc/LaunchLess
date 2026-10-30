@@ -51,7 +51,7 @@ internal static partial class Program
         Check(game.ArtworkSource==media.CoverPath && game.HeroArtworkSource==media.BackgroundPath,"Biblioteca y cabecera usan medios Epic");
         await library.SqlAsync("UPDATE Games SET CoverPath='manual-cover.png' WHERE Id=1;");
         game=(await library.Store.GetGamesAsync("","all","Todas las colecciones")).Single();
-        Check(game.ArtworkSource=="manual-cover.png" && game.HeroArtworkSource=="manual-cover.png","Cubierta manual tiene prioridad");
+        Check(game.ArtworkSource=="manual-cover.png" && game.HeroArtworkSource==media.BackgroundPath,"El fondo panorámico no se sustituye por cubierta manual");
         using var badHttp=new HttpClient(new FakeHandler((_,_)=>new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("<html>not an image</html>")}));
         using var badCache=new EpicCatalogCache(Path.Combine(library.Root,"bad-media"),badHttp);
         Check((await badCache.GetMediaAsync(owned with{Catalog=catalog},CancellationToken.None)).CoverPath is null,"Rechaza HTML como imagen");

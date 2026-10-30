@@ -830,35 +830,42 @@
                   <DockPanel LastChildFill="False">
                     <StackPanel>
                       <TextBlock Text="Steam" FontSize="19" FontWeight="SemiBold" />
-                      <TextBlock Text="Biblioteca, tiempo jugado y logros por juego" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" />
+                    <TextBlock Text="Inicia sesión en la página oficial para importar biblioteca y horas" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" />
                     </StackPanel>
                     <TextBlock DockPanel.Dock="Right" Text="CONECTADO" Foreground="{DynamicResource AccentBrush}"
                                FontSize="10" FontWeight="Bold" VerticalAlignment="Center"
-                               Visibility="{Binding IsSteamConnected, Converter={StaticResource BooleanToVisibility}}" />
+                               Visibility="{Binding IsSteamLibraryConnected, Converter={StaticResource BooleanToVisibility}}" />
                   </DockPanel>
-                  <TextBlock Text="SteamID64" Style="{StaticResource SectionLabel}" Margin="0,23,0,7" />
-                  <TextBox x:Name="SteamProfileIdInput" Text="{Binding SteamProfileId, UpdateSourceTrigger=PropertyChanged}"
-                           Width="300" HorizontalAlignment="Left" ToolTip="ID de perfil numérico de 17 dígitos" />
-                  <TextBlock Text="Clave Web API" Style="{StaticResource SectionLabel}" Margin="0,16,0,7" />
-                  <PasswordBox x:Name="SteamApiKeyInput" Width="420" HorizontalAlignment="Left"
-                               ToolTip="La clave se guarda cifrada para tu cuenta de Windows." />
-                  <TextBlock Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,12,0,0" MaxWidth="720">
-                    <Run Text="Crea o consulta tu clave en " />
-                    <Hyperlink NavigateUri="https://steamcommunity.com/dev/apikey" RequestNavigate="OpenSteamKeyPage_Click"
-                               Foreground="{DynamicResource AccentBrush}">steamcommunity.com/dev/apikey</Hyperlink>
-                    <Run Text=". LauncherLess la cifra con DPAPI para este usuario y solo la envía a la API oficial de Steam al sincronizar. Para importar juegos y logros, Steam debe permitir que este perfil vea los detalles de la biblioteca." />
-                  </TextBlock>
-                  <TextBlock Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,9,0,0" MaxWidth="720">
-                    <Run Text="Si Steam indica que los logros son privados, revisa " />
-                    <Hyperlink NavigateUri="https://steamcommunity.com/my/edit/settings" RequestNavigate="OpenSteamKeyPage_Click" Foreground="{DynamicResource AccentBrush}">la privacidad de los detalles de juegos</Hyperlink>
-                    <Run Text=". Puedes mantenerlos privados; el progreso guardado se conserva." />
-                  </TextBlock>
-                  <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
-                    <Button x:Name="SyncSteamButton" Style="{StaticResource PrimaryButton}"
-                            Content="Importar / actualizar Steam" Click="SyncSteam_Click" />
+                  <TextBlock Text="{Binding SteamConnectionStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,13,0,0" MaxWidth="720" />
+                  <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                    <Button x:Name="ConnectSteamWebButton" Style="{StaticResource PrimaryButton}"
+                            Content="Conectar desde la página oficial de Steam" Click="ConnectSteamWeb_Click" />
                     <Button Style="{StaticResource SecondaryButton}" Content="Desconectar" Click="DisconnectSteam_Click" Margin="9,0,0,0"
-                            Visibility="{Binding IsSteamConnected, Converter={StaticResource BooleanToVisibility}}" />
+                            Visibility="{Binding IsSteamLibraryConnected, Converter={StaticResource BooleanToVisibility}}" />
                   </StackPanel>
+                  <Expander Header="Opciones avanzadas · clave Web API" Foreground="{DynamicResource TextBrush}" Margin="0,16,0,0">
+                    <StackPanel Margin="0,14,0,0">
+                      <TextBlock Text="SteamID64" Style="{StaticResource SectionLabel}" Margin="0,0,0,7" />
+                      <TextBox x:Name="SteamProfileIdInput" Text="{Binding SteamProfileId, UpdateSourceTrigger=PropertyChanged}"
+                               Width="300" HorizontalAlignment="Left" ToolTip="ID de perfil numérico de 17 dígitos" />
+                      <TextBlock Text="Clave Web API" Style="{StaticResource SectionLabel}" Margin="0,16,0,7" />
+                      <PasswordBox x:Name="SteamApiKeyInput" Width="420" HorizontalAlignment="Left"
+                                   ToolTip="La clave se guarda cifrada para tu cuenta de Windows." />
+                      <TextBlock Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,12,0,0" MaxWidth="720">
+                        <Run Text="Crea o consulta tu clave en " />
+                        <Hyperlink NavigateUri="https://steamcommunity.com/dev/apikey" RequestNavigate="OpenSteamKeyPage_Click"
+                                   Foreground="{DynamicResource AccentBrush}">steamcommunity.com/dev/apikey</Hyperlink>
+                        <Run Text=". Se guarda cifrada con DPAPI. Esta vía también permite importar logros cuando Steam los expone." />
+                      </TextBlock>
+                      <TextBlock Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,9,0,0" MaxWidth="720">
+                        <Run Text="Si Steam indica que los logros son privados, revisa " />
+                        <Hyperlink NavigateUri="https://steamcommunity.com/my/edit/settings" RequestNavigate="OpenSteamKeyPage_Click" Foreground="{DynamicResource AccentBrush}">la privacidad de los detalles de juegos</Hyperlink>
+                        <Run Text=". Puedes mantenerlos privados; el progreso guardado se conserva." />
+                      </TextBlock>
+                      <Button x:Name="SyncSteamButton" Style="{StaticResource SecondaryButton}"
+                              Content="Importar / actualizar con clave API" Click="SyncSteam_Click" HorizontalAlignment="Left" Margin="0,16,0,0" />
+                    </StackPanel>
+                  </Expander>
                 </StackPanel>
               </Border>
               <StackPanel Grid.Row="2">

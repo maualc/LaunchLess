@@ -11,7 +11,8 @@ public sealed partial class EpicLibrarySyncService(EpicApiClient api, EpicSessio
     private readonly EpicCatalogCache _cache = cache ?? new(Path.Combine(Path.GetDirectoryName(store.DatabasePath)!, "Media", "Epic"));
     private readonly EpicDiagnosticLog _log = new(Path.Combine(Path.GetDirectoryName(store.DatabasePath)!, "Logs", "epic.log"));
     public bool LastInventoryCommitted { get; private set; }
-    public async Task<EpicSyncReport> SyncAsync(bool onlyInstalled, IProgress<string>? progress = null, CancellationToken ct = default)
+    public async Task<EpicSyncReport> SyncAsync(bool onlyInstalled, IProgress<string>? progress = null, CancellationToken ct = default,
+        IReadOnlyList<EpicLibraryItem>? validatedLibrarySnapshot = null)
     {
         if (!await _sync.WaitAsync(0, ct)) throw new InvalidOperationException("Ya hay una sincronización de Epic en curso.");
         var operation=Guid.NewGuid().ToString("N");
@@ -33,7 +34,7 @@ public sealed partial class EpicLibrarySyncService(EpicApiClient api, EpicSessio
                     return await action(renewed);
                 }
             }
-            var items = await AuthorizedAsync(s=>api.GetLibraryAsync(s, progress, ct));
+            var items = validatedLibrarySnapshot ?? await AuthorizedAsync(s=>api.GetLibraryAsync(s, progress, ct));
             _log.Write(operation,EpicDiagnosticStage.LibraryRead);
             var games = new ConcurrentBag<EpicOwnedGame>(); var pending = 0; var excluded = 0; var completed=0;
             await Parallel.ForEachAsync(items,new ParallelOptions { MaxDegreeOfParallelism=3,CancellationToken=ct },async(item,token)=>

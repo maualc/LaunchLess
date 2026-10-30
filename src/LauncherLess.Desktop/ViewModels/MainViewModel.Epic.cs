@@ -20,7 +20,7 @@ public sealed partial class MainViewModel
 
     public bool IsEpicBusy { get => _isEpicBusy; private set { _isEpicBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsEpicIdle)); } }
     public bool IsEpicIdle => !IsEpicBusy;
-    public bool IsEpicConnected { get => _isEpicConnected; private set { _isEpicConnected = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanSyncAllAchievements)); (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged(); } }
+    public bool IsEpicConnected { get => _isEpicConnected; private set { _isEpicConnected = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanSyncAllAchievements)); OnPropertyChanged(nameof(CanSyncSelectedCopy)); (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged(); (SyncAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged(); } }
     public string EpicDisplayName { get => _epicDisplayName; private set { _epicDisplayName = value; OnPropertyChanged(); } }
     public string EpicStatus { get => _epicStatus; private set { _epicStatus = value; OnPropertyChanged(); } }
     public string EpicLastSyncLabel { get => _epicLastSync; private set { _epicLastSync = value; OnPropertyChanged(); } }
@@ -80,15 +80,20 @@ public sealed partial class MainViewModel
         }
     }
 
-    public async Task<int?> ConnectEpicAsync(EpicAuthenticationResult result, CancellationToken cancellationToken = default)
+    public async Task ActivateEpicSessionAsync(EpicAuthenticationResult result, CancellationToken cancellationToken = default)
     {
-        if (IsEpicBusy) return null;
+        if (IsEpicBusy) throw new InvalidOperationException("Epic está sincronizando. Espera a que termine antes de cambiar de cuenta.");
         await _epicSessions.SaveAsync(result.Session, cancellationToken);
         await LoadEpicConnectionAsync(cancellationToken);
-        return await SyncEpicAsync(cancellationToken);
     }
 
-    public async Task<int?> SyncEpicAsync(CancellationToken cancellationToken = default)
+    public async Task<int?> ConnectEpicAsync(EpicAuthenticationResult result, CancellationToken cancellationToken = default)
+    {
+        await ActivateEpicSessionAsync(result, cancellationToken);
+        return await SyncEpicAsync(cancellationToken, result.Items);
+    }
+
+    public async Task<int?> SyncEpicAsync(CancellationToken cancellationToken = default, IReadOnlyList<EpicLibraryItem>? validatedLibrarySnapshot = null)
     {
         if (IsEpicBusy) return null;
         _epicCancellation?.Dispose();
@@ -101,7 +106,7 @@ public sealed partial class MainViewModel
         try
         {
             var progress = new Progress<string>(message => { if (acceptingProgress && IsEpicBusy && !ct.IsCancellationRequested) { EpicStatus = message; StatusMessage = message; } });
-            var report = await _epicSync.SyncAsync(EpicOnlyInstalled, progress, ct);
+            var report = await _epicSync.SyncAsync(EpicOnlyInstalled, progress, ct, validatedLibrarySnapshot);
             acceptingProgress=false;
             await LoadEpicConnectionAsync(ct);
             ResetLibraryFilters();

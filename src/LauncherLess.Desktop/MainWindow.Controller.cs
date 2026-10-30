@@ -16,7 +16,7 @@ public partial class MainWindow
     private void OpenControllerMode()
     {
         if (_controllerWindow is not null) { _controllerWindow.Activate(); return; }
-        _controllerWindow = new ControllerWindow(_store, _viewModel, _offersCache, page =>
+        _controllerWindow = new ControllerWindow(_store, _viewModel, page =>
         {
             _controllerWindow?.Close(); _viewModel.NavigateCommand.Execute(page);
         }, OpenTrustedOfferFromController);

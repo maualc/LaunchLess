@@ -1,0 +1,141 @@
+using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Models.Authentication;
+using LauncherLess.Desktop.Services.Authentication;
+using LauncherLess.Desktop.Services;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using Microsoft.Data.Sqlite;
+using System.Web;
+
+internal static partial class Program
+{
+    private static async Task RunStoreAuthenticationChecksAsync()
+    {
+        Check(StoreNavigationPolicy.Classify("Epic", new Uri("https://www.epicgames.com/id/login")) == StoreNavigationDecision.AllowOfficialPage,
+            "Acceso Epic de dominio oficial permitido");
+        Check(StoreNavigationPolicy.Classify("Epic", new Uri("https://epicgames.com.example.invalid/id/login")) == StoreNavigationDecision.Reject,
+            "Dominio Epic parecido rechazado");
+        Check(StoreNavigationPolicy.Classify("Steam", new Uri("http://store.steampowered.com/login")) == StoreNavigationDecision.Reject,
+            "Login Steam sin HTTPS rechazado");
+        Check(StoreNavigationPolicy.Classify("GOG", new Uri("https://user:pass@www.gog.com/account")) == StoreNavigationDecision.Reject,
+            "URI con usuario y contraseña rechazado");
+        Check(StoreNavigationPolicy.Classify("Epic", new Uri("https://accounts.google.com/signin")) == StoreNavigationDecision.OpenVerifiedFederatedPopup
+            && StoreNavigationPolicy.Classify("GOG", new Uri("https://login.microsoftonline.com/")) == StoreNavigationDecision.Reject,
+            "Identidad federada permitida solo para proveedores configurados");
+        Check(StoreNavigationPolicy.Classify("Epic", new Uri("http://localhost/launcher/authorized?code=abcdefghijklmnop"), EpicAuthorizationCapture.IsCallbackUri)
+                == StoreNavigationDecision.CaptureAuthorization,
+            "Retorno local de Epic capturado");
+        Check(StoreNavigationPolicy.Classify("Epic", new Uri("http://localhost.evil.invalid/launcher/authorized?code=abcdefghijklmnop"), EpicAuthorizationCapture.IsCallbackUri)
+                == StoreNavigationDecision.Reject,
+            "Retorno local con host falso rechazado");
+
+        Check(EpicAuthorizationCapture.TryGetCode(new Uri("http://localhost/launcher/authorized?code=abcdefghijklmnop"), out var epicCode)
+            && epicCode == "abcdefghijklmnop", "Código de callback Epic parseado");
+        Check(!EpicAuthorizationCapture.TryGetCode(new Uri("http://localhost/launcher/authorized?code=abcdefghijklmnop&code=qrstuvwxyzabcdef"), out _),
+            "Códigos Epic duplicados rechazados");
+        Check(!EpicAuthorizationCapture.TryGetCode(new Uri("http://localhost/other?code=abcdefghijklmnop"), out _),
+            "Ruta de retorno Epic incorrecta rechazada");
+        Check(!EpicAuthorizationCapture.TryGetCode(new Uri("http://localhost:8080/launcher/authorized?code=abcdefghijklmnop"), out _),
+            "Puerto local Epic no esperado rechazado");
+        Check(!EpicAuthorizationCapture.TryGetCodeFromRedirectResponse(new Uri("https://www.epicgames.com/id/api/other"), "{\"authorizationCode\":\"abcdefghijklmnop\"}", out _),
+            "Respuesta JSON fuera de la ruta Epic prevista rechazada");
+        Check(EpicAuthorizationCapture.TryGetCodeFromLoginPage(
+                new Uri("https://www.epicgames.com/id/login?responseType=code"),
+                "{\"redirectUrl\":\"https:\\/\\/localhost\\/launcher\\/authorized?code=abcdefghijklmnop\"}", out var pageCode)
+            && pageCode == "abcdefghijklmnop", "Respuesta de login Epic analizada solo en la página de acceso prevista");
+        Check(!EpicAuthorizationCapture.TryGetCodeFromLoginPage(
+                new Uri("https://www.epicgames.com/id/login?responseType=code"),
+                "{\"redirectUrl\":\"https://attacker.invalid/localhost/launcher/authorized?code=abcdefghijklmnop\"}", out _),
+            "No acepta rutas localhost incluidas dentro de otro dominio");
+
+        const string steamId = "76561198000000000";
+        const string sessionToken = "synthetic-web-session-token-0123456789";
+        var parsed = SteamWebSessionParser.Parse(
+            "{\"logged_in\":true,\"steamid\":\"" + steamId + "\",\"account_name\":\"TestUser\"}",
+            "{\"webapi_token\":\"" + sessionToken + "\"}", "candidate-test");
+        Check(parsed.State == SteamWebSessionParseState.LoggedInWithToken && parsed.Candidate?.AccountId == steamId,
+            "Sesión Steam parseada e identidad validada");
+        Check(parsed.Candidate?.DisplayName == "TestUser" && parsed.Candidate.ToString() is not null
+            && !parsed.Candidate.ToString()!.Contains(sessionToken, StringComparison.Ordinal), "Candidato Steam no imprime el secreto");
+        Check(SteamWebSessionParser.Parse("{\"logged_in\":false}", "{}", "candidate-test").State == SteamWebSessionParseState.NotLoggedIn,
+            "Perfil Steam anónimo no se toma como conexión");
+        Check(SteamWebSessionParser.Parse("{\"logged_in\":\"yes\"}", "{}", "candidate-test").State == SteamWebSessionParseState.PageFormatChanged,
+            "Cambio de formato Steam queda pendiente");
+
+        SteamWebSessionValidation? verifiedSession = null;
+        using (var api = new SteamWebApiClient(new HttpClient(new FakeHandler((request, _) =>
+        {
+            var query = HttpUtility.ParseQueryString(request.RequestUri!.Query);
+            Check(query["access_token"] == sessionToken && query["key"] is null, "Steam biblioteca usa access_token aislado");
+            return Json("{\"response\":{\"game_count\":1,\"games\":[{\"appid\":620,\"name\":\"Portal 2\",\"playtime_forever\":10}]}}");
+        }))))
+        {
+            var candidate = parsed.Candidate!;
+            verifiedSession = await new SteamWebSessionService(api).VerifyAsync(candidate);
+            Check(verifiedSession.GameCount == 1 && verifiedSession.PlaytimeAvailable && !verifiedSession.AchievementsAvailable,
+                "Biblioteca Steam comprobada; logros quedan sin verificar");
+            Check(verifiedSession.Capabilities.Achievements.State == LauncherLess.Desktop.Models.Authentication.StoreCapabilityState.NotVerified,
+                "Capacidad de logros Steam marcada como no verificada");
+        }
+
+        using (var api = new SteamWebApiClient(new HttpClient(new FakeHandler((_, _) => Json("{\"response\":{\"games\":[]}}")))))
+        {
+            try { await api.GetOwnedGamesWithAccessTokenAsync(sessionToken, steamId); throw new Exception("Se aceptó una respuesta incompleta de Steam"); }
+            catch (InvalidOperationException exception) { Check(exception.Message.Contains("incompleto", StringComparison.OrdinalIgnoreCase), "Biblioteca Steam incompleta rechazada"); }
+        }
+        using (var api = new SteamWebApiClient(new HttpClient(new FakeHandler((_, _) => Json("{\"response\":{\"game_count\":1,\"games\":[{\"appid\":620,\"name\":\"Portal 2\"}]}}")))))
+        {
+            try { await api.GetOwnedGamesWithAccessTokenAsync(sessionToken, steamId); throw new Exception("Se aceptó una respuesta sin horas"); }
+            catch (InvalidOperationException exception) { Check(exception.Message.Contains("horas", StringComparison.OrdinalIgnoreCase), "Capacidad de horas requiere datos completos por juego"); }
+        }
+        using (var api = new SteamWebApiClient(new HttpClient(new FakeHandler((_, _) => Json("{\"response\":{\"game_count\":1,\"games\":[{\"appid\":0,\"name\":\"Juego\",\"playtime_forever\":0}]}}")))))
+        {
+            try { await api.GetOwnedGamesWithAccessTokenAsync(sessionToken, steamId); throw new Exception("Se aceptó un juego incompleto"); }
+            catch (InvalidOperationException exception) { Check(exception.Message.Contains("juego incompleto", StringComparison.OrdinalIgnoreCase), "No descarta en silencio elementos incompletos de la biblioteca"); }
+        }
+
+        var coordinator = new StoreAuthenticationCoordinator();
+        var first = coordinator.TryBegin("Steam");
+        Check(first is not null && coordinator.TryBegin("Steam") is null, "Solo un inicio Steam simultáneo");
+        var epicAttempt = coordinator.TryBegin("Epic");
+        Check(epicAttempt is not null, "Epic tiene un bloqueo de login independiente");
+        var firstToken = first!.Token;
+        await first!.DisposeAsync();
+        Check(firstToken.IsCancellationRequested, "Cerrar un intento cancela las operaciones asociadas");
+        await epicAttempt!.DisposeAsync();
+        var authorizationGate = new StoreAuthorizationCaptureGate();
+        var concurrentClaims = await Task.WhenAll(Enumerable.Range(0, 16).Select(_ => Task.Run(authorizationGate.TryClaim)));
+        Check(concurrentClaims.Count(claimed => claimed) == 1 && authorizationGate.IsClaimed,
+            "Retornos Epic repetidos solo permiten un canje por intento");
+        authorizationGate.Reset();
+        Check(authorizationGate.TryClaim(), "Reiniciar el acceso permite una nueva autorización");
+
+        var folder = Path.Combine(Path.GetTempPath(), "LauncherLess-StoreAuth-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new LibraryStore(Path.Combine(folder, "library.db"));
+            await store.InitializeAsync();
+            var sessionStore = new SteamWebSessionStore(store);
+            var apiCredentials = new SteamCredentialStore(store);
+            await apiCredentials.SaveAsync("synthetic-api-key", "76561198000000001");
+            Check(await apiCredentials.GetApiKeyAsync() == "synthetic-api-key", "Clave API avanzada sigue cifrada y recuperable");
+            await sessionStore.SaveAsync(verifiedSession!);
+            var protectedValue = await store.GetPreferenceAsync(SteamWebSessionStore.PreferenceName);
+            Check(protectedValue is not null && !protectedValue.Contains(sessionToken, StringComparison.Ordinal), "Token Steam cifrado en preferencias");
+            Check(await sessionStore.GetActiveMethodAsync() == "web", "Método Steam web activado en la misma escritura");
+            Check(await apiCredentials.GetSteamIdAsync() == "76561198000000001", "Conectar la cuenta web no reasocia la clave API existente");
+            Check((await sessionStore.GetAsync())?.AuthorizationToken == sessionToken, "Token Steam protegido se puede recuperar");
+            await sessionStore.RemoveAllAsync();
+            Check(await store.GetPreferenceAsync(SteamWebSessionStore.PreferenceName) is null
+                && await store.GetPreferenceAsync("steam.apiKey.protected") is null, "Desconectar elimina ambas credenciales");
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+            foreach (var suffix in new[] { "-wal", "-shm", "-journal" })
+                if (File.Exists(Path.Combine(folder, "library.db") + suffix)) File.Delete(Path.Combine(folder, "library.db") + suffix);
+        }
+    }
+}

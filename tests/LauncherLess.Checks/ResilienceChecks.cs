@@ -55,10 +55,12 @@ internal static partial class Program
             var renewals=0;
             using var api=new EpicApiClient(new HttpClient(new FakeHandler((request,_)=>
             {
-                if(request.Method==HttpMethod.Post)
+                if(request.RequestUri!.AbsolutePath.EndsWith("/account/api/oauth/token",StringComparison.Ordinal))
                 {
                     renewals++;return Json("{\"account_id\":\"account-test\",\"access_token\":\"new-access\",\"refresh_token\":\"new-refresh\",\"expires_at\":\"2050-01-01T00:00:00Z\"}");
                 }
+                if(request.Method==HttpMethod.Post)
+                    return Json("{\"data\":{\"Product\":{\"sandbox\":{\"configuration\":{\"tags\":[]}}}}}");
                 if(request.RequestUri!.AbsolutePath.EndsWith("/items") && !request.RequestUri.AbsolutePath.Contains("/bulk/"))
                     return request.Headers.Authorization?.Parameter=="access-test"?new(HttpStatusCode.Unauthorized):Json(OneLibrary);
                 if(request.RequestUri.AbsolutePath.Contains("/bulk/"))return Json("{\"cat\":{\"title\":\"Game\",\"categories\":[{\"path\":\"applications\"}]}}");
@@ -67,7 +69,7 @@ internal static partial class Program
             var sessions=new EpicSessionManager(api,new(library.Store)); await sessions.SaveAsync(TestSession());
             using var sync=new EpicLibrarySyncService(api,sessions,library.Store,new EmptyEpicScanner());
             var report=await sync.SyncAsync(false);
-            Check(renewals==1 && report.Added==1,"401 renueva una vez y repite inventario");
+            Check(renewals==1 && report.Added==1,$"401 renueva una vez y repite inventario · renovaciones {renewals} · añadidos {report.Added}");
             Check(report.PlaytimeUnavailable==1,"Contador ausente se distingue de error");
             Check((await library.Store.GetEpicSessionAsync())?.Account.DisplayName=="Cuenta de prueba","Renovación conserva nombre de cuenta");
             var vault=new EpicSessionStore(library.Store);
@@ -81,7 +83,7 @@ internal static partial class Program
             var vm=new MainViewModel(library.Store,new(library.Store),new(library.Store,steamApi),new(library.Store),library.DatabasePath);
             await vm.LoadAsync();
             var epic=vm.Games.Single().Copies.Single(); vm.SelectedGameCopy=epic;
-            Check(vm.Games.Single().PlaytimeLabel=="Sin datos","No muestra cero para horas Epic desconocidas");
+            Check(vm.Games.Single().PlaytimeLabel=="Horas sin datos","No presenta una sesión desconocida como cero ni como nunca jugada");
             Check(vm.IsEpicInstallAction && vm.SelectedLaunchLabel=="ABRIR EPIC","Acción depende de copia Epic no instalada");
             var installed=epic with{InstallState="Installed",WorkingDirectory=library.Root}; vm.SelectedGameCopy=installed;
             Check(!vm.IsEpicInstallAction && vm.SelectedLaunchLabel=="JUGAR","Copia instalada ofrece jugar");
@@ -103,8 +105,8 @@ internal static partial class Program
         }
         using(var newer=new TemporaryLibrary())
         {
-            await newer.SqlAsync("PRAGMA user_version=10;");
-            try{await newer.Store.InitializeAsync();throw new Exception("Se permitió esquema futuro");}catch(InvalidOperationException){Check(await newer.ScalarAsync("PRAGMA user_version;")==10,"No degrada esquema futuro");}
+            await newer.SqlAsync($"PRAGMA user_version={DatabaseMigrations.CurrentVersion + 1};");
+            try{await newer.Store.InitializeAsync();throw new Exception("Se permitió esquema futuro");}catch(InvalidOperationException){Check(await newer.ScalarAsync("PRAGMA user_version;")==DatabaseMigrations.CurrentVersion + 1,"No degrada esquema futuro");}
         }
         using(var cancelled=new TemporaryLibrary())
         {

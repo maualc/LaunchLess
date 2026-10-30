@@ -1,5 +1,7 @@
 using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.Connectivity;
 using LauncherLess.Desktop.Services.Offers;
 using LauncherLess.Desktop.ViewModels;
@@ -38,6 +40,7 @@ public partial class MainWindow : Window
     private readonly IsThereAnyDealCredentialStore _offersCredentials;
     private readonly OffersCatalogService _offersService;
     private readonly LibraryOperationGate _libraryOperationGate = new();
+    private readonly StoreAuthenticationCoordinator _storeAuthenticationCoordinator = new();
     private Forms.ToolStripMenuItem? _syncPauseMenuItem;
 
     public MainWindow() : this(Path.Combine(
@@ -79,7 +82,7 @@ public partial class MainWindow : Window
         _viewModel.CoverSizeChanged += ApplyCoverSize;
         _viewModel.DensityChanged += ApplyDensity;
         _syncCoordinator = new SyncCoordinator(store,
-            provider => provider == "Steam" ? _viewModel.IsSteamConnected : _viewModel.IsEpicConnected,
+            provider => provider == "Steam" ? _viewModel.IsSteamLibraryConnected : _viewModel.IsEpicConnected,
             (provider, ct) => provider == "Steam" ? _viewModel.SyncSteamInBackgroundAsync(ct) : _viewModel.SyncEpicInBackgroundAsync(ct),
             (provider, full, ct) => _viewModel.SyncAchievementsInBackgroundAsync(provider, full, ct),
             new WindowsConnectivityMonitor(),
@@ -91,7 +94,8 @@ public partial class MainWindow : Window
                 return result.Feed.Offers.Count;
             },
             offersNeedContinuation: ct => _offersService.HasPendingCatalogsAsync(
-                _viewModel.CurrentOfferCountry, _viewModel.CurrentOfferStoreIds, ct));
+                _viewModel.CurrentOfferCountry, _viewModel.CurrentOfferStoreIds, ct),
+            canSyncAchievements: provider => provider == "Steam" ? _viewModel.IsSteamConnected : _viewModel.IsEpicConnected);
         _viewModel.OffersManuallyRefreshed += items => _ = RecordManualOfferRefreshAsync(items);
         _trayIcon = CreateTrayIcon();
         _syncCoordinator.ReconnectRequired += provider => Dispatcher.BeginInvoke(new Action(() =>
@@ -702,15 +706,43 @@ public partial class MainWindow : Window
     private async void ConnectEpic_Click(object sender, RoutedEventArgs e)
     {
         if (_viewModel.IsEpicBusy || _viewModel.IsLoading) return;
-        var dialog = new EpicAuthenticationWindow(_viewModel.EpicApi) { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        var attempt = _storeAuthenticationCoordinator.TryBegin("Epic", _exitCancellation.Token);
+        if (attempt is null) { _viewModel.SetStatusMessage("Ya hay un inicio de sesión de Epic abierto."); return; }
+        await using var loginAttempt = attempt;
+        var dialog = new EpicAuthenticationWindow(_viewModel.EpicApi, attempt.Token, attempt.Id) { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         if (dialog.ShowDialog() != true || dialog.AuthenticationResult is not { } result) return;
         try
         {
-            await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
-            if (await _viewModel.ConnectEpicAsync(result, _exitCancellation.Token) is { } imported) await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", imported);
+            await using (var maintenance = await _syncCoordinator.EnterMaintenanceAsync(attempt.Token))
+                await _viewModel.ActivateEpicSessionAsync(result, attempt.Token);
+            if (await _viewModel.SyncEpicAsync(attempt.Token, result.Items) is { } imported)
+                await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", imported, attempt.Token);
         }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (attempt.Token.IsCancellationRequested) { }
         catch { _viewModel.SetStatusMessage("No se pudo guardar la conexión Epic. Vuelve a conectar la cuenta."); }
+    }
+
+    private async void ConnectSteamWeb_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.IsLoading || _viewModel.IsEpicBusy) return;
+        var attempt = _storeAuthenticationCoordinator.TryBegin("Steam", _exitCancellation.Token);
+        if (attempt is null) { _viewModel.SetStatusMessage("Ya hay un inicio de sesión de Steam abierto."); return; }
+        await using var loginAttempt = attempt;
+        var dialog = new SteamAuthenticationWindow(_steamApi, attempt.Token, attempt.Id) { Owner = this };
+        if (dialog.ShowDialog() != true || dialog.VerifiedSession is not { } verified) return;
+        try
+        {
+            SteamSyncReport report;
+            await using (var maintenance = await _syncCoordinator.EnterMaintenanceAsync(attempt.Token))
+                report = await _viewModel.ActivateSteamWebSessionAsync(verified, attempt.Token);
+            var imported = await _viewModel.CompleteSteamWebImportAsync(report, attempt.Token);
+            await _syncCoordinator.RecordManualLibrarySuccessAsync("Steam", imported, attempt.Token);
+        }
+        catch (OperationCanceledException) when (attempt.Token.IsCancellationRequested) { }
+        catch (Exception exception)
+        {
+            MessageBox.Show(this, exception.Message, "No se pudo completar la conexión de Steam", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
     }
     private async void ConnectAccountStore_Click(object sender, RoutedEventArgs e)
     {

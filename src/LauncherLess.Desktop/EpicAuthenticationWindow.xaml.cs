@@ -1,45 +1,170 @@
 using LauncherLess.Desktop.Models.Epic;
+using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.Epic;
+using Microsoft.Web.WebView2.Core;
+using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace LauncherLess.Desktop;
 
 public partial class EpicAuthenticationWindow : Window
 {
     private readonly EpicAuthenticationService _authentication;
-    private readonly CancellationTokenSource _cancellation = new();
+    private readonly CancellationTokenSource _cancellation;
+    private readonly Guid _attemptId;
+    private readonly StoreWebViewHost _browser;
+    private readonly StoreAuthorizationCaptureGate _authorizationGate = new();
+    private int _authenticationRunning;
+    private int _authorizationVersion;
+    private CancellationTokenSource? _activeExchange;
+    private bool _closed;
     public EpicAuthenticationResult? AuthenticationResult { get; private set; }
-    public EpicAuthenticationWindow(EpicApiClient api)
+    public EpicAuthenticationWindow(EpicApiClient api, CancellationToken cancellationToken = default, Guid? attemptId = null)
     {
         InitializeComponent();
         _authentication = new EpicAuthenticationService(api);
-        Closed += (_, _) => _cancellation.Cancel();
+        _attemptId = attemptId ?? Guid.NewGuid();
+        _cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _cancellation.CancelAfter(TimeSpan.FromMinutes(10));
+        _browser = new StoreWebViewHost("Epic", "sign-in");
+        BrowserHost.Children.Add(_browser);
+        _browser.AuthorizationRedirected += AuthorizationRedirected;
+        _browser.NavigationRejected += NavigationRejected;
+        _browser.Browser.NavigationCompleted += Browser_NavigationCompleted;
+        Loaded += InitializeBrowser;
+        Closed += (_, _) => { _closed = true; _cancellation.Cancel(); _browser.Dispose(); };
     }
-    private void OpenSignIn_Click(object sender, RoutedEventArgs e)
+
+    private async void InitializeBrowser(object sender, RoutedEventArgs e)
     {
-        try { EpicAuthenticationService.OpenSignIn(); }
-        catch { StatusText.Text = "Windows no pudo abrir el navegador. Comprueba que tienes un navegador predeterminado."; }
+        StatusText.Text = "Abriendo la página oficial de Epic…";
+        try
+        {
+            await _browser.InitializeAsync(EpicAuthenticationService.IntegratedLoginUri,
+                EpicAuthorizationCapture.IsCallbackUri,
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EpicGamesLauncher",
+                _cancellation.Token);
+            if (!_closed) StatusText.Text = "Inicia sesión en Epic. Cuando termine la verificación, LauncherLess comprobará la cuenta.";
+        }
+        catch (OperationCanceledException) when (_cancellation.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            if (!_closed) { StatusText.Text = "No se pudo abrir el acceso integrado. Usa el código manual o comprueba que WebView2 está instalado."; ShowManual(); }
+        }
     }
+
+    private void AuthorizationRedirected(Uri uri)
+    {
+        if (!EpicAuthorizationCapture.TryGetCode(uri, out var code))
+        {
+            if (!_closed) { StatusText.Text = "Epic devolvió una dirección de retorno no válida. Puedes usar el código manual."; ShowManual(); }
+            return;
+        }
+        _ = AuthenticateCapturedCodeAsync(code);
+    }
+
+    private async void Browser_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (_closed || !e.IsSuccess || _browser.Browser.Source is not { } currentPage
+            || !StoreWebViewHost.IsAllowedOfficialPage("Epic", currentPage)
+            || !currentPage.Host.Equals("www.epicgames.com", StringComparison.OrdinalIgnoreCase)) return;
+        var isCodeResponse = currentPage.AbsolutePath.Equals("/id/api/redirect", StringComparison.Ordinal)
+            || currentPage.AbsolutePath is "/id/login" or "/id/login/";
+        if (!isCodeResponse) return;
+        try
+        {
+            var encodedText = await _browser.Browser.CoreWebView2.ExecuteScriptAsync("document.body ? document.body.innerText : ''");
+            if (_closed || _cancellation.IsCancellationRequested) return;
+            var pageText = JsonSerializer.Deserialize<string>(encodedText) ?? string.Empty;
+            if (EpicAuthorizationCapture.TryGetCodeFromRedirectResponse(currentPage, pageText, out var code)
+                || EpicAuthorizationCapture.TryGetCodeFromLoginPage(currentPage, pageText, out code))
+                await AuthenticateCapturedCodeAsync(code);
+        }
+        catch (OperationCanceledException) when (_cancellation.IsCancellationRequested) { }
+        catch (Exception) { if (!_closed) StatusText.Text = "Epic no devolvió una autorización legible. Puedes usar el código manual."; }
+    }
+
+    private void NavigationRejected()
+    {
+        if (!_closed) StatusText.Text = "Se bloqueó una página externa al acceso oficial. Si estabas usando un proveedor federado, prueba el acceso de Epic o el método manual.";
+    }
+
+    private async void RestartSignIn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_browser.Browser.CoreWebView2 is null || _closed) return;
+        try
+        {
+            Interlocked.Increment(ref _authorizationVersion);
+            _activeExchange?.Cancel();
+            _authorizationGate.Reset();
+            await _browser.Browser.CoreWebView2.Profile.ClearBrowsingDataAsync();
+            _browser.Browser.CoreWebView2.Navigate(EpicAuthenticationService.IntegratedLoginUri.AbsoluteUri);
+            StatusText.Text = "Sesión web de Epic limpiada. Inicia sesión con la cuenta deseada.";
+        }
+        catch { StatusText.Text = "No se pudo reiniciar la sesión web. Cierra y vuelve a abrir esta ventana."; }
+    }
+
+    private void ShowManual_Click(object sender, RoutedEventArgs e) => ShowManual();
+    private void ShowManual()
+    {
+        ManualPanel.Visibility = Visibility.Visible;
+        ConnectButton.Visibility = Visibility.Visible;
+    }
+
     private void OpenCode_Click(object sender, RoutedEventArgs e)
     {
         try { EpicAuthenticationService.OpenAuthorizationCode(); }
-        catch { StatusText.Text = "Windows no pudo abrir la página del código de Epic. Comprueba tu navegador predeterminado."; }
+        catch { StatusText.Text = "Windows no pudo abrir la página de autorización de Epic. Puedes volver a intentar el acceso integrado."; }
     }
+
     private void Cancel_Click(object sender, RoutedEventArgs e) { _cancellation.Cancel(); DialogResult = false; }
     private async void Connect_Click(object sender, RoutedEventArgs e)
     {
-        ConnectButton.IsEnabled = false;
         var code = CodeInput.Password;
         CodeInput.Clear();
+        await AuthenticateCodeAsync(code, manual: true, Volatile.Read(ref _authorizationVersion));
+    }
+
+    private async Task AuthenticateCapturedCodeAsync(string code)
+    {
+        if (!_authorizationGate.TryClaim()) return;
+        await AuthenticateCodeAsync(code, manual: false, Volatile.Read(ref _authorizationVersion));
+    }
+
+    private async Task AuthenticateCodeAsync(string code, bool manual, int expectedVersion)
+    {
+        if (_closed || _cancellation.IsCancellationRequested || !EpicAuthorizationCapture.IsValidCode(code)
+            || !manual && !_authorizationGate.IsClaimed
+            || Interlocked.CompareExchange(ref _authenticationRunning, 1, 0) != 0) return;
+
+        ConnectButton.IsEnabled = false;
+        StatusText.Text = "Comprobando la cuenta de Epic y leyendo su biblioteca…";
+        var attemptId = _attemptId;
+        using var exchangeCancellation = CancellationTokenSource.CreateLinkedTokenSource(_cancellation.Token);
+        var previousExchange = Interlocked.Exchange(ref _activeExchange, exchangeCancellation);
+        previousExchange?.Cancel();
         try
         {
-            var progress = new Progress<string>(text => { if (!_cancellation.IsCancellationRequested) StatusText.Text = text; });
-            AuthenticationResult = await _authentication.AuthenticateAsync(code, progress, _cancellation.Token);
-            if (!_cancellation.IsCancellationRequested) DialogResult = true;
+            var progress = new Progress<string>(text => { if (!_closed && !_cancellation.IsCancellationRequested && attemptId == _attemptId && expectedVersion == Volatile.Read(ref _authorizationVersion)) StatusText.Text = text; });
+            var result = await _authentication.AuthenticateAsync(code, progress, exchangeCancellation.Token);
+            if (!_closed && !_cancellation.IsCancellationRequested && attemptId == _attemptId && expectedVersion == Volatile.Read(ref _authorizationVersion))
+            {
+                AuthenticationResult = result;
+                DialogResult = true;
+            }
         }
-        catch (OperationCanceledException) { }
-        catch (EpicApiException exception) { StatusText.Text = exception.Message; }
-        catch { StatusText.Text = "No se pudo completar la conexión con Epic. Vuelve a intentarlo."; }
-        finally { if (!_cancellation.IsCancellationRequested) ConnectButton.IsEnabled = true; }
+        catch (OperationCanceledException) when (_cancellation.IsCancellationRequested || exchangeCancellation.IsCancellationRequested) { }
+        catch (EpicApiException exception)
+        {
+            if (!_closed && expectedVersion == Volatile.Read(ref _authorizationVersion)) { StatusText.Text = exception.Message; ShowManual(); }
+        }
+        catch { if (!_closed && expectedVersion == Volatile.Read(ref _authorizationVersion)) { StatusText.Text = "No se pudo completar la conexión con Epic. Vuelve a intentarlo."; ShowManual(); } }
+        finally
+        {
+            Interlocked.CompareExchange(ref _activeExchange, null, exchangeCancellation);
+            Interlocked.Exchange(ref _authenticationRunning, 0);
+            if (!_closed && !_cancellation.IsCancellationRequested) ConnectButton.IsEnabled = true;
+        }
     }
 }

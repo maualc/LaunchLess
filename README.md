@@ -4,13 +4,13 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 ## Development status
 
-The `0.10.3` preview adds a console-focused fullscreen controller interface with animated focus, game achievements and trophy summaries, alongside direct Steam and Epic offers, cautious duplicate grouping and splitting, scheduled Steam/Epic library and achievement synchronization, game metadata and artwork management, offline-aware sync recovery, expanded local appearance and library settings, full versioned backups, merge restore, and cached store offers with opt-in price alerts. Offers can be linked manually to games and shown in controller mode only when compatibility is confirmed. The app can run from the system tray and resume queued jobs after restart. GOG account import remains user initiated; EA is deferred. Rockstar coverage is local. Live account validation is separate from deterministic checks; see [connector coverage and validation](docs/GOG_ROCKSTAR.md).
+The `0.10.6` preview adds official-page sign-in for Steam and Epic, retaining Steam's API key as an advanced option for achievements and Epic's manual-code fallback. It also adds game detail pages in controller mode, per-game achievement summaries and lists, and delegated Steam/Epic install requests. It includes a console-focused fullscreen controller interface with animated focus, direct Steam and Epic offers, cautious duplicate grouping and splitting, scheduled Steam/Epic library and achievement synchronization, game metadata and artwork management, offline-aware sync recovery, expanded local appearance and library settings, full versioned backups, merge restore, and cached store offers with opt-in price alerts. Controller mode includes a storefront for all active supported-store offers, with an optional controller-compatibility filter based on verified data; manual offer-to-game links remain available. The app can run from the system tray and resume queued jobs after restart. GOG account import remains user initiated; EA is deferred. Rockstar coverage is local. Live account validation is separate from deterministic checks; see [connector coverage and validation](docs/GOG_ROCKSTAR.md) and [browser sign-in implementation status](docs/STORE_BROWSER_AUTHENTICATION_PLAN.md).
 
 ## Requirements
 
 - Windows 10 22H2 or Windows 11
 - .NET 10 SDK for development
-- Microsoft Edge WebView2 Runtime for the GOG sign-in window
+- Microsoft Edge WebView2 Runtime for Steam, Epic and GOG sign-in windows
 
 ## Run
 
@@ -28,7 +28,7 @@ Keyboard shortcuts: **Ctrl+F** focuses library search; **F5** refreshes; **Alt+L
 
 ## Build the Windows installer
 
-Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.10.3.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
+Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.10.6.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
 
 The preview installer is not code-signed, so Windows may show an unknown-publisher notice when it is downloaded or opened.
 
@@ -50,7 +50,7 @@ The connection uses Steam's [GetOwnedGames API](https://partner.steamgames.com/d
 
 In **Conexiones → Epic Games**, choose **Conectar / cambiar cuenta**. Complete **1. Iniciar sesión** in the official browser flow, then **2. Obtener código**. Paste the authorization code or returned JSON into LauncherLess's local dialog. If the page returns `authorizationCode: null`, finish signing in first and obtain a fresh code. Do not send authorization codes through chat.
 
-The app imports the account's Windows games by default. **Importar nuevos juegos solo si están instalados** limits new entries; it does not remove previously imported games. Local `.item` manifests identify installations. An installed copy offers **Jugar**; an uninstalled copy offers **Abrir Epic**, where installation remains the official client's responsibility. Third-party-managed games retain their provider label. Disconnecting keeps games and history; changing account preserves each acquisition's source.
+The app imports the account's Windows games by default. **Importar nuevos juegos solo si están instalados** limits new entries; it does not remove previously imported games. Local `.item` manifests identify installations. An installed copy offers **Jugar**; an uninstalled copy offers **Abrir Epic**, where installation remains the official client's responsibility. Third-party-managed games retain their provider label. In controller mode, a non-installed Epic copy with complete product identifiers offers **Instalar en Epic** through the client's installer protocol; when those identifiers are unavailable, it opens the Epic library. Disconnecting keeps games and history; changing account preserves each acquisition's source.
 
 **Sincronizar Epic** refreshes inventory, artwork and available playtime. Totals replace previous provider counters rather than being added repeatedly. Missing counters show **Sin datos**, while previously known counters survive temporary failures. Epic launches do not create a second local time counter. Store totals do not reconstruct historical sessions. Exact, unambiguous Windows title matches group copies with existing games and sum their known times.
 

@@ -61,7 +61,10 @@ public sealed record AchievementCopyView(
     DateTimeOffset? LastSyncedAtUtc,
     bool IsLegacy,
     IReadOnlyList<LauncherLess.Desktop.Models.GameAchievement> Achievements,
-    bool IsConnected = false);
+    bool IsConnected = false,
+    bool CatalogComplete = false,
+    bool ProgressComplete = false,
+    IReadOnlyList<AchievementAward>? Awards = null);
 
 public static class AchievementState
 {

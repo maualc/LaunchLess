@@ -1,7 +1,6 @@
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.AccountLibraries;
-using Microsoft.Web.WebView2.Core;
-using Microsoft.Web.WebView2.Wpf;
 using System.Net;
 using System.Net.Http;
 using System.Windows;
@@ -13,7 +12,7 @@ namespace LauncherLess.Desktop;
 public sealed class StoreAccountWindow : Window
 {
     private readonly string _provider;
-    private readonly WebView2 _browser = new();
+    private readonly StoreWebViewHost _browser;
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
     private readonly Button _import = new() { Content = "Importar biblioteca", IsEnabled = false, Margin = new Thickness(8, 0, 0, 0) };
     private readonly Button _reset = new() { Content = "Cambiar cuenta", IsEnabled = false };
@@ -27,6 +26,7 @@ public sealed class StoreAccountWindow : Window
     {
         if (provider != "GOG") throw new ArgumentException("Proveedor no compatible", nameof(provider));
         _provider = provider;
+        _browser = new StoreWebViewHost(provider);
         Title = "Conectar GOG";
         Width = 920; Height = 760; MinWidth = 640; MinHeight = 540; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
@@ -41,31 +41,18 @@ public sealed class StoreAccountWindow : Window
         _import.SetResourceReference(StyleProperty, "PrimaryButton"); _reset.SetResourceReference(StyleProperty, "SecondaryButton");
         Content = grid;
         Loaded += InitializeAsync; _import.Click += ImportAsync; _reset.Click += ResetAsync;
-        Closed += (_, _) => { _closed = true; _cancellation.Cancel(); _browser.Dispose(); };
+        _browser.NavigationRejected += () => { if (!_closed) _status.Text = "Utiliza el formulario oficial de GOG; las páginas externas no se abren en esta ventana."; };
+        Closed += (_, _) => { _closed = true; _cancellation.Cancel(); _browser.Dispose(); _cancellation.Dispose(); };
     }
 
     private const string LoginUrl = "https://www.gog.com/account/";
-    private bool Allowed(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == "https"
-        && (uri.Host.Equals("gog.com", StringComparison.OrdinalIgnoreCase)
-            || uri.Host.EndsWith(".gog.com", StringComparison.OrdinalIgnoreCase));
 
     private async void InitializeAsync(object sender, RoutedEventArgs e)
     {
         try
         {
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "WebProfiles", _provider);
-            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: folder);
+            await _browser.InitializeAsync(new Uri(LoginUrl), cancellationToken: _cancellation.Token);
             if (_closed) return;
-            await _browser.EnsureCoreWebView2Async(environment);
-            if (_closed) return;
-            var core = _browser.CoreWebView2;
-            core.Settings.AreDevToolsEnabled = false; core.Settings.AreDefaultContextMenusEnabled = false;
-            core.Settings.IsWebMessageEnabled = false;
-            core.PermissionRequested += (_, request) => request.State = CoreWebView2PermissionState.Deny;
-            core.DownloadStarting += (_, request) => request.Cancel = true;
-            core.NavigationStarting += (_, request) => { if (!Allowed(request.Uri)) { request.Cancel = true; _status.Text = "Utiliza el acceso directo de la tienda; las páginas externas no se abren en esta ventana."; } };
-            core.NewWindowRequested += (_, request) => { request.Handled = true; if (Allowed(request.Uri)) core.Navigate(request.Uri); };
-            core.Navigate(LoginUrl);
             _status.Text = "La sesión web se guarda en este equipo. LauncherLess no solicita tu contraseña fuera del formulario oficial.";
             _import.IsEnabled = true; _reset.IsEnabled = true;
             ProgressChanged?.Invoke("BrowserReady");
@@ -75,7 +62,7 @@ public sealed class StoreAccountWindow : Window
 
     private async void ImportAsync(object sender, RoutedEventArgs e)
     {
-        if (_closed || _isImporting || _browser.CoreWebView2 is null) return;
+        if (_closed || _isImporting || _browser.Browser.CoreWebView2 is null) return;
         _isImporting = true;
         _import.IsEnabled = false; _reset.IsEnabled = false;
         ProgressChanged?.Invoke("ImportStarted");
@@ -83,7 +70,7 @@ public sealed class StoreAccountWindow : Window
         try
         {
             var cookies = new CookieContainer();
-                foreach (var cookie in await _browser.CoreWebView2.CookieManager.GetCookiesAsync("https://www.gog.com"))
+                foreach (var cookie in await _browser.Browser.CoreWebView2.CookieManager.GetCookiesAsync("https://www.gog.com"))
                     if (cookie.Domain.TrimStart('.').Equals("gog.com", StringComparison.OrdinalIgnoreCase) || cookie.Domain.EndsWith(".gog.com", StringComparison.OrdinalIgnoreCase))
                         cookies.Add(new Cookie(cookie.Name, cookie.Value, cookie.Path, cookie.Domain) { Secure = cookie.IsSecure, HttpOnly = cookie.IsHttpOnly });
             using var handler = new HttpClientHandler { CookieContainer = cookies, UseCookies = true, AllowAutoRedirect = false };
@@ -103,11 +90,11 @@ public sealed class StoreAccountWindow : Window
 
     private async void ResetAsync(object sender, RoutedEventArgs e)
     {
-        if (_browser.CoreWebView2 is null) return;
+        if (_browser.Browser.CoreWebView2 is null) return;
         try
         {
-            await _browser.CoreWebView2.Profile.ClearBrowsingDataAsync();
-            _browser.CoreWebView2.Navigate(LoginUrl);
+            await _browser.Browser.CoreWebView2.Profile.ClearBrowsingDataAsync();
+            _browser.Browser.CoreWebView2.Navigate(LoginUrl);
             _status.Text = "Sesión web eliminada. Inicia sesión con la cuenta que quieras importar.";
         }
         catch { _status.Text = "No se pudo limpiar la sesión web. Cierra y vuelve a abrir esta ventana."; }

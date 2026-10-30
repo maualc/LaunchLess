@@ -25,6 +25,17 @@ internal static partial class Program
         Check(libraryRuns == 2 && achievementRuns.Count == 3 && achievementRuns[^1], "Sincronizar ahora omite la pausa y fuerza biblioteca y logros completos");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM SyncRunHistory WHERE State='Succeeded';") == 5, "Cada trabajo deja un registro recuperable de ejecución");
 
+        using var libraryOnly = new TemporaryLibrary(); await libraryOnly.Store.InitializeAsync();
+        var libraryOnlyRuns = 0; var unsupportedAchievementRuns = 0;
+        await using (var libraryOnlyCoordinator = new SyncCoordinator(libraryOnly.Store, provider => provider == "Steam",
+            (_, _) => Task.FromResult(++libraryOnlyRuns), (_, _, _) => { unsupportedAchievementRuns++; return Task.FromResult(0); },
+            canSyncAchievements: _ => false))
+        {
+            await libraryOnlyCoordinator.SyncNowAsync();
+            Check(libraryOnlyRuns == 1 && unsupportedAchievementRuns == 0,
+                "La biblioteca Steam puede sincronizarse aunque la sesión web no habilite logros");
+        }
+
         using var retryLibrary = new TemporaryLibrary(); await retryLibrary.Store.InitializeAsync();
         var failures = 0;
         var retryCoordinator = new SyncCoordinator(retryLibrary.Store, provider => provider == "Steam",

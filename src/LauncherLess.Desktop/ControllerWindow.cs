@@ -12,8 +12,6 @@ using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
-using LauncherLess.Desktop.Services.Offers;
-using LauncherLess.Desktop.Models.Offers;
 using LauncherLess.Desktop.ViewModels;
 using Forms = System.Windows.Forms;
 
@@ -26,13 +24,15 @@ public sealed partial class ControllerWindow : Window
     private readonly LibraryStore _store;
     private readonly MainViewModel _vm;
     private readonly ControllerLibraryService _library;
-    private readonly OffersCacheStore _offersCache;
     private readonly ControllerInputService _input;
     private readonly Action<int> _desktop;
     private readonly Action<string> _openOffer;
     private readonly Grid _root = new();
     private readonly DockPanel _shell = new() { Margin = new Thickness(40, 22, 40, 18) };
     private readonly StackPanel _body = new();
+    private readonly ScrollViewer _bodyScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    private readonly Grid _contentHost = new();
+    private readonly StackPanel _utilities = new() { Orientation = Orientation.Horizontal };
     private readonly StackPanel _homeInfo = new();
     private readonly TextBlock _hints = new() { FontSize = 18, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _notice = new() { FontSize = 19, TextWrapping = TextWrapping.Wrap };
@@ -45,7 +45,6 @@ public sealed partial class ControllerWindow : Window
     private string _lastSignature = "";
     private readonly List<Action> _unwire = [];
     private List<Game> _games = [];
-    private List<(GameOffer Offer, Game Game)> _linkedOffers = [];
     private ControllerFilter _filter = new("current", "Biblioteca");
     private string _screen = "Inicio";
     private long? _focusedGame;
@@ -57,52 +56,65 @@ public sealed partial class ControllerWindow : Window
     private Game? _detail;
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly CancellationTokenSource _discoveryCancellation = new();
-    public ControllerWindow(LibraryStore store, MainViewModel vm, OffersCacheStore offersCache, Action<int> desktop, Action<string> openOffer)
+    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer)
     {
-        _store = store; _vm = vm; _offersCache = offersCache; _desktop = desktop; _openOffer = openOffer; _library = new(store);
+        _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store);
         Title = "LauncherLess · Modo mando"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.Manual; FontSize = 24;
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
         DataContext = vm; Content = _root; _root.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush");
+        ToolTipService.SetIsEnabled(_root, false);
         AddHandler(ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler((_, e) => e.Handled = true), true);
+        _background.ImageFailed += BackgroundImageFailed;
         _root.Children.Add(_background); _root.Children.Add(_scrim); _root.Children.Add(_shell);
         InitializeConsolePresentation();
         var footer = new StackPanel(); footer.Children.Add(_notice); footer.Children.Add(_hints);
         DockPanel.SetDock(footer, Dock.Bottom); _shell.Children.Add(footer);
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
-        var utilities = new StackPanel { Orientation = Orientation.Horizontal }; utilities.Children.Add(IconButton("Buscar", Search)); utilities.Children.Add(IconButton("Filtros", Filters));
-        utilities.Children.Add(IconButton("Actualizar", () => _ = Safe(async () => { await _vm.RefreshAsync(); await ReloadAsync(); }))); utilities.Children.Add(IconButton("Menú", QuickMenu));
-        utilities.Children.Add(_clock); DockPanel.SetDock(utilities, Dock.Right); header.Children.Add(utilities);
-        var nav = new StackPanel { Orientation = Orientation.Horizontal };
+        _utilities.Children.Add(IconButton("Buscar", Search)); _utilities.Children.Add(IconButton("Filtros", Filters));
+        _utilities.Children.Add(IconButton("Actualizar", () => _ = Safe(async () => { if (_screen == "Ofertas") await RefreshControllerStoreAsync(); else { await _vm.RefreshAsync(); await ReloadAsync(); } }))); _utilities.Children.Add(IconButton("Menú", QuickMenu));
+        _utilities.Children.Add(_clock); DockPanel.SetDock(_utilities, Dock.Right); header.Children.Add(_utilities);
+        var nav = new System.Windows.Controls.Primitives.UniformGrid
+        {
+            Columns = 6,
+            Width = 528,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center
+        };
         foreach (var name in new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Perfil", "Ajustes" })
         {
             var button = IconButton(name, () => Go(name));
-            var content = new StackPanel(); var icon = ControllerIcons.Create(name, 23); icon.HorizontalAlignment = HorizontalAlignment.Center;
-            content.Children.Add(icon); content.Children.Add(new TextBlock { Text = name, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) });
-            button.Content = content; button.Width = 78; button.MinHeight = 64; button.Padding = new Thickness(6);
+            var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var icon = ControllerIcons.Create(name, 23); icon.HorizontalAlignment = HorizontalAlignment.Center;
+            content.Children.Add(icon); content.Children.Add(new TextBlock { Text = name, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) });
+            button.Content = content;
+            button.Width = 78; button.MinHeight = 70; button.Padding = new Thickness(3);
+            button.Margin = new Thickness(5, 0, 5, 8);
+            button.HorizontalAlignment = HorizontalAlignment.Center;
+            button.HorizontalContentAlignment = HorizontalAlignment.Center;
+            button.VerticalContentAlignment = VerticalAlignment.Center;
             _navButtons[name] = button; nav.Children.Add(button);
         }
         header.Children.Add(nav); DockPanel.SetDock(header, Dock.Top); _shell.Children.Add(header); _clock.Text = DateTime.Now.ToString("HH:mm");
-        _shell.Children.Add(new ScrollViewer { Content = _body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        _bodyScroll.Content = _body; _contentHost.Children.Add(_bodyScroll); InitializeControllerStoreSurface(); _shell.Children.Add(_contentHost);
         _input = new(new SdlGamepadBackend()) { OwnsFocus = () => IsActive && IsVisible && !_launching };
         _hints.Text = "Enter  Aceptar     Esc  Volver     F11  Escritorio"; _hints.Foreground = Brushes.White; _notice.Foreground = Brushes.White;
         _input.Action += Input;
         PreviewKeyDown += KeyInput;
         PreviewMouseMove += (_, _) => Mouse.OverrideCursor = null;
-        SizeChanged += (_, _) => { if (_games.Count > 0 && _detail is null && _modal is null && _screen is "Inicio" or "Biblioteca" or "Ofertas") Render(); };
+        SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas"))) Render(); };
         Activated += async (_, _) => await Safe(async () =>
         {
             if (_detail is { } previous)
             {
                 await _vm.RefreshAsync();
                 _detail = (await _library.LoadAsync(_partial, _filter)).FirstOrDefault(g => g.Id == previous.Id);
-                if (_detail is not null) _vm.SelectLibraryGameCommand.Execute(_detail);
                 Render();
             }
             else await ReloadAsync();
         });
         _vm.PropertyChanged += VmChanged;
-        _refresh.Tick += async (_, _) => { _clock.Text = DateTime.Now.ToString("HH:mm"); if (IsActive && _modal is null && _detail is null && _screen is "Inicio" or "Biblioteca" or "Ofertas") await Safe(ReloadAsync); };
+        _refresh.Tick += async (_, _) => { _clock.Text = DateTime.Now.ToString("HH:mm"); if (IsActive && _modal is null && _detail is null && _screen is "Inicio" or "Biblioteca") await Safe(ReloadAsync); };
         Loaded += async (_, _) =>
         {
             try
@@ -123,7 +135,9 @@ public sealed partial class ControllerWindow : Window
         };
         Closed += (_, _) =>
         {
-            _closed = true; ++_generation; _refresh.Stop(); _input.Dispose(); _vm.PropertyChanged -= VmChanged;
+            _closed = true; ++_generation; _refresh.Stop(); StopControllerStoreExpiryTimer(); _input.Dispose(); _vm.PropertyChanged -= VmChanged;
+            _achievementSummaryCancellation?.Cancel();
+            _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged;
             ClearBindings(); Mouse.OverrideCursor = null;
@@ -154,6 +168,7 @@ public sealed partial class ControllerWindow : Window
         var button = new Button { Content = label, FontSize = 22, MinHeight = 56, Padding = new Thickness(16, 10, 16, 10), Margin = new Thickness(0, 0, 12, 12) };
         button.SetResourceReference(StyleProperty, "SecondaryButton");
         button.FocusVisualStyle = null;
+        ToolTipService.SetIsEnabled(button, false);
         button.SetResourceReference(ForegroundProperty, "TextBrush");
         AutomationProperties.SetName(button, label);
         button.Click += (_, _) => { try { action(); } catch (Exception error) { Fail(error); } };
@@ -164,7 +179,7 @@ public sealed partial class ControllerWindow : Window
     private Button IconButton(string name, Action action)
     {
         var button = Button(name, action); button.Content = ControllerIcons.Create(name);
-        button.SetResourceReference(StyleProperty, "NavigationButton"); button.ToolTip = name;
+        button.SetResourceReference(StyleProperty, "NavigationButton");
         button.LostKeyboardFocus += (_, _) => button.BorderBrush = Brushes.Transparent;
         button.Width = 52; button.MinHeight = 48; button.Padding = new Thickness(12); button.Margin = new Thickness(0, 0, 10, 8); return button;
     }
@@ -176,21 +191,55 @@ public sealed partial class ControllerWindow : Window
     private void ClearBindings() { foreach (var action in _unwire) action(); _unwire.Clear(); }
     private async void Go(string screen)
     {
-        _achievementPage = false; _screen = screen; _detail = null; _page = 0; await Safe(ReloadAsync);
+        _achievementSummaryCancellation?.Cancel();
+        if (screen == "Ofertas") _storeExpiry.Start(); else _storeExpiry.Stop();
+        if (screen == "Ofertas") _notice.Text = "";
+        _achievementPage = false; _achievementFromHome = false; _screen = screen; _detail = null; _page = 0;
+        if (screen == "Ofertas" && _storeSnapshot is null) { _storeLoading = true; Render(); _storeLoading = false; }
+        await Safe(ReloadAsync);
     }
     private async Task ReloadAsync()
     {
-        if (_closed || _refreshing || _modal is not null) return;
+        if (_closed || _modal is not null) return;
+        if (_screen == "Ofertas") { await LoadControllerStoreAsync(); return; }
+        if (_refreshing) return;
         if (_screen is "Ajustes" or "Perfil") { Render(); return; }
         _refreshing = true; var generation = ++_generation;
         try
         {
             var result = await _library.LoadAsync(_partial, _filter);
             if (_closed || generation != _generation) return;
+            if (_detail is { } openDetail)
+            {
+                var updatedDetail = result.FirstOrDefault(game => game.Id == openDetail.Id);
+                if (updatedDetail is not null) _detail = updatedDetail;
+                else
+                {
+                    var previousOrder = _screen == "Inicio"
+                        ? _games.OrderByDescending(game => game.LastPlayedAtUtc.HasValue).ThenByDescending(game => game.LastPlayedAtUtc)
+                            .ThenByDescending(game => game.PlaytimeSeconds).ThenBy(game => game.Title).Take(12).ToArray()
+                        : _games.ToArray();
+                    var oldIndex = Array.FindIndex(previousOrder, game => game.Id == openDetail.Id);
+                    var nextOrder = _screen == "Inicio"
+                        ? result.OrderByDescending(game => game.LastPlayedAtUtc.HasValue).ThenByDescending(game => game.LastPlayedAtUtc)
+                            .ThenByDescending(game => game.PlaytimeSeconds).ThenBy(game => game.Title).Take(12).ToArray()
+                        : result.ToArray();
+                    _detail = null;
+                    _achievementPage = false;
+                    _achievementFromHome = false;
+                    _detailPlayCopyId = null;
+                    _achievementCopyId = null;
+                    if (nextOrder.Length == 0) _focusedGame = null;
+                    else
+                    {
+                        var nextIndex = Math.Clamp(oldIndex < 0 ? 0 : oldIndex, 0, nextOrder.Length - 1);
+                        _focusedGame = nextOrder[nextIndex].Id;
+                        if (_screen == "Biblioteca") _page = nextIndex / 12;
+                    }
+                }
+            }
             _games = result.ToList();
-            if (_screen == "Ofertas") await LoadControllerOffersAsync(generation);
-            var signature = _screen + string.Join("|", result.Select(g => $"{g.Id}:{g.Title}:{g.IsFavorite}:{g.PlaytimeSeconds}:{string.Join(',', g.Copies.Select(c => c.Id + c.InstallState))}"))
-                + string.Join("|", _linkedOffers.Select(row => $"{row.Offer.OfferId}:{row.Offer.CurrentPrice?.MinorUnits}:{row.Game.Id}"));
+            var signature = _screen + string.Join("|", result.Select(g => $"{g.Id}:{g.Title}:{g.IsFavorite}:{g.PlaytimeSeconds}:{string.Join(',', g.Copies.Select(c => c.Id + c.InstallState))}"));
             if (_games.Count > 0 && signature == _lastSignature && _body.Children.Count > 0) return;
             _lastSignature = signature; _games = result.ToList();
             Render();
@@ -205,7 +254,11 @@ public sealed partial class ControllerWindow : Window
     }
     private void Render()
     {
+        _achievementSummaryCancellation?.Cancel();
         ClearBindings(); _body.Children.Clear(); _covers.Clear();
+        _utilities.Visibility = _screen == "Ofertas" ? Visibility.Collapsed : Visibility.Visible;
+        _bodyScroll.Visibility = _screen == "Ofertas" ? Visibility.Collapsed : Visibility.Visible;
+        _storeRoot.Visibility = _screen == "Ofertas" ? Visibility.Visible : Visibility.Collapsed;
         _consoleFocus.Visibility = Visibility.Collapsed;
         foreach (var path in Descendants(_shell).OfType<System.Windows.Shapes.Path>())
             if (_screen == "Inicio" && _detail is null) path.Stroke = Brushes.White; else path.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
@@ -214,14 +267,14 @@ public sealed partial class ControllerWindow : Window
             if (_screen == "Inicio" && _detail is null) button.Foreground = Brushes.White; else button.SetResourceReference(ForegroundProperty, "TextBrush");
             if (name == _screen) foreach (var icon in Descendants(button).OfType<System.Windows.Shapes.Path>()) icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
         }
-        if (_detail is not null) { _background.Opacity = .12; _scrim.Opacity = 0; if (_achievementPage) Achievements(); else Details(_detail); return; }
+        if (_detail is not null) { _background.Opacity = .84; _scrim.Opacity = .91; if (_achievementPage) Achievements(); else Details(_detail); return; }
         var home = _screen == "Inicio" && _detail is null;
         _background.Opacity = home ? 1 : .12; _scrim.Opacity = home ? 1 : 0;
         if (!home && _screen is not "Ofertas" and not "Logros") _body.Children.Add(Text(_screen, 36));
         if (_screen == "Ajustes") { Settings(); return; }
         if (_screen == "Perfil") { Profile(); return; }
         if (_screen == "Logros") { TrophyLibrary(); return; }
-        if (_screen == "Ofertas") { RenderOffers(); return; }
+        if (_screen == "Ofertas") { RenderControllerStore(); return; }
         if (!home && _filter.Id != "current") _body.Children.Add(Text(_filter.Name, 20));
         var games = home ? _games.OrderByDescending(g => g.LastPlayedAtUtc.HasValue).ThenByDescending(g => g.LastPlayedAtUtc).ThenByDescending(g => g.PlaytimeSeconds).ThenBy(g => g.Title).Take(12).ToList() : _games;
         if (games.Count == 0)
@@ -239,7 +292,7 @@ public sealed partial class ControllerWindow : Window
             var card = Button(game.Title, () => { _detail = game; _vm.SelectLibraryGameCommand.Execute(game); Render(); });
             card.SetResourceReference(StyleProperty, "NavigationButton"); card.Padding = new Thickness(8); card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             card.Tag = game.Id;
-            if (home) { card.Width = Math.Clamp(Width * .066, 84, 130); card.Padding = new Thickness(5); card.ToolTip = game.Title; }
+            if (home) { card.Width = Math.Clamp(Width * .066, 84, 130); card.Padding = new Thickness(5); }
             var stack = new StackPanel(); var art = new Grid { Height = home ? Math.Clamp(Width * .066, 84, 130) - 10 : Math.Clamp(Height * .23, 110, 250), ClipToBounds = true };
             art.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
             var initials = Text(game.Initials, 40); initials.HorizontalAlignment = HorizontalAlignment.Center; initials.VerticalAlignment = VerticalAlignment.Center; art.Children.Add(initials);
@@ -264,98 +317,7 @@ public sealed partial class ControllerWindow : Window
         var chosen = _covers.FirstOrDefault(c => (long)c.Tag == _focusedGame) ?? _covers[0];
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (!_closed && _modal is null) chosen.Focus(); }));
     }
-    private async Task LoadControllerOffersAsync(int generation)
-    {
-        var country = _vm.CurrentOfferCountry;
-        var stores = _vm.CurrentOfferStoreIds;
-        var scope = OffersCatalogService.ScopeFor("IsThereAnyDeal", country, stores);
-        var snapshot = (await _offersCache.GetSnapshotsAsync()).FirstOrDefault(item => item.Provider == "IsThereAnyDeal" && item.ScopeId == scope);
-        if (_closed || generation != _generation) return;
-        if (snapshot is null || _games.Count == 0) { _linkedOffers = []; return; }
-        var gameById = _games.ToDictionary(game => game.Id);
-        var links = await _store.GetOfferProductLinksAsync("IsThereAnyDeal");
-        _linkedOffers = snapshot.Offers
-            .Where(offer => offer.Kind == GameOfferKind.Discount && offer.DiscountPercent is > 0
-                && links.TryGetValue(offer.OfferId, out var gameId) && gameById.ContainsKey(gameId))
-            .Select(offer => (offer, gameById[links[offer.OfferId]]))
-            .OrderByDescending(row => row.offer.DiscountPercent)
-            .ThenBy(row => row.offer.Title, StringComparer.CurrentCultureIgnoreCase)
-            .Select(row => (row.offer, row.Item2))
-            .ToList();
-    }
-
-    private void RenderOffers()
-    {
-        _body.Children.Add(Text("Descuentos para tus juegos compatibles", 32));
-        _body.Children.Add(Text("Solo aparecen ofertas vinculadas manualmente a juegos que admiten mando.", 19));
-        if (_linkedOffers.Count == 0)
-        {
-            _body.Children.Add(Text("No hay descuentos vinculados a juegos compatibles."));
-            _body.Children.Add(Button("Abrir ofertas en el escritorio", () => _desktop(0)));
-            FocusFirst(_body);
-            return;
-        }
-
-        var list = new StackPanel();
-        foreach (var (offer, game) in _linkedOffers)
-        {
-            var label = $"{game.Title} · {offer.Title}\n{offer.Store} · {offer.CurrentPriceLabel} · -{offer.DiscountPercent}%";
-            var item = Button(label, () => ShowOfferDetails(offer, game));
-            item.HorizontalContentAlignment = HorizontalAlignment.Left;
-            item.MinHeight = 86;
-            item.Margin = new Thickness(0, 0, 0, 10);
-            var text = new StackPanel();
-            text.Children.Add(new TextBlock { Text = game.Title, FontSize = 22, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-            text.Children.Add(new TextBlock { Text = $"{offer.Title} · {offer.Store}", FontSize = 18, TextWrapping = TextWrapping.Wrap, Opacity = .85 });
-            text.Children.Add(new TextBlock { Text = $"{offer.CurrentPriceLabel} · -{offer.DiscountPercent}%", FontSize = 19, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-            item.Content = text;
-            list.Children.Add(item);
-        }
-        _body.Children.Add(list);
-        FocusFirst(list);
-    }
-
-    private void ShowOfferDetails(GameOffer offer, Game game)
-    {
-        var panel = new StackPanel();
-        panel.Children.Add(Text(offer.Title, 32));
-        panel.Children.Add(Text($"{game.Title} · {offer.Store}", 22));
-        panel.Children.Add(Text($"{offer.CurrentPriceLabel} · {offer.KindLabel}", 24));
-        if (offer.OriginalPrice is { } original) panel.Children.Add(Text($"Antes: {original.ToDisplayString()}", 19));
-        if (offer.EndsAtUtc is { } expiry) panel.Children.Add(Text($"Termina {expiry.ToLocalTime():g}", 19));
-        if (Uri.TryCreate(offer.Url, UriKind.Absolute, out var uri) && IsTrustedOfferUrl(uri))
-            panel.Children.Add(Button("Abrir oferta", () => _openOffer(uri.AbsoluteUri)));
-        panel.Children.Add(Button("Ver juego", () => { Dismiss(); _detail = game; _vm.SelectLibraryGameCommand.Execute(game); Render(); }));
-        ShowModal(panel);
-    }
-
-    private static bool IsTrustedOfferUrl(Uri uri) => uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo)
-        && (uri.IdnHost.Equals("itad.link", StringComparison.OrdinalIgnoreCase)
-            || uri.IdnHost.Equals("isthereanydeal.com", StringComparison.OrdinalIgnoreCase)
-            || uri.IdnHost.EndsWith(".isthereanydeal.com", StringComparison.OrdinalIgnoreCase));
-    private void Preview(Game game)
-    {
-        _focusedGame = game.Id;
-        _background.Source = _images.Convert(game.HeroArtworkSource!, typeof(ImageSource), 1600, System.Globalization.CultureInfo.CurrentCulture) as ImageSource;
-        AnimateGamePreview();
-        _notice.Text = "";
-        if (_screen == "Inicio" && _detail is null)
-        {
-            _homeInfo.Children.Clear(); _homeInfo.Children.Add(Text(game.Title, 42)); _homeInfo.Children.Add(Text(game.SourcesLabel + " · " + game.PlaytimeLabel, 20));
-            var copy = game.Copies.FirstOrDefault(c => c.IsInstalled) ?? game.Copies[0];
-            var actions = new WrapPanel(); var play = AsyncButton(copy.IsInstalled ? "Jugar" : "Abrir tienda", () => LaunchAsync(game, copy));
-            play.SetResourceReference(StyleProperty, "PrimaryButton"); play.SetResourceReference(ForegroundProperty, "AccentTextBrush"); play.MinWidth = 190; actions.Children.Add(play);
-            actions.Children.Add(IconButton("Menú", () => Context(game))); _homeInfo.Children.Add(actions);
-            var trophies = Button("Tus trofeos", () => Go("Logros"));
-            var trophyContent = new StackPanel();
-            var trophyTitle = new StackPanel { Orientation = Orientation.Horizontal };
-            trophyTitle.Children.Add(ControllerIcons.Create("Logros", 25));
-            trophyTitle.Children.Add(new TextBlock { Text = "  Tus trofeos", FontSize = 22 }); trophyContent.Children.Add(trophyTitle);
-            BoundText(trophyContent, "Profile.AchievementCountLabel", 18);
-            trophies.Content = trophyContent; trophies.HorizontalContentAlignment = HorizontalAlignment.Left;
-            trophies.Margin = new Thickness(0, 20, 0, 12); _homeInfo.Children.Add(trophies);
-        }
-    }
+    private void Preview(Game game) => PreviewGame(game);
     private async Task LaunchAsync(Game game, GameCopy copy)
     {
         if (_launching) return;
@@ -367,43 +329,8 @@ public sealed partial class ControllerWindow : Window
         try { await _vm.LaunchGameCommand.ExecuteAsync(); _notice.Text = _vm.StatusMessage; }
         finally { _launching = false; }
     }
-    private void Details(Game game)
-    {
-        Preview(game); _body.Children.Add(Text(game.Title, 40));
-        _body.Children.Add(Button("Volver a la biblioteca", Back));
-        var row = new WrapPanel();
-        foreach (var copy in game.Copies) row.Children.Add(AsyncButton((copy.IsInstalled ? "Jugar · " : "Abrir tienda · ") + copy.DisplayLabel, () => LaunchAsync(game, copy)));
-        row.Children.Add(AsyncButton(game.IsFavorite ? "Quitar favorito" : "Añadir favorito", async () => { _vm.SelectedGame = game; await _vm.ToggleFavoriteCommand.ExecuteAsync(); _detail = null; await ReloadAsync(); }));
-        row.Children.Add(Button("Editar en escritorio", () => { _vm.SelectedGame = game; _desktop(0); _vm.EditGameCommand.Execute(null); }));
-        _body.Children.Add(row);
-        if (_partial) _body.Children.Add(Text("Las copias de compatibilidad parcial pueden requerir teclado o ratón.", 19));
-        BoundText(_body, "SelectedMetadataDescription"); BoundText(_body, "SelectedMetadataGenres"); BoundText(_body, "SelectedMetadataCompanies");
-        _body.Children.Add(Button("Logros", Achievements)); FocusFirst(row);
-    }
-    private void Achievements()
-    {
-        ClearBindings(); _achievementPage = true; _consoleFocus.Visibility = Visibility.Collapsed; _body.Children.Clear();
-        var panel = new StackPanel(); panel.Children.Add(Button("Volver al juego", Back)); panel.Children.Add(Text(_detail!.Title + " · Logros", 32));
-        AddTrophySummary(panel);
-        var controls = new WrapPanel(); panel.Children.Add(controls);
-        var copy = new ComboBox { ItemsSource = _detail!.Copies, DisplayMemberPath = "DisplayLabel", Width = 300, MinHeight = 56, FontSize = 24, Margin = new Thickness(0, 0, 12, 12) };
-        copy.SelectedItem = _detail.Copies.FirstOrDefault(c => c.Id == _vm.SelectedGameCopy?.Id) ?? _detail.Copies[0];
-        _vm.SelectedGameCopy = (GameCopy)copy.SelectedItem;
-        copy.SelectionChanged += (_, _) => { if (copy.SelectedItem is GameCopy c) _vm.SelectedGameCopy = c; };
-        controls.Children.Add(copy); BoundText(panel, "SelectedAchievementStatus", 18);
-        var sync = AsyncButton("Sincronizar logros", () => _vm.SyncAchievementsCommand.ExecuteAsync());
-        sync.SetBinding(IsEnabledProperty, new Binding("CanSyncSelectedCopy")); controls.Children.Add(sync);
-        var filter = new ComboBox { ItemsSource = _vm.AchievementFilters, Width = 190, MinHeight = 56, FontSize = 24, Margin = new Thickness(0, 0, 12, 12) };
-        filter.SetBinding(ComboBox.SelectedItemProperty, new Binding("SelectedAchievementFilter") { Mode = BindingMode.TwoWay }); controls.Children.Add(filter);
-        var order = new ComboBox { ItemsSource = _vm.AchievementSortOptions, Width = 230, FontSize = 24, MinHeight = 56, Margin = new Thickness(0, 0, 12, 12) };
-        order.SetBinding(ComboBox.SelectedItemProperty, new Binding("SelectedAchievementSort") { Mode = BindingMode.TwoWay }); controls.Children.Add(order);
-        controls.Children.Add(Button("Buscar logros", () => Keyboard("Buscar logros", _vm.SelectedAchievementSearchText, value => { _vm.SelectedAchievementSearchText = value; Achievements(); })));
-        var list = new ListBox { MaxHeight = Math.Max(200, Height * .48), FontSize = 22, DisplayMemberPath = "DisplayName", ItemsSource = _vm.VisibleAchievements };
-        // Use a readable wrapping row with icon and complete achievement text.
-        var template = AchievementRowTemplate();
-        list.DisplayMemberPath = ""; list.ItemTemplate = template;
-        panel.Children.Add(list); _body.Children.Add(panel); FocusFirst(panel);
-    }
+    private void Details(Game game) => RenderGameDetails(game);
+    private void Achievements() => RenderGameAchievements();
     private void Profile()
     {
         _body.Children.Add(Text("Tiempo jugado", 20)); BoundText(_body, "Profile.PlaytimeLabel", 32);
@@ -440,7 +367,11 @@ public sealed partial class ControllerWindow : Window
         catch (Exception error) { Fail(error); }
         check.Click += async (_, _) => await Safe(async () => { var value = check.IsChecked == true; await _store.SetPreferenceAsync(key, value ? "true" : "false"); changed?.Invoke(value); });
     }
-    private void Search() => Keyboard("Buscar juego", _filter.Search, value => { _filter = _filter with { Search = value }; Go("Biblioteca"); });
+    private void Search()
+    {
+        if (_screen == "Ofertas") { SearchControllerStore(); return; }
+        Keyboard("Buscar juego", _filter.Search, value => { _filter = _filter with { Search = value }; Go("Biblioteca"); });
+    }
     private void Keyboard(string title, string value, Action<string> accept)
     {
         var panel = new StackPanel(); panel.Children.Add(Text(title, 32));
@@ -453,6 +384,7 @@ public sealed partial class ControllerWindow : Window
     }
     private async void Filters()
     {
+        if (_screen == "Ofertas") { ShowControllerStoreFilters(); return; }
         await Safe(async () =>
         {
             var presets = await _library.PresetsAsync(); var collections = await _store.GetSidebarCollectionsAsync();
@@ -516,7 +448,22 @@ public sealed partial class ControllerWindow : Window
         _modal = border; _root.Children.Add(border); KeyboardNavigation.SetTabNavigation(border, KeyboardNavigationMode.Cycle); FocusFirst(content);
     }
     private void Dismiss() { if (_modal is null) return; _root.Children.Remove(_modal); _modal = null; _returnFocus?.Focus(); }
-    private void Back() { if (_modal is not null) { Dismiss(); return; } if (_achievementPage) { _achievementPage = false; Render(); return; } if (_detail is not null) { _detail = null; Render(); return; } if (_screen != "Inicio") Go("Inicio"); else QuickMenu(); }
+    private void Back()
+    {
+        if (_modal is not null) { Dismiss(); return; }
+        if (_screen == "Ofertas") { BackControllerStore(); return; }
+        if (_achievementPage)
+        {
+            _achievementPage = false;
+            if (_achievementFromHome) { _detail = null; _restoreHomeAchievementFocus = true; }
+            else _restoreDetailAchievementFocus = true;
+            _achievementFromHome = false;
+            Render();
+            return;
+        }
+        if (_detail is not null) { _detail = null; Render(); return; }
+        if (_screen != "Inicio") Go("Inicio"); else QuickMenu();
+    }
     private void KeyInput(object sender, KeyEventArgs e)
     {
         if (System.Windows.Input.Keyboard.FocusedElement is Button && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
@@ -535,7 +482,8 @@ public sealed partial class ControllerWindow : Window
         var ps = _labels == "PlayStation" || _labels == "Automático" && _input.PlayStation;
         var confirm = ps ? (_swap ? "Círculo" : "Cruz") : (_swap ? "B" : "A");
         var cancel = ps ? (_swap ? "Cruz" : "Círculo") : (_swap ? "A" : "B");
-        _hints.Text = $"{confirm}  Aceptar     {cancel}  Volver"; _hints.ToolTip = _input.Name;
+        _hints.Text = $"{confirm}  Aceptar     {cancel}  Volver";
+        if (_screen == "Ofertas" && _modal is null && HandleControllerStoreInput(action)) return;
         if (action == ControllerAction.Back) { Back(); return; }
         if (action == ControllerAction.Menu) { if (_modal is not null) Dismiss(); else QuickMenu(); return; }
         if (action == ControllerAction.Search && _modal is null) { Search(); return; }

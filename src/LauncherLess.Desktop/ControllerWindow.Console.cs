@@ -1,4 +1,5 @@
 using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -7,6 +8,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Presentation;
+using LauncherLess.Desktop.ViewModels;
 
 namespace LauncherLess.Desktop;
 
@@ -82,8 +84,15 @@ public sealed partial class ControllerWindow
         BoundText(summary, "SelectedAchievementCountLabel", 26);
         BoundText(summary, "SelectedAchievementProgressLabel", 20);
         BoundText(summary, "SelectedPlatinumLabel", 22);
+        BoundText(summary, "SelectedOfficialAwardLabel", 18);
         var progress = new ProgressBar { Maximum = 1, Height = 6, Margin = new Thickness(0, 6, 0, 16) };
         progress.SetBinding(ProgressBar.ValueProperty, new Binding("SelectedAchievementProgress") { Mode = BindingMode.OneWay }); summary.Children.Add(progress);
+        void UpdateProgressVisibility() => progress.Visibility = _vm.HasVerifiedAchievementProgress ? Visibility.Visible : Visibility.Collapsed;
+        PropertyChangedEventHandler summaryChanged = (_, args) =>
+        {
+            if (args.PropertyName is nameof(MainViewModel.HasVerifiedAchievementProgress) or nameof(MainViewModel.SelectedAchievementProgress)) UpdateProgressVisibility();
+        };
+        _vm.PropertyChanged += summaryChanged; _unwire.Add(() => _vm.PropertyChanged -= summaryChanged); UpdateProgressVisibility();
         var tiers = new WrapPanel(); summary.Children.Add(tiers); panel.Children.Add(summary);
         void Refresh()
         {
@@ -161,7 +170,7 @@ public sealed partial class ControllerWindow
                 var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
                 title.Children.Add(new TextBlock { Text = game.Title, FontSize = 21, TextWrapping = TextWrapping.Wrap, MaxHeight = 58, TextTrimming = TextTrimming.CharacterEllipsis });
                 title.Children.Add(new TextBlock { Text = "Ver logros", FontSize = 17, Margin = new Thickness(0, 7, 0, 0) }); content.Children.Add(title);
-                button.Content = content; button.ToolTip = game.Title; button.HorizontalContentAlignment = HorizontalAlignment.Stretch; grid.Children.Add(button);
+                button.Content = content; button.HorizontalContentAlignment = HorizontalAlignment.Stretch; grid.Children.Add(button);
             }
             if (games.Length == 0) gamesPanel.Children.Add(Text("Importa juegos para consultar sus logros guardados.", 22));
             if (games.Length > 12)

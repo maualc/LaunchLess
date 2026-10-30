@@ -32,15 +32,53 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
             ["input_json"] = input
         });
         using var document = await GetJsonAsync(uri, cancellationToken);
+        return ParseOwnedGames(document, requireCompleteResponse: false);
+    }
+
+    public async Task<IReadOnlyList<SteamOwnedGame>> GetOwnedGamesWithAccessTokenAsync(
+        string accessToken,
+        string steamId,
+        CancellationToken cancellationToken = default)
+    {
+        if (steamId.Length != 17 || !ulong.TryParse(steamId, NumberStyles.None, CultureInfo.InvariantCulture, out var numericId) || numericId == 0)
+            throw new InvalidOperationException("Steam devolvió un SteamID64 no válido. Vuelve a iniciar sesión.");
+        if (string.IsNullOrWhiteSpace(accessToken) || accessToken.Length > 4096
+            || accessToken.Any(character => char.IsWhiteSpace(character) || char.IsControl(character)))
+            throw new InvalidOperationException("La sesión web de Steam no tiene un formato válido. Vuelve a conectar Steam.");
+        var input = JsonSerializer.Serialize(new
+        {
+            steamid = ulong.Parse(steamId, CultureInfo.InvariantCulture),
+            include_appinfo = true,
+            include_played_free_games = true
+        });
+        var uri = BuildUri("IPlayerService", "GetOwnedGames", 1, new Dictionary<string, string>
+        {
+            ["access_token"] = accessToken,
+            ["input_json"] = input
+        });
+        using var document = await GetJsonAsync(uri, cancellationToken, webSession: true);
+        return ParseOwnedGames(document, requireCompleteResponse: true);
+    }
+
+    private static IReadOnlyList<SteamOwnedGame> ParseOwnedGames(JsonDocument document, bool requireCompleteResponse)
+    {
         if (!document.RootElement.TryGetProperty("response", out var response))
         {
-            throw new InvalidOperationException("Steam no devolvió una biblioteca. Comprueba que el perfil permite ver los detalles de los juegos y que la clave API es correcta.");
+            throw new InvalidOperationException(requireCompleteResponse
+                ? "Steam no devolvió una respuesta completa de biblioteca. Revisa la privacidad del perfil y vuelve a conectar Steam."
+                : "Steam no devolvió una biblioteca. Comprueba que el perfil permite ver los detalles de los juegos y que la clave API es correcta.");
         }
 
         if (!response.TryGetProperty("games", out var games) || games.ValueKind != JsonValueKind.Array)
         {
+            if (requireCompleteResponse)
+                throw new InvalidOperationException("Steam devolvió una biblioteca incompleta. Los juegos guardados se conservan; vuelve a conectar Steam más tarde.");
             return [];
         }
+        if (requireCompleteResponse
+            && (!response.TryGetProperty("game_count", out var gameCount) || !gameCount.TryGetInt32(out var declaredCount)
+                || declaredCount < 0 || declaredCount != games.GetArrayLength()))
+            throw new InvalidOperationException("Steam devolvió un recuento de biblioteca incompleto. Los datos guardados se conservan; vuelve a conectar Steam más tarde.");
 
         var result = new List<SteamOwnedGame>();
         foreach (var item in games.EnumerateArray())
@@ -49,8 +87,16 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
             var name = ReadString(item, "name");
             if (appId == 0 || string.IsNullOrWhiteSpace(name))
             {
+                if (requireCompleteResponse)
+                    throw new InvalidOperationException("Steam devolvió un juego incompleto. La biblioteca guardada se conserva; vuelve a conectar Steam más tarde.");
                 continue;
             }
+
+            var playtimeMinutes = ReadInt64(item, "playtime_forever");
+            if (requireCompleteResponse && (!item.TryGetProperty("playtime_forever", out var playtime)
+                || playtime.ValueKind != JsonValueKind.Number || !playtime.TryGetInt64(out playtimeMinutes)
+                || playtimeMinutes < 0 || playtimeMinutes > long.MaxValue / 60))
+                throw new InvalidOperationException("Steam no devolvió las horas de todos los juegos. La biblioteca guardada se conserva; vuelve a conectar más tarde.");
 
             var lastPlayedSeconds = ReadInt64(item, "rtime_last_played");
             var iconHash = ReadString(item, "img_icon_url");
@@ -60,7 +106,7 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
             result.Add(new SteamOwnedGame(
                 appId,
                 name,
-                Math.Max(0, ReadInt64(item, "playtime_forever")) * 60,
+                Math.Max(0, playtimeMinutes) * 60,
                 lastPlayed,
                 string.IsNullOrWhiteSpace(iconHash)
                     ? null
@@ -249,7 +295,7 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
             .ToArray();
     }
 
-    private async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken cancellationToken, bool allowUnavailablePlayerStats = false)
+    private async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken cancellationToken, bool allowUnavailablePlayerStats = false, bool webSession = false)
     {
         using var response = await _httpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (!response.IsSuccessStatusCode)
@@ -271,8 +317,12 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
                 }
                 catch (JsonException) { }
             }
-            if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
-                throw new InvalidOperationException("Steam rechazó el acceso (HTTP 403). Revisa la clave Web API y los permisos del perfil desde Conexiones antes de volver a sincronizar.");
+            if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+                throw new InvalidOperationException(webSession
+                    ? "La sesión web de Steam ha caducado o ya no permite consultar la biblioteca. Vuelve a conectar Steam desde la página oficial."
+                    : "Steam rechazó el acceso (HTTP 403). Revisa la clave Web API y los permisos del perfil desde Conexiones antes de volver a sincronizar.");
+            if (webSession && response.StatusCode == System.Net.HttpStatusCode.BadRequest)
+                throw new InvalidOperationException("Steam ya no acepta esta sesión web. Vuelve a conectar Steam desde la página oficial; la biblioteca guardada se conserva.");
             throw new InvalidOperationException($"Steam respondió con el código HTTP {(int)response.StatusCode}. Vuelve a intentarlo más tarde.");
         }
 

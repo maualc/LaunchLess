@@ -18,8 +18,37 @@ public sealed class SteamIntegrationService(LibraryStore store, SteamWebApiClien
     {
         ValidateCredentials(apiKey, steamId);
         var games = await api.GetOwnedGamesAsync(apiKey, steamId, cancellationToken);
+        return await ImportLibrarySnapshotAsync(games, steamId, cancellationToken);
+    }
+
+    public async Task<SteamSyncReport> ImportLibrarySnapshotAsync(
+        IReadOnlyList<SteamOwnedGame> games,
+        string steamId,
+        CancellationToken cancellationToken = default)
+    {
+        var report = await SaveLibrarySnapshotAsync(games, steamId, cancellationToken);
+        return await EnrichLibraryMetadataAsync(report, cancellationToken);
+    }
+
+    public async Task<SteamSyncReport> SyncLibraryWithAccessTokenAsync(string accessToken, string steamId, CancellationToken ct = default)
+    {
+        var games = await api.GetOwnedGamesWithAccessTokenAsync(accessToken, steamId, ct);
+        return await ImportLibrarySnapshotAsync(games, steamId, ct);
+    }
+
+    public async Task<SteamSyncReport> SaveLibrarySnapshotAsync(
+        IReadOnlyList<SteamOwnedGame> games,
+        string steamId,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateSteamId(steamId);
         var report = await store.UpsertSteamGamesAsync(games, cancellationToken);
         await store.EnsureAchievementAccountAsync(new AchievementAccount("Steam", steamId, steamId), cancellationToken);
+        return report;
+    }
+
+    public async Task<SteamSyncReport> EnrichLibraryMetadataAsync(SteamSyncReport report, CancellationToken cancellationToken = default)
+    {
         var targets = await store.GetStoreMetadataImportTargetsAsync("Steam", MetadataImportBatchSize, cancellationToken);
         var updated = 0;
         await Parallel.ForEachAsync(targets, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken }, async (target, ct) =>
@@ -109,7 +138,12 @@ public sealed class SteamIntegrationService(LibraryStore store, SteamWebApiClien
             throw new InvalidOperationException("La clave Web API de Steam no tiene un formato válido.");
         }
 
-        if (steamId.Length != 17 || !ulong.TryParse(steamId, out var numericId) || numericId == 0)
+        ValidateSteamId(steamId);
+    }
+
+    public static void ValidateSteamId(string steamId)
+    {
+        if (steamId.Length != 17 || !ulong.TryParse(steamId, NumberStyles.None, CultureInfo.InvariantCulture, out var numericId) || numericId == 0)
         {
             throw new InvalidOperationException("Escribe tu SteamID64 de 17 dígitos.");
         }

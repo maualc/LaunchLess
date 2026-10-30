@@ -2,6 +2,7 @@ using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Achievements;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.Achievements;
 using LauncherLess.Desktop.Services.Offers;
 using System.Collections.ObjectModel;
@@ -17,6 +18,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private readonly GameLaunchService _launcher;
     private readonly SteamIntegrationService _steam;
     private readonly SteamCredentialStore _steamCredentials;
+    private readonly SteamWebSessionStore _steamWebSessions;
     private readonly AchievementSyncService _achievementSync;
     private readonly AchievementIconCache _achievementIcons;
     private IReadOnlyList<Game> _libraryGames = Array.Empty<Game>();
@@ -46,12 +48,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private ProfileData _profile = new(0, 0, 0, 0, [], [], []);
     private string _steamProfileId = string.Empty;
     private bool _isSteamConnected;
+    private bool _isSteamLibraryConnected;
+    private string _steamConnectionStatus = "Sin conexión";
     private int _selectedPageIndex;
     private bool _isLoading;
     private bool _isLibraryHome = true;
     private string _selectedSort = "Orden alfabético";
     private string _selectedAchievementStatus = "Selecciona una copia para ver sus logros.";
     private string _selectedAchievementAccountLabel = "";
+    private bool _selectedAchievementCatalogComplete;
+    private bool _selectedAchievementProgressComplete;
+    private IReadOnlyList<AchievementAward> _selectedAchievementAwards = [];
     private string _selectedAchievementFilter = "Todos";
     private string _selectedAchievementSearchText = "";
     private string _selectedAchievementSort = "Por estado";
@@ -72,6 +79,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _launcher.TrackingFailed += LauncherTrackingFailed;
         _steam = steam;
         _steamCredentials = steamCredentials;
+        _steamWebSessions = new SteamWebSessionStore(store);
         _offersService = offersCatalogService;
         if (_offersService is not null) _offersService.FeedUpdated += ForwardOffersFeedUpdate;
         SidebarGames = CollectionViewSource.GetDefaultView(Games);
@@ -225,7 +233,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public string SelectedCopyStatus => SelectedGameCopy?.StatusLabel ?? "Sin una copia disponible";
     public bool HasSteamCopy => SelectedGame?.HasSteamCopy == true;
-    public bool CanSyncSelectedCopy => SelectedGameCopy?.Store is "Steam" or "Epic";
+    public bool CanSyncSelectedCopy => SelectedGameCopy?.Store switch
+    {
+        "Steam" => IsSteamConnected,
+        "Epic" => IsEpicConnected,
+        _ => false
+    };
     public string SelectedAchievementProviderLabel => SelectedGameCopy?.Store switch
     {
         "Steam" => "Sincronizar Steam",
@@ -282,8 +295,22 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _isSteamConnected = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(CanSyncAllAchievements));
+            OnPropertyChanged(nameof(CanSyncSelectedCopy));
             (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
+            (SyncAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
         }
+    }
+
+    public bool IsSteamLibraryConnected
+    {
+        get => _isSteamLibraryConnected;
+        private set { if (_isSteamLibraryConnected == value) return; _isSteamLibraryConnected = value; OnPropertyChanged(); }
+    }
+
+    public string SteamConnectionStatus
+    {
+        get => _steamConnectionStatus;
+        private set { if (_steamConnectionStatus == value) return; _steamConnectionStatus = value; OnPropertyChanged(); }
     }
 
     public int SelectedAchievementsUnlocked => SelectedAchievements.Count(achievement => achievement.IsVerified && achievement.IsUnlocked);
@@ -293,17 +320,34 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             ? $"{SelectedAchievements.Count} logros antiguos · sin verificar"
             : HasVerifiedAchievementProgress
                 ? $"{SelectedAchievementsUnlocked} de {SelectedAchievements.Count} desbloqueados"
-                : $"{SelectedAchievements.Count} logros en el catálogo · progreso desconocido";
-    public double SelectedAchievementProgress => SelectedAchievements.Count == 0
-        ? 0
-        : (double)SelectedAchievementsUnlocked / SelectedAchievements.Count;
-    public bool HasVerifiedAchievementProgress => SelectedAchievements.Count > 0
+                : SelectedAchievements.Count(item => item.IsVerified && item.State != AchievementState.Unknown) == 0
+                    ? $"{SelectedAchievements.Count} logros en el catálogo · progreso desconocido"
+                    : $"{SelectedAchievementsUnlocked} de {SelectedAchievements.Count} desbloqueados · progreso incompleto";
+    public double SelectedAchievementProgress => HasVerifiedAchievementProgress
+        ? (double)SelectedAchievementsUnlocked / SelectedAchievements.Count
+        : 0;
+    public bool SelectedAchievementCatalogComplete => _selectedAchievementCatalogComplete;
+    public IReadOnlyList<AchievementAward> SelectedAchievementAwards => _selectedAchievementAwards;
+    public string SelectedOfficialAwardLabel => string.Join(" · ", _selectedAchievementAwards
+        .GroupBy(award => award.AwardType, StringComparer.OrdinalIgnoreCase)
+        .Select(group => $"Premio oficial de Epic · {TranslateOfficialAward(group.Key)} × {group.Count()}"));
+
+    private static string TranslateOfficialAward(string awardType) => awardType.ToUpperInvariant() switch
+    {
+        "PLATINUM" => "Platino",
+        "GOLD" => "Oro",
+        "SILVER" => "Plata",
+        "BRONZE" => "Bronce",
+        _ => awardType
+    };
+    public bool HasVerifiedAchievementProgress => _selectedAchievementCatalogComplete && _selectedAchievementProgressComplete
+        && SelectedAchievements.Count > 0
         && SelectedAchievements.All(item => item.IsVerified && item.State != AchievementState.Unknown);
     public string SelectedAchievementProgressLabel => HasVerifiedAchievementProgress
-        ? $"{SelectedAchievementProgress:P0} completado" : "";
-    public string SelectedPlatinumLabel => SelectedAchievements.Count > 0 && SelectedAchievements.All(item => item.IsVerified && item.State != AchievementState.Unknown)
+        ? $"{SelectedAchievementProgress:P0} completado" : SelectedAchievements.Count > 0 ? "Progreso incompleto" : "";
+    public string SelectedPlatinumLabel => HasVerifiedAchievementProgress
         && SelectedAchievementProgress >= 1
-        ? "Platino · 100 %"
+        ? "Completado al 100 %"
         : string.Empty;
 
     public string FavoriteLabel => SelectedGame?.IsFavorite == true ? "Quitar de favoritos" : "Añadir a favoritos";
@@ -663,8 +707,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             StatusMessage = "Sincronizando biblioteca de Steam…";
             var report = await _steam.SyncLibraryAsync(apiKey, steamId, cancellationToken);
             await _steamCredentials.SaveAsync(apiKey, steamId, cancellationToken);
-            SteamProfileId = steamId;
-            IsSteamConnected = true;
+            await LoadSteamConnectionStateAsync(cancellationToken);
             if (report.TotalGames > 0)
             {
                 ResetLibraryFilters();
@@ -697,16 +740,67 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    public async Task<SteamSyncReport> ActivateSteamWebSessionAsync(SteamWebSessionValidation validation, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(validation);
+        SteamIntegrationService.ValidateSteamId(validation.Candidate.AccountId);
+        await _steamWebSessions.SaveAsync(validation, ct);
+        await LoadSteamConnectionStateAsync(ct);
+        StatusMessage = $"Sesión web de Steam verificada. Conectado como {DisplaySteamAccount(validation.Candidate.DisplayName, validation.Candidate.AccountId)}. Guardando biblioteca…";
+        var report = await _steam.SaveLibrarySnapshotAsync(validation.Games, validation.Candidate.AccountId, ct);
+        return report;
+    }
+
+    public async Task<int> CompleteSteamWebImportAsync(SteamSyncReport report, CancellationToken ct = default)
+    {
+        var enriched = await _steam.EnrichLibraryMetadataAsync(report, ct);
+        ResetLibraryFilters();
+        await RefreshAsync(ct);
+        if (enriched.TotalGames > 0) SelectedPageIndex = 0;
+        SteamConnectionStatus = IsSteamLibraryConnected
+            ? SteamConnectionStatus + $" · biblioteca actualizada: {enriched.TotalGames} juegos"
+            : SteamConnectionStatus;
+        StatusMessage = $"Steam sincronizado: {enriched.TotalGames} juegos · {enriched.AddedGames} añadidos · {enriched.LinkedCopies} copias agrupadas · {enriched.UpdatedGames} actualizados · {enriched.MetadataGamesUpdated} fichas completadas. Los logros necesitan una clave API comprobada.";
+        return enriched.TotalGames;
+    }
+
     public async Task<int> SyncSteamInBackgroundAsync(CancellationToken ct = default)
     {
-        var apiKey = await _steamCredentials.GetApiKeyAsync(ct);
-        var steamId = await _steamCredentials.GetSteamIdAsync(ct);
-        if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(steamId))
-            throw new InvalidOperationException("Vuelve a conectar Steam para actualizar la biblioteca.");
-        SteamIntegrationService.ValidateCredentials(apiKey, steamId);
-        var report = await _steam.SyncLibraryAsync(apiKey, steamId, ct);
-        await RefreshAsync(ct);
-        return report.TotalGames;
+        try
+        {
+            var activeMethod = await _steamWebSessions.GetActiveMethodAsync(ct);
+            LauncherLess.Desktop.Services.Authentication.SteamWebSessionCandidate? webSession = null;
+            if (string.IsNullOrWhiteSpace(activeMethod))
+            {
+                webSession = await _steamWebSessions.GetAsync(ct);
+                if (webSession is not null) activeMethod = "web";
+            }
+            if (activeMethod == "web")
+            {
+                webSession ??= await _steamWebSessions.GetAsync(ct);
+                if (webSession is null)
+                    throw new InvalidOperationException("La sesión web de Steam necesita reconexión. Vuelve a conectar Steam.");
+                var webReport = await _steam.SyncLibraryWithAccessTokenAsync(webSession.AuthorizationToken, webSession.AccountId, ct);
+                await RefreshAsync(ct);
+                return webReport.TotalGames;
+            }
+
+            var apiKey = await _steamCredentials.GetApiKeyAsync(ct);
+            var steamId = await _steamCredentials.GetSteamIdAsync(ct);
+            if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(steamId))
+                throw new InvalidOperationException("Vuelve a conectar Steam para actualizar la biblioteca.");
+            SteamIntegrationService.ValidateCredentials(apiKey, steamId);
+            var report = await _steam.SyncLibraryAsync(apiKey, steamId, ct);
+            await RefreshAsync(ct);
+            return report.TotalGames;
+        }
+        catch (InvalidOperationException exception) when (exception.Message.Contains("vuelve a conectar", StringComparison.OrdinalIgnoreCase)
+            || exception.Message.Contains("necesita reconexión", StringComparison.OrdinalIgnoreCase))
+        {
+            IsSteamLibraryConnected = false;
+            SteamConnectionStatus = "La sesión de Steam necesita reconexión. La biblioteca guardada se conserva.";
+            throw;
+        }
     }
 
     public async Task<int> SyncAchievementsInBackgroundAsync(string provider, bool full, CancellationToken ct = default)
@@ -767,9 +861,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public async Task DisconnectSteamAsync(CancellationToken cancellationToken = default)
     {
         await _store.DisconnectAchievementProviderAsync("Steam", cancellationToken);
-        await _steamCredentials.RemoveAsync(cancellationToken);
-        IsSteamConnected = false;
-        SteamProfileId = string.Empty;
+        await _steamWebSessions.RemoveAllAsync(cancellationToken);
+        await LoadSteamConnectionStateAsync(cancellationToken);
         await LoadSelectedAchievementsAsync();
         StatusMessage = "Steam desconectado. Los juegos, horas y logros importados siguen en la biblioteca local.";
     }
@@ -779,15 +872,48 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         try
         {
             SteamProfileId = await _steamCredentials.GetSteamIdAsync(cancellationToken) ?? string.Empty;
-            IsSteamConnected = !string.IsNullOrWhiteSpace(SteamProfileId)
-                && !string.IsNullOrWhiteSpace(await _steamCredentials.GetApiKeyAsync(cancellationToken));
+            var apiKeyUnavailable = false;
+            string? apiKey;
+            try { apiKey = await _steamCredentials.GetApiKeyAsync(cancellationToken); }
+            catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or FormatException)
+            { apiKey = null; apiKeyUnavailable = true; }
+            var hasApiCredentials = !string.IsNullOrWhiteSpace(SteamProfileId) && !string.IsNullOrWhiteSpace(apiKey);
+            var activeMethod = await _steamWebSessions.GetActiveMethodAsync(cancellationToken);
+            var webSessionUnavailable = false;
+            LauncherLess.Desktop.Services.Authentication.SteamWebSessionCandidate? webSession;
+            try { webSession = await _steamWebSessions.GetAsync(cancellationToken); }
+            catch (System.Security.Cryptography.CryptographicException) { webSession = null; webSessionUnavailable = true; }
+            if (string.IsNullOrWhiteSpace(activeMethod))
+            {
+                activeMethod = webSession is not null ? "web" : hasApiCredentials ? "api" : null;
+                if (activeMethod is not null) await _store.SetPreferenceAsync("steam.libraryAuth.method", activeMethod, cancellationToken);
+            }
+            IsSteamLibraryConnected = activeMethod switch
+            {
+                "web" => webSession is not null,
+                "api" => hasApiCredentials,
+                _ => false
+            };
+            IsSteamConnected = hasApiCredentials && (activeMethod != "web"
+                || webSession is not null && string.Equals(SteamProfileId, webSession.AccountId, StringComparison.Ordinal));
+            SteamConnectionStatus = activeMethod == "web" && webSession is not null
+                ? $"Biblioteca conectada como {DisplaySteamAccount(webSession.DisplayName, webSession.AccountId)} · logros pendientes de verificar"
+                : IsSteamConnected ? $"Clave API conectada · SteamID {SteamProfileId}"
+                : activeMethod == "web" || webSessionUnavailable ? "La sesión web de Steam necesita reconexión. Los datos guardados se conservan."
+                : apiKeyUnavailable ? "La clave API de Steam no se pudo descifrar. Vuelve a conectarla desde las opciones avanzadas."
+                : "Sin conexión";
         }
         catch (Exception)
         {
             IsSteamConnected = false;
-            StatusMessage = "La clave de Steam guardada no se pudo descifrar. Conecta Steam de nuevo desde Conexiones.";
+            IsSteamLibraryConnected = false;
+            SteamConnectionStatus = "La conexión de Steam necesita reconexión. Los juegos guardados se conservan.";
+            StatusMessage = "No se pudo leer la conexión guardada de Steam. Vuelve a conectar la cuenta; los juegos locales se conservan.";
         }
     }
+
+    private static string DisplaySteamAccount(string displayName, string accountId) =>
+        string.IsNullOrWhiteSpace(displayName) ? $"SteamID {accountId}" : displayName;
 
     private async Task SyncSelectedAchievementsAsync()
     {
@@ -891,13 +1017,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         var gameCopy = SelectedGameCopy;
         Replace(SelectedAchievements, []);
         Replace(VisibleAchievements, []);
+        _selectedAchievementCatalogComplete = false;
+        _selectedAchievementProgressComplete = false;
+        _selectedAchievementAwards = [];
         _selectedAchievementAccountLabel = "";
         OnPropertyChanged(nameof(SelectedAchievementAccountLabel));
-        OnPropertyChanged(nameof(SelectedAchievementCountLabel));
-        OnPropertyChanged(nameof(SelectedAchievementProgress));
-        OnPropertyChanged(nameof(HasVerifiedAchievementProgress));
-        OnPropertyChanged(nameof(SelectedAchievementProgressLabel));
-        OnPropertyChanged(nameof(SelectedPlatinumLabel));
+        NotifyAchievementSummary();
         if (gameCopy is not null) SelectedAchievementStatus = $"Cargando logros de {gameCopy.Store}…";
         try
         {
@@ -916,16 +1041,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 {
                     IconUrl = _achievementIcons.GetCachedPath(item.IconUrl)
                 }));
+                _selectedAchievementCatalogComplete = view.CatalogComplete;
+                _selectedAchievementProgressComplete = view.ProgressComplete;
+                _selectedAchievementAwards = view.Awards ?? [];
                 _selectedAchievementAccountLabel = view.AccountName;
                 OnPropertyChanged(nameof(SelectedAchievementAccountLabel));
+                OnPropertyChanged(nameof(SelectedAchievementCatalogComplete));
+                OnPropertyChanged(nameof(SelectedAchievementAwards));
+                OnPropertyChanged(nameof(SelectedOfficialAwardLabel));
                 SelectedAchievementStatus = view.Status;
             }
-            OnPropertyChanged(nameof(SelectedAchievementsUnlocked));
-            OnPropertyChanged(nameof(SelectedAchievementCountLabel));
-            OnPropertyChanged(nameof(SelectedAchievementProgress));
-            OnPropertyChanged(nameof(HasVerifiedAchievementProgress));
-            OnPropertyChanged(nameof(SelectedAchievementProgressLabel));
-            OnPropertyChanged(nameof(SelectedPlatinumLabel));
+            NotifyAchievementSummary();
             ApplyAchievementFilters();
         }
         catch (OperationCanceledException)
@@ -933,9 +1059,26 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception exception)
         {
+            _selectedAchievementCatalogComplete = false;
+            _selectedAchievementProgressComplete = false;
+            _selectedAchievementAwards = [];
+            NotifyAchievementSummary();
             SelectedAchievementStatus = "No se pudieron cargar los logros guardados.";
             StatusMessage = $"No se pudieron cargar los logros: {exception.Message}";
         }
+    }
+
+    private void NotifyAchievementSummary()
+    {
+        OnPropertyChanged(nameof(SelectedAchievementsUnlocked));
+        OnPropertyChanged(nameof(SelectedAchievementCountLabel));
+        OnPropertyChanged(nameof(SelectedAchievementProgress));
+        OnPropertyChanged(nameof(SelectedAchievementCatalogComplete));
+        OnPropertyChanged(nameof(HasVerifiedAchievementProgress));
+        OnPropertyChanged(nameof(SelectedAchievementProgressLabel));
+        OnPropertyChanged(nameof(SelectedPlatinumLabel));
+        OnPropertyChanged(nameof(SelectedAchievementAwards));
+        OnPropertyChanged(nameof(SelectedOfficialAwardLabel));
     }
 
     private void ApplyAchievementFilters()

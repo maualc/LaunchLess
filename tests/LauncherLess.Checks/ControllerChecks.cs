@@ -21,6 +21,7 @@ internal static partial class Program
     }
     private static async Task RunControllerChecksAsync()
     {
+        await RunGameInstallChecksAsync();
         Check(!ControllerLibraryService.Eligible(ControllerSupport.Unknown, true), "Compatibilidad desconocida nunca se incluye");
         Check(!ControllerLibraryService.Eligible(ControllerSupport.Unsupported, true), "Sin soporte nunca se incluye");
         Check(!ControllerLibraryService.Eligible(ControllerSupport.Partial, false) && ControllerLibraryService.Eligible(ControllerSupport.Partial, true), "Soporte parcial requiere opción explícita");
@@ -77,8 +78,6 @@ internal static partial class Program
         using var steamHttp = new System.Net.Http.HttpClient(new FakeHandler((_, _) => Json("{}")));
         using var api = new SteamWebApiClient(steamHttp);
         var vm = new LauncherLess.Desktop.ViewModels.MainViewModel(library.Store, new GameLaunchService(library.Store), new SteamIntegrationService(library.Store, api), new SteamCredentialStore(library.Store), library.DatabasePath);
-        var offersCache = new OffersCacheStore(Path.Combine(Path.GetDirectoryName(library.DatabasePath)!, "offers.db"));
-        await offersCache.InitializeAsync();
         var eligibleGame = (await new ControllerLibraryService(library.Store).LoadAsync(true, new("current", "Biblioteca")))
             .First(game => game.Title == "Juego con mando 10");
         var country = vm.CurrentOfferCountry;
@@ -89,30 +88,89 @@ internal static partial class Program
             "Steam", country, new OfferMoney(999, "EUR", 2), new OfferMoney(1999, "EUR", 2), 50, $"https://itad.link/{linkedId}/",
             null, null, null, null, linkedId, "IsThereAnyDeal", "https://isthereanydeal.com/", DateTimeOffset.UtcNow);
         var unsupportedOffer = controllerOffer with { OfferId = unsupportedId, Title = "Unsupported game sale", CanonicalGameId = unsupportedId };
+        var featuredOffer = controllerOffer with { OfferId = Guid.NewGuid().ToString(), Title = "Cyberpunk 2077", CanonicalGameId = Guid.NewGuid().ToString() };
         await library.Store.LinkOfferToGameAsync(eligibleGame.Id, "IsThereAnyDeal", linkedId);
         await library.Store.LinkOfferToGameAsync(2, "IsThereAnyDeal", unsupportedId);
-        await offersCache.SaveCompleteSnapshotAsync("IsThereAnyDeal", OffersCatalogService.ScopeFor("IsThereAnyDeal", country, stores),
-            DateTimeOffset.UtcNow, [controllerOffer, unsupportedOffer]);
-        var window = new ControllerWindow(library.Store, vm, offersCache, _ => { }, _ => { }); window.Show();
+        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { }); window.Show();
         await Task.Delay(500);
         var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var navButtons = ((System.Collections.IDictionary)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!).Values
+            .Cast<System.Windows.Controls.Button>().ToArray();
+        var navCenters = navButtons.Select(button => button.TransformToAncestor(window).Transform(new Point(button.ActualWidth / 2, 0)).X).ToArray();
+        Check(navButtons.Length == 6 && navButtons.All(button => button.ToolTip is null
+                && button.HorizontalContentAlignment == HorizontalAlignment.Center
+                && Math.Abs(button.Width - 78) < .1)
+            && navCenters.Zip(navCenters.Skip(1), (left, right) => right - left).All(gap => Math.Abs(gap - 88) < 1.5),
+            "La barra superior reparte seis destinos con cajas iguales, contenido centrado y sin bocadillos");
+        var initialCovers = (System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!;
+        Check(initialCovers.Count > 0 && initialCovers.Cast<System.Windows.Controls.Button>().All(button => button.ToolTip is null),
+            "El foco sobre las portadas no muestra cuadros de texto emergentes");
         var go = typeof(ControllerWindow).GetMethod("Go", flags)!;
         go.Invoke(window, ["Biblioteca"]); await WaitUntilAsync(() => Task.FromResult(((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!).Count == 12), TimeSpan.FromSeconds(15));
         var covers = (System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!;
         Check(covers.Count == 12, "Biblioteca extensa realiza solo una página de doce portadas");
+        vm.ApplyOffersFeed(new OfferFeedSnapshot([controllerOffer, unsupportedOffer, featuredOffer], DateTimeOffset.UtcNow, false, "Fixture multitienda", false,
+            new Dictionary<string, DateTimeOffset> { ["IsThereAnyDeal"] = DateTimeOffset.UtcNow }));
         go.Invoke(window, ["Ofertas"]);
-        await WaitUntilAsync(() => Task.FromResult(((System.Collections.IList)typeof(ControllerWindow).GetField("_linkedOffers", flags)!.GetValue(window)!).Count == 1), TimeSpan.FromSeconds(15));
-        var controllerOffers = (System.Collections.IList)typeof(ControllerWindow).GetField("_linkedOffers", flags)!.GetValue(window)!;
-        Check(controllerOffers.Count == 1 && ((Game)((ValueTuple<GameOffer, Game>)controllerOffers[0]!).Item2).Id == eligibleGame.Id,
-            "Modo mando muestra solo descuentos enlazados a juegos con compatibilidad confirmada");
-        go.Invoke(window, ["Biblioteca"]); await Task.Delay(200);
+        await WaitUntilAsync(() => Task.FromResult(((ControllerStoreSnapshot?)typeof(ControllerWindow).GetField("_storeSnapshot", flags)!.GetValue(window))?.All.Count == 3), TimeSpan.FromSeconds(15));
+        var storeSnapshot = (ControllerStoreSnapshot)typeof(ControllerWindow).GetField("_storeSnapshot", flags)!.GetValue(window)!;
+        var supportedOffers = ControllerStoreCatalogService.Query(storeSnapshot, new(ControllerStoreCategory.All, Support: ControllerStoreSupportFilter.Supported));
+        Check(storeSnapshot.All.Count == 3 && storeSnapshot.Featured.Count == 1 && supportedOffers.Count == 1 && supportedOffers[0].OwnedGameId == eligibleGame.Id,
+            "La tienda incluye ofertas sin exigir vínculo y filtra mando con evidencia exacta");
+        var fanatical = controllerOffer with { Provider = "GreenManGaming", OfferId = Guid.NewGuid().ToString(), Store = "Fanatical" };
+        var fanaticalItem = new ControllerStoreItem(fanatical, fanatical.StableKey, fanatical.StableKey, false, null, ControllerSupport.Unknown, null);
+        var popularity = OfferPopularityCatalog.LoadBuiltIn();
+        var filteredSnapshot = new ControllerStoreCatalogService(new OfferEditorialSelector(popularity)).Create(
+            storeSnapshot.All.Append(fanaticalItem), new Dictionary<string, DateTimeOffset> { ["IsThereAnyDeal"] = DateTimeOffset.UtcNow },
+            false, false, "fixture", DateTimeOffset.UtcNow);
+        Check(filteredSnapshot.All.All(item => !item.Offer.Store.Equals("Fanatical", StringComparison.OrdinalIgnoreCase)),
+            "La tienda excluye Fanatical también al proyectar promociones de otras fuentes");
+        var storeRoot = (System.Windows.Controls.Grid)typeof(ControllerWindow).GetField("_storeRoot", flags)!.GetValue(window)!;
+        var storeMenu = (System.Windows.Controls.StackPanel)typeof(ControllerWindow).GetField("_storeMenu", flags)!.GetValue(window)!;
+        Check(storeRoot.Visibility == Visibility.Visible && storeMenu.Children.Count == 6,
+            "La portada de Ofertas muestra las categorías de la tienda dentro del shell de mando");
+        var renderStore = typeof(ControllerWindow).GetMethod("RenderControllerStore", flags)!;
+        renderStore.Invoke(window, null); renderStore.Invoke(window, null);
+        Check(storeSnapshot.Featured.Count > 0, "La portada destacada tolera repintados consecutivos al cambiar la distribución de ventana");
+        var detailMethod = typeof(ControllerWindow).GetMethod("OpenControllerStoreDetail", flags)!;
+        detailMethod.Invoke(window, [supportedOffers[0]]); await Task.Delay(100);
+        Check((LauncherLess.Desktop.Models.ControllerStoreRoute)typeof(ControllerWindow).GetField("_storeRoute", flags)!.GetValue(window)!
+            == LauncherLess.Desktop.Models.ControllerStoreRoute.Detail,
+            "La tarjeta abre ficha completa manteniendo el producto seleccionado");
+        typeof(ControllerWindow).GetMethod("BackControllerStore", flags)!.Invoke(window, null);
+        Check((LauncherLess.Desktop.Models.ControllerStoreRoute)typeof(ControllerWindow).GetField("_storeRoute", flags)!.GetValue(window)!
+            == LauncherLess.Desktop.Models.ControllerStoreRoute.Browse,
+            "Volver de una ficha restaura la vista de tienda");
         var output = Path.Combine("artifacts", "controller-ui"); Directory.CreateDirectory(output);
+        foreach (var size in new[] { (1280d, 720d), (1920d, 1080d) })
+        {
+            window.WindowState = WindowState.Normal; window.Width = size.Item1; window.Height = size.Item2; window.UpdateLayout(); await Task.Delay(120);
+            var image = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(window);
+            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(Path.Combine(output, $"store-{size.Item1}.png")); encoder.Save(file);
+        }
+        go.Invoke(window, ["Biblioteca"]); await Task.Delay(200);
         foreach (var size in new[] { (1280d, 720d), (1920d, 1080d) })
         {
             window.WindowState = WindowState.Normal; window.Width = size.Item1; window.Height = size.Item2; window.UpdateLayout(); await Task.Delay(100);
             var image = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(window);
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(Path.Combine(output, $"library-{size.Item1}.png")); encoder.Save(file);
         }
+        typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(window, eligibleGame);
+        typeof(ControllerWindow).GetMethod("Details", flags)!.Invoke(window, [eligibleGame]);
+        await Task.Delay(250); window.UpdateLayout();
+        var background = (System.Windows.Controls.Image)typeof(ControllerWindow).GetField("_background", flags)!.GetValue(window)!;
+        var scrim = (System.Windows.Controls.Border)typeof(ControllerWindow).GetField("_scrim", flags)!.GetValue(window)!;
+        var body = (System.Windows.Controls.StackPanel)typeof(ControllerWindow).GetField("_body", flags)!.GetValue(window)!;
+        Check(background.Opacity > .8 && scrim.Opacity > .8 && body.Children.OfType<System.Windows.Controls.Grid>().Any(grid => grid.ColumnDefinitions.Count == 3),
+            "La ficha del juego conserva visible su fondo y separa descripción de acciones");
+        foreach (var size in new[] { (1280d, 720d), (1920d, 1080d) })
+        {
+            window.WindowState = WindowState.Normal; window.Width = size.Item1; window.Height = size.Item2; window.UpdateLayout(); await Task.Delay(100);
+            var image = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(window);
+            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(Path.Combine(output, $"game-detail-{size.Item1}.png")); encoder.Save(file);
+        }
+        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null);
+        Check(typeof(ControllerWindow).GetField("_detail", flags)!.GetValue(window) is null, "Volver desde la ficha regresa a la biblioteca de mando");
         go.Invoke(window, ["Perfil"]); await Task.Delay(150); go.Invoke(window, ["Ajustes"]); await Task.Delay(150);
         Check(window.IsVisible, "Perfil y ajustes se abren en la ventana WPF real");
         go.Invoke(window, ["Logros"]); await Task.Delay(350);

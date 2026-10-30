@@ -34,14 +34,23 @@ public sealed record Game(
         ?? Copies.Select(GameArtworkResolver.EpicCover).FirstOrDefault(path => path is not null)
         ?? GameArtworkResolver.ForSteamApp(SteamAppId, "library_600x900.jpg");
 
-    public string? HeroArtworkSource => CoverPath ?? MetadataBackgroundPath ?? MetadataCoverPath ?? Copies.Select(GameArtworkResolver.EpicBackground).FirstOrDefault(path => path is not null)
-        ?? GameArtworkResolver.ForSteamApp(SteamAppId, "library_hero.jpg");
+    public IEnumerable<string> HeroArtworkCandidates => new string?[] { MetadataBackgroundPath }
+        .Concat(Copies.Select(GameArtworkResolver.EpicBackground))
+        .Append(GameArtworkResolver.ForSteamApp(SteamAppId, "library_hero.jpg"))
+        .Append(CoverPath)
+        .Append(MetadataCoverPath)
+        .Concat(Copies.Select(GameArtworkResolver.EpicCover))
+        .Append(GameArtworkResolver.ForSteamApp(SteamAppId, "library_600x900.jpg"))
+        .Where(path => !string.IsNullOrWhiteSpace(path))
+        .Select(path => path!);
+
+    public string? HeroArtworkSource => HeroArtworkCandidates.FirstOrDefault();
 
     public string SourcesLabel => string.Join(" · ", Copies.Select(copy => copy.DisplayLabel).Distinct());
 
     public string CopiesLabel => Copies.Count > 1 ? $"{Copies.Count} copias disponibles" : SourcesLabel;
 
-    public string PlaytimeLabel => PlaytimeSeconds==0 && Copies.Count>0 && Copies.All(c=>c.Store is "Epic" or "GOG" && c.PlaytimeState=="Unknown") ? "Nunca jugado" : FormatDuration(PlaytimeSeconds);
+    public string PlaytimeLabel => PlaytimeSeconds==0 && Copies.Count>0 && Copies.All(c=>c.Store is "Epic" or "GOG" && c.PlaytimeState=="Unknown") ? "Horas sin datos" : FormatDuration(PlaytimeSeconds);
 
     public string LastPlayedLabel => LastPlayedAtUtc is null
         ? PlaytimeSeconds > 0 ? "Última partida no disponible" : "Sin última partida registrada"
@@ -97,7 +106,7 @@ public sealed record GameCopy(
     DateTimeOffset? LastSyncedAtUtc = null,
     DateTimeOffset? GameAddedAtUtc = null)
 {
-    public string PlaytimeLabel => Store == "Epic" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? "Nunca jugado"
+    public string PlaytimeLabel => Store == "Epic" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? "Horas sin datos"
         : Store == "GOG" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? "Horas sin datos" : Game.FormatDuration(PlaytimeSeconds);
     public string PlaytimeStatusLabel => Store == "Epic" ? PlaytimeState switch
         { "Available" => $"Horas importadas de {DisplayLabel}", "Stale" => "Horas guardadas · actualización pendiente", _ => "" }

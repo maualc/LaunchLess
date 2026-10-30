@@ -520,6 +520,21 @@ public sealed partial class LibraryStore
             }
         }
 
+        var awards = new List<AchievementAward>();
+        if (provider == "Epic" && catalogId != 0 && accountId is not null)
+        {
+            await using var awardRead = AchievementCommand(connection, null, """
+                SELECT SetId,AwardType,UnlockedAtUtc
+                FROM AchievementPlayerAwards
+                WHERE ProviderAccountId=$account AND CatalogId=$catalog
+                ORDER BY AwardType COLLATE NOCASE,SetId COLLATE NOCASE;
+                """, ("$account", accountId.Value), ("$catalog", catalogId));
+            await using var reader = await awardRead.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                awards.Add(new(reader.IsDBNull(0) ? null : reader.GetString(0), reader.GetString(1),
+                    ParseDate(reader.IsDBNull(2) ? null : reader.GetString(2))));
+        }
+
         var isLegacy = achievements.Count > 0 && achievements.All(item => !item.IsVerified);
         var status = isLegacy ? "Progreso antiguo sin verificar ni cuenta asociada"
             : catalogId == 0 ? accountId is null ? $"Conecta {provider} para cargar logros" : "Sincroniza esta copia para cargar el catálogo"
@@ -539,7 +554,10 @@ public sealed partial class LibraryStore
             status = $"Consulta fallida ({lastError}) · se muestran los datos guardados";
         else if (accountId is not null && !accountConnected)
             status = $"Datos guardados · {accountName} está desconectada · {status}";
-        return new(provider, status, accountName, externalAccount, progressAt ?? catalogAt, isLegacy, achievements, accountConnected);
+        var catalogComplete = catalogId != 0 && (catalogState is "Supported" or "Unsupported");
+        var progressComplete = accountId is not null && syncStatus == "Current";
+        return new(provider, status, accountName, externalAccount, progressAt ?? catalogAt, isLegacy, achievements,
+            accountConnected, catalogComplete, progressComplete, awards);
     }
 
     private static async Task<long> UpsertAccountAsync(SqliteConnection connection, SqliteTransaction transaction, AchievementAccount account, CancellationToken ct)

@@ -41,6 +41,7 @@ public sealed partial class MainViewModel
     private OfferListing? _selectedFeaturedOffer;
     private double _featuredRotationProgressPercent;
     private double _featuredSideItemHeight = 56;
+    private long _controllerOfferRevision;
 
     public ResettableObservableCollection<OfferListing> OfferListings { get; } = [];
     public ObservableCollection<OfferListing> VisibleOfferListings { get; } = [];
@@ -112,6 +113,13 @@ public sealed partial class MainViewModel
     public AsyncRelayCommand RefreshOffersCommand { get; private set; } = null!;
     public event Action<int>? OffersManuallyRefreshed;
     public event Action<string>? OfferEditorialViewAllRequested;
+    public event Action<long>? ControllerOfferCatalogChanged;
+    public IReadOnlyList<OfferListing> ControllerOfferListings => OfferListings.ToArray();
+    public bool ControllerOfferFeedIsPartial => _lastOfferFeed?.IsPartial == true;
+    public bool ControllerOfferFeedIsStale => _lastOfferFeed?.IsStale == true;
+    public string ControllerOfferFeedStatus => _lastOfferFeed?.StatusMessage ?? "";
+    public IReadOnlyDictionary<string, DateTimeOffset> ControllerOfferSourceFetchedAtUtc =>
+        _lastOfferFeed?.SourceFetchedAtUtc ?? new Dictionary<string, DateTimeOffset>();
 
     public bool IsRefreshingOffers
     {
@@ -320,7 +328,39 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(OfferEmptyState));
         OffersStatus = FormatOffersStatus(feed);
         RefreshOfferFilters();
+        PublishControllerOfferCatalog();
     }
+
+    public async Task EnsureControllerOfferCatalogAsync(CancellationToken cancellationToken = default)
+    {
+        if (_lastOfferFeed is not null) return;
+        if (_offersService is null) throw new InvalidOperationException("El catálogo de ofertas no está disponible.");
+        var feed = await _offersService.ReadCachedAsync(SelectedOfferCountry, SelectedOfferStores(), cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        ApplyOffersFeed(feed);
+    }
+
+    public async Task RefreshControllerOfferCatalogAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await RefreshOffersInBackgroundAsync(cancellationToken, forceRefresh: true);
+        cancellationToken.ThrowIfCancellationRequested();
+        ApplyOffersFeed(result.Feed);
+        if (result.SuccessfulProviders > 0) OffersManuallyRefreshed?.Invoke(result.Feed.Offers.Count);
+    }
+
+    public async Task SetControllerOfferTrackedAsync(GameOffer offer, bool tracked, CancellationToken cancellationToken = default)
+    {
+        if (_disposed) throw new ObjectDisposedException(nameof(MainViewModel));
+        await _store.SetOfferTrackedAsync(offer, tracked, cancellationToken);
+        var key = OfferTrackingKey(offer.Provider, offer.OfferId, offer.CountryCode);
+        if (tracked) _trackedOfferKeys.Add(key); else _trackedOfferKeys.Remove(key);
+        foreach (var listing in OfferListings.Where(item => item.Offer.StableKey.Equals(offer.StableKey, StringComparison.OrdinalIgnoreCase)))
+            listing.IsTracked = tracked;
+        RefreshOfferFilters();
+        PublishControllerOfferCatalog();
+    }
+
+    private void PublishControllerOfferCatalog() => ControllerOfferCatalogChanged?.Invoke(++_controllerOfferRevision);
 
     public void SetIsThereAnyDealApiKeyConfigured(bool configured) => IsThereAnyDealApiKeyConfigured = configured;
 
