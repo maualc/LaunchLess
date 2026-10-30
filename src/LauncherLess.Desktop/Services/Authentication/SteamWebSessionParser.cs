@@ -13,18 +13,54 @@ public enum SteamWebSessionParseState
 
 public sealed class SteamWebSessionCandidate
 {
-    internal SteamWebSessionCandidate(string accountId, string displayName, string token, string profileId)
+    internal SteamWebSessionCandidate(string accountId, string displayName, string token, string profileId,
+        IReadOnlyList<SteamCommunityCookie>? communityCookies = null)
     {
         AccountId = accountId;
         DisplayName = displayName;
         AuthorizationToken = token;
         ProfileId = profileId;
+        CommunityCookies = communityCookies?.ToArray() ?? [];
     }
 
     public string AccountId { get; }
     public string DisplayName { get; }
     public string ProfileId { get; }
     public string AuthorizationToken { get; }
+    public IReadOnlyList<SteamCommunityCookie> CommunityCookies { get; }
+    public bool AchievementsAvailable => CommunityCookies.Any(cookie =>
+        string.Equals(cookie.Name, "steamLoginSecure", StringComparison.OrdinalIgnoreCase)
+        && SteamCommunityCookie.IsValid(cookie));
+
+    internal SteamWebSessionCandidate WithCommunityCookies(IReadOnlyList<SteamCommunityCookie> cookies) =>
+        new(AccountId, DisplayName, AuthorizationToken, ProfileId, cookies);
+}
+
+/// <summary>
+/// A Steam Community cookie captured only from Steam's own authenticated browser page.
+/// The object intentionally does not override ToString so its secret value is never formatted accidentally.
+/// </summary>
+public sealed class SteamCommunityCookie
+{
+    public string Name { get; set; } = string.Empty;
+    public string Value { get; set; } = string.Empty;
+    public string Domain { get; set; } = string.Empty;
+    public string Path { get; set; } = "/";
+    public bool IsSecure { get; set; } = true;
+    public bool IsHttpOnly { get; set; }
+
+    public static bool IsValid(SteamCommunityCookie? cookie)
+    {
+        if (cookie is null || string.IsNullOrWhiteSpace(cookie.Name) || string.IsNullOrEmpty(cookie.Value)
+            || string.IsNullOrWhiteSpace(cookie.Domain) || string.IsNullOrWhiteSpace(cookie.Path)
+            || cookie.Name.Length > 128 || cookie.Value.Length > 8192
+            || cookie.Name.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not ('-' or '_'))
+            || cookie.Value.Any(char.IsControl)
+            || cookie.Path.Length > 512 || !cookie.Path.StartsWith("/", StringComparison.Ordinal)
+            || cookie.Domain.TrimStart('.').Equals("steamcommunity.com", StringComparison.OrdinalIgnoreCase) is false)
+            return false;
+        return true;
+    }
 }
 
 public sealed class SteamWebSessionParseResult(SteamWebSessionParseState state, SteamWebSessionCandidate? candidate = null)

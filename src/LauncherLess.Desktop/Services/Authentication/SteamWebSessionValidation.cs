@@ -16,11 +16,15 @@ public sealed class SteamWebSessionValidation
     public int GameCount => Games.Count;
     public bool LibraryAvailable => true;
     public bool PlaytimeAvailable => true;
-    public bool AchievementsAvailable => false;
-    public StoreCapabilities Capabilities { get; } = new(
+    public bool AchievementsAvailable => Candidate.AchievementsAvailable;
+    public StoreCapabilities Capabilities => new(
         new StoreCapability(StoreCapabilityState.Available, "La consulta de biblioteca devolvió una respuesta válida para esta cuenta."),
         new StoreCapability(StoreCapabilityState.Available, "La respuesta de biblioteca incluye tiempo jugado."),
-        new StoreCapability(StoreCapabilityState.NotVerified, "Los endpoints de logros no se han probado con esta sesión web; usa la clave API avanzada."));
+        AchievementsAvailable
+            ? new StoreCapability(StoreCapabilityState.Available, "Steam Community confirmó una sesión autenticada de la misma cuenta para leer sus logros.")
+            : new StoreCapability(StoreCapabilityState.NotVerified, "La biblioteca funciona, pero Steam Community no confirmó la sesión necesaria para leer logros."));
+
+    internal SteamWebSessionValidation WithCandidate(SteamWebSessionCandidate candidate) => new(candidate, Games);
 }
 
 public sealed class SteamWebSessionService(SteamWebApiClient api)

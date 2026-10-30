@@ -2,6 +2,7 @@ using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Achievements;
 using LauncherLess.Desktop.Models.Epic;
+using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.Epic;
 using System.Net.Http;
 
@@ -17,6 +18,8 @@ public interface IAchievementProvider
 public sealed class SteamAchievementProvider(
     SteamIntegrationService steam,
     SteamCredentialStore credentials,
+    SteamWebSessionStore webSessions,
+    SteamCommunityAchievementClient community,
     Func<string> getSteamId) : IAchievementProvider
 {
     public string Provider => "Steam";
@@ -24,14 +27,87 @@ public sealed class SteamAchievementProvider(
 
     public async Task<AchievementSyncSnapshot> ReadAsync(GameCopy copy, CancellationToken ct)
     {
-        var apiKey = await credentials.GetApiKeyAsync(ct);
+        var appId = uint.TryParse(copy.ExternalId, out var parsedAppId) ? parsedAppId : 0;
+        if (appId == 0) throw new InvalidOperationException("La copia seleccionada no tiene un AppID de Steam válido.");
+
+        var activeMethod = await webSessions.GetActiveMethodAsync(ct);
+        var webSession = await webSessions.GetAsync(ct);
         var steamId = getSteamId();
-        if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(steamId))
-            throw new InvalidOperationException("Conecta Steam desde Conexiones para cargar tus logros.");
-        var snapshot = await steam.GetAchievementSnapshotAsync(copy, apiKey, steamId, ct);
-        if (!string.Equals(getSteamId(), steamId, StringComparison.Ordinal))
-            throw new InvalidOperationException("El perfil de Steam cambió durante la sincronización. No se guardaron esos datos.");
-        return snapshot;
+        string? apiKey;
+        try { apiKey = await credentials.GetApiKeyAsync(ct); }
+        catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or FormatException)
+        { apiKey = null; }
+
+        var webSessionCanRead = webSession?.AchievementsAvailable == true;
+        var activeWebMatches = webSession is not null && (string.IsNullOrWhiteSpace(steamId)
+            || string.Equals(steamId, webSession.AccountId, StringComparison.Ordinal));
+        if (string.Equals(activeMethod, "web", StringComparison.OrdinalIgnoreCase))
+        {
+            if (webSession is null)
+                throw new InvalidOperationException("La sesión web de Steam necesita reconexión. Vuelve a conectar Steam desde la página oficial.");
+            if (!string.IsNullOrWhiteSpace(apiKey) && string.Equals(steamId, webSession.AccountId, StringComparison.Ordinal))
+            {
+                AchievementSyncSnapshot? apiSnapshot = null;
+                try
+                {
+                    apiSnapshot = await steam.GetAchievementSnapshotAsync(copy, apiKey, webSession.AccountId, ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception exception) when (webSessionCanRead
+                    && exception is InvalidOperationException or HttpRequestException or System.Text.Json.JsonException or FormatException) { }
+                if (apiSnapshot is not null)
+                {
+                    await EnsureSameSteamSession(webSessions, webSession, activeMethod, ct);
+                    return apiSnapshot;
+                }
+            }
+            if (webSessionCanRead)
+            {
+                var communitySnapshot = await community.GetAchievementSnapshotAsync(webSession, appId, ct);
+                await EnsureSameSteamSession(webSessions, webSession, activeMethod, ct);
+                return communitySnapshot;
+            }
+            throw new InvalidOperationException("La sesión web permite sincronizar biblioteca y horas, pero no tiene una sesión válida de Steam Community para logros. Vuelve a conectar Steam o configura la clave API.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(apiKey) && !string.IsNullOrWhiteSpace(steamId))
+        {
+            try
+            {
+                var apiSnapshot = await steam.GetAchievementSnapshotAsync(copy, apiKey, steamId, ct);
+                if (!string.Equals(getSteamId(), steamId, StringComparison.Ordinal))
+                    throw new InvalidOperationException("El perfil de Steam cambió durante la sincronización. No se guardaron esos datos.");
+                return apiSnapshot;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception exception) when (webSessionCanRead && activeWebMatches
+                && string.Equals(webSession!.AccountId, steamId, StringComparison.Ordinal)
+                && exception is InvalidOperationException or HttpRequestException or System.Text.Json.JsonException or FormatException)
+            {
+                var communitySnapshot = await community.GetAchievementSnapshotAsync(webSession!, appId, ct);
+                await EnsureSameSteamSession(webSessions, webSession!, activeMethod, ct);
+                return communitySnapshot;
+            }
+        }
+
+        if (webSessionCanRead && activeWebMatches)
+        {
+            var communitySnapshot = await community.GetAchievementSnapshotAsync(webSession!, appId, ct);
+            await EnsureSameSteamSession(webSessions, webSession!, activeMethod, ct);
+            return communitySnapshot;
+        }
+        throw new InvalidOperationException("Conecta Steam desde Conexiones para cargar tus logros.");
+    }
+
+    private static async Task EnsureSameSteamSession(SteamWebSessionStore store, SteamWebSessionCandidate expected,
+        string? expectedMethod, CancellationToken ct)
+    {
+        var current = await store.GetAsync(ct);
+        var currentMethod = await store.GetActiveMethodAsync(ct);
+        if (current is null || !string.Equals(current.AccountId, expected.AccountId, StringComparison.Ordinal)
+            || !string.Equals(current.ProfileId, expected.ProfileId, StringComparison.Ordinal)
+            || !string.Equals(currentMethod, expectedMethod, StringComparison.Ordinal))
+            throw new InvalidOperationException("La cuenta de Steam cambió durante la sincronización. No se guardaron esos datos.");
     }
 }
 

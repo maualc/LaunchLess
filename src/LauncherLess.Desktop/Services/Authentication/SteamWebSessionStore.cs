@@ -17,7 +17,7 @@ public sealed class SteamWebSessionStore(LibraryStore store)
             throw new InvalidOperationException("Steam no ha confirmado las capacidades necesarias para guardar esta sesión.");
         var candidate = validation.Candidate;
         if (!IsValidAccountId(candidate.AccountId) || !IsValidToken(candidate.AuthorizationToken)
-            || !IsValidProfileId(candidate.ProfileId))
+            || !IsValidProfileId(candidate.ProfileId) || !AreValidCommunityCookies(candidate.CommunityCookies))
             throw new InvalidOperationException("La sesión web de Steam no se puede guardar porque está incompleta.");
 
         SteamWebSessionCandidate? previous = null;
@@ -32,7 +32,8 @@ public sealed class SteamWebSessionStore(LibraryStore store)
             ProfileId = candidate.ProfileId,
             LibraryAvailable = true,
             PlaytimeAvailable = true,
-            AchievementsAvailable = false,
+            AchievementsAvailable = candidate.AchievementsAvailable,
+            CommunityCookies = candidate.CommunityCookies.ToList(),
             VerifiedAtUtc = DateTimeOffset.UtcNow
         };
         var plain = JsonSerializer.SerializeToUtf8Bytes(payload);
@@ -63,8 +64,10 @@ public sealed class SteamWebSessionStore(LibraryStore store)
         {
             var payload = JsonSerializer.Deserialize<SteamWebSessionPayload>(plain);
             if (payload is null || !IsValidAccountId(payload.AccountId) || !IsValidToken(payload.AuthorizationToken)
-                || !payload.LibraryAvailable || !payload.PlaytimeAvailable || !IsValidProfileId(payload.ProfileId)) return null;
-            return new SteamWebSessionCandidate(payload.AccountId, payload.DisplayName ?? string.Empty, payload.AuthorizationToken, payload.ProfileId);
+                || !payload.LibraryAvailable || !payload.PlaytimeAvailable || !IsValidProfileId(payload.ProfileId)
+                || !AreValidCommunityCookies(payload.CommunityCookies ?? [])) return null;
+            return new SteamWebSessionCandidate(payload.AccountId, payload.DisplayName ?? string.Empty, payload.AuthorizationToken,
+                payload.ProfileId, payload.AchievementsAvailable ? payload.CommunityCookies : []);
         }
         catch (JsonException) { return null; }
         finally { CryptographicOperations.ZeroMemory(plain); }
@@ -94,6 +97,10 @@ public sealed class SteamWebSessionStore(LibraryStore store)
     private static bool IsValidProfileId(string value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 64
         && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_');
 
+    private static bool AreValidCommunityCookies(IReadOnlyCollection<SteamCommunityCookie> cookies) =>
+        cookies.Count <= 100 && cookies.Sum(cookie => (long)(cookie?.Name.Length ?? 0) + (cookie?.Value.Length ?? 0)) <= 32_768
+        && cookies.All(SteamCommunityCookie.IsValid);
+
     private static void TryDeleteWebProfile(string profileId)
     {
         if (!IsValidProfileId(profileId)) return;
@@ -114,6 +121,7 @@ public sealed class SteamWebSessionStore(LibraryStore store)
         public bool LibraryAvailable { get; set; }
         public bool PlaytimeAvailable { get; set; }
         public bool AchievementsAvailable { get; set; }
+        public List<SteamCommunityCookie>? CommunityCookies { get; set; }
         public DateTimeOffset VerifiedAtUtc { get; set; }
     }
 }

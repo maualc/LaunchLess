@@ -11,6 +11,7 @@ namespace LauncherLess.Desktop;
 public sealed class SteamAuthenticationWindow : Window
 {
     private const string ReadPageConfigurationScript = "(() => { const node = document.querySelector('#application_config'); if (!node) return null; return JSON.stringify({ userInfo: node.getAttribute('data-userinfo') || '', storeUserConfig: node.getAttribute('data-store_user_config') || '' }); })()";
+    private const string ReadCommunitySessionScript = "(() => { const node = document.getElementById('valve-ssr-data'); return node ? node.textContent || '' : ''; })()";
     private readonly SteamWebApiClient _api;
     private readonly StoreWebViewHost _browser;
     private readonly CancellationTokenSource _cancellation;
@@ -22,6 +23,8 @@ public sealed class SteamAuthenticationWindow : Window
     private bool _closed;
     private bool _accepted;
     private SteamWebSessionValidation? _verifiedSession;
+    private SteamWebSessionValidation? _pendingLibrarySession;
+    private SteamWebSessionCandidate? _pendingCommunityCandidate;
 
     public SteamAuthenticationWindow(SteamWebApiClient api, CancellationToken cancellationToken = default, Guid? attemptId = null)
     {
@@ -102,8 +105,24 @@ public sealed class SteamAuthenticationWindow : Window
 
     private async void Browser_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
-        if (_closed || _verifiedSession is not null || !e.IsSuccess || _browser.Browser.Source is not { } current
-            || !StoreWebViewHost.IsAllowedOfficialPage("Steam", current)
+        if (_closed || _browser.Browser.Source is not { } current
+            || !StoreWebViewHost.IsAllowedOfficialPage("Steam", current)) return;
+        if (_pendingLibrarySession is not null && IsCommunityHost(current.Host))
+        {
+            if (!e.IsSuccess)
+            {
+                CompleteWithoutCommunitySession();
+                return;
+            }
+            if (Interlocked.CompareExchange(ref _readingPage, 1, 0) != 0) return;
+            try { await VerifyCommunitySessionAsync(); }
+            catch (OperationCanceledException) when (_cancellation.IsCancellationRequested) { }
+            catch { if (!_closed) CompleteWithoutCommunitySession(); }
+            finally { Interlocked.Exchange(ref _readingPage, 0); }
+            return;
+        }
+        if (_verifiedSession is not null || _pendingLibrarySession is not null || !e.IsSuccess
+            || IsCommunityHost(current.Host)
             || Interlocked.CompareExchange(ref _readingPage, 1, 0) != 0) return;
         var attemptId = _attemptId;
         try
@@ -133,9 +152,10 @@ public sealed class SteamAuthenticationWindow : Window
                     _status.Text = $"Comprobando la biblioteca de {SafeDisplayName(candidate.DisplayName)}…";
                     var verified = await new SteamWebSessionService(_api).VerifyAsync(candidate, _cancellation.Token);
                     if (_closed || _cancellation.IsCancellationRequested || attemptId != _attemptId) return;
-                    _verifiedSession = verified;
-                    _status.Text = $"Cuenta verificada: {SafeDisplayName(candidate.DisplayName)} · {verified.GameCount} juegos. Logros: necesitan la conexión de clave API.";
-                    _connect.IsEnabled = true;
+                    _pendingLibrarySession = verified;
+                    _pendingCommunityCandidate = candidate;
+                    _status.Text = "Biblioteca verificada. Comprobando la sesión de Steam Community para habilitar los logros…";
+                    _browser.Browser.CoreWebView2.Navigate("https://steamcommunity.com/my/");
                     return;
             }
         }
@@ -147,6 +167,73 @@ public sealed class SteamAuthenticationWindow : Window
                 : "Steam no permitió verificar la biblioteca. No se ha cambiado la conexión guardada.";
         }
         finally { Interlocked.Exchange(ref _readingPage, 0); }
+    }
+
+    private async Task VerifyCommunitySessionAsync()
+    {
+        var serialized = await _browser.Browser.CoreWebView2.ExecuteScriptAsync(ReadCommunitySessionScript);
+        if (_closed || _cancellation.IsCancellationRequested) return;
+        var communityJson = JsonSerializer.Deserialize<string>(serialized);
+        if (string.IsNullOrWhiteSpace(communityJson))
+        {
+            CompleteWithoutCommunitySession();
+            return;
+        }
+
+        using var document = JsonDocument.Parse(communityJson);
+        var root = document.RootElement;
+        if (!root.TryGetProperty("UserConfig", out var user)
+            || !user.TryGetProperty("logged_in", out var loggedIn) || loggedIn.ValueKind != JsonValueKind.True
+            || !string.Equals(ReadScalar(user, "steamid"), _pendingCommunityCandidate?.AccountId, StringComparison.Ordinal))
+        {
+            CompleteWithoutCommunitySession();
+            return;
+        }
+
+        var browserCookies = await _browser.Browser.CoreWebView2.CookieManager.GetCookiesAsync("https://steamcommunity.com/");
+        var cookies = browserCookies
+            .Select(cookie => new SteamCommunityCookie
+            {
+                Name = cookie.Name,
+                Value = cookie.Value,
+                Domain = cookie.Domain,
+                Path = cookie.Path,
+                IsSecure = cookie.IsSecure,
+                IsHttpOnly = cookie.IsHttpOnly
+            })
+            .Where(SteamCommunityCookie.IsValid)
+            .OrderBy(cookie => string.Equals(cookie.Name, "steamLoginSecure", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .Take(100)
+            .ToArray();
+        if (!cookies.Any(cookie => string.Equals(cookie.Name, "steamLoginSecure", StringComparison.OrdinalIgnoreCase)))
+        {
+            CompleteWithoutCommunitySession();
+            return;
+        }
+
+        var candidate = _pendingCommunityCandidate;
+        var librarySession = _pendingLibrarySession;
+        if (candidate is null || librarySession is null || candidate.AccountId != librarySession.Candidate.AccountId)
+        {
+            CompleteWithoutCommunitySession();
+            return;
+        }
+        var authenticatedCandidate = candidate.WithCommunityCookies(cookies);
+        _verifiedSession = librarySession.WithCandidate(authenticatedCandidate);
+        _pendingLibrarySession = null;
+        _pendingCommunityCandidate = null;
+        _status.Text = $"Cuenta verificada: {SafeDisplayName(candidate.DisplayName)} · {_verifiedSession.GameCount} juegos · logros habilitados.";
+        _connect.IsEnabled = true;
+    }
+
+    private void CompleteWithoutCommunitySession()
+    {
+        if (_closed || _pendingLibrarySession is null) return;
+        _verifiedSession = _pendingLibrarySession;
+        _pendingLibrarySession = null;
+        _pendingCommunityCandidate = null;
+        _status.Text = "Biblioteca verificada. Steam Community no confirmó la sesión de logros; la biblioteca se puede conectar y los logros requerirán una clave API o volver a iniciar sesión.";
+        _connect.IsEnabled = true;
     }
 
     private void Complete()
@@ -170,6 +257,20 @@ public sealed class SteamAuthenticationWindow : Window
         value.TryGetProperty(property, out var result) && result.ValueKind == JsonValueKind.String
             ? result.GetString() ?? string.Empty
             : string.Empty;
+
+    private static string ReadScalar(JsonElement value, string property)
+    {
+        if (!value.TryGetProperty(property, out var result)) return string.Empty;
+        return result.ValueKind switch
+        {
+            JsonValueKind.String => result.GetString() ?? string.Empty,
+            JsonValueKind.Number => result.GetRawText(),
+            _ => string.Empty
+        };
+    }
+
+    private static bool IsCommunityHost(string host) => host.Equals("steamcommunity.com", StringComparison.OrdinalIgnoreCase)
+        || host.EndsWith(".steamcommunity.com", StringComparison.OrdinalIgnoreCase);
 
     private static string SafeDisplayName(string value) => string.IsNullOrWhiteSpace(value) ? "la cuenta Steam" : value;
 }

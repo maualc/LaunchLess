@@ -2,6 +2,7 @@ using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models.Achievements;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Achievements;
+using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.Epic;
 using Microsoft.Data.Sqlite;
 using System.IO;
@@ -90,7 +91,8 @@ internal static partial class Program
         if (!string.IsNullOrWhiteSpace(steamId) && !string.IsNullOrWhiteSpace(await credentials.GetApiKeyAsync()))
         {
             await store.EnsureAchievementAccountAsync(new("Steam", steamId, steamId));
-            providers.Add(new SteamAchievementProvider(new SteamIntegrationService(store, steamApi), credentials, () => steamId));
+            providers.Add(new SteamAchievementProvider(new SteamIntegrationService(store, steamApi), credentials,
+                new SteamWebSessionStore(store), new SteamCommunityAchievementClient(), () => steamId));
         }
         if (await store.GetEpicSessionAsync() is not null)
         {

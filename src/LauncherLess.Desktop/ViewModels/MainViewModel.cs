@@ -91,7 +91,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         InitializeEpic();
         _achievementSync = new AchievementSyncService(_store,
         [
-            new SteamAchievementProvider(_steam, _steamCredentials, () => SteamProfileId),
+            new SteamAchievementProvider(_steam, _steamCredentials, _steamWebSessions,
+                new SteamCommunityAchievementClient(), () => SteamProfileId),
             new EpicAchievementProvider(EpicApi, _epicSessions)
         ], _achievementIcons);
         NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 4); if (page == 0) IsLibraryHome = true; });
@@ -760,7 +761,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         SteamConnectionStatus = IsSteamLibraryConnected
             ? SteamConnectionStatus + $" · biblioteca actualizada: {enriched.TotalGames} juegos"
             : SteamConnectionStatus;
-        StatusMessage = $"Steam sincronizado: {enriched.TotalGames} juegos · {enriched.AddedGames} añadidos · {enriched.LinkedCopies} copias agrupadas · {enriched.UpdatedGames} actualizados · {enriched.MetadataGamesUpdated} fichas completadas. Los logros necesitan una clave API comprobada.";
+        var webSession = await _steamWebSessions.GetAsync(ct);
+        var achievementAccess = webSession?.AchievementsAvailable == true
+            ? "Los logros se pueden sincronizar con la sesión de Steam Community."
+            : "Para sincronizar logros, conecta Steam Community o configura una clave API.";
+        StatusMessage = $"Steam sincronizado: {enriched.TotalGames} juegos · {enriched.AddedGames} añadidos · {enriched.LinkedCopies} copias agrupadas · {enriched.UpdatedGames} actualizados · {enriched.MetadataGamesUpdated} fichas completadas. {achievementAccess}";
         return enriched.TotalGames;
     }
 
@@ -894,10 +899,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 "api" => hasApiCredentials,
                 _ => false
             };
-            IsSteamConnected = hasApiCredentials && (activeMethod != "web"
-                || webSession is not null && string.Equals(SteamProfileId, webSession.AccountId, StringComparison.Ordinal));
+            var matchingApiCredentials = hasApiCredentials && webSession is not null
+                && string.Equals(SteamProfileId, webSession.AccountId, StringComparison.Ordinal);
+            IsSteamConnected = activeMethod switch
+            {
+                "web" => webSession?.AchievementsAvailable == true || matchingApiCredentials,
+                "api" => hasApiCredentials,
+                _ => hasApiCredentials || webSession?.AchievementsAvailable == true
+            };
             SteamConnectionStatus = activeMethod == "web" && webSession is not null
-                ? $"Biblioteca conectada como {DisplaySteamAccount(webSession.DisplayName, webSession.AccountId)} · logros pendientes de verificar"
+                ? $"Biblioteca conectada como {DisplaySteamAccount(webSession.DisplayName, webSession.AccountId)} · {(webSession.AchievementsAvailable || matchingApiCredentials ? "logros disponibles" : "logros requieren clave API o reconexión")}"
                 : IsSteamConnected ? $"Clave API conectada · SteamID {SteamProfileId}"
                 : activeMethod == "web" || webSessionUnavailable ? "La sesión web de Steam necesita reconexión. Los datos guardados se conservan."
                 : apiKeyUnavailable ? "La clave API de Steam no se pudo descifrar. Vuelve a conectarla desde las opciones avanzadas."
