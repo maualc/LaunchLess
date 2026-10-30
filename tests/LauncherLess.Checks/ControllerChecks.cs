@@ -97,11 +97,33 @@ internal static partial class Program
         var navButtons = ((System.Collections.IDictionary)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!).Values
             .Cast<System.Windows.Controls.Button>().ToArray();
         var navCenters = navButtons.Select(button => button.TransformToAncestor(window).Transform(new Point(button.ActualWidth / 2, 0)).X).ToArray();
-        Check(navButtons.Length == 6 && navButtons.All(button => button.ToolTip is null
+        Check(navButtons.Length == 7 && navButtons.All(button => button.ToolTip is null
                 && button.HorizontalContentAlignment == HorizontalAlignment.Center
                 && Math.Abs(button.Width - 78) < .1)
             && navCenters.Zip(navCenters.Skip(1), (left, right) => right - left).All(gap => Math.Abs(gap - 88) < 1.5),
-            "La barra superior reparte seis destinos con cajas iguales, contenido centrado y sin bocadillos");
+            "La barra superior reparte siete destinos con cajas iguales, contenido centrado y sin bocadillos");
+        Check(((System.Collections.IDictionary)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!).Contains("Navegador"),
+            "El navegador se presenta como sección principal del modo mando");
+        var browserRoot = (System.Windows.Controls.Grid)typeof(ControllerWindow).GetField("_browserRoot", flags)!.GetValue(window)!;
+        Check(browserRoot.RowDefinitions.Count == 3 && browserRoot.Children.Count >= 5,
+            "La sección del navegador reserva filas para pestañas, controles, página, estado y teclado");
+        var normalizeBrowserUri = typeof(ControllerWindow).GetMethod("TryNormalizeBrowserUri", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        bool IsSafeBrowserUri(string value)
+        {
+            object?[] arguments = [value, null];
+            return (bool)normalizeBrowserUri.Invoke(null, arguments)! && arguments[1] is Uri;
+        }
+        Check(IsSafeBrowserUri("https://www.google.com/search?q=launcher") && IsSafeBrowserUri("http://example.com/"),
+            "El navegador permite direcciones web HTTP y HTTPS");
+        Check(!IsSafeBrowserUri("javascript:alert(1)") && !IsSafeBrowserUri("https://user:secret@example.com/") && !IsSafeBrowserUri("https://example.com:80/"),
+            "El navegador rechaza esquemas activos, credenciales embebidas y puertos inesperados");
+        var browserAxis = typeof(ControllerWindow).GetMethod("BrowserAxis", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        Check((float)browserAxis.Invoke(null, [(short)5000])! == 0 && (float)browserAxis.Invoke(null, [short.MaxValue])! > .9f
+                && (float)browserAxis.Invoke(null, [short.MinValue])! < -.9f,
+            "El puntero analógico filtra la zona muerta y conserva ambos sentidos");
+        var nativeInput = typeof(ControllerWindow).GetNestedType("NativeInput", System.Reflection.BindingFlags.NonPublic)!;
+        Check(System.Runtime.InteropServices.Marshal.SizeOf(nativeInput) == (IntPtr.Size == 8 ? 40 : 28),
+            "La estructura Win32 para enviar pulsaciones tiene el tamaño correcto en x86 y x64");
         var initialCovers = (System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!;
         Check(initialCovers.Count > 0 && initialCovers.Cast<System.Windows.Controls.Button>().All(button => button.ToolTip is null),
             "El foco sobre las portadas no muestra cuadros de texto emergentes");
@@ -204,6 +226,24 @@ internal static partial class Program
         Check(nativeIcons >= 8, "La navegación utiliza iconos vectoriales accesibles");
         var homeImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); homeImage.Render(window);
         var homeEncoder = new PngBitmapEncoder(); homeEncoder.Frames.Add(BitmapFrame.Create(homeImage)); using (var imageFile = File.Create(Path.Combine(output, "home.png"))) homeEncoder.Save(imageFile);
+        typeof(ControllerWindow).GetField("_screen", flags)!.SetValue(window, "Navegador");
+        typeof(ControllerWindow).GetMethod("Render", flags, null, Type.EmptyTypes, null)!.Invoke(window, null);
+        var createBrowserTab = (Task)typeof(ControllerWindow).GetMethod("CreateBrowserTabAsync", flags)!.Invoke(window, [null, true])!;
+        await createBrowserTab;
+        typeof(ControllerWindow).GetMethod("SetBrowserReadyState", flags)!.Invoke(window, [true]);
+        var showBrowserKeyboard = typeof(ControllerWindow).GetMethod("ShowBrowserKeyboard", flags)!;
+        showBrowserKeyboard.Invoke(window, [true]); window.UpdateLayout(); await Task.Delay(100);
+        var browserKeys = (System.Collections.IList)typeof(ControllerWindow).GetField("_browserKeys", flags)!.GetValue(window)!;
+        var browserTabs = (System.Collections.IList)typeof(ControllerWindow).GetField("_browserTabs", flags)!.GetValue(window)!;
+        Check(browserRoot.Visibility == Visibility.Visible && browserTabs.Count == 1 && browserKeys.Count >= 35
+                && browserKeys.Cast<System.Windows.Controls.Button>().All(button => !button.Focusable),
+            "El teclado en pantalla usa botones no enfocables y deja el foco de escritura en la página");
+        foreach (var size in new[] { (1280d, 720d), (1920d, 1080d) })
+        {
+            window.WindowState = WindowState.Normal; window.Width = size.Item1; window.Height = size.Item2; window.UpdateLayout(); await Task.Delay(100);
+            var image = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(window);
+            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(Path.Combine(output, $"browser-keyboard-{size.Item1}.png")); encoder.Save(file);
+        }
         window.Close(); vm.Dispose();
     }
     private static IEnumerable<DependencyObject> ControllerDescendants(DependencyObject root)

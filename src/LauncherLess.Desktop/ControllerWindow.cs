@@ -32,6 +32,7 @@ public sealed partial class ControllerWindow : Window
     private readonly StackPanel _body = new();
     private readonly ScrollViewer _bodyScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly Grid _contentHost = new();
+    private readonly Grid _browserRoot = new() { Visibility = Visibility.Collapsed };
     private readonly StackPanel _utilities = new() { Orientation = Orientation.Horizontal };
     private readonly StackPanel _homeInfo = new();
     private readonly TextBlock _hints = new() { FontSize = 18, TextWrapping = TextWrapping.Wrap };
@@ -76,12 +77,12 @@ public sealed partial class ControllerWindow : Window
         _utilities.Children.Add(_clock); DockPanel.SetDock(_utilities, Dock.Right); header.Children.Add(_utilities);
         var nav = new System.Windows.Controls.Primitives.UniformGrid
         {
-            Columns = 6,
-            Width = 528,
+            Columns = 7,
+            Width = 616,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center
         };
-        foreach (var name in new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Perfil", "Ajustes" })
+        foreach (var name in new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Navegador", "Perfil", "Ajustes" })
         {
             var button = IconButton(name, () => Go(name));
             var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -96,10 +97,11 @@ public sealed partial class ControllerWindow : Window
             _navButtons[name] = button; nav.Children.Add(button);
         }
         header.Children.Add(nav); DockPanel.SetDock(header, Dock.Top); _shell.Children.Add(header); _clock.Text = DateTime.Now.ToString("HH:mm");
-        _bodyScroll.Content = _body; _contentHost.Children.Add(_bodyScroll); InitializeControllerStoreSurface(); _shell.Children.Add(_contentHost);
+        _bodyScroll.Content = _body; _contentHost.Children.Add(_bodyScroll); InitializeControllerStoreSurface(); InitializeControllerBrowserSurface(); _contentHost.Children.Add(_browserRoot); _shell.Children.Add(_contentHost);
         _input = new(new SdlGamepadBackend()) { OwnsFocus = () => IsActive && IsVisible && !_launching };
         _hints.Text = "Enter  Aceptar     Esc  Volver     F11  Escritorio"; _hints.Foreground = Brushes.White; _notice.Foreground = Brushes.White;
         _input.Action += Input;
+        _input.Sampled += ControllerBrowserSampled;
         PreviewKeyDown += KeyInput;
         PreviewMouseMove += (_, _) => Mouse.OverrideCursor = null;
         SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas"))) Render(); };
@@ -135,7 +137,7 @@ public sealed partial class ControllerWindow : Window
         };
         Closed += (_, _) =>
         {
-            _closed = true; ++_generation; _refresh.Stop(); StopControllerStoreExpiryTimer(); _input.Dispose(); _vm.PropertyChanged -= VmChanged;
+            _closed = true; ++_generation; _refresh.Stop(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Dispose(); _vm.PropertyChanged -= VmChanged;
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
@@ -191,16 +193,19 @@ public sealed partial class ControllerWindow : Window
     private void ClearBindings() { foreach (var action in _unwire) action(); _unwire.Clear(); }
     private async void Go(string screen)
     {
+        if (_screen == "Navegador" && screen != "Navegador") DeactivateControllerBrowser();
         _achievementSummaryCancellation?.Cancel();
         if (screen == "Ofertas") _storeExpiry.Start(); else _storeExpiry.Stop();
         if (screen == "Ofertas") _notice.Text = "";
         _achievementPage = false; _achievementFromHome = false; _screen = screen; _detail = null; _page = 0;
+        if (screen == "Navegador") { Render(); ActivateControllerBrowser(); return; }
         if (screen == "Ofertas" && _storeSnapshot is null) { _storeLoading = true; Render(); _storeLoading = false; }
         await Safe(ReloadAsync);
     }
     private async Task ReloadAsync()
     {
         if (_closed || _modal is not null) return;
+        if (_screen == "Navegador") { Render(); return; }
         if (_screen == "Ofertas") { await LoadControllerStoreAsync(); return; }
         if (_refreshing) return;
         if (_screen is "Ajustes" or "Perfil") { Render(); return; }
@@ -257,8 +262,9 @@ public sealed partial class ControllerWindow : Window
         _achievementSummaryCancellation?.Cancel();
         ClearBindings(); _body.Children.Clear(); _covers.Clear();
         _utilities.Visibility = _screen == "Ofertas" ? Visibility.Collapsed : Visibility.Visible;
-        _bodyScroll.Visibility = _screen == "Ofertas" ? Visibility.Collapsed : Visibility.Visible;
+        _bodyScroll.Visibility = _screen is "Ofertas" or "Navegador" ? Visibility.Collapsed : Visibility.Visible;
         _storeRoot.Visibility = _screen == "Ofertas" ? Visibility.Visible : Visibility.Collapsed;
+        _browserRoot.Visibility = _screen == "Navegador" ? Visibility.Visible : Visibility.Collapsed;
         _consoleFocus.Visibility = Visibility.Collapsed;
         foreach (var path in Descendants(_shell).OfType<System.Windows.Shapes.Path>())
             if (_screen == "Inicio" && _detail is null) path.Stroke = Brushes.White; else path.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
@@ -266,6 +272,13 @@ public sealed partial class ControllerWindow : Window
         {
             if (_screen == "Inicio" && _detail is null) button.Foreground = Brushes.White; else button.SetResourceReference(ForegroundProperty, "TextBrush");
             if (name == _screen) foreach (var icon in Descendants(button).OfType<System.Windows.Shapes.Path>()) icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
+        }
+        if (_screen == "Navegador")
+        {
+            _background.Opacity = .12; _scrim.Opacity = 0;
+            _hints.Text = "Joystick izquierdo  Puntero     Joystick derecho  Desplazar     A  Clic     B  Atrás     X  Controles     Y  Buscar o teclado     LT/RT  Pestañas";
+            UpdateBrowserStatus();
+            return;
         }
         if (_detail is not null) { _background.Opacity = .84; _scrim.Opacity = .91; if (_achievementPage) Achievements(); else Details(_detail); return; }
         var home = _screen == "Inicio" && _detail is null;
@@ -466,6 +479,7 @@ public sealed partial class ControllerWindow : Window
     }
     private void KeyInput(object sender, KeyEventArgs e)
     {
+        if (_screen == "Navegador" && _modal is null && HandleBrowserPhysicalKey(e)) return;
         if (System.Windows.Input.Keyboard.FocusedElement is Button && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
         {
             Input(e.Key switch { Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down, Key.Left => ControllerAction.Left, _ => ControllerAction.Right }); Mouse.OverrideCursor = null; e.Handled = true; return;
@@ -478,18 +492,19 @@ public sealed partial class ControllerWindow : Window
     private void Input(ControllerAction action)
     {
         if (_swap) action = action == ControllerAction.Confirm ? ControllerAction.Back : action == ControllerAction.Back ? ControllerAction.Confirm : action;
-        Mouse.OverrideCursor = Cursors.None;
+        Mouse.OverrideCursor = _screen == "Navegador" ? null : Cursors.None;
         var ps = _labels == "PlayStation" || _labels == "Automático" && _input.PlayStation;
         var confirm = ps ? (_swap ? "Círculo" : "Cruz") : (_swap ? "B" : "A");
         var cancel = ps ? (_swap ? "Cruz" : "Círculo") : (_swap ? "A" : "B");
         _hints.Text = $"{confirm}  Aceptar     {cancel}  Volver";
+        if (_screen == "Navegador" && _modal is null) { HandleControllerBrowserAction(action); return; }
         if (_screen == "Ofertas" && _modal is null && HandleControllerStoreInput(action)) return;
         if (action == ControllerAction.Back) { Back(); return; }
         if (action == ControllerAction.Menu) { if (_modal is not null) Dismiss(); else QuickMenu(); return; }
         if (action == ControllerAction.Search && _modal is null) { Search(); return; }
         if (action is ControllerAction.Next or ControllerAction.Previous && _modal is null)
         {
-            var screens = new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Perfil", "Ajustes" }; var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : screens.Length - 1)) % screens.Length]); return;
+        var screens = new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Navegador", "Perfil", "Ajustes" }; var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : screens.Length - 1)) % screens.Length]); return;
         }
         if (action == ControllerAction.Context && _modal is null) { if (_focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game); return; }
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;

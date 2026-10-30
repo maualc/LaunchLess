@@ -4,13 +4,13 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 ## Development status
 
-The `0.10.6` preview adds official-page sign-in for Steam and Epic, retaining Steam's API key as an advanced option for achievements and Epic's manual-code fallback. It also adds game detail pages in controller mode, per-game achievement summaries and lists, and delegated Steam/Epic install requests. It includes a console-focused fullscreen controller interface with animated focus, direct Steam and Epic offers, cautious duplicate grouping and splitting, scheduled Steam/Epic library and achievement synchronization, game metadata and artwork management, offline-aware sync recovery, expanded local appearance and library settings, full versioned backups, merge restore, and cached store offers with opt-in price alerts. Controller mode includes a storefront for all active supported-store offers, with an optional controller-compatibility filter based on verified data; manual offer-to-game links remain available. The app can run from the system tray and resume queued jobs after restart. GOG account import remains user initiated; EA is deferred. Rockstar coverage is local. Live account validation is separate from deterministic checks; see [connector coverage and validation](docs/GOG_ROCKSTAR.md) and [browser sign-in implementation status](docs/STORE_BROWSER_AUTHENTICATION_PLAN.md).
+The `0.10.7` preview adds official-page sign-in for Steam and Epic, retaining Steam's API key as an advanced option for achievements and Epic's manual-code fallback. It also adds game detail pages in controller mode, per-game achievement summaries and lists, delegated Steam/Epic install requests, and a multi-tab browser with Google search, joystick pointer/scroll control, an on-screen keyboard, and saved tabs and browser profile. Browser permissions and downloads are blocked. It includes a console-focused fullscreen controller interface with animated focus, direct Steam and Epic offers, cautious duplicate grouping and splitting, scheduled Steam/Epic library and achievement synchronization, game metadata and artwork management, offline-aware sync recovery, expanded local appearance and library settings, full versioned backups, merge restore, and cached store offers with opt-in price alerts. Controller mode includes a storefront for all active supported-store offers, with an optional controller-compatibility filter based on verified data; manual offer-to-game links remain available. The app can run from the system tray and resume queued jobs after restart. GOG account import remains user initiated; EA is deferred. Rockstar coverage is local. Live account validation is separate from deterministic checks; see [connector coverage and validation](docs/GOG_ROCKSTAR.md) and [browser sign-in implementation status](docs/STORE_BROWSER_AUTHENTICATION_PLAN.md).
 
 ## Requirements
 
 - Windows 10 22H2 or Windows 11
 - .NET 10 SDK for development
-- Microsoft Edge WebView2 Runtime for Steam, Epic and GOG sign-in windows
+- Microsoft Edge WebView2 Runtime for Steam, Epic and GOG sign-in windows and the controller-mode browser
 
 ## Run
 
@@ -22,13 +22,15 @@ The library is stored under `%LocalAppData%\LauncherLess`.
 
 Open **Biblioteca** or **Página principal** to browse covers. Search, favorites/hidden filters and collection filters stay in the left rail. The collection can be ordered by title, recent activity or playtime. Select a game to open its artwork header, launch-source chooser, achievements and organization tabs. Dark, light and system appearance remain available in **Ajustes**.
 
+In controller mode, **Navegador** opens a browser with up to eight tabs. The left stick moves the pointer, the right stick scrolls, **A** clicks, **LT/RT** changes tabs, **B** goes back, **X** switches between page and toolbar controls, and **Y** opens Google search or toggles keyboard shift. The on-screen keyboard appears when a page text field receives focus. Open tab URLs and the browser profile are kept under `%LocalAppData%\LauncherLess\WebProfiles\ControllerBrowser`; use the browser menu to clear cookies and browsing data. WebView2 permissions and downloads are blocked.
+
 Games started through **Jugar** update local playtime every five seconds and on exit, including recognized child processes in the game directory. Closing LauncherLess saves the last observed interval without closing the game. See [local session tracking](docs/LOCAL_SESSION_TRACKING.md).
 
 Keyboard shortcuts: **Ctrl+F** focuses library search; **F5** refreshes; **Alt+Left** returns to the library home.
 
 ## Build the Windows installer
 
-Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.10.6.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
+Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.10.7.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
 
 The preview installer is not code-signed, so Windows may show an unknown-publisher notice when it is downloaded or opened.
 

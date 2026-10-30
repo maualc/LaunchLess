@@ -4,11 +4,16 @@ using System.Windows.Threading;
 namespace LauncherLess.Desktop.Services;
 
 public enum ControllerAction { Up, Down, Left, Right, Confirm, Back, Context, Search, Previous, Next, Menu }
+public readonly record struct ControllerSample(HashSet<ControllerAction> Actions, short LeftX, short LeftY, short RightX, short RightY, short LeftTrigger, short RightTrigger)
+{
+    public static ControllerSample Empty => new([], 0, 0, 0, 0, 0, 0);
+}
 public interface IGamepadBackend : IDisposable
 {
     string Name { get; }
     bool PlayStation { get; }
     HashSet<ControllerAction> Read();
+    ControllerSample ReadSample() => new(Read(), 0, 0, 0, 0, 0, 0);
 }
 
 // SDL 3.2.30 ABI. Gamepad subsystem and updates are owned by the WPF UI thread.
@@ -26,10 +31,12 @@ public sealed class SdlGamepadBackend : IGamepadBackend
         catch (DllNotFoundException) { Name = "SDL3 no está instalado · teclado disponible"; }
         catch (BadImageFormatException) { Name = "SDL3 incompatible · teclado disponible"; }
     }
-    public HashSet<ControllerAction> Read()
+    public HashSet<ControllerAction> Read() => ReadSample().Actions;
+
+    public ControllerSample ReadSample()
     {
         var actions = new HashSet<ControllerAction>();
-        if (!_initialized) return actions;
+        if (!_initialized) return ControllerSample.Empty;
         SDL_PumpEvents();
         SDL_UpdateGamepads();
         foreach (var (id, device) in _devices.ToArray())
@@ -54,15 +61,17 @@ public sealed class SdlGamepadBackend : IGamepadBackend
                 var type = SDL_GetGamepadType(_pad); PlayStation = type is 4 or 5 or 6;
             }
         }
-        if (_pad == 0) return actions;
+        if (_pad == 0) return ControllerSample.Empty;
         var buttons = new[] { (11, ControllerAction.Up), (12, ControllerAction.Down), (13, ControllerAction.Left), (14, ControllerAction.Right), (0, ControllerAction.Confirm), (1, ControllerAction.Back), (2, ControllerAction.Context), (3, ControllerAction.Search), (9, ControllerAction.Previous), (10, ControllerAction.Next), (6, ControllerAction.Menu) };
         foreach (var (button, action) in buttons) if (SDL_GetGamepadButton(_pad, button)) actions.Add(action);
         var x = SDL_GetGamepadAxis(_pad, 0); var y = SDL_GetGamepadAxis(_pad, 1);
+        var rightX = SDL_GetGamepadAxis(_pad, 2); var rightY = SDL_GetGamepadAxis(_pad, 3);
+        var leftTrigger = SDL_GetGamepadAxis(_pad, 4); var rightTrigger = SDL_GetGamepadAxis(_pad, 5);
         var magnitude = Math.Max(Math.Abs((int)x), Math.Abs((int)y));
         if (magnitude > 16000) _stick = Math.Abs((int)x) >= Math.Abs((int)y) ? x > 0 ? ControllerAction.Right : ControllerAction.Left : y > 0 ? ControllerAction.Down : ControllerAction.Up;
         else if (magnitude < 10000) _stick = null;
         if (_stick is { } direction) actions.Add(direction);
-        return actions;
+        return new(actions, x, y, rightX, rightY, leftTrigger, rightTrigger);
     }
     public void ReleaseDevice() { _pad = 0; Name = "Pulsa un botón en el mando que quieras utilizar"; }
     public void Dispose() { foreach (var pad in _devices.Values) SDL_CloseGamepad(pad); _devices.Clear(); _pad = 0; if (_initialized) SDL_QuitSubSystem(0x00002000); _initialized = false; }
@@ -90,6 +99,7 @@ public sealed class ControllerInputService : IDisposable
     private DateTime _repeat;
     public Func<bool> OwnsFocus { get; set; } = () => false;
     public event Action<ControllerAction>? Action;
+    public event Action<ControllerSample>? Sampled;
     public string Name => _backend.Name;
     public bool PlayStation => _backend.PlayStation;
     public void ReleaseDevice() { if (_backend is SdlGamepadBackend sdl) sdl.ReleaseDevice(); _armed = false; _held = []; }
@@ -99,7 +109,19 @@ public sealed class ControllerInputService : IDisposable
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(32) };
         _timer.Tick += Tick; _timer.Start();
     }
-    private void Tick(object? sender, EventArgs e) => Process(_backend.Read(), OwnsFocus(), DateTime.UtcNow);
+    private void Tick(object? sender, EventArgs e)
+    {
+        var sample = _backend.ReadSample();
+        var active = OwnsFocus();
+        var wasArmed = _armed;
+        Process(active ? sample.Actions : [], active, DateTime.UtcNow);
+        var analogInUse = Math.Abs((int)sample.LeftX) > 6_000 || Math.Abs((int)sample.LeftY) > 6_000
+            || Math.Abs((int)sample.RightX) > 6_000 || Math.Abs((int)sample.RightY) > 6_000
+            || sample.LeftTrigger > 16_000 || sample.RightTrigger > 16_000;
+        if (active && !wasArmed && analogInUse) _armed = false;
+        // Keep pointer and mouse emulation behind the same release-to-arm guard as button actions.
+        Sampled?.Invoke(active && _armed ? sample : ControllerSample.Empty);
+    }
     public void Process(HashSet<ControllerAction> down, bool active, DateTime now)
     {
         if (!active) { _armed = false; _held = []; return; }

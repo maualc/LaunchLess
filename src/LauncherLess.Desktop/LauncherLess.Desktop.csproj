@@ -2,15 +2,15 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>LauncherLess</AssemblyName>
     <RootNamespace>LauncherLess.Desktop</RootNamespace>
-    <Version>0.10.6</Version>
-    <FileVersion>0.10.6.0</FileVersion>
+    <Version>0.10.7</Version>
+    <FileVersion>0.10.7.0</FileVersion>
     <Authors>LauncherLess</Authors>
     <Description>Tu biblioteca de juegos, en un solo lugar.</Description>
     <Platforms>x64</Platforms>
