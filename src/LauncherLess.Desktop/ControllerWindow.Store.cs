@@ -482,6 +482,7 @@ public sealed partial class ControllerWindow
         if (index < 0) return false;
         if (ReferenceEquals(buttons, _storeMenuButtons) && action is ControllerAction.Up or ControllerAction.Down)
         {
+            if (action == ControllerAction.Up && index == 0 && _modal is null) { FocusCurrentSection(); return true; }
             var next = Math.Clamp(index + (action == ControllerAction.Down ? 1 : -1), 0, buttons.Count - 1); buttons[next].Focus(); return true;
         }
         if (ReferenceEquals(buttons, _storeMenuButtons) && action == ControllerAction.Right)
@@ -489,6 +490,7 @@ public sealed partial class ControllerWindow
         var direction = action switch { ControllerAction.Up => FocusNavigationDirection.Up, ControllerAction.Down => FocusNavigationDirection.Down, ControllerAction.Left => FocusNavigationDirection.Left, _ => FocusNavigationDirection.Right };
         if (focused?.PredictFocus(direction) is FrameworkElement nextElement && IsInside(nextElement, _storeRoot))
         { nextElement.Focus(); nextElement.BringIntoView(); return true; }
+        if (action == ControllerAction.Up && _modal is null && ReferenceEquals(buttons, _storeMenuButtons)) { FocusCurrentSection(); return true; }
         if (ReferenceEquals(buttons, _storeItemButtons) && action == ControllerAction.Left && index == 0)
         { _storeMenuButtons.FirstOrDefault()?.Focus(); return true; }
         return false;

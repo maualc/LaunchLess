@@ -81,8 +81,15 @@ public sealed partial class ControllerWindow
     private void AddTrophySummary(Panel panel)
     {
         var summary = new StackPanel { Margin = new Thickness(0, 0, 0, 18) };
-        BoundText(summary, "SelectedAchievementCountLabel", 26);
-        BoundText(summary, "SelectedAchievementProgressLabel", 20);
+        var hideEmptyOrSynchronized = new HideEmptyOrSynchronizedAchievementStatusConverter();
+        var count = Text("", 26);
+        count.SetBinding(TextBlock.TextProperty, new Binding("SelectedAchievementCountLabel"));
+        count.SetBinding(UIElement.VisibilityProperty, new Binding("SelectedAchievementCountLabel") { Converter = hideEmptyOrSynchronized });
+        summary.Children.Add(count);
+        var progressLabel = Text("", 20);
+        progressLabel.SetBinding(TextBlock.TextProperty, new Binding("SelectedAchievementProgressLabel"));
+        progressLabel.SetBinding(UIElement.VisibilityProperty, new Binding("SelectedAchievementProgressLabel") { Converter = hideEmptyOrSynchronized });
+        summary.Children.Add(progressLabel);
         BoundText(summary, "SelectedPlatinumLabel", 22);
         BoundText(summary, "SelectedOfficialAwardLabel", 18);
         var progress = new ProgressBar { Maximum = 1, Height = 6, Margin = new Thickness(0, 6, 0, 16) };
@@ -106,9 +113,22 @@ public sealed partial class ControllerWindow
                 row.Children.Add(icon); row.Children.Add(new TextBlock { Text = $"  {tier.Item2}  {known.Count(a => a.IsUnlocked)} / {known.Length}", FontSize = 21 }); tiers.Children.Add(row);
             }
         }
+
         NotifyCollectionChangedEventHandler changed = (_, _) => Refresh();
         _vm.SelectedAchievements.CollectionChanged += changed;
         _unwire.Add(() => _vm.SelectedAchievements.CollectionChanged -= changed); Refresh();
+    }
+
+    private sealed class HideEmptyOrSynchronizedAchievementStatusConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+        {
+            var text = value?.ToString();
+            return string.IsNullOrWhiteSpace(text) || text.Contains("Progreso sincronizado", StringComparison.OrdinalIgnoreCase)
+                ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => Binding.DoNothing;
     }
 
     private static DataTemplate AchievementRowTemplate() => (DataTemplate)System.Windows.Markup.XamlReader.Parse("""
@@ -147,7 +167,6 @@ public sealed partial class ControllerWindow
     {
         _body.Children.Add(Text("Tus trofeos", 36));
         BoundText(_body, "Profile.AchievementCountLabel", 24);
-        BoundText(_body, "Profile.AchievementPendingLabel", 18);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 20) };
         var trophy = ControllerIcons.Create("Logros", 38); trophy.Stroke = Brushes.LightSkyBlue; trophy.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(trophy);
         var count = new TextBlock { FontSize = 30, Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };

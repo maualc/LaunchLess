@@ -6,6 +6,21 @@ namespace LauncherLess.Desktop.Presentation;
 
 public static class ControllerIcons
 {
+    public static System.Windows.Shapes.Path CreateFaceButton(string name, double size = 20) => new()
+    {
+        Width = size, Height = size, Stretch = Stretch.Uniform,
+        Stroke = Brushes.White, StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round,
+        StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+        Data = Geometry.Parse(name switch
+        {
+            "Cross" => "M3,3 L21,21 M21,3 L3,21",
+            "Circle" => "M12,2 A10,10 0 1 1 12,22 A10,10 0 1 1 12,2 Z",
+            "Square" => "M5,5 H19 V19 H5 Z",
+            "Triangle" => "M12,2 L22,20 H2 Z",
+            _ => "M2,2 H22 V22 H2 Z"
+        })
+    };
+
     public static System.Windows.Shapes.Path Create(string name, double size = 24) => new()
     {
         Width = size, Height = size, Stretch = Stretch.Uniform,

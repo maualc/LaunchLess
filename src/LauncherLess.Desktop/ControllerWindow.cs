@@ -35,7 +35,7 @@ public sealed partial class ControllerWindow : Window
     private readonly Grid _browserRoot = new() { Visibility = Visibility.Collapsed };
     private readonly StackPanel _utilities = new() { Orientation = Orientation.Horizontal };
     private readonly StackPanel _homeInfo = new();
-    private readonly TextBlock _hints = new() { FontSize = 18, TextWrapping = TextWrapping.Wrap };
+    private readonly WrapPanel _hints = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _notice = new() { FontSize = 19, TextWrapping = TextWrapping.Wrap };
     private readonly Image _background = new() { Stretch = Stretch.UniformToFill };
     private readonly Border _scrim = new() { IsHitTestVisible = false, Background = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(190, 8, 14, 24), 0), new(Color.FromArgb(100, 8, 14, 24), .5), new(Color.FromArgb(15, 8, 14, 24), 1) }, new Point(0, 1), new Point(1, 0)) };
@@ -99,7 +99,8 @@ public sealed partial class ControllerWindow : Window
         header.Children.Add(nav); DockPanel.SetDock(header, Dock.Top); _shell.Children.Add(header); _clock.Text = DateTime.Now.ToString("HH:mm");
         _bodyScroll.Content = _body; _contentHost.Children.Add(_bodyScroll); InitializeControllerStoreSurface(); InitializeControllerBrowserSurface(); _contentHost.Children.Add(_browserRoot); _shell.Children.Add(_contentHost);
         _input = new(new SdlGamepadBackend()) { OwnsFocus = () => IsActive && IsVisible && !_launching };
-        _hints.Text = "Enter  Aceptar     Esc  Volver     F11  Escritorio"; _hints.Foreground = Brushes.White; _notice.Foreground = Brushes.White;
+        _notice.Foreground = Brushes.White;
+        UpdateControllerHints();
         _input.Action += Input;
         _input.Sampled += ControllerBrowserSampled;
         PreviewKeyDown += KeyInput;
@@ -198,7 +199,7 @@ public sealed partial class ControllerWindow : Window
         if (screen == "Ofertas") _storeExpiry.Start(); else _storeExpiry.Stop();
         if (screen == "Ofertas") _notice.Text = "";
         _achievementPage = false; _achievementFromHome = false; _screen = screen; _detail = null; _page = 0;
-        if (screen == "Navegador") { Render(); ActivateControllerBrowser(); return; }
+        if (screen == "Navegador") { Mouse.OverrideCursor = Cursors.None; Render(); ActivateControllerBrowser(); return; }
         if (screen == "Ofertas" && _storeSnapshot is null) { _storeLoading = true; Render(); _storeLoading = false; }
         await Safe(ReloadAsync);
     }
@@ -276,7 +277,7 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Navegador")
         {
             _background.Opacity = .12; _scrim.Opacity = 0;
-            _hints.Text = "Joystick izquierdo  Puntero     Joystick derecho  Desplazar     A  Clic     B  Atrás     X  Controles     Y  Buscar o teclado     LT/RT  Pestañas";
+            UpdateControllerHints(browser: true);
             UpdateBrowserStatus();
             return;
         }
@@ -492,11 +493,14 @@ public sealed partial class ControllerWindow : Window
     private void Input(ControllerAction action)
     {
         if (_swap) action = action == ControllerAction.Confirm ? ControllerAction.Back : action == ControllerAction.Back ? ControllerAction.Confirm : action;
-        Mouse.OverrideCursor = _screen == "Navegador" ? null : Cursors.None;
-        var ps = _labels == "PlayStation" || _labels == "Automático" && _input.PlayStation;
-        var confirm = ps ? (_swap ? "Círculo" : "Cruz") : (_swap ? "B" : "A");
-        var cancel = ps ? (_swap ? "Cruz" : "Círculo") : (_swap ? "A" : "B");
-        _hints.Text = $"{confirm}  Aceptar     {cancel}  Volver";
+        Mouse.OverrideCursor = Cursors.None;
+        UpdateControllerHints(browser: _screen == "Navegador");
+        if (_screen == "Navegador" && _modal is null && IsNavigationButton(System.Windows.Input.Keyboard.FocusedElement)
+            && action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right)
+        { MoveNavigationFocus(action); return; }
+        if (_screen == "Navegador" && _modal is null && action == ControllerAction.Up
+            && _browserKeyboard.Visibility != Visibility.Visible)
+        { FocusCurrentSection(); return; }
         if (_screen == "Navegador" && _modal is null) { HandleControllerBrowserAction(action); return; }
         if (_screen == "Ofertas" && _modal is null && HandleControllerStoreInput(action)) return;
         if (action == ControllerAction.Back) { Back(); return; }
@@ -523,10 +527,66 @@ public sealed partial class ControllerWindow : Window
         if (focused is ComboBox combo && action is ControllerAction.Left or ControllerAction.Right)
         { combo.SelectedIndex = Math.Clamp(combo.SelectedIndex + (action == ControllerAction.Right ? 1 : -1), 0, combo.Items.Count - 1); return; }
         if (ParentList(focused) is { } list && action is ControllerAction.Up or ControllerAction.Down)
-        { list.SelectedIndex = Math.Clamp(list.SelectedIndex + (action == ControllerAction.Down ? 1 : -1), 0, list.Items.Count - 1); if (list.SelectedItem is not null) list.ScrollIntoView(list.SelectedItem); return; }
+        {
+            if (action == ControllerAction.Up && list.SelectedIndex <= 0 && _modal is null) { FocusCurrentSection(); return; }
+            list.SelectedIndex = Math.Clamp(list.SelectedIndex + (action == ControllerAction.Down ? 1 : -1), 0, list.Items.Count - 1);
+            if (list.SelectedItem is not null) list.ScrollIntoView(list.SelectedItem); return;
+        }
         var direction = action switch { ControllerAction.Up => FocusNavigationDirection.Up, ControllerAction.Down => FocusNavigationDirection.Down, ControllerAction.Left => FocusNavigationDirection.Left, _ => FocusNavigationDirection.Right };
         var next = focused?.PredictFocus(direction) as FrameworkElement;
+        if (action == ControllerAction.Up && IsNavigationButton(next) && _modal is null) { FocusCurrentSection(); return; }
+        if (action == ControllerAction.Up && _modal is null && focused is not null && IsInside(focused, _contentHost)
+            && (next is null || !IsInside(next, _contentHost))) { FocusCurrentSection(); return; }
         if (next is not null && (_modal is null || IsInside(next, _modal))) { next.Focus(); next.BringIntoView(); }
+    }
+    private bool IsNavigationButton(IInputElement? element) => element is Button button && _navButtons.Values.Contains(button);
+    private bool FocusCurrentSection()
+    {
+        if (_modal is not null || !_navButtons.TryGetValue(_screen, out var button) || !button.IsEnabled || !button.IsVisible) return false;
+        button.Focus(); button.BringIntoView(); return true;
+    }
+    private void MoveNavigationFocus(ControllerAction action)
+    {
+        if (System.Windows.Input.Keyboard.FocusedElement is not Button focused) return;
+        if (action is ControllerAction.Up or ControllerAction.Down) { FocusCurrentSection(); return; }
+        var navigation = new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Navegador", "Perfil", "Ajustes" };
+        var index = Array.FindIndex(navigation, name => _navButtons.TryGetValue(name, out var button) && button == focused);
+        if (index >= 0) _navButtons[navigation[(index + (action == ControllerAction.Left ? navigation.Length - 1 : 1)) % navigation.Length]].Focus();
+    }
+    private void UpdateControllerHints(bool browser = false)
+    {
+        var playStation = _labels == "PlayStation" || _labels == "Automático" && _input.PlayStation;
+        var confirmButton = _swap ? 1 : 0;
+        var cancelButton = _swap ? 0 : 1;
+        _hints.Children.Clear();
+        if (browser)
+        {
+            AddHintText("Joystick izq. · puntero"); AddHintText("Joystick der. · desplazar");
+        }
+        AddActionHint(confirmButton, playStation, browser ? "Clic" : "Aceptar");
+        AddActionHint(cancelButton, playStation, browser ? "Atrás" : "Volver");
+        if (browser)
+        {
+            AddActionHint(2, playStation, "Controles"); AddActionHint(3, playStation, "Buscar/teclado");
+            AddHintText("LT/RT · pestañas");
+        }
+        else AddHintText("Esc · volver    F11 · escritorio");
+    }
+    private void AddHintText(string text)
+    {
+        _hints.Children.Add(new TextBlock { Text = text, FontSize = 15, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 5) });
+    }
+    private void AddActionHint(int button, bool playStation, string action)
+    {
+        var group = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 5) };
+        var face = playStation ? ControllerIcons.CreateFaceButton(button switch
+        {
+            0 => "Cross", 1 => "Circle", 2 => "Square", _ => "Triangle"
+        }) : null;
+        if (face is not null) group.Children.Add(face);
+        else group.Children.Add(new TextBlock { Text = new[] { "A", "B", "X", "Y" }[button], FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Brushes.White, Width = 23, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        group.Children.Add(new TextBlock { Text = action, FontSize = 15, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) });
+        _hints.Children.Add(group);
     }
     private static bool IsInside(DependencyObject element, DependencyObject ancestor)
     { for (var node = element; node is not null; node = VisualTreeHelper.GetParent(node)) if (node == ancestor) return true; return false; }

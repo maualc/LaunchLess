@@ -332,8 +332,7 @@ public sealed partial class ControllerWindow
         var count = new TextBlock { Text = "Cargando progreso guardado…", FontSize = 18, Margin = new Thickness(0, 8, 0, 2), TextWrapping = TextWrapping.Wrap };
         var progress = new ProgressBar { Maximum = 1, Height = 6, Margin = new Thickness(0, 7, 0, 4), Visibility = Visibility.Collapsed };
         var tiers = new TextBlock { FontSize = 16, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap };
-        var details = new TextBlock { FontSize = 15, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray };
-        content.Children.Add(count); content.Children.Add(progress); content.Children.Add(tiers); content.Children.Add(details);
+        content.Children.Add(count); content.Children.Add(progress); content.Children.Add(tiers);
         card.Content = content;
 
         var gameId = game.Id;
@@ -350,13 +349,14 @@ public sealed partial class ControllerWindow
             card.Content = content;
             card.IsEnabled = true;
             count.Text = $"Cargando logros de {copy.Store}…";
+            count.Visibility = Visibility.Visible;
             AutomationProperties.SetName(card, $"Abrir logros de {game.Title}: {count.Text}");
             progress.Visibility = Visibility.Collapsed;
-            tiers.Text = ""; details.Text = "";
+            tiers.Text = "";
             try
             {
                 if (persist) await _store.SetPreferenceAsync(AchievementCopyPreference(gameId), copy.Id.ToString(CultureInfo.InvariantCulture), cancellationToken);
-                await LoadAchievementSummaryAsync(game, copy, card, count, progress, tiers, details,
+                await LoadAchievementSummaryAsync(game, copy, card, count, progress, tiers,
                     () => request == selectionGeneration && generation == _achievementSummaryGeneration && (fromHome
                         ? _screen == "Inicio" && _detail is null && _focusedGame == gameId
                         : _detail?.Id == gameId), cancellationToken);
@@ -392,10 +392,11 @@ public sealed partial class ControllerWindow
     private static string AchievementCopyPreference(long gameId) => $"controller.achievements.copy.{gameId}";
 
     private async Task LoadAchievementSummaryAsync(Game game, GameCopy copy, Button card, TextBlock count,
-        ProgressBar progress, TextBlock tiers, TextBlock details, Func<bool> isCurrent, CancellationToken cancellationToken)
+        ProgressBar progress, TextBlock tiers, Func<bool> isCurrent, CancellationToken cancellationToken)
     {
         var view = await _store.GetAchievementViewAsync(copy.Id, cancellationToken);
         if (_closed || cancellationToken.IsCancellationRequested || !isCurrent()) return;
+        count.Visibility = Visibility.Visible;
         var verified = view.Achievements.Where(item => item.IsVerified).ToArray();
         var unlocked = verified.Count(item => item.IsUnlocked);
         var known = verified.Count(item => item.State != AchievementState.Unknown);
@@ -413,7 +414,11 @@ public sealed partial class ControllerWindow
                     ? $"{verified.Length} logros en el catálogo · progreso desconocido"
                     : $"{unlocked} de {verified.Length} desbloqueados · progreso incompleto");
         else
-            count.Text = view.Status;
+        {
+            var synchronizedStatus = view.Status.Contains("Progreso sincronizado", StringComparison.OrdinalIgnoreCase);
+            count.Text = synchronizedStatus ? "" : view.Status;
+            count.Visibility = synchronizedStatus ? Visibility.Collapsed : Visibility.Visible;
+        }
 
         progress.Visibility = complete ? Visibility.Visible : Visibility.Collapsed;
         progress.Value = complete ? (double)unlocked / verified.Length : 0;
@@ -430,8 +435,7 @@ public sealed partial class ControllerWindow
         if (awards.Length > 0) extras.Add("Premios oficiales de Epic: " + string.Join(", ", awards));
         tiers.Text = string.Join(" · ", extras);
         var timestamp = view.LastSyncedAtUtc is { } synced ? " · Actualizado " + synced.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture) : "";
-        details.Text = view.Status + (string.IsNullOrWhiteSpace(view.AccountName) ? "" : " · " + view.AccountName) + timestamp;
-        AutomationProperties.SetName(card, $"Abrir logros de {game.Title}: {count.Text}. {view.Status}");
+        AutomationProperties.SetName(card, $"Abrir logros de {game.Title}: {count.Text}{(string.IsNullOrWhiteSpace(view.AccountName) ? "" : " · " + view.AccountName)}{timestamp}");
     }
 
     private static string TranslateAward(string awardType) => awardType.ToUpperInvariant() switch
@@ -495,7 +499,6 @@ public sealed partial class ControllerWindow
             };
             controls.Children.Add(copySelector);
         }
-        BoundText(panel, "SelectedAchievementStatus", 18);
         var sync = AsyncButton("Sincronizar logros", () => _vm.SyncAchievementsCommand.ExecuteAsync());
         sync.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding("CanSyncSelectedCopy")); controls.Children.Add(sync);
         var filter = new ComboBox { ItemsSource = _vm.AchievementFilters, Width = 190, MinHeight = 56, FontSize = 24, Margin = new Thickness(0, 0, 12, 12) };

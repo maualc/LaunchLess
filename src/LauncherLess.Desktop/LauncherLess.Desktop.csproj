@@ -9,8 +9,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>LauncherLess</AssemblyName>
     <RootNamespace>LauncherLess.Desktop</RootNamespace>
-    <Version>0.10.8</Version>
-    <FileVersion>0.10.8.0</FileVersion>
+    <Version>0.10.9</Version>
+    <FileVersion>0.10.9.0</FileVersion>
     <Authors>LauncherLess</Authors>
     <Description>Tu biblioteca de juegos, en un solo lugar.</Description>
     <Platforms>x64</Platforms>
