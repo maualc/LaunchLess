@@ -64,6 +64,7 @@ public sealed partial class ControllerWindow : Window
         WindowStartupLocation = WindowStartupLocation.Manual; FontSize = 24;
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
         DataContext = vm; Content = _root; _root.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush");
+        AddHandler(ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler((_, e) => e.Handled = true), true);
         _root.Children.Add(_background); _root.Children.Add(_scrim); _root.Children.Add(_shell);
         InitializeConsolePresentation();
         var footer = new StackPanel(); footer.Children.Add(_notice); footer.Children.Add(_hints);
@@ -152,12 +153,11 @@ public sealed partial class ControllerWindow : Window
     {
         var button = new Button { Content = label, FontSize = 22, MinHeight = 56, Padding = new Thickness(16, 10, 16, 10), Margin = new Thickness(0, 0, 12, 12) };
         button.SetResourceReference(StyleProperty, "SecondaryButton");
+        button.FocusVisualStyle = null;
         button.SetResourceReference(ForegroundProperty, "TextBrush");
         AutomationProperties.SetName(button, label);
         button.Click += (_, _) => { try { action(); } catch (Exception error) { Fail(error); } };
-        button.BorderThickness = new Thickness(2);
-        button.GotKeyboardFocus += (_, _) => { button.SetResourceReference(Border.BorderBrushProperty, "AccentBrush"); button.BringIntoView(); MoveConsoleFocus(button); };
-        button.LostKeyboardFocus += (_, _) => button.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        button.GotKeyboardFocus += (_, _) => { button.BringIntoView(); MoveConsoleFocus(button); };
         return button;
     }
     private Button AsyncButton(string label, Func<Task> action) => Button(label, () => _ = Safe(action));
