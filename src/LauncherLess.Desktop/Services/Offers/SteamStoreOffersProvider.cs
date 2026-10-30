@@ -19,7 +19,7 @@ public sealed class SteamStoreOffersProvider : IGameOffersProvider, IDisposable
     public SteamStoreOffersProvider(HttpClient? httpClient = null)
     {
         _ownsHttp = httpClient is null;
-        _http = httpClient ?? OfferHttp.CreateClient("LauncherLess/0.10.2 (+https://github.com/LauncherLess/LauncherLess)");
+        _http = httpClient ?? OfferHttp.CreateClient("LauncherLess/0.10.3 (+https://github.com/LauncherLess/LauncherLess)");
         _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("text/html"));
     }
 

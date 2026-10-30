@@ -15,7 +15,7 @@ public sealed class EpicStoreOffersProvider : IGameOffersProvider, IDisposable
     public EpicStoreOffersProvider(HttpClient? httpClient = null)
     {
         _ownsHttp = httpClient is null;
-        _http = httpClient ?? OfferHttp.CreateClient("LauncherLess/0.10.2 (+https://github.com/LauncherLess/LauncherLess)");
+        _http = httpClient ?? OfferHttp.CreateClient("LauncherLess/0.10.3 (+https://github.com/LauncherLess/LauncherLess)");
     }
 
     public string Provider => "EpicStore";
@@ -49,7 +49,7 @@ public sealed class EpicPromotionsOffersProvider : IGameOffersProvider, IDisposa
     public EpicPromotionsOffersProvider(HttpClient? httpClient = null)
     {
         _ownsHttp = httpClient is null;
-        _http = httpClient ?? OfferHttp.CreateClient("LauncherLess/0.10.2 (+https://github.com/LauncherLess/LauncherLess)");
+        _http = httpClient ?? OfferHttp.CreateClient("LauncherLess/0.10.3 (+https://github.com/LauncherLess/LauncherLess)");
     }
 
     public string Provider => "EpicPromotions";

@@ -115,8 +115,33 @@ internal static partial class Program
         }
         go.Invoke(window, ["Perfil"]); await Task.Delay(150); go.Invoke(window, ["Ajustes"]); await Task.Delay(150);
         Check(window.IsVisible, "Perfil y ajustes se abren en la ventana WPF real");
+        go.Invoke(window, ["Logros"]); await Task.Delay(350);
+        Check(ControllerDescendants(window).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == "Tus trofeos"), "La pantalla de trofeos es accesible desde la navegación del mando");
+        var achievementTemplate = (System.Windows.DataTemplate)typeof(ControllerWindow).GetMethod("AchievementRowTemplate", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.Invoke(null, null)!;
+        Check(achievementTemplate.LoadContent() is System.Windows.Controls.Grid, "Las filas de logros cargan el icono vectorial de reserva y el conversor de imágenes");
+        var trophyImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); trophyImage.Render(window);
+        var trophyEncoder = new PngBitmapEncoder(); trophyEncoder.Frames.Add(BitmapFrame.Create(trophyImage)); using (var trophyFile = File.Create(Path.Combine(output, "trophies.png"))) trophyEncoder.Save(trophyFile);
+        typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(window, eligibleGame);
+        vm.SelectLibraryGameCommand.Execute(eligibleGame); await Task.Delay(250);
+        typeof(ControllerWindow).GetMethod("Achievements", flags)!.Invoke(window, null);
+        var sampleAchievement = new GameAchievement("controller-fixture", "Trofeo de prueba", "Descripción de logro para comprobar el ajuste de texto.", null, true, DateTimeOffset.UtcNow, false, Tier: "Gold");
+        vm.SelectedAchievements.Add(sampleAchievement); vm.VisibleAchievements.Add(sampleAchievement); window.UpdateLayout(); await Task.Delay(150);
+        Check((bool)typeof(ControllerWindow).GetField("_achievementPage", flags)!.GetValue(window)! && typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window) is null,
+            "Los logros ocupan una pantalla del modo mando sin abrir un modal");
+        Check(ControllerDescendants(window).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text.Contains("Oro  1 / 1")), "Los trofeos cuentan únicamente las categorías verificadas del proveedor");
+        var detailImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); detailImage.Render(window);
+        var detailEncoder = new PngBitmapEncoder(); detailEncoder.Frames.Add(BitmapFrame.Create(detailImage)); using (var detailFile = File.Create(Path.Combine(output, "achievement-detail.png"))) detailEncoder.Save(detailFile);
+        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null);
+        Check(!(bool)typeof(ControllerWindow).GetField("_achievementPage", flags)!.GetValue(window)! && typeof(ControllerWindow).GetField("_detail", flags)!.GetValue(window) is Game,
+            "Volver desde logros conserva el juego seleccionado");
         go.Invoke(window, ["Inicio"]); await Task.Delay(300);
         Check(covers.Count == 12, "Inicio sin última partida usa juegos compatibles en vez de mostrar un falso vacío");
+        ((System.Windows.Controls.Button)covers[1]!).Focus(); await Task.Delay(450);
+        var focusFrame = (System.Windows.Controls.Border)typeof(ControllerWindow).GetField("_consoleFocus", flags)!.GetValue(window)!;
+        Check(focusFrame.Visibility == Visibility.Visible && focusFrame.ActualWidth > 0, "El marco móvil sigue el foco entre portadas");
+        typeof(ControllerWindow).GetField("_reducedMotion", flags)!.SetValue(window, true);
+        ((System.Windows.Controls.Button)covers[0]!).Focus(); await Task.Delay(100);
+        Check(((System.Windows.Controls.Button)covers[0]!).RenderTransform is ScaleTransform { ScaleX: 1, ScaleY: 1 }, "Reducir movimiento elimina la ampliación animada de la portada");
         var nativeIcons = ControllerDescendants(window).OfType<System.Windows.Shapes.Path>().Count();
         Check(nativeIcons >= 8, "La navegación utiliza iconos vectoriales accesibles");
         var homeImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); homeImage.Render(window);

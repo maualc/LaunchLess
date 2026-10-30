@@ -1,0 +1,178 @@
+using System.Collections.Specialized;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Presentation;
+
+namespace LauncherLess.Desktop;
+
+public sealed partial class ControllerWindow
+{
+    private readonly Border _consoleFocus = new() { BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(6), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+    private readonly Canvas _focusLayer = new() { IsHitTestVisible = false, ClipToBounds = true };
+    private Button? _focusTarget;
+    private Rect _focusRect;
+    private bool _achievementPage;
+    private bool MotionEnabled => !_reducedMotion && SystemParameters.ClientAreaAnimation;
+
+    private static ListBox? ParentList(DependencyObject? element)
+    {
+        for (var current = element; current is not null; current = VisualTreeHelper.GetParent(current))
+            if (current is ListBox list) return list;
+        return null;
+    }
+
+    private void InitializeConsolePresentation()
+    {
+        _consoleFocus.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+        _focusLayer.Children.Add(_consoleFocus); _root.Children.Add(_focusLayer);
+        _root.PreviewGotKeyboardFocus += (_, e) => { if (e.NewFocus is not System.Windows.Controls.Button) { _focusTarget = null; _consoleFocus.Visibility = Visibility.Collapsed; } };
+        _root.LayoutUpdated += (_, _) => UpdateConsoleFocus();
+    }
+
+    private void MoveConsoleFocus(Button button)
+    {
+        _focusTarget = button;
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(UpdateConsoleFocus));
+    }
+
+    private void UpdateConsoleFocus()
+    {
+        if (_focusTarget is not { IsKeyboardFocusWithin: true, IsVisible: true } target || !target.IsDescendantOf(_root))
+        { _consoleFocus.Visibility = Visibility.Collapsed; return; }
+        var rect = target.TransformToAncestor(_root).TransformBounds(new Rect(target.RenderSize));
+        rect.Inflate(3, 3);
+        if (rect.Width <= 0 || rect.Height <= 0 || rect == _focusRect && _consoleFocus.Visibility == Visibility.Visible) return;
+        var animate = MotionEnabled && _consoleFocus.Visibility == Visibility.Visible;
+        _focusRect = rect; _consoleFocus.Visibility = Visibility.Visible;
+        Move(Canvas.LeftProperty, rect.Left); Move(Canvas.TopProperty, rect.Top);
+        Move(WidthProperty, rect.Width); Move(HeightProperty, rect.Height);
+        void Move(DependencyProperty property, double value)
+        {
+            var current = (double)_consoleFocus.GetValue(property);
+            _consoleFocus.BeginAnimation(property, null); _consoleFocus.SetValue(property, value);
+            if (animate && double.IsFinite(current))
+                _consoleFocus.BeginAnimation(property, new DoubleAnimation(current, value, TimeSpan.FromMilliseconds(170)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
+        }
+    }
+
+    private void AnimateCover(Button card, double scale)
+    {
+        if (card.RenderTransform is not ScaleTransform transform) card.RenderTransform = transform = new ScaleTransform(1, 1);
+        foreach (var property in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
+        {
+            var previous = (double)transform.GetValue(property); transform.BeginAnimation(property, null); transform.SetValue(property, MotionEnabled ? scale : 1d);
+            if (MotionEnabled) transform.BeginAnimation(property, new DoubleAnimation(previous, scale, TimeSpan.FromMilliseconds(170)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
+        }
+    }
+
+    private void AnimateGamePreview()
+    {
+        _background.BeginAnimation(OpacityProperty, null);
+        if (MotionEnabled) _background.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, _background.Opacity, TimeSpan.FromMilliseconds(230)) { FillBehavior = FillBehavior.Stop });
+    }
+
+    private void AddTrophySummary(Panel panel)
+    {
+        var summary = new StackPanel { Margin = new Thickness(0, 0, 0, 18) };
+        BoundText(summary, "SelectedAchievementCountLabel", 26);
+        BoundText(summary, "SelectedAchievementProgressLabel", 20);
+        BoundText(summary, "SelectedPlatinumLabel", 22);
+        var progress = new ProgressBar { Maximum = 1, Height = 6, Margin = new Thickness(0, 6, 0, 16) };
+        progress.SetBinding(ProgressBar.ValueProperty, new Binding("SelectedAchievementProgress") { Mode = BindingMode.OneWay }); summary.Children.Add(progress);
+        var tiers = new WrapPanel(); summary.Children.Add(tiers); panel.Children.Add(summary);
+        void Refresh()
+        {
+            tiers.Children.Clear();
+            foreach (var tier in new[] { ("Platinum", "Platino", "#8FDFFF"), ("Gold", "Oro", "#F3CB68"), ("Silver", "Plata", "#CCD7E3"), ("Bronze", "Bronce", "#D9A482") })
+            {
+                var known = _vm.SelectedAchievements.Where(a => a.IsVerified && string.Equals(a.Tier, tier.Item1, StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (known.Length == 0) continue;
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 28, 8) };
+                var icon = ControllerIcons.Create("Logros", 28); icon.Stroke = (Brush)new BrushConverter().ConvertFromString(tier.Item3)!;
+                row.Children.Add(icon); row.Children.Add(new TextBlock { Text = $"  {tier.Item2}  {known.Count(a => a.IsUnlocked)} / {known.Length}", FontSize = 21 }); tiers.Children.Add(row);
+            }
+        }
+        NotifyCollectionChangedEventHandler changed = (_, _) => Refresh();
+        _vm.SelectedAchievements.CollectionChanged += changed;
+        _unwire.Add(() => _vm.SelectedAchievements.CollectionChanged -= changed); Refresh();
+    }
+
+    private static DataTemplate AchievementRowTemplate() => (DataTemplate)System.Windows.Markup.XamlReader.Parse("""
+        <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                      xmlns:p="clr-namespace:LauncherLess.Desktop.Presentation;assembly=LauncherLess">
+          <DataTemplate.Resources><p:FileImageConverter x:Key="Artwork" /></DataTemplate.Resources>
+          <Grid Margin="12,14">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="80"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Grid Width="64" Height="64" VerticalAlignment="Top" Margin="0,0,16,0">
+              <Border Background="{DynamicResource RaisedBrush}" CornerRadius="5"/>
+              <Path Data="M7,2 H17 V9 C17,16 7,16 7,9 Z M7,4 H2 V7 C2,11 5,12 8,12 M17,4 H22 V7 C22,11 19,12 16,12 M12,14 V20 M7,22 H17"
+                    Width="34" Height="34" Stretch="Uniform" StrokeThickness="1.6">
+                <Path.Style><Style TargetType="Path"><Setter Property="Stroke" Value="{DynamicResource MutedBrush}"/>
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Tier}" Value="Gold"><Setter Property="Stroke" Value="#F3CB68"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Tier}" Value="Silver"><Setter Property="Stroke" Value="#CCD7E3"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Tier}" Value="Bronze"><Setter Property="Stroke" Value="#D9A482"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Tier}" Value="Platinum"><Setter Property="Stroke" Value="#8FDFFF"/></DataTrigger>
+                  </Style.Triggers>
+                </Style></Path.Style>
+              </Path>
+              <Image Source="{Binding IconUrl, Converter={StaticResource Artwork}, ConverterParameter=96}" Stretch="Uniform"/>
+            </Grid>
+            <StackPanel Grid.Column="1">
+              <TextBlock Text="{Binding Name}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock Text="{Binding Description}" FontSize="19" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+              <TextBlock Text="{Binding StateLabel}" FontSize="17" Foreground="{DynamicResource AccentBrush}" Margin="0,8,0,0"/>
+              <TextBlock Text="{Binding DetailLabel}" FontSize="16" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+            </StackPanel>
+          </Grid>
+        </DataTemplate>
+        """);
+
+    private async void TrophyLibrary()
+    {
+        _body.Children.Add(Text("Tus trofeos", 36));
+        BoundText(_body, "Profile.AchievementCountLabel", 24);
+        BoundText(_body, "Profile.AchievementPendingLabel", 18);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 20) };
+        var trophy = ControllerIcons.Create("Logros", 38); trophy.Stroke = Brushes.LightSkyBlue; trophy.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(trophy);
+        var count = new TextBlock { FontSize = 30, Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+        count.SetBinding(TextBlock.TextProperty, new Binding("Profile.PlatinumGames")); row.Children.Add(count);
+        row.Children.Add(new TextBlock { Text = "juegos completados al 100 %", FontSize = 22, VerticalAlignment = VerticalAlignment.Center }); _body.Children.Add(row);
+        var gamesPanel = new StackPanel(); _body.Children.Add(gamesPanel);
+        try
+        {
+            var games = (await _store.GetGamesAsync("", "all", "Todas las colecciones")).Where(g => !g.IsHidden).OrderBy(g => g.Title).ToArray();
+            if (_closed || _screen != "Logros") return;
+            _page = Math.Clamp(_page, 0, Math.Max(0, (games.Length - 1) / 12));
+            var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = Width >= 1400 ? 3 : 2 };
+            gamesPanel.Children.Add(grid);
+            foreach (var game in games.Skip(_page * 12).Take(12))
+            {
+                var button = Button(game.Title + " · Ver logros", () => { _detail = game; _vm.SelectLibraryGameCommand.Execute(game); Achievements(); });
+                var content = new DockPanel();
+                var art = new Image { Width = 58, Height = 76, Margin = new Thickness(0, 0, 16, 0), Stretch = Stretch.UniformToFill, Source = _images.Convert(game.ArtworkSource!, typeof(ImageSource), 120, System.Globalization.CultureInfo.CurrentCulture) as ImageSource };
+                DockPanel.SetDock(art, Dock.Left); content.Children.Add(art);
+                var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                title.Children.Add(new TextBlock { Text = game.Title, FontSize = 21, TextWrapping = TextWrapping.Wrap, MaxHeight = 58, TextTrimming = TextTrimming.CharacterEllipsis });
+                title.Children.Add(new TextBlock { Text = "Ver logros", FontSize = 17, Margin = new Thickness(0, 7, 0, 0) }); content.Children.Add(title);
+                button.Content = content; button.ToolTip = game.Title; button.HorizontalContentAlignment = HorizontalAlignment.Stretch; grid.Children.Add(button);
+            }
+            if (games.Length == 0) gamesPanel.Children.Add(Text("Importa juegos para consultar sus logros guardados.", 22));
+            if (games.Length > 12)
+            {
+                var paging = new WrapPanel();
+                var previous = Button("Anterior", () => { _page--; Render(); }); previous.IsEnabled = _page > 0; paging.Children.Add(previous);
+                paging.Children.Add(Text($"{_page + 1} / {(games.Length + 11) / 12}", 22));
+                var next = Button("Siguiente", () => { _page++; Render(); }); next.IsEnabled = (_page + 1) * 12 < games.Length; paging.Children.Add(next); gamesPanel.Children.Add(paging);
+            }
+            FocusFirst(gamesPanel);
+        }
+        catch (Exception error) { if (!_closed && _screen == "Logros") gamesPanel.Children.Add(Text("No se pudieron cargar los juegos: " + error.Message, 22)); }
+    }
+}

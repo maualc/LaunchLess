@@ -15,7 +15,7 @@ public sealed class GamerPowerOffersProvider : IGameOffersProvider, IDisposable
     public GamerPowerOffersProvider(HttpClient? httpClient = null)
     {
         _ownsHttp = httpClient is null;
-        _http = httpClient ?? OfferHttp.CreateClient("LauncherLess/0.10.2 (+https://github.com/LauncherLess/LauncherLess)");
+        _http = httpClient ?? OfferHttp.CreateClient("LauncherLess/0.10.3 (+https://github.com/LauncherLess/LauncherLess)");
     }
 
     public string Provider => "GamerPower";

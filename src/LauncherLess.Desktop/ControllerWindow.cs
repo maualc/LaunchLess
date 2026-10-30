@@ -20,7 +20,7 @@ using Forms = System.Windows.Forms;
 namespace LauncherLess.Desktop;
 
 // Presentation-only window. The desktop application continues to own all services.
-public sealed class ControllerWindow : Window
+public sealed partial class ControllerWindow : Window
 {
     public string SyncStatus { get; set; } = "Consulta el estado de sincronización en Conexiones.";
     private readonly LibraryStore _store;
@@ -65,6 +65,7 @@ public sealed class ControllerWindow : Window
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
         DataContext = vm; Content = _root; _root.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush");
         _root.Children.Add(_background); _root.Children.Add(_scrim); _root.Children.Add(_shell);
+        InitializeConsolePresentation();
         var footer = new StackPanel(); footer.Children.Add(_notice); footer.Children.Add(_hints);
         DockPanel.SetDock(footer, Dock.Bottom); _shell.Children.Add(footer);
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
@@ -72,7 +73,14 @@ public sealed class ControllerWindow : Window
         utilities.Children.Add(IconButton("Actualizar", () => _ = Safe(async () => { await _vm.RefreshAsync(); await ReloadAsync(); }))); utilities.Children.Add(IconButton("Menú", QuickMenu));
         utilities.Children.Add(_clock); DockPanel.SetDock(utilities, Dock.Right); header.Children.Add(utilities);
         var nav = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var name in new[] { "Inicio", "Biblioteca", "Ofertas", "Perfil", "Ajustes" }) { var button = IconButton(name, () => Go(name)); _navButtons[name] = button; nav.Children.Add(button); }
+        foreach (var name in new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Perfil", "Ajustes" })
+        {
+            var button = IconButton(name, () => Go(name));
+            var content = new StackPanel(); var icon = ControllerIcons.Create(name, 23); icon.HorizontalAlignment = HorizontalAlignment.Center;
+            content.Children.Add(icon); content.Children.Add(new TextBlock { Text = name, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) });
+            button.Content = content; button.Width = 78; button.MinHeight = 64; button.Padding = new Thickness(6);
+            _navButtons[name] = button; nav.Children.Add(button);
+        }
         header.Children.Add(nav); DockPanel.SetDock(header, Dock.Top); _shell.Children.Add(header); _clock.Text = DateTime.Now.ToString("HH:mm");
         _shell.Children.Add(new ScrollViewer { Content = _body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         _input = new(new SdlGamepadBackend()) { OwnsFocus = () => IsActive && IsVisible && !_launching };
@@ -147,8 +155,9 @@ public sealed class ControllerWindow : Window
         button.SetResourceReference(ForegroundProperty, "TextBrush");
         AutomationProperties.SetName(button, label);
         button.Click += (_, _) => { try { action(); } catch (Exception error) { Fail(error); } };
-        button.GotKeyboardFocus += (_, _) => { button.BorderThickness = new Thickness(3); button.SetResourceReference(Border.BorderBrushProperty, "AccentBrush"); button.BringIntoView(); };
-        button.LostKeyboardFocus += (_, _) => { button.BorderThickness = new Thickness(1); button.SetResourceReference(Border.BorderBrushProperty, "LineBrush"); };
+        button.BorderThickness = new Thickness(2);
+        button.GotKeyboardFocus += (_, _) => { button.SetResourceReference(Border.BorderBrushProperty, "AccentBrush"); button.BringIntoView(); MoveConsoleFocus(button); };
+        button.LostKeyboardFocus += (_, _) => button.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
         return button;
     }
     private Button AsyncButton(string label, Func<Task> action) => Button(label, () => _ = Safe(action));
@@ -167,7 +176,7 @@ public sealed class ControllerWindow : Window
     private void ClearBindings() { foreach (var action in _unwire) action(); _unwire.Clear(); }
     private async void Go(string screen)
     {
-        _screen = screen; _detail = null; _page = 0; await Safe(ReloadAsync);
+        _achievementPage = false; _screen = screen; _detail = null; _page = 0; await Safe(ReloadAsync);
     }
     private async Task ReloadAsync()
     {
@@ -197,16 +206,21 @@ public sealed class ControllerWindow : Window
     private void Render()
     {
         ClearBindings(); _body.Children.Clear(); _covers.Clear();
+        _consoleFocus.Visibility = Visibility.Collapsed;
         foreach (var path in Descendants(_shell).OfType<System.Windows.Shapes.Path>())
             if (_screen == "Inicio" && _detail is null) path.Stroke = Brushes.White; else path.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
         foreach (var (name, button) in _navButtons)
-            if (name == _screen && button.Content is System.Windows.Shapes.Path icon) icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
-        if (_detail is not null) { _background.Opacity = .12; _scrim.Opacity = 0; Details(_detail); return; }
+        {
+            if (_screen == "Inicio" && _detail is null) button.Foreground = Brushes.White; else button.SetResourceReference(ForegroundProperty, "TextBrush");
+            if (name == _screen) foreach (var icon in Descendants(button).OfType<System.Windows.Shapes.Path>()) icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
+        }
+        if (_detail is not null) { _background.Opacity = .12; _scrim.Opacity = 0; if (_achievementPage) Achievements(); else Details(_detail); return; }
         var home = _screen == "Inicio" && _detail is null;
         _background.Opacity = home ? 1 : .12; _scrim.Opacity = home ? 1 : 0;
-        if (!home && _screen != "Ofertas") _body.Children.Add(Text(_screen, 36));
+        if (!home && _screen is not "Ofertas" and not "Logros") _body.Children.Add(Text(_screen, 36));
         if (_screen == "Ajustes") { Settings(); return; }
         if (_screen == "Perfil") { Profile(); return; }
+        if (_screen == "Logros") { TrophyLibrary(); return; }
         if (_screen == "Ofertas") { RenderOffers(); return; }
         if (!home && _filter.Id != "current") _body.Children.Add(Text(_filter.Name, 20));
         var games = home ? _games.OrderByDescending(g => g.LastPlayedAtUtc.HasValue).ThenByDescending(g => g.LastPlayedAtUtc).ThenByDescending(g => g.PlaytimeSeconds).ThenBy(g => g.Title).Take(12).ToList() : _games;
@@ -233,8 +247,8 @@ public sealed class ControllerWindow : Window
             stack.Children.Add(art); if (!home) stack.Children.Add(Text(game.Title, 21)); card.Content = stack;
             card.GotKeyboardFocus += (_, _) => Preview(game);
             card.RenderTransformOrigin = new Point(.5, .5);
-            card.GotKeyboardFocus += (_, _) => { if (!_reducedMotion) card.RenderTransform = new ScaleTransform(home ? 1.12 : 1.025, home ? 1.12 : 1.025); };
-            card.LostKeyboardFocus += (_, _) => { card.RenderTransform = Transform.Identity; card.BorderBrush = Brushes.Transparent; };
+            card.GotKeyboardFocus += (_, _) => AnimateCover(card, home ? 1.06 : 1.025);
+            card.LostKeyboardFocus += (_, _) => { AnimateCover(card, 1); card.BorderBrush = Brushes.Transparent; };
             row.Children.Add(card); _covers.Add(card);
         }
         if (_screen == "Inicio") _body.Children.Add(new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
@@ -323,6 +337,7 @@ public sealed class ControllerWindow : Window
     {
         _focusedGame = game.Id;
         _background.Source = _images.Convert(game.HeroArtworkSource!, typeof(ImageSource), 1600, System.Globalization.CultureInfo.CurrentCulture) as ImageSource;
+        AnimateGamePreview();
         _notice.Text = "";
         if (_screen == "Inicio" && _detail is null)
         {
@@ -331,6 +346,14 @@ public sealed class ControllerWindow : Window
             var actions = new WrapPanel(); var play = AsyncButton(copy.IsInstalled ? "Jugar" : "Abrir tienda", () => LaunchAsync(game, copy));
             play.SetResourceReference(StyleProperty, "PrimaryButton"); play.SetResourceReference(ForegroundProperty, "AccentTextBrush"); play.MinWidth = 190; actions.Children.Add(play);
             actions.Children.Add(IconButton("Menú", () => Context(game))); _homeInfo.Children.Add(actions);
+            var trophies = Button("Tus trofeos", () => Go("Logros"));
+            var trophyContent = new StackPanel();
+            var trophyTitle = new StackPanel { Orientation = Orientation.Horizontal };
+            trophyTitle.Children.Add(ControllerIcons.Create("Logros", 25));
+            trophyTitle.Children.Add(new TextBlock { Text = "  Tus trofeos", FontSize = 22 }); trophyContent.Children.Add(trophyTitle);
+            BoundText(trophyContent, "Profile.AchievementCountLabel", 18);
+            trophies.Content = trophyContent; trophies.HorizontalContentAlignment = HorizontalAlignment.Left;
+            trophies.Margin = new Thickness(0, 20, 0, 12); _homeInfo.Children.Add(trophies);
         }
     }
     private async Task LaunchAsync(Game game, GameCopy copy)
@@ -359,23 +382,27 @@ public sealed class ControllerWindow : Window
     }
     private void Achievements()
     {
-        var panel = new StackPanel(); panel.Children.Add(Text("Logros", 32));
-        var copy = new ComboBox { ItemsSource = _detail!.Copies, DisplayMemberPath = "DisplayLabel", MinHeight = 56, FontSize = 24, Margin = new Thickness(0, 0, 0, 12) };
+        ClearBindings(); _achievementPage = true; _consoleFocus.Visibility = Visibility.Collapsed; _body.Children.Clear();
+        var panel = new StackPanel(); panel.Children.Add(Button("Volver al juego", Back)); panel.Children.Add(Text(_detail!.Title + " · Logros", 32));
+        AddTrophySummary(panel);
+        var controls = new WrapPanel(); panel.Children.Add(controls);
+        var copy = new ComboBox { ItemsSource = _detail!.Copies, DisplayMemberPath = "DisplayLabel", Width = 300, MinHeight = 56, FontSize = 24, Margin = new Thickness(0, 0, 12, 12) };
         copy.SelectedItem = _detail.Copies.FirstOrDefault(c => c.Id == _vm.SelectedGameCopy?.Id) ?? _detail.Copies[0];
         _vm.SelectedGameCopy = (GameCopy)copy.SelectedItem;
         copy.SelectionChanged += (_, _) => { if (copy.SelectedItem is GameCopy c) _vm.SelectedGameCopy = c; };
-        panel.Children.Add(copy); BoundText(panel, "SelectedAchievementStatus");
-        panel.Children.Add(AsyncButton("Sincronizar logros", () => _vm.SyncAchievementsCommand.ExecuteAsync()));
-        var filter = new ComboBox { ItemsSource = _vm.AchievementFilters, MinHeight = 56, FontSize = 24 };
-        filter.SetBinding(ComboBox.SelectedItemProperty, new Binding("SelectedAchievementFilter") { Mode = BindingMode.TwoWay }); panel.Children.Add(filter);
-        var order = new ComboBox { ItemsSource = _vm.AchievementSortOptions, FontSize = 24, MinHeight = 56 };
-        order.SetBinding(ComboBox.SelectedItemProperty, new Binding("SelectedAchievementSort") { Mode = BindingMode.TwoWay }); panel.Children.Add(order);
-        panel.Children.Add(Button("Buscar logros", () => Keyboard("Buscar logros", _vm.SelectedAchievementSearchText, value => { _vm.SelectedAchievementSearchText = value; Achievements(); })));
+        controls.Children.Add(copy); BoundText(panel, "SelectedAchievementStatus", 18);
+        var sync = AsyncButton("Sincronizar logros", () => _vm.SyncAchievementsCommand.ExecuteAsync());
+        sync.SetBinding(IsEnabledProperty, new Binding("CanSyncSelectedCopy")); controls.Children.Add(sync);
+        var filter = new ComboBox { ItemsSource = _vm.AchievementFilters, Width = 190, MinHeight = 56, FontSize = 24, Margin = new Thickness(0, 0, 12, 12) };
+        filter.SetBinding(ComboBox.SelectedItemProperty, new Binding("SelectedAchievementFilter") { Mode = BindingMode.TwoWay }); controls.Children.Add(filter);
+        var order = new ComboBox { ItemsSource = _vm.AchievementSortOptions, Width = 230, FontSize = 24, MinHeight = 56, Margin = new Thickness(0, 0, 12, 12) };
+        order.SetBinding(ComboBox.SelectedItemProperty, new Binding("SelectedAchievementSort") { Mode = BindingMode.TwoWay }); controls.Children.Add(order);
+        controls.Children.Add(Button("Buscar logros", () => Keyboard("Buscar logros", _vm.SelectedAchievementSearchText, value => { _vm.SelectedAchievementSearchText = value; Achievements(); })));
         var list = new ListBox { MaxHeight = Math.Max(200, Height * .48), FontSize = 22, DisplayMemberPath = "DisplayName", ItemsSource = _vm.VisibleAchievements };
         // Use a readable wrapping row with icon and complete achievement text.
-        var template = System.Windows.Markup.XamlReader.Parse("<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><DockPanel Margin='8'><Image Source='{Binding IconUrl}' Width='48' Height='48' Margin='0,0,16,0' DockPanel.Dock='Left'/><StackPanel><TextBlock Text='{Binding Name}' FontSize='24' TextWrapping='Wrap'/><TextBlock Text='{Binding Description}' FontSize='20' TextWrapping='Wrap'/><TextBlock Text='{Binding StateLabel}' FontSize='18'/></StackPanel></DockPanel></DataTemplate>") as DataTemplate;
+        var template = AchievementRowTemplate();
         list.DisplayMemberPath = ""; list.ItemTemplate = template;
-        panel.Children.Add(list); ShowModal(panel);
+        panel.Children.Add(list); _body.Children.Add(panel); FocusFirst(panel);
     }
     private void Profile()
     {
@@ -489,7 +516,7 @@ public sealed class ControllerWindow : Window
         _modal = border; _root.Children.Add(border); KeyboardNavigation.SetTabNavigation(border, KeyboardNavigationMode.Cycle); FocusFirst(content);
     }
     private void Dismiss() { if (_modal is null) return; _root.Children.Remove(_modal); _modal = null; _returnFocus?.Focus(); }
-    private void Back() { if (_modal is not null) { Dismiss(); return; } if (_detail is not null) { _detail = null; Render(); return; } if (_screen != "Inicio") Go("Inicio"); else QuickMenu(); }
+    private void Back() { if (_modal is not null) { Dismiss(); return; } if (_achievementPage) { _achievementPage = false; Render(); return; } if (_detail is not null) { _detail = null; Render(); return; } if (_screen != "Inicio") Go("Inicio"); else QuickMenu(); }
     private void KeyInput(object sender, KeyEventArgs e)
     {
         if (System.Windows.Input.Keyboard.FocusedElement is Button && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
@@ -514,7 +541,7 @@ public sealed class ControllerWindow : Window
         if (action == ControllerAction.Search && _modal is null) { Search(); return; }
         if (action is ControllerAction.Next or ControllerAction.Previous && _modal is null)
         {
-            var screens = new[] { "Inicio", "Biblioteca", "Ofertas", "Perfil", "Ajustes" }; var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : screens.Length - 1)) % screens.Length]); return;
+            var screens = new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Perfil", "Ajustes" }; var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : screens.Length - 1)) % screens.Length]); return;
         }
         if (action == ControllerAction.Context && _modal is null) { if (_focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game); return; }
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
@@ -532,7 +559,7 @@ public sealed class ControllerWindow : Window
         }
         if (focused is ComboBox combo && action is ControllerAction.Left or ControllerAction.Right)
         { combo.SelectedIndex = Math.Clamp(combo.SelectedIndex + (action == ControllerAction.Right ? 1 : -1), 0, combo.Items.Count - 1); return; }
-        if (focused is ListBox list && action is ControllerAction.Up or ControllerAction.Down)
+        if (ParentList(focused) is { } list && action is ControllerAction.Up or ControllerAction.Down)
         { list.SelectedIndex = Math.Clamp(list.SelectedIndex + (action == ControllerAction.Down ? 1 : -1), 0, list.Items.Count - 1); if (list.SelectedItem is not null) list.ScrollIntoView(list.SelectedItem); return; }
         var direction = action switch { ControllerAction.Up => FocusNavigationDirection.Up, ControllerAction.Down => FocusNavigationDirection.Down, ControllerAction.Left => FocusNavigationDirection.Left, _ => FocusNavigationDirection.Right };
         var next = focused?.PredictFocus(direction) as FrameworkElement;
