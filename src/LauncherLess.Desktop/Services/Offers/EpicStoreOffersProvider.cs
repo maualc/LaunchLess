@@ -214,7 +214,9 @@ public static class EpicOfferParsing
             ActivationPlatform: "Epic Games Store",
             StoreProductType: "catalogItem",
             StoreProductId: id,
-            PromotionMode: OfferPromotionMode.Discount);
+            PromotionMode: OfferPromotionMode.Discount,
+            HeroImageUrl: ReadWideImageUrl(element)?.AbsoluteUri,
+            Description: OfferMoney.ReadString(element, "description"));
         return true;
     }
 
@@ -318,6 +320,19 @@ public static class EpicOfferParsing
                 "Thumbnail" => 2,
                 _ => 3
             });
+        foreach (var choice in choices)
+            if (Uri.TryCreate(choice.Url, UriKind.Absolute, out var uri) && OfferUrlPolicy.IsTrustedOfferImageUrl(uri)) return uri;
+        return null;
+    }
+
+    private static Uri? ReadWideImageUrl(JsonElement element)
+    {
+        if (!element.TryGetProperty("keyImages", out var images) || images.ValueKind != JsonValueKind.Array) return null;
+        var choices = images.EnumerateArray().Select(image => new
+        {
+            Type = OfferMoney.ReadString(image, "type"),
+            Url = OfferMoney.ReadString(image, "url")
+        }).Where(image => image.Type is "OfferImageWide" or "DieselGameBoxWide" or "Thumbnail");
         foreach (var choice in choices)
             if (Uri.TryCreate(choice.Url, UriKind.Absolute, out var uri) && OfferUrlPolicy.IsTrustedOfferImageUrl(uri)) return uri;
         return null;

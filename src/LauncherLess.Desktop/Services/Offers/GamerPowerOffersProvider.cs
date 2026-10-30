@@ -113,8 +113,7 @@ public sealed class GamerPowerOffersProvider : IGameOffersProvider, IDisposable
         .FirstOrDefault(platform => platform.Equals("Steam", StringComparison.OrdinalIgnoreCase)
             || platform.Equals("Epic Games Store", StringComparison.OrdinalIgnoreCase)
             || platform.Equals("GOG", StringComparison.OrdinalIgnoreCase)
-            || platform.Equals("Humble", StringComparison.OrdinalIgnoreCase)
-            || platform.Equals("Fanatical", StringComparison.OrdinalIgnoreCase));
+            || platform.Equals("Humble", StringComparison.OrdinalIgnoreCase));
 
     private static Uri? SafeGamerPowerUrl(string? value) => Uri.TryCreate(value, UriKind.Absolute, out var uri)
         && uri.Scheme == Uri.UriSchemeHttps

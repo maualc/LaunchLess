@@ -5,8 +5,10 @@ using LauncherLess.Desktop.Services.Offers;
 using LauncherLess.Desktop.ViewModels;
 using Microsoft.Win32;
 using System.Diagnostics;
+using System.ComponentModel;
 using System.Windows.Navigation;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -27,6 +29,11 @@ public partial class MainWindow : Window
     private readonly Forms.NotifyIcon _trayIcon;
     private readonly SyncCoordinator _syncCoordinator;
     private readonly DispatcherTimer _syncTimer;
+    private readonly DispatcherTimer _offerCarouselTimer;
+    private readonly Stopwatch _offerCarouselElapsed = new();
+    private static readonly TimeSpan OfferCarouselDuration = TimeSpan.FromSeconds(8);
+    private bool _offerHeroMouseWithin;
+    private bool _offerHeroKeyboardFocusWithin;
     private readonly LibraryBackupService _backupService;
     private readonly IsThereAnyDealCredentialStore _offersCredentials;
     private readonly OffersCatalogService _offersService;
@@ -63,6 +70,7 @@ public partial class MainWindow : Window
         _offerPriceWatch = new OfferPriceWatchService(store, _offersCache, _offersCredentials, new IsThereAnyDealOffersProvider());
         _viewModel = new MainViewModel(store, new GameLaunchService(store), steam, steamCredentials, databasePath, offersService);
         _viewModel.OffersFeedUpdated += feed => _ = Dispatcher.BeginInvoke(new Action(() => _viewModel.ApplyOffersFeed(feed)));
+        _viewModel.OfferEditorialViewAllRequested += OfferEditorialViewAllRequested;
         _viewModel.AddGameRequested += AddGameRequested;
         _viewModel.EditGameRequested += EditGameRequested;
         _viewModel.ManageGroupsRequested += ManageGroupsRequested;
@@ -90,17 +98,43 @@ public partial class MainWindow : Window
             _trayIcon.ShowBalloonTip(5000, "Vuelve a conectar tu cuenta", $"La sincronización de {provider} necesita que conectes la cuenta.", Forms.ToolTipIcon.Warning)));
         _syncCoordinator.StatusChanged += SyncCoordinator_StatusChanged;
         _syncTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
-        _syncTimer.Tick += async (_, _) => await _syncCoordinator.TickAsync();
+        _syncTimer.Tick += async (_, _) =>
+        {
+            if (OffersTab.IsSelected)
+            {
+                _viewModel.RefreshOfferExpiry();
+                UpdateOfferCarouselTimer();
+            }
+            await _syncCoordinator.TickAsync();
+        };
+        _offerCarouselTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+        _offerCarouselTimer.Tick += (_, _) =>
+        {
+            var elapsed = _offerCarouselElapsed.Elapsed;
+            _viewModel.SetFeaturedRotationProgressPercent(elapsed.TotalMilliseconds / OfferCarouselDuration.TotalMilliseconds * 100d);
+            if (elapsed < OfferCarouselDuration) return;
+            _offerCarouselTimer.Stop();
+            _offerCarouselElapsed.Reset();
+            _viewModel.MoveFeaturedOffer(1);
+        };
+        _viewModel.PropertyChanged += OffersViewModel_PropertyChanged;
         DataContext = _viewModel;
         PreviewKeyDown += (_, e) => { if (e.Key == Key.F11) { OpenControllerMode(); e.Handled = true; } };
         InitializeLibraryPresentation();
         Loaded += Window_Loaded;
+        Activated += Window_Activated;
+        Deactivated += Window_Deactivated;
+        SizeChanged += Window_SizeChanged;
         Closing += Window_Closing;
         Closed += async (_, _) =>
         {
             _controllerWindow?.Close();
             _syncTimer.Stop();
+            _offerCarouselTimer.Stop();
+            _offerCarouselElapsed.Stop();
             _syncCoordinator.StatusChanged -= SyncCoordinator_StatusChanged;
+            _viewModel.OfferEditorialViewAllRequested -= OfferEditorialViewAllRequested;
+            _viewModel.PropertyChanged -= OffersViewModel_PropertyChanged;
             await _syncCoordinator.DisposeAsync();
             _offerPriceWatch.Dispose();
             _exitCancellation.Dispose();
@@ -124,7 +158,13 @@ public partial class MainWindow : Window
         await DeliverPendingOfferNotificationsAsync(_exitCancellation.Token);
         await LoadSettingsControlsAsync();
         _syncTimer.Start();
-        if (StartInTrayToggle.IsChecked == true && StartupRegistryService.IsEnabled()) Hide();
+        UpdateOffersHeroLayout();
+        UpdateOfferCarouselTimer();
+        if (StartInTrayToggle.IsChecked == true && StartupRegistryService.IsEnabled())
+        {
+            Hide();
+            UpdateOfferCarouselTimer();
+        }
         UpdateSyncPresentation(_syncCoordinator.Status);
         _ = _syncCoordinator.TickAsync();
         if (await _store.GetPreferenceAsync("controller.startup") == "true" && IsVisible) OpenControllerMode();
@@ -166,7 +206,7 @@ public partial class MainWindow : Window
     {
         if (_allowExit && _sessionsStopped) return;
         e.Cancel = true;
-        if (!_allowExit) { Hide(); return; }
+        if (!_allowExit) { Hide(); UpdateOfferCarouselTimer(); return; }
         if (_closingSessions) return;
         _closingSessions = true;
         Dispatcher.BeginInvoke(new Action(async () =>
@@ -177,6 +217,8 @@ public partial class MainWindow : Window
                 catch { }
                 _viewModel.CancelEpicSync();
                 _syncTimer.Stop();
+                _offerCarouselTimer.Stop();
+                _offerCarouselElapsed.Stop();
                 await _syncCoordinator.StopAsync();
                 await using var libraryDrain = await _libraryOperationGate.EnterAsync();
                 await _viewModel.StopSessionTrackingAsync();
@@ -190,6 +232,155 @@ public partial class MainWindow : Window
                 _viewModel.SetStatusMessage("No se pudo cerrar la sincronización de forma segura. Vuelve a intentarlo.");
             }
         }));
+    }
+
+    private void Window_Activated(object? sender, EventArgs e) => UpdateOfferCarouselTimer();
+
+    private void Window_Deactivated(object? sender, EventArgs e) => UpdateOfferCarouselTimer();
+
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateOffersHeroLayout();
+
+    private void MainPages_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (!IsInitialized || _viewModel is null || _offerCarouselTimer is null) return;
+        if (!ReferenceEquals(e.OriginalSource, MainPages)) return;
+        if (OffersTab.IsSelected) _viewModel.RefreshOfferExpiry();
+        UpdateOfferCarouselTimer();
+    }
+
+    private void OffersHero_MouseEnter(object sender, MouseEventArgs e)
+    {
+        _offerHeroMouseWithin = true;
+        UpdateOfferCarouselTimer();
+    }
+
+    private void OffersHero_MouseLeave(object sender, MouseEventArgs e)
+    {
+        _offerHeroMouseWithin = false;
+        UpdateOfferCarouselTimer();
+    }
+
+    private void OffersHero_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        _offerHeroKeyboardFocusWithin = true;
+        UpdateOfferCarouselTimer();
+    }
+
+    private void OffersHero_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (e.NewFocus is DependencyObject next && OffersFeaturedCarousel.IsAncestorOf(next)) return;
+        _offerHeroKeyboardFocusWithin = false;
+        UpdateOfferCarouselTimer();
+    }
+
+    private void FeaturedOfferStep_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string direction } && int.TryParse(direction, out var step))
+            _viewModel.MoveFeaturedOffer(step);
+    }
+
+    private void OfferEditorialViewAllRequested(string kind)
+    {
+        _viewModel.OfferSearchText = string.Empty;
+        _viewModel.SelectedOfferKind = kind;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => OffersCatalogHeading.BringIntoView()));
+    }
+
+    private void OffersViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.SelectedFeaturedOffer))
+        {
+            _offerCarouselTimer.Stop();
+            _offerCarouselElapsed.Reset();
+        }
+        if (e.PropertyName is nameof(MainViewModel.SelectedFeaturedOffer)
+            or nameof(MainViewModel.HasFeaturedOffers) or nameof(MainViewModel.CanMoveFeaturedOffers))
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                UpdateFeaturedSideItemLayout();
+                UpdateOfferCarouselTimer();
+            }));
+    }
+
+    private void UpdateOffersHeroLayout()
+    {
+        if (!IsInitialized) return;
+        var compact = ActualWidth < 1280;
+        var compactToolbar = ActualWidth < 1320;
+        OffersHeader.RowDefinitions[1].Height = compactToolbar ? GridLength.Auto : new GridLength(0);
+        Grid.SetRow(OffersToolbar, compactToolbar ? 1 : 0);
+        Grid.SetColumn(OffersToolbar, compactToolbar ? 0 : 2);
+        Grid.SetColumnSpan(OffersToolbar, compactToolbar ? 5 : 1);
+        OffersToolbar.Margin = compactToolbar ? new Thickness(0, 8, 0, 0) : new Thickness(0, 0, 10, 0);
+        OffersHero.ColumnDefinitions[1].Width = compact ? new GridLength(0) : new GridLength(224);
+        HeroSelectorPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        OffersHeroCompactSelector.Height = compact ? 78 : 0;
+        OffersHeroCompactSelector.Margin = compact ? new Thickness(0, 0, 0, 24) : new Thickness(0);
+        OffersHero.Height = Math.Clamp(ActualHeight * (compact ? 0.41 : 0.45), compact ? 325 : 350, 430);
+        UpdateFeaturedSideItemLayout();
+        UpdateOfferEditorialLayout();
+        UpdateOfferCarouselTimer();
+    }
+
+    private void HeroSelectorPanel_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateFeaturedSideItemLayout(e.NewSize.Height);
+
+    private void HeroSelectorPanel_PreviewMouseWheel(object sender, MouseWheelEventArgs e) => e.Handled = true;
+
+    private void UpdateFeaturedSideItemLayout(double? measuredPanelHeight = null)
+    {
+        if (!IsInitialized) return;
+
+        var count = _viewModel.FeaturedOfferListings.Count;
+        if (count == 0) return;
+
+        const double selectorVerticalPadding = 24; // panel padding, ListBox inset and display-scaling slack
+        const double itemVerticalChrome = 10; // item margin, template padding and border
+        var panelHeight = measuredPanelHeight is > 0 ? measuredPanelHeight.Value : OffersHero.Height;
+        var availableHeight = Math.Max(0, panelHeight - selectorVerticalPadding);
+        _viewModel.SetFeaturedSideItemHeight(availableHeight / count - itemVerticalChrome);
+    }
+
+    private void OffersContentScroller_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateOfferEditorialLayout();
+
+    private void OffersContentScroller_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, OffersContentScroller) && e.ViewportWidthChange != 0)
+            UpdateOfferEditorialLayout();
+    }
+
+    private void UpdateOfferEditorialLayout()
+    {
+        if (!IsInitialized || _viewModel is null) return;
+        var contentWidth = OffersContentScroller.ViewportWidth > 0
+            ? OffersContentScroller.ViewportWidth
+            : OffersContentScroller.ActualWidth;
+        var compactCardsWidth = contentWidth - 268;
+        if (compactCardsWidth <= 0) return;
+
+        const double cardMaximumWidth = 258;
+        const double cardRightMargin = 9;
+        var columns = Math.Clamp((int)Math.Floor((compactCardsWidth + cardRightMargin) / (cardMaximumWidth + cardRightMargin)), 3, 5);
+        _viewModel.SetOfferEditorialLayout(columns);
+    }
+
+    private void UpdateOfferCarouselTimer()
+    {
+        if (!IsInitialized || _offerCarouselTimer is null || _viewModel is null) return;
+        var mayRotate = IsVisible && IsActive && OffersTab.IsSelected && _viewModel.CanMoveFeaturedOffers
+            && !_offerHeroMouseWithin && !_offerHeroKeyboardFocusWithin && SystemParameters.ClientAreaAnimation;
+        if (mayRotate)
+        {
+            if (!_offerCarouselTimer.IsEnabled)
+            {
+                _offerCarouselElapsed.Start();
+                _offerCarouselTimer.Start();
+            }
+        }
+        else
+        {
+            _offerCarouselTimer.Stop();
+            _offerCarouselElapsed.Stop();
+        }
     }
 
     private Forms.NotifyIcon CreateTrayIcon()
@@ -246,8 +437,12 @@ public partial class MainWindow : Window
 
     private void SystemEvents_UserPreferenceChanged(object? sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
     {
-        if ((e.Category is Microsoft.Win32.UserPreferenceCategory.General or Microsoft.Win32.UserPreferenceCategory.Color)
-            && _viewModel.ThemePreference == "Sistema") Dispatcher.BeginInvoke(new Action(() => ApplyTheme("Sistema")));
+        if (e.Category is Microsoft.Win32.UserPreferenceCategory.General or Microsoft.Win32.UserPreferenceCategory.Color)
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_viewModel.ThemePreference == "Sistema") ApplyTheme("Sistema");
+                UpdateOfferCarouselTimer();
+            }));
     }
 
     private async void AutoSyncToggle_Changed(object sender, RoutedEventArgs e)

@@ -128,7 +128,6 @@ public sealed class GogOffersProvider : IGameOffersProvider, IDisposable
         if (storeLink is null) return false;
         var image = SafeImageUrl(OfferMoney.ReadString(product, "coverVertical"))
             ?? SafeImageUrl(OfferMoney.ReadString(product, "coverHorizontal"));
-        var operatingSystem = ReadFirstString(product, "operatingSystems");
         DateTimeOffset? releaseDate = DateTimeOffset.TryParse(OfferMoney.ReadString(product, "releaseDate"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsedReleaseDate)
             ? parsedReleaseDate
             : null;
@@ -137,8 +136,10 @@ public sealed class GogOffersProvider : IGameOffersProvider, IDisposable
             current, original, discount, storeLink.AbsoluteUri, image?.AbsoluteUri,
             StartsAtUtc: null, EndsAtUtc: null, Conditions: null, CanonicalGameId: null,
             SourceName: "GOG.com", SourceUrl: "https://www.gog.com/", ObservedAtUtc: observedAt,
-            AccessType: OfferAccessType.Unknown, ActivationPlatform: string.IsNullOrWhiteSpace(operatingSystem) ? null : operatingSystem,
-            ReleaseDate: releaseDate);
+            AccessType: OfferAccessType.Unknown, ActivationPlatform: "GOG",
+            ReleaseDate: releaseDate,
+            HeroImageUrl: SafeImageUrl(OfferMoney.ReadString(product, "coverHorizontal"))?.AbsoluteUri,
+            Description: OfferMoney.ReadString(product, "description"));
         return true;
     }
 
@@ -171,14 +172,6 @@ public sealed class GogOffersProvider : IGameOffersProvider, IDisposable
         "dlc" => OfferProductKind.Dlc,
         _ => OfferProductKind.Unknown
     };
-
-    private static string? ReadFirstString(JsonElement parent, string property)
-    {
-        if (!parent.TryGetProperty(property, out var value) || value.ValueKind != JsonValueKind.Array) return null;
-        foreach (var item in value.EnumerateArray())
-            if (item.ValueKind == JsonValueKind.String) return item.GetString();
-        return null;
-    }
 
     private static Uri? SafeGogUrl(string? value) => Uri.TryCreate(value, UriKind.Absolute, out var uri)
         && uri.Scheme == Uri.UriSchemeHttps

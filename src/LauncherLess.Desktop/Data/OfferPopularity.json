@@ -1,0 +1,7217 @@
+{
+  "version": 1,
+  "source": "Steam paid games by public review rank plus approved similar-style titles",
+  "snapshotDate": "2026-10-30",
+  "games": [
+    {
+      "title": "Terraria",
+      "steamAppId": "105600",
+      "reviewRank": 1,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Rust",
+      "steamAppId": "252490",
+      "reviewRank": 2,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Garry's Mod",
+      "steamAppId": "4000",
+      "reviewRank": 3,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Stardew Valley",
+      "steamAppId": "413150",
+      "reviewRank": 4,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Cyberpunk 2077",
+      "steamAppId": "1091500",
+      "reviewRank": 5,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Black Myth: Wukong",
+      "steamAppId": "2358720",
+      "reviewRank": 6,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Red Dead Redemption 2",
+      "steamAppId": "1174180",
+      "reviewRank": 7,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "HELLDIVERS™ 2",
+      "steamAppId": "553850",
+      "reviewRank": 8,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Witcher 3: Wild Hunt — Remastered",
+      "steamAppId": "292030",
+      "reviewRank": 9,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ELDEN RING",
+      "steamAppId": "1245620",
+      "reviewRank": 10,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Left 4 Dead 2",
+      "steamAppId": "550",
+      "reviewRank": 11,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Euro Truck Simulator 2",
+      "steamAppId": "227300",
+      "reviewRank": 12,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Baldur's Gate 3",
+      "steamAppId": "1086940",
+      "reviewRank": 13,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dead by Daylight",
+      "steamAppId": "381210",
+      "reviewRank": 14,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Phasmophobia",
+      "steamAppId": "739630",
+      "reviewRank": 15,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Among Us",
+      "steamAppId": "945360",
+      "reviewRank": 16,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Geometry Dash",
+      "steamAppId": "322170",
+      "reviewRank": 17,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ARK: Survival Evolved",
+      "steamAppId": "346110",
+      "reviewRank": 18,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Forest",
+      "steamAppId": "242760",
+      "reviewRank": 19,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hollow Knight",
+      "steamAppId": "367520",
+      "reviewRank": 20,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Valheim",
+      "steamAppId": "892970",
+      "reviewRank": 21,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "PAYDAY 2",
+      "steamAppId": "218620",
+      "reviewRank": 22,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Call of Duty®",
+      "steamAppId": "1938090",
+      "reviewRank": 23,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Binding of Isaac: Rebirth",
+      "steamAppId": "250900",
+      "reviewRank": 24,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Palworld",
+      "steamAppId": "1623730",
+      "reviewRank": 25,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Lethal Company",
+      "steamAppId": "1966720",
+      "reviewRank": 26,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "BeamNG.drive",
+      "steamAppId": "284160",
+      "reviewRank": 27,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Portal 2",
+      "steamAppId": "620",
+      "reviewRank": 28,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hollow Knight: Silksong",
+      "steamAppId": "1030300",
+      "reviewRank": 29,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DayZ",
+      "steamAppId": "221100",
+      "reviewRank": 30,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Don't Starve Together",
+      "steamAppId": "322330",
+      "reviewRank": 31,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dying Light",
+      "steamAppId": "239140",
+      "reviewRank": 32,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Project Zomboid",
+      "steamAppId": "108600",
+      "reviewRank": 33,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Bloons TD 6",
+      "steamAppId": "960090",
+      "reviewRank": 34,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "R.E.P.O.",
+      "steamAppId": "3241660",
+      "reviewRank": 35,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Subnautica",
+      "steamAppId": "264710",
+      "reviewRank": 36,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Raft",
+      "steamAppId": "648800",
+      "reviewRank": 37,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sea of Thieves: 2026 Edition",
+      "steamAppId": "1172620",
+      "reviewRank": 38,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Monster Hunter: World",
+      "steamAppId": "582010",
+      "reviewRank": 39,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "No Man's Sky",
+      "steamAppId": "275850",
+      "reviewRank": 40,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Undertale",
+      "steamAppId": "391540",
+      "reviewRank": 41,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "PEAK",
+      "steamAppId": "3527290",
+      "reviewRank": 42,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ARC Raiders",
+      "steamAppId": "1808500",
+      "reviewRank": 43,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Deep Rock Galactic",
+      "steamAppId": "548430",
+      "reviewRank": 44,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "People Playground",
+      "steamAppId": "1118200",
+      "reviewRank": 45,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Battlefield™ 6",
+      "steamAppId": "2807960",
+      "reviewRank": 46,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Schedule I",
+      "steamAppId": "3164500",
+      "reviewRank": 47,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Fallout 4",
+      "steamAppId": "377160",
+      "reviewRank": 48,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sons Of The Forest",
+      "steamAppId": "1326470",
+      "reviewRank": 49,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hades",
+      "steamAppId": "1145360",
+      "reviewRank": 50,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DARK SOULS™ III",
+      "steamAppId": "374320",
+      "reviewRank": 51,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hogwarts Legacy",
+      "steamAppId": "990080",
+      "reviewRank": 52,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sid Meier’s Civilization® VI",
+      "steamAppId": "289070",
+      "reviewRank": 53,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "7 Days to Die",
+      "steamAppId": "251570",
+      "reviewRank": 54,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Ready or Not",
+      "steamAppId": "1144200",
+      "reviewRank": 55,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Forza Horizon 5",
+      "steamAppId": "1551360",
+      "reviewRank": 56,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sekiro™: Shadows Die Twice - GOTY Edition",
+      "steamAppId": "814380",
+      "reviewRank": 57,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hearts of Iron IV",
+      "steamAppId": "394360",
+      "reviewRank": 58,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Battlefield™ 2042",
+      "steamAppId": "1517290",
+      "reviewRank": 59,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Titanfall® 2",
+      "steamAppId": "1237970",
+      "reviewRank": 60,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "New World: Aeternum",
+      "steamAppId": "1063730",
+      "reviewRank": 61,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Vampire Survivors",
+      "steamAppId": "1794680",
+      "reviewRank": 62,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Risk of Rain 2",
+      "steamAppId": "632360",
+      "reviewRank": 63,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Halo: The Master Chief Collection",
+      "steamAppId": "976730",
+      "reviewRank": 64,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Battlefield™ V",
+      "steamAppId": "1238810",
+      "reviewRank": 65,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Satisfactory",
+      "steamAppId": "526870",
+      "reviewRank": 66,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mount & Blade II: Bannerlord",
+      "steamAppId": "261550",
+      "reviewRank": 67,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Detroit: Become Human",
+      "steamAppId": "1222140",
+      "reviewRank": 68,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Arma 3",
+      "steamAppId": "107410",
+      "reviewRank": 69,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Elder Scrolls V: Skyrim Special Edition",
+      "steamAppId": "489830",
+      "reviewRank": 70,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Grand Theft Auto V Enhanced",
+      "steamAppId": "3240220",
+      "reviewRank": 71,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "It Takes Two",
+      "steamAppId": "1426210",
+      "reviewRank": 72,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Cities: Skylines",
+      "steamAppId": "255710",
+      "reviewRank": 73,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ULTRAKILL",
+      "steamAppId": "1229490",
+      "reviewRank": 74,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hunt: Showdown 1896",
+      "steamAppId": "594650",
+      "reviewRank": 75,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Fallout: New Vegas",
+      "steamAppId": "22380",
+      "reviewRank": 76,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "RimWorld",
+      "steamAppId": "294100",
+      "reviewRank": 77,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Borderlands 2",
+      "steamAppId": "49520",
+      "reviewRank": 78,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Half-Life 2",
+      "steamAppId": "220",
+      "reviewRank": 79,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Monster Hunter Wilds",
+      "steamAppId": "2246340",
+      "reviewRank": 80,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Battlefield™ 1",
+      "steamAppId": "1238840",
+      "reviewRank": 81,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Cuphead",
+      "steamAppId": "268910",
+      "reviewRank": 82,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Factorio",
+      "steamAppId": "427520",
+      "reviewRank": 83,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Resident Evil 4",
+      "steamAppId": "2050650",
+      "reviewRank": 84,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Slay the Spire",
+      "steamAppId": "646570",
+      "reviewRank": 85,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "鬼谷八荒 Tale of Immortal",
+      "steamAppId": "1468810",
+      "reviewRank": 86,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Slay the Spire 2",
+      "steamAppId": "2868840",
+      "reviewRank": 87,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DOOM Eternal",
+      "steamAppId": "782330",
+      "reviewRank": 88,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Grand Theft Auto IV: The Complete Edition",
+      "steamAppId": "12210",
+      "reviewRank": 89,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Clair Obscur: Expedition 33",
+      "steamAppId": "1903340",
+      "reviewRank": 90,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Squad",
+      "steamAppId": "393380",
+      "reviewRank": 91,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Divinity: Original Sin 2 - Definitive Edition",
+      "steamAppId": "435150",
+      "reviewRank": 92,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dispatch",
+      "steamAppId": "2592160",
+      "reviewRank": 93,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Human Fall Flat",
+      "steamAppId": "477160",
+      "reviewRank": 94,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Portal",
+      "steamAppId": "400",
+      "reviewRank": 95,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Far Cry® 5",
+      "steamAppId": "552520",
+      "reviewRank": 96,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Tomb Raider Game of the Year",
+      "steamAppId": "203160",
+      "reviewRank": 97,
+      "listSection": "top_reviewed_1000",
+      "aliases": ["Tomb Raider GOTY"]
+    },
+    {
+      "title": "Warhammer 40,000: Space Marine 2",
+      "steamAppId": "2183900",
+      "reviewRank": 98,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Assassin's Creed® Odyssey",
+      "steamAppId": "812140",
+      "reviewRank": 99,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "theHunter: Call of the Wild™",
+      "steamAppId": "518790",
+      "reviewRank": 100,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Counter-Strike",
+      "steamAppId": "10",
+      "reviewRank": 101,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Path of Exile 2",
+      "steamAppId": "2694490",
+      "reviewRank": 102,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "American Truck Simulator",
+      "steamAppId": "270880",
+      "reviewRank": 103,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dying Light 2 Stay Human: Reloaded Edition",
+      "steamAppId": "534380",
+      "reviewRank": 104,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Balatro",
+      "steamAppId": "2379780",
+      "reviewRank": 105,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Age of Empires II: Definitive Edition",
+      "steamAppId": "813780",
+      "reviewRank": 106,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Resident Evil 2",
+      "steamAppId": "883710",
+      "reviewRank": 107,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Call of Duty®: Black Ops III",
+      "steamAppId": "311210",
+      "reviewRank": 108,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Stray",
+      "steamAppId": "1332010",
+      "reviewRank": 109,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dead Cells",
+      "steamAppId": "588650",
+      "reviewRank": 110,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DOOM",
+      "steamAppId": "379720",
+      "reviewRank": 111,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "STAR WARS Jedi: Fallen Order™",
+      "steamAppId": "1172380",
+      "reviewRank": 112,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Kingdom Come: Deliverance II",
+      "steamAppId": "1771300",
+      "reviewRank": 113,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Totally Accurate Battle Simulator",
+      "steamAppId": "508440",
+      "reviewRank": 114,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Kingdom Come: Deliverance",
+      "steamAppId": "379430",
+      "reviewRank": 115,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Plants vs. Zombies GOTY Edition",
+      "steamAppId": "3590",
+      "reviewRank": 116,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DAVE THE DIVER",
+      "steamAppId": "1868140",
+      "reviewRank": 117,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Ori and the Will of the Wisps",
+      "steamAppId": "1057090",
+      "reviewRank": 118,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Darkest Dungeon®",
+      "steamAppId": "262060",
+      "reviewRank": 119,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Slime Rancher",
+      "steamAppId": "433340",
+      "reviewRank": 120,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Escape the Backrooms",
+      "steamAppId": "1943950",
+      "reviewRank": 121,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Stellaris",
+      "steamAppId": "281990",
+      "reviewRank": 122,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Assetto Corsa",
+      "steamAppId": "244210",
+      "reviewRank": 123,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Oxygen Not Included",
+      "steamAppId": "457140",
+      "reviewRank": 124,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Counter-Strike: Source",
+      "steamAppId": "240",
+      "reviewRank": 125,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Inscryption",
+      "steamAppId": "1092790",
+      "reviewRank": 126,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mount & Blade: Warband",
+      "steamAppId": "48700",
+      "reviewRank": 127,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Black Mesa",
+      "steamAppId": "362890",
+      "reviewRank": 128,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Elder Scrolls® Online",
+      "steamAppId": "306130",
+      "reviewRank": 129,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Celeste",
+      "steamAppId": "504230",
+      "reviewRank": 130,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "God of War",
+      "steamAppId": "1593500",
+      "reviewRank": 131,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ELDEN RING NIGHTREIGN",
+      "steamAppId": "2622380",
+      "reviewRank": 132,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Need for Speed™ Heat",
+      "steamAppId": "1222680",
+      "reviewRank": 133,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sid Meier's Civilization® V",
+      "steamAppId": "8930",
+      "reviewRank": 134,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DELTARUNE",
+      "steamAppId": "1671210",
+      "reviewRank": 135,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Teardown",
+      "steamAppId": "1167630",
+      "reviewRank": 136,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Rise of the Tomb Raider™",
+      "steamAppId": "391220",
+      "reviewRank": 137,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Borderlands 3",
+      "steamAppId": "397540",
+      "reviewRank": 138,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "BattleBit Remastered",
+      "steamAppId": "671860",
+      "reviewRank": 139,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "WARDOGS",
+      "steamAppId": "1867240",
+      "reviewRank": 140,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Far Cry 3",
+      "steamAppId": "220240",
+      "reviewRank": 141,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "MiSide",
+      "steamAppId": "2527500",
+      "reviewRank": 142,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Kerbal Space Program",
+      "steamAppId": "220200",
+      "reviewRank": 143,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Assassin's Creed® Origins",
+      "steamAppId": "582160",
+      "reviewRank": 144,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Devil May Cry 5",
+      "steamAppId": "601150",
+      "reviewRank": 145,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "FIFA 22",
+      "steamAppId": "1506830",
+      "reviewRank": 146,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ASTRONEER",
+      "steamAppId": "361420",
+      "reviewRank": 147,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Disco Elysium - The Final Cut",
+      "steamAppId": "632470",
+      "reviewRank": 148,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Metro Exodus",
+      "steamAppId": "412020",
+      "reviewRank": 149,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "POSTAL 2",
+      "steamAppId": "223470",
+      "reviewRank": 150,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Subnautica 2",
+      "steamAppId": "1962700",
+      "reviewRank": 151,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Half-Life",
+      "steamAppId": "70",
+      "reviewRank": 152,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Crimson Desert Enhanced",
+      "steamAppId": "3321460",
+      "reviewRank": 153,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "NieR:Automata™",
+      "steamAppId": "524220",
+      "reviewRank": 154,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hades II",
+      "steamAppId": "1145350",
+      "reviewRank": 155,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Starfield",
+      "steamAppId": "1716740",
+      "reviewRank": 156,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Frostpunk",
+      "steamAppId": "323190",
+      "reviewRank": 157,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Isle",
+      "steamAppId": "376210",
+      "reviewRank": 158,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Cult of the Lamb",
+      "steamAppId": "1313140",
+      "reviewRank": 159,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Muse Dash",
+      "steamAppId": "774171",
+      "reviewRank": 160,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Brotato",
+      "steamAppId": "1942280",
+      "reviewRank": 161,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Batman™: Arkham Knight",
+      "steamAppId": "208650",
+      "reviewRank": 162,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Buckshot Roulette",
+      "steamAppId": "2835570",
+      "reviewRank": 163,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mirror 2: Project X",
+      "steamAppId": "1832640",
+      "reviewRank": 164,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Long Dark",
+      "steamAppId": "305620",
+      "reviewRank": 165,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "V Rising",
+      "steamAppId": "1604030",
+      "reviewRank": 166,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hotline Miami",
+      "steamAppId": "219150",
+      "reviewRank": 167,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Castle Crashers®",
+      "steamAppId": "204360",
+      "reviewRank": 168,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "BioShock Infinite",
+      "steamAppId": "8870",
+      "reviewRank": 169,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Scrap Mechanic",
+      "steamAppId": "387990",
+      "reviewRank": 170,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Warhammer 40,000: Darktide",
+      "steamAppId": "1361210",
+      "reviewRank": 171,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "FOR HONOR™",
+      "steamAppId": "304390",
+      "reviewRank": 172,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Resident Evil Requiem",
+      "steamAppId": "3764200",
+      "reviewRank": 173,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "My Summer Car",
+      "steamAppId": "516750",
+      "reviewRank": 174,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ARK: Survival Ascended",
+      "steamAppId": "2399830",
+      "reviewRank": 175,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "S.T.A.L.K.E.R. 2: Heart of Chornobyl",
+      "steamAppId": "1643320",
+      "reviewRank": 176,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Resident Evil Village",
+      "steamAppId": "1196590",
+      "reviewRank": 177,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Last Epoch",
+      "steamAppId": "899770",
+      "reviewRank": 178,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Total War: WARHAMMER III",
+      "steamAppId": "1142710",
+      "reviewRank": 179,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Outlast",
+      "steamAppId": "238320",
+      "reviewRank": 180,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Just Cause™ 3",
+      "steamAppId": "225540",
+      "reviewRank": 181,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Insurgency: Sandstorm",
+      "steamAppId": "581320",
+      "reviewRank": 182,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Marvel’s Spider-Man Remastered",
+      "steamAppId": "1817070",
+      "reviewRank": 183,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "EA SPORTS FC™ 26",
+      "steamAppId": "3405690",
+      "reviewRank": 184,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DARK SOULS™: REMASTERED",
+      "steamAppId": "570940",
+      "reviewRank": 185,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Megabonk",
+      "steamAppId": "3405340",
+      "reviewRank": 186,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Tom Clancy's Ghost Recon® Wildlands",
+      "steamAppId": "460930",
+      "reviewRank": 187,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Space Engineers",
+      "steamAppId": "244850",
+      "reviewRank": 188,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Outlast Trials",
+      "steamAppId": "1304930",
+      "reviewRank": 189,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Stick Fight: The Game",
+      "steamAppId": "674940",
+      "reviewRank": 190,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hell Let Loose",
+      "steamAppId": "686810",
+      "reviewRank": 191,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Subnautica: Below Zero",
+      "steamAppId": "848450",
+      "reviewRank": 192,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Kenshi",
+      "steamAppId": "233860",
+      "reviewRank": 193,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "SCUM",
+      "steamAppId": "513710",
+      "reviewRank": 194,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Watch_Dogs® 2",
+      "steamAppId": "447040",
+      "reviewRank": 195,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Enshrouded",
+      "steamAppId": "1203620",
+      "reviewRank": 196,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "EA SPORTS FC 25",
+      "steamAppId": "2669320",
+      "reviewRank": 197,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Don't Starve",
+      "steamAppId": "219740",
+      "reviewRank": 198,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "METRO 2033 Redux",
+      "steamAppId": "286690",
+      "reviewRank": 199,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Horizon Zero Dawn™ Complete Edition",
+      "steamAppId": "1151640",
+      "reviewRank": 200,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Firewatch",
+      "steamAppId": "383870",
+      "reviewRank": 201,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Crusader Kings III",
+      "steamAppId": "1158310",
+      "reviewRank": 202,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Grim Dawn",
+      "steamAppId": "219990",
+      "reviewRank": 203,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Half-Life: Alyx",
+      "steamAppId": "546560",
+      "reviewRank": 204,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Persona 5 Royal",
+      "steamAppId": "1687950",
+      "reviewRank": 205,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "House Flipper",
+      "steamAppId": "613100",
+      "reviewRank": 206,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Europa Universalis IV",
+      "steamAppId": "236850",
+      "reviewRank": 207,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Resident Evil 3",
+      "steamAppId": "952060",
+      "reviewRank": 208,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "MORDHAU",
+      "steamAppId": "629760",
+      "reviewRank": 209,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Forza Horizon 6",
+      "steamAppId": "2483190",
+      "reviewRank": 210,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Warhammer: Vermintide 2",
+      "steamAppId": "552500",
+      "reviewRank": 211,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Outer Wilds",
+      "steamAppId": "753640",
+      "reviewRank": 212,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mafia: Definitive Edition",
+      "steamAppId": "1030840",
+      "reviewRank": 213,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Resident Evil 7 Biohazard",
+      "steamAppId": "418370",
+      "reviewRank": 214,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Cookie Clicker",
+      "steamAppId": "1454400",
+      "reviewRank": 215,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Gunfire Reborn",
+      "steamAppId": "1217060",
+      "reviewRank": 216,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Middle-earth™: Shadow of War™",
+      "steamAppId": "356190",
+      "reviewRank": 217,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "STAR WARS™ Battlefront™ II",
+      "steamAppId": "1237950",
+      "reviewRank": 218,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mortal Kombat11",
+      "steamAppId": "976310",
+      "reviewRank": 219,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Starbound",
+      "steamAppId": "211820",
+      "reviewRank": 220,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Killing Floor 2",
+      "steamAppId": "232090",
+      "reviewRank": 221,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Crew™ 2",
+      "steamAppId": "646910",
+      "reviewRank": 222,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Insurgency",
+      "steamAppId": "222880",
+      "reviewRank": 223,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Total War: WARHAMMER II",
+      "steamAppId": "594570",
+      "reviewRank": 224,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DARK SOULS™ II: Scholar of the First Sin",
+      "steamAppId": "335300",
+      "reviewRank": 225,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Age of Empires II (Retired)",
+      "steamAppId": "221380",
+      "reviewRank": 226,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Escape from Duckov 逃离鸭科夫",
+      "steamAppId": "3167020",
+      "reviewRank": 227,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "GRIS",
+      "steamAppId": "683320",
+      "reviewRank": 228,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dyson Sphere Program",
+      "steamAppId": "1366540",
+      "reviewRank": 229,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Days Gone",
+      "steamAppId": "1259420",
+      "reviewRank": 230,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "CarX Drift Racing Online",
+      "steamAppId": "635260",
+      "reviewRank": 231,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Elite Dangerous",
+      "steamAppId": "359320",
+      "reviewRank": 232,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Witcher: Enhanced Edition Director's Cut",
+      "steamAppId": "20900",
+      "reviewRank": 233,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "This War of Mine",
+      "steamAppId": "282070",
+      "reviewRank": 234,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Noita",
+      "steamAppId": "881100",
+      "reviewRank": 235,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Planet Zoo",
+      "steamAppId": "703080",
+      "reviewRank": 236,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "MONSTER HUNTER RISE",
+      "steamAppId": "1446780",
+      "reviewRank": 237,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Witcher 2: Assassins of Kings Enhanced Edition",
+      "steamAppId": "20920",
+      "reviewRank": 238,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "MECCHA CHAMELEON",
+      "steamAppId": "4704690",
+      "reviewRank": 239,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Green Hell",
+      "steamAppId": "815370",
+      "reviewRank": 240,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "STAR WARS Jedi: Survivor™",
+      "steamAppId": "1774580",
+      "reviewRank": 241,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "XCOM® 2",
+      "steamAppId": "268500",
+      "reviewRank": 242,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "OMORI",
+      "steamAppId": "1150690",
+      "reviewRank": 243,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Conan Exiles Enhanced",
+      "steamAppId": "440900",
+      "reviewRank": 244,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Supermarket Simulator",
+      "steamAppId": "2670630",
+      "reviewRank": 245,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Assassin's Creed® Unity",
+      "steamAppId": "289650",
+      "reviewRank": 246,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Enter the Gungeon",
+      "steamAppId": "311690",
+      "reviewRank": 247,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "A Dance of Fire and Ice",
+      "steamAppId": "977950",
+      "reviewRank": 248,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Split Fiction",
+      "steamAppId": "2001120",
+      "reviewRank": 249,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Resident Evil 4 (2005)",
+      "steamAppId": "254700",
+      "reviewRank": 250,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "FINAL FANTASY XIV Online",
+      "steamAppId": "39210",
+      "reviewRank": 251,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Fallout 76",
+      "steamAppId": "1151340",
+      "reviewRank": 252,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "A Way Out",
+      "steamAppId": "1222700",
+      "reviewRank": 253,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dragon's Dogma 2",
+      "steamAppId": "2054970",
+      "reviewRank": 254,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Manor Lords",
+      "steamAppId": "1363080",
+      "reviewRank": 255,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Tom Clancy’s The Division™",
+      "steamAppId": "365590",
+      "reviewRank": 256,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Ravenfield",
+      "steamAppId": "636480",
+      "reviewRank": 257,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "RV There Yet?",
+      "steamAppId": "3949040",
+      "reviewRank": 258,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Grounded",
+      "steamAppId": "962130",
+      "reviewRank": 259,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "How to Fish",
+      "steamAppId": "4001890",
+      "reviewRank": 260,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Getting Over It with Bennett Foddy",
+      "steamAppId": "240720",
+      "reviewRank": 261,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Papers, Please",
+      "steamAppId": "239030",
+      "reviewRank": 262,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "METAL GEAR SOLID V: THE PHANTOM PAIN",
+      "steamAppId": "287700",
+      "reviewRank": 263,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Content Warning",
+      "steamAppId": "2881650",
+      "reviewRank": 264,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Age of Empires IV: Anniversary Edition",
+      "steamAppId": "1466860",
+      "reviewRank": 265,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mirror",
+      "steamAppId": "644560",
+      "reviewRank": 266,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "NARUTO SHIPPUDEN: Ultimate Ninja STORM 4",
+      "steamAppId": "349040",
+      "reviewRank": 267,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "METRO Last Light Redux",
+      "steamAppId": "287390",
+      "reviewRank": 268,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Assassin’s Creed® IV Black Flag™",
+      "steamAppId": "242050",
+      "reviewRank": 269,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Shadow of the Tomb Raider: Definitive Edition",
+      "steamAppId": "750920",
+      "reviewRank": 270,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Persona 4 Golden",
+      "steamAppId": "1113000",
+      "reviewRank": 271,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sleeping Dogs: Definitive Edition",
+      "steamAppId": "307690",
+      "reviewRank": 272,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Microsoft Flight Simulator (2020) 40th Anniversary Edition",
+      "steamAppId": "1250410",
+      "reviewRank": 273,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Gray Zone Warfare",
+      "steamAppId": "2479810",
+      "reviewRank": 274,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "INSIDE",
+      "steamAppId": "304430",
+      "reviewRank": 275,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hotline Miami 2: Wrong Number",
+      "steamAppId": "274170",
+      "reviewRank": 276,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "To the Moon",
+      "steamAppId": "206440",
+      "reviewRank": 277,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Battlefield 4™",
+      "steamAppId": "1238860",
+      "reviewRank": 278,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Beat Saber",
+      "steamAppId": "620980",
+      "reviewRank": 279,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Farming Simulator 22",
+      "steamAppId": "1248130",
+      "reviewRank": 280,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Planet Crafter",
+      "steamAppId": "1284190",
+      "reviewRank": 281,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Far Cry® 4",
+      "steamAppId": "298110",
+      "reviewRank": 282,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "METAL GEAR RISING: REVENGEANCE",
+      "steamAppId": "235460",
+      "reviewRank": 283,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Company of Heroes 2",
+      "steamAppId": "231430",
+      "reviewRank": 284,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dune: Awakening",
+      "steamAppId": "1172710",
+      "reviewRank": 285,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DEVOUR",
+      "steamAppId": "1274570",
+      "reviewRank": 286,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "TEKKEN 7",
+      "steamAppId": "389730",
+      "reviewRank": 287,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dishonored",
+      "steamAppId": "205100",
+      "reviewRank": 288,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Last of Us™ Part I",
+      "steamAppId": "1888930",
+      "reviewRank": 289,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Bodycam",
+      "steamAppId": "2406770",
+      "reviewRank": 290,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ARMORED CORE™ VI FIRES OF RUBICON™",
+      "steamAppId": "1888160",
+      "reviewRank": 291,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "SPORE™",
+      "steamAppId": "17390",
+      "reviewRank": 292,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "No Rest for the Wicked",
+      "steamAppId": "1371980",
+      "reviewRank": 293,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hellblade: Senua's Sacrifice",
+      "steamAppId": "414340",
+      "reviewRank": 294,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Pizza Tower",
+      "steamAppId": "2231450",
+      "reviewRank": 295,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Katana ZERO",
+      "steamAppId": "460950",
+      "reviewRank": 296,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Ghost of Tsushima DIRECTOR'S CUT",
+      "steamAppId": "2215430",
+      "reviewRank": 297,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Five Nights at Freddy's: Security Breach",
+      "steamAppId": "747660",
+      "reviewRank": 298,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Cities: Skylines II",
+      "steamAppId": "949230",
+      "reviewRank": 299,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Farming Simulator 19",
+      "steamAppId": "787860",
+      "reviewRank": 300,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "A Plague Tale: Innocence",
+      "steamAppId": "752590",
+      "reviewRank": 301,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Middle-earth™: Shadow of Mordor™",
+      "steamAppId": "241930",
+      "reviewRank": 302,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dead Space",
+      "steamAppId": "1693980",
+      "reviewRank": 303,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Ori and the Blind Forest: Definitive Edition",
+      "steamAppId": "387290",
+      "reviewRank": 304,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mass Effect™ Legendary Edition",
+      "steamAppId": "1328670",
+      "reviewRank": 305,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Total War: THREE KINGDOMS",
+      "steamAppId": "779340",
+      "reviewRank": 306,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Black Desert",
+      "steamAppId": "582660",
+      "reviewRank": 307,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "FTL: Faster Than Light",
+      "steamAppId": "212680",
+      "reviewRank": 308,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Batman: Arkham Asylum Game of the Year Edition",
+      "steamAppId": "35140",
+      "reviewRank": 309,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Overcooked! 2",
+      "steamAppId": "728880",
+      "reviewRank": 310,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Barotrauma",
+      "steamAppId": "602960",
+      "reviewRank": 311,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Stellar Blade™",
+      "steamAppId": "3489700",
+      "reviewRank": 312,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Diablo® IV",
+      "steamAppId": "2344520",
+      "reviewRank": 313,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Wolcen: Lords of Mayhem",
+      "steamAppId": "424370",
+      "reviewRank": 314,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "South Park™: The Stick of Truth™",
+      "steamAppId": "213670",
+      "reviewRank": 315,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dying Light: The Beast",
+      "steamAppId": "3008130",
+      "reviewRank": 316,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "HITMAN World of Assassination",
+      "steamAppId": "1659040",
+      "reviewRank": 317,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Elder Scrolls IV: Oblivion Remastered",
+      "steamAppId": "2623190",
+      "reviewRank": 318,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Prison Architect",
+      "steamAppId": "233450",
+      "reviewRank": 319,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "OneShot",
+      "steamAppId": "420530",
+      "reviewRank": 320,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Plague Inc: Evolved",
+      "steamAppId": "246620",
+      "reviewRank": 321,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Red Dead Online",
+      "steamAppId": "1404210",
+      "reviewRank": 322,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Planet Coaster",
+      "steamAppId": "493340",
+      "reviewRank": 323,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Lies of P",
+      "steamAppId": "1627720",
+      "reviewRank": 324,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "State of Decay 2: Juggernaut Edition",
+      "steamAppId": "495420",
+      "reviewRank": 325,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Blade and Sorcery",
+      "steamAppId": "629730",
+      "reviewRank": 326,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Borderlands 4",
+      "steamAppId": "1285190",
+      "reviewRank": 327,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Escape from Tarkov",
+      "steamAppId": "3932890",
+      "reviewRank": 328,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Left 4 Dead",
+      "steamAppId": "500",
+      "reviewRank": 329,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Assassin's Creed 2",
+      "steamAppId": "33230",
+      "reviewRank": 330,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mad Max",
+      "steamAppId": "234140",
+      "reviewRank": 331,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Saints Row IV: Re-Elected",
+      "steamAppId": "206420",
+      "reviewRank": 332,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "WEBFISHING",
+      "steamAppId": "3146520",
+      "reviewRank": 333,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Scroll of Taiwu : Beyond The Dome",
+      "steamAppId": "838350",
+      "reviewRank": 334,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Party Animals",
+      "steamAppId": "1260320",
+      "reviewRank": 335,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ICARUS",
+      "steamAppId": "1149460",
+      "reviewRank": 336,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Batman: Arkham City - Game of the Year Edition",
+      "steamAppId": "200260",
+      "reviewRank": 337,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Henry Stickmin Collection",
+      "steamAppId": "1089980",
+      "reviewRank": 338,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "BattleBlock Theater®",
+      "steamAppId": "238460",
+      "reviewRank": 339,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Max Payne 3",
+      "steamAppId": "204100",
+      "reviewRank": 340,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Blasphemous",
+      "steamAppId": "774361",
+      "reviewRank": 341,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Gang Beasts",
+      "steamAppId": "285900",
+      "reviewRank": 342,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Chained Together",
+      "steamAppId": "2567870",
+      "reviewRank": 343,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Back 4 Blood",
+      "steamAppId": "924970",
+      "reviewRank": 344,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DRAGON BALL FighterZ",
+      "steamAppId": "678950",
+      "reviewRank": 345,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Stormworks: Build and Rescue",
+      "steamAppId": "573090",
+      "reviewRank": 346,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Total War: ROME II - Emperor Edition",
+      "steamAppId": "214950",
+      "reviewRank": 347,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "NEEDY GIRL OVERDOSE",
+      "steamAppId": "1451940",
+      "reviewRank": 348,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Goat Simulator",
+      "steamAppId": "265930",
+      "reviewRank": 349,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Outlast 2",
+      "steamAppId": "414700",
+      "reviewRank": 350,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sniper Elite 4",
+      "steamAppId": "312660",
+      "reviewRank": 351,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Northgard: Definitive Edition",
+      "steamAppId": "466560",
+      "reviewRank": 352,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Brick Rigs",
+      "steamAppId": "552100",
+      "reviewRank": 353,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Five Nights at Freddy's",
+      "steamAppId": "319510",
+      "reviewRank": 354,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Walking Dead",
+      "steamAppId": "207610",
+      "reviewRank": 355,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Lobotomy Corporation | Monster Management Simulation",
+      "steamAppId": "568220",
+      "reviewRank": 356,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Gorilla Tag",
+      "steamAppId": "1533390",
+      "reviewRank": 357,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Arma Reforger",
+      "steamAppId": "1874880",
+      "reviewRank": 358,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "BioShock™ Remastered",
+      "steamAppId": "409710",
+      "reviewRank": 359,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "CONTROL Ultimate Edition",
+      "steamAppId": "870780",
+      "reviewRank": 360,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Little Nightmares",
+      "steamAppId": "424840",
+      "reviewRank": 361,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Resident Evil 6",
+      "steamAppId": "221040",
+      "reviewRank": 362,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "WorldBox - God Simulator",
+      "steamAppId": "1206560",
+      "reviewRank": 363,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DEATH STRANDING DIRECTOR'S CUT",
+      "steamAppId": "1850570",
+      "reviewRank": 364,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Street Fighter™ 6",
+      "steamAppId": "1364780",
+      "reviewRank": 365,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Ori and the Blind Forest",
+      "steamAppId": "261570",
+      "reviewRank": 366,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "PowerWash Simulator",
+      "steamAppId": "1290000",
+      "reviewRank": 367,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mewgenics",
+      "steamAppId": "686060",
+      "reviewRank": 368,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Golf With Your Friends",
+      "steamAppId": "431240",
+      "reviewRank": 369,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Core Keeper",
+      "steamAppId": "1621690",
+      "reviewRank": 370,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Skul: The Hero Slayer",
+      "steamAppId": "1147560",
+      "reviewRank": 371,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DRAGON BALL: Sparking! ZERO",
+      "steamAppId": "1790600",
+      "reviewRank": 372,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Watch_Dogs™",
+      "steamAppId": "243470",
+      "reviewRank": 373,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Little Nightmares II",
+      "steamAppId": "860510",
+      "reviewRank": 374,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Long Drive",
+      "steamAppId": "1017180",
+      "reviewRank": 375,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Need for Speed™ Unbound",
+      "steamAppId": "1846380",
+      "reviewRank": 376,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hitman: Absolution™",
+      "steamAppId": "203140",
+      "reviewRank": 377,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Hungry Lamb: Traveling in the Late Ming Dynasty",
+      "steamAppId": "2593370",
+      "reviewRank": 378,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "PAYDAY 3",
+      "steamAppId": "1272080",
+      "reviewRank": 379,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Broforce",
+      "steamAppId": "274190",
+      "reviewRank": 380,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Resident Evil 5",
+      "steamAppId": "21690",
+      "reviewRank": 381,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Binding of Isaac",
+      "steamAppId": "113200",
+      "reviewRank": 382,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Saints Row: The Third",
+      "steamAppId": "55230",
+      "reviewRank": 383,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Alien: Isolation",
+      "steamAppId": "214490",
+      "reviewRank": 384,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Liar's Bar",
+      "steamAppId": "3097560",
+      "reviewRank": 385,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Windrose",
+      "steamAppId": "3041230",
+      "reviewRank": 386,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Car Mechanic Simulator 2018",
+      "steamAppId": "645630",
+      "reviewRank": 387,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "TCG Card Shop Simulator",
+      "steamAppId": "3070070",
+      "reviewRank": 388,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Jurassic World Evolution",
+      "steamAppId": "648350",
+      "reviewRank": 389,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Age of History II",
+      "steamAppId": "603850",
+      "reviewRank": 390,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DREDGE",
+      "steamAppId": "1562430",
+      "reviewRank": 391,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Besiege",
+      "steamAppId": "346010",
+      "reviewRank": 392,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "GUILTY GEAR -STRIVE-",
+      "steamAppId": "1384160",
+      "reviewRank": 393,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Rain World",
+      "steamAppId": "312520",
+      "reviewRank": 394,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Foxhole",
+      "steamAppId": "505460",
+      "reviewRank": 395,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Remnant: From the Ashes",
+      "steamAppId": "617290",
+      "reviewRank": 396,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "What Remains of Edith Finch",
+      "steamAppId": "501300",
+      "reviewRank": 397,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Spiritfarer®: Farewell Edition",
+      "steamAppId": "972660",
+      "reviewRank": 398,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "SOMA",
+      "steamAppId": "282140",
+      "reviewRank": 399,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "SnowRunner",
+      "steamAppId": "1465360",
+      "reviewRank": 400,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Chivalry 2",
+      "steamAppId": "1824220",
+      "reviewRank": 401,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Tabletop Simulator",
+      "steamAppId": "286160",
+      "reviewRank": 402,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Ghostrunner",
+      "steamAppId": "1139900",
+      "reviewRank": 403,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "REMNANT II®",
+      "steamAppId": "1282100",
+      "reviewRank": 404,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ACE COMBAT™ 7: SKIES UNKNOWN",
+      "steamAppId": "502500",
+      "reviewRank": 405,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Wolfenstein: The New Order",
+      "steamAppId": "201810",
+      "reviewRank": 406,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Deep Rock Galactic: Survivor",
+      "steamAppId": "2321470",
+      "reviewRank": 407,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "情感反诈模拟器",
+      "steamAppId": "3350200",
+      "reviewRank": 408,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "TEKKEN 8",
+      "steamAppId": "1778820",
+      "reviewRank": 409,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "CODE VEIN",
+      "steamAppId": "678960",
+      "reviewRank": 410,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Alan Wake",
+      "steamAppId": "108710",
+      "reviewRank": 411,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "STAR WARS™ Battlefront II (Classic, 2005)",
+      "steamAppId": "6060",
+      "reviewRank": 412,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "GTFO",
+      "steamAppId": "493520",
+      "reviewRank": 413,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "They Are Billions",
+      "steamAppId": "644930",
+      "reviewRank": 414,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Pummel Party",
+      "steamAppId": "880940",
+      "reviewRank": 415,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "OUTRIDERS",
+      "steamAppId": "680420",
+      "reviewRank": 416,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Plants vs. Zombies™ Garden Warfare 2: Deluxe Edition",
+      "steamAppId": "1922560",
+      "reviewRank": 417,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Batman™: Arkham Origins",
+      "steamAppId": "209000",
+      "reviewRank": 418,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Call of Duty: World at War",
+      "steamAppId": "10090",
+      "reviewRank": 419,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Atomic Heart",
+      "steamAppId": "668580",
+      "reviewRank": 420,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sid Meier's Civilization® VII",
+      "steamAppId": "1295660",
+      "reviewRank": 421,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Tom Clancy's Ghost Recon® Breakpoint",
+      "steamAppId": "2231380",
+      "reviewRank": 422,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DRAGON BALL XENOVERSE 2",
+      "steamAppId": "454650",
+      "reviewRank": 423,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Persona 3 Reload",
+      "steamAppId": "2161700",
+      "reviewRank": 424,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Marathon",
+      "steamAppId": "3065800",
+      "reviewRank": 425,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "FINAL FANTASY VII REMAKE INTERGRADE",
+      "steamAppId": "1462040",
+      "reviewRank": 426,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "WUCHANG: Fallen Feathers",
+      "steamAppId": "2277560",
+      "reviewRank": 427,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "FINAL FANTASY XV WINDOWS EDITION",
+      "steamAppId": "637650",
+      "reviewRank": 428,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Volcano Princess",
+      "steamAppId": "1669980",
+      "reviewRank": 429,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Chivalry: Medieval Warfare",
+      "steamAppId": "219640",
+      "reviewRank": 430,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "SILENT HILL 2",
+      "steamAppId": "2124490",
+      "reviewRank": 431,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Fallout 3: Game of the Year Edition",
+      "steamAppId": "22370",
+      "reviewRank": 432,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DRAGON BALL Z: KAKAROT",
+      "steamAppId": "851850",
+      "reviewRank": 433,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Slime Rancher 2",
+      "steamAppId": "1657630",
+      "reviewRank": 434,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Stranded Deep",
+      "steamAppId": "313120",
+      "reviewRank": 435,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Call of Duty®: Modern Warfare®",
+      "steamAppId": "2000950",
+      "reviewRank": 436,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Medieval Dynasty",
+      "steamAppId": "1129580",
+      "reviewRank": 437,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ENDER LILIES: Quietus of the Knights",
+      "steamAppId": "1369630",
+      "reviewRank": 438,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Backrooms: Escape Together",
+      "steamAppId": "2141730",
+      "reviewRank": 439,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dishonored 2",
+      "steamAppId": "403640",
+      "reviewRank": 440,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Elder Scrolls IV: Oblivion® Game of the Year Edition (2009)",
+      "steamAppId": "22330",
+      "reviewRank": 441,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "A Hat in Time",
+      "steamAppId": "253230",
+      "reviewRank": 442,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "REMATCH",
+      "steamAppId": "2138720",
+      "reviewRank": 443,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Abiotic Factor",
+      "steamAppId": "427410",
+      "reviewRank": 444,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "NARUTO TO BORUTO: SHINOBI STRIKER",
+      "steamAppId": "633230",
+      "reviewRank": 445,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Rising Storm 2: Vietnam",
+      "steamAppId": "418460",
+      "reviewRank": 446,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "PC Building Simulator",
+      "steamAppId": "621060",
+      "reviewRank": 447,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mafia III: Definitive Edition",
+      "steamAppId": "360430",
+      "reviewRank": 448,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "UNO",
+      "steamAppId": "470220",
+      "reviewRank": 449,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "SANABI",
+      "steamAppId": "1562700",
+      "reviewRank": 450,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Assassin's Creed Valhalla",
+      "steamAppId": "2208920",
+      "reviewRank": 451,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dragon Age™: The Veilguard",
+      "steamAppId": "1845910",
+      "reviewRank": 452,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Library Of Ruina",
+      "steamAppId": "1256670",
+      "reviewRank": 453,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Granblue Fantasy: Relink",
+      "steamAppId": "881020",
+      "reviewRank": 454,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Farming Simulator 25",
+      "steamAppId": "2300320",
+      "reviewRank": 455,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Ranch Simulator: Build, Hunt, Farm",
+      "steamAppId": "1119730",
+      "reviewRank": 456,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Firework",
+      "steamAppId": "1288310",
+      "reviewRank": 457,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Ultimate Chicken Horse",
+      "steamAppId": "386940",
+      "reviewRank": 458,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Just Cause 2",
+      "steamAppId": "8190",
+      "reviewRank": 459,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Victoria 3",
+      "steamAppId": "529340",
+      "reviewRank": 460,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Nine Sols",
+      "steamAppId": "1809540",
+      "reviewRank": 461,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "LIMBO",
+      "steamAppId": "48000",
+      "reviewRank": 462,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "古剑奇谭三(Gujian3)",
+      "steamAppId": "994280",
+      "reviewRank": 463,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "XCOM: Enemy Unknown",
+      "steamAppId": "200510",
+      "reviewRank": 464,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Game Dev Tycoon",
+      "steamAppId": "239820",
+      "reviewRank": 465,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Stanley Parable",
+      "steamAppId": "221910",
+      "reviewRank": 466,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Graveyard Keeper",
+      "steamAppId": "599140",
+      "reviewRank": 467,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Big Walk",
+      "steamAppId": "1478500",
+      "reviewRank": 468,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Killing Floor",
+      "steamAppId": "1250",
+      "reviewRank": 469,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Marvel’s Spider-Man: Miles Morales",
+      "steamAppId": "1817190",
+      "reviewRank": 470,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Jurassic World Evolution 2",
+      "steamAppId": "1244460",
+      "reviewRank": 471,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mortal Kombat X",
+      "steamAppId": "307780",
+      "reviewRank": 472,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Your Only Move Is HUSTLE",
+      "steamAppId": "2212330",
+      "reviewRank": 473,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DiRT Rally 2.0",
+      "steamAppId": "690790",
+      "reviewRank": 474,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Far Cry® Primal",
+      "steamAppId": "371660",
+      "reviewRank": 475,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Timberborn",
+      "steamAppId": "1062090",
+      "reviewRank": 476,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Inside the Backrooms",
+      "steamAppId": "1987080",
+      "reviewRank": 477,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Ryse: Son of Rome",
+      "steamAppId": "302510",
+      "reviewRank": 478,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "LEGO® Star Wars™: The Skywalker Saga",
+      "steamAppId": "920210",
+      "reviewRank": 479,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Lords of the Fallen",
+      "steamAppId": "1501750",
+      "reviewRank": 480,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Potion Craft: Alchemist Simulator",
+      "steamAppId": "1210320",
+      "reviewRank": 481,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "KovaaK's",
+      "steamAppId": "824270",
+      "reviewRank": 482,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "MudRunner",
+      "steamAppId": "675010",
+      "reviewRank": 483,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Beyond: Two Souls",
+      "steamAppId": "960990",
+      "reviewRank": 484,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Bully: Scholarship Edition",
+      "steamAppId": "12200",
+      "reviewRank": 485,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Prey",
+      "steamAppId": "480490",
+      "reviewRank": 486,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Banished",
+      "steamAppId": "242920",
+      "reviewRank": 487,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Pavlov",
+      "steamAppId": "555160",
+      "reviewRank": 488,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Wandering Sword",
+      "steamAppId": "1876890",
+      "reviewRank": 489,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dragon's Dogma: Dark Arisen",
+      "steamAppId": "367500",
+      "reviewRank": 490,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Thief Simulator",
+      "steamAppId": "704850",
+      "reviewRank": 491,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Walking Dead: The Telltale Definitive Series",
+      "steamAppId": "1449690",
+      "reviewRank": 492,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Car Mechanic Simulator 2021",
+      "steamAppId": "1190000",
+      "reviewRank": 493,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Age of Empires III: Definitive Edition",
+      "steamAppId": "933110",
+      "reviewRank": 494,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Danganronpa: Trigger Happy Havoc",
+      "steamAppId": "413410",
+      "reviewRank": 495,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Coffin of Andy and Leyley",
+      "steamAppId": "2378900",
+      "reviewRank": 496,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ATLAS",
+      "steamAppId": "834910",
+      "reviewRank": 497,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hero Siege",
+      "steamAppId": "269210",
+      "reviewRank": 498,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Far Cry® 6",
+      "steamAppId": "2369390",
+      "reviewRank": 499,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mafia II (Classic)",
+      "steamAppId": "50130",
+      "reviewRank": 500,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Clone Drone in the Danger Zone",
+      "steamAppId": "597170",
+      "reviewRank": 501,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "STAR WARS™ Empire at War - Gold Pack",
+      "steamAppId": "32470",
+      "reviewRank": 502,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "MX Bikes",
+      "steamAppId": "655500",
+      "reviewRank": 503,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Bright Memory: Infinite",
+      "steamAppId": "1178830",
+      "reviewRank": 504,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Last of Us™ Part II Remastered",
+      "steamAppId": "2531310",
+      "reviewRank": 505,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Love Is All Around",
+      "steamAppId": "2322560",
+      "reviewRank": 506,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ROUNDS",
+      "steamAppId": "1557740",
+      "reviewRank": 507,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Phoenix Wright: Ace Attorney Trilogy",
+      "steamAppId": "787480",
+      "reviewRank": 508,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Call of Duty®: Modern Warfare® 2 (2009)",
+      "steamAppId": "10180",
+      "reviewRank": 509,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Assassin’s Creed Shadows",
+      "steamAppId": "3159330",
+      "reviewRank": 510,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Men of War: Assault Squad 2",
+      "steamAppId": "244450",
+      "reviewRank": 511,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Marvel's Guardians of the Galaxy",
+      "steamAppId": "1088850",
+      "reviewRank": 512,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Wolfenstein II: The New Colossus",
+      "steamAppId": "612880",
+      "reviewRank": 513,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Forager",
+      "steamAppId": "751780",
+      "reviewRank": 514,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Unpacking",
+      "steamAppId": "1135690",
+      "reviewRank": 515,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "暖雪 Warm Snow",
+      "steamAppId": "1296830",
+      "reviewRank": 516,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "007 First Light",
+      "steamAppId": "3768760",
+      "reviewRank": 517,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Callisto Protocol™",
+      "steamAppId": "1544020",
+      "reviewRank": 518,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Journey",
+      "steamAppId": "638230",
+      "reviewRank": 519,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Marvel's Spider-Man 2",
+      "steamAppId": "2651280",
+      "reviewRank": 520,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "My Time at Portia",
+      "steamAppId": "666140",
+      "reviewRank": 521,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mouthwashing",
+      "steamAppId": "2475490",
+      "reviewRank": 522,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mortal Kombat 1",
+      "steamAppId": "1971870",
+      "reviewRank": 523,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Deadside",
+      "steamAppId": "895400",
+      "reviewRank": 524,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Pathfinder: Wrath of the Righteous - Enhanced Edition",
+      "steamAppId": "1184370",
+      "reviewRank": 525,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Warhammer 40,000: Rogue Trader",
+      "steamAppId": "2186680",
+      "reviewRank": 526,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Stanley Parable: Ultra Deluxe",
+      "steamAppId": "1703340",
+      "reviewRank": 527,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Stoneshard",
+      "steamAppId": "625960",
+      "reviewRank": 528,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Assetto Corsa Competizione",
+      "steamAppId": "805550",
+      "reviewRank": 529,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Trailmakers",
+      "steamAppId": "585420",
+      "reviewRank": 530,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "活俠傳",
+      "steamAppId": "1859910",
+      "reviewRank": 531,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "PRAGMATA",
+      "steamAppId": "3357650",
+      "reviewRank": 532,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Tainted Grail: The Fall of Avalon",
+      "steamAppId": "1466060",
+      "reviewRank": 533,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "嗜血印 Bloody Spell",
+      "steamAppId": "992300",
+      "reviewRank": 534,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "BONEWORKS",
+      "steamAppId": "823500",
+      "reviewRank": 535,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Nioh 2 – The Complete Edition",
+      "steamAppId": "1325200",
+      "reviewRank": 536,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Senren＊Banka",
+      "steamAppId": "1144400",
+      "reviewRank": 537,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "VA-11 Hall-A: Cyberpunk Bartender Action",
+      "steamAppId": "447530",
+      "reviewRank": 538,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "City Car Driving",
+      "steamAppId": "493490",
+      "reviewRank": 539,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Call of Duty®: WWII",
+      "steamAppId": "476600",
+      "reviewRank": 540,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Loop Hero",
+      "steamAppId": "1282730",
+      "reviewRank": 541,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Tom Clancy’s The Division® 2",
+      "steamAppId": "2221490",
+      "reviewRank": 542,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Brothers - A Tale of Two Sons",
+      "steamAppId": "225080",
+      "reviewRank": 543,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "CARRION",
+      "steamAppId": "953490",
+      "reviewRank": 544,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Wobbly Life",
+      "steamAppId": "1211020",
+      "reviewRank": 545,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Against the Storm",
+      "steamAppId": "1336490",
+      "reviewRank": 546,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Life is Strange: Before the Storm",
+      "steamAppId": "554620",
+      "reviewRank": 547,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Fields of Mistria",
+      "steamAppId": "2142790",
+      "reviewRank": 548,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DARK SOULS™ II",
+      "steamAppId": "236430",
+      "reviewRank": 549,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Rivals of Aether",
+      "steamAppId": "383980",
+      "reviewRank": 550,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Torchlight II",
+      "steamAppId": "200710",
+      "reviewRank": 551,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Call to Arms - Gates of Hell: Ostfront",
+      "steamAppId": "400750",
+      "reviewRank": 552,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "God of War Ragnarök",
+      "steamAppId": "2322010",
+      "reviewRank": 553,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Pacify",
+      "steamAppId": "967050",
+      "reviewRank": 554,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Crime Scene Cleaner",
+      "steamAppId": "1040200",
+      "reviewRank": 555,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Kingdom Two Crowns",
+      "steamAppId": "701160",
+      "reviewRank": 556,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DOOM: The Dark Ages",
+      "steamAppId": "3017860",
+      "reviewRank": 557,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "RuneScape: Dragonwilds",
+      "steamAppId": "1374490",
+      "reviewRank": 558,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Far Far West",
+      "steamAppId": "3124540",
+      "reviewRank": 559,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Return of the Obra Dinn",
+      "steamAppId": "653530",
+      "reviewRank": 560,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Slay the Princess — The Pristine Cut",
+      "steamAppId": "1989270",
+      "reviewRank": 561,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "LoveChoice 拣爱",
+      "steamAppId": "939400",
+      "reviewRank": 562,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Wolf Among Us",
+      "steamAppId": "250320",
+      "reviewRank": 563,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Wartales",
+      "steamAppId": "1527950",
+      "reviewRank": 564,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "South Park™: The Fractured But Whole™",
+      "steamAppId": "488790",
+      "reviewRank": 565,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Far Cry® New Dawn",
+      "steamAppId": "939960",
+      "reviewRank": 566,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Total War: WARHAMMER",
+      "steamAppId": "364360",
+      "reviewRank": 567,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Riders Republic",
+      "steamAppId": "2290180",
+      "reviewRank": 568,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Milk inside a bag of milk inside a bag of milk",
+      "steamAppId": "1392820",
+      "reviewRank": 569,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Steep™",
+      "steamAppId": "460920",
+      "reviewRank": 570,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Age of Mythology: Extended Edition",
+      "steamAppId": "266840",
+      "reviewRank": 571,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Borderlands: The Pre-Sequel",
+      "steamAppId": "261640",
+      "reviewRank": 572,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Draw & Guess",
+      "steamAppId": "1483870",
+      "reviewRank": 573,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Command & Conquer™ Remastered Collection",
+      "steamAppId": "1213210",
+      "reviewRank": 574,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Wreckfest",
+      "steamAppId": "228380",
+      "reviewRank": 575,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Danganronpa 2: Goodbye Despair",
+      "steamAppId": "413420",
+      "reviewRank": 576,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Assassin's Creed® Syndicate",
+      "steamAppId": "368500",
+      "reviewRank": 577,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "SIGNALIS",
+      "steamAppId": "1262350",
+      "reviewRank": 578,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mirror's Edge™",
+      "steamAppId": "17410",
+      "reviewRank": 579,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "L.A. Noire",
+      "steamAppId": "110800",
+      "reviewRank": 580,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Temtem",
+      "steamAppId": "745920",
+      "reviewRank": 581,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Chants of Sennaar",
+      "steamAppId": "1931770",
+      "reviewRank": 582,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Sims™ 3",
+      "steamAppId": "47890",
+      "reviewRank": 583,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "For The King",
+      "steamAppId": "527230",
+      "reviewRank": 584,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Unheard",
+      "steamAppId": "942970",
+      "reviewRank": 585,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "NBA 2K25",
+      "steamAppId": "2878980",
+      "reviewRank": 586,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Halls of Torment",
+      "steamAppId": "2218750",
+      "reviewRank": 587,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Shadow Tactics: Blades of the Shogun",
+      "steamAppId": "418240",
+      "reviewRank": 588,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Town of Salem",
+      "steamAppId": "334230",
+      "reviewRank": 589,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "BlazBlue Entropy Effect",
+      "steamAppId": "2273430",
+      "reviewRank": 590,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Deus Ex: Mankind Divided",
+      "steamAppId": "337000",
+      "reviewRank": 591,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Magical Girl Witch Trials (魔法少女ノ魔女裁判)",
+      "steamAppId": "3101040",
+      "reviewRank": 592,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Doki Doki Literature Club Plus!",
+      "steamAppId": "1388880",
+      "reviewRank": 593,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ASTLIBRA Revision",
+      "steamAppId": "1718570",
+      "reviewRank": 594,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "inZOI",
+      "steamAppId": "2456740",
+      "reviewRank": 595,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Room",
+      "steamAppId": "288160",
+      "reviewRank": 596,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Kingdoms and Castles",
+      "steamAppId": "569480",
+      "reviewRank": 597,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Super Meat Boy",
+      "steamAppId": "40800",
+      "reviewRank": 598,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Anno 1800",
+      "steamAppId": "916440",
+      "reviewRank": 599,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Bright Memory",
+      "steamAppId": "955050",
+      "reviewRank": 600,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "UNCHARTED™: Legacy of Thieves Collection",
+      "steamAppId": "1659420",
+      "reviewRank": 601,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DJMAX RESPECT V",
+      "steamAppId": "960170",
+      "reviewRank": 602,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Half Sword",
+      "steamAppId": "2397300",
+      "reviewRank": 603,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Bloodstained: Ritual of the Night",
+      "steamAppId": "692850",
+      "reviewRank": 604,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "东方夜雀食堂 - Touhou Mystia's Izakaya",
+      "steamAppId": "1584090",
+      "reviewRank": 605,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Starship Troopers: Extermination",
+      "steamAppId": "1268750",
+      "reviewRank": 606,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Nioh: Complete Edition",
+      "steamAppId": "485510",
+      "reviewRank": 607,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Stacklands",
+      "steamAppId": "1948280",
+      "reviewRank": 608,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dwarf Fortress",
+      "steamAppId": "975370",
+      "reviewRank": 609,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Paint the Town Red",
+      "steamAppId": "337320",
+      "reviewRank": 610,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Talos Principle",
+      "steamAppId": "257510",
+      "reviewRank": 611,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ShellShock Live",
+      "steamAppId": "326460",
+      "reviewRank": 612,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mafia II: Definitive Edition",
+      "steamAppId": "1030830",
+      "reviewRank": 613,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Empyrion - Galactic Survival",
+      "steamAppId": "383120",
+      "reviewRank": 614,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Generation Zero®",
+      "steamAppId": "704270",
+      "reviewRank": 615,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Verdun",
+      "steamAppId": "242860",
+      "reviewRank": 616,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dragon Age: Origins - Ultimate Edition",
+      "steamAppId": "47810",
+      "reviewRank": 617,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "RoboCop: Rogue City",
+      "steamAppId": "1681430",
+      "reviewRank": 618,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Superliminal",
+      "steamAppId": "1049410",
+      "reviewRank": 619,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "STAR WARS™ Knights of the Old Republic™",
+      "steamAppId": "32370",
+      "reviewRank": 620,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Zero Hour",
+      "steamAppId": "1359090",
+      "reviewRank": 621,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Blood and Bacon",
+      "steamAppId": "434570",
+      "reviewRank": 622,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hand Simulator",
+      "steamAppId": "657200",
+      "reviewRank": 623,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "俠之道(PathOfWuxia)",
+      "steamAppId": "1189630",
+      "reviewRank": 624,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Bastion",
+      "steamAppId": "107100",
+      "reviewRank": 625,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Pathfinder: Kingmaker — Enhanced Plus Edition",
+      "steamAppId": "640820",
+      "reviewRank": 626,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Yakuza: Like a Dragon",
+      "steamAppId": "1235140",
+      "reviewRank": 627,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Alice: Madness Returns",
+      "steamAppId": "19680",
+      "reviewRank": 628,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Universe Sandbox",
+      "steamAppId": "230290",
+      "reviewRank": 629,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sally Face - Episode One",
+      "steamAppId": "541570",
+      "reviewRank": 630,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "No, I'm not a Human",
+      "steamAppId": "3180070",
+      "reviewRank": 631,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Resident Evil",
+      "steamAppId": "304240",
+      "reviewRank": 632,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Transistor",
+      "steamAppId": "237930",
+      "reviewRank": 633,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Kerbal Space Program 2",
+      "steamAppId": "954850",
+      "reviewRank": 634,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "20 Minutes Till Dawn",
+      "steamAppId": "1966900",
+      "reviewRank": 635,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "SUPERHOT",
+      "steamAppId": "322500",
+      "reviewRank": 636,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Call of Duty®: Modern Warfare® II",
+      "steamAppId": "3595230",
+      "reviewRank": 637,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Divinity: Original Sin - Enhanced Edition",
+      "steamAppId": "373420",
+      "reviewRank": 638,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Assassin's Creed Black Flag Resynced",
+      "steamAppId": "3751950",
+      "reviewRank": 639,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Tales of ARISE",
+      "steamAppId": "740130",
+      "reviewRank": 640,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Need for Speed™ Payback",
+      "steamAppId": "1262580",
+      "reviewRank": 641,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Bayonetta",
+      "steamAppId": "460790",
+      "reviewRank": 642,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hi-Fi RUSH",
+      "steamAppId": "1817230",
+      "reviewRank": 643,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dorfromantik",
+      "steamAppId": "1455840",
+      "reviewRank": 644,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Total War: MEDIEVAL II – Definitive Edition",
+      "steamAppId": "4700",
+      "reviewRank": 645,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Heavy Rain",
+      "steamAppId": "960910",
+      "reviewRank": 646,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Tiny Bunny",
+      "steamAppId": "1421250",
+      "reviewRank": 647,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Transport Fever 2",
+      "steamAppId": "1066780",
+      "reviewRank": 648,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hydroneer",
+      "steamAppId": "1106840",
+      "reviewRank": 649,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hello Neighbor",
+      "steamAppId": "521890",
+      "reviewRank": 650,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "觅长生",
+      "steamAppId": "1189490",
+      "reviewRank": 651,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Total War: ATTILA",
+      "steamAppId": "325610",
+      "reviewRank": 652,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Gothic 1 Remake",
+      "steamAppId": "1297900",
+      "reviewRank": 653,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Walking Dead: Season Two",
+      "steamAppId": "261030",
+      "reviewRank": 654,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Holdfast: Nations At War",
+      "steamAppId": "589290",
+      "reviewRank": 655,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Two Point Hospital",
+      "steamAppId": "535930",
+      "reviewRank": 656,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Crab Champions",
+      "steamAppId": "774801",
+      "reviewRank": 657,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Bendy and the Ink Machine",
+      "steamAppId": "622650",
+      "reviewRank": 658,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Escapists 2",
+      "steamAppId": "641990",
+      "reviewRank": 659,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "F1® 25",
+      "steamAppId": "3059520",
+      "reviewRank": 660,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Broken Arrow",
+      "steamAppId": "1604270",
+      "reviewRank": 661,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "FINAL FANTASY VII REBIRTH",
+      "steamAppId": "2909400",
+      "reviewRank": 662,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Battle Brothers",
+      "steamAppId": "365360",
+      "reviewRank": 663,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dead Space™ 2",
+      "steamAppId": "47780",
+      "reviewRank": 664,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Tricolour Lovestory",
+      "steamAppId": "668630",
+      "reviewRank": 665,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ICEY",
+      "steamAppId": "553640",
+      "reviewRank": 666,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hatred",
+      "steamAppId": "341940",
+      "reviewRank": 667,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "NBA 2K26",
+      "steamAppId": "3472040",
+      "reviewRank": 668,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Librarian: Tidy Up the Arcane Library!",
+      "steamAppId": "4197610",
+      "reviewRank": 669,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Titan Quest Anniversary Edition",
+      "steamAppId": "475150",
+      "reviewRank": 670,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Soulstone Survivors",
+      "steamAppId": "2066020",
+      "reviewRank": 671,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Who's Your Daddy?!",
+      "steamAppId": "427730",
+      "reviewRank": 672,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "UBOAT",
+      "steamAppId": "494840",
+      "reviewRank": 673,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Need for Speed™",
+      "steamAppId": "1262540",
+      "reviewRank": 674,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "HELLDIVERS™ Dive Harder Edition",
+      "steamAppId": "394510",
+      "reviewRank": 675,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DOOM + DOOM II",
+      "steamAppId": "2280",
+      "reviewRank": 676,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Half-Life: Opposing Force",
+      "steamAppId": "50",
+      "reviewRank": 677,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Metaphor: ReFantazio",
+      "steamAppId": "2679460",
+      "reviewRank": 678,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Resident Evil Revelations 2",
+      "steamAppId": "287290",
+      "reviewRank": 679,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Need for Speed™ Most Wanted",
+      "steamAppId": "1262560",
+      "reviewRank": 680,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "STEINS;GATE",
+      "steamAppId": "412830",
+      "reviewRank": 681,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Deus Ex: Human Revolution - Director's Cut",
+      "steamAppId": "238010",
+      "reviewRank": 682,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "X4: Foundations",
+      "steamAppId": "392160",
+      "reviewRank": 683,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Europa Universalis V",
+      "steamAppId": "3450310",
+      "reviewRank": 684,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sniper Elite 5",
+      "steamAppId": "1029690",
+      "reviewRank": 685,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "World War Z",
+      "steamAppId": "699130",
+      "reviewRank": 686,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "BALL x PIT",
+      "steamAppId": "2062430",
+      "reviewRank": 687,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sultan's Game",
+      "steamAppId": "3117820",
+      "reviewRank": 688,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Duck Game",
+      "steamAppId": "312530",
+      "reviewRank": 689,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Assassin’s Creed® Brotherhood",
+      "steamAppId": "48190",
+      "reviewRank": 690,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "BioShock™",
+      "steamAppId": "7670",
+      "reviewRank": 691,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "CloverPit",
+      "steamAppId": "3314790",
+      "reviewRank": 692,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Rhythm Doctor",
+      "steamAppId": "774181",
+      "reviewRank": 693,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Workers & Resources: Soviet Republic",
+      "steamAppId": "784150",
+      "reviewRank": 694,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Crew Motorfest",
+      "steamAppId": "2698940",
+      "reviewRank": 695,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Wayfinder",
+      "steamAppId": "1171690",
+      "reviewRank": 696,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "STAR WARS™: Squadrons",
+      "steamAppId": "1222730",
+      "reviewRank": 697,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Contraband Police",
+      "steamAppId": "756800",
+      "reviewRank": 698,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "SurrounDead",
+      "steamAppId": "1645820",
+      "reviewRank": 699,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mindustry",
+      "steamAppId": "1127400",
+      "reviewRank": 700,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Red Orchestra 2: Heroes of Stalingrad with Rising Storm",
+      "steamAppId": "35450",
+      "reviewRank": 701,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Outward Definitive Edition",
+      "steamAppId": "794260",
+      "reviewRank": 702,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Risk of Rain Returns",
+      "steamAppId": "1337520",
+      "reviewRank": 703,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Company of Heroes 3",
+      "steamAppId": "1677280",
+      "reviewRank": 704,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Golf It!",
+      "steamAppId": "571740",
+      "reviewRank": 705,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dinkum",
+      "steamAppId": "1062520",
+      "reviewRank": 706,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Necesse",
+      "steamAppId": "1169040",
+      "reviewRank": 707,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Valiant Hearts: The Great War™ / Soldats Inconnus : Mémoires de la Grande Guerre™",
+      "steamAppId": "260230",
+      "reviewRank": 708,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "My Friend Pedro",
+      "steamAppId": "557340",
+      "reviewRank": 709,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Farthest Frontier",
+      "steamAppId": "1044720",
+      "reviewRank": 710,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "FINAL FANTASY XVI",
+      "steamAppId": "2515020",
+      "reviewRank": 711,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "FAR: Lone Sails",
+      "steamAppId": "609320",
+      "reviewRank": 712,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Darkest Dungeon® II",
+      "steamAppId": "1940340",
+      "reviewRank": 713,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "BioShock™ 2 Remastered",
+      "steamAppId": "409720",
+      "reviewRank": 714,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sonic Mania",
+      "steamAppId": "584400",
+      "reviewRank": 715,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Summer Memories",
+      "steamAppId": "1227890",
+      "reviewRank": 716,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "There Is No Game: Wrong Dimension",
+      "steamAppId": "1240210",
+      "reviewRank": 717,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "My Time at Sandrock",
+      "steamAppId": "1084600",
+      "reviewRank": 718,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dead Island Definitive Edition",
+      "steamAppId": "383150",
+      "reviewRank": 719,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Just Shapes & Beats",
+      "steamAppId": "531510",
+      "reviewRank": 720,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Shadow Warrior 2",
+      "steamAppId": "324800",
+      "reviewRank": 721,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "GoreBox",
+      "steamAppId": "2027330",
+      "reviewRank": 722,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Assassin's Creed™: Director's Cut Edition",
+      "steamAppId": "15100",
+      "reviewRank": 723,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Gas Station Simulator",
+      "steamAppId": "1149620",
+      "reviewRank": 724,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Five Nights at Freddy's 2",
+      "steamAppId": "332800",
+      "reviewRank": 725,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "HuniePop",
+      "steamAppId": "339800",
+      "reviewRank": 726,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dead Island 2",
+      "steamAppId": "934700",
+      "reviewRank": 727,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sonic Adventure 2",
+      "steamAppId": "213610",
+      "reviewRank": 728,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "PICO PARK",
+      "steamAppId": "1509960",
+      "reviewRank": 729,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mini Motorways",
+      "steamAppId": "1127500",
+      "reviewRank": 730,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Crypt of the NecroDancer",
+      "steamAppId": "247080",
+      "reviewRank": 731,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hurtworld",
+      "steamAppId": "393420",
+      "reviewRank": 732,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Depth",
+      "steamAppId": "274940",
+      "reviewRank": 733,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Just Cause 4 Reloaded",
+      "steamAppId": "517630",
+      "reviewRank": 734,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "NEKOPARA Vol. 1",
+      "steamAppId": "333600",
+      "reviewRank": 735,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Cruelty Squad",
+      "steamAppId": "1388770",
+      "reviewRank": 736,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Microsoft Flight Simulator X: Steam Edition",
+      "steamAppId": "314160",
+      "reviewRank": 737,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Foundation",
+      "steamAppId": "690830",
+      "reviewRank": 738,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Call of Duty®: Black Ops II",
+      "steamAppId": "202970",
+      "reviewRank": 739,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Quantum Break",
+      "steamAppId": "474960",
+      "reviewRank": 740,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Beholder",
+      "steamAppId": "475550",
+      "reviewRank": 741,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Pro Soccer Online",
+      "steamAppId": "1583320",
+      "reviewRank": 742,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "LIZARDS MUST DIE",
+      "steamAppId": "2532550",
+      "reviewRank": 743,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Chinese Parents",
+      "steamAppId": "736190",
+      "reviewRank": 744,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Thronefall",
+      "steamAppId": "2239150",
+      "reviewRank": 745,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Skullgirls 2nd Encore",
+      "steamAppId": "245170",
+      "reviewRank": 746,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Farming Simulator 17",
+      "steamAppId": "447020",
+      "reviewRank": 747,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "STAR WARS Zero Company™",
+      "steamAppId": "2075800",
+      "reviewRank": 748,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "BATTLETECH",
+      "steamAppId": "637090",
+      "reviewRank": 749,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "AI LIMIT",
+      "steamAppId": "2407270",
+      "reviewRank": 750,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "LEGO® Marvel™ Super Heroes",
+      "steamAppId": "249130",
+      "reviewRank": 751,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Miscreated",
+      "steamAppId": "299740",
+      "reviewRank": 752,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dead Space (2008)",
+      "steamAppId": "17470",
+      "reviewRank": 753,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Tiny Glade",
+      "steamAppId": "2198150",
+      "reviewRank": 754,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Untitled Goose Game",
+      "steamAppId": "837470",
+      "reviewRank": 755,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ANIMAL WELL",
+      "steamAppId": "813230",
+      "reviewRank": 756,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sonic Frontiers",
+      "steamAppId": "1237320",
+      "reviewRank": 757,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hot Dogs, Horseshoes & Hand Grenades",
+      "steamAppId": "450540",
+      "reviewRank": 758,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "SpeedRunners",
+      "steamAppId": "207140",
+      "reviewRank": 759,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "大侠立志传",
+      "steamAppId": "1948980",
+      "reviewRank": 760,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Darkwood",
+      "steamAppId": "274520",
+      "reviewRank": 761,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "GROUND BRANCH",
+      "steamAppId": "16900",
+      "reviewRank": 762,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "STAR WARS™ Knights of the Old Republic™ II - The Sith Lords™",
+      "steamAppId": "208580",
+      "reviewRank": 763,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Microsoft Flight Simulator 2024",
+      "steamAppId": "2537590",
+      "reviewRank": 764,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Elder Scrolls III: Morrowind® Game of the Year Edition",
+      "steamAppId": "22320",
+      "reviewRank": 765,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Road 96 🛣",
+      "steamAppId": "1466640",
+      "reviewRank": 766,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Call of Duty®: Black Ops",
+      "steamAppId": "42700",
+      "reviewRank": 767,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "BidKing:竞拍之王",
+      "steamAppId": "4128580",
+      "reviewRank": 768,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Disney Dreamlight Valley",
+      "steamAppId": "1401590",
+      "reviewRank": 769,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Riftbreaker",
+      "steamAppId": "780310",
+      "reviewRank": 770,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Danganronpa V3: Killing Harmony",
+      "steamAppId": "567640",
+      "reviewRank": 771,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Maneater",
+      "steamAppId": "629820",
+      "reviewRank": 772,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Call of Duty® 4: Modern Warfare® (2007)",
+      "steamAppId": "7940",
+      "reviewRank": 773,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Grounded 2",
+      "steamAppId": "2661300",
+      "reviewRank": 774,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "HUMANKIND™",
+      "steamAppId": "1124300",
+      "reviewRank": 775,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Call of Duty®: Black Ops Cold War",
+      "steamAppId": "1985810",
+      "reviewRank": 776,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Gamble With Your Friends",
+      "steamAppId": "3892270",
+      "reviewRank": 777,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sifu",
+      "steamAppId": "2138710",
+      "reviewRank": 778,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sun Haven",
+      "steamAppId": "1432860",
+      "reviewRank": 779,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DUSK",
+      "steamAppId": "519860",
+      "reviewRank": 780,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Call of Duty®: Modern Warfare® III",
+      "steamAppId": "3595270",
+      "reviewRank": 781,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ABZU",
+      "steamAppId": "384190",
+      "reviewRank": 782,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Coral Island",
+      "steamAppId": "1158160",
+      "reviewRank": 783,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "PAYDAY™ The Heist",
+      "steamAppId": "24240",
+      "reviewRank": 784,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Serious Sam 3: BFE",
+      "steamAppId": "41070",
+      "reviewRank": 785,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Football Manager 26",
+      "steamAppId": "3551340",
+      "reviewRank": 786,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "9 Kings",
+      "steamAppId": "2784470",
+      "reviewRank": 787,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Pacific Drive",
+      "steamAppId": "1458140",
+      "reviewRank": 788,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Bopl Battle",
+      "steamAppId": "1686940",
+      "reviewRank": 789,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Aliens: Fireteam Elite",
+      "steamAppId": "1549970",
+      "reviewRank": 790,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "NieR Replicant™ ver.1.22474487139...",
+      "steamAppId": "1113560",
+      "reviewRank": 791,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Evil Within",
+      "steamAppId": "268050",
+      "reviewRank": 792,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Assassin’s Creed® Rogue",
+      "steamAppId": "311560",
+      "reviewRank": 793,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ATRI -My Dear Moments-",
+      "steamAppId": "1230140",
+      "reviewRank": 794,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Counter-Strike: Condition Zero",
+      "steamAppId": "80",
+      "reviewRank": 795,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sniper Elite 3",
+      "steamAppId": "238090",
+      "reviewRank": 796,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Forever Winter",
+      "steamAppId": "2828860",
+      "reviewRank": 797,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "部落与弯刀 Sands of Salzaar",
+      "steamAppId": "1094520",
+      "reviewRank": 798,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Before Your Eyes",
+      "steamAppId": "1082430",
+      "reviewRank": 799,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Total War: EMPIRE – Definitive Edition",
+      "steamAppId": "10500",
+      "reviewRank": 800,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "A Plague Tale: Requiem",
+      "steamAppId": "1182900",
+      "reviewRank": 801,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Gears 5",
+      "steamAppId": "1097840",
+      "reviewRank": 802,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The First Berserker: Khazan",
+      "steamAppId": "2680010",
+      "reviewRank": 803,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Forts",
+      "steamAppId": "410900",
+      "reviewRank": 804,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mafia: The Old Country",
+      "steamAppId": "1941540",
+      "reviewRank": 805,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Age of Mythology: Retold",
+      "steamAppId": "1934680",
+      "reviewRank": 806,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Fear & Hunger",
+      "steamAppId": "1002300",
+      "reviewRank": 807,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Blood of Dawnwalker",
+      "steamAppId": "3751260",
+      "reviewRank": 808,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Room Two",
+      "steamAppId": "425580",
+      "reviewRank": 809,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Baba Is You",
+      "steamAppId": "736260",
+      "reviewRank": 810,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Frostpunk 2",
+      "steamAppId": "1601580",
+      "reviewRank": 811,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DmC: Devil May Cry",
+      "steamAppId": "220440",
+      "reviewRank": 812,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Call of Juarez: Gunslinger",
+      "steamAppId": "204450",
+      "reviewRank": 813,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Red Dead Redemption",
+      "steamAppId": "2668510",
+      "reviewRank": 814,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Death Must Die",
+      "steamAppId": "2334730",
+      "reviewRank": 815,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Wo Long: Fallen Dynasty",
+      "steamAppId": "1448440",
+      "reviewRank": 816,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Milk outside a bag of milk outside a bag of milk",
+      "steamAppId": "1604000",
+      "reviewRank": 817,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Feed and Grow: Fish",
+      "steamAppId": "429050",
+      "reviewRank": 818,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "LEGO® Star Wars™ - The Complete Saga",
+      "steamAppId": "32440",
+      "reviewRank": 819,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Fran Bow",
+      "steamAppId": "362680",
+      "reviewRank": 820,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Risk of Rain (2013)",
+      "steamAppId": "248820",
+      "reviewRank": 821,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "High On Life",
+      "steamAppId": "1583230",
+      "reviewRank": 822,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Horizon Forbidden West™ Complete Edition",
+      "steamAppId": "2420110",
+      "reviewRank": 823,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Paralives",
+      "steamAppId": "1118520",
+      "reviewRank": 824,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mortal Shell II",
+      "steamAppId": "2584270",
+      "reviewRank": 825,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "TerraTech",
+      "steamAppId": "285920",
+      "reviewRank": 826,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sunkenland",
+      "steamAppId": "2080690",
+      "reviewRank": 827,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "XCOM®: Chimera Squad",
+      "steamAppId": "882100",
+      "reviewRank": 828,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "MISERY",
+      "steamAppId": "2119830",
+      "reviewRank": 829,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The NOexistenceN of you AND me",
+      "steamAppId": "2873080",
+      "reviewRank": 830,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Amnesia: The Dark Descent",
+      "steamAppId": "57300",
+      "reviewRank": 831,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Death's Door",
+      "steamAppId": "894020",
+      "reviewRank": 832,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Car For Sale Simulator",
+      "steamAppId": "2248760",
+      "reviewRank": 833,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Last Oasis",
+      "steamAppId": "903950",
+      "reviewRank": 834,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Bellwright",
+      "steamAppId": "1812450",
+      "reviewRank": 835,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sonic Generations Collection",
+      "steamAppId": "71340",
+      "reviewRank": 836,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Vampyr",
+      "steamAppId": "427290",
+      "reviewRank": 837,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Heroes® of Might & Magic® III - HD Edition",
+      "steamAppId": "297000",
+      "reviewRank": 838,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Salt and Sanctuary",
+      "steamAppId": "283640",
+      "reviewRank": 839,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Descenders",
+      "steamAppId": "681280",
+      "reviewRank": 840,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mon Bazou",
+      "steamAppId": "1520370",
+      "reviewRank": 841,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Townscaper",
+      "steamAppId": "1291340",
+      "reviewRank": 842,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "FINAL FANTASY X/X-2 HD Remaster",
+      "steamAppId": "359870",
+      "reviewRank": 843,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Heroes of Might and Magic: Olden Era",
+      "steamAppId": "3105440",
+      "reviewRank": 844,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Beginner's Guide",
+      "steamAppId": "303210",
+      "reviewRank": 845,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "VTOL VR",
+      "steamAppId": "667970",
+      "reviewRank": 846,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Monster Train",
+      "steamAppId": "1102190",
+      "reviewRank": 847,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DEATHLOOP",
+      "steamAppId": "1252330",
+      "reviewRank": 848,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Tropico 6",
+      "steamAppId": "492720",
+      "reviewRank": 849,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Solasta: Crown of the Magister",
+      "steamAppId": "1096530",
+      "reviewRank": 850,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Devil May Cry HD Collection",
+      "steamAppId": "631510",
+      "reviewRank": 851,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Evil Within 2",
+      "steamAppId": "601430",
+      "reviewRank": 852,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Texas Chain Saw Massacre",
+      "steamAppId": "1433140",
+      "reviewRank": 853,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Spelunky 2",
+      "steamAppId": "418530",
+      "reviewRank": 854,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DYNASTY WARRIORS: ORIGINS",
+      "steamAppId": "2384580",
+      "reviewRank": 855,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Neon Abyss",
+      "steamAppId": "788100",
+      "reviewRank": 856,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hatsune Miku: Project DIVA Mega Mix+",
+      "steamAppId": "1761390",
+      "reviewRank": 857,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Ascent",
+      "steamAppId": "979690",
+      "reviewRank": 858,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "FlatOut 2",
+      "steamAppId": "2990",
+      "reviewRank": 859,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Warhammer 40,000: Inquisitor - Martyr",
+      "steamAppId": "527430",
+      "reviewRank": 860,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Test",
+      "steamAppId": "1241510",
+      "reviewRank": 861,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Train Simulator Classic",
+      "steamAppId": "24010",
+      "reviewRank": 862,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "SILENT HILL f",
+      "steamAppId": "2947440",
+      "reviewRank": 863,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hardspace: Shipbreaker",
+      "steamAppId": "1161580",
+      "reviewRank": 864,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Imperator: Rome",
+      "steamAppId": "859580",
+      "reviewRank": 865,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "A Short Hike",
+      "steamAppId": "1055540",
+      "reviewRank": 866,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Tom Clancy’s Splinter Cell Blacklist",
+      "steamAppId": "235600",
+      "reviewRank": 867,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Assassin's Creed® Revelations",
+      "steamAppId": "201870",
+      "reviewRank": 868,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Gorogoa",
+      "steamAppId": "557600",
+      "reviewRank": 869,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ATLYSS",
+      "steamAppId": "2768430",
+      "reviewRank": 870,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dragon Age™ Inquisition",
+      "steamAppId": "1222690",
+      "reviewRank": 871,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "X-Plane 11",
+      "steamAppId": "269950",
+      "reviewRank": 872,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Undisputed",
+      "steamAppId": "1451190",
+      "reviewRank": 873,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Roboquest",
+      "steamAppId": "692890",
+      "reviewRank": 874,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dome Keeper",
+      "steamAppId": "1637320",
+      "reviewRank": 875,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Magicka",
+      "steamAppId": "42910",
+      "reviewRank": 876,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "PlateUp!",
+      "steamAppId": "1599600",
+      "reviewRank": 877,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Into the Breach",
+      "steamAppId": "590380",
+      "reviewRank": 878,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "My Winter Car",
+      "steamAppId": "4164420",
+      "reviewRank": 879,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Amazing Cultivation Simulator",
+      "steamAppId": "955900",
+      "reviewRank": 880,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Demonologist",
+      "steamAppId": "1929610",
+      "reviewRank": 881,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Backpack Battles",
+      "steamAppId": "2427700",
+      "reviewRank": 882,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Police Simulator: Patrol Officers",
+      "steamAppId": "997010",
+      "reviewRank": 883,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ORION: Prelude",
+      "steamAppId": "104900",
+      "reviewRank": 884,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Vampire Crawlers: The Turbo Wildcard from Vampire Survivors",
+      "steamAppId": "3265700",
+      "reviewRank": 885,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "A Game About Digging A Hole™",
+      "steamAppId": "3244220",
+      "reviewRank": 886,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Squad 44",
+      "steamAppId": "736220",
+      "reviewRank": 887,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "港詭實錄ParanormalHK",
+      "steamAppId": "1178490",
+      "reviewRank": 888,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "BONELAB",
+      "steamAppId": "1592190",
+      "reviewRank": 889,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Cairn",
+      "steamAppId": "1588550",
+      "reviewRank": 890,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Half-Life: Blue Shift",
+      "steamAppId": "130",
+      "reviewRank": 891,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Project Wingman",
+      "steamAppId": "895870",
+      "reviewRank": 892,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Age of History 3",
+      "steamAppId": "2772750",
+      "reviewRank": 893,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Minecraft Dungeons",
+      "steamAppId": "1672970",
+      "reviewRank": 894,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Warhammer 40,000: Space Marine - Anniversary Edition",
+      "steamAppId": "55150",
+      "reviewRank": 895,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Soulmask",
+      "steamAppId": "2646460",
+      "reviewRank": 896,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Far Cry 3 - Blood Dragon",
+      "steamAppId": "233270",
+      "reviewRank": 897,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "GreedFall",
+      "steamAppId": "606880",
+      "reviewRank": 898,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "60 Seconds! Reatomized",
+      "steamAppId": "1012880",
+      "reviewRank": 899,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Children of Morta",
+      "steamAppId": "330020",
+      "reviewRank": 900,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Lost Castle / 失落城堡",
+      "steamAppId": "434650",
+      "reviewRank": 901,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Super Hexagon",
+      "steamAppId": "221640",
+      "reviewRank": 902,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Skater XL - The Ultimate Skateboarding Game",
+      "steamAppId": "962730",
+      "reviewRank": 903,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Borderlands Game of the Year Enhanced",
+      "steamAppId": "729040",
+      "reviewRank": 904,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Nubby's Number Factory",
+      "steamAppId": "3191030",
+      "reviewRank": 905,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mechabellum",
+      "steamAppId": "669330",
+      "reviewRank": 906,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Drug Dealer Simulator",
+      "steamAppId": "682990",
+      "reviewRank": 907,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Wolfenstein: The Old Blood",
+      "steamAppId": "350080",
+      "reviewRank": 908,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ACE COMBAT 8: WINGS OF THEVE",
+      "steamAppId": "2288340",
+      "reviewRank": 909,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Drive Beyond Horizons",
+      "steamAppId": "2625420",
+      "reviewRank": 910,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Finding Paradise",
+      "steamAppId": "337340",
+      "reviewRank": 911,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Total War: NAPOLEON – Definitive Edition",
+      "steamAppId": "34030",
+      "reviewRank": 912,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Viscera Cleanup Detail",
+      "steamAppId": "246900",
+      "reviewRank": 913,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Fallout 3",
+      "steamAppId": "22300",
+      "reviewRank": 914,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Machinarium",
+      "steamAppId": "40700",
+      "reviewRank": 915,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Placid Plastic Duck Simulator",
+      "steamAppId": "1999360",
+      "reviewRank": 916,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dressmaker",
+      "steamAppId": "4019220",
+      "reviewRank": 917,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Night in the Woods",
+      "steamAppId": "481510",
+      "reviewRank": 918,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Room 4: Old Sins",
+      "steamAppId": "1361320",
+      "reviewRank": 919,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Blue Prince",
+      "steamAppId": "1569580",
+      "reviewRank": 920,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Cooking Simulator",
+      "steamAppId": "641320",
+      "reviewRank": 921,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Empires of the Undergrowth",
+      "steamAppId": "463530",
+      "reviewRank": 922,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "BIGFOOT",
+      "steamAppId": "509980",
+      "reviewRank": 923,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "CarX Street",
+      "steamAppId": "1114150",
+      "reviewRank": 924,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mage Arena",
+      "steamAppId": "3716600",
+      "reviewRank": 925,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Tiny Tina's Wonderlands",
+      "steamAppId": "1286680",
+      "reviewRank": 926,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Last Campfire",
+      "steamAppId": "990630",
+      "reviewRank": 927,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Craftopia",
+      "steamAppId": "1307550",
+      "reviewRank": 928,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Titan Quest II",
+      "steamAppId": "1154030",
+      "reviewRank": 929,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "No More Room in Hell 2",
+      "steamAppId": "292000",
+      "reviewRank": 930,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Farm Together",
+      "steamAppId": "673950",
+      "reviewRank": 931,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "DRAGON BALL XENOVERSE",
+      "steamAppId": "323470",
+      "reviewRank": 932,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Stronghold Crusader HD (2012)",
+      "steamAppId": "40970",
+      "reviewRank": 933,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Call of Duty®: Infinite Warfare",
+      "steamAppId": "292730",
+      "reviewRank": 934,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Shelldiver",
+      "steamAppId": "3862670",
+      "reviewRank": 935,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Injustice™ 2",
+      "steamAppId": "627270",
+      "reviewRank": 936,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Far Cry® 2",
+      "steamAppId": "19900",
+      "reviewRank": 937,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Tribes of Midgard",
+      "steamAppId": "858820",
+      "reviewRank": 938,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Walking Dead: The Final Season",
+      "steamAppId": "866800",
+      "reviewRank": 939,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Day of Infamy",
+      "steamAppId": "447820",
+      "reviewRank": 940,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Witchfire",
+      "steamAppId": "3156770",
+      "reviewRank": 941,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Call to Arms",
+      "steamAppId": "302670",
+      "reviewRank": 942,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Thief",
+      "steamAppId": "239160",
+      "reviewRank": 943,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "FreshWomen - Season 1",
+      "steamAppId": "1350650",
+      "reviewRank": 944,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Witness",
+      "steamAppId": "210970",
+      "reviewRank": 945,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Neon White",
+      "steamAppId": "1533420",
+      "reviewRank": 946,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Streets of Rage 4",
+      "steamAppId": "985890",
+      "reviewRank": 947,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Moonlighter",
+      "steamAppId": "606150",
+      "reviewRank": 948,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ONE PIECE: PIRATE WARRIORS 4",
+      "steamAppId": "1089090",
+      "reviewRank": 949,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Sanfu",
+      "steamAppId": "1880330",
+      "reviewRank": 950,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Blasphemous 2",
+      "steamAppId": "2114740",
+      "reviewRank": 951,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Wizard of Legend",
+      "steamAppId": "445980",
+      "reviewRank": 952,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ENDER MAGNOLIA: Bloom in the Mist",
+      "steamAppId": "2725260",
+      "reviewRank": 953,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Wasteland 3",
+      "steamAppId": "719040",
+      "reviewRank": 954,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "ENDLESS Space™ 2",
+      "steamAppId": "392110",
+      "reviewRank": 955,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Streets of Rogue",
+      "steamAppId": "512900",
+      "reviewRank": 956,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Marvel's Midnight Suns",
+      "steamAppId": "368260",
+      "reviewRank": 957,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Ravenswatch",
+      "steamAppId": "2071280",
+      "reviewRank": 958,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Pseudoregalia",
+      "steamAppId": "2365810",
+      "reviewRank": 959,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Devil May Cry 4 Special Edition",
+      "steamAppId": "329050",
+      "reviewRank": 960,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "A Little to the Left",
+      "steamAppId": "1629520",
+      "reviewRank": 961,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Poly Bridge",
+      "steamAppId": "367450",
+      "reviewRank": 962,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "She Will Punish Them",
+      "steamAppId": "1213740",
+      "reviewRank": 963,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Dawn of Man",
+      "steamAppId": "858810",
+      "reviewRank": 964,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Going Medieval",
+      "steamAppId": "1029780",
+      "reviewRank": 965,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Scritchy Scratchy",
+      "steamAppId": "3948120",
+      "reviewRank": 966,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Age of Wonders 4",
+      "steamAppId": "1669000",
+      "reviewRank": 967,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Pillars of Eternity",
+      "steamAppId": "291650",
+      "reviewRank": 968,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Kingdom Rush  - Tower Defense",
+      "steamAppId": "246420",
+      "reviewRank": 969,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Automation - The Car Company Tycoon Game",
+      "steamAppId": "293760",
+      "reviewRank": 970,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Another Crab's Treasure",
+      "steamAppId": "1887840",
+      "reviewRank": 971,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Hacknet",
+      "steamAppId": "365450",
+      "reviewRank": 972,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Portal Knights",
+      "steamAppId": "374040",
+      "reviewRank": 973,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Assetto Corsa EVO",
+      "steamAppId": "3058630",
+      "reviewRank": 974,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "TUNIC",
+      "steamAppId": "553420",
+      "reviewRank": 975,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Crysis Remastered",
+      "steamAppId": "1715130",
+      "reviewRank": 976,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mass Effect™: Andromeda",
+      "steamAppId": "1238000",
+      "reviewRank": 977,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "House Flipper 2",
+      "steamAppId": "1190970",
+      "reviewRank": 978,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Terminator: Resistance",
+      "steamAppId": "954740",
+      "reviewRank": 979,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Crash Bandicoot™ N. Sane Trilogy",
+      "steamAppId": "731490",
+      "reviewRank": 980,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Fallout: A Post Nuclear Role Playing Game",
+      "steamAppId": "38400",
+      "reviewRank": 981,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Kena: Bridge of Spirits",
+      "steamAppId": "1954200",
+      "reviewRank": 982,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Travellers Rest",
+      "steamAppId": "1139980",
+      "reviewRank": 983,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Infection Free Zone",
+      "steamAppId": "1465460",
+      "reviewRank": 984,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Peglin",
+      "steamAppId": "1296610",
+      "reviewRank": 985,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "LOCKDOWN Protocol",
+      "steamAppId": "2780980",
+      "reviewRank": 986,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Killing Floor 3",
+      "steamAppId": "1430190",
+      "reviewRank": 987,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Onimusha: Way of the Sword",
+      "steamAppId": "2638890",
+      "reviewRank": 988,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Battlefield 3™",
+      "steamAppId": "1238820",
+      "reviewRank": 989,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Escape Simulator",
+      "steamAppId": "1435790",
+      "reviewRank": 990,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Shape of Dreams",
+      "steamAppId": "2444750",
+      "reviewRank": 991,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Mistfall Hunter",
+      "steamAppId": "3282300",
+      "reviewRank": 992,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "The Quarry",
+      "steamAppId": "1577120",
+      "reviewRank": 993,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles",
+      "steamAppId": "1490890",
+      "reviewRank": 994,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Choo-Choo Charles",
+      "steamAppId": "1766740",
+      "reviewRank": 995,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Like a Dragon: Infinite Wealth",
+      "steamAppId": "2072450",
+      "reviewRank": 996,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Victoria II",
+      "steamAppId": "42960",
+      "reviewRank": 997,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "CrossCode",
+      "steamAppId": "368340",
+      "reviewRank": 998,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Move or Die",
+      "steamAppId": "323850",
+      "reviewRank": 999,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "Darksiders II Deathinitive Edition",
+      "steamAppId": "388410",
+      "reviewRank": 1000,
+      "listSection": "top_reviewed_1000",
+      "aliases": null
+    },
+    {
+      "title": "COCOON",
+      "steamAppId": "1497440",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Planet of Lana",
+      "steamAppId": "1608230",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "The Pathless",
+      "steamAppId": "1492680",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Unravel",
+      "steamAppId": "1225560",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Unravel Two",
+      "steamAppId": "1225570",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "The Messenger",
+      "steamAppId": "764790",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Sea of Stars: Sunset Edition",
+      "steamAppId": "1244090",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Eastward",
+      "steamAppId": "977880",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Hyper Light Drifter",
+      "steamAppId": "257850",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Shovel Knight: Treasure Trove",
+      "steamAppId": "250760",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Axiom Verge",
+      "steamAppId": "332200",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Axiom Verge 2",
+      "steamAppId": "946030",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "The Plucky Squire",
+      "steamAppId": "1627570",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Little Nightmares III",
+      "steamAppId": "1392860",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Sable",
+      "steamAppId": "757310",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "The Artful Escape",
+      "steamAppId": "1122680",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Jusant",
+      "steamAppId": "1977170",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Somerville",
+      "steamAppId": "1671410",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "The Gardens Between",
+      "steamAppId": "600990",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Tails of Iron",
+      "steamAppId": "1283410",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Guacamelee! 2",
+      "steamAppId": "534550",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "The Talos Principle 2",
+      "steamAppId": "835960",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Little Kitty, Big City",
+      "steamAppId": "1177980",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Spirit of the North",
+      "steamAppId": "1213700",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "FAR: Changing Tides",
+      "steamAppId": "1570010",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "TOEM: A Photo Adventure",
+      "steamAppId": "1307580",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Neva",
+      "steamAppId": "2420660",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Bramble: The Mountain King",
+      "steamAppId": "1623940",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Venba",
+      "steamAppId": "1491670",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    },
+    {
+      "title": "Chicory: A Colorful Tale",
+      "steamAppId": "1123450",
+      "reviewRank": null,
+      "listSection": "similar_style_added",
+      "aliases": null
+    }
+  ]
+}

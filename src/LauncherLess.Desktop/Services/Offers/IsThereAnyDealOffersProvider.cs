@@ -258,7 +258,6 @@ public sealed class IsThereAnyDealOffersProvider : IGameOffersProvider, IDisposa
         if (normalized.Equals("Epic Games Store", StringComparison.OrdinalIgnoreCase)) return "epic";
         if (normalized.Equals("GOG", StringComparison.OrdinalIgnoreCase) || normalized.Equals("GOG.com", StringComparison.OrdinalIgnoreCase)) return "gog";
         if (normalized.Equals("Humble Store", StringComparison.OrdinalIgnoreCase) || normalized.Equals("Humble Bundle", StringComparison.OrdinalIgnoreCase)) return "humble";
-        if (normalized.Equals("Fanatical", StringComparison.OrdinalIgnoreCase)) return "fanatical";
         if (normalized.Equals("Green Man Gaming", StringComparison.OrdinalIgnoreCase) || normalized.Equals("GMG", StringComparison.OrdinalIgnoreCase)) return "gmg";
         return null;
     }

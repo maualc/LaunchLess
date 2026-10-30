@@ -5,7 +5,9 @@ using LauncherLess.Desktop.Infrastructure;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Windows.Data;
 
 namespace LauncherLess.Desktop.ViewModels;
@@ -24,7 +26,6 @@ public sealed partial class MainViewModel
     private bool _offerGogEnabled = true;
     private bool _offerGmgEnabled = true;
     private bool _offerHumbleEnabled = true;
-    private bool _offerFanaticalEnabled = true;
     private string _selectedOfferCountry = GetDefaultOfferCountry();
     private string _selectedOfferKind = "Todas";
     private string _selectedOfferStore = "Todas las tiendas";
@@ -34,9 +35,53 @@ public sealed partial class MainViewModel
     private int _offerPageSize = 50;
     private int _offerPage = 1;
     private CancellationTokenSource? _offerFilterSaveCancellation;
+    private OfferFeedSnapshot? _lastOfferFeed;
+    private OfferPopularityCatalog _offerPopularity = null!;
+    private OfferEditorialSelector _offerEditorialSelector = null!;
+    private OfferListing? _selectedFeaturedOffer;
+    private double _featuredRotationProgressPercent;
+    private double _featuredSideItemHeight = 56;
 
     public ResettableObservableCollection<OfferListing> OfferListings { get; } = [];
     public ObservableCollection<OfferListing> VisibleOfferListings { get; } = [];
+    public ResettableObservableCollection<OfferListing> FeaturedOfferListings { get; } = [];
+    public OfferEditorialShelf PopularOfferShelf { get; private set; } = null!;
+    public OfferEditorialShelf HighDiscountOfferShelf { get; private set; } = null!;
+    public OfferEditorialShelf FreeOfferShelf { get; private set; } = null!;
+    public OfferListing? SelectedFeaturedOffer
+    {
+        get => _selectedFeaturedOffer;
+        set
+        {
+            if (value is not null && !FeaturedOfferListings.Contains(value)) return;
+            if (ReferenceEquals(_selectedFeaturedOffer, value)) return;
+            _selectedFeaturedOffer = value;
+            _featuredRotationProgressPercent = 0;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(FeaturedProgressLabel));
+            OnPropertyChanged(nameof(FeaturedRotationProgressPercent));
+            OnPropertyChanged(nameof(CanMoveFeaturedOffers));
+        }
+    }
+    public string FeaturedProgressLabel => FeaturedOfferListings.Count == 0
+        ? "0 de 0"
+        : $"{Math.Max(1, FeaturedOfferListings.IndexOf(SelectedFeaturedOffer!) + 1)} de {FeaturedOfferListings.Count}";
+    public double FeaturedRotationProgressPercent => _featuredRotationProgressPercent;
+    public double FeaturedSideItemHeight => _featuredSideItemHeight;
+    public bool CanMoveFeaturedOffers => FeaturedOfferListings.Count > 1;
+    public bool HasFeaturedOffers => FeaturedOfferListings.Count > 0;
+
+    public void SetFeaturedSideItemHeight(double value)
+    {
+        value = Math.Clamp(value, 36d, 76d);
+        if (Math.Abs(_featuredSideItemHeight - value) < 0.25) return;
+        _featuredSideItemHeight = value;
+        OnPropertyChanged(nameof(FeaturedSideItemHeight));
+    }
+    public bool HasEditorialContent => string.IsNullOrWhiteSpace(OfferSearchText);
+    public string OfferCatalogHeading => string.IsNullOrWhiteSpace(OfferSearchText)
+        ? "Todas las ofertas"
+        : $"Resultados para «{OfferSearchText.Trim()}»";
     public ICollectionView FilteredOfferListings { get; private set; } = null!;
     public bool HasVisibleOffers => FilteredOfferListings.Cast<object>().Any();
     public string OfferEmptyState => OfferListings.Count == 0
@@ -66,6 +111,7 @@ public sealed partial class MainViewModel
     public RelayCommand NextOfferPageCommand { get; private set; } = null!;
     public AsyncRelayCommand RefreshOffersCommand { get; private set; } = null!;
     public event Action<int>? OffersManuallyRefreshed;
+    public event Action<string>? OfferEditorialViewAllRequested;
 
     public bool IsRefreshingOffers
     {
@@ -119,7 +165,7 @@ public sealed partial class MainViewModel
     public string OfferSearchText
     {
         get => _offerSearchText;
-        set { if (_offerSearchText == value) return; _offerSearchText = value; OnPropertyChanged(); RefreshOfferFilters(); SaveOfferFilterPreferences(); }
+        set { if (_offerSearchText == value) return; _offerSearchText = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasEditorialContent)); OnPropertyChanged(nameof(OfferCatalogHeading)); RefreshOfferFilters(); SaveOfferFilterPreferences(); }
     }
 
     public bool IsOfferListView
@@ -177,10 +223,14 @@ public sealed partial class MainViewModel
     public bool OfferGogEnabled { get => _offerGogEnabled; set => SetOfferStore("gog", value); }
     public bool OfferGmgEnabled { get => _offerGmgEnabled; set => SetOfferStore("gmg", value); }
     public bool OfferHumbleEnabled { get => _offerHumbleEnabled; set => SetOfferStore("humble", value); }
-    public bool OfferFanaticalEnabled { get => _offerFanaticalEnabled; set => SetOfferStore("fanatical", value); }
 
     private void InitializeOffers()
     {
+        _offerPopularity = OfferPopularityCatalog.LoadBuiltIn();
+        _offerEditorialSelector = new OfferEditorialSelector(_offerPopularity);
+        PopularOfferShelf = new OfferEditorialShelf("Grandes juegos en oferta", "Descuentos", () => OfferEditorialViewAllRequested?.Invoke("Descuentos"));
+        HighDiscountOfferShelf = new OfferEditorialShelf("Descuentos destacados", "Descuentos", () => OfferEditorialViewAllRequested?.Invoke("Descuentos"));
+        FreeOfferShelf = new OfferEditorialShelf("Gratis por tiempo limitado", "Gratis", () => OfferEditorialViewAllRequested?.Invoke("Gratis"));
         FilteredOfferListings = CollectionViewSource.GetDefaultView(OfferListings);
         FilteredOfferListings.Filter = OfferMatchesFilter;
         RefreshOffersCommand = new AsyncRelayCommand(RefreshOffersAsync,
@@ -211,9 +261,9 @@ public sealed partial class MainViewModel
                 OfferEpicEnabled = storesJson is null || stores.Contains("epic");
                 OfferGogEnabled = storesJson is null || stores.Contains("gog");
                 OfferHumbleEnabled = storesJson is null || stores.Contains("humble");
-                OfferFanaticalEnabled = storesJson is null || stores.Contains("fanatical");
+                var hasRemovedFanaticalStore = stores.Contains("fanatical");
                 OfferGmgEnabled = storesJson is null || stores.Contains("gmg") || needsStoreUpgrade;
-                if (needsStoreUpgrade)
+                if (needsStoreUpgrade || hasRemovedFanaticalStore)
                 {
                     await _store.SetPreferenceAsync("offers.stores", JsonSerializer.Serialize(
                         SelectedOfferStores().OrderBy(value => value, StringComparer.Ordinal)), cancellationToken);
@@ -237,6 +287,8 @@ public sealed partial class MainViewModel
                     catch (JsonException) { }
                 }
                 OnPropertyChanged(nameof(OfferSearchText));
+                OnPropertyChanged(nameof(HasEditorialContent));
+                OnPropertyChanged(nameof(OfferCatalogHeading));
                 OnPropertyChanged(nameof(SelectedOfferKind));
                 OnPropertyChanged(nameof(SelectedOfferStore));
                 OnPropertyChanged(nameof(OfferPageSize));
@@ -262,7 +314,8 @@ public sealed partial class MainViewModel
 
     public void ApplyOffersFeed(OfferFeedSnapshot feed)
     {
-        var listings = feed.Offers.Select(CreateOfferListing).ToArray();
+        _lastOfferFeed = feed;
+        var listings = feed.Offers.Where(IsSupportedOfferDestination).Select(CreateOfferListing).ToArray();
         OfferListings.ReplaceWith(listings);
         OnPropertyChanged(nameof(OfferEmptyState));
         OffersStatus = FormatOffersStatus(feed);
@@ -354,7 +407,6 @@ public sealed partial class MainViewModel
             case "gog": SetOfferStoreValue(ref _offerGogEnabled, value, nameof(OfferGogEnabled)); break;
             case "gmg": SetOfferStoreValue(ref _offerGmgEnabled, value, nameof(OfferGmgEnabled)); break;
             case "humble": SetOfferStoreValue(ref _offerHumbleEnabled, value, nameof(OfferHumbleEnabled)); break;
-            case "fanatical": SetOfferStoreValue(ref _offerFanaticalEnabled, value, nameof(OfferFanaticalEnabled)); break;
             default: throw new ArgumentOutOfRangeException(nameof(store));
         }
         if (!_loadingOfferSettings) _ = SaveOfferStoresAsync();
@@ -389,6 +441,51 @@ public sealed partial class MainViewModel
         FilteredOfferListings.Refresh();
         _offerPage = 1;
         UpdateVisibleOfferListings();
+        RefreshOfferEditorial();
+    }
+
+    public void RefreshOfferEditorial()
+    {
+        if (FilteredOfferListings is null || _offerEditorialSelector is null) return;
+        var previousKey = SelectedFeaturedOffer?.EditorialIdentityKey;
+        var sourceOffers = OfferListings
+            .Where(listing => listing.Offer.GetPromotionState(DateTimeOffset.UtcNow) != OfferPromotionState.Ended)
+            .Where(listing => SelectedOfferStore == "Todas las tiendas" || MatchesSelectedStore(listing.Offer.Store, SelectedOfferStore))
+            .Select(listing => listing.Offer)
+            .ToArray();
+        var snapshot = _offerEditorialSelector.Select(sourceOffers, _lastOfferFeed?.SourceFetchedAtUtc, DateTimeOffset.UtcNow);
+        FeaturedOfferListings.ReplaceWith(snapshot.Featured.Select(CreateOfferListing));
+        PopularOfferShelf.SetOffers(snapshot.PopularDiscounts.Select(CreateOfferListing));
+        HighDiscountOfferShelf.SetOffers(snapshot.HighestDiscounts.Select(CreateOfferListing));
+        FreeOfferShelf.SetOffers(snapshot.TemporaryGiveaways.Select(CreateOfferListing));
+        SelectedFeaturedOffer = FeaturedOfferListings.FirstOrDefault(listing => listing.EditorialIdentityKey.Equals(previousKey, StringComparison.OrdinalIgnoreCase))
+            ?? FeaturedOfferListings.FirstOrDefault();
+        OnPropertyChanged(nameof(HasFeaturedOffers));
+        OnPropertyChanged(nameof(HasEditorialContent));
+        OnPropertyChanged(nameof(CanMoveFeaturedOffers));
+    }
+
+    public void SetOfferEditorialLayout(int columns)
+    {
+        PopularOfferShelf.SetResponsiveLayout(columns);
+        HighDiscountOfferShelf.SetResponsiveLayout(columns);
+        FreeOfferShelf.SetResponsiveLayout(columns);
+    }
+
+    public void RefreshOfferExpiry()
+    {
+        if (FilteredOfferListings is null) return;
+        FilteredOfferListings.Refresh();
+        UpdateVisibleOfferListings();
+        RefreshOfferEditorial();
+    }
+
+    public void MoveFeaturedOffer(int direction)
+    {
+        if (FeaturedOfferListings.Count < 2) return;
+        var index = FeaturedOfferListings.IndexOf(SelectedFeaturedOffer!);
+        var next = (index + direction + FeaturedOfferListings.Count) % FeaturedOfferListings.Count;
+        SelectedFeaturedOffer = FeaturedOfferListings[next];
     }
 
     private void UpdateVisibleOfferListings()
@@ -407,6 +504,14 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(CanGoToNextOfferPage));
         PreviousOfferPageCommand?.NotifyCanExecuteChanged();
         NextOfferPageCommand?.NotifyCanExecuteChanged();
+    }
+
+    public void SetFeaturedRotationProgressPercent(double value)
+    {
+        var progress = Math.Clamp(value, 0, 100);
+        if (Math.Abs(_featuredRotationProgressPercent - progress) < 0.1) return;
+        _featuredRotationProgressPercent = progress;
+        OnPropertyChanged(nameof(FeaturedRotationProgressPercent));
     }
 
     private void SaveOfferFilterPreferences()
@@ -439,7 +544,6 @@ public sealed partial class MainViewModel
         if (OfferGogEnabled) stores.Add("gog");
         if (OfferGmgEnabled) stores.Add("gmg");
         if (OfferHumbleEnabled) stores.Add("humble");
-        if (OfferFanaticalEnabled) stores.Add("fanatical");
         return stores;
     }
 
@@ -455,6 +559,10 @@ public sealed partial class MainViewModel
         return string.IsNullOrWhiteSpace(OfferSearchText) || listing.Offer.Title.Contains(OfferSearchText.Trim(), StringComparison.CurrentCultureIgnoreCase);
     }
 
+    private static bool IsSupportedOfferDestination(GameOffer offer) =>
+        !string.Equals(offer.Store, "Fanatical", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(offer.ActivationPlatform, "Fanatical", StringComparison.OrdinalIgnoreCase);
+
     private static string FormatOffersStatus(OfferFeedSnapshot feed)
     {
         var updated = feed.LastUpdatedAtUtc is { } time ? $"Último catálogo guardado: {time.ToLocalTime():g}. " : "Aún no hay resultados guardados. ";
@@ -467,7 +575,38 @@ public sealed partial class MainViewModel
     {
         long? linkedGameId = _offerProductLinks.TryGetValue(offer.OfferId, out var value) ? value : null;
         var linkedTitle = linkedGameId is { } id ? _libraryGames.FirstOrDefault(game => game.Id == id)?.Title : null;
-        return new OfferListing(offer, _trackedOfferKeys.Contains(OfferTrackingKey(offer.Provider, offer.OfferId, offer.CountryCode)), linkedGameId, linkedTitle);
+        if (linkedGameId is null)
+        {
+            var matchedIdentity = _offerPopularity?.Find(offer);
+            var steamAppId = offer.Provider == "SteamStore" && offer.StoreProductType == "app" ? offer.StoreProductId : null;
+            IEnumerable<string> knownTitles = matchedIdentity is null
+                ? Enumerable.Empty<string>()
+                : new[] { matchedIdentity.Title }.Concat(matchedIdentity.Aliases);
+            var normalizedTitles = knownTitles
+                .Append(offer.Title)
+                .Select(OfferPopularityCatalog.NormalizeTitle)
+                .ToHashSet(StringComparer.Ordinal);
+            var matches = steamAppId is null
+                ? Array.Empty<Game>()
+                : _libraryGames.Where(game => game.Copies.Any(copy => copy.Store.Equals("Steam", StringComparison.OrdinalIgnoreCase)
+                    && copy.ExternalId == steamAppId)).Take(2).ToArray();
+            if (matches.Length != 1)
+                matches = _libraryGames.Where(game => normalizedTitles.Contains(OfferPopularityCatalog.NormalizeTitle(game.Title)))
+                    .Take(2).ToArray();
+            if (matches.Length == 1)
+            {
+                linkedGameId = matches[0].Id;
+                linkedTitle = matches[0].Title;
+            }
+        }
+        var identity = _offerPopularity?.Find(offer);
+        var editorialKey = identity is not null
+            ? $"popular:{identity.SteamAppId}"
+            : !string.IsNullOrWhiteSpace(offer.CanonicalGameId)
+                ? $"canonical:{offer.CanonicalGameId}"
+                : $"title:{OfferPopularityCatalog.NormalizeTitle(offer.Title)}";
+        return new OfferListing(offer, _trackedOfferKeys.Contains(OfferTrackingKey(offer.Provider, offer.OfferId, offer.CountryCode)),
+            linkedGameId, linkedTitle, identity?.ReviewRank, editorialKey);
     }
     private static bool MatchesSelectedStore(string offerStore, string filter) => filter switch
     {
@@ -489,12 +628,35 @@ internal sealed record OfferFilterPreferences(string SearchText, string Kind, st
 
 public sealed record OfferCountry(string Code, string Name);
 
-public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGameId, string? linkedGameTitle) : INotifyPropertyChanged
+public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGameId, string? linkedGameTitle,
+    int? popularityRank = null, string? editorialIdentityKey = null) : INotifyPropertyChanged
 {
     private bool _isTracked = isTracked;
     private long? _linkedGameId = linkedGameId;
     private string? _linkedGameTitle = linkedGameTitle;
     public GameOffer Offer { get; } = offer;
+    public int? PopularityRank { get; } = popularityRank;
+    public string EditorialIdentityKey { get; } = editorialIdentityKey ?? OfferPopularityCatalog.NormalizeTitle(offer.Title);
+    public string PopularityLabel => PopularityRank is { } rank ? $"Entre los más populares · n.º {rank}" : "Juego recomendado";
+    public string HeroImageUrl => Offer.HeroImageUrl
+        ?? (Offer.Provider == "SteamStore" && Offer.StoreProductType == "app" && uint.TryParse(Offer.StoreProductId, out var appId)
+            ? $"https://cdn.akamai.steamstatic.com/steam/apps/{appId}/header.jpg"
+            : Offer.ImageUrl ?? string.Empty);
+    public bool HasWideHeroImage => !string.IsNullOrWhiteSpace(Offer.HeroImageUrl)
+        || Offer.Provider == "SteamStore" && Offer.StoreProductType == "app" && uint.TryParse(Offer.StoreProductId, out _);
+    public string FeaturedSummary
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(Offer.Description)) return $"Aprovecha la oferta de {Offer.Store}.";
+            var plainText = WebUtility.HtmlDecode(Regex.Replace(Offer.Description, "<[^>]+>", " "));
+            plainText = Regex.Replace(plainText, "\\s+", " ").Trim();
+            return plainText.Length <= 220 ? plainText : plainText[..217].TrimEnd() + "…";
+        }
+    }
+    public string DiscountLabel => Offer.Kind == GameOfferKind.Giveaway
+        ? "GRATIS"
+        : Offer.DiscountPercent is { } discount ? $"-{discount}%" : string.Empty;
     public string OfferActionLabel => Offer.IsUpcoming && Offer.EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway ? "Próximamente" : "Ver";
     public bool CanWatchPrice => Offer.Provider == "IsThereAnyDeal" && Guid.TryParse(Offer.CanonicalGameId, out _);
     public bool CanLinkToGame => Offer.Provider == "IsThereAnyDeal" && Guid.TryParse(Offer.OfferId, out _);
@@ -502,6 +664,7 @@ public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGa
     public string? LinkedGameTitle => _linkedGameTitle;
     public bool IsLinked => _linkedGameId.HasValue;
     public string TrackingActionLabel => IsTracked ? "Dejar de seguir oferta" : "Seguir oferta";
+    public string LibraryBadgeLabel => IsLinked ? "En tu biblioteca" : string.Empty;
     public bool IsTracked
     {
         get => _isTracked;
@@ -515,4 +678,78 @@ public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGa
     }
     public string ExpirationLabel => Offer.EndsAtUtc is { } expiry ? $"Termina {expiry.ToLocalTime():g}" : "Sin fecha de fin indicada";
     public event PropertyChangedEventHandler? PropertyChanged;
+}
+
+public sealed class OfferEditorialShelf : INotifyPropertyChanged
+{
+    private int _itemsPerPage;
+    private readonly Action _viewAll;
+    private readonly List<OfferListing> _allItems = [];
+    private int _pageIndex;
+
+    public OfferEditorialShelf(string title, string kind, Action viewAll, int itemsPerPage = 10)
+    {
+        Title = title;
+        Kind = kind;
+        _viewAll = viewAll;
+        _itemsPerPage = Math.Clamp(itemsPerPage, 6, 10);
+        PreviousPageCommand = new RelayCommand(() => SetPage(_pageIndex - 1), () => _pageIndex > 0);
+        NextPageCommand = new RelayCommand(() => SetPage(_pageIndex + 1), () => _pageIndex + 1 < PageCount);
+        ViewAllCommand = new RelayCommand(() => _viewAll());
+    }
+
+    public string Title { get; }
+    public string Kind { get; }
+    public ResettableObservableCollection<OfferListing> Items { get; } = [];
+    public int Columns => _itemsPerPage / 2;
+    private int PageSize => _itemsPerPage + 1;
+    public OfferListing? SpotlightOffer => _allItems.Skip(_pageIndex * PageSize).FirstOrDefault();
+    public RelayCommand PreviousPageCommand { get; }
+    public RelayCommand NextPageCommand { get; }
+    public RelayCommand ViewAllCommand { get; }
+    public int PageCount => Math.Max(1, (int)Math.Ceiling(_allItems.Count / (double)PageSize));
+    public string PageLabel => $"{_pageIndex + 1} / {PageCount}";
+    public bool HasItems => _allItems.Count > 0;
+    public bool HasMultiplePages => _allItems.Count > PageSize;
+
+    public void SetResponsiveLayout(int columns)
+    {
+        var normalizedItemsPerPage = Math.Clamp(columns, 3, 5) * 2;
+        if (_itemsPerPage == normalizedItemsPerPage) return;
+        var firstVisibleIndex = _pageIndex * PageSize;
+        _itemsPerPage = normalizedItemsPerPage;
+        _pageIndex = Math.Clamp(firstVisibleIndex / PageSize, 0, PageCount - 1);
+        OnPropertyChanged(nameof(Columns));
+        PublishPage();
+    }
+
+    public void SetOffers(IEnumerable<OfferListing> offers)
+    {
+        _allItems.Clear();
+        _allItems.AddRange(offers);
+        _pageIndex = Math.Clamp(_pageIndex, 0, PageCount - 1);
+        PublishPage();
+    }
+
+    private void SetPage(int page)
+    {
+        if (page < 0 || page >= PageCount || page == _pageIndex) return;
+        _pageIndex = page;
+        PublishPage();
+    }
+
+    private void PublishPage()
+    {
+        Items.ReplaceWith(_allItems.Skip(_pageIndex * PageSize + 1).Take(_itemsPerPage));
+        OnPropertyChanged(nameof(SpotlightOffer));
+        OnPropertyChanged(nameof(PageLabel));
+        OnPropertyChanged(nameof(PageCount));
+        OnPropertyChanged(nameof(HasItems));
+        OnPropertyChanged(nameof(HasMultiplePages));
+        PreviousPageCommand.NotifyCanExecuteChanged();
+        NextPageCommand.NotifyCanExecuteChanged();
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnPropertyChanged(string propertyName) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }

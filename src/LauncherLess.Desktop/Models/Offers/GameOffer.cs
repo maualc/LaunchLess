@@ -159,7 +159,9 @@ public sealed record GameOffer(
     DateTimeOffset? ReleaseDate = null,
     string? StoreProductType = null,
     string? StoreProductId = null,
-    OfferPromotionMode? PromotionMode = null)
+    OfferPromotionMode? PromotionMode = null,
+    string? HeroImageUrl = null,
+    string? Description = null)
 {
     public string StableKey => $"{Provider}:{OfferId}";
     public bool IsDiscount => Kind == GameOfferKind.Discount && DiscountPercent is > 0;
@@ -214,7 +216,7 @@ public sealed record GameOffer(
         _ => "Oferta"
     };
     public string StoreAndPlatformLabel => string.IsNullOrWhiteSpace(ActivationPlatform)
-        ? Store
+        ? $"{Store} · activación no indicada"
         : $"{Store} · activa en {ActivationPlatform}";
 }
 

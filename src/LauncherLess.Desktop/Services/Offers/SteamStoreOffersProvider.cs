@@ -193,7 +193,10 @@ public sealed class SteamStoreOffersProvider : IGameOffersProvider, IDisposable
             ActivationPlatform: "Steam",
             StoreProductType: productType,
             StoreProductId: productId,
-            PromotionMode: temporaryAccess ? OfferPromotionMode.TemporaryAccess : OfferPromotionMode.Discount);
+            PromotionMode: temporaryAccess ? OfferPromotionMode.TemporaryAccess : OfferPromotionMode.Discount,
+            HeroImageUrl: productType == "app"
+                ? $"https://cdn.akamai.steamstatic.com/steam/apps/{productId}/header.jpg"
+                : null);
         return true;
     }
 

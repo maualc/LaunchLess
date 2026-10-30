@@ -243,7 +243,17 @@ public sealed class OffersCatalogService : IDisposable
         if (hadFailures) messages.Add("Se conservaron los resultados anteriores; algunas fuentes necesitan otra actualización.");
         var hasPartial = sources.Any(source => source.Partial is not null
                 || source.Result is { IsComplete: false, NextCursor: not null });
-        return new OfferFeedSnapshot(offers, latest, stale, string.Join(" · ", messages), hasPartial);
+        var sourceFetchedAt = sources
+            .Select(source => new
+            {
+                Provider = source.Registration.Provider.Provider,
+                FetchedAt = new[] { source.Cached?.FetchedAtUtc, source.Partial?.FetchedAtUtc }
+                    .Where(value => value.HasValue).Select(value => value!.Value).DefaultIfEmpty().Max()
+            })
+            .Where(source => source.FetchedAt != default)
+            .GroupBy(source => source.Provider, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Max(source => source.FetchedAt), StringComparer.OrdinalIgnoreCase);
+        return new OfferFeedSnapshot(offers, latest, stale, string.Join(" · ", messages), hasPartial, sourceFetchedAt);
     }
 
     private static string FormatSourceMessage(
@@ -330,6 +340,7 @@ public sealed record OfferFeedSnapshot(
     DateTimeOffset? LastUpdatedAtUtc,
     bool IsStale,
     string StatusMessage,
-    bool IsPartial = false);
+    bool IsPartial = false,
+    IReadOnlyDictionary<string, DateTimeOffset>? SourceFetchedAtUtc = null);
 
 public sealed record OfferRefreshResult(OfferFeedSnapshot Feed, int SuccessfulProviders, bool HadFailures);

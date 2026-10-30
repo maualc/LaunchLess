@@ -22,6 +22,8 @@ internal static partial class Program
         using (var document = JsonDocument.Parse("{\"amount\":-1,\"amountInt\":-100,\"currency\":\"EUR\"}"))
             Check(OfferMoney.FromApi(document.RootElement) is null, "Precio negativo rechazado como dato de proveedor inválido");
 
+        RunOfferEditorialSelectorChecks();
+
         var gamerJson = """
             [
               {"id":1,"title":"PC game","type":"game","platforms":"PC, Steam","worth":"$9.99","thumbnail":"https://www.gamerpower.com/images/game.jpg","instructions":"Consulta el acceso","gamerpower_url":"https://www.gamerpower.com/giveaway/pc-game","end_date":"N/A"},
@@ -49,7 +51,7 @@ internal static partial class Program
         }
 
         Check(IsThereAnyDealOffersProvider.MapStore("Humble Store") == "humble"
-            && IsThereAnyDealOffersProvider.MapStore("Fanatical") == "fanatical"
+            && IsThereAnyDealOffersProvider.MapStore("Fanatical") is null
             && IsThereAnyDealOffersProvider.MapStore("G2A") is null
             && IsThereAnyDealOffersProvider.MapStore("Fanatical Marketplace Clone") is null,
             "Lista de tiendas limitada a vendedores autorizados seleccionados");
@@ -143,14 +145,16 @@ internal static partial class Program
                 new FixedOfferProvider("GogCatalog"), new FixedOfferProvider("GmgCatalog"), new FixedOfferProvider("HumbleCatalog"),
                 new FixedOfferProvider("SteamStore"), new FixedOfferProvider("EpicStore"), new FixedOfferProvider("EpicPromotions"));
             await catalog.InitializeAsync();
-            Check(await catalog.HasMissingStoreSourceCacheAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble", "fanatical"])),
+            Check(await catalog.HasMissingStoreSourceCacheAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble"])),
                 "La caché antigua detecta fuentes de tienda nuevas que aún debe cargar");
-            var initialFeed = await catalog.RefreshAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble", "fanatical"]));
+            var initialFeed = await catalog.RefreshAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble"]));
             Check(initialFeed.SuccessfulProviders == 6 && !initialFeed.HadFailures && initialFeed.Feed.Offers.Single().Title == "Free Sample",
                 "El catálogo carga automáticamente las fuentes ausentes sin exigir la clave de ITAD");
-            Check(!await catalog.HasMissingStoreSourceCacheAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble", "fanatical"])),
+            Check(initialFeed.Feed.SourceFetchedAtUtc?.ContainsKey("GamerPower") == true,
+                "El feed expone fechas de caché por fuente para descartar carruseles obsoletos");
+            Check(!await catalog.HasMissingStoreSourceCacheAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble"])),
                 "El bootstrap deja de repetirse cuando cada tienda ya tiene una caché completa");
-            var failedRefresh = await catalog.RefreshAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble", "fanatical"]));
+            var failedRefresh = await catalog.RefreshAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble"]));
             Check(failedRefresh.HadFailures && failedRefresh.Feed.Offers.Single().Title == "Free Sample",
                 "Un proveedor caído conserva en el catálogo la última lista completa");
             Check(failedRefresh.Feed.StatusMessage.Contains("se conserva", StringComparison.OrdinalIgnoreCase),
@@ -243,6 +247,180 @@ internal static partial class Program
         Content = new StringContent(json, Encoding.UTF8, "application/json")
     };
 
+    private static void RunOfferEditorialSelectorChecks()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var popularity = new OfferPopularityCatalog(
+        [
+            new PopularGameIdentity("Very Famous", "100", 1, "top_reviewed_1000", []),
+            new PopularGameIdentity("Less Famous", "200", 1000, "top_reviewed_1000", []),
+            new PopularGameIdentity("Similar Pick", "300", null, "similar_style_added", []),
+            new PopularGameIdentity("Famous Edition", "400", 12, "top_reviewed_1000", ["Famous Edition GOTY"])
+        ]);
+        var selector = new OfferEditorialSelector(popularity);
+        var famousModerate = EditorialDiscount("Very Famous", 20, now, provider: "SteamStore", offerId: "app:100", steamAppId: "100");
+        var lessFamousExtreme = EditorialDiscount("Less Famous", 100, now, provider: "SteamStore", offerId: "app:200", steamAppId: "200");
+        Check(selector.Score(famousModerate) > selector.Score(lessFamousExtreme),
+            "La fama pesa más que una diferencia extrema de descuento en la portada");
+        Check(Math.Abs(selector.Score(EditorialDiscount("Similar Pick", 20, now)) - 0.35d) < 0.000001d,
+            "Los 30 juegos añadidos por estilo parten de una popularidad base de 0,4");
+        Check(popularity.Count == 4 && popularity.Find(EditorialDiscount("Famous Edition GOTY", 35, now))?.Title == "Famous Edition",
+            "El catálogo exacto carga y resuelve alias revisados sin coincidencias aproximadas");
+        Check(popularity.Find(EditorialDiscount("Unrelated Edition", 40, now)) is null,
+            "Un nombre parecido no se asigna a una edición popular automáticamente");
+        Check(popularity.Find(EditorialDiscount("Wrong Title", 50, now, provider: "SteamStore", offerId: "app:100", steamAppId: "100"))?.Title == "Very Famous",
+            "Steam enlaza por App ID aunque el título del proveedor sea distinto");
+
+        var lowDiscount = EditorialDiscount("Very Famous", 19, now, offerId: "low-discount");
+        var expired = EditorialDiscount("Very Famous", 80, now, offerId: "expired", end: now.AddSeconds(-1));
+        var upcoming = EditorialDiscount("Very Famous", 90, now, offerId: "upcoming", start: now.AddMinutes(1), end: now.AddDays(1));
+        var noCurrentPrice = EditorialDiscount("Very Famous", 80, now, offerId: "no-current", hasCurrentPrice: false);
+        var noOriginalPrice = EditorialDiscount("Very Famous", 80, now, offerId: "no-original", hasOriginalPrice: false);
+        var invalidUrl = EditorialDiscount("Very Famous", 80, now, offerId: "http", url: "http://store.test/game");
+        var dlc = EditorialDiscount("Very Famous", 80, now, offerId: "dlc", productKind: OfferProductKind.Dlc);
+        var extra = EditorialDiscount("Very Famous", 80, now, offerId: "extra", productKind: OfferProductKind.InGameContent);
+        var invalidOnly = selector.Select(
+            [lowDiscount, expired, upcoming, noCurrentPrice, noOriginalPrice, invalidUrl, dlc, extra], null, now);
+        Check(invalidOnly.Featured.Count == 0 && invalidOnly.PopularDiscounts.Count == 1 && invalidOnly.PopularDiscounts[0].OfferId == "low-discount",
+            "El carrusel filtra el mínimo del 20 %, vencidas, futuras, precios inválidos, enlaces no seguros y contenido adicional");
+
+        var freshHero = EditorialDiscount("Very Famous", 20, now, provider: "SteamStore", offerId: "fresh", steamAppId: "100");
+        var staleHero = EditorialDiscount("Less Famous", 80, now, provider: "GogCatalog", offerId: "stale", steamAppId: "200");
+        var freshPartialCatalog = selector.Select([freshHero, staleHero], new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["SteamStore"] = now.AddHours(-1),
+            ["GogCatalog"] = now.AddHours(-9)
+        }, now);
+        Check(freshPartialCatalog.Featured.Count == 1 && freshPartialCatalog.Featured[0].OfferId == "fresh"
+            && freshPartialCatalog.PopularDiscounts.Any(offer => offer.OfferId == "stale"),
+            "Una caché de más de ocho horas sale del carrusel y conserva sus descuentos vigentes en las secciones");
+        var failedSourceRetained = selector.Select([freshHero], new Dictionary<string, DateTimeOffset> { ["SteamStore"] = now.AddHours(-2) }, now);
+        Check(failedSourceRetained.Featured.Single().OfferId == "fresh",
+            "Un fallo de proveedor puede mantener ofertas guardadas mientras la fuente siga reciente");
+
+        var storeA = EditorialDiscount("Very Famous", 60, now, provider: "SteamStore", offerId: "app:100", steamAppId: "100", store: "Steam", currentPrice: new OfferMoney(2400, "EUR", 2));
+        var storeB = EditorialDiscount("Very Famous", 70, now, provider: "GogCatalog", offerId: "gog-100", store: "GOG.com", currentPrice: new OfferMoney(2000, "EUR", 2));
+        var grouped = selector.Select([storeA, storeB], null, now);
+        Check(grouped.Featured.Count == 1 && grouped.Featured[0].OfferId == "gog-100",
+            "Ofertas del mismo producto y edición se agrupan y se elige el descuento mayor");
+
+        var sameCurrencyA = EditorialDiscount("Cross Store", 50, now, provider: "StoreA", offerId: "a", store: "Store A", canonicalId: "cross-store", currentPrice: new OfferMoney(3000, "EUR", 2));
+        var sameCurrencyB = EditorialDiscount("Cross Store", 50, now, provider: "StoreB", offerId: "b", store: "Store B", canonicalId: "cross-store", currentPrice: new OfferMoney(2000, "EUR", 2));
+        var currencyComparable = selector.Select([sameCurrencyA, sameCurrencyB], null, now);
+        Check(currencyComparable.HighestDiscounts.Single().OfferId == "b",
+            "A igual rebaja se compara el precio cuando las monedas coinciden");
+
+        var foreignCurrencyA = EditorialDiscount("Cross Currency", 50, now, provider: "StoreA", offerId: "eur", store: "Alpha Store", canonicalId: "cross-currency", currentPrice: new OfferMoney(5000, "EUR", 2));
+        var foreignCurrencyB = EditorialDiscount("Cross Currency", 50, now, provider: "StoreB", offerId: "usd", store: "Zulu Store", canonicalId: "cross-currency", currentPrice: new OfferMoney(100, "USD", 2));
+        var currencyDistinct = selector.Select([foreignCurrencyA, foreignCurrencyB], null, now);
+        Check(currencyDistinct.HighestDiscounts.Single().OfferId == "eur",
+            "A igual rebaja y con monedas distintas no se comparan los importes entre divisas");
+
+        var identifiedCopy = EditorialDiscount("Provider Match", 40, now, provider: "IsThereAnyDeal", offerId: "canonical-match", store: "Steam", canonicalId: "canonical-match");
+        var exactTitleCopy = EditorialDiscount("Provider Match", 65, now, provider: "SteamStore", offerId: "app:9999", steamAppId: "9999", store: "Steam");
+        var crossProvider = selector.Select([identifiedCopy, exactTitleCopy], null, now);
+        Check(crossProvider.HighestDiscounts.Count == 1 && crossProvider.HighestDiscounts[0].OfferId == "app:9999",
+            "Un título exacto une la oferta de tienda cuando la otra fuente aporta el ID canónico");
+
+        var editions = selector.Select(
+        [
+            EditorialDiscount("Separate Game Edition", 30, now, provider: "StoreA", offerId: "base"),
+            EditorialDiscount("Separate Game Edition Deluxe", 40, now, provider: "StoreB", offerId: "deluxe")
+        ], null, now);
+        Check(editions.HighestDiscounts.Count == 2,
+            "Ediciones con nombres diferentes permanecen separadas en la sección de descuentos");
+        var canonicalEditions = selector.Select(
+        [
+            EditorialDiscount("Same Display Name", 30, now, provider: "StoreA", offerId: "edition-a", canonicalId: "edition-a"),
+            EditorialDiscount("Same Display Name", 40, now, provider: "StoreB", offerId: "edition-b", canonicalId: "edition-b")
+        ], null, now);
+        Check(canonicalEditions.HighestDiscounts.Count == 2,
+            "Dos identidades canónicas distintas permanecen separadas aunque su nombre coincida");
+
+        var validFree = EditorialGiveaway("Limited Free Game", now, "claim", end: now.AddDays(2));
+        var noEnd = EditorialGiveaway("No End Date", now, "no-end", end: null);
+        var freeDlc = EditorialGiveaway("Free Extra", now, "free-dlc", productKind: OfferProductKind.Dlc, end: now.AddDays(2));
+        var permanentFree = EditorialGiveaway("Permanent Free", now, "permanent", mode: OfferPromotionMode.PermanentFree, end: now.AddDays(2));
+        var giveawaySnapshot = selector.Select([validFree, noEnd, freeDlc, permanentFree], null, now);
+        Check(giveawaySnapshot.TemporaryGiveaways.Count == 1 && giveawaySnapshot.TemporaryGiveaways[0].OfferId == "claim",
+            "Gratis por tiempo limitado solo incluye juegos completos temporales con vencimiento confirmado");
+
+        var noHero = selector.Select([lowDiscount, validFree], null, now);
+        Check(noHero.Featured.Count == 0 && noHero.TemporaryGiveaways.Count == 1,
+            "Sin candidatos para el carrusel se mantienen disponibles las secciones editoriales");
+
+        var builtInPopularity = OfferPopularityCatalog.LoadBuiltIn();
+        Check(builtInPopularity.Count == 1030
+            && builtInPopularity.Find(EditorialDiscount("Cyberpunk 2077", 30, now))?.SteamAppId == "1091500"
+            && builtInPopularity.Find(EditorialDiscount("Tomb Raider GOTY", 30, now))?.Title == "Tomb Raider Game of the Year",
+            "El recurso versionado incluye los 1.030 juegos y los alias aprobados");
+
+        var sixPopular = Enumerable.Range(0, 8).Select(index =>
+            EditorialDiscount($"Popular {index}", 30 + index, now, steamAppId: $"{1000 + index}"));
+        var sixCatalog = new OfferPopularityCatalog(Enumerable.Range(0, 8)
+            .Select(index => new PopularGameIdentity($"Popular {index}", $"{1000 + index}", index + 1, "top_reviewed_1000", [])));
+        var limited = new OfferEditorialSelector(sixCatalog).Select(sixPopular, null, now);
+        Check(limited.Featured.Count == OfferEditorialSelector.FeaturedLimit,
+            "El carrusel limita la portada a seis juegos aunque haya más candidatos");
+
+        var shelf = new LauncherLess.Desktop.ViewModels.OfferEditorialShelf("Review", "Descuentos", () => { });
+        var shelfOffers = Enumerable.Range(0, 40).Select(index =>
+            new LauncherLess.Desktop.ViewModels.OfferListing(EditorialDiscount($"Shelf {index}", 50, now), false, null, null)).ToArray();
+        shelf.SetOffers(shelfOffers);
+        foreach (var columns in new[] { 5, 4, 3, 5 })
+        {
+            shelf.SetResponsiveLayout(columns);
+            Check(shelf.Columns == columns && shelf.Items.Count == columns * 2,
+                $"La sección muestra dos filas de {columns} columnas");
+        }
+        shelf.NextPageCommand.Execute(null);
+        var previousFirst = Array.IndexOf(shelfOffers, shelf.SpotlightOffer);
+        shelf.SetResponsiveLayout(3);
+        var resizedFirst = Array.IndexOf(shelfOffers, shelf.SpotlightOffer);
+        Check(resizedFirst <= previousFirst && previousFirst < resizedFirst + 7,
+            "Redimensionar conserva el primer juego anterior dentro de la nueva página");
+        shelf.SetOffers(shelfOffers.Take(2));
+        Check(shelf.Items.Count == 1 && shelf.PageCount == 1 && !shelf.NextPageCommand.CanExecute(null),
+            "Una sección incompleta muestra únicamente juegos reales y limita la paginación");
+    }
+
+    private static GameOffer EditorialDiscount(
+        string title,
+        int discount,
+        DateTimeOffset now,
+        string provider = "TestStore",
+        string? offerId = null,
+        string? steamAppId = null,
+        string store = "Test Store",
+        OfferProductKind productKind = OfferProductKind.Game,
+        OfferMoney? currentPrice = null,
+        OfferMoney? originalPrice = null,
+        string? url = "https://store.test/game",
+        DateTimeOffset? start = null,
+        DateTimeOffset? end = null,
+        string? canonicalId = null,
+        bool hasCurrentPrice = true,
+        bool hasOriginalPrice = true)
+    {
+        var suffix = steamAppId ?? "test";
+        return new GameOffer(provider, offerId ?? $"{suffix}-{title}", title, GameOfferKind.Discount, productKind,
+            store, "ES", hasCurrentPrice ? currentPrice ?? new OfferMoney(5000, "EUR", 2) : null,
+            hasOriginalPrice ? originalPrice ?? new OfferMoney(10000, "EUR", 2) : null,
+            discount, url, "https://cdn.test/game.jpg", start, end, null, canonicalId, "Tests", null, now,
+            StoreProductType: steamAppId is null ? null : "app", StoreProductId: steamAppId);
+    }
+
+    private static GameOffer EditorialGiveaway(
+        string title,
+        DateTimeOffset now,
+        string offerId,
+        OfferProductKind productKind = OfferProductKind.Game,
+        OfferPromotionMode mode = OfferPromotionMode.TemporaryGiveaway,
+        DateTimeOffset? end = null) =>
+        new("TestFreeStore", offerId, title, GameOfferKind.Giveaway, productKind, "Test Store", "ES",
+            new OfferMoney(0, "EUR", 2), new OfferMoney(1000, "EUR", 2), null, "https://store.test/claim",
+            null, null, end, null, null, "Tests", null, now, PromotionMode: mode);
+
     private static async Task RunStoreOfferParserChecksAsync()
     {
         Check(SteamStoreOffersProvider.TryParseLocalizedMoney("1.299,99 €", "EUR", 2, out var esMoney)
@@ -272,6 +450,8 @@ internal static partial class Program
         Check(steamOffer.Title == "Test & Game" && steamOffer.CurrentPrice is { MinorUnits: 499, Currency: "EUR" }
             && steamOffer.OriginalPrice is { MinorUnits: 999 } && steamOffer.DiscountPercent == 50,
             "Steam extrae identidad, título y precio sin consultar cada ficha individual");
+        Check(steamOffer.HeroImageUrl == "https://cdn.akamai.steamstatic.com/steam/apps/12345/header.jpg",
+            "Steam aporta una imagen horizontal por App ID para la portada editorial");
         var steamPackage = steamPage.Offers.Single(offer => offer.OfferId == "sub:98765");
         Check(steamPackage.ProductKind == OfferProductKind.Bundle && steamPackage.Kind == GameOfferKind.Giveaway
             && steamPackage.EffectivePromotionMode == OfferPromotionMode.TemporaryAccess,
@@ -331,7 +511,8 @@ internal static partial class Program
         Check(epicSalesBatch.IsComplete && epicSalesBatch.Offers.Count == 1
             && epicSalesBatch.Offers[0].OfferId == "sale-ns:sale-id"
             && epicSalesBatch.Offers[0].CurrentPrice is { MinorUnits: 999, Currency: "KWD", FractionDigits: 3 }
-            && epicSalesBatch.Offers[0].DiscountPercent == 60,
+            && epicSalesBatch.Offers[0].DiscountPercent == 60
+            && epicSalesBatch.Offers[0].HeroImageUrl == "https://cdn1.epicgames.com/offer/sale.jpg",
             "Epic toma descuentos activos del feed, conserva decimales de moneda y excluye promociones vencidas y F2P");
         using (var epicStoreProvider = new EpicStoreOffersProvider(new HttpClient(new OfferFakeHandler((request, _) =>
         {
