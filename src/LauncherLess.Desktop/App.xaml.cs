@@ -17,6 +17,16 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        try { await StartAsync(e); }
+        catch (Exception error)
+        {
+            StartupDiagnostics.ReportFailure(error);
+            Shutdown(1);
+        }
+    }
+
+    private async Task StartAsync(StartupEventArgs e)
+    {
         _instanceMutex = new Mutex(true, InstanceName, out _ownsMutex);
         if (!_ownsMutex)
         {
@@ -32,13 +42,11 @@ public partial class App : Application
         var providerCulture = System.Globalization.CultureInfo.CurrentUICulture;
         var databasePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "library.db");
         var store = new LibraryStore(databasePath);
-        string? language = null;
-        try
+        var language = await Task.Run(async () =>
         {
             await store.InitializeAsync();
-            language = await store.GetPreferenceAsync(LocalizationService.PreferenceKey);
-        }
-        catch { }
+            return await store.GetPreferenceAsync(LocalizationService.PreferenceKey);
+        });
         LocalizationService.SetLanguage(language, providerCulture);
         var window = new MainWindow(databasePath, store);
         MainWindow = window;

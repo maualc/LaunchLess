@@ -5,12 +5,25 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Windows.Data;
 using System.Windows.Input;
+using LauncherLess.Desktop.Models.Offers;
+using LauncherLess.Desktop.Services.Offers;
 
 internal static partial class Program
 {
     private static async Task RunSearchInteractionChecksAsync(MainWindow window, MainViewModel vm)
     {
         if (vm.Games.Count != 1201) throw new Exception("La carga inicial no terminó");
+        var offers = Enumerable.Range(0, 5000).Select(index => new GameOffer(
+            "SteamStore", index.ToString(), "Stress Game " + (index % 1200 + 2), GameOfferKind.Discount,
+            OfferProductKind.Game, "Steam", "ES", new OfferMoney(100, "EUR", 2), new OfferMoney(200, "EUR", 2),
+            50, "https://store.steampowered.com/", null, null, null, null, null, "Fixture", null, DateTimeOffset.UtcNow)).ToArray();
+        var offerClock = Stopwatch.StartNew();
+        vm.ApplyOffersFeed(new OfferFeedSnapshot(offers, DateTimeOffset.UtcNow, false, "Fixture"));
+        offerClock.Stop();
+        Check(vm.OfferListings.Count == 5000 && vm.OfferListings.All(listing => listing.LinkedGameId is >= 2 and <= 1201),
+            "El índice vincula 5000 ofertas con la biblioteca completa");
+        Console.WriteLine($"Offer matching (5000 offers / 1201 games): {offerClock.Elapsed.TotalMilliseconds:F0} ms.");
+        Check(offerClock.Elapsed < TimeSpan.FromSeconds(3), "El catálogo grande evita recorrer toda la biblioteca por cada oferta");
         var profile = vm.Profile;
         var collectionChanges = 0;
         vm.CollectionFilters.CollectionChanged += (_, _) => collectionChanges++;
@@ -18,8 +31,10 @@ internal static partial class Program
         var clock = Stopwatch.StartNew();
         var previous = clock.Elapsed;
         var longest = TimeSpan.Zero;
+        var phase = "typing";
+        var slowestPhase = phase;
         var timer = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(16) };
-        timer.Tick += (_, _) => { var now = clock.Elapsed; if (now - previous > longest) longest = now - previous; previous = now; };
+        timer.Tick += (_, _) => { var now = clock.Elapsed; if (now - previous > longest) { longest = now - previous; slowestPhase = phase; } previous = now; };
         timer.Start();
         try
         {
@@ -44,6 +59,7 @@ internal static partial class Program
             }
             if (!ReferenceEquals(profile, vm.Profile) || collectionChanges != 0)
                 throw new Exception("Escribir provoca una recarga del perfil o de los filtros");
+            phase = "collection selection";
             vm.SelectedCollection = "A, B";
             await Task.Delay(300);
             if (vm.Games.Count != 1 || vm.Games[0].Id != 1) throw new Exception("Filtro de colección con coma incorrecto");
@@ -56,8 +72,10 @@ internal static partial class Program
             }
             vm.SelectedCollection = "Todas las colecciones";
             await Task.Delay(300);
+            phase = "gallery paging";
             vm.LoadMoreGamesCommand.Execute(null);
             if (vm.GalleryGames.Count != 64) throw new Exception("Mostrar más no aumenta el bloque de portadas");
+            phase = "concurrent refresh";
             await Task.WhenAll(vm.RefreshAsync(), vm.RefreshAsync());
             if (vm.IsLoading || vm.Games.Count != 1201 || vm.CollectionFilters.Count != 6)
                 throw new Exception("Las recargas simultáneas dejan resultados o filtros inconsistentes");
@@ -65,6 +83,7 @@ internal static partial class Program
             if (groups.Length != 2 || (string)groups[0].Name != "Favoritos" || groups[0].ItemCount != 2
                 || (string)groups[1].Name != "Todos" || groups[1].ItemCount != 1199)
                 throw new Exception("Favoritos no aparecen primero o se duplican entre grupos");
+            phase = "source filters";
             vm.SelectedCollection = MainViewModel.SteamSourceFilter;
             await Task.Delay(300);
             if (vm.Games.Count != 2 || vm.Games.Any(game => !game.Copies.Any(copy => copy.Store == "Steam")))
@@ -75,6 +94,7 @@ internal static partial class Program
                 throw new Exception("El filtro Epic no incluye juegos con varias copias");
             vm.SelectedCollection = "Todas las colecciones";
             await Task.Delay(300);
+            phase = "window resize and wheel routing";
             window.Width = 1080; window.Height = 700;
             var pageScroll = (ScrollViewer)window.FindName("LibraryHomeScroll");
             var recentScroll = (ScrollViewer)window.FindName("RecentGamesScroll");
@@ -86,7 +106,7 @@ internal static partial class Program
             if (pageScroll.VerticalOffset <= 0) throw new Exception("La rueda sobre Recientes no desplaza la biblioteca");
         }
         finally { timer.Stop(); }
-        Console.WriteLine($"PASS: WPF typing/deleting, 1201 games, profile unchanged during search, collection binding, paging, concurrent refresh, favorite groups, Steam/Epic filters and wheel routing. Longest input heartbeat gap: {longest.TotalMilliseconds:F0} ms.");
+        Console.WriteLine($"PASS: WPF typing/deleting, 1201 games, profile unchanged during search, collection binding, paging, concurrent refresh, favorite groups, Steam/Epic filters and wheel routing. Longest input heartbeat gap: {longest.TotalMilliseconds:F0} ms ({slowestPhase}).");
         if (longest > TimeSpan.FromSeconds(1.5)) throw new Exception("El hilo de entrada permanece bloqueado demasiado tiempo");
     }
 }

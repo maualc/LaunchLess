@@ -71,7 +71,7 @@ internal static partial class Program
         using var fresh = new TemporaryLibrary();
         await fresh.Store.InitializeAsync();
         Check(await fresh.ScalarAsync("PRAGMA user_version;") == LauncherLess.Desktop.Infrastructure.DatabaseMigrations.CurrentVersion && (await fresh.Store.GetProfileAsync()).GamesTotal == 0, "Instalación nueva utilizable");
-        await fresh.SqlAsync("DROP INDEX IX_PlaySessions_Copy_State_Duration; PRAGMA user_version=10;");
+        await fresh.SqlAsync("DROP INDEX IX_PlaySessions_Copy_State_Duration; DROP TABLE DownloadJobs; DROP TABLE DownloadEngineProfiles; ALTER TABLE GameCopies DROP COLUMN InstallBackend; PRAGMA user_version=10;");
         await fresh.Store.InitializeAsync();
         Check(await fresh.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='IX_PlaySessions_Copy_State_Duration';") == 1
             && Directory.GetFiles(Path.Combine(fresh.Root, "Backups"), "*.db").Length == 1,

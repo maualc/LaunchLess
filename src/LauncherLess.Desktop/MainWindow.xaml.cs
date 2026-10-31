@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private bool _sessionsStopped;
     private bool _allowExit;
     private bool _loadingSettings;
+    public Task Initialization { get; private set; } = Task.CompletedTask;
     private readonly CancellationTokenSource _exitCancellation = new();
     private readonly Forms.NotifyIcon _trayIcon;
     private readonly SyncCoordinator _syncCoordinator;
@@ -139,6 +140,7 @@ public partial class MainWindow : Window
         Closing += Window_Closing;
         Closed += async (_, _) =>
         {
+            _exitCancellation.Cancel();
             _controllerWindow?.Close();
             _storefrontView.Dispose();
             _syncTimer.Stop();
@@ -149,6 +151,7 @@ public partial class MainWindow : Window
             _viewModel.DownloadSetupRequested -= ViewModel_DownloadSetupRequested;
             _viewModel.GogAuthenticationRequested -= ViewModel_GogAuthenticationRequested;
             _viewModel.PropertyChanged -= OffersViewModel_PropertyChanged;
+            await _viewModel.Downloads.DisposeAsync();
             await _syncCoordinator.DisposeAsync();
             _storefrontSessions.Dispose();
             _offerPriceWatch.Dispose();
@@ -167,21 +170,27 @@ public partial class MainWindow : Window
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        try { await (Initialization = InitializeWindowAsync()); }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error) { StartupDiagnostics.ReportFailure(error); }
+    }
+
+    private async Task InitializeWindowAsync()
+    {
+        var ct = _exitCancellation.Token;
         _viewModel.SetIsThereAnyDealApiKeyConfigured(_offersCredentials.IsConfigured);
         await _viewModel.LoadAsync();
-        await _viewModel.InitializeDownloadsAsync(_exitCancellation.Token);
-        await _storefrontSessions.InitializeAsync(_exitCancellation.Token);
+        ct.ThrowIfCancellationRequested();
+        await _viewModel.InitializeDownloadsAsync(ct);
+        ct.ThrowIfCancellationRequested();
+        await _storefrontSessions.InitializeAsync(ct);
         if (_viewModel.OffersAutoRefreshEnabled) _ = BootstrapMissingOfferSourcesAsync();
-        await DeliverPendingOfferNotificationsAsync(_exitCancellation.Token);
+        await DeliverPendingOfferNotificationsAsync(ct);
         await LoadSettingsControlsAsync();
+        ct.ThrowIfCancellationRequested();
         _syncTimer.Start();
         UpdateOffersHeroLayout();
         UpdateOfferCarouselTimer();
-        if (StartInTrayToggle.IsChecked == true && StartupRegistryService.IsEnabled())
-        {
-            Hide();
-            UpdateOfferCarouselTimer();
-        }
         UpdateSyncPresentation(_syncCoordinator.Status);
         _ = _syncCoordinator.TickAsync();
         if (await _store.GetPreferenceAsync("controller.startup") == "true" && IsVisible) OpenControllerMode();
@@ -290,6 +299,7 @@ public partial class MainWindow : Window
                 await _syncCoordinator.StopAsync();
                 await using var libraryDrain = await _libraryOperationGate.EnterAsync();
                 await _viewModel.StopSessionTrackingAsync();
+                await _viewModel.Downloads.DisposeAsync();
                 _sessionsStopped = true;
                 Close();
                 Application.Current.Shutdown();
@@ -551,12 +561,12 @@ public partial class MainWindow : Window
     {
         if (MessageBox.Show(this, "Restaurar el tema, el color, la biblioteca y la sincronización automática a sus valores iniciales?", "Restaurar ajustes", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         _loadingSettings = true;
-        _viewModel.ThemePreference = "Oscuro";
-        _viewModel.AccentPreference = "Steam";
+        _viewModel.ThemePreference = "dark";
+        _viewModel.AccentPreference = "steam";
         _viewModel.CustomAccentHex = "#66C0F4";
-        _viewModel.CoverSizePreference = "Mediano";
-        _viewModel.DensityPreference = "Cómoda";
-        _viewModel.SelectedSort = "Orden alfabético";
+        _viewModel.CoverSizePreference = "medium";
+        _viewModel.DensityPreference = "comfortable";
+        _viewModel.SelectedSort = "alphabetical";
         _viewModel.ShowRecent = _viewModel.ShowShelf = _viewModel.ShowStats = true;
         AutoSyncToggle.IsChecked = true; SyncIntervalCombo.SelectedItem = "4";
         StartWithWindowsToggle.IsChecked = false; StartInTrayToggle.IsChecked = false;

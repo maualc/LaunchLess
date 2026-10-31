@@ -47,6 +47,8 @@ internal static partial class Program
               (3,'GOG','gog-test','goggalaxy://openGameView/1'),
               (5,'Rockstar','rdr2','missing-rdr2.exe');
             """).GetAwaiter().GetResult();
+        library.Store.SetPreferenceAsync("offers.autoRefresh", "false").GetAwaiter().GetResult();
+        library.Store.SetPreferenceAsync("sync.enabled", "false").GetAwaiter().GetResult();
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
         var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;

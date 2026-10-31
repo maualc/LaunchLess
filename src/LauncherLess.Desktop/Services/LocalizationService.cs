@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Collections.Concurrent;
 using System.Reflection;
 using System.Resources;
 using System.Security.Cryptography;
@@ -17,6 +18,8 @@ public static class LocalizationService
     private const string ResourceBaseName = "LauncherLess.Desktop.Resources.Strings";
     private static readonly ResourceManager Resources = new(ResourceBaseName, typeof(LocalizationService).Assembly);
     private static readonly IReadOnlyList<CompiledTemplate> Templates = LoadTemplates();
+    private static readonly ConcurrentDictionary<(string Culture, string Source), string> TranslationCache = new();
+    private const int MaximumCachedTranslations = 8192;
     private static readonly IReadOnlyDictionary<string, string> Cultures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["en-US"] = "English",
@@ -53,16 +56,28 @@ public static class LocalizationService
     public static string Translate(string source)
     {
         if (string.IsNullOrEmpty(source)) return source;
+        var culture = CultureInfo.CurrentUICulture;
+        var cacheKey = (culture.Name, source);
+        if (TranslationCache.TryGetValue(cacheKey, out var cached)) return cached;
+        var translated = TranslateCore(source, culture);
+        // Bound memory use even when user titles or server messages contain unique text.
+        if (source.Length <= 1024 && TranslationCache.Count < MaximumCachedTranslations)
+            TranslationCache.TryAdd(cacheKey, translated);
+        return translated;
+    }
+
+    private static string TranslateCore(string source, CultureInfo culture)
+    {
         var key = ResourceKey(source);
-        if (Resources.GetString(key, CultureInfo.CurrentUICulture) is { } exact) return exact;
+        if (Resources.GetString(key, culture) is { } exact) return exact;
         foreach (var template in Templates)
         {
             var match = template.Pattern.Match(source);
             if (!match.Success) continue;
-            var format = Resources.GetString(template.Key, CultureInfo.CurrentUICulture);
+            var format = Resources.GetString(template.Key, culture);
             if (format is null) continue;
             var arguments = template.ArgumentNames.Select(name => (object?)match.Groups[name].Value).ToArray();
-            try { return string.Format(CultureInfo.CurrentUICulture, format, arguments); }
+            try { return string.Format(culture, format, arguments); }
             catch (FormatException) { return source; }
         }
         return source;

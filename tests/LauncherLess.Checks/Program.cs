@@ -15,6 +15,7 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Contains("--startup")) return RunStartupChecks();
         if (args.Contains("--storefronts")) return RunStorefrontUiChecks();
         if (args.Contains("--performance"))
         {

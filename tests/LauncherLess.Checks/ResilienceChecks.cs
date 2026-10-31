@@ -84,7 +84,7 @@ internal static partial class Program
             await vm.LoadAsync();
             var epic=vm.Games.Single().Copies.Single(); vm.SelectedGameCopy=epic;
             Check(vm.Games.Single().PlaytimeLabel=="Horas sin datos","No presenta una sesión desconocida como cero ni como nunca jugada");
-            Check(vm.IsEpicInstallAction && vm.SelectedLaunchLabel=="ABRIR EPIC","Acción depende de copia Epic no instalada");
+            Check(vm.IsEpicInstallAction && vm.SelectedLaunchLabel==LocalizationService.Translate("DESCARGAR CON LAUNCHERLESS"),"Copia Epic propia no instalada ofrece la descarga integrada");
             var installed=epic with{InstallState="Installed",WorkingDirectory=library.Root}; vm.SelectedGameCopy=installed;
             Check(!vm.IsEpicInstallAction && vm.SelectedLaunchLabel=="JUGAR","Copia instalada ofrece jugar");
             vm.Dispose();

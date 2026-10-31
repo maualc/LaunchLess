@@ -36,6 +36,10 @@ public sealed partial class MainViewModel
     private int _offerPage = 1;
     private CancellationTokenSource? _offerFilterSaveCancellation;
     private OfferFeedSnapshot? _lastOfferFeed;
+    private IReadOnlyList<Game>? _indexedOfferLibrary;
+    private Dictionary<long, Game> _offerLibraryById = [];
+    private ILookup<string, Game> _offerLibraryByTitle = Array.Empty<Game>().ToLookup(game => game.Title);
+    private ILookup<string, Game> _offerLibraryBySteam = Array.Empty<Game>().ToLookup(game => game.Title);
     private OfferPopularityCatalog _offerPopularity = null!;
     private OfferEditorialSelector _offerEditorialSelector = null!;
     private OfferListing? _selectedFeaturedOffer;
@@ -630,11 +634,22 @@ public sealed partial class MainViewModel
     private static string OfferTrackingKey(string provider, string product, string country) => $"{provider}:{product}:{country}";
     private OfferListing CreateOfferListing(GameOffer offer)
     {
+        if (!ReferenceEquals(_indexedOfferLibrary, _libraryGames))
+        {
+            _offerLibraryById = _libraryGames.ToDictionary(game => game.Id);
+            _offerLibraryByTitle = _libraryGames.ToLookup(game => OfferPopularityCatalog.NormalizeTitle(game.Title), StringComparer.Ordinal);
+            _offerLibraryBySteam = _libraryGames.SelectMany(game => game.Copies
+                .Where(copy => copy.Store.Equals("Steam", StringComparison.OrdinalIgnoreCase))
+                .Select(copy => (copy.ExternalId, Game: game)))
+                .ToLookup(item => item.ExternalId, item => item.Game, StringComparer.Ordinal);
+            _indexedOfferLibrary = _libraryGames;
+        }
+        var identity = _offerPopularity?.Find(offer);
         long? linkedGameId = _offerProductLinks.TryGetValue(offer.OfferId, out var value) ? value : null;
-        var linkedTitle = linkedGameId is { } id ? _libraryGames.FirstOrDefault(game => game.Id == id)?.Title : null;
+        var linkedTitle = linkedGameId is { } id ? _offerLibraryById.GetValueOrDefault(id)?.Title : null;
         if (linkedGameId is null)
         {
-            var matchedIdentity = _offerPopularity?.Find(offer);
+            var matchedIdentity = identity;
             var steamAppId = offer.Provider == "SteamStore" && offer.StoreProductType == "app" ? offer.StoreProductId : null;
             IEnumerable<string> knownTitles = matchedIdentity is null
                 ? Enumerable.Empty<string>()
@@ -645,18 +660,16 @@ public sealed partial class MainViewModel
                 .ToHashSet(StringComparer.Ordinal);
             var matches = steamAppId is null
                 ? Array.Empty<Game>()
-                : _libraryGames.Where(game => game.Copies.Any(copy => copy.Store.Equals("Steam", StringComparison.OrdinalIgnoreCase)
-                    && copy.ExternalId == steamAppId)).Take(2).ToArray();
+                : _offerLibraryBySteam[steamAppId].DistinctBy(game => game.Id).Take(2).ToArray();
             if (matches.Length != 1)
-                matches = _libraryGames.Where(game => normalizedTitles.Contains(OfferPopularityCatalog.NormalizeTitle(game.Title)))
-                    .Take(2).ToArray();
+                matches = normalizedTitles.SelectMany(title => _offerLibraryByTitle[title])
+                    .DistinctBy(game => game.Id).Take(2).ToArray();
             if (matches.Length == 1)
             {
                 linkedGameId = matches[0].Id;
                 linkedTitle = matches[0].Title;
             }
         }
-        var identity = _offerPopularity?.Find(offer);
         var editorialKey = identity is not null
             ? $"popular:{identity.SteamAppId}"
             : !string.IsNullOrWhiteSpace(offer.CanonicalGameId)

@@ -67,10 +67,21 @@ internal static partial class Program
             INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,DurationSeconds,State) VALUES(1,1,'2026-01-02T00:00:00Z',123,'Running');
             INSERT INTO ProviderAccounts(Provider,ExternalAccountId,DisplayName,IsActive) VALUES('Steam','76561198000000000','Cuenta backup',1);
             INSERT INTO ProviderSessions(AccountId,ProtectedSession,UpdatedAtUtc) VALUES(1,x'010203','2026-01-02T00:00:00Z');
+            INSERT INTO DownloadEngineProfiles(Engine,ProtectedPayload,UpdatedAtUtc) VALUES('Gogdl',x'010203','2026-01-02T00:00:00Z');
             INSERT INTO Preferences(Key,Value) VALUES('steam.apiKey.protected','SECRET_DO_NOT_EXPORT'),('steam.webSession.protected.v1','WEB_SECRET_DO_NOT_EXPORT'),('steam.libraryAuth.method','web'),('steam.id','76561198000000000'),('appearance','Oscuro'),('startup.tray','true'),('ui.language','de-DE');
             """.Replace("$cover", $"'{cover.Replace("'", "''", StringComparison.Ordinal)}'", StringComparison.Ordinal));
         var backup = Path.Combine(source.Root, "library.llbackup");
         await new LibraryBackupService(source.Store).ExportAsync(backup);
+        var exportedDb = Path.Combine(source.Root, "exported.db");
+        using (var archive = ZipFile.OpenRead(backup)) archive.GetEntry("database/library.db")!.ExtractToFile(exportedDb);
+        await using (var exported = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={exportedDb};Mode=ReadOnly;Pooling=False"))
+        {
+            await exported.OpenAsync();
+            await using var secrets = exported.CreateCommand();
+            secrets.CommandText = "SELECT COUNT(*) FROM DownloadEngineProfiles;";
+            Check(Convert.ToInt64(await secrets.ExecuteScalarAsync()) == 0, "El archivo exportado excluye las credenciales de los motores de descarga");
+        }
+        Check(await source.ScalarAsync("SELECT COUNT(*) FROM DownloadEngineProfiles;") == 1, "Exportar conserva las credenciales en la biblioteca original");
         var preview = await new LibraryBackupService(source.Store).InspectAsync(backup);
         Check(preview.Games == 1 && preview.Copies == 1 && preview.Sessions == 1, "Copia cifrada en formato versionado e inspección previa");
 

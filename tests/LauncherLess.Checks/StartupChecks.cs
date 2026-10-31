@@ -1,0 +1,93 @@
+using LauncherLess.Desktop;
+using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.ViewModels;
+using LauncherLess.Desktop.Services.Downloads;
+using LauncherLess.Desktop.Services.Epic;
+using System.Net.Http;
+using System.IO;
+using System.Windows;
+using System.Windows.Threading;
+
+internal static partial class Program
+{
+    private static int RunStartupChecks()
+    {
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        try
+        {
+            // Use the real resource dictionary without invoking App.OnStartup, whose
+            // single-instance and production-library behavior must not run in fixtures.
+            var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
+            var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
+            app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(
+                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">"
+                + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            var task = CheckStartupAsync();
+            while (!task.IsCompleted)
+            {
+                var frame = new DispatcherFrame();
+                Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.SystemIdle, new Action(() => frame.Continue = false));
+                Dispatcher.PushFrame(frame);
+            }
+            task.GetAwaiter().GetResult();
+            Console.WriteLine($"PASS: {_checks} comprobaciones de arranque.");
+            return 0;
+        }
+        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        finally { app.Shutdown(); }
+    }
+
+    private static async Task CheckStartupAsync()
+    {
+        foreach (var language in LocalizationService.Languages)
+        {
+            LocalizationService.SetLanguage(language.Code);
+            var downloads = new DownloadsView();
+            Check(downloads.Content is not null, "Descargas carga sus recursos en " + language.Code);
+        }
+        LocalizationService.SetLanguage("en-US");
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.Store.SetPreferenceAsync("sync.enabled", "false");
+        await library.Store.SetPreferenceAsync("offers.autoRefresh", "false");
+        var window = new MainWindow(library.DatabasePath) { ShowActivated = false };
+        window.Show();
+        window.UpdateLayout();
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        await window.Initialization.WaitAsync(TimeSpan.FromSeconds(20));
+        var vm = (MainViewModel)window.DataContext;
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (vm.IsLoading && DateTime.UtcNow < deadline) await Task.Delay(50);
+        Check(window.IsVisible && !vm.IsLoading, "La ventana principal se muestra con una biblioteca vacía");
+        vm.SelectedPageIndex = 6;
+        window.UpdateLayout();
+        Check(window.IsVisible, "La pestaña Descargas se presenta sin errores de recursos o enlaces");
+        await vm.Downloads.DisposeAsync();
+        var closingWindow = new MainWindow(library.DatabasePath) { ShowActivated = false };
+        closingWindow.Show();
+        await closingWindow.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        typeof(MainWindow).GetField("_allowExit", flags)!.SetValue(closingWindow, true);
+        typeof(MainWindow).GetField("_sessionsStopped", flags)!.SetValue(closingWindow, true);
+        closingWindow.Close();
+        try { await closingWindow.Initialization.WaitAsync(TimeSpan.FromSeconds(20)); }
+        catch (OperationCanceledException) { }
+        Check(!closingWindow.IsVisible, "Cerrar durante el arranque cancela la inicialización sin usar recursos liberados");
+        await library.SqlAsync("INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'GOG fixture','Windows','','2026-01-01'); INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) VALUES(1,1,'GOG','fixture','');");
+        var game = (await library.Store.GetGamesAsync("", "all", "")).Single();
+        var copy = game.Copies.Single() with { InstallBackend = "Gogdl", InstallState = "Installed", WorkingDirectory = library.Root };
+        using var api = new EpicApiClient(new HttpClient(new FakeHandler((_, _) => throw new Exception("Unexpected network call"))));
+        await using var queue = new DownloadQueueManager(library.Store, new EpicSessionManager(api, new EpicSessionStore(library.Store)));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        try
+        {
+            await queue.LaunchAsync(game, copy, timeout.Token);
+            throw new Exception("GOG launch accepted without credentials");
+        }
+        catch (InvalidOperationException error) when (error.Message.Contains("GOG", StringComparison.Ordinal))
+        {
+            Check(!timeout.IsCancellationRequested, "GOG sin credenciales responde sin bloquear el perfil del motor");
+        }
+    }
+}

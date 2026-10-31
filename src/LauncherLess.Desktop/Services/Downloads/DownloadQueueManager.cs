@@ -295,6 +295,8 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         try
         {
             var engine = copy.Store == "Epic" ? "Legendary" : "Gogdl";
+            if (engine == "Gogdl" && !await HasGogCredentialsAsync(ct))
+                throw new InvalidOperationException("Conecta de nuevo tu cuenta GOG para iniciar el juego.");
             await _profiles.WithProfileAsync(engine, async directory =>
             {
                 IReadOnlyList<string> arguments;
@@ -305,7 +307,6 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                 }
                 else
                 {
-                    if (!await HasGogCredentialsAsync(ct)) throw new InvalidOperationException("Conecta de nuevo tu cuenta GOG para iniciar el juego.");
                     var pendingSetup = _jobs.Values.Where(item => item.GameCopyId == copy.Id && item.State == "SetupPending")
                         .OrderByDescending(item => item.CreatedAtUtc).FirstOrDefault();
                     if (pendingSetup is not null)
@@ -382,8 +383,10 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         try
         {
             var engine = job.Store == "Epic" ? "Legendary" : "Gogdl";
+            if (engine == "Gogdl" && !await HasGogCredentialsAsync(ct))
+                throw new InvalidOperationException("Conecta de nuevo tu cuenta GOG antes de descargar.");
             var lastSaved = DateTimeOffset.MinValue;
-            var progressGate = new SemaphoreSlim(1, 1);
+            using var progressGate = new SemaphoreSlim(1, 1);
             var exitCode = await _profiles.WithProfileAsync(engine, async directory =>
             {
                 IReadOnlyList<string> arguments;
@@ -397,7 +400,6 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                 }
                 else
                 {
-                    if (!await HasGogCredentialsAsync(ct)) throw new InvalidOperationException("Conecta de nuevo tu cuenta GOG antes de descargar.");
                     var command = job.Operation.ToLowerInvariant();
                     arguments = [command, job.ExternalId, "--platform", "windows", "--path", job.InstallPath,
                         "--support", Path.Combine(job.InstallPath, "__support"), "--skip-dlcs", "--lang", job.Language];
@@ -409,8 +411,8 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                     try
                     {
                         job.ProgressPercent = report.Percent;
-                        job.TotalBytes = report.TotalBytes;
-                        job.BytesDownloaded = report.TotalBytes > 0 ? (long)(report.TotalBytes * report.Percent / 100d) : job.BytesDownloaded;
+                        if (report.TotalBytes > 0) job.TotalBytes = report.TotalBytes;
+                        job.BytesDownloaded = job.TotalBytes > 0 ? (long)(job.TotalBytes * report.Percent / 100d) : job.BytesDownloaded;
                         job.SpeedBytesPerSecond = report.SpeedBytesPerSecond;
                         job.UpdatedAtUtc = DateTimeOffset.UtcNow;
                         Publish(job);
@@ -579,7 +581,8 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         }
     }
 
-    private static string QuoteWindowsArgument(string value) => "\"" + value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+    // Filesystem paths cannot contain quotes; preserve their directory separators.
+    private static string QuoteWindowsArgument(string value) => "\"" + value + "\"";
 
     private sealed class GogSetupPendingException(string message, Exception? inner = null) : Exception(message, inner);
 

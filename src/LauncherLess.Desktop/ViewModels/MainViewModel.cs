@@ -387,6 +387,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         get => _selectedFilter;
         set
         {
+            if (string.IsNullOrWhiteSpace(value)) return;
             var id = ResolveOption(value, Filters, AllFilterId);
             if (_selectedFilter == id)
             {
@@ -407,6 +408,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         get => _selectedCollection;
         set
         {
+            if (string.IsNullOrWhiteSpace(value)) return;
             var id = NormalizeCollectionOption(value);
             if (_applyingLibrary || string.IsNullOrWhiteSpace(id) || _selectedCollection == id)
             {
@@ -492,6 +494,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         get => _selectedSort;
         set
         {
+            if (string.IsNullOrWhiteSpace(value)) return;
             var id = ResolveOption(value, SortOptions, "alphabetical");
             if (_selectedSort == id) return;
             _selectedSort = id;

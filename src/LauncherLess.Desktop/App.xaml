@@ -4,6 +4,7 @@
              xmlns:sys="clr-namespace:System;assembly=mscorlib"
              ShutdownMode="OnExplicitShutdown">
   <Application.Resources>
+    <Style x:Key="SectionLabel" TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
     <SolidColorBrush x:Key="CanvasBrush" Color="#1B2838" />
     <SolidColorBrush x:Key="SidebarBrush" Color="#171D25" />
     <SolidColorBrush x:Key="SurfaceBrush" Color="#202B3B" />
