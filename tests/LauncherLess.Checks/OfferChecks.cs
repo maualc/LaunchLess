@@ -163,7 +163,7 @@ internal static partial class Program
 
             var library = new LibraryStore(Path.Combine(temp, "library.db"));
             await library.InitializeAsync();
-            Check(DatabaseMigrations.CurrentVersion == 10, "Migración de biblioteca a la versión 10");
+            Check(DatabaseMigrations.CurrentVersion >= 10, "El esquema conserva la migración de ofertas de la versión 10");
             await library.SetOfferTrackedAsync(offer, true);
             var tracked = (await library.GetTrackedOffersAsync()).Single();
             Check(tracked.IsWatched && !tracked.NotificationsEnabled && tracked.TargetPrice is null, "El seguimiento se crea con notificaciones desactivadas y sin precio objetivo");

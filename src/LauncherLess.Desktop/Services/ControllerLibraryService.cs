@@ -16,7 +16,10 @@ public sealed class ControllerLibraryService(LibraryStore store)
         return VerifiedControllerCatalog.Resolve(copy, await store.GetControllerPreferencesAsync());
     }
     public static bool Eligible(ControllerSupport support, bool partial) => support == ControllerSupport.Full || partial && support == ControllerSupport.Partial;
-    public async Task<IReadOnlyList<Game>> LoadAsync(bool partial, ControllerFilter filter)
+    public Task<IReadOnlyList<Game>> LoadAsync(bool partial, ControllerFilter filter) =>
+        Task.Run(() => LoadCoreAsync(partial, filter));
+
+    private async Task<IReadOnlyList<Game>> LoadCoreAsync(bool partial, ControllerFilter filter)
     {
         var games = await store.GetGamesAsync("", filter.Hidden ? "hidden" : "all", "Todas las colecciones");
         var collection = filter.CollectionId is { } id ? (await store.GetSidebarCollectionsAsync()).FirstOrDefault(c => c.Id == id) : null;

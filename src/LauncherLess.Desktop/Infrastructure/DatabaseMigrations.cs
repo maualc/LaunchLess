@@ -5,7 +5,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 10;
+    public const int CurrentVersion = 11;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -539,6 +539,16 @@ public static class DatabaseMigrations
                     PRAGMA user_version=10;
                     """;
                 await offers.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 11)
+            {
+                await using var performance = Command(connection, transaction);
+                performance.CommandText = """
+                    CREATE INDEX IF NOT EXISTS IX_PlaySessions_Copy_State_Duration
+                        ON PlaySessions(GameCopyId, State, DurationSeconds);
+                    PRAGMA user_version=11;
+                    """;
+                await performance.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

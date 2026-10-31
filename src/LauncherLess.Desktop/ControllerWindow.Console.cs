@@ -178,7 +178,7 @@ public sealed partial class ControllerWindow
         var gamesPanel = new StackPanel(); _body.Children.Add(gamesPanel);
         try
         {
-            var games = (await _store.GetGamesAsync("", "all", "Todas las colecciones")).Where(g => !g.IsHidden).OrderBy(g => g.Title).ToArray();
+            var games = await Task.Run(async () => (await _store.GetGamesAsync("", "all", "Todas las colecciones")).OrderBy(g => g.Title).ToArray());
             if (_closed || _screen != "Logros" || generation != _trophyRenderGeneration) return;
             _page = Math.Clamp(_page, 0, Math.Max(0, (games.Length - 1) / 12));
             var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = Width >= 1400 ? 3 : 2 };

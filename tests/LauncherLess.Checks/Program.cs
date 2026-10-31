@@ -15,6 +15,11 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Contains("--performance"))
+        {
+            try { RunPerformanceChecksAsync().GetAwaiter().GetResult(); return 0; }
+            catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
+        }
         if (args.Contains("--offers"))
         {
             try { RunOfferChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones de ofertas."); return 0; }

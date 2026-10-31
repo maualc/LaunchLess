@@ -71,6 +71,14 @@ internal static partial class Program
         using var fresh = new TemporaryLibrary();
         await fresh.Store.InitializeAsync();
         Check(await fresh.ScalarAsync("PRAGMA user_version;") == LauncherLess.Desktop.Infrastructure.DatabaseMigrations.CurrentVersion && (await fresh.Store.GetProfileAsync()).GamesTotal == 0, "Instalación nueva utilizable");
+        await fresh.SqlAsync("DROP INDEX IX_PlaySessions_Copy_State_Duration; PRAGMA user_version=10;");
+        await fresh.Store.InitializeAsync();
+        Check(await fresh.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='IX_PlaySessions_Copy_State_Duration';") == 1
+            && Directory.GetFiles(Path.Combine(fresh.Root, "Backups"), "*.db").Length == 1,
+            "La migración desde v10 crea el índice de sesiones y conserva una copia previa");
+        var combined = await library.Store.GetGamesAsync("", "includingHidden", "Todas las colecciones");
+        Check(combined.Count == 3 && combined.Count(game => game.IsHidden) == 1,
+            "La lectura única para refrescar incluye juegos visibles y ocultos sin duplicarlos");
     }
 
     private sealed class TemporaryLibrary : IDisposable

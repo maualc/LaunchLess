@@ -66,7 +66,7 @@ public sealed partial class LibraryStore(string databasePath)
                              FROM Collections c JOIN GameCollections gc ON gc.CollectionId = c.Id
                              WHERE gc.GameId = g.Id), '')
             FROM Games g
-            WHERE (($filter = 'hidden' AND g.IsHidden = 1) OR ($filter <> 'hidden' AND g.IsHidden = 0))
+            WHERE ($filter = 'includingHidden' OR ($filter = 'hidden' AND g.IsHidden = 1) OR ($filter <> 'hidden' AND g.IsHidden = 0))
               AND ($filter <> 'favorites' OR g.IsFavorite = 1)
               AND ($collection = '' OR EXISTS (
                     SELECT 1 FROM GameCollections gc JOIN Collections c ON c.Id = gc.CollectionId
@@ -417,11 +417,12 @@ public sealed partial class LibraryStore(string databasePath)
         var recent = await GetRankedGamesAsync(connection, mostPlayed: false, cancellationToken);
         var mostPlayed = await GetRankedGamesAsync(connection, mostPlayed: true, cancellationToken);
         var activity = await GetActivityAsync(connection, cancellationToken);
+        var hundredPercentGames = await GetAchievementHundredPercentGamesAsync(connection, cancellationToken);
         return new ProfileData(games, seconds, sessions, yearSessions, recent, mostPlayed, activity,
-            achievementsUnlocked, achievementsTotal, await GetAchievementHundredPercentGamesAsync(connection, cancellationToken))
+            achievementsUnlocked, achievementsTotal, hundredPercentGames)
         {
             RecentAchievements = await GetRecentAchievementUnlocksAsync(connection, cancellationToken),
-            AchievementsHundredPercentGames = await GetAchievementHundredPercentGamesAsync(connection, cancellationToken),
+            AchievementsHundredPercentGames = hundredPercentGames,
             EpicAchievementXp = await GetEpicAchievementXpAsync(connection, cancellationToken),
             EpicOfficialPlatinumAwards = platinumGames,
             AchievementSyncPending = await GetAchievementSyncPendingAsync(connection, cancellationToken)
@@ -946,7 +947,9 @@ public sealed partial class LibraryStore(string databasePath)
             }
         }
 
-        var steamInstalled = LauncherLess.Desktop.Services.SteamInstallationScanner.Scan();
+        var steamInstalled = copiesByGame.Values.Any(copies => copies.Any(copy => copy.Store == "Steam"))
+            ? LauncherLess.Desktop.Services.SteamInstallationScanner.Scan()
+            : new Dictionary<string, string>();
         return games.Select(game =>
         {
             var images = metadataImages[game.Id];

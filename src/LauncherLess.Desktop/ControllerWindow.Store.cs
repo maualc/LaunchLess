@@ -117,14 +117,18 @@ public sealed partial class ControllerWindow
         try
         {
             await _vm.EnsureControllerOfferCatalogAsync(_storeLifetime.Token);
-            var games = await _store.GetGamesAsync("", "all", "Todas las colecciones", _storeLifetime.Token);
-            var manualLinks = await _store.GetOfferProductLinksAsync("IsThereAnyDeal", _storeLifetime.Token);
-            var preferences = await _store.GetControllerPreferencesAsync();
+            var library = await Task.Run(async () =>
+            {
+                var games = await _store.GetGamesAsync("", "all", "Todas las colecciones", _storeLifetime.Token);
+                var manualLinks = await _store.GetOfferProductLinksAsync("IsThereAnyDeal", _storeLifetime.Token);
+                var preferences = await _store.GetControllerPreferencesAsync();
+                return (Games: games, ManualLinks: manualLinks, Preferences: preferences);
+            }, _storeLifetime.Token);
             if (_closed || generation != _storeGeneration || _screen != "Ofertas") return;
             var input = _vm.ControllerOfferListings.Select(listing =>
             {
                 var offer = listing.Offer;
-                var evidence = ControllerOfferCompatibilityResolver.Resolve(offer, games, manualLinks, preferences);
+                var evidence = ControllerOfferCompatibilityResolver.Resolve(offer, library.Games, library.ManualLinks, library.Preferences);
                 var identity = _storePopularity.Find(offer);
                 var product = identity is not null ? "popular:" + identity.SteamAppId
                     : !string.IsNullOrWhiteSpace(offer.CanonicalGameId) ? "canonical:" + offer.CanonicalGameId

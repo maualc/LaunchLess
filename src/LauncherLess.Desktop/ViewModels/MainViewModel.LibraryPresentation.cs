@@ -42,7 +42,8 @@ public sealed partial class MainViewModel
     private async Task RefreshActivityAsync(CancellationToken ct = default)
     {
         var generation = ++_activityGeneration;
-        var activity = await _store.GetActivityAsync(_activityPeriod, ct);
+        var period = _activityPeriod;
+        var activity = await Task.Run(() => _store.GetActivityAsync(period, ct), ct);
         if (!_disposed && generation == _activityGeneration) Replace(ActivityWeeks, activity);
     }
     private void LoadCollapsedGroups(string? value)

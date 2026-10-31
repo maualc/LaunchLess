@@ -197,7 +197,7 @@ public sealed partial class ControllerWindow
     {
         try
         {
-            var metadata = await _store.GetMetadataSnapshotAsync(gameId);
+            var metadata = await Task.Run(() => _store.GetMetadataSnapshotAsync(gameId));
             if (_closed || _detail?.Id != gameId || generation != _detailsRenderGeneration) return;
             var value = metadata.GetDisplayValue(GameMetadataField.Description);
             target.Text = value.Length > 0 ? value : "Descripción no disponible.";
@@ -394,7 +394,7 @@ public sealed partial class ControllerWindow
     private async Task LoadAchievementSummaryAsync(Game game, GameCopy copy, Button card, TextBlock count,
         ProgressBar progress, TextBlock tiers, Func<bool> isCurrent, CancellationToken cancellationToken)
     {
-        var view = await _store.GetAchievementViewAsync(copy.Id, cancellationToken);
+        var view = await Task.Run(() => _store.GetAchievementViewAsync(copy.Id, cancellationToken), cancellationToken);
         if (_closed || cancellationToken.IsCancellationRequested || !isCurrent()) return;
         count.Visibility = Visibility.Visible;
         var verified = view.Achievements.Where(item => item.IsVerified).ToArray();

@@ -566,14 +566,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             var snapshot = await Task.Run(async () =>
             {
-                var visible = await _store.GetGamesAsync("", "all", "Todas las colecciones", cancellationToken);
-                var hidden = await _store.GetGamesAsync("", "hidden", "Todas las colecciones", cancellationToken);
+                var games = await _store.GetGamesAsync("", "includingHidden", "Todas las colecciones", cancellationToken);
                 var collections = await _store.GetCollectionsAsync(cancellationToken);
                 var profile = await _store.GetProfileAsync(cancellationToken);
                 var memberships = await _store.GetCollectionMembershipsAsync(cancellationToken);
                 var groups = await _store.GetSidebarCollectionsAsync(cancellationToken);
                 var collapsed = await _store.GetPreferenceAsync("library.collapsedGroups", cancellationToken);
-                return (Games: visible.Concat(hidden).ToArray(), Collections: collections, Profile: profile, Memberships: memberships, Groups: groups, Collapsed: collapsed);
+                return (Games: games.ToArray(), Collections: collections, Profile: profile, Memberships: memberships, Groups: groups, Collapsed: collapsed);
             }, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (_disposed || generation != _refreshGeneration) return false;
@@ -946,7 +945,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             {
                 await LoadSelectedAchievementsAsync();
             }
-            Profile = await _store.GetProfileAsync();
+            Profile = await Task.Run(() => _store.GetProfileAsync());
             StatusMessage = summary.Status switch
             {
                 "Unsupported" => $"{copy.Store} no publica logros para este juego.",
@@ -996,7 +995,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             var progress = new Progress<AchievementSyncQueueProgress>(update =>
                 AchievementQueueStatus = $"{update.Finished}/{update.Total} · {update.Item} · {update.Outcome}");
             var result = await _achievementSync.SyncAllAsync(candidates, progress, cancellation.Token);
-            Profile = await _store.GetProfileAsync(cancellation.Token);
+            Profile = await Task.Run(() => _store.GetProfileAsync(cancellation.Token), cancellation.Token);
             AchievementQueueStatus = $"Terminada · {result.Updated} actualizados · {result.Cached} en caché · {result.Unsupported} sin logros · {result.NotExposed} progreso privado/no expuesto · {result.Failed} errores.";
             StatusMessage = AchievementQueueStatus;
             if (SelectedGameCopy is { } selected) await LoadSelectedAchievementsAsync();

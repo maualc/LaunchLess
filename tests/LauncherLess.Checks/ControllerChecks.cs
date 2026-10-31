@@ -215,7 +215,10 @@ internal static partial class Program
         typeof(ControllerWindow).GetMethod("QuickMenu", flags)!.Invoke(window, null); await Task.Delay(50);
         CaptureInteraction("menu-controller"); typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
         Check(window.IsVisible, "Perfil y ajustes se abren en la ventana WPF real");
+        var trophyGenerationBefore = (int)typeof(ControllerWindow).GetField("_trophyRenderGeneration", flags)!.GetValue(window)!;
         go.Invoke(window, ["Logros"]); await Task.Delay(350);
+        Check((int)typeof(ControllerWindow).GetField("_trophyRenderGeneration", flags)!.GetValue(window)! == trophyGenerationBefore + 1,
+            "Entrar en Logros inicia una sola carga y construcción de pantalla");
         Check(ControllerDescendants(window).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == "Tus trofeos"), "La pantalla de trofeos es accesible desde la navegación del mando");
         var pageNext = ControllerDescendants(window).OfType<System.Windows.Controls.Button>().First(button => Equals(button.Content, "→"));
         pageNext.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(300);

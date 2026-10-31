@@ -49,6 +49,18 @@ public sealed class FileImageConverter : IValueConverter
 {
     private readonly Dictionary<string, WeakReference<BitmapImage>> _images = new();
 
+    private void Remember(string key, BitmapImage image)
+    {
+        // Weak references release pixels, but their path strings also need a bound.
+        if (_images.Count >= 256)
+        {
+            foreach (var expired in _images.Where(pair => !pair.Value.TryGetTarget(out _)).Select(pair => pair.Key).ToArray())
+                _images.Remove(expired);
+            if (_images.Count >= 256) _images.Remove(_images.Keys.First());
+        }
+        _images[key] = new WeakReference<BitmapImage>(image);
+    }
+
     public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         if (value is not string path)
@@ -74,7 +86,7 @@ public sealed class FileImageConverter : IValueConverter
                 remoteImage.CacheOption = BitmapCacheOption.OnDemand;
                 remoteImage.DecodePixelWidth = decodeWidth;
                 remoteImage.EndInit();
-                _images[cacheKey] = new WeakReference<BitmapImage>(remoteImage);
+                Remember(cacheKey, remoteImage);
                 return remoteImage;
             }
 
@@ -90,7 +102,7 @@ public sealed class FileImageConverter : IValueConverter
             image.UriSource = new Uri(Path.GetFullPath(path), UriKind.Absolute);
             image.EndInit();
             image.Freeze();
-            _images[cacheKey] = new WeakReference<BitmapImage>(image);
+            Remember(cacheKey, image);
             return image;
         }
         catch (Exception)

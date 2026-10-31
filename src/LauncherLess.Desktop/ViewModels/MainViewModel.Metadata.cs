@@ -94,14 +94,14 @@ public sealed partial class MainViewModel
         {
             var game = SelectedGame;
             var steamCopy = game?.Id == gameId ? game.Copies.FirstOrDefault(copy => copy.Store == "Steam") : null;
-            var snapshot = await _store.GetMetadataSnapshotAsync(gameId, cancellationToken);
+            var snapshot = await Task.Run(() => _store.GetMetadataSnapshotAsync(gameId, cancellationToken), cancellationToken);
             if (cancellationToken.IsCancellationRequested || SelectedGame?.Id != gameId || _disposed) return;
             SelectedGameMetadata = snapshot;
 
             if (steamCopy is not null)
             {
                 await _steam.EnsureSteamStoreMetadataAsync(gameId, steamCopy.ExternalId, cancellationToken);
-                snapshot = await _store.GetMetadataSnapshotAsync(gameId, cancellationToken);
+                snapshot = await Task.Run(() => _store.GetMetadataSnapshotAsync(gameId, cancellationToken), cancellationToken);
                 if (cancellationToken.IsCancellationRequested || SelectedGame?.Id != gameId || _disposed) return;
                 SelectedGameMetadata = snapshot;
             }

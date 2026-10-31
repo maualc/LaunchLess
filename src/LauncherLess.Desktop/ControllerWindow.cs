@@ -202,6 +202,7 @@ public sealed partial class ControllerWindow : Window
         _trophyPagingFocus = 0; _achievementPage = false; _achievementFromHome = false; _screen = screen; _detail = null; _page = 0;
         if (screen == "Navegador") { Mouse.OverrideCursor = Cursors.None; Render(); ActivateControllerBrowser(); return; }
         Render();
+        if (screen is "Ajustes" or "Perfil" or "Logros") return;
         await Safe(ReloadAsync);
     }
     private async Task ReloadAsync()
@@ -210,7 +211,8 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Navegador") { Render(); return; }
         if (_screen == "Ofertas") { await LoadControllerStoreAsync(); return; }
         if (_refreshing) return;
-        if (_screen is "Ajustes" or "Perfil") { Render(); return; }
+        if (_screen is "Ajustes" or "Perfil") return;
+        if (_screen == "Logros") { Render(); return; }
         _refreshing = true; var generation = ++_generation;
         try
         {
@@ -246,9 +248,9 @@ public sealed partial class ControllerWindow : Window
                 }
             }
             _games = result.ToList();
-            var signature = _screen + string.Join("|", result.Select(g => $"{g.Id}:{g.Title}:{g.IsFavorite}:{g.PlaytimeSeconds}:{string.Join(',', g.Copies.Select(c => c.Id + c.InstallState))}"));
+            var signature = string.Join("|", result.Select(g => $"{g.Id}:{g.Title}:{g.IsFavorite}:{g.PlaytimeSeconds}:{string.Join(',', g.Copies.Select(c => c.Id + c.InstallState))}"));
             if (_games.Count > 0 && signature == _lastSignature && _body.Children.Count > 0) return;
-            _lastSignature = signature; _games = result.ToList();
+            _lastSignature = signature;
             Render();
         }
         catch (Exception error)
@@ -269,7 +271,7 @@ public sealed partial class ControllerWindow : Window
         _browserRoot.Visibility = _screen == "Navegador" ? Visibility.Visible : Visibility.Collapsed;
         _consoleFocus.Visibility = Visibility.Collapsed;
         UpdateControllerHints(browser: _screen == "Navegador");
-        foreach (var path in Descendants(_shell).OfType<System.Windows.Shapes.Path>().Where(path => path != _browserPointerShape))
+        foreach (var path in _navButtons.Values.SelectMany(button => Descendants(button)).Concat(Descendants(_utilities)).OfType<System.Windows.Shapes.Path>())
             if (_screen == "Inicio" && _detail is null) path.Stroke = Brushes.White; else path.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
         foreach (var (name, button) in _navButtons)
         {
