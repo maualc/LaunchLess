@@ -10,7 +10,10 @@
     <AssemblyName>LauncherLess</AssemblyName>
     <RootNamespace>LauncherLess.Desktop</RootNamespace>
     <Version>0.10.10</Version>
-    <FileVersion>0.10.10.0</FileVersion>
+    <AssemblyVersion>0.10.10.0</AssemblyVersion>
+    <FileVersion>0.10.10.1</FileVersion>
+    <InformationalVersion>0.10.10.beta</InformationalVersion>
+    <InstallerVersion>0.10.10.beta</InstallerVersion>
     <Authors>LauncherLess</Authors>
     <Description>Tu biblioteca de juegos, en un solo lugar.</Description>
     <Platforms>x64</Platforms>

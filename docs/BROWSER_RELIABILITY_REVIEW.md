@@ -4,6 +4,7 @@ Reviewed the controller browser, its controller-input callbacks, window teardown
 
 ## Corrected defects
 
+- Directional input could keep moving the section strip while the browser page was in pointer mode. The section strip now receives directional input only after browser toolbar mode is selected.
 - Rebuilding the virtual keyboard reused its label while it still belonged to the previous panel. Reopening the keyboard or changing shift could throw on the UI thread. The label is detached before rebuilding; duplicate visibility messages no longer rebuild the keyboard.
 - Closing an active tab disposed its WebView before switching away from it. Switching then accessed the disposed control to release the mouse or mute it. Mouse release and active-tab removal now precede disposal.
 - Initialization could finish after tab closure, window closure, or browser reset. Tabs now track disposal, share their initialization task, check their generation after awaits, and cancel waiting when disposed. Each tab initialization has a timeout. Real-runtime testing exposed an initialization task that did not complete after control disposal.

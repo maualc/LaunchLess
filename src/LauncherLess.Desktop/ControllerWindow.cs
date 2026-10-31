@@ -495,10 +495,10 @@ public sealed partial class ControllerWindow : Window
         if (_swap) action = action == ControllerAction.Confirm ? ControllerAction.Back : action == ControllerAction.Back ? ControllerAction.Confirm : action;
         Mouse.OverrideCursor = Cursors.None;
         UpdateControllerHints(browser: _screen == "Navegador");
-        if (_screen == "Navegador" && _modal is null && IsNavigationButton(System.Windows.Input.Keyboard.FocusedElement)
+        if (_screen == "Navegador" && _modal is null && _browserToolbarMode && IsNavigationButton(System.Windows.Input.Keyboard.FocusedElement)
             && action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right)
         { MoveNavigationFocus(action); return; }
-        if (_screen == "Navegador" && _modal is null && action == ControllerAction.Up
+        if (_screen == "Navegador" && _modal is null && _browserToolbarMode && action == ControllerAction.Up
             && _browserKeyboard.Visibility != Visibility.Visible)
         { FocusCurrentSection(); return; }
         if (_screen == "Navegador" && _modal is null) { HandleControllerBrowserAction(action); return; }

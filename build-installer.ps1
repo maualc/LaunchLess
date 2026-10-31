@@ -11,6 +11,10 @@ $version = $project.Project.PropertyGroup.Version
 if ([string]::IsNullOrWhiteSpace($version)) {
     throw 'No se encontró la versión en el proyecto de escritorio.'
 }
+$installerVersion = $project.Project.PropertyGroup.InstallerVersion
+if ([string]::IsNullOrWhiteSpace($installerVersion)) {
+    $installerVersion = $version
+}
 
 $dotnet = if (Test-Path -LiteralPath $dotnetLocal) {
     $dotnetLocal
@@ -38,12 +42,12 @@ if ($LASTEXITCODE -ne 0) {
 }
 Remove-Item -LiteralPath (Join-Path $publishDirectory 'LauncherLess.pdb') -Force -ErrorAction SilentlyContinue
 
-& $iscc "/DAppVersion=$version" $installerScript
+& $iscc "/DAppVersion=$installerVersion" $installerScript
 if ($LASTEXITCODE -ne 0) {
     throw "La creación del instalador terminó con el código $LASTEXITCODE."
 }
 
-$installerPath = Join-Path $repositoryRoot "artifacts\installer\LauncherLess-Setup-$version.exe"
+$installerPath = Join-Path $repositoryRoot "artifacts\installer\LauncherLess-Setup-$installerVersion.exe"
 if (-not (Test-Path -LiteralPath $installerPath)) {
     throw "No se encontró el instalador esperado: $installerPath"
 }
