@@ -122,10 +122,12 @@ internal static partial class Program
             InstallFixture(core, environment);
             var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             host.PageCompleted += () => loaded.TrySetResult();
-            await host.InitializeAsync(StorefrontDefinition.Get("Steam").Home, default);
             await view.OpenAsync("Steam");
             await loaded.Task.WaitAsync(TimeSpan.FromSeconds(20));
             Check(core.Source == "https://store.steampowered.com/", "La vista común carga la tienda con perfil aislado");
+            Check(host.IsBrowserInitialized, "Reabrir una vista Steam vacía completa su inicialización y asigna la portada");
+            var address = (TextBox)typeof(StorefrontBrowserView).GetField("_address", flags)!.GetValue(view)!;
+            Check(address.Text == host.Store.Home.AbsoluteUri, "Steam muestra el enlace de la tienda en la barra de direcciones");
             Check(!core.Settings.AreDevToolsEnabled && !core.Settings.IsPasswordAutosaveEnabled, "La página no dispone de herramientas ni autoguardado de contraseñas");
             var communityCookie = core.CookieManager.CreateCookie("steamLoginSecure", "synthetic-community-session", "steamcommunity.com", "/"); communityCookie.IsSecure = true;
             core.CookieManager.AddOrUpdateCookie(communityCookie);
@@ -174,9 +176,14 @@ internal static partial class Program
             desktop.Children.Remove(view); controller.Children.Add(view); window.Content = controller; view.SetControllerMode(true);
             var navigation = (WrapPanel)typeof(StorefrontBrowserView).GetField("_controls", flags)!.GetValue(view)!;
             Check(navigation.Children.OfType<Button>().Count() == 5
-                && navigation.Children.OfType<Button>().All(button => button.Content is Viewbox && button.Width == 48
+                && navigation.Children.OfType<Button>().All(button => button.Content is FrameworkElement && button.Width == 48
                     && !string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(button))),
                 "El navegador de tiendas con mando usa cinco iconos con controles amplios y nombres accesibles");
+            Check(navigation.Children.OfType<Button>().Take(3).Select(button => (button.Content as TextBlock)?.Text).SequenceEqual(new[] { "←", "→", "↻" }),
+                "Tiendas en consola reutiliza los símbolos de atrás, adelante y recargar del navegador");
+            await view.OpenAsync("Steam");
+            Check(host.View.CoreWebView2 == core && core.Source == host.Store.Home.AbsoluteUri,
+                "Entrar en Tiendas en consola conserva la instancia de Steam y su dirección");
             Check(host.View.CoreWebView2 == core, "Cambiar a mando conserva exactamente la página y el carrito");
             view.HandleAction(ControllerAction.Context);
             view.HandleAction(ControllerAction.Search);

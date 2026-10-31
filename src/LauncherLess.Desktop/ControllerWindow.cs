@@ -351,7 +351,8 @@ public sealed partial class ControllerWindow : Window
         }
         // Only materialize one viewport-sized page; stable IDs preserve focus across pages.
         var pageSize = home ? 12 : LibraryPageSize; _page = Math.Clamp(_page, 0, (games.Count - 1) / pageSize);
-        Panel row = _screen == "Inicio" ? new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 12, 10, 12) } : new UniformGrid { Columns = LibraryColumns, Rows = LibraryRows, Margin = new Thickness(8, 5, 8, 15) };
+        var coverExpansion = home ? Math.Clamp(Width * .066, 84, 130) * .25 : 0;
+        Panel row = _screen == "Inicio" ? new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10 + coverExpansion, 12, 10 + coverExpansion, 12 + coverExpansion) } : new UniformGrid { Columns = LibraryColumns, Rows = LibraryRows, Margin = new Thickness(8, 5, 8, 15) };
         foreach (var game in games.Skip(_page * pageSize).Take(pageSize))
         {
             var card = RawButton(game.Title, () => { _detail = game; _vm.SelectLibraryGameCommand.Execute(game); Render(); });
@@ -364,9 +365,11 @@ public sealed partial class ControllerWindow : Window
             art.Children.Add(new Image { Source = _images.Convert(game.ArtworkSource!, typeof(ImageSource), 320, System.Globalization.CultureInfo.CurrentCulture) as ImageSource, Stretch = Stretch.UniformToFill });
             stack.Children.Add(art); if (!home) stack.Children.Add(new TextBlock { Text = game.Title, FontSize = 21, Height = 56, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 8, 0, 0) }); card.Content = stack;
             card.GotKeyboardFocus += (_, _) => Preview(game);
-            card.RenderTransformOrigin = new Point(.5, .5);
-            card.GotKeyboardFocus += (_, _) => { Panel.SetZIndex(card, 1); AnimateCover(card, home ? 1.12 : 1.025); };
-            card.LostKeyboardFocus += (_, _) => { Panel.SetZIndex(card, 0); AnimateCover(card, 1); card.BorderBrush = Brushes.Transparent; };
+            var column = home ? _covers.Count : _covers.Count % LibraryColumns;
+            var columns = home ? Math.Min(pageSize, games.Count) : LibraryColumns;
+            card.RenderTransformOrigin = new Point(column == 0 ? 0 : column == columns - 1 ? 1 : .5, 0);
+            card.GotKeyboardFocus += (_, _) => { Panel.SetZIndex(card, 1); if (home) AnimateHomeCoverSelection(card); else AnimateCover(card, 1.025); };
+            card.LostKeyboardFocus += (_, _) => { Panel.SetZIndex(card, 0); if (home) AnimateHomeCoverSelection(null); else AnimateCover(card, 1); card.BorderBrush = Brushes.Transparent; };
             row.Children.Add(card); _covers.Add(card);
         }
         if (_screen == "Inicio") _body.Children.Add(new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });

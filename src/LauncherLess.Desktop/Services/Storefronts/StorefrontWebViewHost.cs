@@ -16,6 +16,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private CoreWebView2Environment? _environment;
     private bool _disposed;
+    private Task? _initialization;
     private readonly IDisposable _profileLease;
     public StorefrontDefinition Store { get; }
     public string ProfileId { get; }
@@ -28,6 +29,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
     public event Action<bool>? EditableChanged;
     public bool Failed { get; private set; }
     public bool Loading { get; private set; }
+    public bool IsBrowserInitialized => _initialization?.IsCompletedSuccessfully == true;
 
     public StorefrontWebViewHost(StorefrontSessionManager sessions, string provider, string profile)
     {
@@ -36,7 +38,9 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
         Children.Add(View);
     }
 
-    public async Task InitializeAsync(Uri initial, CancellationToken ct)
+    public Task InitializeAsync(Uri initial, CancellationToken ct) => _initialization ??= InitializeCoreAsync(initial, ct);
+
+    private async Task InitializeCoreAsync(Uri initial, CancellationToken ct)
     {
         if (!StorefrontDefinition.IsWebUri(initial)) throw new ArgumentException("Dirección no válida.", nameof(initial));
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);

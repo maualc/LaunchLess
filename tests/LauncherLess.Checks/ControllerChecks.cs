@@ -293,13 +293,49 @@ internal static partial class Program
         CaptureInteraction("menu-controller"); typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
         go.Invoke(window, ["Inicio"]); await Task.Delay(220);
         var homeCards = ((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!).Cast<System.Windows.Controls.Button>().ToArray();
+        ScaleTransform HomeCardScale(System.Windows.Controls.Button card) => ((TransformGroup)card.RenderTransform).Children.OfType<ScaleTransform>().Single();
+        Rect HomeCardSlot(System.Windows.Controls.Button card)
+        {
+            var parent = (FrameworkElement)VisualTreeHelper.GetParent(card);
+            return parent.TransformToAncestor(window).TransformBounds(new Rect((Point)VisualTreeHelper.GetOffset(card), card.RenderSize));
+        }
+        Rect HomeCardBounds(System.Windows.Controls.Button card) => card.TransformToAncestor(window).TransformBounds(new Rect(card.RenderSize));
         homeCards[0].Focus(); await Task.Delay(200);
-        Check(homeCards[0].RenderTransform is ScaleTransform selectedScale && selectedScale.ScaleX >= 1.11,
+        Check(HomeCardScale(homeCards[0]).ScaleX == 1.25,
             "La portada seleccionada en Inicio aumenta de tamaño de forma visible");
-        homeCards[1].Focus(); await Task.Delay(200);
-        Check(homeCards[0].RenderTransform is ScaleTransform oldScale && Math.Abs(oldScale.ScaleX - 1) < .01
-            && homeCards[1].RenderTransform is ScaleTransform newScale && newScale.ScaleX >= 1.11,
+        void CheckHomeSpacing(string position)
+        {
+            var gaps = homeCards.Zip(homeCards.Skip(1), (left, right) =>
+                Math.Abs((HomeCardBounds(right).Left - HomeCardBounds(left).Right)
+                    - (HomeCardSlot(right).Left - HomeCardSlot(left).Right)));
+            Check(gaps.All(gap => gap < .5), "Las portadas conservan su separación al seleccionar " + position);
+            Check(HomeCardBounds(homeCards[0]).Left >= 40 && HomeCardBounds(homeCards[^1]).Right <= window.ActualWidth - 40,
+                "Los extremos de la fila no se recortan al seleccionar " + position);
+        }
+        CheckHomeSpacing("el primer juego");
+        var firstSlot = HomeCardSlot(homeCards[0]); var firstBounds = HomeCardBounds(homeCards[0]);
+        Check(Math.Abs(firstBounds.Top - firstSlot.Top) < .1 && Math.Abs(firstBounds.Left - firstSlot.Left) < .1
+            && firstBounds.Bottom > firstSlot.Bottom && firstBounds.Right > firstSlot.Right,
+            "La primera portada crece abajo y a la derecha conservando el margen superior e izquierdo");
+        homeCards[1].Focus();
+        if (SystemParameters.ClientAreaAnimation)
+            Check(HomeCardScale(homeCards[1]).HasAnimatedProperties, "El cambio de selección inicia una animación de escala");
+        await Task.Delay(150);
+        Check(Math.Abs(HomeCardScale(homeCards[0]).ScaleX - 1) < .01
+            && HomeCardScale(homeCards[1]).ScaleX == 1.25,
             "Al mover el foco solo aumenta el juego seleccionado");
+        CheckHomeSpacing("un juego central");
+        CaptureInteraction("home-expanded-middle");
+        var middleSlot = HomeCardSlot(homeCards[1]); var middleBounds = HomeCardBounds(homeCards[1]);
+        Check(Math.Abs(middleBounds.Top - middleSlot.Top) < .1 && middleBounds.Left < middleSlot.Left
+            && middleBounds.Right > middleSlot.Right && middleBounds.Bottom > middleSlot.Bottom,
+            "Una portada central crece abajo y a ambos lados manteniendo fijo el borde superior");
+        homeCards[^1].Focus(); await Task.Delay(150);
+        CheckHomeSpacing("el último juego");
+        var lastSlot = HomeCardSlot(homeCards[^1]); var lastBounds = HomeCardBounds(homeCards[^1]);
+        Check(Math.Abs(lastBounds.Top - lastSlot.Top) < .1 && Math.Abs(lastBounds.Right - lastSlot.Right) < .1
+            && lastBounds.Left < lastSlot.Left && lastBounds.Bottom > lastSlot.Bottom,
+            "La última portada crece abajo y a la izquierda sin desplazar el borde superior ni el derecho");
         var hints = (System.Windows.Controls.WrapPanel)typeof(ControllerWindow).GetField("_hints", flags)!.GetValue(window)!;
         Check(!ControllerDescendants(hints).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text.Contains("Esc") || text.Text.Contains("F11")),
             "El pie de consola omite los atajos exclusivos del teclado");
@@ -337,7 +373,7 @@ internal static partial class Program
         Check(focusFrame.Visibility == Visibility.Visible && focusFrame.ActualWidth > 0, "El marco móvil sigue el foco entre portadas");
         typeof(ControllerWindow).GetField("_reducedMotion", flags)!.SetValue(window, true);
         ((System.Windows.Controls.Button)covers[0]!).Focus(); await Task.Delay(100);
-        Check(((System.Windows.Controls.Button)covers[0]!).RenderTransform is ScaleTransform { ScaleX: 1.12, ScaleY: 1.12, HasAnimatedProperties: false }, "Reducir movimiento conserva la selección ampliada sin animaciones");
+        Check(HomeCardScale((System.Windows.Controls.Button)covers[0]!) is { ScaleX: 1.25, ScaleY: 1.25, HasAnimatedProperties: false }, "Reducir movimiento conserva la selección ampliada sin animaciones");
         var nativeIcons = ControllerDescendants(window).OfType<System.Windows.Shapes.Path>().Count();
         Check(nativeIcons >= 8, "La navegación utiliza iconos vectoriales accesibles");
         var homeImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); homeImage.Render(window);

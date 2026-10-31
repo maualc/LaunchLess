@@ -121,6 +121,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     {
         var localizedLabel = LocalizationService.Translate(label);
         var button = MakeButton(localizedLabel, action);
+        button.Tag = label;
         button.Width = 38;
         button.Padding = new Thickness(8);
         button.ToolTip = localizedLabel;
@@ -149,6 +150,9 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
             button.MinHeight = controller ? 48 : 38;
             icon.Width = icon.Height = controller ? 24 : 18;
             button.Padding = new Thickness(8);
+            var symbol = button.Tag switch { "Atrás" => "←", "Adelante" => "→", "Recargar / detener" => "↻", _ => null };
+            button.Content = controller && symbol is not null ? new TextBlock { Text = symbol, FontSize = 22, VerticalAlignment = VerticalAlignment.Center } : icon;
+            button.ToolTip = controller ? null : AutomationProperties.GetName(button);
         }
         _toolbar = true; _sampleUtc = default;
     }
@@ -171,8 +175,21 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         else
         {
             Select(_candidates.GetValueOrDefault(provider) ?? host);
+            if (_current!.Failed)
+            {
+                await RecoverAsync();
+                if (_disposed || generation != _selectionGeneration) return;
+            }
+            else if (!_current.IsBrowserInitialized)
+            {
+                await _current.InitializeAsync(destination ?? (signIn ? _current.Store.Login : _current.Store.Home), _lifetime.Token);
+                if (_disposed || generation != _selectionGeneration) return;
+            }
             if (destination is not null) _current!.View.CoreWebView2.Navigate(destination.AbsoluteUri);
             else if (signIn) _current!.View.CoreWebView2.Navigate(_current.Store.Login.AbsoluteUri);
+            else if (!_current!.HasPopup && !_current.Loading
+                && (!Uri.TryCreate(_current.View.CoreWebView2.Source, UriKind.Absolute, out var currentUri) || !StorefrontDefinition.IsWebUri(currentUri)))
+                _current.View.CoreWebView2.Navigate(_current.Store.Home.AbsoluteUri);
         }
         if (signIn && !_disposed && _current?.Store.Id == provider)
         {
@@ -214,7 +231,9 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
 
     private void UpdateAddress()
     {
-        if (!_address.IsKeyboardFocused && Core is { } core) _address.Text = core.Source;
+        if (!_address.IsKeyboardFocused && _current is { } host)
+            _address.Text = Core is { } core && Uri.TryCreate(core.Source, UriKind.Absolute, out var uri) && StorefrontDefinition.IsWebUri(uri)
+                ? core.Source : host.Store.Home.AbsoluteUri;
         if (_current?.Loading == true) _notice.Text = LocalizationService.Translate("Cargando página…");
         else if (_notice.Text == "Cargando página…") _notice.Text = "";
     }

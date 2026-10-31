@@ -76,13 +76,36 @@ public sealed partial class ControllerWindow
         }
     }
 
-    private void AnimateCover(Button card, double scale)
+    private void AnimateHomeCoverSelection(Button? selected)
     {
-        if (card.RenderTransform is not ScaleTransform transform) card.RenderTransform = transform = new ScaleTransform(1, 1);
-        foreach (var property in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
+        var selectedIndex = selected is null ? -1 : _covers.IndexOf(selected);
+        var extraWidth = selected?.ActualWidth * .25 ?? 0;
+        var anchor = selected?.RenderTransformOrigin.X ?? 0;
+        for (var index = 0; index < _covers.Count; index++)
         {
-            var previous = (double)transform.GetValue(property); transform.BeginAnimation(property, null); transform.SetValue(property, scale);
-            if (MotionEnabled) transform.BeginAnimation(property, new DoubleAnimation(previous, scale, TimeSpan.FromMilliseconds(170)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
+            var offset = selectedIndex < 0 || index == selectedIndex ? 0
+                : index < selectedIndex ? -extraWidth * anchor : extraWidth * (1 - anchor);
+            AnimateCover(_covers[index], index == selectedIndex ? 1.25 : 1, offset);
+        }
+    }
+
+    private void AnimateCover(Button card, double scale, double offset = 0)
+    {
+        if (card.RenderTransform is not TransformGroup group)
+        {
+            group = new TransformGroup();
+            group.Children.Add(new ScaleTransform(1, 1)); group.Children.Add(new TranslateTransform());
+            card.RenderTransform = group;
+        }
+        var sizing = (ScaleTransform)group.Children[0];
+        var position = (TranslateTransform)group.Children[1];
+        Animate(sizing, ScaleTransform.ScaleXProperty, scale);
+        Animate(sizing, ScaleTransform.ScaleYProperty, scale);
+        Animate(position, TranslateTransform.XProperty, offset);
+        void Animate(Animatable transform, DependencyProperty property, double value)
+        {
+            var previous = (double)transform.GetValue(property); transform.BeginAnimation(property, null); transform.SetValue(property, value);
+            if (MotionEnabled) transform.BeginAnimation(property, new DoubleAnimation(previous, value, TimeSpan.FromMilliseconds(100)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
         }
     }
 
