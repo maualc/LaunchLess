@@ -20,6 +20,8 @@ namespace LauncherLess.Desktop;
 // Presentation-only window. The desktop application continues to own all services.
 public sealed partial class ControllerWindow : Window
 {
+    private static readonly string[] NavigationSections =
+        ["Inicio", "Biblioteca", "Logros", "Ofertas", "Tiendas", "Descargas", "Navegador", "Perfil", "Ajustes"];
     public string SyncStatus { get; set; } = LocalizationService.Translate("Consulta el estado de sincronización en Conexiones.");
     private readonly LibraryStore _store;
     private readonly MainViewModel _vm;
@@ -86,7 +88,7 @@ public sealed partial class ControllerWindow : Window
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center
         };
-        foreach (var name in new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Tiendas", "Descargas", "Navegador", "Perfil", "Ajustes" })
+        foreach (var name in NavigationSections)
         {
             var button = IconButton(name, () => Go(name));
             var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -100,7 +102,11 @@ public sealed partial class ControllerWindow : Window
             button.VerticalContentAlignment = VerticalAlignment.Center;
             _navButtons[name] = button; nav.Children.Add(button);
         }
-        header.Children.Add(nav); DockPanel.SetDock(header, Dock.Top); _shell.Children.Add(header); _clock.Text = DateTime.Now.ToString("HH:mm");
+        var navigationBar = new DockPanel { LastChildFill = false, VerticalAlignment = VerticalAlignment.Center };
+        navigationBar.Children.Add(NavigationShoulderHint("L1"));
+        navigationBar.Children.Add(nav);
+        navigationBar.Children.Add(NavigationShoulderHint("R1"));
+        header.Children.Add(navigationBar); DockPanel.SetDock(header, Dock.Top); _shell.Children.Add(header); _clock.Text = DateTime.Now.ToString("HH:mm");
         _bodyScroll.Content = _body; _contentHost.Children.Add(_bodyScroll); InitializeControllerStoreSurface(); InitializeControllerBrowserSurface(); _contentHost.Children.Add(_browserRoot); _shell.Children.Add(_contentHost);
         if (_storefrontView is not null) { _storefrontRoot.Children.Add(_storefrontView); _storefrontView.FocusNavigation += FocusStorefrontNavigation; }
         _contentHost.Children.Add(_storefrontRoot);
@@ -167,6 +173,19 @@ public sealed partial class ControllerWindow : Window
         Left = p.X; Top = p.Y; Width = size.X; Height = size.Y;
     }
     private void Fail(Exception error) => _notice.Text = LocalizationService.Translate(error.Message);
+    private static Border NavigationShoulderHint(string label)
+    {
+        var text = new TextBlock { Text = label, FontSize = 11, FontWeight = FontWeights.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Center };
+        text.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        var hint = new Border { Child = text, MinWidth = 26, Padding = new Thickness(3, 4, 3, 4),
+            Margin = new Thickness(0, 0, 0, 8), CornerRadius = new CornerRadius(3),
+            BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
+        hint.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+        hint.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        AutomationProperties.SetName(hint, LocalizationService.Translate("L1 / R1 · Cambiar pantalla"));
+        return hint;
+    }
     private async Task DiscoverCompatibilityAsync()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_discoveryCancellation.Token);
@@ -610,7 +629,7 @@ public sealed partial class ControllerWindow : Window
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
         if (action is ControllerAction.Next or ControllerAction.Previous && _modal is null)
         {
-        var screens = new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Tiendas", "Descargas", "Navegador", "Perfil", "Ajustes" }; var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : screens.Length - 1)) % screens.Length]); return;
+        var screens = NavigationSections; var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : screens.Length - 1)) % screens.Length]); return;
         }
         if (_screen == "Tiendas" && _modal is null && _storefrontView is not null
             && !(IsNavigationButton(System.Windows.Input.Keyboard.FocusedElement) && _storefrontView.ControllerToolbar)) { _storefrontView.HandleAction(action); return; }
@@ -678,7 +697,7 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Down)
         { if (_screen == "Navegador") { _browserToolbarMode = true; FocusBrowserToolbar(); }
           else FocusFirst(_screen == "Tiendas" ? _storefrontRoot : _screen == "Ofertas" ? _storeRoot : _body); return; }
-        var navigation = new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Tiendas", "Navegador", "Perfil", "Ajustes" };
+        var navigation = NavigationSections;
         var index = Array.FindIndex(navigation, name => _navButtons.TryGetValue(name, out var button) && button == focused);
         if (index >= 0) _navButtons[navigation[(index + (action == ControllerAction.Left ? navigation.Length - 1 : 1)) % navigation.Length]].Focus();
     }
@@ -689,6 +708,7 @@ public sealed partial class ControllerWindow : Window
         var confirmButton = _swap ? 1 : 0;
         var cancelButton = _swap ? 0 : 1;
         _hints.Children.Clear();
+        AddHintText("L1 / R1 · Cambiar pantalla");
         if (browser)
         {
             AddHintText("Joystick izq. · puntero"); AddHintText("Joystick der. · desplazar");
@@ -723,7 +743,8 @@ public sealed partial class ControllerWindow : Window
     { for (var node = element; node is not null; node = VisualTreeHelper.GetParent(node)) if (node == ancestor) return true; return false; }
     private void FocusFirst(DependencyObject panel)
     {
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (_closed) return; var target = Descendants(panel).OfType<Control>().FirstOrDefault(c => c.Focusable && c.IsEnabled && c.IsVisible); target?.Focus(); }));
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (_closed) return; var target = Descendants(panel).OfType<Control>().FirstOrDefault(c => c.Focusable && c.IsEnabled && c.IsVisible
+            && c is ButtonBase or ComboBox or TextBoxBase or PasswordBox or Slider or ListBox); target?.Focus(); }));
     }
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     { for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) { var child = VisualTreeHelper.GetChild(root, i); yield return child; foreach (var nested in Descendants(child)) yield return nested; } }

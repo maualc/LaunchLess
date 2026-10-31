@@ -131,6 +131,35 @@ internal static partial class Program
         go.Invoke(window, ["Biblioteca"]); await WaitUntilAsync(() => Task.FromResult(((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!).Count == 12), TimeSpan.FromSeconds(15));
         var covers = (System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!;
         Check(covers.Count == 12, "Biblioteca extensa realiza solo una página de doce portadas");
+        var controllerInput = typeof(ControllerWindow).GetMethod("Input", flags)!;
+        var navigationButtons = (Dictionary<string, System.Windows.Controls.Button>)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!;
+        go.Invoke(window, ["Inicio"]);
+        await Task.Delay(200);
+        navigationButtons["Inicio"].Focus();
+        controllerInput.Invoke(window, [ControllerAction.Down]);
+        await Task.Delay(200);
+        Check(System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button { Tag: long },
+            "Bajar a los juegos enfoca una portada en lugar del contenedor de desplazamiento");
+        go.Invoke(window, ["Biblioteca"]);
+        await Task.Delay(200);
+        covers = (System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!;
+        navigationButtons["Biblioteca"].Focus();
+        controllerInput.Invoke(window, [ControllerAction.Down]);
+        await Task.Delay(250);
+        var libraryFocusFrame = (System.Windows.Controls.Border)typeof(ControllerWindow).GetField("_consoleFocus", flags)!.GetValue(window)!;
+        Check(covers.Cast<System.Windows.Controls.Button>().Any(button => button.IsKeyboardFocusWithin)
+            && libraryFocusFrame.Visibility == Visibility.Visible, "Bajar desde Biblioteca mantiene el marco exterior sobre un juego");
+        navigationButtons["Tiendas"].Focus();
+        controllerInput.Invoke(window, [ControllerAction.Right]);
+        Check(navigationButtons["Descargas"].IsKeyboardFocused, "La navegación superior permite enfocar Descargas después de Tiendas");
+        controllerInput.Invoke(window, [ControllerAction.Confirm]);
+        await Task.Delay(150);
+        Check((string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Descargas"
+            && ControllerDescendants(window).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text.Contains("La cola está vacía")),
+            "Descargas se abre sin tareas y explica que la cola está vacía");
+        navigationButtons["Descargas"].Focus();
+        controllerInput.Invoke(window, [ControllerAction.Right]);
+        Check(navigationButtons["Navegador"].IsKeyboardFocused, "Desde Descargas se continúa al Navegador");
         vm.ApplyOffersFeed(new OfferFeedSnapshot([controllerOffer, unsupportedOffer, featuredOffer], DateTimeOffset.UtcNow, false, "Fixture multitienda", false,
             new Dictionary<string, DateTimeOffset> { ["IsThereAnyDeal"] = DateTimeOffset.UtcNow }));
         go.Invoke(window, ["Ofertas"]);
