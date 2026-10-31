@@ -57,8 +57,10 @@ public sealed class StoreWebViewHost : Grid, IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: _profilePath);
         cancellationToken.ThrowIfCancellationRequested();
+        ObjectDisposedException.ThrowIf(_disposed, this);
         await Browser.EnsureCoreWebView2Async(environment);
         cancellationToken.ThrowIfCancellationRequested();
+        ObjectDisposedException.ThrowIf(_disposed, this);
 
         var core = Browser.CoreWebView2;
         core.Settings.AreDevToolsEnabled = false;
@@ -81,6 +83,7 @@ public sealed class StoreWebViewHost : Grid, IDisposable
 
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs args)
     {
+        if (_disposed) { args.Cancel = true; return; }
         if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri))
         {
             args.Cancel = true;
@@ -113,6 +116,7 @@ public sealed class StoreWebViewHost : Grid, IDisposable
     private void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs args)
     {
         args.Handled = true;
+        if (_disposed) return;
         if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri))
         {
             NavigationRejected?.Invoke();

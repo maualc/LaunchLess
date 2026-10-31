@@ -228,21 +228,83 @@ internal static partial class Program
         var homeEncoder = new PngBitmapEncoder(); homeEncoder.Frames.Add(BitmapFrame.Create(homeImage)); using (var imageFile = File.Create(Path.Combine(output, "home.png"))) homeEncoder.Save(imageFile);
         typeof(ControllerWindow).GetField("_screen", flags)!.SetValue(window, "Navegador");
         typeof(ControllerWindow).GetMethod("Render", flags, null, Type.EmptyTypes, null)!.Invoke(window, null);
-        var createBrowserTab = (Task)typeof(ControllerWindow).GetMethod("CreateBrowserTabAsync", flags)!.Invoke(window, [null, true])!;
+        var createBrowserTab = (Task)typeof(ControllerWindow).GetMethod("CreateBrowserTabAsync", flags)!.Invoke(window, [null, true, 0])!;
         await createBrowserTab;
         typeof(ControllerWindow).GetMethod("SetBrowserReadyState", flags)!.Invoke(window, [true]);
         var showBrowserKeyboard = typeof(ControllerWindow).GetMethod("ShowBrowserKeyboard", flags)!;
         showBrowserKeyboard.Invoke(window, [true]); window.UpdateLayout(); await Task.Delay(100);
         var browserKeys = (System.Collections.IList)typeof(ControllerWindow).GetField("_browserKeys", flags)!.GetValue(window)!;
         var browserTabs = (System.Collections.IList)typeof(ControllerWindow).GetField("_browserTabs", flags)!.GetValue(window)!;
+        var renderKeyboard = typeof(ControllerWindow).GetMethod("RenderBrowserKeyboard", flags)!;
+        for (var repeat = 0; repeat < 5; repeat++)
+        {
+            typeof(ControllerWindow).GetField("_browserShift", flags)!.SetValue(window, repeat % 2 == 0);
+            renderKeyboard.Invoke(window, null);
+        }
+        Check(browserKeys.Count >= 35, "Cambiar mayúsculas repetidamente reconstruye el teclado sin reutilizar un padre lógico");
+        typeof(ControllerWindow).GetMethod("HideBrowserKeyboard", flags)!.Invoke(window, null);
+        showBrowserKeyboard.Invoke(window, [false]);
+        typeof(ControllerWindow).GetMethod("CloseActiveBrowserTab", flags)!.Invoke(window, null);
+        Check(browserTabs.Count == 1, "Cerrar la última pestaña crea una nueva sin conservar la pestaña destruida como activa");
+        var newTabButton = (System.Windows.Controls.Button)typeof(ControllerWindow).GetField("_browserNewTabButton", flags)!.GetValue(window)!;
+        var tabStrip = (System.Windows.Controls.StackPanel)typeof(ControllerWindow).GetField("_browserTabStrip", flags)!.GetValue(window)!;
+        Check(ReferenceEquals(tabStrip.Children[^1], newTabButton), "El botón más queda después de las pestañas");
+        newTabButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Check(browserTabs.Count == 2 && ReferenceEquals(tabStrip.Children[^1], newTabButton), "Pulsar más abre otra pestaña conservando el botón al final");
+        typeof(ControllerWindow).GetMethod("CloseActiveBrowserTab", flags)!.Invoke(window, null);
+        Check((string)browserTabs[0]!.GetType().GetProperty("Url")!.GetValue(browserTabs[0])! == "https://www.google.com/", "Las pestañas nuevas abren Google");
+        showBrowserKeyboard.Invoke(window, [false]);
+        typeof(ControllerWindow).GetMethod("EnsureBrowserPointerAtCenter", flags)!.Invoke(window, null);
+        var pointerLayer = (System.Windows.Controls.Canvas)typeof(ControllerWindow).GetField("_browserPointerLayer", flags)!.GetValue(window)!;
+        Check(pointerLayer.IsVisible, "El puntero es visible también con el teclado abierto y sin WebView inicializado");
+        var selector = (System.Windows.Controls.Button)browserTabs[0]!.GetType().GetProperty("Selector")!.GetValue(browserTabs[0])!;
+        Check(selector.BorderThickness.Left == 2, "La pestaña tiene contorno visible");
         Check(browserRoot.Visibility == Visibility.Visible && browserTabs.Count == 1 && browserKeys.Count >= 35
                 && browserKeys.Cast<System.Windows.Controls.Button>().All(button => !button.Focusable),
             "El teclado en pantalla usa botones no enfocables y deja el foco de escritura en la página");
+        var browserPages = (System.Windows.Controls.Grid)typeof(ControllerWindow).GetField("_browserPages", flags)!.GetValue(window)!;
         foreach (var size in new[] { (1280d, 720d), (1920d, 1080d) })
         {
             window.WindowState = WindowState.Normal; window.Width = size.Item1; window.Height = size.Item2; window.UpdateLayout(); await Task.Delay(100);
+            typeof(ControllerWindow).GetMethod("MoveBrowserPointer", flags)!.Invoke(window, [new Point(browserPages.ActualWidth / 2, 0)]);
+            if (size.Item1 == 1280d)
+            {
+                typeof(ControllerWindow).GetMethod("HideBrowserKeyboard", flags)!.Invoke(window, null);
+                window.UpdateLayout();
+                var pointerImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); pointerImage.Render(window);
+                var pointerEncoder = new PngBitmapEncoder(); pointerEncoder.Frames.Add(BitmapFrame.Create(pointerImage));
+                using (var pointerFile = File.Create(Path.Combine(output, "browser-pointer-and-tabs.png"))) pointerEncoder.Save(pointerFile);
+                showBrowserKeyboard.Invoke(window, [false]); window.UpdateLayout(); await Task.Delay(50);
+            }
             var image = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(window);
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(Path.Combine(output, $"browser-keyboard-{size.Item1}.png")); encoder.Save(file);
+        }
+        if (Environment.GetCommandLineArgs().Contains("--browser-runtime"))
+        {
+            var environment = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(
+                userDataFolder: Path.Combine(output, "browser-profile-" + Guid.NewGuid().ToString("N")));
+            typeof(ControllerWindow).GetField("_browserEnvironment", flags)!.SetValue(window, environment);
+            var active = typeof(ControllerWindow).GetField("_activeBrowserTab", flags)!;
+            var tab = active.GetValue(window)!;
+            tab.GetType().GetProperty("Url")!.SetValue(tab, "");
+            await ((Task)typeof(ControllerWindow).GetMethod("InitializeSelectedBrowserTabAsync", flags)!.Invoke(window, [tab])!).WaitAsync(TimeSpan.FromSeconds(30));
+            Check((bool)tab.GetType().GetProperty("IsInitialized")!.GetValue(tab)!, "WebView2 real se inicializa con perfil aislado sin navegar por Internet");
+            typeof(ControllerWindow).GetMethod("HideBrowserKeyboard", flags)!.Invoke(window, null);
+            typeof(ControllerWindow).GetField("_browserToolbarMode", flags)!.SetValue(window, false);
+            typeof(ControllerWindow).GetMethod("MoveBrowserPointer", flags)!.Invoke(window, [new Point(100, 100)]);
+            Check(!(bool)typeof(ControllerWindow).GetField("_browserStartupFailed", flags)!.GetValue(window)!, "El puntero envía entrada a WebView2 mediante el delegado enlazado");
+            typeof(ControllerWindow).GetField("_browserEnvironment", flags)!.SetValue(window, null);
+            typeof(ControllerWindow).GetMethod("CloseActiveBrowserTab", flags)!.Invoke(window, null);
+            var pending = active.GetValue(window)!;
+            pending.GetType().GetProperty("Url")!.SetValue(pending, "");
+            typeof(ControllerWindow).GetField("_browserEnvironment", flags)!.SetValue(window, environment);
+            var initialization = (Task)typeof(ControllerWindow).GetMethod("InitializeSelectedBrowserTabAsync", flags)!.Invoke(window, [pending])!;
+            typeof(ControllerWindow).GetField("_browserEnvironment", flags)!.SetValue(window, null);
+            typeof(ControllerWindow).GetMethod("CloseActiveBrowserTab", flags)!.Invoke(window, null);
+            if (initialization is not null) await initialization.WaitAsync(TimeSpan.FromSeconds(5));
+            Check((bool)pending.GetType().GetProperty("IsDisposed")!.GetValue(pending)!
+                && !(bool)pending.GetType().GetProperty("IsInitialized")!.GetValue(pending)!,
+                "Cerrar una pestaña durante el arranque no reactiva el WebView destruido");
         }
         window.Close(); vm.Dispose();
     }

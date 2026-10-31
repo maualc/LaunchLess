@@ -24,16 +24,17 @@ public sealed partial class ControllerWindow
     private static readonly MethodInfo? BrowserMouseInputMethod = typeof(WebView2CompositionControl).GetMethod("SendMouseInput", BindingFlags.Instance | BindingFlags.NonPublic);
     private readonly Grid _browserPages = new();
     private readonly StackPanel _browserTabStrip = new() { Orientation = Orientation.Horizontal };
+    private Button _browserNewTabButton = null!;
     private readonly StackPanel _browserControls = new() { Orientation = Orientation.Horizontal };
     private readonly TextBox _browserAddress = new() { FontSize = 20, MinHeight = 50, VerticalContentAlignment = VerticalAlignment.Center };
     private readonly TextBlock _browserAddressPlaceholder = new() { Text = "Dirección web o búsqueda en Google", FontSize = 17, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Opacity = .75 };
-    private readonly Border _browserKeyboard = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12), Padding = new Thickness(18), BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(10) };
+    private readonly Border _browserKeyboard = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12, 8, 12, 4), Padding = new Thickness(10), BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(10), MaxWidth = 940 };
     private readonly Border _browserStatusCard = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(28), CornerRadius = new CornerRadius(10), MaxWidth = 620 };
     private readonly TextBlock _browserStatusText = new() { FontSize = 22, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 18) };
     private readonly Canvas _browserPointerLayer = new() { IsHitTestVisible = false, ClipToBounds = true, Visibility = Visibility.Collapsed };
     private readonly System.Windows.Shapes.Path _browserPointerShape = new() { Width = 22, Height = 27, Stretch = Stretch.Fill, Data = Geometry.Parse("M2,1 L2,23 L8,17 L12,26 L16,24 L12,15 L21,15 Z"), StrokeThickness = 1.3 };
     private Button? _browserRetryButton;
-    private readonly TextBlock _browserKeyboardLabel = new() { FontSize = 17, Margin = new Thickness(4, 0, 0, 8) };
+    private readonly TextBlock _browserKeyboardLabel = new() { FontSize = 16, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly List<BrowserTab> _browserTabs = [];
     private readonly List<Button> _browserKeys = [];
     private CoreWebView2Environment? _browserEnvironment;
@@ -49,6 +50,9 @@ public sealed partial class ControllerWindow
     private int _browserKeyboardIndex;
     private DateTime _browserLastSampleUtc;
     private Point? _browserPointer;
+    private readonly TranslateTransform _browserPointerTransform = new();
+    private DispatcherTimer? _browserSessionSaveTimer;
+    private int _browserSessionRestores;
 
     private sealed class BrowserTab
     {
@@ -62,6 +66,11 @@ public sealed partial class ControllerWindow
         public bool IsInitializing { get; set; }
         public bool IsLoading { get; set; }
         public bool HasLoadError { get; set; }
+        public bool IsDisposed { get; set; }
+        public Task? Initialization { get; set; }
+        public ulong NavigationId { get; set; }
+        public CancellationTokenSource Lifetime { get; } = new();
+        public Action<CoreWebView2MouseEventKind, CoreWebView2MouseEventVirtualKeys, uint, System.Drawing.Point>? SendMouse { get; set; }
     }
 
     private sealed record BrowserSession(int Version, List<string> Urls, int ActiveIndex);
@@ -74,13 +83,20 @@ public sealed partial class ControllerWindow
         _browserRoot.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _browserRoot.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var tabsScroll = new ScrollViewer { Content = _browserTabStrip, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, MinHeight = 48 };
+        _browserNewTabButton = BrowserToolbarButton("", "Abrir nueva pestaña en Google", () => _ = CreateBrowserTabAsync(null, true));
+        _browserNewTabButton.Content = new System.Windows.Shapes.Path
+        {
+            Width = 20, Height = 20, Stretch = Stretch.Uniform, StrokeThickness = 2,
+            Data = Geometry.Parse("M10,1 V19 M1,10 H19")
+        };
+        ((System.Windows.Shapes.Path)_browserNewTabButton.Content).SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
+        _browserTabStrip.Children.Add(_browserNewTabButton);
         Grid.SetRow(tabsScroll, 0); _browserRoot.Children.Add(tabsScroll);
 
         var toolbar = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 4, 0, 8) };
         _browserControls.Children.Add(BrowserToolbarButton("←", "Atrás", () => BrowserBack()));
         _browserControls.Children.Add(BrowserToolbarButton("→", "Adelante", () => BrowserForward()));
         _browserControls.Children.Add(BrowserToolbarButton("↻", "Recargar", () => BrowserReload()));
-        _browserControls.Children.Add(BrowserToolbarButton("＋", "Nueva pestaña", () => _ = CreateBrowserTabAsync(null, true)));
         DockPanel.SetDock(_browserControls, Dock.Left); toolbar.Children.Add(_browserControls);
         _browserAddress.SetResourceReference(BackgroundProperty, "RaisedBrush"); _browserAddress.SetResourceReference(ForegroundProperty, "TextBrush");
         AutomationProperties.SetName(_browserAddress, "Dirección o búsqueda web");
@@ -98,10 +114,17 @@ public sealed partial class ControllerWindow
         toolbar.Children.Add(addressHost); Grid.SetRow(toolbar, 1); _browserRoot.Children.Add(toolbar);
         _browserPages.ClipToBounds = true;
         Grid.SetRow(_browserPages, 2); _browserRoot.Children.Add(_browserPages);
-        _browserPointerShape.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "AccentBrush");
-        _browserPointerShape.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
+        _browserPointerShape.Fill = Brushes.White;
+        _browserPointerShape.Stroke = Brushes.Black;
         _browserPointerLayer.Children.Add(_browserPointerShape);
-        Grid.SetRow(_browserPointerLayer, 2); Grid.SetZIndex(_browserPointerLayer, 4); _browserRoot.Children.Add(_browserPointerLayer);
+        _browserPointerShape.RenderTransform = _browserPointerTransform;
+        Grid.SetRow(_browserPointerLayer, 2); Grid.SetZIndex(_browserPointerLayer, 20); _browserRoot.Children.Add(_browserPointerLayer);
+        _browserPages.SizeChanged += (_, _) =>
+        {
+            if (_screen != "Navegador" || _closed) return;
+            EnsureBrowserPointerAtCenter();
+            if (_browserKeyboard.Visibility == Visibility.Visible) RenderBrowserKeyboard();
+        };
         _browserStatusCard.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
         _browserStatusCard.SetResourceReference(Border.BorderBrushProperty, "AccentBrush"); _browserStatusCard.BorderThickness = new Thickness(2);
         var statusContent = new StackPanel(); _browserStatusText.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush"); statusContent.Children.Add(_browserStatusText);
@@ -127,6 +150,8 @@ public sealed partial class ControllerWindow
     private async void ActivateControllerBrowser()
     {
         if (_closed || _screen != "Navegador") return;
+        _browserPointerLayer.Visibility = Visibility.Visible;
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(EnsureBrowserPointerAtCenter));
         var generation = _browserInitializationGeneration;
         try
         {
@@ -185,12 +210,15 @@ public sealed partial class ControllerWindow
 
     private async Task RetryControllerBrowserAsync()
     {
+        if (_closed) return;
+        if (_browserSessionRestores == 0) FlushBrowserSession();
+        _browserSessionSaveTimer?.Stop();
         var generation = ++_browserInitializationGeneration;
         _browserInitialization = null;
         _browserStatusCard.Visibility = Visibility.Collapsed; _browserStartupFailed = false; SetBrowserReadyState(false);
         try
         {
-            foreach (var tab in _browserTabs.ToArray()) { tab.View.Dispose(); _browserPages.Children.Remove(tab.Page); _browserTabStrip.Children.Remove(tab.Selector); }
+            foreach (var tab in _browserTabs.ToArray()) { DisposeBrowserTab(tab); _browserPages.Children.Remove(tab.Page); _browserTabStrip.Children.Remove(tab.Selector); }
             _browserTabs.Clear(); _activeBrowserTab = null; _browserEnvironment = null; _browserSessionLoaded = false;
             var initialization = InitializeControllerBrowserAsync(generation);
             _browserInitialization = initialization;
@@ -216,6 +244,7 @@ public sealed partial class ControllerWindow
 
     private void ShowBrowserStartupFailure(string message, Exception? error)
     {
+        LogBrowserFailure("Startup: " + _browserInitializationStage, error);
         SetBrowserReadyState(false);
         _browserStartupFailed = true;
         _browserStatusText.Text = message;
@@ -257,6 +286,7 @@ public sealed partial class ControllerWindow
         _browserSessionLoaded = true;
         _browserInitializationStage = "restaurar pestañas guardadas";
         if (!File.Exists(_browserSessionPath)) return;
+        ++_browserSessionRestores;
         byte[] protectedBytes = [], clearBytes = [];
         try
         {
@@ -268,7 +298,7 @@ public sealed partial class ControllerWindow
             foreach (var address in session.Urls)
             {
                 Uri? uri = TryNormalizeBrowserUri(address, out var parsed) ? parsed : null;
-                await CreateBrowserTabAsync(uri, false);
+                await CreateBrowserTabAsync(uri, false, generation);
                 if (generation != _browserInitializationGeneration || _closed) return;
             }
             if (_browserTabs.Count > 0) SelectBrowserTab(_browserTabs[Math.Clamp(session.ActiveIndex, 0, _browserTabs.Count - 1)]);
@@ -276,6 +306,7 @@ public sealed partial class ControllerWindow
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException or FormatException) { }
         finally
         {
+            --_browserSessionRestores;
             if (protectedBytes.Length > 0) CryptographicOperations.ZeroMemory(protectedBytes);
             if (clearBytes.Length > 0) CryptographicOperations.ZeroMemory(clearBytes);
         }
@@ -283,6 +314,20 @@ public sealed partial class ControllerWindow
 
     private void SaveBrowserSession()
     {
+        if (_browserSessionRestores > 0 || _browserSessionPath.Length == 0) return;
+        if (_closed) { FlushBrowserSession(); return; }
+        if (_browserSessionSaveTimer is null)
+        {
+            _browserSessionSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            _browserSessionSaveTimer.Tick += (_, _) => FlushBrowserSession();
+        }
+        _browserSessionSaveTimer.Stop();
+        _browserSessionSaveTimer.Start();
+    }
+
+    private void FlushBrowserSession()
+    {
+        _browserSessionSaveTimer?.Stop();
         if (_browserSessionPath.Length == 0) return;
         try
         {
@@ -304,18 +349,21 @@ public sealed partial class ControllerWindow
 
     private async Task CreateBrowserTabAsync(Uri? address, bool activate, int generation = 0)
     {
+        if (_closed) return;
+        if (generation == 0) generation = _browserInitializationGeneration;
         if (generation != 0 && (generation != _browserInitializationGeneration || _closed)) return;
         if (_browserTabs.Count >= BrowserTabLimit) { _notice.Text = $"El navegador admite hasta {BrowserTabLimit} pestañas."; return; }
         var id = Guid.NewGuid();
         var page = new Grid { Visibility = Visibility.Collapsed, ClipToBounds = true };
         var view = new WebView2CompositionControl { Focusable = true };
         page.Children.Add(view); _browserPages.Children.Add(page);
-        var tab = new BrowserTab { Id = id, Url = address?.AbsoluteUri ?? "", Page = page, View = view, Selector = null! };
+        var tab = new BrowserTab { Id = id, Url = address?.AbsoluteUri ?? "https://www.google.com/", Page = page, View = view, Selector = null! };
         var selector = new Button { Content = "Nueva pestaña", MinHeight = 42, MinWidth = 150, Margin = new Thickness(0, 0, 5, 0), Padding = new Thickness(10, 3, 10, 3), Focusable = true, IsEnabled = _browserReady, Tag = id };
         selector.SetResourceReference(StyleProperty, "NavigationButton"); selector.Click += (_, _) => SelectBrowserTab(tab);
         AutomationProperties.SetName(selector, "Pestaña nueva");
         tab.Selector = selector;
-        _browserTabs.Add(tab); _browserTabStrip.Children.Add(selector);
+        _browserTabs.Add(tab); _browserTabStrip.Children.Insert(_browserTabStrip.Children.Count - 1, selector);
+        _browserNewTabButton.IsEnabled = _browserReady && _browserTabs.Count < BrowserTabLimit;
         view.LostKeyboardFocus += (_, _) => { if (_browserAddressOwnsTyping) _browserAddressOwnsTyping = false; };
         if (activate) SelectBrowserTab(tab, initializeIfNeeded: false);
         try
@@ -333,7 +381,7 @@ public sealed partial class ControllerWindow
             if (generation != 0 && (generation != _browserInitializationGeneration || _closed)) return;
             System.Diagnostics.Debug.WriteLine($"Controller browser tab failed during {_browserInitializationStage} ({error.GetType().Name}).");
             var wasActive = _activeBrowserTab == tab;
-            _browserTabs.Remove(tab); _browserPages.Children.Remove(tab.Page); _browserTabStrip.Children.Remove(tab.Selector); tab.View.Dispose();
+            _browserTabs.Remove(tab); _browserPages.Children.Remove(tab.Page); _browserTabStrip.Children.Remove(tab.Selector); DisposeBrowserTab(tab);
             if (wasActive)
             {
                 _activeBrowserTab = null;
@@ -347,33 +395,64 @@ public sealed partial class ControllerWindow
 
     private async Task InitializeBrowserTabAsync(BrowserTab tab, int generation = 0)
     {
-        if (tab.IsInitialized || tab.IsInitializing || _browserEnvironment is null) return;
+        if (!IsBrowserTabLive(tab) || tab.IsInitialized || _browserEnvironment is null) return;
+        var initialization = tab.Initialization ??= InitializeBrowserTabCoreAsync(tab, generation == 0 ? _browserInitializationGeneration : generation);
+        try { await initialization; }
+        finally { if (ReferenceEquals(tab.Initialization, initialization)) tab.Initialization = null; }
+    }
+
+    private bool IsBrowserTabLive(BrowserTab tab) => !_closed && !tab.IsDisposed && _browserTabs.Contains(tab);
+
+    private async Task InitializeBrowserTabCoreAsync(BrowserTab tab, int generation)
+    {
         tab.IsInitializing = true;
         tab.HasLoadError = false;
         UpdateBrowserStatus();
         try
         {
-        await tab.View.EnsureCoreWebView2Async(_browserEnvironment);
-        if (generation != 0 && (generation != _browserInitializationGeneration || _closed)) { tab.View.Dispose(); return; }
+        var initialization = tab.View.EnsureCoreWebView2Async(_browserEnvironment);
+        ObserveBrowserInitialization(initialization);
+        await initialization.WaitAsync(BrowserStartupTimeout, tab.Lifetime.Token);
+        if (generation != _browserInitializationGeneration || !IsBrowserTabLive(tab)) return;
         var core = tab.View.CoreWebView2;
+        tab.SendMouse = BrowserMouseInputMethod?.CreateDelegate<Action<CoreWebView2MouseEventKind, CoreWebView2MouseEventVirtualKeys, uint, System.Drawing.Point>>(tab.View);
+        core.ProcessFailed += (_, args) =>
+        {
+            if (!IsBrowserTabLive(tab)) return;
+            LogBrowserFailure("ProcessFailed: " + args.ProcessFailedKind, null);
+            if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+            {
+                foreach (var item in _browserTabs) { item.IsInitialized = false; item.SendMouse = null; }
+                BrowserRuntimeFailed(new InvalidOperationException("El proceso del navegador se ha cerrado."));
+            }
+            else if (args.ProcessFailedKind is CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
+            {
+                tab.IsLoading = false; tab.HasLoadError = true;
+                UpdateBrowserStatus(); FocusBrowserRetry();
+            }
+        };
         core.Settings.AreDevToolsEnabled = false; core.Settings.AreDefaultContextMenusEnabled = false; core.Settings.IsWebMessageEnabled = true;
         core.PermissionRequested += (_, args) => { args.State = CoreWebView2PermissionState.Deny; _notice.Text = "El navegador ha bloqueado un permiso de la página."; };
         core.DownloadStarting += (_, args) => { args.Cancel = true; _notice.Text = "Las descargas no están disponibles en el navegador del modo mando."; };
         core.NavigationStarting += (sender, args) =>
         {
+            if (!IsBrowserTabLive(tab)) { args.Cancel = true; return; }
             if (!TryNormalizeBrowserUri(args.Uri, out _)) { args.Cancel = true; _notice.Text = "Solo se permiten páginas web HTTP y HTTPS."; }
-            else { tab.HasLoadError = false; tab.IsLoading = true; UpdateBrowserStatus(); }
+            else { tab.NavigationId = args.NavigationId; tab.HasLoadError = false; tab.IsLoading = true; UpdateBrowserStatus(); }
         };
         core.SourceChanged += (_, _) =>
         {
+            if (!IsBrowserTabLive(tab)) return;
             if (_activeBrowserTab == tab) _browserAddress.Text = core.Source;
             if (TryNormalizeBrowserUri(core.Source, out var uri)) tab.Url = uri.AbsoluteUri;
             SaveBrowserSession();
         };
-        core.DocumentTitleChanged += (_, _) => { tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Nueva pestaña" : core.DocumentTitle; UpdateBrowserTabLabel(tab); };
+        core.DocumentTitleChanged += (_, _) => { if (!IsBrowserTabLive(tab)) return; tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Nueva pestaña" : core.DocumentTitle; UpdateBrowserTabLabel(tab); };
         core.NavigationCompleted += (_, args) =>
         {
-            tab.IsLoading = false; tab.HasLoadError = !args.IsSuccess;
+            if (!IsBrowserTabLive(tab) || args.NavigationId != tab.NavigationId) return;
+            tab.IsLoading = false;
+            tab.HasLoadError = !args.IsSuccess && args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled;
             if (_activeBrowserTab == tab) _browserAddress.Text = core.Source;
             UpdateBrowserStatus();
             if (tab.HasLoadError && _activeBrowserTab == tab) FocusBrowserRetry();
@@ -382,18 +461,20 @@ public sealed partial class ControllerWindow
         core.NewWindowRequested += (_, args) =>
         {
             args.Handled = true;
+            if (!IsBrowserTabLive(tab)) return;
             if (TryNormalizeBrowserUri(args.Uri, out var uri)) _ = CreateBrowserTabAsync(uri, true);
             else _notice.Text = "Se bloqueó la ventana emergente porque no era una dirección web.";
         };
         core.WebMessageReceived += (_, args) => HandleBrowserWebMessage(tab, args);
         core.FrameCreated += (_, args) => args.Frame.WebMessageReceived += (_, message) => HandleBrowserFrameMessage(tab, message);
         await core.AddScriptToExecuteOnDocumentCreatedAsync("(() => { let wasEditable = false; const probe = () => { const e = document.activeElement; const tag = (e?.tagName || '').toLowerCase(); const editable = !!e && !e.disabled && !e.readOnly && (tag === 'textarea' || tag === 'input' && /^(text|search|email|password|tel|url|number)$/i.test(e.type || 'text') || e.isContentEditable); if (editable !== wasEditable) { wasEditable = editable; try { chrome.webview.postMessage(JSON.stringify({ type: 'editable', value: editable })); } catch {} } }; document.addEventListener('focusin', probe, true); document.addEventListener('focusout', () => setTimeout(probe, 0), true); })();");
-        if (generation != 0 && (generation != _browserInitializationGeneration || _closed)) { tab.View.Dispose(); return; }
+        if (generation != _browserInitializationGeneration || !IsBrowserTabLive(tab)) return;
         tab.IsInitialized = true;
         if (tab.Url.Length > 0 && TryNormalizeBrowserUri(tab.Url, out var uriToRestore)) core.Navigate(uriToRestore.AbsoluteUri);
         else { tab.IsLoading = false; UpdateBrowserStatus(); }
         if (_activeBrowserTab == tab) SelectBrowserTab(tab);
         }
+        catch (Exception) when (!IsBrowserTabLive(tab) || generation != _browserInitializationGeneration) { }
         finally { tab.IsInitializing = false; }
     }
 
@@ -408,7 +489,7 @@ public sealed partial class ControllerWindow
             if (editable && !_browserToolbarMode) ShowBrowserKeyboard(false);
             else if (!editable && !_browserAddressOwnsTyping) HideBrowserKeyboard();
         }
-        catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException) { }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException or COMException or ArgumentException) { }
     }
 
     private void HandleBrowserFrameMessage(BrowserTab tab, CoreWebView2WebMessageReceivedEventArgs args)
@@ -423,7 +504,7 @@ public sealed partial class ControllerWindow
                 else if (!_browserAddressOwnsTyping) HideBrowserKeyboard();
             }
         }
-        catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException) { }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException or COMException or ArgumentException) { }
     }
 
     private void SelectBrowserTab(BrowserTab tab, bool initializeIfNeeded = true)
@@ -473,6 +554,9 @@ public sealed partial class ControllerWindow
 
     private void UpdateBrowserTabLabel(BrowserTab tab)
     {
+        tab.Selector.BorderThickness = new Thickness(2);
+        tab.Selector.SetResourceReference(Border.BorderBrushProperty, _activeBrowserTab == tab ? "AccentBrush" : "LineBrush");
+        tab.Selector.SetResourceReference(BackgroundProperty, _activeBrowserTab == tab ? "RaisedBrush" : "CanvasBrush");
         var title = tab.Title.Length > 18 ? tab.Title[..17] + "…" : tab.Title;
         tab.Selector.Content = (_activeBrowserTab == tab ? "● " : "") + title;
         AutomationProperties.SetName(tab.Selector, $"Pestaña: {tab.Title}");
@@ -481,9 +565,12 @@ public sealed partial class ControllerWindow
     private void CloseActiveBrowserTab()
     {
         if (_activeBrowserTab is not { } tab) return;
+        ReleaseBrowserMouse();
+        _activeBrowserTab = null;
         var index = _browserTabs.IndexOf(tab);
         _browserTabs.Remove(tab); _browserPages.Children.Remove(tab.Page); _browserTabStrip.Children.Remove(tab.Selector);
-        tab.View.Dispose();
+        DisposeBrowserTab(tab);
+        _browserNewTabButton.IsEnabled = _browserReady && _browserTabs.Count < BrowserTabLimit;
         if (_browserTabs.Count == 0) { _activeBrowserTab = null; _ = CreateBrowserTabAsync(null, true); }
         else SelectBrowserTab(_browserTabs[Math.Min(index, _browserTabs.Count - 1)]);
         SaveBrowserSession();
@@ -521,12 +608,17 @@ public sealed partial class ControllerWindow
 
     private async void NavigateBrowserUri(Uri uri)
     {
+        try
+        {
         var tab = _activeBrowserTab;
         if (tab is null) { await CreateBrowserTabAsync(uri, true); return; }
         tab.Url = uri.AbsoluteUri;
         if (!tab.IsInitialized) await InitializeBrowserTabAsync(tab);
         else tab.View.CoreWebView2.Navigate(uri.AbsoluteUri);
+        if (!IsBrowserTabLive(tab)) return;
         _browserAddress.Text = uri.AbsoluteUri; SaveBrowserSession();
+        }
+        catch (Exception error) { if (!_closed) BrowserRuntimeFailed(error); }
     }
 
     private static bool TryNormalizeBrowserUri(string? input, out Uri uri)
@@ -583,31 +675,40 @@ public sealed partial class ControllerWindow
     private void SetBrowserReadyState(bool ready)
     {
         _browserReady = ready; _browserAddress.IsEnabled = ready;
-        if (!ready) { ReleaseBrowserMouse(); _browserPointerLayer.Visibility = Visibility.Collapsed; }
+        _browserNewTabButton.IsEnabled = ready && _browserTabs.Count < BrowserTabLimit;
+        if (!ready) ReleaseBrowserMouse();
         foreach (var button in _browserControls.Children.OfType<Button>()) button.IsEnabled = ready;
         foreach (var tab in _browserTabs)
         {
             tab.Selector.IsEnabled = ready;
-            if (tab.IsInitialized) tab.View.CoreWebView2.IsMuted = !ready || _screen != "Navegador" || tab != _activeBrowserTab;
+            if (tab.IsInitialized)
+            {
+                try { tab.View.CoreWebView2.IsMuted = !ready || _screen != "Navegador" || tab != _activeBrowserTab; }
+                catch (Exception error) when (error is InvalidOperationException or COMException)
+                { tab.IsInitialized = false; LogBrowserFailure("Mute", error); }
+            }
         }
     }
 
     private void EnsureBrowserPointerAtCenter()
     {
         if (_browserPointer is null && _browserViewportSize() is { X: > 0, Y: > 0 } size) _browserPointer = new Point(size.X / 2, size.Y / 2);
-        if (_browserPointer is { } point) MoveBrowserPointer(point);
+        try { if (_browserPointer is { } point) MoveBrowserPointer(point); }
+        catch (Exception error) when (error is InvalidOperationException or COMException or NotSupportedException) { BrowserRuntimeFailed(error); }
     }
 
     private Point _browserViewportSize() => new(_browserPages.ActualWidth, _browserPages.ActualHeight);
 
     private void MoveBrowserPointer(Point point)
     {
-        if (_activeBrowserTab is null || _browserPages.ActualWidth <= 0 || _browserPages.ActualHeight <= 0) return;
-        var x = Math.Clamp(point.X, 0, _browserPages.ActualWidth); var y = Math.Clamp(point.Y, 0, _browserPages.ActualHeight);
+        if (_closed || _screen != "Navegador" || _browserPages.ActualWidth <= 0 || _browserPages.ActualHeight <= 0) return;
+        _browserPointerLayer.Visibility = Visibility.Visible;
+        var x = Math.Clamp(point.X, 0, Math.Max(0, _browserPages.ActualWidth - _browserPointerShape.Width));
+        var y = Math.Clamp(point.Y, 0, Math.Max(0, _browserPages.ActualHeight - _browserPointerShape.Height));
         _browserPointer = new Point(x, y);
-        Canvas.SetLeft(_browserPointerShape, x);
-        Canvas.SetTop(_browserPointerShape, y);
-        if (_activeBrowserTab.IsInitialized && _browserReady && !_browserToolbarMode && _browserKeyboard.Visibility != Visibility.Visible)
+        _browserPointerTransform.X = x;
+        _browserPointerTransform.Y = y;
+        if (_activeBrowserTab?.IsInitialized == true && _browserReady && !_browserToolbarMode && _browserKeyboard.Visibility != Visibility.Visible)
         {
             _browserPointerLayer.Visibility = Visibility.Visible;
             var keys = _browserMouseDown ? CoreWebView2MouseEventVirtualKeys.LeftButton : CoreWebView2MouseEventVirtualKeys.None;
@@ -630,25 +731,34 @@ public sealed partial class ControllerWindow
             unchecked((uint)delta), BrowserPointerPixel(_activeBrowserTab.View, point));
     }
 
-    private static void SendBrowserMouseInput(WebView2CompositionControl view, CoreWebView2MouseEventKind kind,
+    private void SendBrowserMouseInput(WebView2CompositionControl view, CoreWebView2MouseEventKind kind,
         CoreWebView2MouseEventVirtualKeys keys, uint data, System.Drawing.Point point)
     {
-        if (BrowserMouseInputMethod is null)
-            throw new NotSupportedException("La versión de WebView2 no permite enviar entrada al puntero virtual.");
-        BrowserMouseInputMethod.Invoke(view, [kind, keys, data, point]);
+        var tab = _activeBrowserTab;
+        if (tab is null || !IsBrowserTabLive(tab) || !tab.IsInitialized || tab.View != view) return;
+        if (tab.SendMouse is null) throw new NotSupportedException("WebView2 no admite el puntero virtual.");
+        tab.SendMouse(kind, keys, data, point);
     }
 
     private void ControllerBrowserSampled(ControllerSample sample)
     {
+        try { ProcessBrowserSample(sample); }
+        catch (Exception error) when (error is InvalidOperationException or COMException or TargetInvocationException or NotSupportedException)
+        { BrowserRuntimeFailed(error); }
+    }
+
+    private void ProcessBrowserSample(ControllerSample sample)
+    {
         var now = DateTime.UtcNow; var elapsed = _browserLastSampleUtc == default ? .032 : Math.Clamp((now - _browserLastSampleUtc).TotalSeconds, .001, .08);
         _browserLastSampleUtc = now;
-        if (_screen != "Navegador" || !_browserReady || !IsActive || !IsVisible || _modal is not null) { _browserTriggerLeft = _browserTriggerRight = false; ReleaseBrowserMouse(); _browserPointerLayer.Visibility = Visibility.Collapsed; return; }
+        if (_screen != "Navegador" || !IsVisible || _closed) { _browserPointerLayer.Visibility = Visibility.Collapsed; return; }
+        if (_browserPointerLayer.Visibility != Visibility.Visible || _browserPointer is null) EnsureBrowserPointerAtCenter();
+        if (!_browserReady || !IsActive || _modal is not null) { _browserTriggerLeft = _browserTriggerRight = false; ReleaseBrowserMouse(); return; }
         if (sample.LeftTrigger > 16_000 && !_browserTriggerLeft) SwitchBrowserTab(-1);
         if (sample.RightTrigger > 16_000 && !_browserTriggerRight) SwitchBrowserTab(1);
         _browserTriggerLeft = sample.LeftTrigger > 16_000; _browserTriggerRight = sample.RightTrigger > 16_000;
         if (_browserToolbarMode || _browserKeyboard.Visibility == Visibility.Visible || _browserStatusCard.Visibility == Visibility.Visible)
-        { ReleaseBrowserMouse(); _browserPointerLayer.Visibility = Visibility.Collapsed; return; }
-        EnsureBrowserPointerAtCenter();
+        { ReleaseBrowserMouse(); return; }
         var position = _browserPointer ?? new Point(_browserPages.ActualWidth / 2, _browserPages.ActualHeight / 2);
         var x = BrowserAxis(sample.LeftX); var y = BrowserAxis(sample.LeftY);
         if (x != 0 || y != 0) MoveBrowserPointer(new Point(position.X + x * 1050 * elapsed, position.Y + y * 1050 * elapsed));
@@ -681,9 +791,14 @@ public sealed partial class ControllerWindow
     {
         if (_browserMouseDown)
         {
+            _browserMouseDown = false;
+            try
+            {
             if (_activeBrowserTab?.IsInitialized == true && _browserPointer is { } point)
                 SendBrowserMouseInput(_activeBrowserTab.View, CoreWebView2MouseEventKind.LeftButtonUp, CoreWebView2MouseEventVirtualKeys.None, 0, BrowserPointerPixel(_activeBrowserTab.View, point));
-            _browserMouseDown = false;
+            }
+            catch (Exception error) when (error is InvalidOperationException or COMException or TargetInvocationException or NotSupportedException)
+            { LogBrowserFailure("ReleaseMouse", error); }
         }
     }
 
@@ -694,6 +809,13 @@ public sealed partial class ControllerWindow
     }
 
     private void HandleControllerBrowserAction(ControllerAction action)
+    {
+        try { ProcessControllerBrowserAction(action); }
+        catch (Exception error) when (error is InvalidOperationException or COMException or TargetInvocationException or NotSupportedException)
+        { BrowserRuntimeFailed(error); }
+    }
+
+    private void ProcessControllerBrowserAction(ControllerAction action)
     {
         if (action is ControllerAction.Previous or ControllerAction.Next)
         {
@@ -714,8 +836,7 @@ public sealed partial class ControllerWindow
             if (action == ControllerAction.Confirm) { ActivateBrowserKey(_browserKeyboardIndex); return; }
             if (action is ControllerAction.Left or ControllerAction.Right or ControllerAction.Up or ControllerAction.Down)
             {
-                var delta = action switch { ControllerAction.Left => -1, ControllerAction.Right => 1, ControllerAction.Up => -10, _ => 10 };
-                _browserKeyboardIndex = Math.Clamp(_browserKeyboardIndex + delta, 0, _browserKeys.Count - 1); UpdateBrowserKeyboardSelection(); return;
+                MoveBrowserKeyboardSelection(action); return;
             }
             if (action == ControllerAction.Menu) BrowserMenu();
             return;
@@ -749,19 +870,26 @@ public sealed partial class ControllerWindow
 
     private async Task ClearBrowserDataAsync()
     {
+        var generation = _browserInitializationGeneration;
         try
         {
+            SetBrowserReadyState(false);
             if (_activeBrowserTab?.IsInitialized == true) await _activeBrowserTab.View.CoreWebView2.Profile.ClearBrowsingDataAsync();
-            foreach (var tab in _browserTabs.ToArray()) { tab.View.Dispose(); _browserPages.Children.Remove(tab.Page); _browserTabStrip.Children.Remove(tab.Selector); }
+            if (_closed || generation != _browserInitializationGeneration) return;
+            ReleaseBrowserMouse();
+            foreach (var tab in _browserTabs.ToArray()) { DisposeBrowserTab(tab); _browserPages.Children.Remove(tab.Page); _browserTabStrip.Children.Remove(tab.Selector); }
             _browserTabs.Clear(); _activeBrowserTab = null;
             await CreateBrowserTabAsync(null, true);
+            if (_closed || generation != _browserInitializationGeneration) return;
+            SetBrowserReadyState(true); UpdateBrowserStatus();
             _notice.Text = "Se borraron cookies y datos del navegador.";
         }
-        catch (Exception error) { Fail(error); }
+        catch (Exception error) { if (!_closed) BrowserRuntimeFailed(error); }
     }
 
     private void ShowBrowserKeyboard(bool forAddress)
     {
+        if (_browserKeyboard.Visibility == Visibility.Visible && _browserAddressOwnsTyping == forAddress) return;
         _browserAddressOwnsTyping = forAddress;
         _browserKeyboardLabel.Text = forAddress ? "Escribir dirección o búsqueda" : "Escribir en la página";
         _browserStatusCard.Visibility = Visibility.Collapsed;
@@ -775,33 +903,67 @@ public sealed partial class ControllerWindow
 
     private void RenderBrowserKeyboard()
     {
-        var panel = new StackPanel(); _browserKeys.Clear(); panel.Children.Add(_browserKeyboardLabel);
-        var rows = _browserShift
-            ? new[] { "1234567890", "QWERTYUIOP", "ASDFGHJKLÑ", "ZXCVBNM" }
-            : new[] { "1234567890", "qwertyuiop", "asdfghjklñ", "zxcvbnm" };
-        foreach (var row in rows)
+        if (_browserKeyboardLabel.Parent is Panel previous) previous.Children.Remove(_browserKeyboardLabel);
+        var width = _browserPages.ActualWidth > 0 ? Math.Max(360, _browserPages.ActualWidth - 48) : 920;
+        var panel = new Grid { Width = Math.Min(920, width) }; _browserKeys.Clear();
+        _browserKeyboard.MaxWidth = panel.Width + _browserKeyboard.Padding.Left + _browserKeyboard.Padding.Right + _browserKeyboard.BorderThickness.Left + _browserKeyboard.BorderThickness.Right;
+        for (var column = 0; column < 15; column++) panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (var row = 0; row < 7; row++) panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var header = new Grid { Margin = new Thickness(0, 0, 0, 4) };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(_browserKeyboardLabel, 0); header.Children.Add(_browserKeyboardLabel);
+        var closeButton = Button("Cerrar", HideBrowserKeyboard);
+        closeButton.Focusable = false; closeButton.MinHeight = 28; closeButton.FontSize = 13;
+        closeButton.Padding = new Thickness(9, 2, 9, 2); closeButton.Margin = new Thickness(8, 0, 0, 0);
+        closeButton.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(closeButton, 1); header.Children.Add(closeButton);
+        Grid.SetRow(header, 0); Grid.SetColumnSpan(header, 15); panel.Children.Add(header);
+
+        PlaceKeyboardKey(panel, new("º", "º"), 1, 0);
+        for (var index = 0; index < 10; index++) PlaceKeyboardKey(panel, new("1234567890"[index].ToString(), "1234567890"[index].ToString()), 1, index + 1);
+        PlaceKeyboardKey(panel, new("⌫", Action: "Backspace"), 1, 11, 4);
+
+        PlaceKeyboardKey(panel, new("Tab", Action: "Tab"), 2, 0, 2);
+        for (var index = 0; index < 10; index++)
         {
-            var keys = new UniformGrid { Columns = row.Length, Margin = new Thickness(0, 2, 0, 2) };
-            foreach (var character in row) AddBrowserKey(keys, new(character.ToString(), character.ToString()));
-            panel.Children.Add(keys);
+            var character = (_browserShift ? "QWERTYUIOP" : "qwertyuiop")[index];
+            PlaceKeyboardKey(panel, new(character.ToString(), character.ToString()), 2, index + 2);
         }
-        var symbols = new UniformGrid { Columns = 11, Margin = new Thickness(0, 2, 0, 2) };
-        foreach (var (label, text) in new[] { ("@", "@"), (".", "."), ("-", "-"), ("_", "_"), ("/", "/"), (":", ":"), ("?", "?"), ("!", "!"), ("&", "&"), ("=", "="), ("+", "+") }) AddBrowserKey(symbols, new(label, text));
-        panel.Children.Add(symbols);
-        var actions = new UniformGrid { Columns = 6, Margin = new Thickness(0, 3, 0, 0) };
-        AddBrowserKey(actions, new("Mayús", Action: "Shift")); AddBrowserKey(actions, new("Espacio", " "));
-        AddBrowserKey(actions, new("⌫", Action: "Backspace")); AddBrowserKey(actions, new("Tab", Action: "Tab"));
-        AddBrowserKey(actions, new("Enter", Action: "Enter")); AddBrowserKey(actions, new("Cerrar", Action: "Close"));
-        panel.Children.Add(actions); _browserKeyboard.Child = panel; UpdateBrowserKeyboardSelection();
+        PlaceKeyboardKey(panel, new("Enter", Action: "Enter"), 2, 12, 3, 2);
+
+        PlaceKeyboardKey(panel, new("Bloq Mayús", Action: "Shift"), 3, 0, 2);
+        for (var index = 0; index < 10; index++)
+        {
+            var character = (_browserShift ? "ASDFGHJKLÑ" : "asdfghjklñ")[index];
+            PlaceKeyboardKey(panel, new(character.ToString(), character.ToString()), 3, index + 2);
+        }
+
+        PlaceKeyboardKey(panel, new("Mayús", Action: "Shift"), 4, 0, 2);
+        PlaceKeyboardKey(panel, new("<", "<"), 4, 2);
+        foreach (var (character, column) in (_browserShift ? "ZXCVBNM" : "zxcvbnm").Select((character, index) => (character, index + 3)))
+            PlaceKeyboardKey(panel, new(character.ToString(), character.ToString()), 4, column);
+        PlaceKeyboardKey(panel, new(",", ","), 4, 10);
+        PlaceKeyboardKey(panel, new(".", "."), 4, 11);
+        PlaceKeyboardKey(panel, new("-", "-"), 4, 12);
+        PlaceKeyboardKey(panel, new("Mayús", Action: "Shift"), 4, 13, 2);
+
+        foreach (var (label, value, column) in new[] { ("@", "@", 3), ("_", "_", 4), ("/", "/", 5), (":", ":", 6), ("?", "?", 7), ("!", "!", 8), ("&", "&", 9), ("=", "=", 10), ("+", "+", 11) })
+            PlaceKeyboardKey(panel, new(label, value), 5, column);
+
+        PlaceKeyboardKey(panel, new("Espacio", " "), 6, 2, 11);
+        _browserKeyboardIndex = Math.Clamp(_browserKeyboardIndex, 0, Math.Max(0, _browserKeys.Count - 1));
+        _browserKeyboard.Child = panel; UpdateBrowserKeyboardSelection();
     }
 
-    private void AddBrowserKey(Panel parent, BrowserKey key)
+    private void PlaceKeyboardKey(Grid grid, BrowserKey key, int row, int column, int columnSpan = 1, int rowSpan = 1)
     {
         var button = Button(key.Label, () => { });
-        button.Focusable = false; button.MinHeight = 42; button.MinWidth = 42; button.FontSize = 18; button.Margin = new Thickness(2); button.Padding = new Thickness(4);
+        button.Focusable = false; button.MinHeight = 32; button.FontSize = 16; button.Margin = new Thickness(1); button.Padding = new Thickness(2);
         button.Tag = key;
         button.Click += (_, _) => ActivateBrowserKey(_browserKeys.IndexOf(button));
-        parent.Children.Add(button); _browserKeys.Add(button);
+        Grid.SetRow(button, row); Grid.SetColumn(button, column); Grid.SetColumnSpan(button, columnSpan); Grid.SetRowSpan(button, rowSpan);
+        grid.Children.Add(button); _browserKeys.Add(button);
     }
 
     private void UpdateBrowserKeyboardSelection()
@@ -812,6 +974,40 @@ public sealed partial class ControllerWindow
             if (index == _browserKeyboardIndex) button.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
             else button.BorderBrush = Brushes.Transparent;
         }
+    }
+
+    private void MoveBrowserKeyboardSelection(ControllerAction direction)
+    {
+        if (_browserKeys.Count == 0 || _browserKeyboardIndex >= _browserKeys.Count) return;
+        var current = _browserKeys[_browserKeyboardIndex];
+        var currentRow = Grid.GetRow(current);
+        var targetRow = direction switch
+        {
+            ControllerAction.Up => currentRow - 1,
+            ControllerAction.Down => currentRow + 1,
+            _ => currentRow
+        };
+        var currentCenter = Grid.GetColumn(current) + Grid.GetColumnSpan(current) / 2d;
+        var candidates = _browserKeys.Where(button => button != current
+            && Grid.GetRow(button) <= targetRow
+            && Grid.GetRow(button) + Grid.GetRowSpan(button) > targetRow)
+            .Where(button => direction is not (ControllerAction.Left or ControllerAction.Right)
+                || Grid.GetRow(button) == currentRow)
+            .ToArray();
+        if (candidates.Length == 0) return;
+        if (direction == ControllerAction.Left)
+        {
+            var left = candidates.Where(button => Grid.GetColumn(button) + Grid.GetColumnSpan(button) / 2d < currentCenter).ToArray();
+            candidates = left.Length > 0 ? left : candidates;
+        }
+        else if (direction == ControllerAction.Right)
+        {
+            var right = candidates.Where(button => Grid.GetColumn(button) + Grid.GetColumnSpan(button) / 2d > currentCenter).ToArray();
+            candidates = right.Length > 0 ? right : candidates;
+        }
+        var closest = candidates.MinBy(button => Math.Abs(Grid.GetColumn(button) + Grid.GetColumnSpan(button) / 2d - currentCenter));
+        if (closest is not null) _browserKeyboardIndex = _browserKeys.IndexOf(closest);
+        UpdateBrowserKeyboardSelection();
     }
 
     private void ActivateBrowserKey(int index)
@@ -871,8 +1067,8 @@ public sealed partial class ControllerWindow
         if (_browserKeyboard.Visibility == Visibility.Visible)
         {
             if (e.Key == Key.Escape) { HideBrowserKeyboard(); e.Handled = true; return true; }
-            var delta = e.Key switch { Key.Left => -1, Key.Right => 1, Key.Up => -10, Key.Down => 10, _ => 0 };
-            if (delta != 0) { _browserKeyboardIndex = Math.Clamp(_browserKeyboardIndex + delta, 0, _browserKeys.Count - 1); UpdateBrowserKeyboardSelection(); e.Handled = true; return true; }
+            var direction = e.Key switch { Key.Left => ControllerAction.Left, Key.Right => ControllerAction.Right, Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down, _ => (ControllerAction?)null };
+            if (direction is { } action) { MoveBrowserKeyboardSelection(action); e.Handled = true; return true; }
             if (e.Key == Key.Enter) { ActivateBrowserKey(_browserKeyboardIndex); e.Handled = true; return true; }
         }
         return false;
@@ -887,11 +1083,51 @@ public sealed partial class ControllerWindow
 
     private void DisposeControllerBrowser()
     {
+        ++_browserInitializationGeneration;
+        _browserSessionSaveTimer?.Stop();
         ReleaseBrowserMouse(); _browserPointerLayer.Visibility = Visibility.Collapsed;
         SetBrowserReadyState(false);
-        foreach (var tab in _browserTabs) tab.View.Dispose();
+        foreach (var tab in _browserTabs) DisposeBrowserTab(tab);
         _browserTabs.Clear(); _browserPages.Children.Clear(); _browserTabStrip.Children.Clear();
         _activeBrowserTab = null; _browserEnvironment = null;
+    }
+
+    private void DisposeBrowserTab(BrowserTab tab)
+    {
+        if (tab.IsDisposed) return;
+        tab.IsDisposed = true; tab.IsInitialized = false; tab.SendMouse = null;
+        tab.Lifetime.Cancel();
+        tab.Lifetime.Dispose();
+        try { tab.View.Dispose(); }
+        catch (Exception error) { LogBrowserFailure("Dispose", error); }
+    }
+
+    private void BrowserRuntimeFailed(Exception error)
+    {
+        LogBrowserFailure("Runtime", error);
+        if (_closed) return;
+        ++_browserInitializationGeneration;
+        _browserReady = false; _browserMouseDown = false; _browserStartupFailed = true;
+        _browserAddress.IsEnabled = false;
+        foreach (var control in _browserControls.Children.OfType<Button>()) control.IsEnabled = false;
+        foreach (var tab in _browserTabs) tab.Selector.IsEnabled = false;
+        foreach (var tab in _browserTabs) { tab.IsInitialized = false; tab.SendMouse = null; }
+        _browserNewTabButton.IsEnabled = false;
+        _browserStatusText.Text = "El navegador dejó de responder. Pulsa Reintentar para recuperarlo.";
+        UpdateBrowserStatus(); FocusBrowserRetry();
+    }
+
+    private static void LogBrowserFailure(string operation, Exception? error)
+    {
+        try
+        {
+            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "Logs");
+            Directory.CreateDirectory(directory);
+            var path = Path.Combine(directory, "controller-browser.log");
+            if (File.Exists(path) && new FileInfo(path).Length > 1024 * 1024) File.Move(path, path + ".previous", true);
+            File.AppendAllText(path, $"{DateTime.UtcNow:O} {operation} {error?.GetType().Name} HResult={error?.HResult}\n{error?.StackTrace}\n");
+        }
+        catch (Exception) { }
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct NativeInput { public uint Type; public NativeInputUnion Union; }
