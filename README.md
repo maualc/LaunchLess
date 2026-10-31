@@ -4,6 +4,8 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 ## Development status
 
+Version `0.11.2` fixes controller navigation and a crash when a download appears. It also adds storefront browser icons and limits app languages to English and Spanish. See [release notes](docs/RELEASE_NOTES_0.11.2.md).
+
 Version `0.11.1` fixes startup failures and GOG profile deadlocks, improves offer matching and library responsiveness, and excludes download-engine credentials from backups. See [release notes](docs/RELEASE_NOTES_0.11.1.md).
 
 Version `0.11.0` adds integrated Epic Games and GOG downloads with a persistent queue for installing, updating, repairing, pausing, resuming and retrying games. It bundles Legendary and gogdl, reuses the connected Epic session, and adds a separate GOG sign-in flow. English is the default app language, with Spanish available in Settings. This release also includes faster library loading, shared storefront sessions and controller browser navigation improvements from `0.10.10`.
@@ -32,7 +34,7 @@ Keyboard shortcuts: **Ctrl+F** focuses library search; **F5** refreshes; **Alt+L
 
 ## Build the Windows installer
 
-Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.11.1.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
+Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.11.2.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
 
 The installer is not code-signed, so Windows may show an unknown-publisher notice when it is downloaded or opened.
 
