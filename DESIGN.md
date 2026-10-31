@@ -165,7 +165,7 @@ Cool slate neutrals carry the shell; clear blue marks orientation and setup, whi
 ### Neutral
 
 - **Canvas Slate / Cool Paper** (`*-canvas`): application content background.
-- **Deep Rail / Pale Rail** (`*-sidebar`): top navigation, game rail and status strip.
+- **Deep Rail / Pale Rail** (`*-sidebar`): top navigation and game rail.
 - **Content Slate / White Panel** (`*-surface`): launch strip and information panels.
 - **Raised Slate / Frosted Control** (`*-raised`): fields, buttons, artwork fallback and progress tracks.
 - **Divider Slate / Cool Divider** (`*-line`): thin borders, dividers, splitter and scrollbar thumb.
@@ -203,7 +203,7 @@ Trimming uses character ellipsis by default. Long descriptions and hero titles e
 
 The desktop window starts at (1440 × 900) and enforces a minimum of (1080 × 700). These are native window constraints, not web breakpoints. There is no mobile layout. Layout rounding and pixel snapping are enabled.
 
-The shell has a top navigation region (94) and bottom status strip (32). In the library, the persistent rail begins at (258), is constrained to (220–360), and resizes with a splitter (5). The remaining column expands. Rail controls use compact insets; library content begins with approximately (28) horizontal and (25) vertical inset.
+The shell has a top navigation region (94); page content fills the remaining height without a persistent footer. The application version appears under the Settings heading. Profile and Settings use accessible icon buttons at the right of the navigation row. In the library, the persistent rail begins at (258), is constrained to (220–360), and resizes with a splitter (5). The remaining column expands. Rail controls use compact insets; library content begins with approximately (28) horizontal and (25) vertical inset.
 
 Collection cards have portrait artwork (154 × 231), trailing gap (16) and bottom gap (20). The complete collection uses a wrapping panel as width changes. Recent games form a horizontal shelf with its own scrollbar; content pages scroll vertically. The rail stays available on library home and game detail.
 

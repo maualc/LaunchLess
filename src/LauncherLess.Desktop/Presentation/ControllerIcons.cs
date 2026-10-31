@@ -6,6 +6,10 @@ namespace LauncherLess.Desktop.Presentation;
 
 public static class ControllerIcons
 {
+    private const string ProfilePath = "M16,6 A5,5 0 1 1 6,6 A5,5 0 1 1 16,6 M1,23 C1,12 21,12 21,23";
+    public static Geometry ProfileGeometry => Geometry.Parse(ProfilePath);
+    public static Geometry SettingsGeometry => Geometry.Parse(GearPath());
+
     public static System.Windows.Shapes.Path CreateFaceButton(string name, double size = 20) => new()
     {
         Width = size, Height = size, Stretch = Stretch.Uniform,
@@ -34,7 +38,7 @@ public static class ControllerIcons
             "Descargas" => "M12,1 V15 M6,10 L12,16 L18,10 M3,19 H21 V23 H3 Z",
             "Navegador" => "M12,1 A11,11 0 1 1 12,23 A11,11 0 1 1 12,1 Z M1,12 H23 M12,1 C6,7 6,17 12,23 M12,1 C18,7 18,17 12,23 M3,6 H21 M3,18 H21",
             "Logros" => "M7,2 H17 V9 C17,16 7,16 7,9 Z M7,4 H2 V7 C2,11 5,12 8,12 M17,4 H22 V7 C22,11 19,12 16,12 M12,14 V20 M7,22 H17 M9,20 H15",
-            "Perfil" => "M16,6 A5,5 0 1 1 6,6 A5,5 0 1 1 16,6 M1,23 C1,12 21,12 21,23",
+            "Perfil" => ProfilePath,
             "Ajustes" => GearPath(),
             "Buscar" => "M16,9 A7,7 0 1 1 2,9 A7,7 0 1 1 16,9 M14,14 L22,22",
             "Página anterior" => "M15,3 L6,12 L15,21 M6,12 H23",

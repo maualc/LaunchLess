@@ -393,7 +393,7 @@
     </DataTemplate>
   </Window.Resources>
   <Grid Background="{DynamicResource CanvasBrush}">
-    <Grid.RowDefinitions><RowDefinition Height="94" /><RowDefinition Height="*" /><RowDefinition Height="32" /></Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="94" /><RowDefinition Height="*" /></Grid.RowDefinitions>
     <Border Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
       <Grid Margin="26,0,0,0">
         <Grid.RowDefinitions><RowDefinition Height="40" /><RowDefinition Height="*" /></Grid.RowDefinitions>
@@ -410,16 +410,28 @@
           </StackPanel>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="M0,0 H17 V4 H4 V17 H0 Z M8,8 H17 V12 H8 Z" Fill="{DynamicResource AccentBrush}" Width="17" Height="17" Stretch="Uniform" Margin="0,0,9,0" /><TextBlock Text="LAUNCHERLESS" Foreground="{DynamicResource TextBrush}" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" /></StackPanel>
         </DockPanel>
-        <StackPanel Grid.Row="1" Orientation="Horizontal">
+        <DockPanel Grid.Row="1" LastChildFill="True">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,18,0">
+            <Button x:Name="DesktopProfileButton" Style="{StaticResource NavProfile}" Command="{Binding NavigateCommand}" CommandParameter="1"
+                    Width="42" Height="42" Padding="10" Margin="0,0,6,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    ToolTip="{loc:Loc Key=T_03663ee1c485a0ce5e75}" AutomationProperties.Name="{loc:Loc Key=T_03663ee1c485a0ce5e75}">
+              <Path Data="{x:Static converters:ControllerIcons.ProfileGeometry}" Width="21" Height="21" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            </Button>
+            <Button x:Name="DesktopSettingsButton" Style="{StaticResource NavSettings}" Command="{Binding NavigateCommand}" CommandParameter="2"
+                    Width="42" Height="42" Padding="10" Margin="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    ToolTip="{loc:Loc Key=T_cec46f2d41a960b5a7fb}" AutomationProperties.Name="{loc:Loc Key=T_cec46f2d41a960b5a7fb}">
+              <Path Data="{x:Static converters:ControllerIcons.SettingsGeometry}" Width="21" Height="21" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+            </Button>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal">
           <Button Content="{loc:Loc Key=T_43ea0370deddab3cdcdb}" Style="{StaticResource NavLibrary}" Command="{Binding ShowLibraryHomeCommand}" />
-          <Button Content="{loc:Loc Key=T_03663ee1c485a0ce5e75}" Style="{StaticResource NavProfile}" Command="{Binding NavigateCommand}" CommandParameter="1" />
           <Button Content="{loc:Loc Key=T_f8ebc0865f0a812cd94f}" Style="{StaticResource NavOffers}" Command="{Binding NavigateCommand}" CommandParameter="4" />
           <Button Content="{loc:Loc Key=T_8f99192c60b4c6654fc0}" Style="{StaticResource NavDownloads}" Command="{Binding NavigateCommand}" CommandParameter="6" />
           <Button Content="{loc:Loc Key=T_0b92915501c7dc7ec21a}" Style="{StaticResource NavStorefronts}" Click="OpenStorefronts_Click" />
           <Button Content="{loc:Loc Key=T_5d8d4f8ebea4df39288f}" Style="{StaticResource NavConnections}" Command="{Binding NavigateCommand}" CommandParameter="3" />
-          <Button Content="{loc:Loc Key=T_cec46f2d41a960b5a7fb}" Style="{StaticResource NavSettings}" Command="{Binding NavigateCommand}" CommandParameter="2" />
           <Button Content="{loc:Loc Key=T_6da32ed0b5f2e3a4cd01}" Style="{StaticResource TopNavigation}" Click="ControllerMode_Click" ToolTip="{loc:Loc Key=T_db3be7a56059c6080738}" />
-        </StackPanel>
+          </StackPanel>
+        </DockPanel>
       </Grid>
     </Border>
     <TabControl x:Name="MainPages" Grid.Row="1" SelectedIndex="{Binding SelectedPageIndex}" SelectionChanged="MainPages_SelectionChanged">
@@ -735,6 +747,7 @@
               <StackPanel>
                 <TextBlock Text="{loc:Loc Key=T_4f2debbbf4fab6c9d57f}" FontSize="30" FontWeight="SemiBold" />
                 <TextBlock Text="{loc:Loc Key=T_cc446ee76165fafde985}" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" />
+                <TextBlock x:Name="SettingsApplicationVersion" Text="{Binding ApplicationVersion}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,8,0,0" />
               </StackPanel>
               <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="20" Margin="0,24,0,0">
                 <StackPanel>
@@ -1073,12 +1086,5 @@
       <TabItem x:Name="StorefrontsTab"><Grid x:Name="DesktopStorefrontHost" /></TabItem>
       <TabItem><downloads:DownloadsView /></TabItem>
     </TabControl>
-    <Border Grid.Row="2" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,0">
-      <DockPanel>
-        <TextBlock DockPanel.Dock="Right" Text="{Binding ApplicationVersion}" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" />
-        <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Key=T_205443ee88568e8c8320}" Foreground="{DynamicResource AccentBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,12,0" Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibility}}" />
-        <TextBlock Text="{Binding StatusMessage}" ToolTip="{Binding StatusMessage}" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" />
-      </DockPanel>
-    </Border>
   </Grid>
 </Window>
