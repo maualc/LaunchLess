@@ -1,0 +1,84 @@
+namespace LauncherLess.Desktop.Infrastructure;
+
+public sealed partial class LibraryStore
+{
+    public async Task<StorefrontConnectionSnapshot> CaptureStorefrontConnectionAsync(string provider, CancellationToken ct)
+    {
+        _ = Services.Storefronts.StorefrontDefinition.Get(provider);
+        var snapshot = new StorefrontConnectionSnapshot(provider);
+        await using var connection = await OpenAsync(ct);
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT Id FROM ProviderAccounts WHERE Provider=$provider AND IsActive=1;";
+            command.Parameters.AddWithValue("$provider", provider);
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) snapshot.ActiveAccounts.Add(reader.GetInt64(0));
+        }
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT s.AccountId,s.ProtectedSession,s.UpdatedAtUtc FROM ProviderSessions s JOIN ProviderAccounts a ON a.Id=s.AccountId WHERE a.Provider=$provider;";
+            command.Parameters.AddWithValue("$provider", provider);
+            await using var reader = await command.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) snapshot.Sessions.Add((reader.GetInt64(0), (byte[])reader[1], reader.GetString(2)));
+        }
+        foreach (var key in ConnectionPreferenceKeys(provider)) snapshot.Preferences[key] = await GetPreferenceAsync(key, ct);
+        return snapshot;
+    }
+
+    public async Task RestoreStorefrontConnectionAsync(StorefrontConnectionSnapshot snapshot, CancellationToken ct)
+    {
+        await using var connection = await OpenAsync(ct);
+        using var transaction = connection.BeginTransaction();
+        await using (var reset = EpicCommand(connection, transaction,
+            "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider=$provider; DELETE FROM ProviderSessions WHERE AccountId IN(SELECT Id FROM ProviderAccounts WHERE Provider=$provider);", ("$provider", snapshot.Provider)))
+            await reset.ExecuteNonQueryAsync(ct);
+        foreach (var id in snapshot.ActiveAccounts)
+        {
+            await using var command = EpicCommand(connection, transaction, "UPDATE ProviderAccounts SET IsActive=1 WHERE Id=$id AND Provider=$provider;", ("$id", id), ("$provider", snapshot.Provider));
+            await command.ExecuteNonQueryAsync(ct);
+        }
+        foreach (var session in snapshot.Sessions)
+        {
+            await using var command = EpicCommand(connection, transaction, "INSERT INTO ProviderSessions(AccountId,ProtectedSession,UpdatedAtUtc) VALUES($id,$value,$date);", ("$id", session.Id), ("$value", session.Value), ("$date", session.Date));
+            await command.ExecuteNonQueryAsync(ct);
+        }
+        foreach (var (key, value) in snapshot.Preferences)
+        {
+            await using var command = value is null
+                ? EpicCommand(connection, transaction, "DELETE FROM Preferences WHERE Key=$key;", ("$key", key))
+                : EpicCommand(connection, transaction, "INSERT INTO Preferences(Key,Value) VALUES($key,$value) ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value;", ("$key", key), ("$value", value));
+            await command.ExecuteNonQueryAsync(ct);
+        }
+        transaction.Commit();
+    }
+
+    private static string[] ConnectionPreferenceKeys(string provider) => provider == "Steam"
+        ? ["steam.webSession.protected.v1", "steam.libraryAuth.method", "steam.apiKey.protected", "steam.id", "achievement.profile.Steam"]
+        : [$"achievement.profile.{provider}"];
+
+    public async Task<(string AccountId, string Name)?> GetStorefrontAccountAsync(string provider, CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT ExternalAccountId,DisplayName FROM ProviderAccounts WHERE Provider=$provider AND IsActive=1 LIMIT 1;";
+        command.Parameters.AddWithValue("$provider", provider);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? (reader.GetString(0), reader.GetString(1)) : null;
+    }
+
+    public async Task DisconnectGogAccountAsync(CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider='GOG';";
+        await command.ExecuteNonQueryAsync(ct);
+    }
+}
+
+public sealed class StorefrontConnectionSnapshot(string provider)
+{
+    internal string Provider { get; } = provider;
+    internal List<long> ActiveAccounts { get; } = [];
+    internal List<(long Id, byte[] Value, string Date)> Sessions { get; } = [];
+    internal Dictionary<string, string?> Preferences { get; } = [];
+}

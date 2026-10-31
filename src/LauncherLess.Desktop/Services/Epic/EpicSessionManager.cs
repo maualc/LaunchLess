@@ -6,6 +6,12 @@ public sealed class EpicSessionManager(EpicApiClient api, EpicSessionStore store
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private EpicSession? _session;
+    public async Task InvalidateAsync(CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try { _session = null; }
+        finally { _gate.Release(); }
+    }
     public async Task SaveAsync(EpicSession session, CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);

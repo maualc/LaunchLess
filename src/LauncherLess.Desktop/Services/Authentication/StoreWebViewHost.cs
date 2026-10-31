@@ -13,6 +13,7 @@ public sealed class StoreWebViewHost : Grid, IDisposable
     private Func<Uri, bool>? _isAuthorizationCallback;
     private bool _hasSeenOfficialPage;
     private bool _disposed;
+    private readonly IDisposable _profileLease;
 
     public StoreWebViewHost(string provider, string profileId = "default")
     {
@@ -34,6 +35,7 @@ public sealed class StoreWebViewHost : Grid, IDisposable
         if (profileId != "default" && !_profilePath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("El perfil web debe estar dentro de la carpeta de LauncherLess.", nameof(profileId));
 
+        _profileLease = WebProfileLifetime.Acquire(provider, profileId);
         Browser = new WebView2();
         Children.Add(Browser);
     }
@@ -141,5 +143,6 @@ public sealed class StoreWebViewHost : Grid, IDisposable
         AuthorizationRedirected = null;
         NavigationRejected = null;
         Browser.Dispose();
+        _profileLease.Dispose();
     }
 }

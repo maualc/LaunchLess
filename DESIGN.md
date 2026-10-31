@@ -259,6 +259,10 @@ The Epic connection card reuses the settings panels, blue primary action, second
 
 Image decoding follows display classes (48 for rail icons, 320 for covers, 1400 for heroes) with weak-reference memory caching. Review images under `artifacts/review/` are development evidence from real WPF renders against a disposable 70-game library copy, not shipping assets or captures of Steam. They precede the final explicit window text-brush correction; the final source and targeted closeout are recorded in `artifacts/review/finish-verdict.md`. Steam's observed accessibility structure informed the reference; live Steam screenshot capture failed.
 
+## Integrated stores
+
+The Tiendas surface extends the existing slate/blue WPF chrome with store selectors, browsing controls, a visible address and account actions above the original store website. Desktop uses the inherited body size; controller presentation uses larger native controls with the existing virtual pointer and keyboard conventions. The same surface is reparented between shells so changing presentation does not reconstruct a cart or payment popup. Website styling remains owned by each provider. Verification, pending activation and suspended synchronization are written as text alongside the account actions; color is supplementary. Runtime recovery returns to the store home without replaying a purchase. See `docs/INTEGRATED_STOREFRONTS.md` for the tested behavior and live-validation boundaries.
+
 ## Do's and Don'ts
 
 ### Do:

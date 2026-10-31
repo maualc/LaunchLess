@@ -12,9 +12,13 @@ public sealed partial class MainViewModel
         GogConnectionStatus = await _store.GetAccountLibraryStatusAsync("GOG", ct);
     }
 
-    public async Task ImportAccountLibraryAsync(AccountLibrarySnapshot snapshot, CancellationToken ct = default)
+    public async Task ImportAccountLibraryAsync(AccountLibrarySnapshot snapshot, CancellationToken ct = default, bool throwOnFailure = false)
     {
-        if (IsLoading || IsEpicBusy) return;
+        if (IsLoading || IsEpicBusy)
+        {
+            if (throwOnFailure) throw new InvalidOperationException("Espera a que termine la operación de biblioteca antes de activar GOG.");
+            return;
+        }
         try
         {
             IsLoading = true; StatusMessage = $"Importando la biblioteca de {snapshot.Provider}…";
@@ -23,7 +27,7 @@ public sealed partial class MainViewModel
             await RefreshAsync(ct);
             StatusMessage = $"{snapshot.Provider}: {report.Total} juegos · {report.Added} añadidos · {report.Linked} copias agrupadas · {report.Updated} actualizados.";
         }
-        catch { StatusMessage = $"No se pudo guardar la biblioteca de {snapshot.Provider}. Los juegos guardados se conservan."; }
+        catch { StatusMessage = $"No se pudo guardar la biblioteca de {snapshot.Provider}. Los juegos guardados se conservan."; if (throwOnFailure) throw; }
         finally { IsLoading = false; }
     }
 }

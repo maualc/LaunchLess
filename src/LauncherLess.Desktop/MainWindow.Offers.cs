@@ -49,7 +49,7 @@ public partial class MainWindow
         }
     }
 
-    private void OpenOffer_Click(object sender, RoutedEventArgs e)
+    private async void OpenOffer_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.Button { Tag: string rawUrl }
             || !Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri)
@@ -59,7 +59,7 @@ public partial class MainWindow
             return;
         }
 
-        try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
+        try { if (Services.Storefronts.StorefrontNavigationService.Resolve(uri) is { } storefront) await OpenStorefrontAsync(storefront.Id, uri); else Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
         catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo abrir la oferta", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
@@ -174,14 +174,14 @@ public partial class MainWindow
 
     private static bool IsTrustedOfferUrl(Uri uri) => OfferUrlPolicy.IsTrustedOfferUrl(uri);
 
-    private void OpenTrustedOfferFromController(string rawUrl)
+    private async void OpenTrustedOfferFromController(string rawUrl)
     {
         if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri) || !IsTrustedOfferUrl(uri))
         {
             _viewModel.SetStatusMessage("El proveedor devolvió un enlace de oferta no válido.");
             return;
         }
-        try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
+        try { if (Services.Storefronts.StorefrontNavigationService.Resolve(uri) is { } storefront) await OpenStorefrontAsync(storefront.Id, uri); else Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
         catch (Exception error) { _viewModel.SetStatusMessage($"No se pudo abrir la oferta: {error.Message}"); }
     }
 }

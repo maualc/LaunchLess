@@ -15,6 +15,7 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Contains("--storefronts")) return RunStorefrontUiChecks();
         if (args.Contains("--performance"))
         {
             try { RunPerformanceChecksAsync().GetAwaiter().GetResult(); return 0; }
@@ -111,6 +112,7 @@ internal static partial class Program
         try { await api.GetLibraryAsync(renewed, ct: cancelled.Token); throw new Exception("Cancelación ignorada"); } catch (OperationCanceledException) { Check(true, "Cancelación"); }
         await RunPersistenceChecksAsync();
         await RunStoreAuthenticationChecksAsync();
+        await RunStorefrontChecksAsync();
         await RunOrganizationChecksAsync();
         await RunBackupChecksAsync();
         await RunMetadataChecksAsync();

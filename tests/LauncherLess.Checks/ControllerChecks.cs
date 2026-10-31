@@ -97,11 +97,11 @@ internal static partial class Program
         var navButtons = ((System.Collections.IDictionary)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!).Values
             .Cast<System.Windows.Controls.Button>().ToArray();
         var navCenters = navButtons.Select(button => button.TransformToAncestor(window).Transform(new Point(button.ActualWidth / 2, 0)).X).ToArray();
-        Check(navButtons.Length == 7 && navButtons.All(button => button.ToolTip is null
+        Check(navButtons.Length == 8 && navButtons.All(button => button.ToolTip is null
                 && button.HorizontalContentAlignment == HorizontalAlignment.Center
                 && Math.Abs(button.Width - 78) < .1)
             && navCenters.Zip(navCenters.Skip(1), (left, right) => right - left).All(gap => Math.Abs(gap - 88) < 1.5),
-            "La barra superior reparte siete destinos con cajas iguales, contenido centrado y sin bocadillos");
+            "La barra superior reparte ocho destinos con cajas iguales, contenido centrado y sin bocadillos");
         Check(((System.Collections.IDictionary)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!).Contains("Navegador"),
             "El navegador se presenta como sección principal del modo mando");
         var browserRoot = (System.Windows.Controls.Grid)typeof(ControllerWindow).GetField("_browserRoot", flags)!.GetValue(window)!;
@@ -121,7 +121,7 @@ internal static partial class Program
         Check((float)browserAxis.Invoke(null, [(short)5000])! == 0 && (float)browserAxis.Invoke(null, [short.MaxValue])! > .9f
                 && (float)browserAxis.Invoke(null, [short.MinValue])! < -.9f,
             "El puntero analógico filtra la zona muerta y conserva ambos sentidos");
-        var nativeInput = typeof(ControllerWindow).GetNestedType("NativeInput", System.Reflection.BindingFlags.NonPublic)!;
+        var nativeInput = typeof(WebViewInput).GetNestedType("NativeInput", System.Reflection.BindingFlags.NonPublic)!;
         Check(System.Runtime.InteropServices.Marshal.SizeOf(nativeInput) == (IntPtr.Size == 8 ? 40 : 28),
             "La estructura Win32 para enviar pulsaciones tiene el tamaño correcto en x86 y x64");
         var initialCovers = (System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!;
@@ -338,8 +338,10 @@ internal static partial class Program
         }
         typeof(ControllerWindow).GetMethod("HideBrowserKeyboard", flags)!.Invoke(window, null);
         inputAction.Invoke(window, [ControllerAction.Previous]); await Task.Delay(150);
+        Check((string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Tiendas", "L1 desde navegador selecciona Tiendas y oculta el navegador");
+        inputAction.Invoke(window, [ControllerAction.Previous]); await Task.Delay(150);
         var returnedStoreRoot = (FrameworkElement)typeof(ControllerWindow).GetField("_storeRoot", flags)!.GetValue(window)!;
-        Check(returnedStoreRoot.IsVisible && (string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Ofertas", "L1 desde navegador muestra Ofertas y oculta el navegador");
+        Check(returnedStoreRoot.IsVisible && (string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Ofertas", "Un segundo L1 selecciona Ofertas");
         var returnedNavButtons = (Dictionary<string, System.Windows.Controls.Button>)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!;
         Check(returnedNavButtons["Ofertas"].BorderThickness.Bottom == 3 && returnedNavButtons["Navegador"].BorderThickness.Bottom == 0, "La selección superior coincide con la pantalla al salir del navegador");
         CaptureInteraction("navigation-offers");

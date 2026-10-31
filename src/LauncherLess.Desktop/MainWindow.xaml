@@ -65,6 +65,7 @@
     <Style x:Key="NavConnections" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="3"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
     <Style x:Key="NavSettings" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="2"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
     <Style x:Key="NavOffers" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="4"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="NavStorefronts" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="5"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers></Style>
     <DataTemplate x:Key="CoverCard" DataType="{x:Type models:Game}">
       <Button Style="{StaticResource NavigationButton}" Padding="0" Margin="0,0,16,20" Width="{DynamicResource LibraryCoverWidth}"
               Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}">
@@ -410,6 +411,7 @@
           <Button Content="BIBLIOTECA" Style="{StaticResource NavLibrary}" Command="{Binding ShowLibraryHomeCommand}" />
           <Button Content="PERFIL" Style="{StaticResource NavProfile}" Command="{Binding NavigateCommand}" CommandParameter="1" />
           <Button Content="OFERTAS" Style="{StaticResource NavOffers}" Command="{Binding NavigateCommand}" CommandParameter="4" />
+          <Button Content="TIENDAS" Style="{StaticResource NavStorefronts}" Click="OpenStorefronts_Click" />
           <Button Content="CONEXIONES" Style="{StaticResource NavConnections}" Command="{Binding NavigateCommand}" CommandParameter="3" />
           <Button Content="AJUSTES" Style="{StaticResource NavSettings}" Command="{Binding NavigateCommand}" CommandParameter="2" />
           <Button Content="MODO MANDO" Style="{StaticResource TopNavigation}" Click="ControllerMode_Click" ToolTip="Modo mando · F11" />
@@ -837,6 +839,7 @@
                                Visibility="{Binding IsSteamLibraryConnected, Converter={StaticResource BooleanToVisibility}}" />
                   </DockPanel>
                   <TextBlock Text="{Binding SteamConnectionStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,13,0,0" MaxWidth="720" />
+                  <TextBlock Text="{Binding SteamStorefrontStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
                   <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                     <Button x:Name="ConnectSteamWebButton" Style="{StaticResource PrimaryButton}"
                             Content="Conectar desde la página oficial de Steam" Click="ConnectSteamWeb_Click" />
@@ -879,11 +882,13 @@
                   <CheckBox Content="Importar nuevos juegos solo si están instalados" Foreground="{DynamicResource TextBrush}" IsChecked="{Binding EpicOnlyInstalled}" IsEnabled="{Binding IsEpicIdle}" Margin="0,16,0,0" ToolTip="Desmarcado importa la biblioteca adquirida completa. Cambiar esta opción no elimina juegos guardados." />
                   <WrapPanel IsEnabled="{Binding IsEpicIdle}" Margin="0,16,0,0">
                     <Button Content="Conectar / cambiar cuenta" Click="ConnectEpic_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" />
+                    <Button Content="Acceso con código" Click="ConnectEpicWithCode_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" />
                     <Button Content="Sincronizar Epic" Click="SyncEpic_Click" Style="{StaticResource PrimaryButton}" IsEnabled="{Binding IsEpicConnected}" Margin="0,0,8,8" />
                     <Button Content="Desconectar" Click="DisconnectEpic_Click" Style="{StaticResource SecondaryButton}" IsEnabled="{Binding IsEpicConnected}" Margin="0,0,8,8" />
                   </WrapPanel>
                   <Button Content="Cancelar sincronización" Click="CancelEpic_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="{Binding IsEpicBusy, Converter={StaticResource BooleanToVisibility}}" />
                   <TextBlock Text="{Binding EpicStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                  <TextBlock Text="{Binding EpicStorefrontStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
                 </StackPanel>
               </Border>
               <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="22" Margin="0,12,0,0">
@@ -891,6 +896,7 @@
                   <TextBlock Text="GOG" FontSize="19" FontWeight="SemiBold" />
                   <TextBlock Text="Importa tu biblioteca de cuenta, portadas y horas disponibles. No requiere tener los juegos instalados. Este conector todavía no importa logros." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,12" />
                   <TextBlock Text="{Binding GogConnectionStatus}" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
+                  <TextBlock Text="{Binding GogStorefrontStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
                   <Button Content="Conectar / sincronizar GOG" Tag="GOG" Click="ConnectAccountStore_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" />
                 </StackPanel>
               </Border>
@@ -1052,6 +1058,7 @@
             </ScrollViewer>
           </Grid>
         </TabItem>
+      <TabItem x:Name="StorefrontsTab"><Grid x:Name="DesktopStorefrontHost" /></TabItem>
     </TabControl>
     <Border Grid.Row="2" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,0">
       <DockPanel>

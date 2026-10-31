@@ -833,7 +833,7 @@ public sealed partial class ControllerWindow
     {
         if (action is ControllerAction.Previous or ControllerAction.Next)
         {
-            var screens = new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Navegador", "Perfil", "Ajustes" };
+            var screens = new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Tiendas", "Navegador", "Perfil", "Ajustes" };
             var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : screens.Length - 1)) % screens.Length]); return;
         }
         if (!_browserReady)
@@ -1043,30 +1043,8 @@ public sealed partial class ControllerWindow
         }
     }
 
-    private static void SendBrowserText(string value)
-    {
-        foreach (var character in value) SendUnicode(character);
-    }
-
-    private static void SendBrowserKey(ushort key, bool shift = false)
-    {
-        if (shift) SendVirtual(0x10, false);
-        SendVirtual(key, false); SendVirtual(key, true);
-        if (shift) SendVirtual(0x10, true);
-    }
-
-    private static void SendUnicode(char character)
-    {
-        var down = new NativeInput { Type = 1, Union = new NativeInputUnion { Keyboard = new NativeKeyboardInput { Scan = character, Flags = 0x0004 } } };
-        var up = new NativeInput { Type = 1, Union = new NativeInputUnion { Keyboard = new NativeKeyboardInput { Scan = character, Flags = 0x0004 | 0x0002 } } };
-        SendInput(1, [down], Marshal.SizeOf<NativeInput>()); SendInput(1, [up], Marshal.SizeOf<NativeInput>());
-    }
-
-    private static void SendVirtual(ushort key, bool up)
-    {
-        var input = new NativeInput { Type = 1, Union = new NativeInputUnion { Keyboard = new NativeKeyboardInput { VirtualKey = key, Flags = up ? 0x0002u : 0u } } };
-        SendInput(1, [input], Marshal.SizeOf<NativeInput>());
-    }
+    private static void SendBrowserText(string value) => WebViewInput.SendText(value);
+    private static void SendBrowserKey(ushort key, bool shift = false) => WebViewInput.SendKey(key, shift);
 
     private bool HandleBrowserPhysicalKey(KeyEventArgs e)
     {
@@ -1148,15 +1126,4 @@ public sealed partial class ControllerWindow
         catch (Exception) { }
     }
 
-    [StructLayout(LayoutKind.Sequential)] private struct NativeInput { public uint Type; public NativeInputUnion Union; }
-    [StructLayout(LayoutKind.Explicit)] private struct NativeInputUnion
-    {
-        [FieldOffset(0)] public NativeMouseInput Mouse;
-        [FieldOffset(0)] public NativeKeyboardInput Keyboard;
-        [FieldOffset(0)] public NativeHardwareInput Hardware;
-    }
-    [StructLayout(LayoutKind.Sequential)] private struct NativeMouseInput { public int Dx; public int Dy; public uint MouseData; public uint Flags; public uint Time; public nint ExtraInfo; }
-    [StructLayout(LayoutKind.Sequential)] private struct NativeKeyboardInput { public ushort VirtualKey; public ushort Scan; public uint Flags; public uint Time; public nint ExtraInfo; }
-    [StructLayout(LayoutKind.Sequential)] private struct NativeHardwareInput { public uint Message; public ushort ParamL; public ushort ParamH; }
-    [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint count, [MarshalAs(UnmanagedType.LPArray), In] NativeInput[] inputs, int size);
 }

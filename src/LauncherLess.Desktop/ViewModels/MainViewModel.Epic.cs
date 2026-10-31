@@ -95,6 +95,7 @@ public sealed partial class MainViewModel
 
     public async Task<int?> SyncEpicAsync(CancellationToken cancellationToken = default, IReadOnlyList<EpicLibraryItem>? validatedLibrarySnapshot = null)
     {
+        if (validatedLibrarySnapshot is null) EnsureProviderSession("Epic");
         if (IsEpicBusy) return null;
         _epicCancellation?.Dispose();
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -139,6 +140,7 @@ public sealed partial class MainViewModel
 
     public async Task<int> SyncEpicInBackgroundAsync(CancellationToken ct = default)
     {
+        EnsureProviderSession("Epic");
         if (!IsEpicConnected) throw new InvalidOperationException("Vuelve a conectar Epic para actualizar la biblioteca.");
         if (IsEpicBusy) return 0;
         IsEpicBusy = true; IsLoading = true; EpicStateLabel = "Sincronizando en segundo plano";

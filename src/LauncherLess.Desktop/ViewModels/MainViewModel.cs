@@ -95,7 +95,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 new SteamCommunityAchievementClient(), () => SteamProfileId),
             new EpicAchievementProvider(EpicApi, _epicSessions)
         ], _achievementIcons);
-        NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 4); if (page == 0) IsLibraryHome = true; });
+        NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 5); if (page == 0) IsLibraryHome = true; });
         ShowLibraryHomeCommand = new RelayCommand(() => { SelectedPageIndex = 0; IsLibraryHome = true; });
         SelectLibraryGameCommand = new RelayCommand<Game>(game =>
         {
@@ -236,8 +236,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public bool HasSteamCopy => SelectedGame?.HasSteamCopy == true;
     public bool CanSyncSelectedCopy => SelectedGameCopy?.Store switch
     {
-        "Steam" => IsSteamConnected,
-        "Epic" => IsEpicConnected,
+        "Steam" => IsSteamConnected && ProviderSessionCanSynchronize("Steam"),
+        "Epic" => IsEpicConnected && ProviderSessionCanSynchronize("Epic"),
         _ => false
     };
     public string SelectedAchievementProviderLabel => SelectedGameCopy?.Store switch
@@ -498,7 +498,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         private set { if (_isAchievementQueueBusy == value) return; _isAchievementQueueBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsAchievementQueueIdle)); (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged(); }
     }
     public bool IsAchievementQueueIdle => !IsAchievementQueueBusy;
-    public bool CanSyncAllAchievements => IsSteamConnected || IsEpicConnected;
+    public bool CanSyncAllAchievements => IsSteamConnected && ProviderSessionCanSynchronize("Steam") || IsEpicConnected && ProviderSessionCanSynchronize("Epic");
     public string AchievementQueueStatus
     {
         get => _achievementQueueStatus;
@@ -669,6 +669,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         ? "Añade un ejecutable para empezar. Tus juegos y tus horas se quedarán guardados en este equipo."
         : "Prueba otros filtros o añade un juego a tu biblioteca.";
 
+    public Func<string, bool> ProviderSessionCanSynchronize { get; set; } = _ => true;
+    private void EnsureProviderSession(string provider)
+    {
+        if (!ProviderSessionCanSynchronize(provider)) throw new InvalidOperationException($"Valida la sesión web de {provider} en Tiendas antes de sincronizar.");
+    }
+
     public void SetStatusMessage(string message) => StatusMessage = message;
 
     public async Task SaveGameAsync(GameDraft draft, long? id = null, CancellationToken cancellationToken = default)
@@ -700,6 +706,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public async Task<int> SyncSteamLibraryAsync(string apiKey, string steamId, CancellationToken cancellationToken = default)
     {
+        EnsureProviderSession("Steam");
         try
         {
             SteamIntegrationService.ValidateCredentials(apiKey, steamId);
@@ -770,6 +777,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public async Task<int> SyncSteamInBackgroundAsync(CancellationToken ct = default)
     {
+        EnsureProviderSession("Steam");
         try
         {
             var activeMethod = await _steamWebSessions.GetActiveMethodAsync(ct);
@@ -809,6 +817,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public async Task<int> SyncAchievementsInBackgroundAsync(string provider, bool full, CancellationToken ct = default)
     {
+        EnsureProviderSession(provider);
         if (provider == "Steam" && !IsSteamConnected || provider == "Epic" && !IsEpicConnected)
             throw new InvalidOperationException($"Vuelve a conectar {provider} para sincronizar los logros.");
         var candidates = await _store.GetAchievementSyncCandidatesAsync(ct);
@@ -934,6 +943,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return;
         }
 
+        if (!ProviderSessionCanSynchronize(copy.Store)) { StatusMessage = "Valida la sesión web en Tiendas antes de sincronizar logros."; return; }
         _achievementSyncCancellation?.Cancel();
         _achievementSyncCancellation?.Dispose();
         var syncCancellation = new CancellationTokenSource();
@@ -980,14 +990,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         AchievementQueueStatus = "Preparando logros…";
         try
         {
-            var candidates = await _store.GetAchievementSyncCandidatesAsync(cancellation.Token);
+            var candidates = (await _store.GetAchievementSyncCandidatesAsync(cancellation.Token)).Where(copy => ProviderSessionCanSynchronize(copy.Store)).ToArray();
             candidates = candidates.Where(copy => copy.Store switch
             {
                 "Steam" => IsSteamConnected,
                 "Epic" => IsEpicConnected,
                 _ => false
             }).ToArray();
-            if (candidates.Count == 0)
+            if (candidates.Length == 0)
             {
                 AchievementQueueStatus = "Conecta Steam o Epic y sincroniza su biblioteca antes de importar logros.";
                 return;

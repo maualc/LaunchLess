@@ -20,10 +20,6 @@ public sealed class SteamWebSessionStore(LibraryStore store)
             || !IsValidProfileId(candidate.ProfileId) || !AreValidCommunityCookies(candidate.CommunityCookies))
             throw new InvalidOperationException("La sesión web de Steam no se puede guardar porque está incompleta.");
 
-        SteamWebSessionCandidate? previous = null;
-        try { previous = await GetAsync(ct); }
-        catch (CryptographicException) { }
-
         var payload = new SteamWebSessionPayload
         {
             AccountId = candidate.AccountId,
@@ -46,8 +42,7 @@ public sealed class SteamWebSessionStore(LibraryStore store)
             ["steam.libraryAuth.method"] = "web"
         }, ct); }
         finally { CryptographicOperations.ZeroMemory(encrypted); }
-        if (previous is not null && !string.Equals(previous.ProfileId, candidate.ProfileId, StringComparison.Ordinal))
-            TryDeleteWebProfile(previous.ProfileId);
+        // The shared storefront retires the old profile only after activation succeeds.
     }
 
     public async Task<SteamWebSessionCandidate?> GetAsync(CancellationToken ct = default)
@@ -103,12 +98,7 @@ public sealed class SteamWebSessionStore(LibraryStore store)
 
     private static void TryDeleteWebProfile(string profileId)
     {
-        if (!IsValidProfileId(profileId)) return;
-        var root = Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "WebProfiles", "Steam"));
-        var target = Path.GetFullPath(Path.Combine(root, profileId));
-        if (!target.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return;
-        try { if (Directory.Exists(target)) Directory.Delete(target, recursive: true); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        if (IsValidProfileId(profileId)) WebProfileLifetime.Retire("Steam", profileId);
     }
 
     private sealed class SteamWebSessionPayload
