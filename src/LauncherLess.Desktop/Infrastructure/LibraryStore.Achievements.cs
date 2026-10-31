@@ -7,9 +7,10 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public sealed partial class LibraryStore
 {
-    private async Task<IReadOnlyList<AchievementRecentUnlock>> GetRecentAchievementUnlocksAsync(SqliteConnection connection, CancellationToken ct)
+    private async Task<IReadOnlyList<AchievementRecentUnlock>> GetRecentAchievementUnlocksAsync(SqliteConnection connection, CancellationToken ct, bool scoped = false)
     {
-        await using var command = AchievementCommand(connection, null, """
+        var scopeFilter = scoped ? "AND EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=copy.GameId)" : "";
+        await using var command = AchievementCommand(connection, null, $"""
             SELECT game.Title,definition.UnlockedName,catalog.Provider,MAX(state.UnlockedAtUtc)
             FROM AchievementPlayerStates state
             JOIN AchievementDefinitions definition ON definition.Id=state.DefinitionId AND definition.IsActive=1
@@ -20,6 +21,7 @@ public sealed partial class LibraryStore
             JOIN GameCopies copy ON copy.Id=link.GameCopyId
             JOIN Games game ON game.Id=copy.GameId
             WHERE state.State='Unlocked' AND state.UnlockedAtUtc IS NOT NULL
+              {scopeFilter}
               AND account.ExternalAccountId=COALESCE(
                 (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
                 (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))
@@ -36,9 +38,10 @@ public sealed partial class LibraryStore
         return result;
     }
 
-    private static async Task<int> GetAchievementHundredPercentGamesAsync(SqliteConnection connection, CancellationToken ct)
+    private static async Task<int> GetAchievementHundredPercentGamesAsync(SqliteConnection connection, CancellationToken ct, bool scoped = false)
     {
-        await using var command = AchievementCommand(connection, null, """
+        var scopeFilter = scoped ? "AND EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=copy.GameId)" : "";
+        await using var command = AchievementCommand(connection, null, $"""
             SELECT COUNT(DISTINCT copy.GameId)
             FROM GameCopies copy
             JOIN AchievementCatalogCopies link ON link.GameCopyId=copy.Id
@@ -48,6 +51,7 @@ public sealed partial class LibraryStore
             WHERE account.ExternalAccountId=COALESCE(
                 (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
                 (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))
+              {scopeFilter}
               AND (SELECT COUNT(*) FROM AchievementDefinitions definition WHERE definition.CatalogId=catalog.Id AND definition.IsActive=1)>0
               AND (SELECT COUNT(*) FROM AchievementDefinitions definition WHERE definition.CatalogId=catalog.Id AND definition.IsActive=1)=
                   (SELECT COUNT(*) FROM AchievementDefinitions definition
@@ -57,9 +61,10 @@ public sealed partial class LibraryStore
         return Convert.ToInt32(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
     }
 
-    private static async Task<int> GetEpicAchievementXpAsync(SqliteConnection connection, CancellationToken ct)
+    private static async Task<int> GetEpicAchievementXpAsync(SqliteConnection connection, CancellationToken ct, bool scoped = false)
     {
-        await using var command = AchievementCommand(connection, null, """
+        var scopeFilter = scoped ? "AND EXISTS(SELECT 1 FROM AchievementCatalogCopies link JOIN GameCopies copy ON copy.Id=link.GameCopyId JOIN ProfileScope scope ON scope.Id=copy.GameId WHERE link.CatalogId=catalog.Id)" : "";
+        await using var command = AchievementCommand(connection, null, $"""
             SELECT COALESCE(SUM(COALESCE(definition.ExperiencePoints,0)),0)
             FROM AchievementPlayerStates state
             JOIN AchievementDefinitions definition ON definition.Id=state.DefinitionId AND definition.IsActive=1
@@ -68,20 +73,23 @@ public sealed partial class LibraryStore
             JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id AND sync.ProgressReadState='Current'
             WHERE state.State='Unlocked' AND account.ExternalAccountId=COALESCE(
                 (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
-                (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1));
+                (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))
+              {scopeFilter};
             """);
         return Convert.ToInt32(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
     }
 
-    private static async Task<int> GetAchievementSyncPendingAsync(SqliteConnection connection, CancellationToken ct)
+    private static async Task<int> GetAchievementSyncPendingAsync(SqliteConnection connection, CancellationToken ct, bool scoped = false)
     {
-        await using var command = AchievementCommand(connection, null, """
+        var scopeFilter = scoped ? "AND EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=copy.GameId)" : "";
+        await using var command = AchievementCommand(connection, null, $"""
             SELECT COUNT(DISTINCT copy.Id)
             FROM GameCopies copy
             JOIN ProviderAccounts account ON account.Provider=copy.Store
             LEFT JOIN AchievementCatalogs catalog ON catalog.Provider=copy.Store AND catalog.ScopeId=CASE WHEN copy.Store='Steam' THEN copy.ExternalId ELSE copy.ProviderNamespace END
             LEFT JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id
             WHERE copy.Store IN ('Steam','Epic')
+              {scopeFilter}
               AND account.ExternalAccountId=COALESCE(
                 (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
                 (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))

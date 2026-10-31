@@ -2953,4 +2953,30 @@ Etiquetas: {4} · {5}</value>
   <data name="T_fff53b5d7d2c747554fa" xml:space="preserve">
     <value>Las descargas no están disponibles en el navegador del modo consola.</value>
   </data>
+  <data name="T_46944086a451fac5851f" xml:space="preserve"><value>Perfil de jugador</value></data>
+  <data name="T_c6228b67ab49d5ee6717" xml:space="preserve"><value>Elige una imagen desde este PC</value></data>
+  <data name="T_e58f59d9bbbc32f50532" xml:space="preserve"><value>Quitar imagen</value></data>
+  <data name="T_dd7e82b29ac72f957640" xml:space="preserve"><value>Cambiar nombre</value></data>
+  <data name="T_9b377fd1732b0d251d5b" xml:space="preserve"><value>Nombre del jugador</value></data>
+  <data name="T_e47ce2a916e0ca71fc82" xml:space="preserve"><value>Jugador</value></data>
+  <data name="T_8788d40642292b5b1970" xml:space="preserve"><value>Juegos compatibles con mando</value></data>
+  <data name="T_35141939b33ed0c19c16" xml:space="preserve"><value>Resumen del jugador</value></data>
+  <data name="T_fb895b17eac0792f0ede" xml:space="preserve"><value>Elige el alcance de las estadísticas.</value></data>
+  <data name="T_20afe796149e27de4711" xml:space="preserve"><value>Juegos en la biblioteca</value></data>
+  <data name="T_2d697baaca818624d774" xml:space="preserve"><value>Logros desbloqueados</value></data>
+  <data name="T_ab2c78927c811aad57a0" xml:space="preserve"><value>Actividad de juego</value></data>
+  <data name="T_51c2ea56de81617815bb" xml:space="preserve"><value>Todavía no hay actividad de juego.</value></data>
+  <data name="T_612ff9925f79617e8164" xml:space="preserve"><value>No hay juegos con compatibilidad verificada para este mando.</value></data>
+  <data name="T_1c0c9b874bd0daf05dee" xml:space="preserve"><value>Ajustar encuadre</value></data>
+  <data name="T_955c1b1d83d78500ec5b" xml:space="preserve"><value>Pulsa y arrastra para ajustar la imagen.</value></data>
+  <data name="T_83402d01bf823a236bf8" xml:space="preserve"><value>Acercar imagen</value></data>
+  <data name="T_2609316f52e0f9390b1d" xml:space="preserve"><value>Guardar imagen</value></data>
+  <data name="T_024967d4284171d073ce" xml:space="preserve"><value>Logros recientes</value></data>
+  <data name="T_32a4587c68461ff3a535" xml:space="preserve"><value>No hay logros verificados recientes.</value></data>
+  <data name="T_7835ebd390d5b166eda7" xml:space="preserve"><value>Sesiones registradas</value></data>
+  <data name="T_e1cfe34f92bc4f69e079" xml:space="preserve"><value>Selecciona una imagen JPG, PNG, BMP o GIF.</value></data>
+  <data name="T_cbb1801a0221f16cd3b5" xml:space="preserve"><value>La imagen es demasiado grande para el recorte.</value></data>
+  <data name="T_b9278b3cd81d38e91a1a" xml:space="preserve"><value>No se pudo leer la imagen seleccionada.</value></data>
+  <data name="T_34274bd7369d1afe0dac" xml:space="preserve"><value>La imagen supera el tamaño máximo de 20 MB.</value></data>
+  <data name="T_647e26f900b62c13382f" xml:space="preserve"><value>El nombre debe tener entre 1 y 32 caracteres.</value></data>
 </root>

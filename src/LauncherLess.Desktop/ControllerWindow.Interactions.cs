@@ -17,10 +17,13 @@ public sealed partial class ControllerWindow
     private int LibraryRows => Height >= 700 ? 2 : 1;
     private int LibraryPageSize => LibraryColumns * LibraryRows;
     private readonly Grid _navigationContent = new();
+    private Grid _headerOverlayHost = null!;
+    private FrameworkElement _leftNavigationShoulder = null!;
+    private FrameworkElement _rightNavigationShoulder = null!;
     private FrameworkElement _navigationItems = null!;
     private Button _searchButton = null!;
     private readonly TextBox _inlineSearch = new() { FontSize = 24, MinHeight = 56, VerticalContentAlignment = VerticalAlignment.Center };
-    private readonly Border _searchExpansion = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Right, ClipToBounds = true, Margin = new Thickness(12, 0, 12, 8) };
+    private readonly Border _searchExpansion = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, ClipToBounds = true };
     private bool _searchOpen;
     private bool _searchingOffers;
 
@@ -74,7 +77,10 @@ public sealed partial class ControllerWindow
     private void InitializeInlineSearch()
     {
         AutomationProperties.SetName(_inlineSearch, LocalizationService.Translate("Buscar juego"));
-        _searchExpansion.Child = _inlineSearch; _navigationContent.Children.Add(_searchExpansion);
+        _searchExpansion.Child = _inlineSearch;
+        _searchExpansion.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+        _searchExpansion.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+        _searchExpansion.BorderThickness = new Thickness(2);
         PreviewTextInput += (_, e) =>
         {
             if (!_searchOpen || _inlineSearch.IsKeyboardFocusWithin || string.IsNullOrEmpty(e.Text)) return;
@@ -94,12 +100,32 @@ public sealed partial class ControllerWindow
         _searchOpen = true; _searchingOffers = offers;
         _inlineSearch.Text = offers ? _storeQuery.Search : _filter.Search; _inlineSearch.Select(_inlineSearch.Text.Length, 0);
         AutomationProperties.SetName(_inlineSearch, LocalizationService.Translate(offers ? "Buscar ofertas" : "Buscar juego"));
+        var searchBounds = _searchButton.TransformToAncestor(_headerOverlayHost).TransformBounds(new Rect(_searchButton.RenderSize));
+        var navigationBounds = _navigationItems.TransformToAncestor(_headerOverlayHost).TransformBounds(new Rect(_navigationItems.RenderSize));
+        var leftShoulderBounds = _leftNavigationShoulder.TransformToAncestor(_headerOverlayHost).TransformBounds(new Rect(_leftNavigationShoulder.RenderSize));
+        var rightShoulderBounds = _rightNavigationShoulder.TransformToAncestor(_headerOverlayHost).TransformBounds(new Rect(_rightNavigationShoulder.RenderSize));
+        var left = Math.Min(leftShoulderBounds.Left, navigationBounds.Left);
+        var searchButtonVisible = _searchButton.IsVisible && searchBounds.Width > 0;
+        var right = searchButtonVisible && !offers ? searchBounds.Right : rightShoulderBounds.Right;
+        var searchTop = searchButtonVisible && !offers ? searchBounds.Top : navigationBounds.Top;
+        var searchBottom = searchButtonVisible && !offers ? searchBounds.Bottom : navigationBounds.Bottom;
+        var top = Math.Min(Math.Min(searchTop, navigationBounds.Top), Math.Min(leftShoulderBounds.Top, rightShoulderBounds.Top));
+        var bottom = Math.Max(Math.Max(searchBottom, navigationBounds.Bottom), Math.Max(leftShoulderBounds.Bottom, rightShoulderBounds.Bottom));
+        var width = Math.Max(searchBounds.Width, right - left);
+        var headerWidth = _headerOverlayHost.ActualWidth;
+
         _navigationItems.Visibility = Visibility.Hidden;
+        _leftNavigationShoulder.Visibility = Visibility.Hidden;
+        _rightNavigationShoulder.Visibility = Visibility.Hidden;
+        _searchButton.Visibility = Visibility.Hidden;
         _searchExpansion.Visibility = Visibility.Visible;
-        var width = Math.Max(180, _navigationContent.ActualWidth - 24);
+        _searchExpansion.Margin = new Thickness(0, top, Math.Max(0, headerWidth - right), 0);
+        _searchExpansion.Height = Math.Max(56, bottom - top);
+        var openingWidth = Math.Min(searchButtonVisible && !offers ? searchBounds.Width : rightShoulderBounds.Width, width);
         _searchExpansion.Width = width;
-        if (MotionEnabled) _searchExpansion.BeginAnimation(WidthProperty, new DoubleAnimation(0, width, TimeSpan.FromMilliseconds(220))
+        if (MotionEnabled) _searchExpansion.BeginAnimation(WidthProperty, new DoubleAnimation(openingWidth, width, TimeSpan.FromMilliseconds(220))
         { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
+        UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
 
         var panel = new StackPanel();
         var keys = new UniformGrid { Columns = 10 };
@@ -146,7 +172,12 @@ public sealed partial class ControllerWindow
     {
         if (!_searchOpen) return;
         _searchOpen = false; _searchExpansion.BeginAnimation(WidthProperty, null);
-        _searchExpansion.Visibility = Visibility.Collapsed; _navigationItems.Visibility = Visibility.Visible;
+        _searchExpansion.Visibility = Visibility.Collapsed;
+        _navigationItems.Visibility = Visibility.Visible;
+        _leftNavigationShoulder.Visibility = Visibility.Visible;
+        _rightNavigationShoulder.Visibility = Visibility.Visible;
+        _searchButton.Visibility = Visibility.Visible;
+        UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
     }
 
     private bool HandleInlineSearchKey(KeyEventArgs e)

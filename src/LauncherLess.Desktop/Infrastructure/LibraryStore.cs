@@ -353,17 +353,46 @@ public sealed partial class LibraryStore(string databasePath)
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    public async Task<ProfileData> GetProfileAsync(CancellationToken cancellationToken = default)
+    public Task<ProfileData> GetProfileAsync(CancellationToken cancellationToken = default) =>
+        GetProfileForGamesAsync(null, cancellationToken);
+
+    public async Task<ProfileData> GetProfileForGamesAsync(IReadOnlyCollection<long>? gameIds, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
-        var statsCommand = connection.CreateCommand();
-        statsCommand.CommandText = """
-            SELECT (SELECT COUNT(*) FROM Games),
-                   COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s WHERE s.State IN ('Running', 'Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.Store = 'GOG' AND remote.PlaytimeState IN ('Available','Stale'))), 0)
-                       + COALESCE((SELECT SUM(PlaytimeSeconds) FROM GameCopies), 0),
-                   (SELECT COUNT(*) FROM PlaySessions WHERE State IN ('Running', 'Finished', 'Interrupted')),
+        await using (var createScope = connection.CreateCommand())
+        {
+            createScope.CommandText = "CREATE TEMP TABLE ProfileScope (Id INTEGER PRIMARY KEY) WITHOUT ROWID;";
+            await createScope.ExecuteNonQueryAsync(cancellationToken);
+        }
+        if (gameIds is not null)
+        {
+            await using var addScope = connection.CreateCommand();
+            addScope.CommandText = "INSERT OR IGNORE INTO ProfileScope(Id) VALUES($id);";
+            var idParameter = addScope.Parameters.Add("$id", Microsoft.Data.Sqlite.SqliteType.Integer);
+            using var transaction = connection.BeginTransaction();
+            addScope.Transaction = transaction;
+            addScope.Prepare();
+            foreach (var gameId in gameIds)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                idParameter.Value = gameId;
+                await addScope.ExecuteNonQueryAsync(cancellationToken);
+            }
+            await transaction.CommitAsync(cancellationToken);
+        }
+        var scoped = gameIds is not null;
+        await using var statsCommand = connection.CreateCommand();
+        statsCommand.CommandText = $"""
+            SELECT (SELECT COUNT(*) FROM Games g WHERE $scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=g.Id)),
+                   COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s WHERE s.State IN ('Running', 'Finished', 'Interrupted')
+                       AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=s.GameId))
+                       AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.Store = 'GOG' AND remote.PlaytimeState IN ('Available','Stale'))), 0)
+                       + COALESCE((SELECT SUM(copy.PlaytimeSeconds) FROM GameCopies copy WHERE $scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=copy.GameId)), 0),
+                   (SELECT COUNT(*) FROM PlaySessions session WHERE session.State IN ('Running', 'Finished', 'Interrupted')
+                       AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=session.GameId))),
                    (SELECT COUNT(*) FROM PlaySessions
-                    WHERE State IN ('Running', 'Finished', 'Interrupted') AND StartedAtUtc >= $cutoff),
+                    WHERE State IN ('Running', 'Finished', 'Interrupted') AND StartedAtUtc >= $cutoff
+                      AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=PlaySessions.GameId))),
                    (SELECT COUNT(DISTINCT state.DefinitionId)
                     FROM AchievementPlayerStates state
                     JOIN AchievementDefinitions definition ON definition.Id=state.DefinitionId AND definition.IsActive=1
@@ -371,6 +400,9 @@ public sealed partial class LibraryStore(string databasePath)
                     JOIN ProviderAccounts account ON account.Id=state.ProviderAccountId
                     JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id
                     WHERE state.State='Unlocked' AND sync.ProgressReadState='Current'
+                      AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM AchievementCatalogCopies link
+                        JOIN GameCopies copy ON copy.Id=link.GameCopyId JOIN ProfileScope scope ON scope.Id=copy.GameId
+                        WHERE link.CatalogId=catalog.Id))
                       AND account.ExternalAccountId=COALESCE(
                         (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
                         (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))),
@@ -380,6 +412,9 @@ public sealed partial class LibraryStore(string databasePath)
                     JOIN ProviderAccounts account ON account.Provider=catalog.Provider
                     JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id
                     WHERE definition.IsActive=1 AND sync.ProgressReadState='Current'
+                      AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM AchievementCatalogCopies link
+                        JOIN GameCopies copy ON copy.Id=link.GameCopyId JOIN ProfileScope scope ON scope.Id=copy.GameId
+                        WHERE link.CatalogId=catalog.Id))
                       AND account.ExternalAccountId=COALESCE(
                         (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
                         (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))),
@@ -391,11 +426,13 @@ public sealed partial class LibraryStore(string databasePath)
                     JOIN AchievementCatalogCopies link ON link.CatalogId=catalog.Id
                     JOIN GameCopies copy ON copy.Id=link.GameCopyId
                     WHERE catalog.Provider='Epic' AND LOWER(award.AwardType)='platinum' AND sync.ProgressReadState='Current'
+                      AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=copy.GameId))
                       AND account.ExternalAccountId=COALESCE(
                         (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
                         (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1)));
             """;
         statsCommand.Parameters.AddWithValue("$cutoff", DateTimeOffset.UtcNow.AddDays(-365).ToString("O", CultureInfo.InvariantCulture));
+        statsCommand.Parameters.AddWithValue("$scopeEnabled", scoped ? 1 : 0);
         int games;
         long seconds;
         int sessions;
@@ -415,18 +452,18 @@ public sealed partial class LibraryStore(string databasePath)
             platinumGames = reader.GetInt32(6);
         }
 
-        var recent = await GetRankedGamesAsync(connection, mostPlayed: false, cancellationToken);
-        var mostPlayed = await GetRankedGamesAsync(connection, mostPlayed: true, cancellationToken);
-        var activity = await GetActivityAsync(connection, cancellationToken);
-        var hundredPercentGames = await GetAchievementHundredPercentGamesAsync(connection, cancellationToken);
+        var recent = await GetRankedGamesAsync(connection, mostPlayed: false, cancellationToken: cancellationToken, scoped: scoped);
+        var mostPlayed = await GetRankedGamesAsync(connection, mostPlayed: true, cancellationToken: cancellationToken, scoped: scoped);
+        var activity = await ReadActivityAsync(connection, ActivityPeriod.Year, cancellationToken, scoped);
+        var hundredPercentGames = await GetAchievementHundredPercentGamesAsync(connection, cancellationToken, scoped);
         return new ProfileData(games, seconds, sessions, yearSessions, recent, mostPlayed, activity,
             achievementsUnlocked, achievementsTotal, hundredPercentGames)
         {
-            RecentAchievements = await GetRecentAchievementUnlocksAsync(connection, cancellationToken),
+            RecentAchievements = await GetRecentAchievementUnlocksAsync(connection, cancellationToken, scoped),
             AchievementsHundredPercentGames = hundredPercentGames,
-            EpicAchievementXp = await GetEpicAchievementXpAsync(connection, cancellationToken),
+            EpicAchievementXp = await GetEpicAchievementXpAsync(connection, cancellationToken, scoped),
             EpicOfficialPlatinumAwards = platinumGames,
-            AchievementSyncPending = await GetAchievementSyncPendingAsync(connection, cancellationToken)
+            AchievementSyncPending = await GetAchievementSyncPendingAsync(connection, cancellationToken, scoped)
         };
     }
 
@@ -821,12 +858,14 @@ public sealed partial class LibraryStore(string databasePath)
     private static async Task<IReadOnlyList<Game>> GetRankedGamesAsync(
         SqliteConnection connection,
         bool mostPlayed,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool scoped = false)
     {
         await using var command = connection.CreateCommand();
         command.CommandText = mostPlayed
-            ? RankedQuery + " WHERE Playtime > 0 ORDER BY Playtime DESC, g.Title COLLATE NOCASE LIMIT 6;"
-            : RankedQuery + " WHERE LastPlayed IS NOT NULL ORDER BY LastPlayed DESC LIMIT 6;";
+            ? RankedQuery + " WHERE Playtime > 0 AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=g.Id)) ORDER BY Playtime DESC, g.Title COLLATE NOCASE LIMIT 6;"
+            : RankedQuery + " WHERE LastPlayed IS NOT NULL AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=g.Id)) ORDER BY LastPlayed DESC LIMIT 6;";
+        command.Parameters.AddWithValue("$scopeEnabled", scoped ? 1 : 0);
         return await ReadGamesAsync(command, cancellationToken);
     }
 

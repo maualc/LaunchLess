@@ -12,13 +12,14 @@ public sealed partial class LibraryStore
         return await ReadActivityAsync(connection, period, ct);
     }
 
-    private static async Task<IReadOnlyList<ActivityBar>> ReadActivityAsync(SqliteConnection connection, ActivityPeriod period, CancellationToken ct)
+    private static async Task<IReadOnlyList<ActivityBar>> ReadActivityAsync(SqliteConnection connection, ActivityPeriod period, CancellationToken ct, bool scoped = false)
     {
         await using var command = connection.CreateCommand();
-        command.CommandText = """
+        command.CommandText = $"""
             SELECT s.GameId,g.Title,s.StartedAtUtc,s.EndedAtUtc,s.DurationSeconds
             FROM PlaySessions s JOIN Games g ON g.Id=s.GameId
-            WHERE s.State IN ('Running','Finished','Interrupted') AND s.DurationSeconds>0;
+            WHERE s.State IN ('Running','Finished','Interrupted') AND s.DurationSeconds>0
+              AND ({(scoped ? "EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=s.GameId)" : "1=1")});
             """;
         var sessions = new List<ActivitySession>();
         await using var reader = await command.ExecuteReaderAsync(ct);

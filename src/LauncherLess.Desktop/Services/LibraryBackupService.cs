@@ -19,6 +19,9 @@ public sealed record BackupMergePreview(int IncomingGames, int NewGames, int Mat
 public sealed class LibraryBackupService(LibraryStore store)
 {
     private const long MaxExpandedLength = 2L * 1024 * 1024 * 1024;
+    private const long MaxProfileAvatarLength = 20L * 1024 * 1024;
+    private const string ProfileAvatarPreference = "profile.avatarPath";
+    private const string ProfileAvatarRelativePath = "profile/avatar.png";
     private const int MaxEntries = 10_000;
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true, WriteIndented = true };
     private string DataRoot => Path.GetDirectoryName(Path.GetFullPath(store.DatabasePath))!;
@@ -39,6 +42,8 @@ public sealed class LibraryBackupService(LibraryStore store)
             files.AddRange(covers.Select(item => ("covers/" + item.Name, item.Path)));
             var metadataMedia = await PrepareExportMetadataMediaAsync(database, ct);
             files.AddRange(metadataMedia.Select(item => ("metadata/" + item.Name, item.Path)));
+            var profileAvatar = await PrepareExportProfileAvatarAsync(database, ct);
+            if (profileAvatar is not null) files.Add((ProfileAvatarRelativePath, profileAvatar));
             if (files.Count + 1 > MaxEntries) throw new InvalidDataException("La copia contiene demasiados archivos para importarse de forma segura.");
             var fileEntries = new List<BackupFileEntry>(); long expanded = 0;
             foreach (var (archivePath, localPath) in files)
@@ -102,13 +107,24 @@ public sealed class LibraryBackupService(LibraryStore store)
             await ExtractDatabaseAsync(archive, stagedDatabase, ct);
             await new LibraryStore(stagedDatabase).InitializeAsync(ct);
             await RewriteBackupCoversAsync(archive, stagedDatabase, stagingRoot, ct);
+            await PrepareRestoreProfileAvatarAsync(archive, stagedDatabase, stagingRoot, ct);
             await RemoveSecretsAndDisconnectAsync(stagedDatabase, ct);
             await CopyMachinePreferencesAsync(store.DatabasePath, stagedDatabase, ct);
             await SetNewMetadataLibraryIdentityAsync(stagedDatabase, ct);
             await ValidateDatabaseAsync(stagedDatabase, ct);
+            var targetAvatar = Path.Combine(DataRoot, "profile", "avatar.png");
+            var stagedAvatarBackup = Path.Combine(stagingRoot, "profile-avatar-before-restore.png");
+            var hadAvatar = File.Exists(targetAvatar);
+            if (hadAvatar) File.Copy(targetAvatar, stagedAvatarBackup, overwrite: true);
             await SwapDatabaseAsync(stagedDatabase, store.DatabasePath, ct);
             try
             {
+                var incomingAvatar = Path.Combine(stagingRoot, "profile", "avatar.png");
+                if (File.Exists(incomingAvatar))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(targetAvatar)!);
+                    File.Copy(incomingAvatar, targetAvatar, overwrite: true);
+                }
                 await new LibraryStore(store.DatabasePath).InitializeAsync(ct);
                 await ValidateDatabaseAsync(store.DatabasePath, ct);
                 var rollback = store.DatabasePath + ".before-restore";
@@ -117,6 +133,8 @@ public sealed class LibraryBackupService(LibraryStore store)
             catch
             {
                 await RollbackDatabaseSwapAsync(store.DatabasePath, stagingRoot, ct);
+                if (hadAvatar && File.Exists(stagedAvatarBackup)) File.Copy(stagedAvatarBackup, targetAvatar, overwrite: true);
+                else if (!hadAvatar && File.Exists(targetAvatar)) File.Delete(targetAvatar);
                 throw;
             }
         }
@@ -136,9 +154,11 @@ public sealed class LibraryBackupService(LibraryStore store)
             await ExtractDatabaseAsync(archive, incomingDatabase, ct);
             await new LibraryStore(incomingDatabase).InitializeAsync(ct);
             await RewriteBackupCoversAsync(archive, incomingDatabase, stagingRoot, ct);
+            await PrepareRestoreProfileAvatarAsync(archive, incomingDatabase, stagingRoot, ct);
             await RemoveSecretsAndDisconnectAsync(incomingDatabase, ct);
             await MergeDatabaseAsync(store.DatabasePath, incomingDatabase, ct);
             await ValidateDatabaseAsync(store.DatabasePath, ct);
+            await MergeConsoleProfileAsync(incomingDatabase, stagingRoot, ct);
         }
         finally { TryDeleteDirectory(stagingRoot); }
     }
@@ -280,6 +300,122 @@ public sealed class LibraryBackupService(LibraryStore store)
             await update.ExecuteNonQueryAsync(ct);
         }
         return export;
+    }
+
+    private async Task<string?> PrepareExportProfileAvatarAsync(string database, CancellationToken ct)
+    {
+        string? preference;
+        await using (var connection = await OpenDatabaseAsync(database, ct))
+        await using (var query = connection.CreateCommand())
+        {
+            query.CommandText = "SELECT Value FROM Preferences WHERE Key=$key;";
+            query.Parameters.AddWithValue("$key", ProfileAvatarPreference);
+            preference = (string?)await query.ExecuteScalarAsync(ct);
+        }
+        var source = Path.Combine(DataRoot, "profile", "avatar.png");
+        if (preference != ProfileAvatarRelativePath || !File.Exists(source) || new FileInfo(source).Length is <= 0 or > MaxProfileAvatarLength)
+        {
+            if (preference is not null)
+            {
+                await using var connection = await OpenDatabaseAsync(database, ct);
+                await using var remove = connection.CreateCommand();
+                remove.CommandText = "DELETE FROM Preferences WHERE Key=$key;";
+                remove.Parameters.AddWithValue("$key", ProfileAvatarPreference);
+                await remove.ExecuteNonQueryAsync(ct);
+            }
+            return null;
+        }
+        var destination = Path.Combine(Path.GetDirectoryName(database)!, "profile-avatar.png");
+        File.Copy(source, destination, overwrite: true);
+        return destination;
+    }
+
+    private async Task PrepareRestoreProfileAvatarAsync(ZipArchive archive, string database, string stagingRoot, CancellationToken ct)
+    {
+        string? preference;
+        await using (var connection = await OpenDatabaseAsync(database, ct))
+        await using (var query = connection.CreateCommand())
+        {
+            query.CommandText = "SELECT Value FROM Preferences WHERE Key=$key;";
+            query.Parameters.AddWithValue("$key", ProfileAvatarPreference);
+            preference = (string?)await query.ExecuteScalarAsync(ct);
+        }
+        if (preference is null) return;
+        var entry = preference == ProfileAvatarRelativePath ? archive.GetEntry(ProfileAvatarRelativePath) : null;
+        if (entry is null || entry.Length is <= 0 or > MaxProfileAvatarLength)
+        {
+            await using var connection = await OpenDatabaseAsync(database, ct);
+            await using var remove = connection.CreateCommand();
+            remove.CommandText = "DELETE FROM Preferences WHERE Key=$key;";
+            remove.Parameters.AddWithValue("$key", ProfileAvatarPreference);
+            await remove.ExecuteNonQueryAsync(ct);
+            return;
+        }
+        var destination = Path.Combine(stagingRoot, "profile", "avatar.png");
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        await using var input = entry.Open();
+        await using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        await CopyArchiveEntryBoundedAsync(input, output, MaxProfileAvatarLength, ct);
+    }
+
+    private async Task MergeConsoleProfileAsync(string incomingDatabase, string stagingRoot, CancellationToken ct)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        await using (var incoming = await OpenDatabaseAsync(incomingDatabase, ct))
+        await using (var query = incoming.CreateCommand())
+        {
+            query.CommandText = "SELECT Key,Value FROM Preferences WHERE Key IN ('profile.displayName','profile.consoleScope','profile.avatarPath');";
+            await using var reader = await query.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) values[reader.GetString(0)] = reader.GetString(1);
+        }
+        var updates = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (values.TryGetValue("profile.displayName", out var name) && name.Trim().Length is > 0 and <= 32)
+            updates["profile.displayName"] = name.Trim();
+        if (values.TryGetValue("profile.consoleScope", out var scope) && scope is "all" or "controller")
+            updates["profile.consoleScope"] = scope;
+
+        var stagedAvatar = Path.Combine(stagingRoot, "profile", "avatar.png");
+        var includeAvatar = values.GetValueOrDefault(ProfileAvatarPreference) == ProfileAvatarRelativePath && File.Exists(stagedAvatar);
+        var avatarPath = Path.Combine(DataRoot, "profile", "avatar.png");
+        var avatarDirectory = Path.GetDirectoryName(avatarPath)!;
+        var avatarTemp = Path.Combine(avatarDirectory, ".restore-avatar-" + Guid.NewGuid().ToString("N") + ".png");
+        var avatarBackup = Path.Combine(stagingRoot, "profile-avatar-before-merge.png");
+        var hadAvatar = File.Exists(avatarPath);
+        if (includeAvatar)
+        {
+            Directory.CreateDirectory(avatarDirectory);
+            if (hadAvatar) File.Copy(avatarPath, avatarBackup, overwrite: true);
+            File.Copy(stagedAvatar, avatarTemp, overwrite: false);
+            updates[ProfileAvatarPreference] = ProfileAvatarRelativePath;
+        }
+        if (updates.Count == 0) return;
+
+        try
+        {
+            if (includeAvatar) File.Move(avatarTemp, avatarPath, overwrite: true);
+            await using var destination = await OpenDatabaseAsync(store.DatabasePath, ct);
+            using var transaction = destination.BeginTransaction();
+            foreach (var (key, value) in updates)
+            {
+                await using var save = destination.CreateCommand();
+                save.Transaction = transaction;
+                save.CommandText = "INSERT INTO Preferences(Key,Value) VALUES($key,$value) ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value;";
+                save.Parameters.AddWithValue("$key", key);
+                save.Parameters.AddWithValue("$value", value);
+                await save.ExecuteNonQueryAsync(ct);
+            }
+            await transaction.CommitAsync(ct);
+        }
+        catch
+        {
+            if (includeAvatar)
+            {
+                if (hadAvatar && File.Exists(avatarBackup)) File.Copy(avatarBackup, avatarPath, overwrite: true);
+                else if (!hadAvatar && File.Exists(avatarPath)) File.Delete(avatarPath);
+            }
+            throw;
+        }
+        finally { if (File.Exists(avatarTemp)) File.Delete(avatarTemp); }
     }
 
     private static bool IsManagedMediaPath(string root, string path)
@@ -919,7 +1055,7 @@ public sealed class LibraryBackupService(LibraryStore store)
         }
     }
     private static bool IsSafeArchivePath(string path) => !string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path) && !path.Contains('\\') && !path.Contains(':')
-        && path.Split('/').All(part => part is not ("" or "." or "..")) && (path == "manifest.json" || path == "database/library.db" || path.StartsWith("covers/", StringComparison.Ordinal) || path.StartsWith("metadata/", StringComparison.Ordinal));
+        && path.Split('/').All(part => part is not ("" or "." or "..")) && (path == "manifest.json" || path == "database/library.db" || path.StartsWith("covers/", StringComparison.Ordinal) || path.StartsWith("metadata/", StringComparison.Ordinal) || path == ProfileAvatarRelativePath);
     private static bool IsValidSha256(string value) => value.Length == 64 && value.All(character => char.IsAsciiHexDigit(character));
     private static bool IsSymbolicLink(ZipArchiveEntry entry) => ((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000;
     private static async Task<string> HashFileAsync(string path, CancellationToken ct)

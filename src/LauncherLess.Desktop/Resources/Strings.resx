@@ -2953,4 +2953,30 @@ Tags: {4} · {5}</value>
   <data name="T_fff53b5d7d2c747554fa" xml:space="preserve">
     <value>Downloads are not available in the console mode browser.</value>
   </data>
+  <data name="T_46944086a451fac5851f" xml:space="preserve"><value>Player profile</value></data>
+  <data name="T_c6228b67ab49d5ee6717" xml:space="preserve"><value>Choose an image from this PC</value></data>
+  <data name="T_e58f59d9bbbc32f50532" xml:space="preserve"><value>Remove image</value></data>
+  <data name="T_dd7e82b29ac72f957640" xml:space="preserve"><value>Edit name</value></data>
+  <data name="T_9b377fd1732b0d251d5b" xml:space="preserve"><value>Player name</value></data>
+  <data name="T_e47ce2a916e0ca71fc82" xml:space="preserve"><value>Player</value></data>
+  <data name="T_8788d40642292b5b1970" xml:space="preserve"><value>Controller-compatible games</value></data>
+  <data name="T_35141939b33ed0c19c16" xml:space="preserve"><value>Player overview</value></data>
+  <data name="T_fb895b17eac0792f0ede" xml:space="preserve"><value>Choose which games to include in stats.</value></data>
+  <data name="T_20afe796149e27de4711" xml:space="preserve"><value>Games in library</value></data>
+  <data name="T_2d697baaca818624d774" xml:space="preserve"><value>Achievements unlocked</value></data>
+  <data name="T_ab2c78927c811aad57a0" xml:space="preserve"><value>Gaming activity</value></data>
+  <data name="T_51c2ea56de81617815bb" xml:space="preserve"><value>No game activity yet.</value></data>
+  <data name="T_612ff9925f79617e8164" xml:space="preserve"><value>No games have verified controller support.</value></data>
+  <data name="T_1c0c9b874bd0daf05dee" xml:space="preserve"><value>Adjust crop</value></data>
+  <data name="T_955c1b1d83d78500ec5b" xml:space="preserve"><value>Click and drag to reposition the image.</value></data>
+  <data name="T_83402d01bf823a236bf8" xml:space="preserve"><value>Zoom image</value></data>
+  <data name="T_2609316f52e0f9390b1d" xml:space="preserve"><value>Save image</value></data>
+  <data name="T_024967d4284171d073ce" xml:space="preserve"><value>Recent achievements</value></data>
+  <data name="T_32a4587c68461ff3a535" xml:space="preserve"><value>No recent verified achievements.</value></data>
+  <data name="T_7835ebd390d5b166eda7" xml:space="preserve"><value>Sessions recorded</value></data>
+  <data name="T_e1cfe34f92bc4f69e079" xml:space="preserve"><value>Choose a JPG, PNG, BMP, or GIF image.</value></data>
+  <data name="T_cbb1801a0221f16cd3b5" xml:space="preserve"><value>The image is too large to crop.</value></data>
+  <data name="T_b9278b3cd81d38e91a1a" xml:space="preserve"><value>The selected image could not be read.</value></data>
+  <data name="T_34274bd7369d1afe0dac" xml:space="preserve"><value>The image exceeds the 20 MB limit.</value></data>
+  <data name="T_647e26f900b62c13382f" xml:space="preserve"><value>The name must contain between 1 and 32 characters.</value></data>
 </root>
