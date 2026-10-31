@@ -414,7 +414,7 @@
           <Button Content="{loc:Loc Key=T_43ea0370deddab3cdcdb}" Style="{StaticResource NavLibrary}" Command="{Binding ShowLibraryHomeCommand}" />
           <Button Content="{loc:Loc Key=T_03663ee1c485a0ce5e75}" Style="{StaticResource NavProfile}" Command="{Binding NavigateCommand}" CommandParameter="1" />
           <Button Content="{loc:Loc Key=T_f8ebc0865f0a812cd94f}" Style="{StaticResource NavOffers}" Command="{Binding NavigateCommand}" CommandParameter="4" />
-          <Button Content="{loc:Loc Key=T_7b31e2574ff46ac64a20}" Style="{StaticResource NavDownloads}" Command="{Binding NavigateCommand}" CommandParameter="6" />
+          <Button Content="{loc:Loc Key=T_8f99192c60b4c6654fc0}" Style="{StaticResource NavDownloads}" Command="{Binding NavigateCommand}" CommandParameter="6" />
           <Button Content="{loc:Loc Key=T_0b92915501c7dc7ec21a}" Style="{StaticResource NavStorefronts}" Click="OpenStorefronts_Click" />
           <Button Content="{loc:Loc Key=T_5d8d4f8ebea4df39288f}" Style="{StaticResource NavConnections}" Command="{Binding NavigateCommand}" CommandParameter="3" />
           <Button Content="{loc:Loc Key=T_cec46f2d41a960b5a7fb}" Style="{StaticResource NavSettings}" Command="{Binding NavigateCommand}" CommandParameter="2" />

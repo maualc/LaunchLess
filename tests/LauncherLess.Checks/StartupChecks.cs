@@ -63,6 +63,20 @@ internal static partial class Program
         vm.SelectedPageIndex = 6;
         window.UpdateLayout();
         Check(window.IsVisible, "La pestaña Descargas se presenta sin errores de recursos o enlaces");
+        var download = new LauncherLess.Desktop.Models.DownloadJob("download-ui", 1, 1, "Epic", "fixture", "Download fixture",
+            library.Root, Path.Combine(library.Root, "game"), "en-US", state: "Downloading", progressPercent: 25,
+            totalBytes: 1000, bytesDownloaded: 250, speedBytesPerSecond: 100);
+        vm.DownloadJobs.Add(download);
+        window.UpdateLayout();
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        var progress = ControllerDescendants(window).OfType<System.Windows.Controls.ProgressBar>()
+            .Single(control => ReferenceEquals(control.DataContext, download));
+        Check(progress.Value == 25, "La primera descarga muestra su progreso sin cerrar la aplicación");
+        await Task.Run(() => typeof(LauncherLess.Desktop.Models.DownloadJob).GetProperty("ProgressPercent")!.SetValue(download, 60d));
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        Check(progress.Value == 60 && window.IsVisible, "El progreso del motor se actualiza desde un hilo de trabajo sin cerrar la ventana");
+        Check(System.Windows.Data.BindingOperations.GetBinding(progress, System.Windows.Controls.Primitives.RangeBase.ValueProperty)?.Mode
+            == System.Windows.Data.BindingMode.OneWay, "La barra solo lee el progreso gestionado por el motor");
         await vm.Downloads.DisposeAsync();
         var closingWindow = new MainWindow(library.DatabasePath) { ShowActivated = false };
         closingWindow.Show();

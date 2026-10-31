@@ -2938,4 +2938,7 @@ Etiquetas: {4} · {5}</value>
   <data name="T_7905fc084051a0c85279" xml:space="preserve">
     <value>Reintenta la preparación o desinstala el juego antes de quitar esta tarea.</value>
   </data>
+  <data name="T_8f99192c60b4c6654fc0" xml:space="preserve">
+    <value>DESCARGAS</value>
+  </data>
 </root>

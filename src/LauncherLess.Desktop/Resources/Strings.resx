@@ -2938,4 +2938,7 @@ Tags: {4} · {5}</value>
   <data name="T_7905fc084051a0c85279" xml:space="preserve">
     <value>Retry setup or uninstall the game before removing this task.</value>
   </data>
+  <data name="T_8f99192c60b4c6654fc0" xml:space="preserve">
+    <value>DOWNLOADS</value>
+  </data>
 </root>

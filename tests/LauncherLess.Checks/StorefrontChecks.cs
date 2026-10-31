@@ -182,7 +182,7 @@ internal static partial class Program
             foreach (var (width, height, controllerMode, name) in new[] { (1280d, 800d, false, "desktop-dark"), (1280d, 720d, true, "controller-dark"), (1280d, 800d, false, "desktop-light") })
             {
                 if (name.EndsWith("light", StringComparison.Ordinal))
-                    typeof(MainWindow).GetMethod("ApplyTheme", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, ["Claro"]);
+                    typeof(MainWindow).GetMethod("ApplyTheme", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, ["light"]);
                 view.SetControllerMode(controllerMode); window.Width = width; window.Height = height;
                 window.UpdateLayout(); await Task.Delay(150);
                 var image = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(window);

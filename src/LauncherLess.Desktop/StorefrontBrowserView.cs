@@ -31,6 +31,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private readonly Dictionary<string, StorefrontWebViewHost> _candidates = [];
     private readonly StackPanel _selectors = new() { Orientation = Orientation.Horizontal };
     private readonly WrapPanel _controls = new();
+    private readonly Dictionary<Button, (string Label, FrameworkElement Icon)> _navigationButtons = [];
     private readonly Grid _viewport = new() { ClipToBounds = true };
     private readonly TextBox _address = new() { MinWidth = 200, Margin = new Thickness(8, 0, 8, 6), VerticalContentAlignment = VerticalAlignment.Center };
     private readonly TextBlock _account = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 4, 8, 8) };
@@ -76,11 +77,11 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
             selector.Tag = storeDefinition.Id; _selectors.Children.Add(selector);
         }
         Children.Add(_selectors);
-        _controls.Children.Add(MakeButton("Atrás", Back));
-        _controls.Children.Add(MakeButton("Adelante", () => { if (Core is { CanGoForward: true } c) c.GoForward(); }));
-        _controls.Children.Add(MakeButton("Recargar / detener", () => { if (Core is { } c) { if (_current?.Loading == true) c.Stop(); else if (_current?.Failed == true) Run(RecoverAsync); else c.Reload(); } }));
-        _controls.Children.Add(MakeButton("Inicio", () => Run(RecoverAsync)));
-        _controls.Children.Add(MakeButton("Abrir fuera", OpenExternal));
+        _controls.Children.Add(MakeNavigationButton("Atrás", "M19,12 H5 M12,5 L5,12 L12,19", Back));
+        _controls.Children.Add(MakeNavigationButton("Adelante", "M5,12 H19 M12,5 L19,12 L12,19", () => { if (Core is { CanGoForward: true } c) c.GoForward(); }));
+        _controls.Children.Add(MakeNavigationButton("Recargar / detener", "M20,7 A9,9 0 1 0 21,15 M15,7 H21 V1", () => { if (Core is { } c) { if (_current?.Loading == true) c.Stop(); else if (_current?.Failed == true) Run(RecoverAsync); else c.Reload(); } }));
+        _controls.Children.Add(MakeNavigationButton("Inicio", "M2,11 L12,2 L22,11 M5,9 V22 H10 V15 H14 V22 H19 V9", () => Run(RecoverAsync)));
+        _controls.Children.Add(MakeNavigationButton("Abrir fuera", "M10,4 H4 V20 H20 V14 M14,2 H22 V10 M22,2 L11,13", OpenExternal));
         var navigation = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(_controls, Dock.Left); navigation.Children.Add(_controls); navigation.Children.Add(_address);
         SetRow(navigation, 1); Children.Add(navigation);
@@ -116,9 +117,38 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         return button;
     }
 
+    private Button MakeNavigationButton(string label, string geometry, Action action)
+    {
+        var localizedLabel = LocalizationService.Translate(label);
+        var button = MakeButton(localizedLabel, action);
+        button.Width = 38;
+        button.Padding = new Thickness(8);
+        button.ToolTip = localizedLabel;
+        var path = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse(geometry), StrokeThickness = 1.8,
+            StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round, IsHitTestVisible = false
+        };
+        path.SetBinding(System.Windows.Shapes.Shape.StrokeProperty,
+            new System.Windows.Data.Binding(nameof(Button.Foreground)) { Source = button });
+        var canvas = new Grid { Width = 24, Height = 24 };
+        canvas.Children.Add(path);
+        var icon = new Viewbox { Width = 18, Height = 18, Child = canvas, IsHitTestVisible = false };
+        _navigationButtons.Add(button, (localizedLabel, icon));
+        button.Content = icon;
+        return button;
+    }
+
     public void SetControllerMode(bool controller)
     {
         Deactivate(); _controller = controller; TextElement.SetFontSize(this, controller ? 18 : 14);
+        foreach (var (button, presentation) in _navigationButtons)
+        {
+            button.Content = controller ? presentation.Label : presentation.Icon;
+            button.Width = controller ? double.NaN : 38;
+            button.Padding = controller ? new Thickness(11, 8, 11, 8) : new Thickness(8);
+        }
         _toolbar = true; _sampleUtc = default;
     }
 
