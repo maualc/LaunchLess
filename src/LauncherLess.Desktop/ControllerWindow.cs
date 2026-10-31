@@ -590,9 +590,11 @@ public sealed partial class ControllerWindow : Window
         dock.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         var border = new Border { Padding = new Thickness(32), Margin = new Thickness(Math.Max(20, Width * .12), 25, Math.Max(20, Width * .12), 25), Child = dock };
         border.SetResourceReference(Border.BackgroundProperty, "CanvasBrush"); border.SetResourceReference(Border.BorderBrushProperty, "AccentBrush"); border.BorderThickness = new Thickness(2);
-        _modal = border; _root.Children.Add(border); KeyboardNavigation.SetTabNavigation(border, KeyboardNavigationMode.Cycle); FocusFirst(content);
+        _modal = border; _root.Children.Add(border); _shell.IsEnabled = false;
+        KeyboardNavigation.SetTabNavigation(border, KeyboardNavigationMode.Cycle);
+        KeyboardNavigation.SetDirectionalNavigation(border, KeyboardNavigationMode.Cycle); FocusFirst(content);
     }
-    private void Dismiss() { if (_modal is null) return; _root.Children.Remove(_modal); _modal = null; _returnFocus?.Focus(); }
+    private void Dismiss() { if (_modal is null) return; _root.Children.Remove(_modal); _modal = null; _shell.IsEnabled = true; _returnFocus?.Focus(); }
     private void Back()
     {
         if (_modal is not null) { Dismiss(); return; }

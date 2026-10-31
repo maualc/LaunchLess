@@ -2,7 +2,9 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -17,7 +19,7 @@ public sealed partial class ControllerWindow
 {
     private readonly Border _consoleFocus = new() { BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(6), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     private readonly Canvas _focusLayer = new() { IsHitTestVisible = false, ClipToBounds = true };
-    private Button? _focusTarget;
+    private FrameworkElement? _focusTarget;
     private Rect _focusRect;
     private bool _achievementPage;
     private bool MotionEnabled => !_reducedMotion && SystemParameters.ClientAreaAnimation;
@@ -32,12 +34,23 @@ public sealed partial class ControllerWindow
     private void InitializeConsolePresentation()
     {
         _consoleFocus.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+        Panel.SetZIndex(_focusLayer, 100);
         _focusLayer.Children.Add(_consoleFocus); _root.Children.Add(_focusLayer);
-        _root.PreviewGotKeyboardFocus += (_, e) => { if (e.NewFocus is not System.Windows.Controls.Button) { _focusTarget = null; _consoleFocus.Visibility = Visibility.Collapsed; } };
+        _root.AddHandler(System.Windows.Input.Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) =>
+        {
+            var target = e.NewFocus as DependencyObject;
+            while (target is not null && target != _root)
+            {
+                if (target is Control control && control is ButtonBase or ComboBox or TextBoxBase or PasswordBox or Slider or ListBox)
+                { MoveConsoleFocus(control); return; }
+                target = VisualTreeHelper.GetParent(target);
+            }
+            _focusTarget = null; _consoleFocus.Visibility = Visibility.Collapsed;
+        }), true);
         _root.LayoutUpdated += (_, _) => UpdateConsoleFocus();
     }
 
-    private void MoveConsoleFocus(Button button)
+    private void MoveConsoleFocus(FrameworkElement button)
     {
         _focusTarget = button;
         Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(UpdateConsoleFocus));

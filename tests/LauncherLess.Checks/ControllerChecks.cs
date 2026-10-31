@@ -240,6 +240,14 @@ internal static partial class Program
         inputAction.Invoke(window, [ControllerAction.Down]);
         var filterModal = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
         Check(filterModal.IsKeyboardFocusWithin, "La navegación del filtro mantiene el foco dentro del panel");
+        var modalFrame = (System.Windows.Controls.Border)typeof(ControllerWindow).GetField("_consoleFocus", flags)!.GetValue(window)!;
+        var focusedOption = (FrameworkElement)System.Windows.Input.Keyboard.FocusedElement;
+        await Task.Delay(200);
+        Check(modalFrame.Visibility == Visibility.Visible && modalFrame.ActualHeight < filterModal.ActualHeight
+            && System.Windows.Controls.Panel.GetZIndex((UIElement)VisualTreeHelper.GetParent(modalFrame)) > System.Windows.Controls.Panel.GetZIndex(filterModal),
+            "El marco de foco se dibuja sobre el diálogo y rodea la opción seleccionada");
+        Check(ReferenceEquals(typeof(ControllerWindow).GetField("_focusTarget", flags)!.GetValue(window), focusedOption),
+            "El foco visual sigue el desplegable de filtros");
         CaptureInteraction("filters-controller"); typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
         typeof(ControllerWindow).GetMethod("QuickMenu", flags)!.Invoke(window, null); await Task.Delay(50);
         CaptureInteraction("menu-controller"); typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);

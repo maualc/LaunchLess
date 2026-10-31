@@ -31,7 +31,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private readonly Dictionary<string, StorefrontWebViewHost> _candidates = [];
     private readonly StackPanel _selectors = new() { Orientation = Orientation.Horizontal };
     private readonly WrapPanel _controls = new();
-    private readonly Dictionary<Button, (string Label, FrameworkElement Icon)> _navigationButtons = [];
+    private readonly Dictionary<Button, FrameworkElement> _navigationButtons = [];
     private readonly Grid _viewport = new() { ClipToBounds = true };
     private readonly TextBox _address = new() { MinWidth = 200, Margin = new Thickness(8, 0, 8, 6), VerticalContentAlignment = VerticalAlignment.Center };
     private readonly TextBlock _account = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 4, 8, 8) };
@@ -135,7 +135,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         var canvas = new Grid { Width = 24, Height = 24 };
         canvas.Children.Add(path);
         var icon = new Viewbox { Width = 18, Height = 18, Child = canvas, IsHitTestVisible = false };
-        _navigationButtons.Add(button, (localizedLabel, icon));
+        _navigationButtons.Add(button, icon);
         button.Content = icon;
         return button;
     }
@@ -143,11 +143,12 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     public void SetControllerMode(bool controller)
     {
         Deactivate(); _controller = controller; TextElement.SetFontSize(this, controller ? 18 : 14);
-        foreach (var (button, presentation) in _navigationButtons)
+        foreach (var (button, icon) in _navigationButtons)
         {
-            button.Content = controller ? presentation.Label : presentation.Icon;
-            button.Width = controller ? double.NaN : 38;
-            button.Padding = controller ? new Thickness(11, 8, 11, 8) : new Thickness(8);
+            button.Width = controller ? 48 : 38;
+            button.MinHeight = controller ? 48 : 38;
+            icon.Width = icon.Height = controller ? 24 : 18;
+            button.Padding = new Thickness(8);
         }
         _toolbar = true; _sampleUtc = default;
     }
