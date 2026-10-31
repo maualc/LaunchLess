@@ -1387,7 +1387,7 @@ Se conservarán títulos, portadas y grupos actuales en los juegos coincidentes.
     <value>Las copias de «{0}» corresponden a varios grupos existentes. Se canceló la combinación para evitar unirlos incorrectamente.</value>
   </data>
   <data name="T_8db161567219e22f5d7e" xml:space="preserve">
-    <value>Las descargas no están disponibles en el navegador del modo mando.</value>
+    <value>Las descargas no están disponibles en el navegador del modo consola.</value>
   </data>
   <data name="T_dc2dca21e5680b951a7b" xml:space="preserve">
     <value>Las imágenes que elijas se copian a la carpeta local de LauncherLess y se validan antes de aplicarlas.</value>
@@ -1399,7 +1399,7 @@ Se conservarán títulos, portadas y grupos actuales en los juegos coincidentes.
     <value>LauncherLess</value>
   </data>
   <data name="T_f83578fe74e2b8eeea06" xml:space="preserve">
-    <value>LauncherLess · Modo mando</value>
+    <value>LauncherLess · Modo consola</value>
   </data>
   <data name="T_e4016cf9bcdeb0d759a0" xml:space="preserve">
     <value>LauncherLess está en ejecución</value>
@@ -1471,10 +1471,10 @@ Se conservarán títulos, portadas y grupos actuales en los juegos coincidentes.
     <value>Minimizar</value>
   </data>
   <data name="T_6da32ed0b5f2e3a4cd01" xml:space="preserve">
-    <value>MODO MANDO</value>
+    <value>MODO CONSOLA</value>
   </data>
   <data name="T_db3be7a56059c6080738" xml:space="preserve">
-    <value>Modo mando · F11</value>
+    <value>Modo consola · F11</value>
   </data>
   <data name="T_7e10716e15dcb6119686" xml:space="preserve">
     <value>Mostrar en biblioteca</value>
@@ -2943,5 +2943,14 @@ Etiquetas: {4} · {5}</value>
   </data>
   <data name="T_be5e7357347292c73022" xml:space="preserve">
     <value>L1 / R1 · Cambiar pantalla</value>
+  </data>
+  <data name="T_0fb470d5f68a5cd8bc7c" xml:space="preserve">
+    <value>LauncherLess · Modo consola</value>
+  </data>
+  <data name="T_07a81c39caa55ffd68d1" xml:space="preserve">
+    <value>Iniciar en modo consola</value>
+  </data>
+  <data name="T_fff53b5d7d2c747554fa" xml:space="preserve">
+    <value>Las descargas no están disponibles en el navegador del modo consola.</value>
   </data>
 </root>

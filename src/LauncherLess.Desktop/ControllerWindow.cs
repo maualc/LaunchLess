@@ -32,6 +32,7 @@ public sealed partial class ControllerWindow : Window
     private readonly Grid _root = new();
     private readonly DockPanel _shell = new() { Margin = new Thickness(40, 22, 40, 18) };
     private readonly StackPanel _body = new();
+    private readonly StackPanel _libraryPager = new() { HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
     private readonly ScrollViewer _bodyScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly Grid _contentHost = new();
     private readonly Grid _storefrontRoot = new() { Visibility = Visibility.Collapsed };
@@ -66,7 +67,7 @@ public sealed partial class ControllerWindow : Window
         _storefrontView = storefronts;
         _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store);
         _gameInstall = new(downloads: vm.Downloads);
-        Title = LocalizationService.Translate("LauncherLess · Modo mando"); WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
+        Title = LocalizationService.Translate("LauncherLess · Modo consola"); WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.Manual; FontSize = 24;
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
         DataContext = vm; Content = _root; _root.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush");
@@ -77,8 +78,9 @@ public sealed partial class ControllerWindow : Window
         InitializeConsolePresentation();
         var footer = new StackPanel(); footer.Children.Add(_notice); footer.Children.Add(_hints);
         DockPanel.SetDock(footer, Dock.Bottom); _shell.Children.Add(footer);
+        DockPanel.SetDock(_libraryPager, Dock.Bottom); _shell.Children.Add(_libraryPager);
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
-        _utilities.Children.Add(IconButton("Buscar", Search)); _utilities.Children.Add(IconButton("Filtros", Filters));
+        _searchButton = IconButton("Buscar", Search); _utilities.Children.Add(_searchButton);
         _utilities.Children.Add(IconButton("Actualizar", () => _ = Safe(async () => { if (_screen == "Ofertas") await RefreshControllerStoreAsync(); else { await _vm.RefreshAsync(); await ReloadAsync(); } }))); _utilities.Children.Add(IconButton("Menú", QuickMenu));
         _utilities.Children.Add(_clock); DockPanel.SetDock(_utilities, Dock.Right); header.Children.Add(_utilities);
         var nav = new System.Windows.Controls.Primitives.UniformGrid
@@ -104,7 +106,9 @@ public sealed partial class ControllerWindow : Window
         }
         var navigationBar = new DockPanel { LastChildFill = false, VerticalAlignment = VerticalAlignment.Center };
         navigationBar.Children.Add(NavigationShoulderHint("L1"));
-        navigationBar.Children.Add(nav);
+        _navigationContent.Children.Add(nav); _navigationItems = nav;
+        InitializeInlineSearch();
+        navigationBar.Children.Add(_navigationContent);
         navigationBar.Children.Add(NavigationShoulderHint("R1"));
         header.Children.Add(navigationBar); DockPanel.SetDock(header, Dock.Top); _shell.Children.Add(header); _clock.Text = DateTime.Now.ToString("HH:mm");
         _bodyScroll.Content = _body; _contentHost.Children.Add(_bodyScroll); InitializeControllerStoreSurface(); InitializeControllerBrowserSurface(); _contentHost.Children.Add(_browserRoot); _shell.Children.Add(_contentHost);
@@ -228,6 +232,7 @@ public sealed partial class ControllerWindow : Window
     private void ClearBindings() { foreach (var action in _unwire) action(); _unwire.Clear(); }
     private async void Go(string screen)
     {
+        if (_searchOpen) Dismiss();
         if (_screen == "Navegador" && screen != "Navegador") DeactivateControllerBrowser();
         if (_screen == "Tiendas" && screen != "Tiendas") _storefrontView?.Deactivate();
         _achievementSummaryCancellation?.Cancel();
@@ -279,7 +284,7 @@ public sealed partial class ControllerWindow : Window
                     {
                         var nextIndex = Math.Clamp(oldIndex < 0 ? 0 : oldIndex, 0, nextOrder.Length - 1);
                         _focusedGame = nextOrder[nextIndex].Id;
-                        if (_screen == "Biblioteca") _page = nextIndex / 12;
+                        if (_screen == "Biblioteca") _page = nextIndex / LibraryPageSize;
                     }
                 }
             }
@@ -301,6 +306,7 @@ public sealed partial class ControllerWindow : Window
     {
         _achievementSummaryCancellation?.Cancel();
         ClearBindings(); _body.Children.Clear(); _covers.Clear();
+        _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
         _utilities.Visibility = _screen == "Ofertas" ? Visibility.Collapsed : Visibility.Visible;
         _bodyScroll.Visibility = _screen is "Ofertas" or "Navegador" or "Tiendas" ? Visibility.Collapsed : Visibility.Visible;
         _storeRoot.Visibility = _screen == "Ofertas" ? Visibility.Visible : Visibility.Collapsed;
@@ -344,33 +350,40 @@ public sealed partial class ControllerWindow : Window
             _body.Children.Add(Button("Revisar juegos en el escritorio", () => _desktop(0))); FocusFirst(_body); return;
         }
         // Only materialize one viewport-sized page; stable IDs preserve focus across pages.
-        const int pageSize = 12; _page = Math.Clamp(_page, 0, (games.Count - 1) / pageSize);
-        Panel row = _screen == "Inicio" ? new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 12, 10, 12) } : new UniformGrid { Columns = Math.Max(3, (int)(Width / 270)), Margin = new Thickness(0, 5, 0, 15) };
+        var pageSize = home ? 12 : LibraryPageSize; _page = Math.Clamp(_page, 0, (games.Count - 1) / pageSize);
+        Panel row = _screen == "Inicio" ? new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 12, 10, 12) } : new UniformGrid { Columns = LibraryColumns, Rows = LibraryRows, Margin = new Thickness(8, 5, 8, 15) };
         foreach (var game in games.Skip(_page * pageSize).Take(pageSize))
         {
             var card = RawButton(game.Title, () => { _detail = game; _vm.SelectLibraryGameCommand.Execute(game); Render(); });
             card.SetResourceReference(StyleProperty, "NavigationButton"); card.Padding = new Thickness(8); card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             card.Tag = game.Id;
             if (home) { card.Width = Math.Clamp(Width * .066, 84, 130); card.Padding = new Thickness(5); }
-            var stack = new StackPanel(); var art = new Grid { Height = home ? Math.Clamp(Width * .066, 84, 130) - 10 : Math.Clamp(Height * .23, 110, 250), ClipToBounds = true };
+            var stack = new StackPanel(); var art = new Grid { Height = home ? Math.Clamp(Width * .066, 84, 130) - 10 : Math.Clamp((Height - 300) / LibraryRows - 110, 80, 250), ClipToBounds = true };
             art.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
             var initials = RawText(game.Initials, 40); initials.HorizontalAlignment = HorizontalAlignment.Center; initials.VerticalAlignment = VerticalAlignment.Center; art.Children.Add(initials);
             art.Children.Add(new Image { Source = _images.Convert(game.ArtworkSource!, typeof(ImageSource), 320, System.Globalization.CultureInfo.CurrentCulture) as ImageSource, Stretch = Stretch.UniformToFill });
-            stack.Children.Add(art); if (!home) stack.Children.Add(RawText(game.Title, 21)); card.Content = stack;
+            stack.Children.Add(art); if (!home) stack.Children.Add(new TextBlock { Text = game.Title, FontSize = 21, Height = 56, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 8, 0, 0) }); card.Content = stack;
             card.GotKeyboardFocus += (_, _) => Preview(game);
             card.RenderTransformOrigin = new Point(.5, .5);
-            card.GotKeyboardFocus += (_, _) => AnimateCover(card, home ? 1.06 : 1.025);
-            card.LostKeyboardFocus += (_, _) => { AnimateCover(card, 1); card.BorderBrush = Brushes.Transparent; };
+            card.GotKeyboardFocus += (_, _) => { Panel.SetZIndex(card, 1); AnimateCover(card, home ? 1.12 : 1.025); };
+            card.LostKeyboardFocus += (_, _) => { Panel.SetZIndex(card, 0); AnimateCover(card, 1); card.BorderBrush = Brushes.Transparent; };
             row.Children.Add(card); _covers.Add(card);
         }
         if (_screen == "Inicio") _body.Children.Add(new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
         else _body.Children.Add(row);
         if (_screen == "Biblioteca")
         {
-            var paging = new WrapPanel();
-            paging.Children.Add(Button("Anterior", () => { _page = Math.Max(0, _page - 1); Render(); }));
-            paging.Children.Add(Text($"{games.Count} juegos · página {_page + 1} / {(games.Count + pageSize - 1) / pageSize}", 21));
-            paging.Children.Add(Button("Siguiente", () => { if ((_page + 1) * pageSize < games.Count) _page++; Render(); })); _body.Children.Add(paging);
+            var paging = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var previous = IconButton("Página anterior", () => ChangeLibraryPage(-1));
+            previous.IsEnabled = _page > 0;
+            paging.Children.Add(previous);
+            var pageLabel = Text($"{games.Count} juegos · página {_page + 1} / {(games.Count + pageSize - 1) / pageSize}", 19);
+            pageLabel.VerticalAlignment = VerticalAlignment.Center; pageLabel.Margin = new Thickness(8, 0, 18, 8);
+            paging.Children.Add(pageLabel);
+            var next = IconButton("Página siguiente", () => ChangeLibraryPage(1));
+            next.IsEnabled = (_page + 1) * pageSize < games.Count;
+            paging.Children.Add(next);
+            _libraryPager.Children.Add(paging); _libraryPager.Visibility = Visibility.Visible;
         }
         if (home) { _homeInfo.Margin = new Thickness(22, Math.Clamp(Height * .15, 60, 170), 0, 0); _homeInfo.MaxWidth = Math.Max(400, Width * .48); _homeInfo.HorizontalAlignment = HorizontalAlignment.Left; _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White); _body.Children.Add(_homeInfo); }
         var chosen = _covers.FirstOrDefault(c => (long)c.Tag == _focusedGame) ?? _covers[0];
@@ -408,7 +421,7 @@ public sealed partial class ControllerWindow : Window
     {
         _body.Children.Add(AsyncButton("Restablecer filtros guardados", async () => { await _library.SavePresetsAsync([]); _filter = new("current", "Biblioteca"); _notice.Text = LocalizationService.Translate("Filtros restablecidos."); }));
         _body.Children.Add(Button("Cambiar mando activo", () => { _input.ReleaseDevice(); _notice.Text = LocalizationService.Translate("Suelta los botones y pulsa uno en el mando que quieras usar."); }));
-        Toggle(_body, "Iniciar en modo mando", "controller.startup");
+        Toggle(_body, "Iniciar en modo consola", "controller.startup");
         Toggle(_body, "Incluir juegos con soporte parcial", "controller.partial", value => _partial = value, defaultValue: true);
         Toggle(_body, "Intercambiar confirmar y cancelar", "controller.swap", value => _swap = value);
         Toggle(_body, "Movimiento reducido", "controller.reducedMotion", value => _reducedMotion = value);
@@ -493,7 +506,7 @@ public sealed partial class ControllerWindow : Window
     private void Search()
     {
         if (_screen == "Ofertas") { SearchControllerStore(); return; }
-        Keyboard("Buscar juego", _filter.Search, value => { _filter = _filter with { Search = value }; Go("Biblioteca"); });
+        OpenInlineSearch();
     }
     private void Keyboard(string title, string value, Action<string> accept)
     {
@@ -564,7 +577,7 @@ public sealed partial class ControllerWindow : Window
         panel.Children.Add(Button("Conexiones y sincronización", () => _desktop(3)));
         panel.Children.Add(Button("Volver al escritorio", Close)); ShowModal(panel);
     }
-    private void Context(Game game)
+    private void Context(Game game, FrameworkElement? anchor = null)
     {
         _vm.SelectLibraryGameCommand.Execute(game);
         var panel = new StackPanel(); panel.Children.Add(RawText(game.Title, 32));
@@ -581,7 +594,7 @@ public sealed partial class ControllerWindow : Window
             confirm.Children.Add(RawText(copy.DisplayLabel + " · " + capability.Location));
             confirm.Children.Add(AsyncButton("Confirmar desinstalación", async () => { await service.UninstallAsync(copy); Dismiss(); _notice.Text = LocalizationService.Translate("Se ha solicitado la desinstalación. Actualiza las instalaciones al terminar."); })); ShowModal(confirm);
         }));
-        ShowModal(panel);
+        ShowActionMenu(panel, anchor ?? System.Windows.Input.Keyboard.FocusedElement as FrameworkElement);
     }
     private void ShowModal(Panel content)
     {
@@ -594,7 +607,7 @@ public sealed partial class ControllerWindow : Window
         KeyboardNavigation.SetTabNavigation(border, KeyboardNavigationMode.Cycle);
         KeyboardNavigation.SetDirectionalNavigation(border, KeyboardNavigationMode.Cycle); FocusFirst(content);
     }
-    private void Dismiss() { if (_modal is null) return; _root.Children.Remove(_modal); _modal = null; _shell.IsEnabled = true; _returnFocus?.Focus(); }
+    private void Dismiss() { CloseInlineSearch(); if (_modal is null) return; _root.Children.Remove(_modal); _modal = null; _shell.IsEnabled = true; _returnFocus?.Focus(); }
     private void Back()
     {
         if (_modal is not null) { Dismiss(); return; }
@@ -613,6 +626,7 @@ public sealed partial class ControllerWindow : Window
     }
     private void KeyInput(object sender, KeyEventArgs e)
     {
+        if (_searchOpen && HandleInlineSearchKey(e)) return;
         if (_screen == "Tiendas" && _modal is null) { if (e.Key == Key.F11) { Close(); e.Handled = true; } return; }
         if (_screen == "Navegador" && _modal is null && HandleBrowserPhysicalKey(e)) return;
         if (System.Windows.Input.Keyboard.FocusedElement is Button && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
@@ -629,6 +643,7 @@ public sealed partial class ControllerWindow : Window
         if (_swap) action = action == ControllerAction.Confirm ? ControllerAction.Back : action == ControllerAction.Back ? ControllerAction.Confirm : action;
         Mouse.OverrideCursor = Cursors.None;
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
+        if (_searchOpen && HandleInlineSearchAction(action)) return;
         if (action is ControllerAction.Next or ControllerAction.Previous && _modal is null)
         {
         var screens = NavigationSections; var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : screens.Length - 1)) % screens.Length]); return;
@@ -651,8 +666,8 @@ public sealed partial class ControllerWindow : Window
         if (_modal is null && focused is Button { Tag: long } cover && _screen == "Biblioteca" && action is ControllerAction.Left or ControllerAction.Right)
         {
             var index = _covers.IndexOf(cover);
-            if (action == ControllerAction.Right && index == _covers.Count - 1 && (_page + 1) * 12 < _games.Count) { _page++; _focusedGame = _games[_page * 12].Id; Render(); return; }
-            if (action == ControllerAction.Left && index == 0 && _page > 0) { _page--; _focusedGame = _games[Math.Min(_games.Count - 1, _page * 12 + 11)].Id; Render(); return; }
+            if (action == ControllerAction.Right && index == _covers.Count - 1 && (_page + 1) * LibraryPageSize < _games.Count) { _page++; _focusedGame = _games[_page * LibraryPageSize].Id; Render(); return; }
+            if (action == ControllerAction.Left && index == 0 && _page > 0) { _page--; _focusedGame = _games[Math.Min(_games.Count - 1, _page * LibraryPageSize + LibraryPageSize - 1)].Id; Render(); return; }
         }
         if (focused is ComboBox selectedCombo && action == ControllerAction.Confirm)
         { selectedCombo.SelectedIndex = (selectedCombo.SelectedIndex + 1) % Math.Max(1, selectedCombo.Items.Count); return; }
@@ -723,7 +738,6 @@ public sealed partial class ControllerWindow : Window
             AddHintText(keyboardVisible ? "Menú · intro" : _screen == "Tiendas" ? "Menú · cuenta" : "Menú en pestaña · cerrar");
             AddHintText(_screen == "Tiendas" ? "LT/RT · tiendas" : "LT/RT · pestañas");
         }
-        else AddHintText("Esc · volver    F11 · escritorio");
     }
     private void AddHintText(string text)
     {

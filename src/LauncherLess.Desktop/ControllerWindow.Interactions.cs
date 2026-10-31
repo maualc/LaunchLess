@@ -1,0 +1,187 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
+using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Services;
+
+namespace LauncherLess.Desktop;
+
+public sealed partial class ControllerWindow
+{
+    private int LibraryColumns => Math.Clamp((int)((Width - 80) / 250), 2, 7);
+    private int LibraryRows => Height >= 700 ? 2 : 1;
+    private int LibraryPageSize => LibraryColumns * LibraryRows;
+    private readonly Grid _navigationContent = new();
+    private FrameworkElement _navigationItems = null!;
+    private Button _searchButton = null!;
+    private readonly TextBox _inlineSearch = new() { FontSize = 24, MinHeight = 56, VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly Border _searchExpansion = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Right, ClipToBounds = true, Margin = new Thickness(12, 0, 12, 8) };
+    private bool _searchOpen;
+    private bool _searchingOffers;
+
+    private void ChangeLibraryPage(int delta)
+    {
+        _page = Math.Clamp(_page + delta, 0, Math.Max(0, (_games.Count - 1) / LibraryPageSize));
+        _focusedGame = _games.ElementAtOrDefault(_page * LibraryPageSize)?.Id;
+        Render();
+    }
+
+    private Button MoreActionsButton(Game game)
+    {
+        Button button = null!;
+        button = Button("Más acciones", () => Context(game, button));
+        var dots = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        for (var i = 0; i < 3; i++)
+        {
+            var dot = new Ellipse { Width = 6, Height = 6, Margin = new Thickness(3) };
+            dot.SetResourceReference(Shape.FillProperty, "TextBrush"); dots.Children.Add(dot);
+        }
+        button.Content = dots; button.Width = 68; button.MinHeight = 64;
+        return button;
+    }
+
+    private void ShowActionMenu(Panel content, FrameworkElement? anchor)
+    {
+        if (anchor is null || !anchor.IsDescendantOf(_root)) { ShowModal(content); return; }
+        var origin = anchor.TransformToAncestor(_root).Transform(new Point(0, anchor.ActualHeight));
+        var anchorTop = origin.Y - anchor.ActualHeight;
+        Dismiss(); _returnFocus = anchor;
+        var menuWidth = Math.Min(440, Math.Max(240, ActualWidth - 48));
+        var availableBelow = ActualHeight - origin.Y - 32;
+        var availableAbove = anchorTop - 32;
+        var openAbove = availableBelow < 320 && availableAbove > availableBelow;
+        var scroll = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        var menu = new Border { Tag = "console-actions", Width = menuWidth, MaxHeight = Math.Max(100, openAbove ? availableAbove : availableBelow), Padding = new Thickness(16), BorderThickness = new Thickness(1), Child = scroll,
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        menu.SetResourceReference(Border.BackgroundProperty, "CanvasBrush"); menu.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        foreach (var button in content.Children.OfType<Button>())
+        { button.FontSize = 19; button.Margin = new Thickness(0, 0, 0, 8); button.HorizontalContentAlignment = HorizontalAlignment.Left; }
+        menu.Measure(new Size(menuWidth, menu.MaxHeight));
+        var left = Math.Clamp(origin.X, 24, Math.Max(24, ActualWidth - menuWidth - 24));
+        var top = openAbove ? anchorTop - menu.DesiredSize.Height - 8 : origin.Y + 8;
+        menu.Margin = new Thickness(left, Math.Max(24, top), 0, 0);
+        _modal = menu; _root.Children.Add(menu); _shell.IsEnabled = false;
+        KeyboardNavigation.SetTabNavigation(menu, KeyboardNavigationMode.Cycle);
+        KeyboardNavigation.SetDirectionalNavigation(menu, KeyboardNavigationMode.Cycle);
+        FocusFirst(content);
+    }
+
+    private void InitializeInlineSearch()
+    {
+        AutomationProperties.SetName(_inlineSearch, LocalizationService.Translate("Buscar juego"));
+        _searchExpansion.Child = _inlineSearch; _navigationContent.Children.Add(_searchExpansion);
+        PreviewTextInput += (_, e) =>
+        {
+            if (!_searchOpen || _inlineSearch.IsKeyboardFocusWithin || string.IsNullOrEmpty(e.Text)) return;
+            InsertSearchText(e.Text); e.Handled = true;
+        };
+        _root.PreviewMouseDown += (_, e) =>
+        {
+            if (_modal?.Tag is not ("console-actions" or "console-keyboard") || _modal.IsMouseOver || _searchOpen && _searchExpansion.IsMouseOver) return;
+            Dismiss(); e.Handled = true;
+        };
+    }
+
+    private void OpenInlineSearch(bool offers = false)
+    {
+        if (_searchOpen) { _inlineSearch.Focus(); return; }
+        Dismiss(); _returnFocus = offers ? System.Windows.Input.Keyboard.FocusedElement : _searchButton;
+        _searchOpen = true; _searchingOffers = offers;
+        _inlineSearch.Text = offers ? _storeQuery.Search : _filter.Search; _inlineSearch.Select(_inlineSearch.Text.Length, 0);
+        AutomationProperties.SetName(_inlineSearch, LocalizationService.Translate(offers ? "Buscar ofertas" : "Buscar juego"));
+        _navigationItems.Visibility = Visibility.Hidden;
+        _searchExpansion.Visibility = Visibility.Visible;
+        var width = Math.Max(180, _navigationContent.ActualWidth - 24);
+        _searchExpansion.Width = width;
+        if (MotionEnabled) _searchExpansion.BeginAnimation(WidthProperty, new DoubleAnimation(0, width, TimeSpan.FromMilliseconds(220))
+        { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
+
+        var panel = new StackPanel();
+        var keys = new UniformGrid { Columns = 10 };
+        foreach (var character in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ÁÉÍÓÚÑ")
+        { var key = character; keys.Children.Add(Button(key.ToString(), () => InsertSearchText(key.ToString()))); }
+        panel.Children.Add(keys);
+        var actions = new WrapPanel();
+        actions.Children.Add(Button("Espacio", () => InsertSearchText(" ")));
+        actions.Children.Add(Button("Borrar", DeleteSearchCharacter));
+        actions.Children.Add(Button("Limpiar", () => _inlineSearch.Clear()));
+        actions.Children.Add(Button("Aceptar", AcceptInlineSearch));
+        actions.Children.Add(Button("Volver", Dismiss)); panel.Children.Add(actions);
+        var keyboard = new Border { Tag = "console-keyboard", Child = panel, Padding = new Thickness(20), BorderThickness = new Thickness(1), Width = Math.Min(900, Math.Max(320, ActualWidth - 80)),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 58) };
+        keyboard.SetResourceReference(Border.BackgroundProperty, "CanvasBrush"); keyboard.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        _modal = keyboard; _root.Children.Add(keyboard);
+        KeyboardNavigation.SetTabNavigation(keyboard, KeyboardNavigationMode.Cycle);
+        KeyboardNavigation.SetDirectionalNavigation(keyboard, KeyboardNavigationMode.Contained);
+        FocusFirst(panel);
+    }
+
+    private void InsertSearchText(string text)
+    {
+        var start = _inlineSearch.SelectionStart;
+        _inlineSearch.SelectedText = text; _inlineSearch.Select(start + text.Length, 0);
+    }
+
+    private void DeleteSearchCharacter()
+    {
+        if (_inlineSearch.SelectionLength > 0) _inlineSearch.SelectedText = "";
+        else if (_inlineSearch.SelectionStart > 0)
+        { var start = _inlineSearch.SelectionStart - 1; _inlineSearch.Text = _inlineSearch.Text.Remove(start, 1); _inlineSearch.Select(start, 0); }
+    }
+
+    private void AcceptInlineSearch()
+    {
+        var query = _inlineSearch.Text.Trim(); Dismiss();
+        if (_searchingOffers)
+        { _storeQuery = _storeQuery with { Search = query }; _storePage = 0; RenderControllerStore(); return; }
+        _filter = _filter with { Search = query }; Go("Biblioteca");
+    }
+
+    private void CloseInlineSearch()
+    {
+        if (!_searchOpen) return;
+        _searchOpen = false; _searchExpansion.BeginAnimation(WidthProperty, null);
+        _searchExpansion.Visibility = Visibility.Collapsed; _navigationItems.Visibility = Visibility.Visible;
+    }
+
+    private bool HandleInlineSearchKey(KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) { Dismiss(); e.Handled = true; return true; }
+        if (e.Key == Key.Back && !_inlineSearch.IsKeyboardFocusWithin) { DeleteSearchCharacter(); e.Handled = true; return true; }
+        if (e.Key == Key.Enter && _inlineSearch.IsKeyboardFocusWithin) { AcceptInlineSearch(); e.Handled = true; return true; }
+        if (e.Key == Key.Down && _inlineSearch.IsKeyboardFocusWithin && _modal is not null)
+        { FocusFirst(_modal); e.Handled = true; return true; }
+        return false;
+    }
+
+    private bool HandleInlineSearchAction(ControllerAction action)
+    {
+        if (action == ControllerAction.Back) { Dismiss(); return true; }
+        if (action == ControllerAction.Menu) { AcceptInlineSearch(); return true; }
+        if (action == ControllerAction.Context) { DeleteSearchCharacter(); return true; }
+        if (action == ControllerAction.Search) { _inlineSearch.Focus(); return true; }
+        if (action is ControllerAction.Next or ControllerAction.Previous) return true;
+        if (_inlineSearch.IsKeyboardFocusWithin)
+        {
+            if (action is ControllerAction.Down or ControllerAction.Confirm && _modal is not null) FocusFirst(_modal);
+            else if (action is ControllerAction.Left or ControllerAction.Right)
+                _inlineSearch.Select(Math.Clamp(_inlineSearch.SelectionStart + (action == ControllerAction.Right ? 1 : -1), 0, _inlineSearch.Text.Length), 0);
+            return true;
+        }
+        if (action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right)
+        {
+            var direction = action switch { ControllerAction.Up => FocusNavigationDirection.Up, ControllerAction.Down => FocusNavigationDirection.Down, ControllerAction.Left => FocusNavigationDirection.Left, _ => FocusNavigationDirection.Right };
+            var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
+            var next = focused?.PredictFocus(direction) as FrameworkElement;
+            if (next is not null && _modal is not null && IsInside(next, _modal)) next.Focus();
+            else if (action == ControllerAction.Up) _inlineSearch.Focus();
+            return true;
+        }
+        return false;
+    }
+}

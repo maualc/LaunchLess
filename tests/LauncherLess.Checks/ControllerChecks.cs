@@ -128,9 +128,10 @@ internal static partial class Program
         Check(initialCovers.Count > 0 && initialCovers.Cast<System.Windows.Controls.Button>().All(button => button.ToolTip is null),
             "El foco sobre las portadas no muestra cuadros de texto emergentes");
         var go = typeof(ControllerWindow).GetMethod("Go", flags)!;
-        go.Invoke(window, ["Biblioteca"]); await WaitUntilAsync(() => Task.FromResult(((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!).Count == 12), TimeSpan.FromSeconds(15));
+        window.Width = 1920; window.Height = 1080;
+        go.Invoke(window, ["Biblioteca"]); await WaitUntilAsync(() => Task.FromResult(((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!).Count == 14), TimeSpan.FromSeconds(15));
         var covers = (System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!;
-        Check(covers.Count == 12, "Biblioteca extensa realiza solo una página de doce portadas");
+        Check(covers.Count == 14, "Biblioteca Full HD muestra catorce portadas en dos filas de siete");
         var controllerInput = typeof(ControllerWindow).GetMethod("Input", flags)!;
         var navigationButtons = (Dictionary<string, System.Windows.Controls.Button>)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!;
         go.Invoke(window, ["Inicio"]);
@@ -203,9 +204,34 @@ internal static partial class Program
         foreach (var size in new[] { (1280d, 720d), (1920d, 1080d) })
         {
             window.WindowState = WindowState.Normal; window.Width = size.Item1; window.Height = size.Item2; window.UpdateLayout(); await Task.Delay(100);
+            var visibleCovers = ((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!).Cast<System.Windows.Controls.Button>().ToArray();
+            Check(visibleCovers.Length == (size.Item1 == 1920 ? 14 : 8), "La página adapta el número de juegos a la resolución");
+            var grid = (System.Windows.Controls.Primitives.UniformGrid)VisualTreeHelper.GetParent(visibleCovers[0]);
+            Check(grid.Rows == 2 && grid.Columns == (size.Item1 == 1920 ? 7 : 4), "La cuadrícula conserva dos filas completas");
+            var pager = (FrameworkElement)typeof(ControllerWindow).GetField("_libraryPager", flags)!.GetValue(window)!;
+            var pagerBounds = pager.TransformToAncestor(window).TransformBounds(new Rect(pager.RenderSize));
+            Check(pagerBounds.Right > window.ActualWidth - 60 && pagerBounds.Bottom > window.ActualHeight - 100,
+                "Las flechas y el contador quedan abajo a la derecha");
+            Check(visibleCovers.All(card => card.TransformToAncestor(window).TransformBounds(new Rect(card.RenderSize)).Bottom < pagerBounds.Top),
+                "Las portadas no se solapan con la paginación");
             var image = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(window);
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(Path.Combine(output, $"library-{size.Item1}.png")); encoder.Save(file);
         }
+        typeof(ControllerWindow).GetMethod("Search", flags)!.Invoke(window, null); await Task.Delay(280);
+        var searchInput = (System.Windows.Controls.TextBox)typeof(ControllerWindow).GetField("_inlineSearch", flags)!.GetValue(window)!;
+        var searchKeyboard = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
+        Check(searchInput.IsVisible && searchInput.TransformToAncestor(window).Transform(new Point()).Y < 100
+            && searchKeyboard.TransformToAncestor(window).Transform(new Point()).Y > window.ActualHeight / 2,
+            "Buscar despliega un campo en la cabecera y solo el teclado en la zona inferior");
+        controllerInput.Invoke(window, [ControllerAction.Confirm]);
+        Check(searchInput.Text == "A", "El mando escribe desde el teclado en el campo de la cabecera");
+        window.UpdateLayout();
+        var searchImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); searchImage.Render(window);
+        var searchEncoder = new PngBitmapEncoder(); searchEncoder.Frames.Add(BitmapFrame.Create(searchImage));
+        using (var file = File.Create(Path.Combine(output, "inline-search.png"))) searchEncoder.Save(file);
+        controllerInput.Invoke(window, [ControllerAction.Back]);
+        Check(!searchInput.IsVisible && typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window) is null,
+            "Volver cierra el teclado y restaura la navegación");
         typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(window, eligibleGame);
         typeof(ControllerWindow).GetMethod("Details", flags)!.Invoke(window, [eligibleGame]);
         await Task.Delay(250); window.UpdateLayout();
@@ -220,6 +246,20 @@ internal static partial class Program
             var image = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(window);
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(Path.Combine(output, $"game-detail-{size.Item1}.png")); encoder.Save(file);
         }
+        var moreActions = ControllerDescendants(window).OfType<System.Windows.Controls.Button>().First(button =>
+            button.IsVisible && System.Windows.Automation.AutomationProperties.GetName(button) == "Más acciones");
+        moreActions.Focus(); controllerInput.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(120);
+        var actionMenu = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
+        var anchorBounds = moreActions.TransformToAncestor(window).TransformBounds(new Rect(moreActions.RenderSize));
+        var menuBounds = actionMenu.TransformToAncestor(window).TransformBounds(new Rect(actionMenu.RenderSize));
+        Check(actionMenu.ActualWidth <= 440 && Math.Abs(menuBounds.Left - anchorBounds.Left) < 100
+            && (Math.Abs(menuBounds.Top - anchorBounds.Bottom - 8) < 2 || Math.Abs(anchorBounds.Top - menuBounds.Bottom - 8) < 2),
+            "Más acciones abre un menú compacto pegado a los tres puntos");
+        var menuImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); menuImage.Render(window);
+        var menuEncoder = new PngBitmapEncoder(); menuEncoder.Frames.Add(BitmapFrame.Create(menuImage));
+        using (var file = File.Create(Path.Combine(output, "anchored-actions.png"))) menuEncoder.Save(file);
+        controllerInput.Invoke(window, [ControllerAction.Back]);
+        Check(moreActions.IsKeyboardFocused, "Cerrar el menú devuelve el foco a los tres puntos");
         typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null);
         Check(typeof(ControllerWindow).GetField("_detail", flags)!.GetValue(window) is null, "Volver desde la ficha regresa a la biblioteca de mando");
         void CaptureInteraction(string name)
@@ -251,6 +291,18 @@ internal static partial class Program
         CaptureInteraction("filters-controller"); typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
         typeof(ControllerWindow).GetMethod("QuickMenu", flags)!.Invoke(window, null); await Task.Delay(50);
         CaptureInteraction("menu-controller"); typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
+        go.Invoke(window, ["Inicio"]); await Task.Delay(220);
+        var homeCards = ((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!).Cast<System.Windows.Controls.Button>().ToArray();
+        homeCards[0].Focus(); await Task.Delay(200);
+        Check(homeCards[0].RenderTransform is ScaleTransform selectedScale && selectedScale.ScaleX >= 1.11,
+            "La portada seleccionada en Inicio aumenta de tamaño de forma visible");
+        homeCards[1].Focus(); await Task.Delay(200);
+        Check(homeCards[0].RenderTransform is ScaleTransform oldScale && Math.Abs(oldScale.ScaleX - 1) < .01
+            && homeCards[1].RenderTransform is ScaleTransform newScale && newScale.ScaleX >= 1.11,
+            "Al mover el foco solo aumenta el juego seleccionado");
+        var hints = (System.Windows.Controls.WrapPanel)typeof(ControllerWindow).GetField("_hints", flags)!.GetValue(window)!;
+        Check(!ControllerDescendants(hints).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text.Contains("Esc") || text.Text.Contains("F11")),
+            "El pie de consola omite los atajos exclusivos del teclado");
         Check(window.IsVisible, "Perfil y ajustes se abren en la ventana WPF real");
         var trophyGenerationBefore = (int)typeof(ControllerWindow).GetField("_trophyRenderGeneration", flags)!.GetValue(window)!;
         go.Invoke(window, ["Logros"]); await Task.Delay(350);
@@ -285,7 +337,7 @@ internal static partial class Program
         Check(focusFrame.Visibility == Visibility.Visible && focusFrame.ActualWidth > 0, "El marco móvil sigue el foco entre portadas");
         typeof(ControllerWindow).GetField("_reducedMotion", flags)!.SetValue(window, true);
         ((System.Windows.Controls.Button)covers[0]!).Focus(); await Task.Delay(100);
-        Check(((System.Windows.Controls.Button)covers[0]!).RenderTransform is ScaleTransform { ScaleX: 1, ScaleY: 1 }, "Reducir movimiento elimina la ampliación animada de la portada");
+        Check(((System.Windows.Controls.Button)covers[0]!).RenderTransform is ScaleTransform { ScaleX: 1.12, ScaleY: 1.12, HasAnimatedProperties: false }, "Reducir movimiento conserva la selección ampliada sin animaciones");
         var nativeIcons = ControllerDescendants(window).OfType<System.Windows.Shapes.Path>().Count();
         Check(nativeIcons >= 8, "La navegación utiliza iconos vectoriales accesibles");
         var homeImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); homeImage.Render(window);

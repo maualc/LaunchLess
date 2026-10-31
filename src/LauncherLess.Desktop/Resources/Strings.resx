@@ -1387,7 +1387,7 @@ Combine this copy?</value>
     <value>The copies of “{0}” correspond to several existing groups. The merge was canceled to avoid joining them incorrectly.</value>
   </data>
   <data name="T_8db161567219e22f5d7e" xml:space="preserve">
-    <value>Downloads are not available in the controller mode browser.</value>
+    <value>Downloads are not available in the console mode browser.</value>
   </data>
   <data name="T_dc2dca21e5680b951a7b" xml:space="preserve">
     <value>The images you choose are copied to the local LauncherLess folder and validated before being applied.</value>
@@ -1399,7 +1399,7 @@ Combine this copy?</value>
     <value>LauncherLess</value>
   </data>
   <data name="T_f83578fe74e2b8eeea06" xml:space="preserve">
-    <value>LauncherLess · Controller Mode</value>
+    <value>LauncherLess · Console Mode</value>
   </data>
   <data name="T_e4016cf9bcdeb0d759a0" xml:space="preserve">
     <value>LauncherLess is running</value>
@@ -1471,10 +1471,10 @@ Combine this copy?</value>
     <value>Minimize</value>
   </data>
   <data name="T_6da32ed0b5f2e3a4cd01" xml:space="preserve">
-    <value>MODE COMMAND</value>
+    <value>CONSOLE MODE</value>
   </data>
   <data name="T_db3be7a56059c6080738" xml:space="preserve">
-    <value>Command mode · F11</value>
+    <value>Console mode · F11</value>
   </data>
   <data name="T_7e10716e15dcb6119686" xml:space="preserve">
     <value>Show in library</value>
@@ -2943,5 +2943,14 @@ Tags: {4} · {5}</value>
   </data>
   <data name="T_be5e7357347292c73022" xml:space="preserve">
     <value>L1 / R1 · Switch screen</value>
+  </data>
+  <data name="T_0fb470d5f68a5cd8bc7c" xml:space="preserve">
+    <value>LauncherLess · Console Mode</value>
+  </data>
+  <data name="T_07a81c39caa55ffd68d1" xml:space="preserve">
+    <value>Start in console mode</value>
+  </data>
+  <data name="T_fff53b5d7d2c747554fa" xml:space="preserve">
+    <value>Downloads are not available in the console mode browser.</value>
   </data>
 </root>

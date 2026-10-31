@@ -417,10 +417,7 @@ public sealed partial class ControllerWindow
         _storeReturnFocusKey = "store:category:" + category; _storeSelectedItem = null; RenderControllerStore();
     }
 
-    private void SearchControllerStore() => Keyboard("Buscar ofertas", _storeQuery.Search, value =>
-    {
-        _storeQuery = _storeQuery with { Search = value }; _storePage = 0; RenderControllerStore();
-    });
+    private void SearchControllerStore() => OpenInlineSearch(offers: true);
 
     private void ShowControllerStoreFilters()
     {

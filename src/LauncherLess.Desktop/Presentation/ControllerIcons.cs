@@ -37,6 +37,8 @@ public static class ControllerIcons
             "Perfil" => "M16,6 A5,5 0 1 1 6,6 A5,5 0 1 1 16,6 M1,23 C1,12 21,12 21,23",
             "Ajustes" => GearPath(),
             "Buscar" => "M16,9 A7,7 0 1 1 2,9 A7,7 0 1 1 16,9 M14,14 L22,22",
+            "Página anterior" => "M15,3 L6,12 L15,21 M6,12 H23",
+            "Página siguiente" => "M9,3 L18,12 L9,21 M1,12 H18",
             "Filtros" => "M1,4 H23 M1,12 H23 M1,20 H23 M7,1 V7 M17,9 V15 M9,17 V23",
             "Actualizar" => "M22,8 A10,10 0 1 0 21,18 M17,8 H23 V2",
             "Menú" => "M2,5 H22 M2,12 H22 M2,19 H22",

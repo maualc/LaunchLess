@@ -81,7 +81,7 @@ public sealed partial class ControllerWindow
         if (card.RenderTransform is not ScaleTransform transform) card.RenderTransform = transform = new ScaleTransform(1, 1);
         foreach (var property in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
         {
-            var previous = (double)transform.GetValue(property); transform.BeginAnimation(property, null); transform.SetValue(property, MotionEnabled ? scale : 1d);
+            var previous = (double)transform.GetValue(property); transform.BeginAnimation(property, null); transform.SetValue(property, scale);
             if (MotionEnabled) transform.BeginAnimation(property, new DoubleAnimation(previous, scale, TimeSpan.FromMilliseconds(170)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
         }
     }

@@ -60,7 +60,7 @@ public sealed partial class ControllerWindow
                 _ = RefreshHomeActionAsync(game, playCopy, play);
             var actions = new WrapPanel();
             actions.Children.Add(play);
-            actions.Children.Add(Button("Más acciones", () => Context(game)));
+            actions.Children.Add(MoreActionsButton(game));
             _homeInfo.Children.Add(actions);
         }
 
@@ -165,12 +165,7 @@ public sealed partial class ControllerWindow
             actionRow.Children.Add(_detailPrimaryButton);
             _ = RefreshDetailActionAsync(game, selectedCopy, generation);
         }
-        var more = Button("Más acciones", () => Context(game));
-        var dots = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        for (var index = 0; index < 3; index++) dots.Children.Add(new Ellipse { Width = 6, Height = 6, Margin = new Thickness(3), Fill = Brushes.White });
-        more.Content = dots;
-        AutomationProperties.SetName(more, "Más acciones");
-        more.MinWidth = 68; more.MinHeight = 64; more.Margin = new Thickness(0, 0, 12, 12);
+        var more = MoreActionsButton(game);
         actionRow.Children.Add(more);
         actions.Children.Add(actionRow);
 

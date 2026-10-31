@@ -442,7 +442,7 @@ public sealed partial class ControllerWindow
         };
         core.Settings.AreDevToolsEnabled = false; core.Settings.AreDefaultContextMenusEnabled = false; core.Settings.IsWebMessageEnabled = true;
         core.PermissionRequested += (_, args) => { args.State = CoreWebView2PermissionState.Deny; _notice.Text = LocalizationService.Translate("El navegador ha bloqueado un permiso de la página."); };
-        core.DownloadStarting += (_, args) => { args.Cancel = true; _notice.Text = LocalizationService.Translate("Las descargas no están disponibles en el navegador del modo mando."); };
+        core.DownloadStarting += (_, args) => { args.Cancel = true; _notice.Text = LocalizationService.Translate("Las descargas no están disponibles en el navegador del modo consola."); };
         core.NavigationStarting += (sender, args) =>
         {
             if (!IsBrowserTabLive(tab)) { args.Cancel = true; return; }

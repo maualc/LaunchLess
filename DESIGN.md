@@ -259,6 +259,12 @@ The Epic connection card reuses the settings panels, blue primary action, second
 
 Image decoding follows display classes (48 for rail icons, 320 for covers, 1400 for heroes) with weak-reference memory caching. Review images under `artifacts/review/` are development evidence from real WPF renders against a disposable 70-game library copy, not shipping assets or captures of Steam. They precede the final explicit window text-brush correction; the final source and targeted closeout are recorded in `artifacts/review/finish-verdict.md`. Steam's observed accessibility structure informed the reference; live Steam screenshot capture failed.
 
+## Console mode
+
+The fullscreen presentation is labeled **Modo consola** / **Console mode**. The library materializes one adaptive page: seven columns and two rows at 1920×1080, fewer columns on narrower viewports and one row below 700 logical pixels high. Page arrows and the counter stay at the lower right, above the controller-only footer. Home selection enlarges the focused cover by 12%; reduced motion applies the same size immediately.
+
+Game actions use a three-dot button next to the primary action and a compact menu anchored below it, or above when space requires it. Search expands across the navigation area up to R1, with a separate keyboard at the bottom. Both library and offer searches use this presentation. Existing desktop keyboard shortcuts remain available without appearing in the console footer. These surfaces reuse the shared WPF brushes, vector icons and Segoe UI.
+
 ## Integrated stores
 
 The Tiendas surface extends the existing slate/blue WPF chrome with store selectors, browsing controls, a visible address and account actions above the original store website. Desktop uses the inherited body size; controller presentation uses larger native controls with the existing virtual pointer and keyboard conventions. The same surface is reparented between shells so changing presentation does not reconstruct a cart or payment popup. Website styling remains owned by each provider. Verification, pending activation and suspended synchronization are written as text alongside the account actions; color is supplementary. Runtime recovery returns to the store home without replaying a purchase. See `docs/INTEGRATED_STOREFRONTS.md` for the tested behavior and live-validation boundaries.
