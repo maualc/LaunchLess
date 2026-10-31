@@ -238,9 +238,9 @@ public sealed class OffersCatalogService : IDisposable
         var stale = latest is { } fetched && DateTimeOffset.UtcNow - fetched > TimeSpan.FromHours(8);
         var messages = sources.Select(source => FormatSourceMessage(source.Registration.Label, source.Result,
             source.Cached, source.Partial, source.Registration.Provider.Provider)).ToList();
-        if (attemptedAt is not null) messages.Add($"Consulta: {attemptedAt.Value.ToLocalTime():t}");
-        if (stale) messages.Add("Los resultados guardados pueden haber cambiado.");
-        if (hadFailures) messages.Add("Se conservaron los resultados anteriores; algunas fuentes necesitan otra actualización.");
+        if (attemptedAt is not null) messages.Add(LocalizationService.Translate("Consulta") + ": " + attemptedAt.Value.ToLocalTime().ToString("t", System.Globalization.CultureInfo.CurrentCulture));
+        if (stale) messages.Add(LocalizationService.Translate("Los resultados guardados pueden haber cambiado."));
+        if (hadFailures) messages.Add(LocalizationService.Translate("Se conservaron los resultados anteriores; algunas fuentes necesitan otra actualización."));
         var hasPartial = sources.Any(source => source.Partial is not null
                 || source.Result is { IsComplete: false, NextCursor: not null });
         var sourceFetchedAt = sources
@@ -261,25 +261,28 @@ public sealed class OffersCatalogService : IDisposable
     {
         if (result is not null)
         {
-            if (result.State == OfferProviderState.RequiresConfiguration) return $"{label}: añade tu clave en Ajustes";
-            if (result.State == OfferProviderState.Failed) return $"{label}: {result.Message}";
-            if (!result.IsComplete) return $"{label}: {result.Message}";
-            return $"{label}: {result.Offers.Count} disponibles";
+            if (result.State == OfferProviderState.RequiresConfiguration)
+                return $"{label}: {LocalizationService.Translate("añade tu clave en Ajustes")}";
+            if (result.State == OfferProviderState.Failed) return $"{label}: {LocalizationService.Translate(result.Message)}";
+            if (!result.IsComplete) return $"{label}: {LocalizationService.Translate(result.Message)}";
+            return $"{label}: {result.Offers.Count} {LocalizationService.Translate("disponibles")}";
         }
         if (partial is not null)
-            return $"{label}: {partial.Offers.Count} guardados · continúa desde la página siguiente · {partial.FetchedAtUtc.ToLocalTime():g}";
-        if (cached is not null) return $"{label}: {cached.Offers.Count} guardados · {cached.FetchedAtUtc.ToLocalTime():g}";
+            return $"{label}: {partial.Offers.Count} {LocalizationService.Translate("guardados")} · {LocalizationService.Translate("continúa desde la página siguiente")} · {partial.FetchedAtUtc.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)}";
+        if (cached is not null) return $"{label}: {cached.Offers.Count} {LocalizationService.Translate("guardados")} · {cached.FetchedAtUtc.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)}";
         return provider switch
         {
-            "IsThereAnyDeal" => "Descuentos: añade tu clave en Ajustes",
-            "GogCatalog" => "GOG: aún no se han actualizado",
-            "GmgCatalog" => "GMG: aún no se han actualizado",
-            "HumbleCatalog" => "Humble: aún no se han actualizado",
-            "SteamStore" => "Steam: aún no se han actualizado",
-            "EpicStore" => "Epic descuentos: aún no se han actualizado",
-            "EpicPromotions" => "Epic gratis: aún no se han actualizado",
-            _ => "Promociones: aún no se han actualizado"
+            "IsThereAnyDeal" => $"{LocalizationService.Translate("Descuentos")}: {LocalizationService.Translate("añade tu clave en Ajustes")}",
+            "GogCatalog" => NotUpdated("GOG"),
+            "GmgCatalog" => NotUpdated("GMG"),
+            "HumbleCatalog" => NotUpdated("Humble"),
+            "SteamStore" => NotUpdated("Steam"),
+            "EpicStore" => NotUpdated($"Epic Games Store · {LocalizationService.Translate("Descuentos")}"),
+            "EpicPromotions" => NotUpdated($"Epic Games Store · {LocalizationService.Translate("Gratis")}"),
+            _ => NotUpdated(LocalizationService.Translate("Promociones"))
         };
+
+        static string NotUpdated(string label) => $"{label}: {LocalizationService.Translate("aún no se han actualizado")}";
     }
 
     private static bool IsEnabled(SourceRegistration source, IReadOnlySet<string> stores) => source.StoreId is { } store

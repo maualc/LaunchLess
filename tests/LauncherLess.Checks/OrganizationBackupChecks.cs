@@ -67,7 +67,7 @@ internal static partial class Program
             INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,DurationSeconds,State) VALUES(1,1,'2026-01-02T00:00:00Z',123,'Running');
             INSERT INTO ProviderAccounts(Provider,ExternalAccountId,DisplayName,IsActive) VALUES('Steam','76561198000000000','Cuenta backup',1);
             INSERT INTO ProviderSessions(AccountId,ProtectedSession,UpdatedAtUtc) VALUES(1,x'010203','2026-01-02T00:00:00Z');
-            INSERT INTO Preferences(Key,Value) VALUES('steam.apiKey.protected','SECRET_DO_NOT_EXPORT'),('steam.webSession.protected.v1','WEB_SECRET_DO_NOT_EXPORT'),('steam.libraryAuth.method','web'),('steam.id','76561198000000000'),('appearance','Oscuro'),('startup.tray','true');
+            INSERT INTO Preferences(Key,Value) VALUES('steam.apiKey.protected','SECRET_DO_NOT_EXPORT'),('steam.webSession.protected.v1','WEB_SECRET_DO_NOT_EXPORT'),('steam.libraryAuth.method','web'),('steam.id','76561198000000000'),('appearance','Oscuro'),('startup.tray','true'),('ui.language','de-DE');
             """.Replace("$cover", $"'{cover.Replace("'", "''", StringComparison.Ordinal)}'", StringComparison.Ordinal));
         var backup = Path.Combine(source.Root, "library.llbackup");
         await new LibraryBackupService(source.Store).ExportAsync(backup);
@@ -75,9 +75,11 @@ internal static partial class Program
         Check(preview.Games == 1 && preview.Copies == 1 && preview.Sessions == 1, "Copia cifrada en formato versionado e inspección previa");
 
         using var destination = new TemporaryLibrary(); await destination.Store.InitializeAsync();
+        await destination.Store.SetPreferenceAsync(LocalizationService.PreferenceKey, "fr-FR");
         var targetBackup = new LibraryBackupService(destination.Store);
         await targetBackup.RestoreReplaceAsync(backup);
         Check((await destination.Store.GetProfileAsync()).GamesTotal == 1, "Restauración completa sustituye la biblioteca mediante staging");
+        Check(await destination.Store.GetPreferenceAsync(LocalizationService.PreferenceKey) == "fr-FR", "La restauración conserva el idioma local de la aplicación");
         Check(await destination.ScalarAsync("SELECT COUNT(*) FROM PlaySessions WHERE State='Interrupted';") == 1, "Sesiones activas del respaldo quedan interrumpidas en la copia restaurada");
         Check(await destination.ScalarAsync("SELECT COUNT(*) FROM ProviderSessions;") == 0
             && await destination.ScalarAsync("SELECT COUNT(*) FROM Preferences WHERE Key IN ('steam.apiKey.protected','steam.webSession.protected.v1','steam.libraryAuth.method','steam.id');") == 0,

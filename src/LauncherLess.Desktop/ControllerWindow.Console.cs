@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.ViewModels;
 
@@ -174,25 +175,25 @@ public sealed partial class ControllerWindow
         var trophy = ControllerIcons.Create("Logros", 38); trophy.Stroke = Brushes.LightSkyBlue; trophy.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(trophy);
         var count = new TextBlock { FontSize = 30, Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
         count.SetBinding(TextBlock.TextProperty, new Binding("Profile.PlatinumGames")); row.Children.Add(count);
-        row.Children.Add(new TextBlock { Text = "juegos completados al 100 %", FontSize = 22, VerticalAlignment = VerticalAlignment.Center }); _body.Children.Add(row);
+        row.Children.Add(new TextBlock { Text = LocalizationService.Translate("juegos completados al 100 %"), FontSize = 22, VerticalAlignment = VerticalAlignment.Center }); _body.Children.Add(row);
         var gamesPanel = new StackPanel(); _body.Children.Add(gamesPanel);
         try
         {
-            var games = await Task.Run(async () => (await _store.GetGamesAsync("", "all", "Todas las colecciones")).OrderBy(g => g.Title).ToArray());
+            var games = await Task.Run(async () => (await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId)).OrderBy(g => g.Title).ToArray());
             if (_closed || _screen != "Logros" || generation != _trophyRenderGeneration) return;
             _page = Math.Clamp(_page, 0, Math.Max(0, (games.Length - 1) / 12));
             var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = Width >= 1400 ? 3 : 2 };
             gamesPanel.Children.Add(grid);
             foreach (var game in games.Skip(_page * 12).Take(12))
             {
-                var button = Button(game.Title + " · Ver logros", () => { _detail = game; _vm.SelectLibraryGameCommand.Execute(game); Achievements(); });
+                var button = RawButton(game.Title + " · " + LocalizationService.Translate("Ver logros"), () => { _detail = game; _vm.SelectLibraryGameCommand.Execute(game); Achievements(); });
                 button.GotKeyboardFocus += (_, _) => _trophyPagingFocus = 0;
                 var content = new DockPanel();
                 var art = new Image { Width = 58, Height = 76, Margin = new Thickness(0, 0, 16, 0), Stretch = Stretch.UniformToFill, Source = _images.Convert(game.ArtworkSource!, typeof(ImageSource), 120, System.Globalization.CultureInfo.CurrentCulture) as ImageSource };
                 DockPanel.SetDock(art, Dock.Left); content.Children.Add(art);
                 var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
                 title.Children.Add(new TextBlock { Text = game.Title, FontSize = 21, TextWrapping = TextWrapping.Wrap, MaxHeight = 58, TextTrimming = TextTrimming.CharacterEllipsis });
-                title.Children.Add(new TextBlock { Text = "Ver logros", FontSize = 17, Margin = new Thickness(0, 7, 0, 0) }); content.Children.Add(title);
+                title.Children.Add(new TextBlock { Text = LocalizationService.Translate("Ver logros"), FontSize = 17, Margin = new Thickness(0, 7, 0, 0) }); content.Children.Add(title);
                 button.Content = content; button.HorizontalContentAlignment = HorizontalAlignment.Stretch; grid.Children.Add(button);
             }
             if (games.Length == 0) gamesPanel.Children.Add(Text("Importa juegos para consultar sus logros guardados.", 22));
@@ -200,16 +201,16 @@ public sealed partial class ControllerWindow
             {
                 var paging = new WrapPanel();
                 var previous = Button("←", () => { _page--; _trophyPagingFocus = -1; Render(); });
-                System.Windows.Automation.AutomationProperties.SetName(previous, "Página anterior"); previous.IsEnabled = _page > 0; paging.Children.Add(previous);
+                System.Windows.Automation.AutomationProperties.SetName(previous, LocalizationService.Translate("Página anterior")); previous.IsEnabled = _page > 0; paging.Children.Add(previous);
                 paging.Children.Add(Text($"{_page + 1} / {(games.Length + 11) / 12}", 22));
                 var next = Button("→", () => { _page++; _trophyPagingFocus = 1; Render(); });
-                System.Windows.Automation.AutomationProperties.SetName(next, "Página siguiente"); next.IsEnabled = (_page + 1) * 12 < games.Length; paging.Children.Add(next); gamesPanel.Children.Add(paging);
+                System.Windows.Automation.AutomationProperties.SetName(next, LocalizationService.Translate("Página siguiente")); next.IsEnabled = (_page + 1) * 12 < games.Length; paging.Children.Add(next); gamesPanel.Children.Add(paging);
             }
             if (_trophyPagingFocus != 0 && gamesPanel.Children.OfType<WrapPanel>().LastOrDefault() is { } pager)
             { var buttons = pager.Children.OfType<Button>().Where(b => b.IsEnabled).ToArray(); var target = _trophyPagingFocus < 0 ? buttons.FirstOrDefault() : buttons.LastOrDefault();
               _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => { if (generation == _trophyRenderGeneration && _screen == "Logros") { target?.Focus(); target?.BringIntoView(); } })); }
             else FocusFirst(gamesPanel);
         }
-        catch (Exception error) { if (!_closed && _screen == "Logros") gamesPanel.Children.Add(Text("No se pudieron cargar los juegos: " + error.Message, 22)); }
+        catch (Exception error) { if (!_closed && _screen == "Logros") gamesPanel.Children.Add(RawText(LocalizationService.Translate("No se pudieron cargar los juegos: ") + error.Message, 22)); }
     }
 }

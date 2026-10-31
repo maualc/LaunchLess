@@ -1,0 +1,117 @@
+using System.Globalization;
+using System.Reflection;
+using System.Resources;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace LauncherLess.Desktop.Services;
+
+public sealed record LanguageOption(string Code, string NativeName);
+public sealed record LocalizedOption(string Id, string Label);
+
+public static class LocalizationService
+{
+    public const string PreferenceKey = "ui.language";
+    private const string ResourceBaseName = "LauncherLess.Desktop.Resources.Strings";
+    private static readonly ResourceManager Resources = new(ResourceBaseName, typeof(LocalizationService).Assembly);
+    private static readonly IReadOnlyList<CompiledTemplate> Templates = LoadTemplates();
+    private static readonly IReadOnlyDictionary<string, string> Cultures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["en-US"] = "English",
+        ["es-ES"] = "Español",
+        ["pt-PT"] = "Português (Portugal)",
+        ["fr-FR"] = "Français",
+        ["ru-RU"] = "Русский",
+        ["de-DE"] = "Deutsch",
+        ["it-IT"] = "Italiano",
+        ["zh-CN"] = "简体中文",
+        ["ja-JP"] = "日本語"
+    };
+
+    private static readonly IReadOnlyList<LanguageOption> Supported = Cultures
+        .Select(pair => new LanguageOption(pair.Key, pair.Value))
+        .ToArray();
+
+    public static IReadOnlyList<LanguageOption> Languages => Supported;
+    public static string CurrentCode { get; private set; } = "en-US";
+    public static CultureInfo ProviderCulture { get; private set; } = CultureInfo.CurrentUICulture;
+
+    public static string NormalizeCode(string? code) => Cultures.ContainsKey(code ?? "") ? code! : "en-US";
+
+    public static string SetLanguage(string? code, CultureInfo? providerCulture = null)
+    {
+        ProviderCulture = providerCulture ?? ProviderCulture;
+        CurrentCode = NormalizeCode(code);
+        var culture = CultureInfo.GetCultureInfo(CurrentCode);
+        CultureInfo.CurrentUICulture = culture;
+        CultureInfo.DefaultThreadCurrentUICulture = culture;
+        return CurrentCode;
+    }
+
+    public static string Translate(string source)
+    {
+        if (string.IsNullOrEmpty(source)) return source;
+        var key = ResourceKey(source);
+        if (Resources.GetString(key, CultureInfo.CurrentUICulture) is { } exact) return exact;
+        foreach (var template in Templates)
+        {
+            var match = template.Pattern.Match(source);
+            if (!match.Success) continue;
+            var format = Resources.GetString(template.Key, CultureInfo.CurrentUICulture);
+            if (format is null) continue;
+            var arguments = template.ArgumentNames.Select(name => (object?)match.Groups[name].Value).ToArray();
+            try { return string.Format(CultureInfo.CurrentUICulture, format, arguments); }
+            catch (FormatException) { return source; }
+        }
+        return source;
+    }
+
+    public static string Format(string sourceTemplate, params object?[] arguments)
+    {
+        var translated = Translate(sourceTemplate);
+        return string.Format(CultureInfo.CurrentUICulture, translated, arguments);
+    }
+
+    public static string ResourceKey(string source) =>
+        "T_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source))).ToLowerInvariant()[..20];
+
+    private static IReadOnlyList<CompiledTemplate> LoadTemplates()
+    {
+        using var stream = typeof(LocalizationService).Assembly.GetManifestResourceStream("LauncherLess.Desktop.Resources.LocalizationTemplates.json");
+        if (stream is null) return [];
+        var templates = JsonSerializer.Deserialize<string[]>(stream) ?? [];
+        return templates
+            .Select(CompileTemplate)
+            .Where(template => template is not null)
+            .Select(template => template!)
+            .OrderByDescending(template => template.LiteralLength)
+            .ToArray();
+    }
+
+    private static CompiledTemplate? CompileTemplate(string source)
+    {
+        var pattern = new StringBuilder("^");
+        var argumentNames = new List<string>();
+        var literalLength = 0;
+        var offset = 0;
+        foreach (Match match in Regex.Matches(source, @"\{(\d+)\}"))
+        {
+            var literal = source[offset..match.Index];
+            pattern.Append(Regex.Escape(literal));
+            literalLength += literal.Length;
+            var argumentName = "arg" + match.Groups[1].Value;
+            pattern.Append("(?<").Append(argumentName).Append(">.*?)");
+            argumentNames.Add(argumentName);
+            offset = match.Index + match.Length;
+        }
+        if (argumentNames.Count == 0) return null;
+        var trailing = source[offset..];
+        pattern.Append(Regex.Escape(trailing)).Append('$');
+        literalLength += trailing.Length;
+        return new CompiledTemplate(source, ResourceKey(source), new Regex(pattern.ToString(), RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.Singleline), argumentNames, literalLength);
+    }
+
+    private sealed record CompiledTemplate(string Source, string Key, Regex Pattern, IReadOnlyList<string> ArgumentNames, int LiteralLength);
+}

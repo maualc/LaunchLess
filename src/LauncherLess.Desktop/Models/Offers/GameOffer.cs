@@ -176,11 +176,11 @@ public sealed record GameOffer(
         return OfferPromotionState.Unknown;
     }
     public bool IsUpcoming => GetPromotionState(DateTimeOffset.UtcNow) == OfferPromotionState.Upcoming;
-    public string CurrentPriceLabel => CurrentPrice?.ToDisplayString() ?? "Precio no disponible";
+    public string CurrentPriceLabel => CurrentPrice?.ToDisplayString() ?? LocalizationService.Translate("Precio no disponible");
     public string CardPriceLabel => Kind == GameOfferKind.Giveaway
         ? EffectivePromotionMode == OfferPromotionMode.TemporaryAccess
-            ? "Acceso temporal"
-            : IsUpcoming && StartsAtUtc is { } start ? $"Disponible {start.ToLocalTime():g}" : "Gratis"
+            ? LocalizationService.Translate("Acceso temporal")
+            : IsUpcoming && StartsAtUtc is { } start ? LocalizationService.Translate("Disponible") + " " + start.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) : LocalizationService.Translate("Gratis")
         : CurrentPriceLabel;
     public string OriginalPriceLabel => OriginalPrice?.ToDisplayString() ?? string.Empty;
     public string StoreBadgeLabel => Store switch
@@ -189,15 +189,15 @@ public sealed record GameOffer(
         "GOG.com" => "GOG",
         _ => Store.ToUpperInvariant()
     };
-    public string? ProductKindLabel => ProductKind switch
+    public string? ProductKindLabel => LocalizationService.Translate(ProductKind switch
     {
         OfferProductKind.Bundle => "Lote",
         OfferProductKind.Dlc => "DLC",
         OfferProductKind.InGameContent => "Contenido adicional",
         OfferProductKind.Beta => "Beta",
         _ => null
-    };
-    public string ShortKindLabel => IsUpcoming && EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway
+    } ?? "");
+    public string ShortKindLabel => LocalizationService.Translate(IsUpcoming && EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway
         ? "PRÓXIMAMENTE"
         : Kind switch
     {
@@ -205,8 +205,8 @@ public sealed record GameOffer(
         GameOfferKind.Giveaway => "GRATIS",
         GameOfferKind.Discount when DiscountPercent is > 0 => $"-{DiscountPercent}%",
         _ => "OFERTA"
-    };
-    public string KindLabel => IsUpcoming && EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway
+    });
+    public string KindLabel => LocalizationService.Translate(IsUpcoming && EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway
         ? "Gratis próximamente"
         : Kind switch
     {
@@ -214,10 +214,10 @@ public sealed record GameOffer(
         GameOfferKind.Giveaway => "Oferta gratuita",
         GameOfferKind.Discount => $"-{DiscountPercent ?? 0}%",
         _ => "Oferta"
-    };
-    public string StoreAndPlatformLabel => string.IsNullOrWhiteSpace(ActivationPlatform)
+    });
+    public string StoreAndPlatformLabel => LocalizationService.Translate(string.IsNullOrWhiteSpace(ActivationPlatform)
         ? $"{Store} · activación no indicada"
-        : $"{Store} · activa en {ActivationPlatform}";
+        : $"{Store} · activa en {ActivationPlatform}");
 }
 
 public sealed record OfferProviderBatch(

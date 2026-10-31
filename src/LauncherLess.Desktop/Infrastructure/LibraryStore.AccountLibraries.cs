@@ -80,7 +80,10 @@ public sealed partial class LibraryStore
             await using (var save = EpicCommand(connection, transaction, """
                 UPDATE GameCopies SET ExternalId=$external,LaunchTarget=$launch,WorkingDirectory=$working,PlaytimeSeconds=$seconds,PlaytimeState=$state,
                     SourceTitle=CASE WHEN SourceTitle='' THEN $title ELSE SourceTitle END,
-                    LastPlayedAtUtc=$last,LastSyncedAtUtc=$now,CoverUrl=COALESCE($cover,CoverUrl),InstallState=$install WHERE Id=$copy;
+                    LastPlayedAtUtc=$last,LastSyncedAtUtc=$now,CoverUrl=COALESCE($cover,CoverUrl),
+                    LaunchTarget=CASE WHEN InstallBackend='Gogdl' THEN LaunchTarget ELSE $launch END,
+                    WorkingDirectory=CASE WHEN InstallBackend='Gogdl' THEN WorkingDirectory ELSE $working END,
+                    InstallState=CASE WHEN InstallBackend='Gogdl' THEN InstallState ELSE $install END WHERE Id=$copy;
                 INSERT INTO GameCopyOwnership(AccountId,GameCopyId,IsPresent,LastSeenAtUtc,LastCompleteSyncId,PlaytimeSeconds,PlaytimeObservedAtUtc)
                 VALUES($account,$copy,1,$now,$run,$known,$observed)
                 ON CONFLICT(AccountId,GameCopyId) DO UPDATE SET IsPresent=1,LastSeenAtUtc=excluded.LastSeenAtUtc,

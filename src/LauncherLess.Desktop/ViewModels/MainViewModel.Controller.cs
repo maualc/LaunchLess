@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services;
 
 namespace LauncherLess.Desktop.ViewModels;
@@ -11,7 +12,7 @@ public sealed partial class MainViewModel
         if (_disposed || !await _controllerDiscovery.WaitAsync(0, cancellationToken)) return 0;
         try
         {
-            var games = await _store.GetGamesAsync("", "all", "Todas las colecciones", cancellationToken);
+            var games = await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, cancellationToken);
             var preferences = await _store.GetControllerPreferencesAsync();
             var changed = 0;
             var copies = games.SelectMany(game => game.Copies.Select(copy => (Game: game, Copy: copy)))
@@ -57,7 +58,8 @@ public sealed partial class MainViewModel
         var games = preset is null ? null : await new ControllerLibraryService(_store).LoadAsync(await _store.GetPreferenceAsync("controller.partial") != "false", preset);
         _controllerPreset = preset; _controllerPresetGames = games;
         ResetLibraryFilters();
-        if (preset is not null) _selectedSort = preset.Sort switch { "Recent" => "Jugados recientemente", "Playtime" => "Tiempo jugado", _ => "Orden alfabético" };
+        if (preset is not null) _selectedSort = preset.Sort switch { "Recent" => "recent", "Playtime" => "playtime", _ => "alphabetical" };
+        OnPropertyChanged(nameof(SelectedSort));
         ApplyLibraryFilters();
     }
 }

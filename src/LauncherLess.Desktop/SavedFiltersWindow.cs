@@ -11,7 +11,7 @@ public sealed class SavedFiltersWindow : Window
 {
     public SavedFiltersWindow(LibraryStore store, MainViewModel vm)
     {
-        Title = "Filtros guardados"; Width = 620; Height = 720; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Title = LocalizationService.Translate("Filtros guardados"); Width = 620; Height = 720; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
         var panel = new StackPanel { Margin = new Thickness(24) }; Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         var service = new ControllerLibraryService(store); var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
@@ -34,18 +34,18 @@ public sealed class SavedFiltersWindow : Window
                 Add("Eliminar", async () => { presets.Remove(preset); await service.SavePresetsAsync(presets); await Load(); }); panel.Children.Add(row);
             }
             var title = new TextBox { Text = editing?.Name ?? "Mi filtro", Margin = new Thickness(0, 12, 0, 8) }; panel.Children.Add(title);
-            var provider = new ComboBox { ItemsSource = new[] { "", "Steam", "Epic", "GOG", "Rockstar", "Equipo", "Emulador" }, SelectedIndex = 0 }; panel.Children.Add(new TextBlock { Text = "Tienda (vacío: todas)" }); panel.Children.Add(provider);
-            var collections = new[] { new SidebarCollection(0, "Todas las colecciones", new HashSet<long>()) }.Concat(await store.GetSidebarCollectionsAsync()).ToArray();
+            var provider = new ComboBox { ItemsSource = new[] { "", "Steam", "Epic", "GOG", "Rockstar", "Equipo", "Emulador" }, SelectedIndex = 0 }; panel.Children.Add(new TextBlock { Text = LocalizationService.Translate("Tienda (vacío: todas)") }); panel.Children.Add(provider);
+            var collections = new[] { new SidebarCollection(0, LocalizationService.Translate("Todas las colecciones"), new HashSet<long>()) }.Concat(await store.GetSidebarCollectionsAsync()).ToArray();
             var category = new ComboBox { ItemsSource = collections, DisplayMemberPath = "Name", SelectedIndex = 0 }; panel.Children.Add(category);
-            var search = new TextBox { Text = vm.SearchText }; panel.Children.Add(new TextBlock { Text = "Búsqueda" }); panel.Children.Add(search);
-            var favorite = new CheckBox { Content = "Favoritos" }; var installed = new CheckBox { Content = "Solo instalados" }; var hidden = new CheckBox { Content = "Ocultos" }; panel.Children.Add(favorite); panel.Children.Add(installed); panel.Children.Add(hidden);
+            var search = new TextBox { Text = vm.SearchText }; panel.Children.Add(new TextBlock { Text = LocalizationService.Translate("Búsqueda") }); panel.Children.Add(search);
+            var favorite = new CheckBox { Content = LocalizationService.Translate("Favoritos") }; var installed = new CheckBox { Content = LocalizationService.Translate("Solo instalados") }; var hidden = new CheckBox { Content = LocalizationService.Translate("Ocultos") }; panel.Children.Add(favorite); panel.Children.Add(installed); panel.Children.Add(hidden);
             var sort = new ComboBox { ItemsSource = new[] { "Title", "Recent", "Playtime" }, SelectedIndex = 0 }; panel.Children.Add(sort);
             if (editing is not null)
             {
                 provider.SelectedItem = editing.Provider; category.SelectedItem = collections.FirstOrDefault(c => c.Id == editing.CollectionId) ?? collections[0];
                 search.Text = editing.Search; favorite.IsChecked = editing.Favorites; installed.IsChecked = editing.Installed; hidden.IsChecked = editing.Hidden; sort.SelectedItem = editing.Sort;
             }
-            var save = new Button { Content = "Guardar filtro", Margin = new Thickness(0, 12, 0, 0) };
+            var save = new Button { Content = LocalizationService.Translate("Guardar filtro"), Margin = new Thickness(0, 12, 0, 0) };
             save.Click += async (_, _) =>
             {
                 try
@@ -57,7 +57,7 @@ public sealed class SavedFiltersWindow : Window
                 }
                 catch (Exception e) { status.Text = e.Message; }
             }; panel.Children.Add(save);
-            var clear = new Button { Content = "Quitar filtro guardado de la biblioteca", Margin = new Thickness(0, 12, 0, 0) };
+            var clear = new Button { Content = LocalizationService.Translate("Quitar filtro guardado de la biblioteca"), Margin = new Thickness(0, 12, 0, 0) };
             clear.Click += async (_, _) => { await vm.ApplyControllerPresetAsync(null); Close(); }; panel.Children.Add(clear);
         }
         Loaded += async (_, _) => { try { await Load(); } catch (Exception e) { status.Text = e.Message; } };

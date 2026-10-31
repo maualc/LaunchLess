@@ -6,6 +6,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public sealed partial class LibraryStore(string databasePath)
 {
+    public const string AllCollectionsId = "__all_collections";
     public string DatabasePath => databasePath;
     private readonly string _connectionString = new SqliteConnectionStringBuilder
     {
@@ -79,7 +80,7 @@ public sealed partial class LibraryStore(string databasePath)
             ORDER BY g.IsFavorite DESC, g.Title COLLATE NOCASE;
             """;
         command.Parameters.AddWithValue("$filter", filter);
-        command.Parameters.AddWithValue("$collection", collection == "Todas las colecciones" ? "" : collection);
+        command.Parameters.AddWithValue("$collection", collection is "Todas las colecciones" or AllCollectionsId ? "" : collection);
         command.Parameters.AddWithValue("$search", search.Trim());
         return await ReadGamesAsync(command, cancellationToken);
     }
@@ -896,7 +897,7 @@ public sealed partial class LibraryStore(string databasePath)
                          WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1) THEN 'Missing'
                          WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o WHERE o.GameCopyId=c.Id) THEN
                            CASE WHEN EXISTS(SELECT 1 FROM ProviderAccounts a WHERE a.Provider=c.Store AND a.IsActive=1) THEN 'OtherAccount' ELSE 'Disconnected' END
-                         ELSE 'Local' END,c.ManagedBy,c.CoverUrl,c.BackgroundUrl,c.CoverCachePath,c.BackgroundCachePath,c.PlaytimeState,c.SourceTitle,c.LastSyncedAtUtc,g.AddedAtUtc
+                         ELSE 'Local' END,c.ManagedBy,c.CoverUrl,c.BackgroundUrl,c.CoverCachePath,c.BackgroundCachePath,c.PlaytimeState,c.SourceTitle,c.LastSyncedAtUtc,g.AddedAtUtc,c.InstallBackend
                 FROM GameCopies c JOIN Games g ON g.Id=c.GameId WHERE c.GameId IN ({string.Join(",", parameters)})
                 ORDER BY CASE Store WHEN 'Equipo' THEN 0 ELSE 1 END, Store COLLATE NOCASE;
                 """;
@@ -924,7 +925,8 @@ public sealed partial class LibraryStore(string databasePath)
                     copiesReader.IsDBNull(16) ? null : copiesReader.GetString(16), copiesReader.IsDBNull(17) ? null : copiesReader.GetString(17),
                     copiesReader.IsDBNull(18) ? null : copiesReader.GetString(18), copiesReader.IsDBNull(19) ? null : copiesReader.GetString(19), copiesReader.GetString(20), copiesReader.GetString(21),
                     copiesReader.IsDBNull(22) ? null : DateTimeOffset.Parse(copiesReader.GetString(22), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
-                    DateTimeOffset.Parse(copiesReader.GetString(23), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)));
+                    DateTimeOffset.Parse(copiesReader.GetString(23), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                    copiesReader.IsDBNull(24) ? null : copiesReader.GetString(24)));
             }
         }
         var metadataImages = games.ToDictionary(game => game.Id, _ => new Dictionary<MetadataImageRole, string>());

@@ -48,10 +48,14 @@ public partial class MainWindow : Window
     {
     }
 
-    public MainWindow(string databasePath)
+    public MainWindow(string databasePath) : this(databasePath, new LibraryStore(databasePath))
+    {
+    }
+
+    internal MainWindow(string databasePath, LibraryStore initializedStore)
     {
         InitializeComponent();
-        var store = _store = new LibraryStore(databasePath);
+        var store = _store = initializedStore;
         _backupService = new LibraryBackupService(store);
         _steamApi = new SteamWebApiClient();
         var steam = new SteamIntegrationService(store, _steamApi);
@@ -76,6 +80,8 @@ public partial class MainWindow : Window
         _viewModel.OffersFeedUpdated += feed => _ = Dispatcher.BeginInvoke(new Action(() => _viewModel.ApplyOffersFeed(feed)));
         _viewModel.OfferEditorialViewAllRequested += OfferEditorialViewAllRequested;
         _viewModel.AddGameRequested += AddGameRequested;
+        _viewModel.DownloadSetupRequested += ViewModel_DownloadSetupRequested;
+        _viewModel.GogAuthenticationRequested += ViewModel_GogAuthenticationRequested;
         _viewModel.EditGameRequested += EditGameRequested;
         _viewModel.ManageGroupsRequested += ManageGroupsRequested;
         _viewModel.ThemeChanged += ApplyTheme;
@@ -140,6 +146,8 @@ public partial class MainWindow : Window
             _offerCarouselElapsed.Stop();
             _syncCoordinator.StatusChanged -= SyncCoordinator_StatusChanged;
             _viewModel.OfferEditorialViewAllRequested -= OfferEditorialViewAllRequested;
+            _viewModel.DownloadSetupRequested -= ViewModel_DownloadSetupRequested;
+            _viewModel.GogAuthenticationRequested -= ViewModel_GogAuthenticationRequested;
             _viewModel.PropertyChanged -= OffersViewModel_PropertyChanged;
             await _syncCoordinator.DisposeAsync();
             _storefrontSessions.Dispose();
@@ -161,6 +169,7 @@ public partial class MainWindow : Window
     {
         _viewModel.SetIsThereAnyDealApiKeyConfigured(_offersCredentials.IsConfigured);
         await _viewModel.LoadAsync();
+        await _viewModel.InitializeDownloadsAsync(_exitCancellation.Token);
         await _storefrontSessions.InitializeAsync(_exitCancellation.Token);
         if (_viewModel.OffersAutoRefreshEnabled) _ = BootstrapMissingOfferSourcesAsync();
         await DeliverPendingOfferNotificationsAsync(_exitCancellation.Token);
@@ -176,6 +185,55 @@ public partial class MainWindow : Window
         UpdateSyncPresentation(_syncCoordinator.Status);
         _ = _syncCoordinator.TickAsync();
         if (await _store.GetPreferenceAsync("controller.startup") == "true" && IsVisible) OpenControllerMode();
+    }
+
+    private async void ViewModel_DownloadSetupRequested(object? sender, DownloadSetupRequestedEventArgs e)
+    {
+        try
+        {
+            if (e.Copy.Store == "GOG" && !_viewModel.IsGogDownloadConnected && !await ConnectGogDownloadsInteractivelyAsync()) return;
+            var root = e.Copy.IsInstalled ? e.Copy.WorkingDirectory
+                : await _store.GetPreferenceAsync("downloads.installRoot") ?? Services.Downloads.DownloadQueueManager.DefaultInstallRoot;
+            var language = await _store.GetPreferenceAsync("downloads.language") ?? LocalizationService.CurrentCode;
+            var setup = new DownloadSetupWindow(e.Game, e.Copy, root, language, e.Operation) { Owner = this };
+            setup.Loaded += async (_, _) =>
+            {
+                try { setup.SetEstimatedSize(await _viewModel.EstimateDownloadSizeAsync(e.Copy, language, _exitCancellation.Token)); }
+                catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+                catch (Exception) { setup.SetEstimatedSize(null); }
+            };
+            if (setup.ShowDialog() != true) return;
+            await _store.SetPreferenceAsync("downloads.installRoot", e.Copy.IsInstalled ? root : setup.InstallLocation);
+            await _store.SetPreferenceAsync("downloads.language", setup.SelectedLanguage);
+            await _viewModel.EnqueueDownloadAsync(e.Copy, e.Game.Title, setup.InstallLocation, setup.SelectedLanguage, setup.SelectedOperation, setup.EstimatedSizeBytes, _exitCancellation.Token);
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("Descargas"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void ViewModel_GogAuthenticationRequested(object? sender, EventArgs e)
+    {
+        await ConnectGogDownloadsInteractivelyAsync();
+    }
+
+    private async Task<bool> ConnectGogDownloadsInteractivelyAsync()
+    {
+        var window = new GogAuthenticationWindow { Owner = this };
+        if (window.ShowDialog() != true || string.IsNullOrWhiteSpace(window.AuthorizationCode)) return false;
+        try
+        {
+            await _viewModel.ConnectGogDownloadsAsync(window.AuthorizationCode, _exitCancellation.Token);
+            return true;
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { return false; }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("Conectar cuenta GOG"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
     }
 
     private async Task BootstrapMissingOfferSourcesAsync()
@@ -200,10 +258,12 @@ public partial class MainWindow : Window
             if (_syncPauseMenuItem is { } pauseMenu)
             {
                 pauseMenu.Checked = _syncCoordinator.IsPaused;
-                pauseMenu.Text = _syncCoordinator.IsPaused ? "Reanudar sincronización automática" : "Pausar sincronización automática";
+                pauseMenu.Text = LocalizationService.Translate(_syncCoordinator.IsPaused ? "Reanudar sincronización automática" : "Pausar sincronización automática");
             }
             AutoSyncToggle.IsChecked = !string.Equals(await _store.GetPreferenceAsync("sync.enabled"), "false", StringComparison.OrdinalIgnoreCase);
             SyncIntervalCombo.SelectedItem = await _store.GetPreferenceAsync("sync.intervalHours") ?? "4";
+            var savedLanguage = await _store.GetPreferenceAsync(LocalizationService.PreferenceKey);
+            LanguageCombo.SelectedValue = LocalizationService.NormalizeCode(savedLanguage ?? LocalizationService.CurrentCode);
             StartWithWindowsToggle.IsChecked = StartupRegistryService.IsEnabled();
             StartInTrayToggle.IsChecked = string.Equals(await _store.GetPreferenceAsync("startup.tray"), "true", StringComparison.OrdinalIgnoreCase);
         }
@@ -395,27 +455,27 @@ public partial class MainWindow : Window
     private Forms.NotifyIcon CreateTrayIcon()
     {
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Abrir LauncherLess", null, (_, _) => BringToFront());
-        menu.Items.Add("Sincronizar ahora", null, async (_, _) => await _syncCoordinator.SyncNowAsync());
-        _syncStatusMenuItem = new Forms.ToolStripMenuItem("Sincronización lista") { Enabled = false };
+        menu.Items.Add(LocalizationService.Translate("Abrir LauncherLess"), null, (_, _) => BringToFront());
+        menu.Items.Add(LocalizationService.Translate("Sincronizar ahora"), null, async (_, _) => await _syncCoordinator.SyncNowAsync());
+        _syncStatusMenuItem = new Forms.ToolStripMenuItem(LocalizationService.Translate("Sincronización lista")) { Enabled = false };
         menu.Items.Add(_syncStatusMenuItem);
-        _cancelPendingSyncMenuItem = new Forms.ToolStripMenuItem("Cancelar sincronización pendiente") { Enabled = false };
+        _cancelPendingSyncMenuItem = new Forms.ToolStripMenuItem(LocalizationService.Translate("Cancelar sincronización pendiente")) { Enabled = false };
         _cancelPendingSyncMenuItem.Click += (_, _) => _syncCoordinator.CancelPendingManualSync();
         menu.Items.Add(_cancelPendingSyncMenuItem);
         menu.Items.Add(new Forms.ToolStripSeparator());
-        var pause = new Forms.ToolStripMenuItem("Pausar sincronización automática") { CheckOnClick = true };
+        var pause = new Forms.ToolStripMenuItem(LocalizationService.Translate("Pausar sincronización automática")) { CheckOnClick = true };
         _syncPauseMenuItem = pause;
         pause.CheckedChanged += async (_, _) =>
         {
             if (_syncCoordinator.IsPaused == pause.Checked) return;
             _syncCoordinator.IsPaused = pause.Checked;
             await _store.SetPreferenceAsync("sync.paused", pause.Checked ? "true" : "false");
-            pause.Text = pause.Checked ? "Reanudar sincronización automática" : "Pausar sincronización automática";
+            pause.Text = LocalizationService.Translate(pause.Checked ? "Reanudar sincronización automática" : "Pausar sincronización automática");
         };
         menu.Items.Add(pause);
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Salir", null, async (_, _) => await ExitFromTrayAsync());
-        var icon = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Application, Text = "LauncherLess está en ejecución", ContextMenuStrip = menu, Visible = true };
+        menu.Items.Add(LocalizationService.Translate("Salir"), null, async (_, _) => await ExitFromTrayAsync());
+        var icon = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Application, Text = LocalizationService.Translate("LauncherLess está en ejecución"), ContextMenuStrip = menu, Visible = true };
         icon.DoubleClick += (_, _) => BringToFront();
         return icon;
     }
@@ -449,7 +509,7 @@ public partial class MainWindow : Window
         if (e.Category is Microsoft.Win32.UserPreferenceCategory.General or Microsoft.Win32.UserPreferenceCategory.Color)
             Dispatcher.BeginInvoke(new Action(() =>
             {
-                if (_viewModel.ThemePreference == "Sistema") ApplyTheme("Sistema");
+                if (_viewModel.ThemePreference == "system") ApplyTheme("system");
                 UpdateOfferCarouselTimer();
             }));
     }
@@ -462,6 +522,12 @@ public partial class MainWindow : Window
     private async void SyncIntervalCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (IsLoaded && !_loadingSettings && SyncIntervalCombo.SelectedItem is string hours) await _store.SetPreferenceAsync("sync.intervalHours", hours);
+    }
+
+    private async void LanguageCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _loadingSettings || LanguageCombo.SelectedValue is not string code) return;
+        await _store.SetPreferenceAsync(LocalizationService.PreferenceKey, code);
     }
 
     private async void StartWithWindowsToggle_Changed(object sender, RoutedEventArgs e)
@@ -495,7 +561,7 @@ public partial class MainWindow : Window
         AutoSyncToggle.IsChecked = true; SyncIntervalCombo.SelectedItem = "4";
         StartWithWindowsToggle.IsChecked = false; StartInTrayToggle.IsChecked = false;
         _syncCoordinator.IsPaused = false;
-        if (_syncPauseMenuItem is { } pauseMenu) { pauseMenu.Checked = false; pauseMenu.Text = "Pausar sincronización automática"; }
+        if (_syncPauseMenuItem is { } pauseMenu) { pauseMenu.Checked = false; pauseMenu.Text = LocalizationService.Translate("Pausar sincronización automática"); }
         _loadingSettings = false;
         try { StartupRegistryService.SetEnabled(false, false); }
         catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo cambiar el inicio de Windows", MessageBoxButton.OK, MessageBoxImage.Warning); }
@@ -743,8 +809,8 @@ public partial class MainWindow : Window
     {
         var useLight = theme switch
         {
-            "Claro" => true,
-            "Sistema" => IsWindowsLightTheme(),
+            "light" => true,
+            "system" => IsWindowsLightTheme(),
             _ => false
         };
 
@@ -795,11 +861,11 @@ public partial class MainWindow : Window
         var custom = Application.Current.MainWindow is MainWindow window ? window._viewModel.CustomAccentHex : "#66C0F4";
         var hex = value switch
         {
-            "Steam" => "#66C0F4",
-            "Verde" => "#83C55B",
-            "Violeta" => "#B59CFF",
-            "Ámbar" => "#E8AB4A",
-            "Personalizado" => custom,
+            "steam" => "#66C0F4",
+            "green" => "#83C55B",
+            "violet" => "#B59CFF",
+            "amber" => "#E8AB4A",
+            "custom" => custom,
             _ => value
         };
         try
@@ -814,13 +880,13 @@ public partial class MainWindow : Window
 
     private static void ApplyCoverSize(string size)
     {
-        var (width, height) = size switch { "Pequeño" => (120d, 180d), "Grande" => (190d, 285d), _ => (154d, 231d) };
+        var (width, height) = size switch { "small" => (120d, 180d), "large" => (190d, 285d), _ => (154d, 231d) };
         Application.Current.Resources["LibraryCoverWidth"] = width;
         Application.Current.Resources["LibraryCoverHeight"] = height;
     }
 
     private static void ApplyDensity(string density) =>
-        Application.Current.Resources["LibraryRowPadding"] = density == "Compacta" ? new Thickness(3, 2, 3, 2) : new Thickness(7, 5, 7, 5);
+        Application.Current.Resources["LibraryRowPadding"] = density == "compact" ? new Thickness(3, 2, 3, 2) : new Thickness(7, 5, 7, 5);
 
     private static bool IsWindowsLightTheme()
     {

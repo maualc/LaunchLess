@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models.Offers;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Offers;
@@ -119,7 +120,7 @@ public sealed partial class ControllerWindow
             await _vm.EnsureControllerOfferCatalogAsync(_storeLifetime.Token);
             var library = await Task.Run(async () =>
             {
-                var games = await _store.GetGamesAsync("", "all", "Todas las colecciones", _storeLifetime.Token);
+                var games = await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, _storeLifetime.Token);
                 var manualLinks = await _store.GetOfferProductLinksAsync("IsThereAnyDeal", _storeLifetime.Token);
                 var preferences = await _store.GetControllerPreferencesAsync();
                 return (Games: games, ManualLinks: manualLinks, Preferences: preferences);
@@ -168,7 +169,7 @@ public sealed partial class ControllerWindow
             button.MinWidth = _storeRoot.ActualWidth >= 1000 ? 174 : 148;
             _storeMenuButtons.Add(button); _storeMenu.Children.Add(button);
         }
-        var heading = new TextBlock { Text = "Ofertas", FontSize = 28, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 0) };
+        var heading = new TextBlock { Text = LocalizationService.Translate("Ofertas"), FontSize = 28, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 0) };
         _storeToolbar.Children.Add(heading);
         AddStoreTool("Buscar", SearchControllerStore);
         AddStoreTool("Filtros", ShowControllerStoreFilters);
@@ -178,7 +179,7 @@ public sealed partial class ControllerWindow
         if (snapshot is null) { _storeContent.Children.Add(Text("No se ha podido leer el catálogo de ofertas.", 24)); _storeContent.Children.Add(StoreButton("Reintentar", () => _ = Safe(LoadControllerStoreAsync))); return; }
         if (snapshot.IsPartial || snapshot.IsStale)
             _storeContent.Children.Add(Text(snapshot.IsPartial ? "Catálogo incompleto · algunas tiendas aún no han terminado de actualizar." : "Mostrando ofertas guardadas · comprueba el precio en la tienda.", 17));
-        if (!string.IsNullOrWhiteSpace(_vm.ControllerOfferFeedStatus)) _storeContent.Children.Add(Text(_vm.ControllerOfferFeedStatus, 15));
+        if (!string.IsNullOrWhiteSpace(_vm.ControllerOfferFeedStatus)) _storeContent.Children.Add(RawText(_vm.ControllerOfferFeedStatus, 15));
         if (_storeRoute == ControllerStoreRoute.Detail && _storeSelectedItem is not null)
         {
             RenderControllerStoreDetail(_storeSelectedItem); RestoreControllerStoreFocus(); return;
@@ -195,7 +196,7 @@ public sealed partial class ControllerWindow
         if (featured.Count > 0)
         {
             _storeSelectedItem = featured.FirstOrDefault(item => item.Offer.StableKey == _storeReturnFocusKey) ?? featured[0];
-            var hero = StoreButton("Ver detalles de " + _storeSelectedItem.Offer.Title, () => OpenControllerStoreDetail(_storeSelectedItem));
+        var hero = StoreButton("Ver detalles", () => OpenControllerStoreDetail(_storeSelectedItem));
             hero.Tag = _storeSelectedItem.OfferKey; hero.HorizontalContentAlignment = HorizontalAlignment.Stretch; hero.Padding = new Thickness(0);
             var heroGrid = new Grid { Height = Math.Clamp(_storeRoot.ActualHeight * .42, 205, 350), ClipToBounds = true };
             var heroSource = _storeSelectedItem.Offer.HeroImageUrl ?? _storeSelectedItem.Offer.ImageUrl;
@@ -209,7 +210,7 @@ public sealed partial class ControllerWindow
             var heroPrice = new TextBlock { Text = $"{_storeSelectedItem.Offer.Store} · {StoreDiscountText(_storeSelectedItem.Offer)} · {_storeSelectedItem.Offer.CardPriceLabel}", FontSize = 19, TextWrapping = TextWrapping.Wrap };
             _storeHeroTitle = heroTitle; _storeHeroPrice = heroPrice;
             copy.Children.Add(heroTitle); copy.Children.Add(heroPrice);
-            if (!string.IsNullOrWhiteSpace(_storeSelectedItem.Offer.Description)) copy.Children.Add(Text(CleanStoreDescription(_storeSelectedItem.Offer.Description), 17));
+            if (!string.IsNullOrWhiteSpace(_storeSelectedItem.Offer.Description)) copy.Children.Add(RawText(CleanStoreDescription(_storeSelectedItem.Offer.Description), 17));
             overlay.Child = copy; heroGrid.Children.Add(overlay); hero.Content = heroGrid;
             hero.GotKeyboardFocus += (_, _) => PreviewControllerStoreOffer(_storeSelectedItem);
             _storeContent.Children.Add(hero); _storeItemButtons.Add(hero);
@@ -246,7 +247,8 @@ public sealed partial class ControllerWindow
         var availableWidth = Math.Max(420, _storeRoot.ActualWidth - (_storeRoot.ActualWidth >= 1000 ? 250 : 32));
         _storeColumns = Math.Clamp((int)(availableWidth / 216), 2, 6);
         _storeContent.Children.Add(Text(CategoryLabel(_storeQuery.Category), 27));
-        if (!string.IsNullOrWhiteSpace(_storeQuery.Search)) _storeContent.Children.Add(Text($"Resultados para «{_storeQuery.Search}»", 18));
+        if (!string.IsNullOrWhiteSpace(_storeQuery.Search))
+            _storeContent.Children.Add(RawText(LocalizationService.Translate($"Resultados para «{_storeQuery.Search}»"), 18));
         if (results.Count == 0)
         {
             var empty = _storeQuery.Category == ControllerStoreCategory.Tracked ? "No hay ofertas vigentes en esta lista de seguimiento." : "No hay ofertas que coincidan con estos filtros.";
@@ -267,7 +269,7 @@ public sealed partial class ControllerWindow
 
     private Button CreateControllerStoreCard(ControllerStoreItem item, int columns, double width = 220)
     {
-        var button = StoreButton(item.Offer.Title + " · " + StoreDiscountText(item.Offer) + " · " + item.Offer.CardPriceLabel,
+        var button = RawStoreButton(item.Offer.Title + " · " + StoreDiscountText(item.Offer) + " · " + item.Offer.CardPriceLabel,
             () => OpenControllerStoreDetail(item));
         button.Tag = item.OfferKey; button.Width = width; button.Margin = new Thickness(5, 4, 5, 6);
         button.HorizontalContentAlignment = HorizontalAlignment.Stretch; button.VerticalContentAlignment = VerticalAlignment.Stretch;
@@ -279,9 +281,9 @@ public sealed partial class ControllerWindow
         stack.Children.Add(art);
         var title = new TextBlock { Text = item.Offer.Title, FontSize = 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 52, Margin = new Thickness(1, 7, 1, 2) };
         stack.Children.Add(title);
-        if (item.Offer.ProductKindLabel is { } productKind) stack.Children.Add(Text(productKind, 14));
-        stack.Children.Add(Text($"{item.Offer.Store} · {StoreDiscountText(item.Offer)}", 15));
-        stack.Children.Add(Text(item.Offer.CardPriceLabel + (item.Offer.OriginalPrice is { } oldPrice ? "  ·  Antes " + oldPrice.ToDisplayString() : ""), 16));
+        if (item.Offer.ProductKindLabel is { } productKind) stack.Children.Add(RawText(productKind, 14));
+        stack.Children.Add(RawText($"{item.Offer.Store} · {StoreDiscountText(item.Offer)}", 15));
+        stack.Children.Add(RawText(item.Offer.CardPriceLabel + (item.Offer.OriginalPrice is { } oldPrice ? "  ·  " + LocalizationService.Translate("Antes: ") + oldPrice.ToDisplayString() : ""), 16));
         if (item.OwnedGameId.HasValue) stack.Children.Add(Text("En tu biblioteca", 14));
         if (item.ControllerSupport is ControllerSupport.Full or ControllerSupport.Partial)
             stack.Children.Add(Text(item.ControllerSupport == ControllerSupport.Full ? "Compatible con mando" : "Compatible parcialmente", 14));
@@ -301,12 +303,12 @@ public sealed partial class ControllerWindow
         var art = new Border { Background = Brushes.Black, Child = artwork };
         Grid.SetColumn(art, 0); grid.Children.Add(art);
         var info = new StackPanel { Margin = new Thickness(30, 0, 15, 12) };
-        info.Children.Add(Text(item.Offer.Title, 34));
-        info.Children.Add(Text(item.Offer.StoreAndPlatformLabel, 19));
-        info.Children.Add(Text(item.Offer.ProductKindLabel ?? item.Offer.KindLabel, 19));
-        info.Children.Add(Text($"{StoreDiscountText(item.Offer)}  ·  {item.Offer.CardPriceLabel}", 26));
-        if (item.Offer.OriginalPrice is { } original) info.Children.Add(Text("Antes: " + original.ToDisplayString(), 19));
-        if (item.Offer.EndsAtUtc is { } expiry) info.Children.Add(Text("Termina " + expiry.ToLocalTime().ToString("g"), 18));
+        info.Children.Add(RawText(item.Offer.Title, 34));
+        info.Children.Add(RawText(item.Offer.StoreAndPlatformLabel, 19));
+        info.Children.Add(RawText(item.Offer.ProductKindLabel ?? item.Offer.KindLabel, 19));
+        info.Children.Add(RawText($"{StoreDiscountText(item.Offer)}  ·  {item.Offer.CardPriceLabel}", 26));
+        if (item.Offer.OriginalPrice is { } original) info.Children.Add(RawText(LocalizationService.Translate("Antes: ") + original.ToDisplayString(), 19));
+        if (item.Offer.EndsAtUtc is { } expiry) info.Children.Add(RawText(LocalizationService.Translate("Termina ") + expiry.ToLocalTime().ToString("g"), 18));
         if (item.OwnedGameId.HasValue) info.Children.Add(Text("En tu biblioteca", 18));
         info.Children.Add(Text(item.ControllerSupport switch
         {
@@ -317,8 +319,8 @@ public sealed partial class ControllerWindow
         }, 18));
         if (item.Offer.GetPromotionState(DateTimeOffset.UtcNow) == OfferPromotionState.Ended)
             info.Children.Add(Text("Esta oferta ha terminado.", 18));
-        if (!string.IsNullOrWhiteSpace(item.SupportEvidence)) info.Children.Add(Text(item.SupportEvidence, 15));
-        if (!string.IsNullOrWhiteSpace(item.Offer.Description)) info.Children.Add(Text(CleanStoreDescription(item.Offer.Description), 18));
+        if (!string.IsNullOrWhiteSpace(item.SupportEvidence)) info.Children.Add(RawText(item.SupportEvidence, 15));
+        if (!string.IsNullOrWhiteSpace(item.Offer.Description)) info.Children.Add(RawText(CleanStoreDescription(item.Offer.Description), 18));
         var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
         var open = StoreButton(item.Offer.Kind == GameOfferKind.Giveaway ? "Reclamar en la tienda" : "Ver oferta en la tienda", () => OpenControllerOfferUrl(item));
         open.IsEnabled = IsControllerOfferActionable(item.Offer); actions.Children.Add(open);
@@ -341,7 +343,7 @@ public sealed partial class ControllerWindow
     {
         if (!IsControllerOfferActionable(item.Offer) || item.Offer.Url is not { } url
             || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || !OfferUrlPolicy.IsTrustedOfferUrl(uri))
-        { _notice.Text = "El enlace de esta oferta no está disponible o no es seguro."; return; }
+        { _notice.Text = LocalizationService.Translate("El enlace de esta oferta no está disponible o no es seguro."); return; }
         _openOffer(uri.AbsoluteUri);
     }
 
@@ -398,6 +400,13 @@ public sealed partial class ControllerWindow
     private Button StoreButton(string label, Action action)
     {
         var button = Button(label, action); button.MinHeight = 48; button.FontSize = 18; button.Margin = new Thickness(0, 3, 8, 3);
+        button.GotKeyboardFocus += (_, _) => MoveConsoleFocus(button);
+        return button;
+    }
+
+    private Button RawStoreButton(string label, Action action)
+    {
+        var button = RawButton(label, action); button.MinHeight = 48; button.FontSize = 18; button.Margin = new Thickness(0, 3, 8, 3);
         button.GotKeyboardFocus += (_, _) => MoveConsoleFocus(button);
         return button;
     }
@@ -535,7 +544,7 @@ public sealed partial class ControllerWindow
     };
 
     private static string StoreDiscountText(GameOffer offer) => offer.Kind == GameOfferKind.Giveaway
-        ? "GRATIS" : offer.DiscountPercent is { } value ? $"-{value}%" : "Oferta";
+        ? LocalizationService.Translate("Gratis") : offer.DiscountPercent is { } value ? $"-{value}%" : LocalizationService.Translate("Oferta");
 
     private static string CleanStoreDescription(string value) =>
         Regex.Replace(WebUtility.HtmlDecode(Regex.Replace(value, "<[^>]+>", " ")), "\\s+", " ").Trim();

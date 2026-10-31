@@ -17,7 +17,7 @@ public sealed class OfferGameLinkWindow : Window
 
     public OfferGameLinkWindow(IReadOnlyList<Game> games, bool hasExistingLink)
     {
-        Title = "Vincular oferta a un juego";
+        Title = LocalizationService.Translate("Vincular oferta a un juego");
         Width = 680;
         Height = 620;
         MinWidth = 560;
@@ -55,14 +55,14 @@ public sealed class OfferGameLinkWindow : Window
         root.Children.Add(footer);
 
         var content = new StackPanel();
-        content.Children.Add(new TextBlock { Text = "Vincular oferta a un juego", FontSize = 24, FontWeight = FontWeights.SemiBold });
+        content.Children.Add(new TextBlock { Text = LocalizationService.Translate("Vincular oferta a un juego"), FontSize = 24, FontWeight = FontWeights.SemiBold });
         content.Children.Add(new TextBlock
         {
-            Text = "El vínculo es manual y solo se usa para mostrar esta oferta junto al juego seleccionado. No cambia la propiedad ni las copias de la biblioteca.",
+            Text = LocalizationService.Translate("El vínculo es manual y solo se usa para mostrar esta oferta junto al juego seleccionado. No cambia la propiedad ni las copias de la biblioteca."),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 7, 0, 14)
         });
-        var search = new TextBox { MinHeight = 36, Padding = new Thickness(9, 5, 9, 5), ToolTip = "Filtrar juegos por título" };
+        var search = new TextBox { MinHeight = 36, Padding = new Thickness(9, 5, 9, 5), ToolTip = LocalizationService.Translate("Filtrar juegos por título") };
         search.TextChanged += (_, _) => gamesView.Refresh();
         content.Children.Add(search);
         gamesView.Filter = item => item is Game game && game.Title.Contains(search.Text.Trim(), StringComparison.CurrentCultureIgnoreCase);
@@ -93,7 +93,7 @@ public sealed class OfferWatchSettingsWindow : Window
     public OfferWatchSettingsWindow(GameOffer offer, OfferWatchRule? existingRule)
     {
         _currencyReference = offer.CurrentPrice ?? throw new InvalidOperationException("Esta oferta no tiene un precio verificable.");
-        Title = "Alerta de precio";
+        Title = LocalizationService.Translate("Alerta de precio");
         Width = 500;
         Height = 350;
         MinWidth = 440;
@@ -105,10 +105,10 @@ public sealed class OfferWatchSettingsWindow : Window
         var root = new DockPanel { Margin = new Thickness(24) };
         var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
         DockPanel.SetDock(footer, Dock.Bottom);
-        var cancel = new Button { Content = "Cancelar", MinHeight = 38, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = LocalizationService.Translate("Cancelar"), MinHeight = 38, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 8, 0) };
         cancel.SetResourceReference(StyleProperty, "SecondaryButton");
         cancel.Click += (_, _) => DialogResult = false;
-        var save = new Button { Content = "Guardar alerta", MinHeight = 38, Padding = new Thickness(12, 6, 12, 6) };
+        var save = new Button { Content = LocalizationService.Translate("Guardar alerta"), MinHeight = 38, Padding = new Thickness(12, 6, 12, 6) };
         save.SetResourceReference(StyleProperty, "PrimaryButton");
         save.Click += Save_Click;
         footer.Children.Add(cancel);
@@ -116,7 +116,7 @@ public sealed class OfferWatchSettingsWindow : Window
         root.Children.Add(footer);
 
         var content = new StackPanel();
-        content.Children.Add(new TextBlock { Text = "Avisarme cuando baje", FontSize = 24, FontWeight = FontWeights.SemiBold });
+        content.Children.Add(new TextBlock { Text = LocalizationService.Translate("Avisarme cuando baje"), FontSize = 24, FontWeight = FontWeights.SemiBold });
         content.Children.Add(new TextBlock { Text = offer.Title, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 12) });
         content.Children.Add(new TextBlock { Text = $"Precio de referencia: {_currencyReference.ToDisplayString()} · {offer.Store}", Opacity = .78, TextWrapping = TextWrapping.Wrap });
         content.Children.Add(new TextBlock { Text = $"Precio máximo ({_currencyReference.Currency})", Margin = new Thickness(0, 16, 0, 5) });
@@ -128,7 +128,7 @@ public sealed class OfferWatchSettingsWindow : Window
         {
             Content = new TextBlock
             {
-                Text = "Mostrar una notificación de Windows al cruzar el precio",
+                Text = LocalizationService.Translate("Mostrar una notificación de Windows al cruzar el precio"),
                 TextWrapping = TextWrapping.Wrap
             },
             IsChecked = existingRule?.NotificationsEnabled ?? false,
@@ -137,7 +137,7 @@ public sealed class OfferWatchSettingsWindow : Window
         content.Children.Add(_notifications);
         content.Children.Add(new TextBlock
         {
-            Text = "El primer precio consultado solo establece la referencia. La alerta se activa al pasar de estar por encima del objetivo a igualarlo o quedar por debajo. No se convierten monedas.",
+            Text = LocalizationService.Translate("El primer precio consultado solo establece la referencia. La alerta se activa al pasar de estar por encima del objetivo a igualarlo o quedar por debajo. No se convierten monedas."),
             TextWrapping = TextWrapping.Wrap,
             Opacity = .78,
             Margin = new Thickness(0, 13, 0, 0)

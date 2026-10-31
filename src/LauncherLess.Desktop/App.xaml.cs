@@ -1,5 +1,7 @@
 using System.Threading;
 using System.Windows;
+using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Services;
 using Application = System.Windows.Application;
 
 namespace LauncherLess.Desktop;
@@ -13,7 +15,7 @@ public partial class App : Application
     private RegisteredWaitHandle? _activateRegistration;
     private bool _ownsMutex;
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         _instanceMutex = new Mutex(true, InstanceName, out _ownsMutex);
         if (!_ownsMutex)
@@ -27,7 +29,18 @@ public partial class App : Application
         _activateRegistration = ThreadPool.RegisterWaitForSingleObject(_activateEvent,
             (_, _) => Dispatcher.BeginInvoke(new Action(ActivateMainWindow)), null, Timeout.Infinite, false);
         base.OnStartup(e);
-        var window = new MainWindow();
+        var providerCulture = System.Globalization.CultureInfo.CurrentUICulture;
+        var databasePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "library.db");
+        var store = new LibraryStore(databasePath);
+        string? language = null;
+        try
+        {
+            await store.InitializeAsync();
+            language = await store.GetPreferenceAsync(LocalizationService.PreferenceKey);
+        }
+        catch { }
+        LocalizationService.SetLanguage(language, providerCulture);
+        var window = new MainWindow(databasePath, store);
         MainWindow = window;
         window.Show();
         if (e.Args.Any(argument => string.Equals(argument, "--tray", StringComparison.OrdinalIgnoreCase))) window.Hide();

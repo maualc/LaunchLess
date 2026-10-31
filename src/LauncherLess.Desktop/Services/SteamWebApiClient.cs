@@ -120,7 +120,7 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
     {
         if (appId == 0) throw new ArgumentOutOfRangeException(nameof(appId));
         var country = RegionInfo.CurrentRegion.TwoLetterISORegionName;
-        var language = StoreLanguage(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+        var language = StoreLanguage(LocalizationService.ProviderCulture.TwoLetterISOLanguageName);
         var uri = new Uri($"https://store.steampowered.com/api/appdetails?appids={appId.ToString(CultureInfo.InvariantCulture)}&cc={Uri.EscapeDataString(country)}&l={Uri.EscapeDataString(language)}");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));

@@ -19,7 +19,7 @@ public sealed record Game(
     IReadOnlyList<GameCopy>? AvailableCopies = null)
 {
     public IReadOnlyList<GameCopy> Copies => AvailableCopies ?? [];
-    public string SidebarGroup => IsFavorite ? "Favoritos" : "Todos";
+    public string SidebarGroup => LocalizationService.Translate(IsFavorite ? "Favoritos" : "Todos");
     public string? MetadataCoverPath { get; init; }
     public string? MetadataBackgroundPath { get; init; }
     public string? MetadataIconPath { get; init; }
@@ -48,13 +48,13 @@ public sealed record Game(
 
     public string SourcesLabel => string.Join(" · ", Copies.Select(copy => copy.DisplayLabel).Distinct());
 
-    public string CopiesLabel => Copies.Count > 1 ? $"{Copies.Count} copias disponibles" : SourcesLabel;
+    public string CopiesLabel => Copies.Count > 1 ? LocalizationService.Translate($"{Copies.Count} copias disponibles") : SourcesLabel;
 
-    public string PlaytimeLabel => PlaytimeSeconds==0 && Copies.Count>0 && Copies.All(c=>c.Store is "Epic" or "GOG" && c.PlaytimeState=="Unknown") ? "Horas sin datos" : FormatDuration(PlaytimeSeconds);
+    public string PlaytimeLabel => PlaytimeSeconds==0 && Copies.Count>0 && Copies.All(c=>c.Store is "Epic" or "GOG" && c.PlaytimeState=="Unknown") ? LocalizationService.Translate("Horas sin datos") : FormatDuration(PlaytimeSeconds);
 
-    public string LastPlayedLabel => LastPlayedAtUtc is null
+    public string LastPlayedLabel => LocalizationService.Translate(LastPlayedAtUtc is null
         ? PlaytimeSeconds > 0 ? "Última partida no disponible" : "Sin última partida registrada"
-        : $"Última partida {LastPlayedAtUtc.Value.ToLocalTime():d MMM yyyy}";
+        : $"Última partida {LastPlayedAtUtc.Value.ToLocalTime():d MMM yyyy}");
 
     public string Initials => string.Concat(Title.Split(' ', StringSplitOptions.RemoveEmptyEntries)
         .Take(2).Select(word => char.ToUpperInvariant(word[0])));
@@ -65,21 +65,23 @@ public sealed record Game(
 
     public bool HasSteamCopy => Copies.Any(copy => copy.Store == "Steam");
 
-    public string AvailabilityLabel => IsInstalled
+    public string AvailabilityLabel => LocalizationService.Translate(IsInstalled
         ? "Instalado en este equipo"
-        : HasSteamCopy ? "Disponible en la biblioteca de Steam" : Copies.Any(copy => copy.Store is "Epic" or "GOG") ? "Guardado en tu biblioteca · consulta la copia para ver su cuenta" : "No se encuentra el ejecutable";
+        : HasSteamCopy ? "Disponible en la biblioteca de Steam" : Copies.Any(copy => copy.Store is "Epic" or "GOG") ? "Guardado en tu biblioteca · consulta la copia para ver su cuenta" : "No se encuentra el ejecutable");
 
     public static string FormatDuration(long totalSeconds)
     {
         if (totalSeconds < 60)
         {
-            return totalSeconds > 0 ? $"{totalSeconds} s" : "0 h";
+            return totalSeconds > 0 ? $"{totalSeconds} {LocalizationService.Translate("s")}" : $"0 {LocalizationService.Translate("h")}";
         }
 
         var totalMinutes = totalSeconds / 60;
         var hours = totalMinutes / 60;
         var minutes = totalMinutes % 60;
-        return hours == 0 ? $"{minutes} min" : minutes == 0 ? $"{hours} h" : $"{hours} h {minutes} min";
+        var hourUnit = LocalizationService.Translate("h");
+        var minuteUnit = LocalizationService.Translate("min");
+        return hours == 0 ? $"{minutes} {minuteUnit}" : minutes == 0 ? $"{hours} {hourUnit}" : $"{hours} {hourUnit} {minutes} {minuteUnit}";
     }
 }
 
@@ -104,17 +106,18 @@ public sealed record GameCopy(
     string PlaytimeState = "Unknown",
     string SourceTitle = "",
     DateTimeOffset? LastSyncedAtUtc = null,
-    DateTimeOffset? GameAddedAtUtc = null)
+    DateTimeOffset? GameAddedAtUtc = null,
+    string? InstallBackend = null)
 {
-    public string PlaytimeLabel => Store == "Epic" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? "Horas sin datos"
-        : Store == "GOG" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? "Horas sin datos" : Game.FormatDuration(PlaytimeSeconds);
-    public string PlaytimeStatusLabel => Store == "Epic" ? PlaytimeState switch
+    public string PlaytimeLabel => Store == "Epic" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? LocalizationService.Translate("Horas sin datos")
+        : Store == "GOG" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? LocalizationService.Translate("Horas sin datos") : Game.FormatDuration(PlaytimeSeconds);
+    public string PlaytimeStatusLabel => LocalizationService.Translate(Store == "Epic" ? PlaytimeState switch
         { "Available" => $"Horas importadas de {DisplayLabel}", "Stale" => "Horas guardadas · actualización pendiente", _ => "" }
         : Store == "GOG" ? PlaytimeState switch
         { "Available" => $"Horas importadas de {DisplayLabel}", "Stale" => "Horas guardadas · actualización pendiente", _ => $"{DisplayLabel} aún no ha proporcionado las horas" }
-        : "";
+        : "");
 
-    public string DisplayLabel => Store switch
+    public string DisplayLabel => LocalizationService.Translate(Store switch
     {
         "Equipo" => "Este equipo",
         "Steam" => "Steam",
@@ -122,9 +125,9 @@ public sealed record GameCopy(
         "Rockstar" => "Rockstar Games",
         "Emulador" => "Emulador",
         _ => Store
-    };
+    });
 
-    public string StatusLabel => Store switch
+    public string StatusLabel => LocalizationService.Translate(Store switch
     {
         "Steam" => IsInstalled ? "Instalado en Steam" : "Disponible en la biblioteca de Steam · no instalado",
         "GOG" => OwnershipStatus switch
@@ -145,19 +148,20 @@ public sealed record GameCopy(
         },
         "Emulador" => IsInstalled ? "Emulador y ROM disponibles" : "Falta el emulador o la ROM",
         _ => File.Exists(LaunchTarget) ? "Instalado" : "Ruta no disponible"
-    };
+    });
 
-    public string LaunchDescription => Store switch
+    public string LaunchDescription => LocalizationService.Translate(Store switch
     {
         "Steam" => $"Steam · AppID {ExternalId}",
         "Epic" => string.IsNullOrWhiteSpace(ManagedBy) ? "Epic Games" : $"Epic Games · requiere {ManagedBy}",
         "Emulador" => $"{Path.GetFileName(LaunchTarget)} · {ExternalId}",
         _ => LaunchTarget
-    };
+    });
 
     public bool IsInstalled => Store switch
     {
         "Epic" => InstallState != "NotInstalled" && Directory.Exists(WorkingDirectory),
+        "GOG" when InstallBackend == "Gogdl" => InstallState == "Installed" && Directory.Exists(WorkingDirectory),
         "Emulador" => File.Exists(LaunchTarget) && File.Exists(ExternalId),
         "Steam" => InstallState == "Installed" && Directory.Exists(WorkingDirectory),
         _ => File.Exists(LaunchTarget)
@@ -182,17 +186,17 @@ public sealed record GameAchievement(
     bool IsVerified = true,
     DateTimeOffset? ObservedAtUtc = null)
 {
-    public string StateLabel => !IsVerified ? "Sin verificar"
+    public string StateLabel => LocalizationService.Translate(!IsVerified ? "Sin verificar"
         : IsUnlocked ? "Desbloqueado"
         : State == LauncherLess.Desktop.Models.Achievements.AchievementState.Locked ? "Pendiente"
-        : "Sin datos";
+        : "Sin datos");
     public string UnlockedAtLabel => IsUnlocked && UnlockedAtUtc is not null
-        ? $"Conseguido {UnlockedAtUtc.Value.ToLocalTime():d MMM yyyy}" : "";
+        ? LocalizationService.Translate("Conseguido") + " " + UnlockedAtUtc.Value.ToLocalTime().ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture) : "";
     public string MetadataLabel => string.Join(" · ", new[]
         {
             ExperiencePoints is > 0 ? $"{ExperiencePoints} XP" : null,
             string.IsNullOrWhiteSpace(Tier) ? null : Tier,
-            RarityPercent is >= 0 and <= 100 ? $"{RarityPercent.Value.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture)} % de jugadores" : null
+            RarityPercent is >= 0 and <= 100 ? $"{RarityPercent.Value.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture)} {LocalizationService.Translate("de jugadores")}" : null
         }.Where(value => value is not null));
     public string DetailLabel => string.Join(" · ", new[]
         { string.IsNullOrWhiteSpace(UnlockedAtLabel) ? null : UnlockedAtLabel, string.IsNullOrWhiteSpace(MetadataLabel) ? null : MetadataLabel }
@@ -248,7 +252,7 @@ public sealed record ActivityBar(string Label, int Sessions, double Height)
     public long DurationSeconds { get; init; }
     public IReadOnlyList<ActivityGameTime> TopGames { get; init; } = [];
     public string Tooltip => Label + " · " + Game.FormatDuration(DurationSeconds) +
-        (TopGames.Count == 0 ? "\nSin actividad" : "\n" + string.Join("\n", TopGames.Select(game => game.Title + " · " + Game.FormatDuration(game.Seconds))));
+        (TopGames.Count == 0 ? "\n" + LocalizationService.Translate("Sin actividad") : "\n" + string.Join("\n", TopGames.Select(game => game.Title + " · " + Game.FormatDuration(game.Seconds))));
 }
 
 public enum ActivityPeriod { Year, Fortnight, Week }
@@ -278,12 +282,12 @@ public sealed record ProfileData(
     public int AchievementsHundredPercentGames { get; init; }
     public int EpicAchievementXp { get; init; }
     public int EpicOfficialPlatinumAwards { get; init; }
-    public string EpicAwardLabel => $"Premios oficiales de Epic: {EpicOfficialPlatinumAwards:N0}";
+    public string EpicAwardLabel => LocalizationService.Translate("Premios oficiales de Epic") + ": " + EpicOfficialPlatinumAwards.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
     public int AchievementSyncPending { get; init; }
     public string AchievementCountLabel => $"{AchievementsUnlocked:N0} / {AchievementsTotal:N0}";
     public string AchievementPendingLabel => AchievementSyncPending == 0
-        ? "No hay juegos pendientes de sincronizar"
-        : $"{AchievementSyncPending:N0} juegos pendientes de sincronizar";
+        ? LocalizationService.Translate("No hay juegos pendientes de sincronizar")
+        : AchievementSyncPending.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) + " " + LocalizationService.Translate("juegos pendientes de sincronizar");
     public string EpicXpLabel => $"{EpicAchievementXp:N0} XP Epic";
 
     public string HoursTotalLabel => Game.FormatDuration(Math.Max(0, PlaytimeSeconds));

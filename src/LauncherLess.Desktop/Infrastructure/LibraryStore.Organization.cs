@@ -16,8 +16,8 @@ public sealed partial class LibraryStore
 
     public async Task<IReadOnlyList<DuplicateSuggestion>> GetDuplicateSuggestionsAsync(CancellationToken ct = default)
     {
-        var games = (await GetGamesAsync("", "all", "Todas las colecciones", ct))
-            .Concat(await GetGamesAsync("", "hidden", "Todas las colecciones", ct))
+        var games = (await GetGamesAsync("", "all", AllCollectionsId, ct))
+            .Concat(await GetGamesAsync("", "hidden", AllCollectionsId, ct))
             .GroupBy(game => game.Id).Select(group => group.First()).ToArray();
         return await Task.Run<IReadOnlyList<DuplicateSuggestion>>(() =>
         {

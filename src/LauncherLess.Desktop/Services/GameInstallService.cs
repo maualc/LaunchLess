@@ -2,6 +2,7 @@ using LauncherLess.Desktop.Models;
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.Globalization;
+using LauncherLess.Desktop.Services.Downloads;
 
 namespace LauncherLess.Desktop.Services;
 
@@ -17,7 +18,7 @@ public interface IGameInstallRunner
     Task OpenAsync(Uri target, CancellationToken cancellationToken = default);
 }
 
-public sealed class GameInstallService(IGameInstallEnvironment? environment = null, IGameInstallRunner? runner = null)
+public sealed class GameInstallService(IGameInstallEnvironment? environment = null, IGameInstallRunner? runner = null, DownloadQueueManager? downloads = null)
 {
     private readonly IGameInstallEnvironment _environment = environment ?? new WindowsGameInstallEnvironment();
     private readonly IGameInstallRunner _runner = runner ?? new WindowsGameInstallRunner();
@@ -40,6 +41,9 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
 
         if (copy.Store == "Epic")
         {
+            if (downloads is not null && copy.OwnershipStatus == "CurrentAccount" && string.IsNullOrWhiteSpace(copy.ManagedBy)
+                && !string.IsNullOrWhiteSpace(copy.ProviderNamespace) && !string.IsNullOrWhiteSpace(copy.CatalogItemId))
+                return Task.FromResult(new GameInstallCapability(true, "Descargar con LauncherLess", "", null, true));
             if (copy.OwnershipStatus != "CurrentAccount")
                 return Task.FromResult(new GameInstallCapability(true, "Abrir tienda", "No se ha confirmado que esta copia pertenezca a la cuenta conectada. Abre la tienda de Epic para revisar el juego.", new Uri("https://store.epicgames.com/"), false, true));
             if (!_environment.IsProtocolAvailable("com.epicgames.launcher"))
@@ -57,6 +61,9 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
             return Task.FromResult(new GameInstallCapability(true, "Instalar en Epic", "", uri, true));
         }
 
+        if (copy.Store == "GOG" && downloads is not null && copy.OwnershipStatus == "CurrentAccount")
+            return Task.FromResult(new GameInstallCapability(true, "Descargar con LauncherLess", "", null, true));
+
         return Task.FromResult(new GameInstallCapability(false, "Abrir tienda", "Este origen instala el juego desde su cliente.", null, false));
     }
 
@@ -64,6 +71,13 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
     {
         var capability = await GetCapabilityAsync(copy, cancellationToken);
         if (!capability.Available) throw new InvalidOperationException(capability.Reason);
+        if (capability.IsInstallRequest && capability.Target is null && downloads is not null && (copy.Store is "Epic" or "GOG"))
+        {
+            var title = string.IsNullOrWhiteSpace(copy.SourceTitle) ? copy.ExternalId : copy.SourceTitle;
+            await downloads.EnqueueAsync(copy, title, DownloadQueueManager.DefaultInstallRoot, LocalizationService.CurrentCode,
+                copy.IsInstalled ? "Update" : "Install", ct: cancellationToken);
+            return;
+        }
         if (!capability.IsInstallRequest || capability.Target is null)
             throw new InvalidOperationException("Esta copia requiere abrir su cliente de tienda.");
         await _runner.OpenAsync(capability.Target, cancellationToken);

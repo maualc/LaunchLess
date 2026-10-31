@@ -26,10 +26,10 @@ public sealed partial class MainViewModel
     }
 
     public string SelectedMetadataDescription =>
-        SelectedGameMetadata.GetDisplayValue(GameMetadataField.Description) is { Length: > 0 } value ? value : "Sin descripción disponible.";
+        SelectedGameMetadata.GetDisplayValue(GameMetadataField.Description) is { Length: > 0 } value ? value : LocalizationService.Translate("Sin descripción disponible.");
 
     public string SelectedMetadataGenres =>
-        SelectedGameMetadata.GetDisplayValue(GameMetadataField.Genres) is { Length: > 0 } value ? value : "Sin géneros indicados.";
+        SelectedGameMetadata.GetDisplayValue(GameMetadataField.Genres) is { Length: > 0 } value ? value : LocalizationService.Translate("Sin géneros indicados.");
 
     public string SelectedMetadataRelease
     {
@@ -37,7 +37,7 @@ public sealed partial class MainViewModel
         {
             var value = SelectedGameMetadata.GetValue(GameMetadataField.ReleaseDate);
             return DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-                ? date.ToString("d MMM yyyy", CultureInfo.CurrentCulture) : "Fecha sin indicar";
+                ? date.ToString("d MMM yyyy", CultureInfo.CurrentCulture) : LocalizationService.Translate("Fecha sin indicar");
         }
     }
 
@@ -48,9 +48,9 @@ public sealed partial class MainViewModel
             var developers = SelectedGameMetadata.GetDisplayValue(GameMetadataField.Developers);
             var publishers = SelectedGameMetadata.GetDisplayValue(GameMetadataField.Publishers);
             var values = new List<string>();
-            if (!string.IsNullOrWhiteSpace(developers)) values.Add("Desarrolladora: " + developers);
-            if (!string.IsNullOrWhiteSpace(publishers)) values.Add("Editora: " + publishers);
-            return values.Count == 0 ? "Desarrolladora y editora sin indicar" : string.Join(" · ", values);
+            if (!string.IsNullOrWhiteSpace(developers)) values.Add(LocalizationService.Translate("Desarrolladora") + ": " + developers);
+            if (!string.IsNullOrWhiteSpace(publishers)) values.Add(LocalizationService.Translate("Editora") + ": " + publishers);
+            return values.Count == 0 ? LocalizationService.Translate("Desarrolladora y editora sin indicar") : string.Join(" · ", values);
         }
     }
 
@@ -61,15 +61,15 @@ public sealed partial class MainViewModel
             var personal = SelectedGameMetadata.GetValue(GameMetadataField.UserRating);
             var provider = SelectedGameMetadata.GetValue(GameMetadataField.ProviderRating);
             var values = new List<string>();
-            if (!string.IsNullOrWhiteSpace(personal)) values.Add("Tu valoración: " + MetadataValueCodec.ToDisplay(GameMetadataField.UserRating, personal) + " / 10");
+            if (!string.IsNullOrWhiteSpace(personal)) values.Add(LocalizationService.Translate("Tu valoración") + ": " + MetadataValueCodec.ToDisplay(GameMetadataField.UserRating, personal) + " / 10");
             if (!string.IsNullOrWhiteSpace(provider))
             {
                 var source = SelectedGameMetadata.Fields.TryGetValue(GameMetadataField.ProviderRating, out var fieldValue)
-                    ? fieldValue.Source switch { MetadataFieldSource.Steam => "Metacritic", MetadataFieldSource.Igdb => "IGDB", MetadataFieldSource.Epic => "Epic Games", _ => "Valoración del proveedor" }
-                    : "Valoración del proveedor";
+                    ? fieldValue.Source switch { MetadataFieldSource.Steam => "Metacritic", MetadataFieldSource.Igdb => "IGDB", MetadataFieldSource.Epic => "Epic Games", _ => LocalizationService.Translate("Valoración del proveedor") }
+                    : LocalizationService.Translate("Valoración del proveedor");
                 values.Add(source + ": " + MetadataValueCodec.ToDisplay(GameMetadataField.ProviderRating, provider) + " / 100");
             }
-            return values.Count == 0 ? "Sin valoraciones" : string.Join(" · ", values);
+            return values.Count == 0 ? LocalizationService.Translate("Sin valoraciones") : string.Join(" · ", values);
         }
     }
 

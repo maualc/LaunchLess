@@ -16,7 +16,12 @@ public sealed partial class MainViewModel
     public int SelectedGameTabIndex { get => _selectedGameTabIndex; set { if (_selectedGameTabIndex == value) return; _selectedGameTabIndex = value; OnPropertyChanged(); } }
     public ObservableCollection<SidebarCategory> SidebarCategories { get; } = [];
     public ObservableCollection<object> SidebarEntries { get; } = [];
-    public IReadOnlyList<string> ActivityPeriodOptions { get; } = ["Últimas 52 semanas", "Últimas 2 semanas", "Últimos 7 días"];
+    public IReadOnlyList<string> ActivityPeriodOptions { get; } =
+    [
+        LocalizationService.Translate("Últimas 52 semanas"),
+        LocalizationService.Translate("Últimas 2 semanas"),
+        LocalizationService.Translate("Últimos 7 días")
+    ];
     public string SelectedActivityPeriod
     {
         get => ActivityPeriodOptions[(int)_activityPeriod];
@@ -57,8 +62,8 @@ public sealed partial class MainViewModel
     {
         var groups = new List<SidebarCategory>();
         void Add(string key, string name, IReadOnlyList<Game> games) => groups.Add(new(key, name, games, !_collapsedGroups.Contains(key), GroupExpandedChanged));
-        Add("favorites", "Favoritos", filtered.Where(game => game.IsFavorite).ToArray());
-        Add("all", "Todos", filtered);
+        Add("favorites", LocalizationService.Translate("Favoritos"), filtered.Where(game => game.IsFavorite).ToArray());
+        Add("all", LocalizationService.Translate("Todos"), filtered);
         foreach (var collection in _sidebarCollections)
             Add("collection:" + collection.Id, collection.Name, filtered.Where(game => collection.GameIds.Contains(game.Id)).ToArray());
         Replace(SidebarCategories, groups);

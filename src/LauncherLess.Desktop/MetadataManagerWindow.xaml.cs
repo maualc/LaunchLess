@@ -31,7 +31,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     private string _searchYear = string.Empty;
     private string _providerStatus = "Cargando configuración de IGDB…";
     private string _searchStatus = "Selecciona un juego y busca coincidencias.";
-    private string _statusText = "Selecciona uno o más juegos para revisar sus metadatos.";
+    private string _statusText = LocalizationService.Translate("Selecciona uno o más juegos para revisar sus metadatos.");
     private string _previewSummary = string.Empty;
     private string _candidateDetailLabel = "Selecciona una coincidencia para revisar sus valores.";
     private bool _includeHidden;
@@ -140,8 +140,8 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     {
         try
         {
-            var visible = await _store.GetGamesAsync(string.Empty, "all", "Todas las colecciones");
-            var hidden = await _store.GetGamesAsync(string.Empty, "hidden", "Todas las colecciones");
+            var visible = await _store.GetGamesAsync(string.Empty, "all", LibraryStore.AllCollectionsId);
+            var hidden = await _store.GetGamesAsync(string.Empty, "hidden", LibraryStore.AllCollectionsId);
             var games = visible.Concat(hidden).DistinctBy(game => game.Id).OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
             Rows.Clear();
             foreach (var game in games.Where(game => !_singleGame || game.Id == InitialGameId))
@@ -166,7 +166,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         }
         catch
         {
-            StatusText = "No se pudo cargar la biblioteca para editar metadatos.";
+            StatusText = LocalizationService.Translate("No se pudo cargar la biblioteca para editar metadatos.");
         }
     }
 
@@ -212,7 +212,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         OnPropertyChanged(nameof(CanReviewCandidate));
         if (SelectedGameIds.Length == 0)
         {
-            StatusText = "Selecciona uno o más juegos para revisar sus metadatos.";
+            StatusText = LocalizationService.Translate("Selecciona uno o más juegos para revisar sus metadatos.");
             foreach (var editor in FieldEditors) { editor.Value = string.Empty; editor.CurrentLabel = "Sin juego seleccionado"; editor.SelectedAction = MetadataActionChoice.Keep; }
             foreach (var editor in ImageEditors) { editor.LocalPath = string.Empty; editor.CurrentLabel = "Sin imagen"; editor.SelectedAction = MetadataActionChoice.Keep; }
         }
@@ -242,7 +242,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
                 if (SelectedCandidate is { } candidate) PopulateCandidateReview(candidate.Candidate);
             }
         }
-        catch { if (generation == _selectionGeneration) StatusText = "No se pudieron cargar los valores actuales de la selección."; }
+        catch { if (generation == _selectionGeneration) StatusText = LocalizationService.Translate("No se pudieron cargar los valores actuales de la selección."); }
     }
 
     private void LoadManualEditor(GameMetadataSnapshot snapshot)
@@ -437,7 +437,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     private async void ReviewManual_Click(object sender, RoutedEventArgs e)
     {
         var ids = SelectedGameIds;
-        if (ids.Length == 0) { StatusText = "Selecciona al menos un juego."; return; }
+        if (ids.Length == 0) { StatusText = LocalizationService.Translate("Selecciona al menos un juego."); return; }
         var generation = _previewGeneration;
         try
         {
@@ -448,7 +448,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
             var preview = await _service.CreateManualPreviewAsync(ids, fields, images);
             if (generation != _previewGeneration || !ids.SequenceEqual(SelectedGameIds))
             {
-                StatusText = "La selección o los valores cambiaron mientras se preparaba la vista previa. Vuelve a revisarla.";
+                StatusText = LocalizationService.Translate("La selección o los valores cambiaron mientras se preparaba la vista previa. Vuelve a revisarla.");
                 return;
             }
             SetPreview(preview, "Vista previa manual creada. Revisa los juegos y los cambios antes de aplicarlos.");
@@ -495,7 +495,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         var preview = _preview;
         var cancellation = _applyCancellation = new CancellationTokenSource();
         IsApplying = true;
-        StatusText = "Aplicando cambios juego por juego. Los pendientes conservarán sus valores anteriores.";
+        StatusText = LocalizationService.Translate("Aplicando cambios juego por juego. Los pendientes conservarán sus valores anteriores.");
         try
         {
             var report = await _service.ApplyPreviewAsync(preview, cancellation.Token);
@@ -520,7 +520,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     private void CancelApply_Click(object sender, RoutedEventArgs e)
     {
         _applyCancellation?.Cancel();
-        StatusText = "Cancelando. Los juegos ya aplicados se conservarán; los siguientes quedarán pendientes.";
+        StatusText = LocalizationService.Translate("Cancelando. Los juegos ya aplicados se conservarán; los siguientes quedarán pendientes.");
     }
 
     private async void SaveCredentials_Click(object sender, RoutedEventArgs e)
@@ -557,7 +557,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         if (sender is not FrameworkElement { DataContext: MetadataImageEditorRow editor }) return;
         var dialog = new OpenFileDialog
         {
-            Title = "Elegir imagen",
+            Title = LocalizationService.Translate("Elegir imagen"),
             Filter = "Imágenes|*.png;*.jpg;*.jpeg;*.bmp;*.gif|Todos los archivos|*.*",
             CheckFileExists = true,
             Multiselect = false
@@ -598,7 +598,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         Interlocked.Increment(ref _previewGeneration);
         if (_preview is null) return;
         ClearPreview();
-        StatusText = "Los valores cambiaron. Vuelve a revisar los cambios antes de aplicarlos.";
+        StatusText = LocalizationService.Translate("Los valores cambiaron. Vuelve a revisar los cambios antes de aplicarlos.");
     }
 
     private void ClearPreview()
@@ -616,7 +616,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
             _closeWhenIdle = true;
             _searchCancellation?.Cancel();
             _applyCancellation?.Cancel();
-            StatusText = "Cancelando la operación activa antes de cerrar. Los juegos ya aplicados se conservarán.";
+            StatusText = LocalizationService.Translate("Cancelando la operación activa antes de cerrar. Los juegos ya aplicados se conservarán.");
             return;
         }
         _windowCancellation.Cancel();

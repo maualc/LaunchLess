@@ -17,9 +17,9 @@ public partial class AddGameWindow : Window
             return;
         }
 
-        Title = "Editar juego";
-        DialogHeading.Text = "Editar juego";
-        SaveButton.Content = "Guardar cambios";
+        Title = LocalizationService.Translate("Editar juego");
+        DialogHeading.Text = LocalizationService.Translate("Editar juego");
+        SaveButton.Content = LocalizationService.Translate("Guardar cambios");
         TitleInput.Text = game.Title;
         PlatformInput.Text = game.Platform;
         ExecutableInput.Text = game.ExecutablePath;
@@ -48,7 +48,7 @@ public partial class AddGameWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Selecciona el ejecutable del juego",
+            Title = LocalizationService.Translate("Selecciona el ejecutable del juego"),
             Filter = "Aplicaciones de Windows (*.exe)|*.exe",
             CheckFileExists = true,
             Multiselect = false,
@@ -78,7 +78,7 @@ public partial class AddGameWindow : Window
     {
         var dialog = new OpenFolderDialog
         {
-            Title = "Selecciona la carpeta de inicio",
+            Title = LocalizationService.Translate("Selecciona la carpeta de inicio"),
             Multiselect = false,
             InitialDirectory = Directory.Exists(WorkingDirectoryInput.Text)
                 ? WorkingDirectoryInput.Text
@@ -95,7 +95,7 @@ public partial class AddGameWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Selecciona el archivo de juego o ROM",
+            Title = LocalizationService.Translate("Selecciona el archivo de juego o ROM"),
             Filter = "Todos los archivos|*.*",
             CheckFileExists = true,
             Multiselect = false,
@@ -120,7 +120,7 @@ public partial class AddGameWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Selecciona una imagen de carátula",
+            Title = LocalizationService.Translate("Selecciona una imagen de carátula"),
             Filter = "Imágenes|*.png;*.jpg;*.jpeg;*.webp;*.bmp",
             CheckFileExists = true,
             Multiselect = false

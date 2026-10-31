@@ -1,0 +1,34 @@
+<Window x:Class="LauncherLess.Desktop.DownloadSetupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:LauncherLess.Desktop.Presentation"
+        Title="Preparar descarga" Width="620" Height="560" MinWidth="560" MinHeight="510"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" Background="{DynamicResource CanvasBrush}"
+        Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI">
+  <Grid Margin="28">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <StackPanel>
+      <TextBlock x:Name="GameTitleText" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap" />
+      <TextBlock x:Name="StoreLabelText" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,20" />
+    </StackPanel>
+    <TextBlock Grid.Row="1" Text="{loc:Loc Key=T_fe7ccbb25debcd077d35}" FontWeight="SemiBold" Margin="0,0,0,7" />
+    <Grid Grid.Row="2" Margin="0,0,0,17">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <TextBox x:Name="PathInput" Height="38" Padding="10,7" VerticalContentAlignment="Center" TextChanged="PathInput_TextChanged" />
+      <Button Grid.Column="1" x:Name="BrowseButton" Content="{loc:Loc Key=T_4ebca1adcaed8fb7a382}" MinWidth="110" Margin="8,0,0,0" Padding="12,7" Style="{StaticResource SecondaryButton}" Click="Browse_Click" />
+    </Grid>
+    <TextBlock Grid.Row="3" Text="{loc:Loc Key=T_b0623970bc7bae1d847b}" FontWeight="SemiBold" Margin="0,0,0,7" />
+    <ComboBox Grid.Row="4" x:Name="LanguageInput" Height="38" Margin="0,0,0,16" DisplayMemberPath="Label" SelectedValuePath="Code" />
+    <Grid Grid.Row="5">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <TextBlock Text="{loc:Loc Key=T_1bf216d1df2388b7bec3}" FontWeight="SemiBold" Margin="0,0,0,7" />
+      <ComboBox Grid.Row="1" x:Name="OperationInput" Height="38" DisplayMemberPath="Label" SelectedValuePath="Id" Margin="0,0,0,15" />
+      <TextBlock Grid.Row="2" x:Name="FreeSpaceText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+      <TextBlock Grid.Row="3" x:Name="EstimateText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,9,0,0" VerticalAlignment="Top" />
+    </Grid>
+    <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+      <Button Content="{loc:Loc Key=T_bb9dbb406dcbd5248bab}" MinWidth="110" Padding="14,8" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" IsCancel="True" />
+      <Button x:Name="ContinueButton" Content="{loc:Loc Key=T_ce90bf064af85435d690}" MinWidth="160" Padding="14,8" Style="{StaticResource PrimaryButton}" IsDefault="True" Click="Continue_Click" />
+    </StackPanel>
+  </Grid>
+</Window>

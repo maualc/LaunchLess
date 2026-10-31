@@ -29,14 +29,14 @@ public sealed class GameGroupManagerWindow : Window
     {
         _store = store;
         _initialGameId = initialGameId;
-        Title = "Organizar juegos"; Width = 760; Height = 620; MinWidth = 640; MinHeight = 500;
+        Title = LocalizationService.Translate("Organizar juegos"); Width = 760; Height = 620; MinWidth = 640; MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false;
         SetResourceReference(BackgroundProperty, "CanvasBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
         var root = new DockPanel { Margin = new Thickness(22) };
         var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
-        heading.Children.Add(new TextBlock { Text = "Organizar juegos", FontSize = 25, FontWeight = FontWeights.SemiBold });
-        heading.Children.Add(new TextBlock { Text = "Revisa las sugerencias antes de fusionar. Las ediciones distintas se mantienen separadas.", Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap });
+        heading.Children.Add(new TextBlock { Text = LocalizationService.Translate("Organizar juegos"), FontSize = 25, FontWeight = FontWeights.SemiBold });
+        heading.Children.Add(new TextBlock { Text = LocalizationService.Translate("Revisa las sugerencias antes de fusionar. Las ediciones distintas se mantienen separadas."), Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap });
         DockPanel.SetDock(heading, Dock.Top); root.Children.Add(heading);
         var tabs = new TabControl(); root.Children.Add(tabs);
         tabs.Items.Add(BuildSuggestionsTab()); tabs.Items.Add(BuildMergeTab()); tabs.Items.Add(BuildSplitTab());
@@ -49,49 +49,49 @@ public sealed class GameGroupManagerWindow : Window
     private TabItem BuildSuggestionsTab()
     {
         var panel = new StackPanel { Margin = new Thickness(12) };
-        panel.Children.Add(new TextBlock { Text = "Estas coincidencias solo se proponen: LauncherLess nunca las fusiona automáticamente.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
+        panel.Children.Add(new TextBlock { Text = LocalizationService.Translate("Estas coincidencias solo se proponen: LauncherLess nunca las fusiona automáticamente."), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
         panel.Children.Add(_suggestions); panel.Children.Add(_suggestionDetails);
         var buttons = new WrapPanel();
         buttons.Children.Add(Button("Actualizar sugerencias", async () => await ReloadAsync()));
         buttons.Children.Add(Button("Fusionar y conservar el primero", MergeSuggestedAsync));
         panel.Children.Add(buttons);
-        return new TabItem { Header = "Sugerencias", Content = panel };
+        return new TabItem { Header = LocalizationService.Translate("Sugerencias"), Content = panel };
     }
 
     private TabItem BuildMergeTab()
     {
         var panel = new StackPanel { Margin = new Thickness(14) };
-        panel.Children.Add(new TextBlock { Text = "Elige los dos juegos y cuál conservar. Las copias y sesiones se trasladarán al juego principal." });
+        panel.Children.Add(new TextBlock { Text = LocalizationService.Translate("Elige los dos juegos y cuál conservar. Las copias y sesiones se trasladarán al juego principal.") });
         panel.Children.Add(Labelled("Juego que se añadirá al grupo", _first));
         panel.Children.Add(Labelled("Segundo juego", _second));
         panel.Children.Add(Labelled("Juego principal; se conserva su título y portada", _canonical));
-        var preview = new TextBlock { Text = "La fusión une etiquetas y colecciones, conserva los favoritos si alguno está marcado y mantiene oculto el grupo solo si ambos lo estaban.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 12) };
+        var preview = new TextBlock { Text = LocalizationService.Translate("La fusión une etiquetas y colecciones, conserva los favoritos si alguno está marcado y mantiene oculto el grupo solo si ambos lo estaban."), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 12) };
         panel.Children.Add(preview);
         panel.Children.Add(Button("Fusionar juegos seleccionados", MergeManualAsync));
-        return new TabItem { Header = "Fusionar", Content = panel };
+        return new TabItem { Header = LocalizationService.Translate("Fusionar"), Content = panel };
     }
 
     private TabItem BuildSplitTab()
     {
         var panel = new StackPanel { Margin = new Thickness(14) };
-        panel.Children.Add(new TextBlock { Text = "Selecciona las copias que deben convertirse en un juego independiente. Las sesiones siguen a su copia.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
+        panel.Children.Add(new TextBlock { Text = LocalizationService.Translate("Selecciona las copias que deben convertirse en un juego independiente. Las sesiones siguen a su copia."), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) });
         panel.Children.Add(Labelled("Juego agrupado", _splitGame));
         panel.Children.Add(_copies);
         var row = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        row.Children.Add(new TextBlock { Text = "Título del nuevo juego", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+        row.Children.Add(new TextBlock { Text = LocalizationService.Translate("Título del nuevo juego"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
         row.Children.Add(_splitTitle);
         panel.Children.Add(row);
-        panel.Children.Add(new TextBlock { Text = "Se propone el título original de la copia. Puedes cambiarlo antes de separar.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 12) });
+        panel.Children.Add(new TextBlock { Text = LocalizationService.Translate("Se propone el título original de la copia. Puedes cambiarlo antes de separar."), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 12) });
         panel.Children.Add(Button("Separar copias seleccionadas", SplitSelectedAsync));
-        return new TabItem { Header = "Separar copias", Content = panel };
+        return new TabItem { Header = LocalizationService.Translate("Separar copias"), Content = panel };
     }
 
     private async Task ReloadAsync()
     {
         try
         {
-            _games = (await _store.GetGamesAsync("", "all", "Todas las colecciones"))
-                .Concat(await _store.GetGamesAsync("", "hidden", "Todas las colecciones"))
+            _games = (await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId))
+                .Concat(await _store.GetGamesAsync("", "hidden", LibraryStore.AllCollectionsId))
                 .GroupBy(game => game.Id).Select(group => group.First()).OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
             _duplicateSuggestions = await _store.GetDuplicateSuggestionsAsync();
             _suggestions.ItemsSource = _duplicateSuggestions;
@@ -110,7 +110,7 @@ public sealed class GameGroupManagerWindow : Window
 
     private void UpdateSuggestionPreview()
     {
-        if (_suggestions.SelectedItem is not DuplicateSuggestion item) { _suggestionDetails.Text = "No hay coincidencias aproximadas pendientes."; return; }
+        if (_suggestions.SelectedItem is not DuplicateSuggestion item) { _suggestionDetails.Text = LocalizationService.Translate("No hay coincidencias aproximadas pendientes."); return; }
         _suggestionDetails.Text = $"{item.SimilarityLabel}\n{item.First.Copies.Count} copias · {item.First.PlaytimeLabel}  +  {item.Second.Copies.Count} copias · {item.Second.PlaytimeLabel}\nConservando el primero: {item.First.Title}";
     }
 

@@ -27,7 +27,7 @@ public sealed partial class ControllerWindow
     private Button _browserNewTabButton = null!;
     private readonly StackPanel _browserControls = new() { Orientation = Orientation.Horizontal };
     private readonly TextBox _browserAddress = new() { FontSize = 20, MinHeight = 50, VerticalContentAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _browserAddressPlaceholder = new() { Text = "Dirección web o búsqueda en Google", FontSize = 17, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Opacity = .75 };
+    private readonly TextBlock _browserAddressPlaceholder = new() { Text = LocalizationService.Translate("Dirección web o búsqueda en Google"), FontSize = 17, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Opacity = .75 };
     private readonly Border _browserKeyboard = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12, 8, 12, 4), Padding = new Thickness(10), BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(10), MaxWidth = 940 };
     private readonly Border _browserStatusCard = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(28), CornerRadius = new CornerRadius(10), MaxWidth = 620 };
     private readonly TextBlock _browserStatusText = new() { FontSize = 22, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 18) };
@@ -100,7 +100,7 @@ public sealed partial class ControllerWindow
         _browserControls.Children.Add(BrowserToolbarButton("↻", "Recargar", () => BrowserReload()));
         DockPanel.SetDock(_browserControls, Dock.Left); toolbar.Children.Add(_browserControls);
         _browserAddress.SetResourceReference(BackgroundProperty, "RaisedBrush"); _browserAddress.SetResourceReference(ForegroundProperty, "TextBrush");
-        AutomationProperties.SetName(_browserAddress, "Dirección o búsqueda web");
+        AutomationProperties.SetName(_browserAddress, LocalizationService.Translate("Dirección o búsqueda web"));
         _browserAddress.KeyDown += (_, e) => { if (e.Key == Key.Enter) { NavigateBrowserAddress(); e.Handled = true; } };
         _browserAddress.TextChanged += (_, _) => UpdateBrowserAddressPlaceholder();
         _browserAddress.GotKeyboardFocus += (_, _) =>
@@ -145,7 +145,7 @@ public sealed partial class ControllerWindow
     private Button BrowserToolbarButton(string label, string accessibleName, Action action)
     {
         var button = Button(label, action); button.MinWidth = 56; button.Margin = new Thickness(0, 0, 6, 0); button.Focusable = true;
-        AutomationProperties.SetName(button, accessibleName); return button;
+        AutomationProperties.SetName(button, LocalizationService.Translate(accessibleName)); return button;
     }
 
     private async void ActivateControllerBrowser()
@@ -188,7 +188,7 @@ public sealed partial class ControllerWindow
     private async Task InitializeControllerBrowserAsync(int generation)
     {
         SetBrowserReadyState(false);
-        _browserStatusText.Text = "Iniciando el navegador…";
+        _browserStatusText.Text = LocalizationService.Translate("Iniciando el navegador…");
         UpdateBrowserStatus();
         _browserInitializationStage = "preparar perfil y sesión";
         if (!_browserSessionLoaded) await LoadBrowserSessionAsync(generation);
@@ -359,15 +359,15 @@ public sealed partial class ControllerWindow
         var view = new WebView2CompositionControl { Focusable = true };
         page.Children.Add(view); _browserPages.Children.Add(page);
         var tab = new BrowserTab { Id = id, Url = address?.AbsoluteUri ?? "https://www.google.com/", Page = page, View = view, Selector = null! };
-        var selector = new Button { Content = "Nueva pestaña", MinHeight = 42, MinWidth = 150, Margin = new Thickness(0, 0, 5, 0), Padding = new Thickness(10, 3, 10, 3), Focusable = true, IsEnabled = _browserReady, Tag = id };
+        var selector = new Button { Content = LocalizationService.Translate("Nueva pestaña"), MinHeight = 42, MinWidth = 150, Margin = new Thickness(0, 0, 5, 0), Padding = new Thickness(10, 3, 10, 3), Focusable = true, IsEnabled = _browserReady, Tag = id };
         selector.SetResourceReference(StyleProperty, "NavigationButton"); selector.Click += (_, _) => SelectBrowserTab(tab);
-        AutomationProperties.SetName(selector, "Pestaña nueva");
+        AutomationProperties.SetName(selector, LocalizationService.Translate("Nueva pestaña"));
         tab.Selector = selector;
         var tabContent = new DockPanel();
-        var closeTab = new Button { Content = "×", Width = 34, Height = 34, Padding = new Thickness(2), Margin = new Thickness(10, 0, 0, 0) };
+        var closeTab = new Button { Content = LocalizationService.Translate("×"), Width = 34, Height = 34, Padding = new Thickness(2), Margin = new Thickness(10, 0, 0, 0) };
         closeTab.SetResourceReference(StyleProperty, "NavigationButton");
         closeTab.HorizontalContentAlignment = HorizontalAlignment.Center;
-        AutomationProperties.SetName(closeTab, "Cerrar pestaña");
+        AutomationProperties.SetName(closeTab, LocalizationService.Translate("Cerrar pestaña"));
         closeTab.Click += (_, e) => { e.Handled = true; CloseBrowserTab(tab); };
         DockPanel.SetDock(closeTab, Dock.Right); tabContent.Children.Add(closeTab);
         tab.Label.VerticalAlignment = VerticalAlignment.Center; tabContent.Children.Add(tab.Label); selector.Content = tabContent;
@@ -441,12 +441,12 @@ public sealed partial class ControllerWindow
             }
         };
         core.Settings.AreDevToolsEnabled = false; core.Settings.AreDefaultContextMenusEnabled = false; core.Settings.IsWebMessageEnabled = true;
-        core.PermissionRequested += (_, args) => { args.State = CoreWebView2PermissionState.Deny; _notice.Text = "El navegador ha bloqueado un permiso de la página."; };
-        core.DownloadStarting += (_, args) => { args.Cancel = true; _notice.Text = "Las descargas no están disponibles en el navegador del modo mando."; };
+        core.PermissionRequested += (_, args) => { args.State = CoreWebView2PermissionState.Deny; _notice.Text = LocalizationService.Translate("El navegador ha bloqueado un permiso de la página."); };
+        core.DownloadStarting += (_, args) => { args.Cancel = true; _notice.Text = LocalizationService.Translate("Las descargas no están disponibles en el navegador del modo mando."); };
         core.NavigationStarting += (sender, args) =>
         {
             if (!IsBrowserTabLive(tab)) { args.Cancel = true; return; }
-            if (!TryNormalizeBrowserUri(args.Uri, out _)) { args.Cancel = true; _notice.Text = "Solo se permiten páginas web HTTP y HTTPS."; }
+            if (!TryNormalizeBrowserUri(args.Uri, out _)) { args.Cancel = true; _notice.Text = LocalizationService.Translate("Solo se permiten páginas web HTTP y HTTPS."); }
             else { tab.NavigationId = args.NavigationId; tab.HasLoadError = false; tab.IsLoading = true; UpdateBrowserStatus(); }
         };
         core.SourceChanged += (_, _) =>
@@ -472,7 +472,7 @@ public sealed partial class ControllerWindow
             args.Handled = true;
             if (!IsBrowserTabLive(tab)) return;
             if (TryNormalizeBrowserUri(args.Uri, out var uri)) _ = CreateBrowserTabAsync(uri, true);
-            else _notice.Text = "Se bloqueó la ventana emergente porque no era una dirección web.";
+            else _notice.Text = LocalizationService.Translate("Se bloqueó la ventana emergente porque no era una dirección web.");
         };
         core.WebMessageReceived += (_, args) => HandleBrowserWebMessage(tab, args);
         core.FrameCreated += (_, args) => args.Frame.WebMessageReceived += (_, message) => HandleBrowserFrameMessage(tab, message);
@@ -568,7 +568,7 @@ public sealed partial class ControllerWindow
         tab.Selector.SetResourceReference(BackgroundProperty, _activeBrowserTab == tab ? "RaisedBrush" : "CanvasBrush");
         var title = tab.Title.Length > 18 ? tab.Title[..17] + "…" : tab.Title;
         tab.Label.Text = title;
-        AutomationProperties.SetName(tab.Selector, $"Pestaña: {tab.Title}");
+        AutomationProperties.SetName(tab.Selector, LocalizationService.Translate($"Pestaña: {tab.Title}"));
     }
 
     private void CloseActiveBrowserTab()
@@ -664,26 +664,26 @@ public sealed partial class ControllerWindow
         _browserRetryButton!.Visibility = Visibility.Collapsed;
         if (!_browserReady)
         {
-            _browserStatusText.Text = "Iniciando el navegador…";
+            _browserStatusText.Text = LocalizationService.Translate("Iniciando el navegador…");
             _browserStatusCard.Visibility = Visibility.Visible;
             return;
         }
         if (_activeBrowserTab?.HasLoadError == true)
         {
-            _browserStatusText.Text = "No se pudo cargar esta página. Comprueba tu conexión y vuelve a intentarlo.";
+            _browserStatusText.Text = LocalizationService.Translate("No se pudo cargar esta página. Comprueba tu conexión y vuelve a intentarlo.");
             _browserRetryButton.Visibility = Visibility.Visible;
             _browserStatusCard.Visibility = Visibility.Visible;
             return;
         }
         if (_activeBrowserTab is { IsLoading: true })
         {
-            _browserStatusText.Text = "Cargando página…";
+            _browserStatusText.Text = LocalizationService.Translate("Cargando página…");
             _browserStatusCard.Visibility = Visibility.Visible;
             return;
         }
         var isEmptyTab = _activeBrowserTab is null or { Url.Length: 0, IsLoading: false };
         _browserStatusCard.Visibility = isEmptyTab ? Visibility.Visible : Visibility.Collapsed;
-        if (isEmptyTab) _browserStatusText.Text = "Nueva pestaña. Pulsa el botón de búsqueda para escribir una dirección o buscar en Google.";
+        if (isEmptyTab) _browserStatusText.Text = LocalizationService.Translate("Nueva pestaña. Pulsa el botón de búsqueda para escribir una dirección o buscar en Google.");
     }
 
     private void SetBrowserReadyState(bool ready)
@@ -899,7 +899,7 @@ public sealed partial class ControllerWindow
             await CreateBrowserTabAsync(null, true);
             if (_closed || generation != _browserInitializationGeneration) return;
             SetBrowserReadyState(true); UpdateBrowserStatus();
-            _notice.Text = "Se borraron cookies y datos del navegador.";
+            _notice.Text = LocalizationService.Translate("Se borraron cookies y datos del navegador.");
         }
         catch (Exception error) { if (!_closed) BrowserRuntimeFailed(error); }
     }
@@ -1109,7 +1109,7 @@ public sealed partial class ControllerWindow
         foreach (var tab in _browserTabs) tab.Selector.IsEnabled = false;
         foreach (var tab in _browserTabs) { tab.IsInitialized = false; tab.SendMouse = null; }
         _browserNewTabButton.IsEnabled = false;
-        _browserStatusText.Text = "El navegador dejó de responder. Pulsa Reintentar para recuperarlo.";
+        _browserStatusText.Text = LocalizationService.Translate("El navegador dejó de responder. Pulsa Reintentar para recuperarlo.");
         UpdateBrowserStatus(); FocusBrowserRetry();
     }
 

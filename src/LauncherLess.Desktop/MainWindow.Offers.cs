@@ -66,8 +66,8 @@ public partial class MainWindow
     private void ResetOfferFilters_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.OfferSearchText = string.Empty;
-        _viewModel.SelectedOfferKind = "Todas";
-        _viewModel.SelectedOfferStore = "Todas las tiendas";
+        _viewModel.SelectedOfferKind = "all";
+        _viewModel.SelectedOfferStore = "all";
     }
 
     private async Task RecordManualOfferRefreshAsync(int items)

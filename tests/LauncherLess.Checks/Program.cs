@@ -21,6 +21,11 @@ internal static partial class Program
             try { RunPerformanceChecksAsync().GetAwaiter().GetResult(); return 0; }
             catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
         }
+        if (args.Contains("--localization"))
+        {
+            try { RunLocalizationChecks(); Console.WriteLine($"PASS: {_checks} comprobaciones de localización."); return 0; }
+            catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
+        }
         if (args.Contains("--offers"))
         {
             try { RunOfferChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones de ofertas."); return 0; }
@@ -72,6 +77,7 @@ internal static partial class Program
 
     private static async Task RunAsync()
     {
+        RunLocalizationChecks();
         var collectionLabel = new LauncherLess.Desktop.Presentation.CollectionLabelConverter();
         Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.SteamSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Steam"), "Etiqueta Steam sin prefijo");
         Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.EpicSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Epic Games"), "Etiqueta Epic sin prefijo");

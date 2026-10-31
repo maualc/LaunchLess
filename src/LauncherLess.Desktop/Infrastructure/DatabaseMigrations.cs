@@ -5,7 +5,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 11;
+    public const int CurrentVersion = 12;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -549,6 +549,39 @@ public static class DatabaseMigrations
                     PRAGMA user_version=11;
                     """;
                 await performance.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 12)
+            {
+                await using var downloads = Command(connection, transaction);
+                downloads.CommandText = """
+                    ALTER TABLE GameCopies ADD COLUMN InstallBackend TEXT;
+                    CREATE TABLE DownloadJobs (
+                        Id TEXT PRIMARY KEY,
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        GameCopyId INTEGER NOT NULL REFERENCES GameCopies(Id) ON DELETE CASCADE,
+                        Store TEXT NOT NULL CHECK(Store IN ('Epic','GOG')),
+                        ExternalId TEXT NOT NULL,
+                        Title TEXT NOT NULL,
+                        InstallRoot TEXT NOT NULL,
+                        InstallPath TEXT NOT NULL,
+                        Language TEXT NOT NULL DEFAULT 'en-US',
+                        Operation TEXT NOT NULL DEFAULT 'Install' CHECK(Operation IN ('Install','Update','Repair')),
+                        State TEXT NOT NULL CHECK(State IN ('Queued','Downloading','Paused','SetupPending','Completed','Failed','Canceled')),
+                        ProgressPercent REAL NOT NULL DEFAULT 0,
+                        BytesDownloaded INTEGER NOT NULL DEFAULT 0,
+                        TotalBytes INTEGER NOT NULL DEFAULT 0,
+                        SpeedBytesPerSecond INTEGER NOT NULL DEFAULT 0,
+                        ErrorMessage TEXT,
+                        CreatedAtUtc TEXT NOT NULL,
+                        UpdatedAtUtc TEXT NOT NULL);
+                    CREATE INDEX IX_DownloadJobs_Queue ON DownloadJobs(State,CreatedAtUtc);
+                    CREATE TABLE DownloadEngineProfiles (
+                        Engine TEXT PRIMARY KEY CHECK(Engine IN ('Legendary','Gogdl')),
+                        ProtectedPayload BLOB NOT NULL,
+                        UpdatedAtUtc TEXT NOT NULL);
+                    PRAGMA user_version=12;
+                    """;
+                await downloads.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

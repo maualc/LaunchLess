@@ -3,8 +3,11 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:models="clr-namespace:LauncherLess.Desktop.Models"
         xmlns:converters="clr-namespace:LauncherLess.Desktop.Presentation"
+        xmlns:services="clr-namespace:LauncherLess.Desktop.Services"
+        xmlns:loc="clr-namespace:LauncherLess.Desktop.Presentation"
+        xmlns:downloads="clr-namespace:LauncherLess.Desktop"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        x:Name="AppWindow" Title="LauncherLess" Width="1440" Height="900" MinWidth="1080" MinHeight="700"
+        x:Name="AppWindow" Title="{loc:Loc Key=T_bfc1e7bac617c3d9dde6}" Width="1440" Height="900" MinWidth="1080" MinHeight="700"
         Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI"
         WindowStyle="None" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True" SnapsToDevicePixels="True">
@@ -66,6 +69,7 @@
     <Style x:Key="NavSettings" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="2"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
     <Style x:Key="NavOffers" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="4"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
     <Style x:Key="NavStorefronts" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="5"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="NavDownloads" TargetType="Button" BasedOn="{StaticResource TopNavigation}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="6"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
     <DataTemplate x:Key="CoverCard" DataType="{x:Type models:Game}">
       <Button Style="{StaticResource NavigationButton}" Padding="0" Margin="0,0,16,20" Width="{DynamicResource LibraryCoverWidth}"
               Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}">
@@ -74,7 +78,7 @@
             <Grid>
               <StackPanel VerticalAlignment="Center" Margin="14"><TextBlock Text="{Binding Initials}" FontSize="32" Foreground="{DynamicResource AccentBrush}" FontWeight="Light" HorizontalAlignment="Center" /><TextBlock Text="{Binding Title}" TextWrapping="Wrap" TextAlignment="Center" FontSize="14" Margin="0,12,0,0" /></StackPanel>
               <Image Source="{Binding ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=320}" Stretch="UniformToFill" />
-              <Border VerticalAlignment="Bottom" Background="#DA171D25" Padding="8,4" Visibility="{Binding IsFavorite, Converter={StaticResource BooleanToVisibility}}"><TextBlock Text="Favorito" Foreground="#E7ECF2" FontSize="11" /></Border>
+              <Border VerticalAlignment="Bottom" Background="#DA171D25" Padding="8,4" Visibility="{Binding IsFavorite, Converter={StaticResource BooleanToVisibility}}"><TextBlock Text="{loc:Loc Key=T_e7a2c0c4dbfbbf3db62c}" Foreground="#E7ECF2" FontSize="11" /></Border>
             </Grid>
           </Border>
           <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" Margin="0,8,0,0" />
@@ -174,16 +178,16 @@
     </Style>
     <DataTemplate x:Key="OfferCardActions">
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <Button Content="{Binding OfferActionLabel}" Tag="{Binding Offer.Url}" Click="OpenOffer_Click" ToolTip="Abrir la oferta" AutomationProperties.Name="{Binding OfferActionLabel}">
+          <Button Content="{Binding OfferActionLabel}" Tag="{Binding Offer.Url}" Click="OpenOffer_Click" ToolTip="{loc:Loc Key=T_583f035783c6dacdbfa8}" AutomationProperties.Name="{Binding OfferActionLabel}">
           <Button.Style><Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}"><Setter Property="Padding" Value="8,5" /><Setter Property="MinWidth" Value="48" /><Setter Property="Height" Value="30" /><Setter Property="ToolTip" Value="Abrir la oferta" /><Setter Property="AutomationProperties.Name" Value="Abrir oferta" /><Style.Triggers><DataTrigger Binding="{Binding Offer.Url}" Value="{x:Null}"><Setter Property="IsEnabled" Value="False" /></DataTrigger></Style.Triggers></Style></Button.Style>
         </Button>
         <ToggleButton Style="{StaticResource OfferFollowButton}" IsChecked="{Binding IsTracked, Mode=OneWay}"
                       Command="{Binding DataContext.ToggleOfferTrackedCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
                       ToolTip="{Binding TrackingActionLabel}" AutomationProperties.Name="{Binding TrackingActionLabel}" Margin="5,0,0,0" />
-        <Button Tag="{Binding}" Click="ConfigureOfferWatch_Click" Style="{StaticResource OfferActionIconButton}" ToolTip="Crear alerta de precio" AutomationProperties.Name="Crear alerta de precio" Margin="5,0,0,0" Visibility="{Binding CanWatchPrice, Converter={StaticResource BooleanToVisibility}}">
+        <Button Tag="{Binding}" Click="ConfigureOfferWatch_Click" Style="{StaticResource OfferActionIconButton}" ToolTip="{loc:Loc Key=T_e0db05165f16bf61d266}" AutomationProperties.Name="{loc:Loc Key=T_e0db05165f16bf61d266}" Margin="5,0,0,0" Visibility="{Binding CanWatchPrice, Converter={StaticResource BooleanToVisibility}}">
           <Path Data="M8,1 C5,1 4,3 4,6 L4,9 L2,11 L14,11 L12,9 L12,6 C12,3 11,1 8,1 M6,13 C6.5,14.3 7,15 8,15 C9,15 9.5,14.3 10,13" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4" />
         </Button>
-        <Button Tag="{Binding}" Click="LinkOffer_Click" Style="{StaticResource OfferActionIconButton}" ToolTip="Vincular o cambiar juego" AutomationProperties.Name="Vincular oferta con un juego" Margin="5,0,0,0" Visibility="{Binding CanLinkToGame, Converter={StaticResource BooleanToVisibility}}">
+        <Button Tag="{Binding}" Click="LinkOffer_Click" Style="{StaticResource OfferActionIconButton}" ToolTip="{loc:Loc Key=T_6f23d6a3eb12059512fa}" AutomationProperties.Name="{loc:Loc Key=T_b586aef838e2c95828e8}" Margin="5,0,0,0" Visibility="{Binding CanLinkToGame, Converter={StaticResource BooleanToVisibility}}">
           <Path Data="M7,9 L9,7 C10.1,5.9 11.9,5.9 13,7 C14.1,8.1 14.1,9.9 13,11 L10.5,13.5 C9.4,14.6 7.6,14.6 6.5,13.5 M9,11 L7,13 C5.9,14.1 4.1,14.1 3,13 C1.9,11.9 1.9,10.1 3,9 L5.5,6.5 C6.6,5.4 8.4,5.4 9.5,6.5" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4" />
         </Button>
       </StackPanel>
@@ -221,8 +225,8 @@
                 <TextBlock Grid.Column="1" Text="{Binding Offer.OriginalPriceLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextDecorations="Strikethrough" VerticalAlignment="Center" Margin="6,0,0,0" />
               </Grid>
               <ContentControl Content="{Binding}" ContentTemplate="{StaticResource OfferCardActions}" HorizontalAlignment="Left" />
-              <Button Content="{Binding Offer.SourceName}" Tag="{Binding Offer.SourceUrl}" Click="OpenOffer_Click" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource MutedBrush}" Padding="0" FontSize="10" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding Offer.SourceUrl, Converter={StaticResource NotNullToVisibility}}" ToolTip="Abrir la fuente de la oferta" />
-              <TextBlock Text="{Binding LinkedGameTitle}" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,4,0,0" ToolTip="Vinculado a este juego" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
+              <Button Content="{Binding Offer.SourceName}" Tag="{Binding Offer.SourceUrl}" Click="OpenOffer_Click" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource MutedBrush}" Padding="0" FontSize="10" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding Offer.SourceUrl, Converter={StaticResource NotNullToVisibility}}" ToolTip="{loc:Loc Key=T_eccf684b55b8d0afef5d}" />
+              <TextBlock Text="{Binding LinkedGameTitle}" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,4,0,0" ToolTip="{loc:Loc Key=T_373351d5719e417f4f71}" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
             </StackPanel>
           </Grid>
         </Border>
@@ -246,13 +250,13 @@
           <StackPanel Grid.Column="2" VerticalAlignment="Center">
             <TextBlock Text="{Binding Offer.Title}" FontWeight="SemiBold" FontSize="15" ToolTip="{Binding Offer.Title}" />
             <TextBlock Text="{Binding Offer.StoreAndPlatformLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0" />
-            <Button Content="{Binding Offer.SourceName}" Tag="{Binding Offer.SourceUrl}" Click="OpenOffer_Click" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource AccentBrush}" Padding="0" FontSize="10" HorizontalAlignment="Left" Margin="0,2,0,0" Visibility="{Binding Offer.SourceUrl, Converter={StaticResource NotNullToVisibility}}" ToolTip="Abrir la fuente de la oferta" />
+            <Button Content="{Binding Offer.SourceName}" Tag="{Binding Offer.SourceUrl}" Click="OpenOffer_Click" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource AccentBrush}" Padding="0" FontSize="10" HorizontalAlignment="Left" Margin="0,2,0,0" Visibility="{Binding Offer.SourceUrl, Converter={StaticResource NotNullToVisibility}}" ToolTip="{loc:Loc Key=T_eccf684b55b8d0afef5d}" />
             <WrapPanel Margin="0,6,0,0">
               <TextBlock Text="{Binding Offer.CardPriceLabel}" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" Margin="0,0,12,0" />
               <TextBlock Text="{Binding Offer.OriginalPriceLabel}" Foreground="{DynamicResource MutedBrush}" TextDecorations="Strikethrough" Margin="0,0,12,0" />
               <TextBlock Text="{Binding ExpirationLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
             </WrapPanel>
-            <TextBlock Text="{Binding LinkedGameTitle}" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,4,0,0" ToolTip="Vinculado a este juego" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
+            <TextBlock Text="{Binding LinkedGameTitle}" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,4,0,0" ToolTip="{loc:Loc Key=T_373351d5719e417f4f71}" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
           </StackPanel>
           <ContentControl Grid.Column="3" Content="{Binding}" ContentTemplate="{StaticResource OfferCardActions}" VerticalAlignment="Center" Margin="15,0,0,0" />
         </Grid>
@@ -285,7 +289,7 @@
         </StackPanel>
         <ProgressBar Grid.Column="3" Width="3" Margin="0,4" VerticalAlignment="Stretch" Orientation="Vertical" Maximum="100"
                      Value="{Binding DataContext.FeaturedRotationProgressPercent, RelativeSource={RelativeSource AncestorType={x:Type Window}}, Mode=OneWay}"
-                     Background="{DynamicResource LineBrush}" Foreground="{DynamicResource AccentBrush}" BorderThickness="0" ToolTip="Tiempo hasta cambiar la oferta">
+                     Background="{DynamicResource LineBrush}" Foreground="{DynamicResource AccentBrush}" BorderThickness="0" ToolTip="{loc:Loc Key=T_fd79fb6f9b4c2b703916}">
           <ProgressBar.Style>
             <Style TargetType="ProgressBar">
               <Setter Property="Visibility" Value="Collapsed" />
@@ -311,7 +315,7 @@
         </StackPanel>
         <ProgressBar Grid.Column="3" Width="3" Height="44" VerticalAlignment="Center" Orientation="Vertical" Maximum="100"
                      Value="{Binding DataContext.FeaturedRotationProgressPercent, RelativeSource={RelativeSource AncestorType={x:Type Window}}, Mode=OneWay}"
-                     Background="{DynamicResource LineBrush}" Foreground="{DynamicResource AccentBrush}" BorderThickness="0" ToolTip="Tiempo hasta cambiar la oferta">
+                     Background="{DynamicResource LineBrush}" Foreground="{DynamicResource AccentBrush}" BorderThickness="0" ToolTip="{loc:Loc Key=T_fd79fb6f9b4c2b703916}">
           <ProgressBar.Style>
             <Style TargetType="ProgressBar">
               <Setter Property="Visibility" Value="Collapsed" />
@@ -374,9 +378,9 @@
           <TextBlock Text="{Binding Title}" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center" />
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
             <TextBlock Text="{Binding PageLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="{Binding HasMultiplePages, Converter={StaticResource BooleanToVisibility}}" />
-            <Button Command="{Binding PreviousPageCommand}" Content="‹" Style="{StaticResource SecondaryButton}" Width="32" Height="30" Padding="0" ToolTip="Página anterior" AutomationProperties.Name="Página anterior de la sección" Margin="0,0,4,0" />
-            <Button Command="{Binding NextPageCommand}" Content="›" Style="{StaticResource SecondaryButton}" Width="32" Height="30" Padding="0" ToolTip="Página siguiente" AutomationProperties.Name="Página siguiente de la sección" Margin="0,0,9,0" />
-            <Button Command="{Binding ViewAllCommand}" Content="Ver todas" Style="{StaticResource SecondaryButton}" Padding="10,6" />
+            <Button Command="{Binding PreviousPageCommand}" Content="{loc:Loc Key=T_0685a836e46144a549d3}" Style="{StaticResource SecondaryButton}" Width="32" Height="30" Padding="0" ToolTip="{loc:Loc Key=T_9bcad734827a849a17f4}" AutomationProperties.Name="{loc:Loc Key=T_351a7caf7cb7e45e04ba}" Margin="0,0,4,0" />
+            <Button Command="{Binding NextPageCommand}" Content="{loc:Loc Key=T_7bb37df5cb369f1856c1}" Style="{StaticResource SecondaryButton}" Width="32" Height="30" Padding="0" ToolTip="{loc:Loc Key=T_9dd6b398421db42f5da3}" AutomationProperties.Name="{loc:Loc Key=T_99beaf8b25e6defba752}" Margin="0,0,9,0" />
+            <Button Command="{Binding ViewAllCommand}" Content="{loc:Loc Key=T_6240cde90c92ce1cacb0}" Style="{StaticResource SecondaryButton}" Padding="10,6" />
           </StackPanel>
         </DockPanel>
         <Grid Grid.Row="1">
@@ -396,25 +400,26 @@
         <Grid.RowDefinitions><RowDefinition Height="40" /><RowDefinition Height="*" /></Grid.RowDefinitions>
         <DockPanel LastChildFill="True">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-            <Button x:Name="MinimizeWindowButton" Style="{StaticResource WindowCaptionButton}" ToolTip="Minimizar" Click="MinimizeWindow_Click"><Path Data="M0,5 L10,5" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" /></Button>
+            <Button x:Name="MinimizeWindowButton" Style="{StaticResource WindowCaptionButton}" ToolTip="{loc:Loc Key=T_3fc5f90b27f1acbcb89e}" Click="MinimizeWindow_Click"><Path Data="M0,5 L10,5" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" /></Button>
             <Button x:Name="MaximizeWindowButton" Click="MaximizeWindow_Click">
               <Button.Style><Style TargetType="Button" BasedOn="{StaticResource WindowCaptionButton}"><Setter Property="ToolTip" Value="Maximizar" /><Style.Triggers><DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized"><Setter Property="ToolTip" Value="Restaurar" /></DataTrigger></Style.Triggers></Style></Button.Style>
               <Path Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1">
                 <Path.Style><Style TargetType="Path"><Setter Property="Data" Value="M0,0 H10 V10 H0 Z" /><Style.Triggers><DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized"><Setter Property="Data" Value="M2,2 V0 H10 V8 H8 M0,2 H8 V10 H0 Z" /></DataTrigger></Style.Triggers></Style></Path.Style>
               </Path>
             </Button>
-            <Button x:Name="CloseWindowButton" Style="{StaticResource CloseWindowButton}" ToolTip="Cerrar" Click="CloseWindow_Click"><Path Data="M0,0 L10,10 M10,0 L0,10" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" /></Button>
+            <Button x:Name="CloseWindowButton" Style="{StaticResource CloseWindowButton}" ToolTip="{loc:Loc Key=T_aeccae342e4bd0a70ded}" Click="CloseWindow_Click"><Path Data="M0,0 L10,10 M10,0 L0,10" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" /></Button>
           </StackPanel>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="M0,0 H17 V4 H4 V17 H0 Z M8,8 H17 V12 H8 Z" Fill="{DynamicResource AccentBrush}" Width="17" Height="17" Stretch="Uniform" Margin="0,0,9,0" /><TextBlock Text="LAUNCHERLESS" Foreground="{DynamicResource TextBrush}" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" /></StackPanel>
         </DockPanel>
         <StackPanel Grid.Row="1" Orientation="Horizontal">
-          <Button Content="BIBLIOTECA" Style="{StaticResource NavLibrary}" Command="{Binding ShowLibraryHomeCommand}" />
-          <Button Content="PERFIL" Style="{StaticResource NavProfile}" Command="{Binding NavigateCommand}" CommandParameter="1" />
-          <Button Content="OFERTAS" Style="{StaticResource NavOffers}" Command="{Binding NavigateCommand}" CommandParameter="4" />
-          <Button Content="TIENDAS" Style="{StaticResource NavStorefronts}" Click="OpenStorefronts_Click" />
-          <Button Content="CONEXIONES" Style="{StaticResource NavConnections}" Command="{Binding NavigateCommand}" CommandParameter="3" />
-          <Button Content="AJUSTES" Style="{StaticResource NavSettings}" Command="{Binding NavigateCommand}" CommandParameter="2" />
-          <Button Content="MODO MANDO" Style="{StaticResource TopNavigation}" Click="ControllerMode_Click" ToolTip="Modo mando · F11" />
+          <Button Content="{loc:Loc Key=T_43ea0370deddab3cdcdb}" Style="{StaticResource NavLibrary}" Command="{Binding ShowLibraryHomeCommand}" />
+          <Button Content="{loc:Loc Key=T_03663ee1c485a0ce5e75}" Style="{StaticResource NavProfile}" Command="{Binding NavigateCommand}" CommandParameter="1" />
+          <Button Content="{loc:Loc Key=T_f8ebc0865f0a812cd94f}" Style="{StaticResource NavOffers}" Command="{Binding NavigateCommand}" CommandParameter="4" />
+          <Button Content="{loc:Loc Key=T_7b31e2574ff46ac64a20}" Style="{StaticResource NavDownloads}" Command="{Binding NavigateCommand}" CommandParameter="6" />
+          <Button Content="{loc:Loc Key=T_0b92915501c7dc7ec21a}" Style="{StaticResource NavStorefronts}" Click="OpenStorefronts_Click" />
+          <Button Content="{loc:Loc Key=T_5d8d4f8ebea4df39288f}" Style="{StaticResource NavConnections}" Command="{Binding NavigateCommand}" CommandParameter="3" />
+          <Button Content="{loc:Loc Key=T_cec46f2d41a960b5a7fb}" Style="{StaticResource NavSettings}" Command="{Binding NavigateCommand}" CommandParameter="2" />
+          <Button Content="{loc:Loc Key=T_6da32ed0b5f2e3a4cd01}" Style="{StaticResource TopNavigation}" Click="ControllerMode_Click" ToolTip="{loc:Loc Key=T_db3be7a56059c6080738}" />
         </StackPanel>
       </Grid>
     </Border>
@@ -427,17 +432,16 @@
             <DockPanel>
               <StackPanel DockPanel.Dock="Top" Margin="12,14,12,0">
                 <Grid Margin="0,0,0,9">
-                  <TextBox x:Name="LibrarySearchInput" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Height="36" Padding="10,0" AutomationProperties.Name="Buscar en tu biblioteca" ToolTip="Buscar en tu biblioteca (Ctrl+F)" />
-                  <TextBlock Text="Buscar en tu biblioteca" Margin="13,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+                  <TextBox x:Name="LibrarySearchInput" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Height="36" Padding="10,0" AutomationProperties.Name="{loc:Loc Key=T_a9d415c860d53ec00784}" ToolTip="{loc:Loc Key=T_82847d47597a6e9c85bc}" />
+                  <TextBlock Text="{loc:Loc Key=T_a9d415c860d53ec00784}" Margin="13,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
                 </Grid>
-                <ComboBox ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" AutomationProperties.Name="Filtrar juegos" Margin="0,0,0,8" />
-                <ComboBox ItemsSource="{Binding CollectionFilters}" SelectedItem="{Binding SelectedCollection}" AutomationProperties.Name="Filtrar por colección" Margin="0,0,0,14">
-                  <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={StaticResource CollectionLabel}}" /></DataTemplate></ComboBox.ItemTemplate>
+                <ComboBox ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedFilter}" AutomationProperties.Name="{loc:Loc Key=T_3ce08b10bc90fd83562f}" Margin="0,0,0,8" />
+                <ComboBox ItemsSource="{Binding CollectionFilters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedCollection}" AutomationProperties.Name="{loc:Loc Key=T_759f9c3d8d29b9cbe4eb}" Margin="0,0,0,14">
                 </ComboBox>
-                <DockPanel Margin="6,0,4,8"><TextBlock Text="JUEGOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Games.Count}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" FontSize="11" /></DockPanel>
+                <DockPanel Margin="6,0,4,8"><TextBlock Text="{loc:Loc Key=T_29b2b88100263156e38a}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Games.Count}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" FontSize="11" /></DockPanel>
               </StackPanel>
-              <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="12"><Button Content="Añadir juego" Command="{Binding AddGameCommand}" Style="{StaticResource SecondaryButton}" HorizontalContentAlignment="Left" /></Border>
-              <ListBox x:Name="SidebarGameList" ItemsSource="{Binding SidebarEntries}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling" Margin="6,0,6,8" AutomationProperties.Name="Lista de juegos">
+              <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="12"><Button Content="{loc:Loc Key=T_c11af7eae35df9a56feb}" Command="{Binding AddGameCommand}" Style="{StaticResource SecondaryButton}" HorizontalContentAlignment="Left" /></Border>
+              <ListBox x:Name="SidebarGameList" ItemsSource="{Binding SidebarEntries}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling" Margin="6,0,6,8" AutomationProperties.Name="{loc:Loc Key=T_38a02592315d72d547f6}">
                 <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter /></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
                 <ListBox.Resources>
                   <DataTemplate DataType="{x:Type models:SidebarCategory}">
@@ -448,7 +452,7 @@
                   <DataTemplate DataType="{x:Type models:Game}">
                         <Button Padding="{DynamicResource LibraryRowPadding}" HorizontalContentAlignment="Stretch" ToolTip="{Binding Title}" Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" ContextMenuOpening="SidebarGame_ContextMenuOpening">
                           <Button.Style><Style TargetType="Button" BasedOn="{StaticResource NavigationButton}"><Setter Property="FontWeight" Value="Normal" /><Style.Triggers><DataTrigger Value="True"><DataTrigger.Binding><MultiBinding Converter="{StaticResource SelectedGameMatch}"><Binding Path="Id" /><Binding Path="DataContext.SelectedGame.Id" RelativeSource="{RelativeSource AncestorType=Window}" /></MultiBinding></DataTrigger.Binding><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style></Button.Style>
-                          <Button.ContextMenu><ContextMenu><MenuItem Header="Cargando acciones…" /></ContextMenu></Button.ContextMenu>
+                          <Button.ContextMenu><ContextMenu><MenuItem Header="{loc:Loc Key=T_02da11b4f116bae4d2be}" /></ContextMenu></Button.ContextMenu>
                           <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /></Grid.ColumnDefinitions>
                             <Image Source="{Binding IconSource, Converter={StaticResource FileImage}, ConverterParameter=48}" Width="18" Height="18" />
                             <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="4,0,2,0" />
@@ -467,19 +471,19 @@
                 <DockPanel Margin="0,0,16,24">
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
 
-                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" ToolTip="Actualizar biblioteca (F5)" AutomationProperties.Name="Actualizar biblioteca" Width="38" Height="38" Padding="8"><Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="20" Height="20" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Stretch="Uniform" /></Button>
+                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" ToolTip="{loc:Loc Key=T_3e8387151d0e4cb11ed8}" AutomationProperties.Name="{loc:Loc Key=T_da735c2eb6c96354c9aa}" Width="38" Height="38" Padding="8"><Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="20" Height="20" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Stretch="Uniform" /></Button>
                   </StackPanel>
-                  <StackPanel><TextBlock Text="Tu biblioteca" FontSize="28" FontWeight="Light" /><StackPanel Orientation="Horizontal" Margin="0,6,0,0"><TextBlock Text="{Binding Profile.GamesTotal}" Foreground="{DynamicResource MutedBrush}" /><TextBlock Text=" juegos en un solo lugar" Foreground="{DynamicResource MutedBrush}" /></StackPanel></StackPanel>
+                  <StackPanel><TextBlock Text="{loc:Loc Key=T_0e59792926415d8aba0e}" FontSize="28" FontWeight="Light" /><StackPanel Orientation="Horizontal" Margin="0,6,0,0"><TextBlock Text="{Binding Profile.GamesTotal}" Foreground="{DynamicResource MutedBrush}" /><TextBlock Text="{loc:Loc Key=T_61c4f6129fa85d9b4ba2}" Foreground="{DynamicResource MutedBrush}" /></StackPanel></StackPanel>
                 </DockPanel>
                   <StackPanel>
                   <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding LibraryRecentlyPlayed.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger><DataTrigger Binding="{Binding ShowRecent}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></StackPanel.Style>
-                  <TextBlock Text="Jugados recientemente" FontSize="19" Margin="0,0,0,14" />
+                  <TextBlock Text="{loc:Loc Key=T_5533e5400f151d15851f}" FontSize="19" Margin="0,0,0,14" />
                   <ScrollViewer x:Name="RecentGamesScroll" PreviewMouseWheel="RecentGamesScroll_PreviewMouseWheel" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,16,25"><ItemsControl ItemsSource="{Binding LibraryRecentlyPlayed}" ItemTemplate="{StaticResource CoverCard}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl></ScrollViewer>
                 </StackPanel>
-                <DockPanel Margin="0,0,16,16"><ComboBox DockPanel.Dock="Right" Width="210" ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSort}" AutomationProperties.Name="Ordenar biblioteca" /><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="{Binding SelectedFilter}" FontSize="19" /><TextBlock Text="{Binding Games.Count, StringFormat= ' ({0})'}" Foreground="{DynamicResource MutedBrush}" FontSize="19" /></StackPanel></DockPanel>
+                <DockPanel Margin="0,0,16,16"><ComboBox DockPanel.Dock="Right" Width="210" ItemsSource="{Binding SortOptions}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedSort}" AutomationProperties.Name="{loc:Loc Key=T_7885d3d33fb9755c586d}" /><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="{Binding SelectedFilterLabel}" FontSize="19" /><TextBlock Text="{Binding Games.Count, StringFormat= ' ({0})'}" Foreground="{DynamicResource MutedBrush}" FontSize="19" /></StackPanel></DockPanel>
                 <ItemsControl ItemsSource="{Binding GalleryGames}" ItemTemplate="{StaticResource CoverCard}" Visibility="{Binding ShowShelf, Converter={StaticResource BooleanToVisibility}}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
-                <Button Content="Mostrar más juegos" Command="{Binding LoadMoreGamesCommand}" HorizontalAlignment="Center" Style="{StaticResource SecondaryButton}" Margin="0,0,16,16" Visibility="{Binding ShowShelf, Converter={StaticResource BooleanToVisibility}}" />
-                <StackPanel Margin="30,60,46,60" HorizontalAlignment="Center" MaxWidth="380" Visibility="{Binding HasGames, Converter={StaticResource InverseBooleanToVisibility}}"><TextBlock Text="{Binding EmptyStateTitle}" FontSize="23" TextAlignment="Center" /><TextBlock Text="{Binding EmptyStateDescription}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,22" /><Button Content="Añadir juego" Style="{StaticResource PrimaryButton}" Command="{Binding AddGameCommand}" HorizontalAlignment="Center" /></StackPanel>
+                <Button Content="{loc:Loc Key=T_de18e786573d133faafc}" Command="{Binding LoadMoreGamesCommand}" HorizontalAlignment="Center" Style="{StaticResource SecondaryButton}" Margin="0,0,16,16" Visibility="{Binding ShowShelf, Converter={StaticResource BooleanToVisibility}}" />
+                <StackPanel Margin="30,60,46,60" HorizontalAlignment="Center" MaxWidth="380" Visibility="{Binding HasGames, Converter={StaticResource InverseBooleanToVisibility}}"><TextBlock Text="{Binding EmptyStateTitle}" FontSize="23" TextAlignment="Center" /><TextBlock Text="{Binding EmptyStateDescription}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,22" /><Button Content="{loc:Loc Key=T_c11af7eae35df9a56feb}" Style="{StaticResource PrimaryButton}" Command="{Binding AddGameCommand}" HorizontalAlignment="Center" /></StackPanel>
               </StackPanel>
             </ScrollViewer>
             <ScrollViewer x:Name="SelectedGameScroll" PreviewMouseWheel="SelectedGameScroll_PreviewMouseWheel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource InverseBooleanToVisibility}}">
@@ -490,15 +494,15 @@
                       <Grid>
                         <Image Source="{Binding DataContext.SelectedHeroArtwork, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource FileImage}, ConverterParameter=1400}" Stretch="UniformToFill" />
                         <Border><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#10171D25" Offset="0" /><GradientStop Color="#30171D25" Offset="0.4" /><GradientStop Color="#F2171D25" Offset="1" /></LinearGradientBrush></Border.Background></Border>
-                        <Button Content="Volver a la biblioteca" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ShowLibraryHomeCommand, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="24" />
+                        <Button Content="{loc:Loc Key=T_183b5a7e673384d9c87e}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ShowLibraryHomeCommand, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="24" />
                         <StackPanel VerticalAlignment="Bottom" Margin="30,0,30,25"><TextBlock Text="{Binding Title}" FontSize="36" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#FFFFFF" /><TextBlock Text="{Binding SourcesLabel}" Foreground="#C6D4DF" Margin="0,7,0,0" /></StackPanel>
                       </Grid>
                     </Border>
                     <Border Background="{DynamicResource SurfaceBrush}" Padding="30,20">
                       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                         <Button Style="{StaticResource LaunchActionButton}" Command="{Binding DataContext.LaunchGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"><StackPanel Orientation="Horizontal"><Path Data="M0,0 L0,16 13,8 Z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="13" Height="16" Margin="0,0,14,0" VerticalAlignment="Center" Visibility="{Binding DataContext.IsLauncherOpenAction, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" /><TextBlock Text="{Binding DataContext.SelectedLaunchLabel, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="18" FontWeight="SemiBold" /></StackPanel></Button>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="26,0,18,0"><TextBlock Text="TIEMPO JUGADO" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding PlaytimeLabel}" FontSize="20" Margin="0,5,0,0" /><TextBlock Text="{Binding DataContext.SelectedCopyPlaytimeStatus, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0" /></StackPanel>
-                        <StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock Text="INICIAR DESDE" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" /><ComboBox Width="200" ItemsSource="{Binding Copies}" SelectedItem="{Binding DataContext.SelectedGameCopy, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}" AutomationProperties.Name="Elegir copia para jugar"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding DisplayLabel}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox><TextBlock Text="{Binding DataContext.SelectedCopyStatus, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Width="200" TextWrapping="Wrap" Margin="0,6,0,0" /></StackPanel>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="26,0,18,0"><TextBlock Text="{loc:Loc Key=T_98d91383048664a3b628}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding PlaytimeLabel}" FontSize="20" Margin="0,5,0,0" /><TextBlock Text="{Binding DataContext.SelectedCopyPlaytimeStatus, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0" /></StackPanel>
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock Text="{loc:Loc Key=T_9bcd8f7ba714e27f68d7}" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" /><ComboBox Width="200" ItemsSource="{Binding Copies}" SelectedItem="{Binding DataContext.SelectedGameCopy, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_0b3536fc2c81c1cbee9b}"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding DisplayLabel}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox><TextBlock Text="{Binding DataContext.SelectedCopyStatus, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Width="200" TextWrapping="Wrap" Margin="0,6,0,0" /></StackPanel>
                       </Grid>
                     </Border>
                     <DockPanel Margin="30,17,30,8">
@@ -506,33 +510,33 @@
                         <ToggleButton IsChecked="{Binding IsFavorite, Mode=OneWay}" Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=Window}}" ToolTip="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" AutomationProperties.Name="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" Width="38" Height="38" Margin="6,0,0,0">
                           <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent" Padding="7"><Path x:Name="Star" Data="M10,0 L13,7 20,7 15,12 17,20 10,16 3,20 5,12 0,7 7,7 Z" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Fill="Transparent" /></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Star" Property="Fill" Value="{DynamicResource AccentBrush}" /></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
                         </ToggleButton>
-                        <Button Content="Editar" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.EditGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" />
+                        <Button Content="{loc:Loc Key=T_2eba946b2e1ee4b62a8d}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.EditGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" />
                       </StackPanel>
                       <TextBlock Text="{Binding LastPlayedLabel}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
                     </DockPanel>
                         <TabControl SelectedIndex="{Binding DataContext.SelectedGameTabIndex, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}" Margin="30,8,30,26" Background="Transparent" BorderBrush="{DynamicResource LineBrush}">
-                          <TabItem Header="Resumen">
+                          <TabItem Header="{loc:Loc Key=T_ed7bdc67c84b3ed6bbef}">
                             <Grid Margin="3,13,3,3">
                               <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                               <Grid.ColumnDefinitions><ColumnDefinition Width="125" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                              <TextBlock Text="Tiempo jugado" Foreground="{DynamicResource MutedBrush}" />
+                              <TextBlock Text="{loc:Loc Key=T_a5a787f1e8a01c74c600}" Foreground="{DynamicResource MutedBrush}" />
                               <TextBlock Grid.Column="1" Text="{Binding PlaytimeLabel}" FontWeight="SemiBold" />
-                              <TextBlock Grid.Row="1" Text="Origen de inicio" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="1" Text="{loc:Loc Key=T_211de77c3f27a23a618b}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
                               <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DataContext.SelectedGameCopy.LaunchDescription, RelativeSource={RelativeSource AncestorType=Window}}" TextWrapping="Wrap" Margin="0,10,0,0" />
-                              <TextBlock Grid.Row="2" Text="Etiquetas" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="2" Text="{loc:Loc Key=T_137cb944c5267302b61a}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
                               <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Tags, TargetNullValue=Sin etiquetas}" Margin="0,10,0,0" />
-                              <TextBlock Grid.Row="3" Text="Lanzamiento" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="3" Text="{loc:Loc Key=T_1d0e4914dc782d140baa}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
                               <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataRelease, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" />
-                              <TextBlock Grid.Row="4" Text="Géneros" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="4" Text="{loc:Loc Key=T_323d9e9508f73b33d359}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
                               <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataGenres, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" />
-                              <TextBlock Grid.Row="5" Text="Créditos" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="5" Text="{loc:Loc Key=T_49076adae25cec04dcc2}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
                               <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataCompanies, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" />
-                              <TextBlock Grid.Row="6" Text="Valoraciones" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
+                              <TextBlock Grid.Row="6" Text="{loc:Loc Key=T_c26b580216f137801262}" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0" />
                               <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding DataContext.SelectedMetadataRatings, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap" />
                               <TextBlock Grid.Row="7" Grid.ColumnSpan="2" Text="{Binding DataContext.SelectedMetadataDescription, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,10,0,0" TextWrapping="Wrap"  />
                             </Grid>
                           </TabItem>
-                          <TabItem Header="Logros">
+                          <TabItem Header="{loc:Loc Key=T_469f68b5b6d652874677}">
                             <Grid Margin="3,13,3,3">
                               <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                               <Grid>
@@ -561,11 +565,11 @@
                               <Grid Grid.Row="1" Margin="0,12,0,0">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                 <ComboBox Width="130" Margin="0,0,8,0" ItemsSource="{Binding DataContext.AchievementFilters, RelativeSource={RelativeSource AncestorType=Window}}"
-                                          SelectedItem="{Binding DataContext.SelectedAchievementFilter, RelativeSource={RelativeSource AncestorType=Window}, UpdateSourceTrigger=PropertyChanged}" />
-                                <TextBox Grid.Column="1" Margin="0,0,8,0" VerticalContentAlignment="Center" ToolTip="Buscar en los logros"
+                                          DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding DataContext.SelectedAchievementFilter, RelativeSource={RelativeSource AncestorType=Window}, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBox Grid.Column="1" Margin="0,0,8,0" VerticalContentAlignment="Center" ToolTip="{loc:Loc Key=T_40d19b52d5d6885c6ce6}"
                                          Text="{Binding DataContext.SelectedAchievementSearchText, RelativeSource={RelativeSource AncestorType=Window}, UpdateSourceTrigger=PropertyChanged}" />
                                 <ComboBox Grid.Column="2" Width="135" ItemsSource="{Binding DataContext.AchievementSortOptions, RelativeSource={RelativeSource AncestorType=Window}}"
-                                          SelectedItem="{Binding DataContext.SelectedAchievementSort, RelativeSource={RelativeSource AncestorType=Window}, UpdateSourceTrigger=PropertyChanged}" />
+                                          DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding DataContext.SelectedAchievementSort, RelativeSource={RelativeSource AncestorType=Window}, UpdateSourceTrigger=PropertyChanged}" />
                               </Grid>
                               <Border Grid.Row="3" Margin="0,14,0,0">
                                 <ItemsControl ItemsSource="{Binding DataContext.VisibleAchievements, RelativeSource={RelativeSource AncestorType=Window}}">
@@ -613,22 +617,22 @@
                 <RowDefinition Height="Auto" /><RowDefinition Height="*" />
               </Grid.RowDefinitions>
               <StackPanel>
-                <TextBlock Text="Tu perfil" FontSize="30" FontWeight="SemiBold" />
+                <TextBlock Text="{loc:Loc Key=T_3d45976ea18156280436}" FontSize="30" FontWeight="SemiBold" />
               </StackPanel>
 
               <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18,15" Margin="0,24,0,0" Visibility="{Binding ShowStats, Converter={StaticResource BooleanToVisibility}}">
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
-                  <StackPanel><TextBlock Text="JUEGOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.GamesTotal}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
-                  <StackPanel Grid.Column="1"><TextBlock Text="HORAS TOTALES" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.HoursTotalLabel}" ToolTip="{Binding Profile.PlaytimeLabel}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
-                  <StackPanel Grid.Column="2"><TextBlock Text="SESIONES REGISTRADAS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.SessionsTotal}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
-                  <StackPanel Grid.Column="3"><TextBlock Text="SESIÓN · ÚLTIMOS 365 DÍAS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.SessionsLastYear}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
+                  <StackPanel><TextBlock Text="{loc:Loc Key=T_29b2b88100263156e38a}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.GamesTotal}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
+                  <StackPanel Grid.Column="1"><TextBlock Text="{loc:Loc Key=T_53e50ec43602a999a3e4}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.HoursTotalLabel}" ToolTip="{Binding Profile.PlaytimeLabel}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
+                  <StackPanel Grid.Column="2"><TextBlock Text="{loc:Loc Key=T_909675e2b56571d24bd6}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.SessionsTotal}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
+                  <StackPanel Grid.Column="3"><TextBlock Text="{loc:Loc Key=T_5025886e2f26912ae6a7}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.SessionsLastYear}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
                 </Grid>
               </Border>
 
               <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18,16" Margin="0,12,0,0" Visibility="{Binding ShowStats, Converter={StaticResource BooleanToVisibility}}">
                 <StackPanel>
-                  <DockPanel><TextBlock Text="Actividad" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" /><ComboBox ItemsSource="{Binding ActivityPeriodOptions}" SelectedItem="{Binding SelectedActivityPeriod}" AutomationProperties.Name="Período de actividad" HorizontalAlignment="Right" Width="205" /></DockPanel>
+                  <DockPanel><TextBlock Text="{loc:Loc Key=T_d134a8ecb32a6e6ebe5a}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" /><ComboBox ItemsSource="{Binding ActivityPeriodOptions}" SelectedItem="{Binding SelectedActivityPeriod}" AutomationProperties.Name="{loc:Loc Key=T_0b8bf7488d85fc610188}" HorizontalAlignment="Right" Width="205" /></DockPanel>
                   <ItemsControl ItemsSource="{Binding ActivityWeeks}" Margin="0,14,0,0" Height="58">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
@@ -639,7 +643,7 @@
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                  <TextBlock Text="El registro empieza al jugar desde LauncherLess. Las horas importadas de una tienda no permiten reconstruir sesiones anteriores."
+                  <TextBlock Text="{loc:Loc Key=T_9d999bb0d73544f9bbed}"
                              Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,10,0,0" />
                 </StackPanel>
               </Border>
@@ -647,7 +651,7 @@
               <Grid Grid.Row="3" Margin="0,24,0,0">
                 <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="28" /><ColumnDefinition /></Grid.ColumnDefinitions>
                 <StackPanel>
-                  <TextBlock Text="Últimos juegos" FontSize="18" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=T_005f513bf59e31a1dd4f}" FontSize="18" FontWeight="SemiBold" />
                   <ItemsControl ItemsSource="{Binding RecentlyPlayed}" Margin="0,10,0,0">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate DataType="{x:Type models:Game}">
@@ -666,11 +670,11 @@
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                  <TextBlock Text="Todavía no hay sesiones registradas." Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0"
+                  <TextBlock Text="{loc:Loc Key=T_f5e3bbefa5179eb58816}" Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0"
                              Visibility="{Binding RecentlyPlayed.Count, Converter={StaticResource InverseBooleanToVisibility}}" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Visibility="{Binding ShowStats, Converter={StaticResource BooleanToVisibility}}">
-                  <TextBlock Text="Más jugados" FontSize="18" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=T_33496e7d8582c730f7c7}" FontSize="18" FontWeight="SemiBold" />
                   <ItemsControl ItemsSource="{Binding MostPlayed}" Margin="0,10,0,0">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate DataType="{x:Type models:Game}">
@@ -689,7 +693,7 @@
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                  <TextBlock Text="El ranking se llenará después de jugar." Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0"
+                  <TextBlock Text="{loc:Loc Key=T_c46b328d8dcaa3505fd4}" Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0"
                              Visibility="{Binding MostPlayed.Count, Converter={StaticResource InverseBooleanToVisibility}}" />
                 </StackPanel>
               </Grid>
@@ -699,11 +703,11 @@
                   <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                   <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
-                    <StackPanel><TextBlock Text="LOGROS CONSEGUIDOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.AchievementCountLabel}" FontSize="20" FontWeight="SemiBold" Margin="0,7,14,0" /><TextBlock Text="{Binding Profile.AchievementPendingLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,12,0" /></StackPanel>
-                    <StackPanel Grid.Column="1"><TextBlock Text="PLATINOS" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.PlatinumGames}" FontSize="20" FontWeight="SemiBold" Margin="0,7,14,0" /></StackPanel>
-                    <StackPanel Grid.Column="2"><TextBlock Text="EXPERIENCIA EPIC" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.EpicXpLabel}" ToolTip="{Binding Profile.EpicAwardLabel}" FontSize="20" FontWeight="SemiBold" Margin="0,7,0,0" /></StackPanel>
+                    <StackPanel><TextBlock Text="{loc:Loc Key=T_ef716dc98ab98f950491}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.AchievementCountLabel}" FontSize="20" FontWeight="SemiBold" Margin="0,7,14,0" /><TextBlock Text="{Binding Profile.AchievementPendingLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,12,0" /></StackPanel>
+                    <StackPanel Grid.Column="1"><TextBlock Text="{loc:Loc Key=T_2ca4b935a99e3cc1ba52}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.PlatinumGames}" FontSize="20" FontWeight="SemiBold" Margin="0,7,14,0" /></StackPanel>
+                    <StackPanel Grid.Column="2"><TextBlock Text="{loc:Loc Key=T_a4167efa63e9f61cb2a0}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.EpicXpLabel}" ToolTip="{Binding Profile.EpicAwardLabel}" FontSize="20" FontWeight="SemiBold" Margin="0,7,0,0" /></StackPanel>
                   </Grid>
-                  <TextBlock Grid.Row="1" Text="Últimos logros" FontWeight="SemiBold" Margin="0,16,0,5" />
+                  <TextBlock Grid.Row="1" Text="{loc:Loc Key=T_a30fe5abf7333461b595}" FontWeight="SemiBold" Margin="0,16,0,5" />
                   <StackPanel Grid.Row="2">
                     <ItemsControl ItemsSource="{Binding Profile.RecentAchievements}">
                       <ItemsControl.ItemTemplate>
@@ -716,7 +720,7 @@
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock Text="Aún no hay desbloqueos con fecha verificada." Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,4,0,0"
+                    <TextBlock Text="{loc:Loc Key=T_68f5bb55e233d99f97b7}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,4,0,0"
                                Visibility="{Binding Profile.RecentAchievements.Count, Converter={StaticResource InverseBooleanToVisibility}}" />
                   </StackPanel>
                 </Grid>
@@ -730,88 +734,94 @@
             <Grid Margin="0,7,0,20" MaxWidth="900" HorizontalAlignment="Left">
               <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
               <StackPanel>
-                <TextBlock Text="Ajustes" FontSize="30" FontWeight="SemiBold" />
-                <TextBlock Text="Personaliza LauncherLess y gestiona tus datos locales." Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" />
+                <TextBlock Text="{loc:Loc Key=T_4f2debbbf4fab6c9d57f}" FontSize="30" FontWeight="SemiBold" />
+                <TextBlock Text="{loc:Loc Key=T_cc446ee76165fafde985}" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" />
               </StackPanel>
               <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="20" Margin="0,24,0,0">
                 <StackPanel>
-                  <TextBlock Text="Apariencia" FontSize="17" FontWeight="SemiBold" />
-                  <TextBlock Text="Elige cómo se ve la biblioteca." Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,13" />
-                  <ComboBox Width="190" HorizontalAlignment="Left" ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding ThemePreference}" />
-                  <TextBlock Text="Color de énfasis" Margin="0,14,0,5" />
+                  <TextBlock Text="{loc:Loc Key=T_e3e9cbaccaec3d2a1f8c}" FontSize="17" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=T_2b3d9d0997732c017ba2}" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,13" />
+                  <TextBlock Text="{loc:Loc Key=T_a44204ce1a2fc99bcd27}" Margin="0,0,0,5" />
+                  <ComboBox x:Name="LanguageCombo" Width="220" HorizontalAlignment="Left"
+                            ItemsSource="{x:Static services:LocalizationService.Languages}"
+                            DisplayMemberPath="NativeName" SelectedValuePath="Code"
+                            SelectionChanged="LanguageCombo_SelectionChanged" />
+                  <TextBlock Text="{loc:Loc Key=T_369535a738cb3579c61e}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,8" />
+                  <ComboBox Width="190" HorizontalAlignment="Left" ItemsSource="{Binding ThemeOptions}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding ThemePreference}" />
+                  <TextBlock Text="{loc:Loc Key=T_c5a2a054d1ef714d5fc6}" Margin="0,14,0,5" />
                   <WrapPanel>
-                    <ComboBox Width="165" ItemsSource="{Binding AccentOptions}" SelectedItem="{Binding AccentPreference}" />
-                    <TextBox Width="120" Margin="8,0,0,0" Text="{Binding CustomAccentHex, UpdateSourceTrigger=PropertyChanged}" ToolTip="Color personalizado en formato #RRGGBB" />
+                    <ComboBox Width="165" ItemsSource="{Binding AccentOptions}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding AccentPreference}" />
+                    <TextBox Width="120" Margin="8,0,0,0" Text="{Binding CustomAccentHex, UpdateSourceTrigger=PropertyChanged}" ToolTip="{loc:Loc Key=T_1eb5a3063f38672a79de}" />
                   </WrapPanel>
-                  <TextBlock Text="Portadas" Margin="0,14,0,5" />
-                  <ComboBox Width="190" HorizontalAlignment="Left" ItemsSource="{Binding CoverSizeOptions}" SelectedItem="{Binding CoverSizePreference}" />
-                  <TextBlock Text="Densidad de la lista lateral" Margin="0,14,0,5" />
-                  <ComboBox Width="190" HorizontalAlignment="Left" ItemsSource="{Binding DensityOptions}" SelectedItem="{Binding DensityPreference}" />
+                  <TextBlock Text="{loc:Loc Key=T_1efe5f9428dc42e6b8a3}" Margin="0,14,0,5" />
+                  <ComboBox Width="190" HorizontalAlignment="Left" ItemsSource="{Binding CoverSizeOptions}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding CoverSizePreference}" />
+                  <TextBlock Text="{loc:Loc Key=T_220ef28d98190ecf772a}" Margin="0,14,0,5" />
+                  <ComboBox Width="190" HorizontalAlignment="Left" ItemsSource="{Binding DensityOptions}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding DensityPreference}" />
                 </StackPanel>
               </Border>
               <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="20" Margin="0,12,0,0">
                 <StackPanel>
-                  <TextBlock Text="Biblioteca local" FontSize="17" FontWeight="SemiBold" />
-                    <Button Content="Metadatos e imágenes" Style="{StaticResource SecondaryButton}" Click="OpenMetadata_Click" HorizontalAlignment="Left" Margin="0,12,0,8" />
-                    <Button Content="Modo mando · F11" Style="{StaticResource SecondaryButton}" Click="ControllerMode_Click" HorizontalAlignment="Left" Margin="0,0,0,8" />
-                    <Button Content="Filtros guardados" Style="{StaticResource SecondaryButton}" Click="SavedFilters_Click" HorizontalAlignment="Left" Margin="0,0,0,8" />
-                  <TextBlock Text="Juegos, colecciones, sesiones y preferencias quedan en este equipo." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,14" />
-                  <TextBlock Text="ARCHIVO DE DATOS" Style="{StaticResource SectionLabel}" />
+                  <TextBlock Text="{loc:Loc Key=T_2bbb0a5f435ef44de8fa}" FontSize="17" FontWeight="SemiBold" />
+                    <Button Content="{loc:Loc Key=T_d139afff716743ab3340}" Style="{StaticResource SecondaryButton}" Click="OpenMetadata_Click" HorizontalAlignment="Left" Margin="0,12,0,8" />
+                    <Button Content="{loc:Loc Key=T_db3be7a56059c6080738}" Style="{StaticResource SecondaryButton}" Click="ControllerMode_Click" HorizontalAlignment="Left" Margin="0,0,0,8" />
+                    <Button Content="{loc:Loc Key=T_710ccc63fa58e121fcab}" Style="{StaticResource SecondaryButton}" Click="SavedFilters_Click" HorizontalAlignment="Left" Margin="0,0,0,8" />
+                  <TextBlock Text="{loc:Loc Key=T_4c762f86f23274be381d}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,14" />
+                  <TextBlock Text="{loc:Loc Key=T_b3b16fc0e12098e355e8}" Style="{StaticResource SectionLabel}" />
                   <TextBlock Text="{Binding DatabaseLocation}" TextWrapping="Wrap" Margin="0,6,0,0" />
                   <WrapPanel Margin="0,12,0,0">
-                    <Button Content="Exportar copia de seguridad" Click="ExportBackup_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" />
-                    <Button Content="Restaurar o combinar copia" Click="ImportBackup_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" />
+                    <Button Content="{loc:Loc Key=T_72faa209f6e7b953994b}" Click="ExportBackup_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" />
+                    <Button Content="{loc:Loc Key=T_19fef6b93ad6b095c82c}" Click="ImportBackup_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" />
                   </WrapPanel>
                   <Separator Margin="0,18,0,14" />
-                  <TextBlock Text="SINCRONIZACIÓN AUTOMÁTICA" Style="{StaticResource SectionLabel}" />
-                  <CheckBox x:Name="AutoSyncToggle" Content="Actualizar bibliotecas y logros en segundo plano" Margin="0,8,0,0"
+                  <TextBlock Text="{loc:Loc Key=T_0c70d79e0a78eaf2f11c}" Style="{StaticResource SectionLabel}" />
+                  <CheckBox x:Name="AutoSyncToggle" Content="{loc:Loc Key=T_fbb72ed4ea8cd73827f0}" Margin="0,8,0,0"
                             Checked="AutoSyncToggle_Changed" Unchecked="AutoSyncToggle_Changed" />
                   <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                    <TextBlock Text="Actualizar bibliotecas cada" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Text="{loc:Loc Key=T_e3295f325450e93d16d8}" VerticalAlignment="Center" Margin="0,0,8,0" />
                     <ComboBox x:Name="SyncIntervalCombo" Width="82" ItemsSource="{Binding SyncIntervalOptions}"
                               SelectionChanged="SyncIntervalCombo_SelectionChanged" />
-                    <TextBlock Text="horas" VerticalAlignment="Center" Margin="8,0,0,0" />
+                    <TextBlock Text="{loc:Loc Key=T_a3d475370d35fc63a6f1}" VerticalAlignment="Center" Margin="8,0,0,0" />
                   </StackPanel>
-                  <TextBlock Text="Los logros recientes se revisan a diario y el catálogo completo semanalmente. Una conexión caducada queda pendiente de reconectar, sin abrir ventanas de acceso." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0" />
+                  <TextBlock Text="{loc:Loc Key=T_27e13a2d58be64823af3}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0" />
                   <Separator Margin="0,18,0,14" />
-                  <TextBlock Text="OFERTAS" Style="{StaticResource SectionLabel}" />
+                  <TextBlock Text="{loc:Loc Key=T_f8ebc0865f0a812cd94f}" Style="{StaticResource SectionLabel}" />
                   <TextBlock Text="{Binding OffersStatus}" ToolTip="{Binding OffersStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,7,0,0" />
-                  <CheckBox Content="Actualizar promociones y descuentos en segundo plano" IsChecked="{Binding OffersAutoRefreshEnabled}" Margin="0,8,0,0" />
-                  <TextBlock Text="País de la tienda" Foreground="{DynamicResource MutedBrush}" Margin="0,11,0,5" />
+                  <CheckBox Content="{loc:Loc Key=T_fe3ee1137c19c746f31a}" IsChecked="{Binding OffersAutoRefreshEnabled}" Margin="0,8,0,0" />
+                  <TextBlock Text="{loc:Loc Key=T_8cbd3bc35b42100d86f8}" Foreground="{DynamicResource MutedBrush}" Margin="0,11,0,5" />
                   <ComboBox Width="190" HorizontalAlignment="Left" ItemsSource="{Binding OfferCountries}" DisplayMemberPath="Name" SelectedValuePath="Code" SelectedValue="{Binding SelectedOfferCountry, UpdateSourceTrigger=PropertyChanged}" />
-                  <TextBlock Text="Tiendas incluidas" Foreground="{DynamicResource MutedBrush}" Margin="0,11,0,2" />
+                  <TextBlock Text="{loc:Loc Key=T_109bce09be85aac09054}" Foreground="{DynamicResource MutedBrush}" Margin="0,11,0,2" />
                   <WrapPanel>
-                    <CheckBox Content="Steam" IsChecked="{Binding OfferSteamEnabled}" Margin="0,5,16,0" />
-                    <CheckBox Content="Epic Games Store" IsChecked="{Binding OfferEpicEnabled}" Margin="0,5,16,0" />
-                    <CheckBox Content="GOG" IsChecked="{Binding OfferGogEnabled}" Margin="0,5,16,0" />
-                    <CheckBox Content="Humble" IsChecked="{Binding OfferHumbleEnabled}" Margin="0,5,16,0" />
-                    <CheckBox Content="Green Man Gaming" IsChecked="{Binding OfferGmgEnabled}" Margin="0,5,0,0" />
+                    <CheckBox Content="{loc:Loc Key=T_f71a850301976cee8f8f}" IsChecked="{Binding OfferSteamEnabled}" Margin="0,5,16,0" />
+                    <CheckBox Content="{loc:Loc Key=T_ee65110a665d4ccfb124}" IsChecked="{Binding OfferEpicEnabled}" Margin="0,5,16,0" />
+                    <CheckBox Content="{loc:Loc Key=T_34722db53246b0075fc6}" IsChecked="{Binding OfferGogEnabled}" Margin="0,5,16,0" />
+                    <CheckBox Content="{loc:Loc Key=T_66d3a9e0d54cc02db16a}" IsChecked="{Binding OfferHumbleEnabled}" Margin="0,5,16,0" />
+                    <CheckBox Content="{loc:Loc Key=T_27c2c5246663e777b5c4}" IsChecked="{Binding OfferGmgEnabled}" Margin="0,5,0,0" />
                   </WrapPanel>
-                  <TextBlock Text="Clave de IsThereAnyDeal" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,6" />
-                  <PasswordBox x:Name="IsThereAnyDealApiKeyInput" Width="420" HorizontalAlignment="Left" ToolTip="Se cifra con DPAPI para esta cuenta de Windows; no se incluye en la biblioteca ni en sus copias." />
+                  <TextBlock Text="{loc:Loc Key=T_2aa08d8bf7699f844b32}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,6" />
+                  <PasswordBox x:Name="IsThereAnyDealApiKeyInput" Width="420" HorizontalAlignment="Left" ToolTip="{loc:Loc Key=T_b038a9b979be56503bc0}" />
                   <WrapPanel Margin="0,8,0,0">
-                    <Button Content="Guardar clave" Style="{StaticResource SecondaryButton}" Click="SaveIsThereAnyDealKey_Click" Margin="0,0,8,0" />
-                    <Button Content="Eliminar clave" Style="{StaticResource SecondaryButton}" Click="RemoveIsThereAnyDealKey_Click" Visibility="{Binding IsThereAnyDealApiKeyConfigured, Converter={StaticResource BooleanToVisibility}}" />
+                    <Button Content="{loc:Loc Key=T_b55e1f6ee0f527020a2d}" Style="{StaticResource SecondaryButton}" Click="SaveIsThereAnyDealKey_Click" Margin="0,0,8,0" />
+                    <Button Content="{loc:Loc Key=T_bbbd89d4c5bd8ce521e5}" Style="{StaticResource SecondaryButton}" Click="RemoveIsThereAnyDealKey_Click" Visibility="{Binding IsThereAnyDealApiKeyConfigured, Converter={StaticResource BooleanToVisibility}}" />
                   </WrapPanel>
-                  <TextBlock Text="No hay clave guardada." Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" Visibility="{Binding IsThereAnyDealApiKeyConfigured, Converter={StaticResource InverseBooleanToVisibility}}" />
-                  <TextBlock Text="Clave cifrada guardada en este equipo." Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" Visibility="{Binding IsThereAnyDealApiKeyConfigured, Converter={StaticResource BooleanToVisibility}}" />
+                  <TextBlock Text="{loc:Loc Key=T_119726b088d5d028d7a4}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" Visibility="{Binding IsThereAnyDealApiKeyConfigured, Converter={StaticResource InverseBooleanToVisibility}}" />
+                  <TextBlock Text="{loc:Loc Key=T_2da61ba36c4a10716954}" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0" Visibility="{Binding IsThereAnyDealApiKeyConfigured, Converter={StaticResource BooleanToVisibility}}" />
                   <TextBlock Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" MaxWidth="720">
-                    <Run Text="Crea una clave en " />
+                    <Run Text="{loc:Loc Key=T_6ca0a322ffc820851640}" />
                     <Hyperlink NavigateUri="https://isthereanydeal.com/apps/my/" RequestNavigate="OpenSteamKeyPage_Click" Foreground="{DynamicResource AccentBrush}">isthereanydeal.com/apps/my</Hyperlink>
-                    <Run Text=". Las promociones gratuitas proceden de GamerPower y muestran sus condiciones y la fuente original." />
+                    <Run Text="{loc:Loc Key=T_78463a111e557df05973}" />
                   </TextBlock>
                   <Separator Margin="0,18,0,14" />
-                  <TextBlock Text="INICIO DE WINDOWS" Style="{StaticResource SectionLabel}" />
-                  <CheckBox x:Name="StartWithWindowsToggle" Content="Iniciar LauncherLess al entrar en Windows" Margin="0,8,0,0"
+                  <TextBlock Text="{loc:Loc Key=T_70411d5676f131eebd1c}" Style="{StaticResource SectionLabel}" />
+                  <CheckBox x:Name="StartWithWindowsToggle" Content="{loc:Loc Key=T_f54266f4d6beb4662a94}" Margin="0,8,0,0"
                             Checked="StartWithWindowsToggle_Changed" Unchecked="StartWithWindowsToggle_Changed" />
-                  <CheckBox x:Name="StartInTrayToggle" Content="Iniciar minimizado en la bandeja" Margin="0,7,0,0"
+                  <CheckBox x:Name="StartInTrayToggle" Content="{loc:Loc Key=T_6aca407ce4fc457b7ccb}" Margin="0,7,0,0"
                             Checked="StartInTrayToggle_Changed" Unchecked="StartInTrayToggle_Changed" />
                   <Separator Margin="0,18,0,14" />
-                  <TextBlock Text="SECCIONES VISIBLES" Style="{StaticResource SectionLabel}" />
-                  <CheckBox Content="Juegos recientes" IsChecked="{Binding ShowRecent}" Margin="0,8,0,0" />
-                  <CheckBox Content="Estantería de la biblioteca" IsChecked="{Binding ShowShelf}" Margin="0,6,0,0" />
-                  <CheckBox Content="Estadísticas del perfil" IsChecked="{Binding ShowStats}" Margin="0,6,0,0" />
-                  <Button Content="Restaurar valores predeterminados" Click="ResetSettings_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,16,0,0" />
+                  <TextBlock Text="{loc:Loc Key=T_c6782fec3fb37a599a41}" Style="{StaticResource SectionLabel}" />
+                  <CheckBox Content="{loc:Loc Key=T_5b6eb3ad1018f6193c3a}" IsChecked="{Binding ShowRecent}" Margin="0,8,0,0" />
+                  <CheckBox Content="{loc:Loc Key=T_c74d07090f6140c425dc}" IsChecked="{Binding ShowShelf}" Margin="0,6,0,0" />
+                  <CheckBox Content="{loc:Loc Key=T_36d73a8b458847742343}" IsChecked="{Binding ShowStats}" Margin="0,6,0,0" />
+                  <Button Content="{loc:Loc Key=T_1d321d8f9e8bb466141d}" Click="ResetSettings_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,16,0,0" />
                 </StackPanel>
               </Border>
             </Grid>
@@ -823,18 +833,18 @@
             <Grid Margin="0,7,0,25" MaxWidth="900" HorizontalAlignment="Left">
               <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
               <StackPanel>
-                <TextBlock Text="Conexiones" FontSize="30" FontWeight="SemiBold" />
-                <TextBlock Text="Conecta tus bibliotecas para reunir juegos, horas y logros en el perfil local."
+                <TextBlock Text="{loc:Loc Key=T_b91b4b93c283e7316797}" FontSize="30" FontWeight="SemiBold" />
+                <TextBlock Text="{loc:Loc Key=T_db1596b41b793dd10ccc}"
                            Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" TextWrapping="Wrap" />
               </StackPanel>
               <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="22" Margin="0,24,0,0">
                 <StackPanel>
                   <DockPanel LastChildFill="False">
                     <StackPanel>
-                      <TextBlock Text="Steam" FontSize="19" FontWeight="SemiBold" />
-                    <TextBlock Text="Inicia sesión en la página oficial para importar biblioteca y horas" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" />
+                      <TextBlock Text="{loc:Loc Key=T_f71a850301976cee8f8f}" FontSize="19" FontWeight="SemiBold" />
+                    <TextBlock Text="{loc:Loc Key=T_cf986b6b0aa47b662c1e}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" />
                     </StackPanel>
-                    <TextBlock DockPanel.Dock="Right" Text="CONECTADO" Foreground="{DynamicResource AccentBrush}"
+                    <TextBlock DockPanel.Dock="Right" Text="{loc:Loc Key=T_5d2bd518ab170e10c039}" Foreground="{DynamicResource AccentBrush}"
                                FontSize="10" FontWeight="Bold" VerticalAlignment="Center"
                                Visibility="{Binding IsSteamLibraryConnected, Converter={StaticResource BooleanToVisibility}}" />
                   </DockPanel>
@@ -842,31 +852,31 @@
                   <TextBlock Text="{Binding SteamStorefrontStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
                   <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                     <Button x:Name="ConnectSteamWebButton" Style="{StaticResource PrimaryButton}"
-                            Content="Conectar desde la página oficial de Steam" Click="ConnectSteamWeb_Click" />
-                    <Button Style="{StaticResource SecondaryButton}" Content="Desconectar" Click="DisconnectSteam_Click" Margin="9,0,0,0"
+                            Content="{loc:Loc Key=T_eebe101cf1b172f02976}" Click="ConnectSteamWeb_Click" />
+                    <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=T_89130f77b7fa436bc6c9}" Click="DisconnectSteam_Click" Margin="9,0,0,0"
                             Visibility="{Binding IsSteamLibraryConnected, Converter={StaticResource BooleanToVisibility}}" />
                   </StackPanel>
-                  <Expander Header="Opciones avanzadas · clave Web API" Foreground="{DynamicResource TextBrush}" Margin="0,16,0,0">
+                  <Expander Header="{loc:Loc Key=T_d0a4f53b1edfd442fd3d}" Foreground="{DynamicResource TextBrush}" Margin="0,16,0,0">
                     <StackPanel Margin="0,14,0,0">
-                      <TextBlock Text="SteamID64" Style="{StaticResource SectionLabel}" Margin="0,0,0,7" />
+                      <TextBlock Text="{loc:Loc Key=T_bbf8b8ff1a78e5d25884}" Style="{StaticResource SectionLabel}" Margin="0,0,0,7" />
                       <TextBox x:Name="SteamProfileIdInput" Text="{Binding SteamProfileId, UpdateSourceTrigger=PropertyChanged}"
-                               Width="300" HorizontalAlignment="Left" ToolTip="ID de perfil numérico de 17 dígitos" />
-                      <TextBlock Text="Clave Web API" Style="{StaticResource SectionLabel}" Margin="0,16,0,7" />
+                               Width="300" HorizontalAlignment="Left" ToolTip="{loc:Loc Key=T_7e79c25ec3cb7732e598}" />
+                      <TextBlock Text="{loc:Loc Key=T_26869c81f89e61c794b5}" Style="{StaticResource SectionLabel}" Margin="0,16,0,7" />
                       <PasswordBox x:Name="SteamApiKeyInput" Width="420" HorizontalAlignment="Left"
-                                   ToolTip="La clave se guarda cifrada para tu cuenta de Windows." />
+                                   ToolTip="{loc:Loc Key=T_c49c885c6df3d2b944de}" />
                       <TextBlock Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,12,0,0" MaxWidth="720">
-                        <Run Text="Crea o consulta tu clave en " />
+                        <Run Text="{loc:Loc Key=T_f1c40a7c7734616cf4f5}" />
                         <Hyperlink NavigateUri="https://steamcommunity.com/dev/apikey" RequestNavigate="OpenSteamKeyPage_Click"
                                    Foreground="{DynamicResource AccentBrush}">steamcommunity.com/dev/apikey</Hyperlink>
-                        <Run Text=". Se guarda cifrada con DPAPI. Esta vía también permite importar logros cuando Steam los expone." />
+                        <Run Text="{loc:Loc Key=T_97dd9df1018ef75dbb6e}" />
                       </TextBlock>
                       <TextBlock Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,9,0,0" MaxWidth="720">
-                        <Run Text="Si Steam indica que los logros son privados, revisa " />
+                        <Run Text="{loc:Loc Key=T_77fdc3cddba8245b2b8e}" />
                         <Hyperlink NavigateUri="https://steamcommunity.com/my/edit/settings" RequestNavigate="OpenSteamKeyPage_Click" Foreground="{DynamicResource AccentBrush}">la privacidad de los detalles de juegos</Hyperlink>
-                        <Run Text=". Puedes mantenerlos privados; el progreso guardado se conserva." />
+                        <Run Text="{loc:Loc Key=T_ae5b98fdbb752c69efcf}" />
                       </TextBlock>
                       <Button x:Name="SyncSteamButton" Style="{StaticResource SecondaryButton}"
-                              Content="Importar / actualizar con clave API" Click="SyncSteam_Click" HorizontalAlignment="Left" Margin="0,16,0,0" />
+                              Content="{loc:Loc Key=T_3db8634af32558d54efe}" Click="SyncSteam_Click" HorizontalAlignment="Left" Margin="0,16,0,0" />
                     </StackPanel>
                   </Expander>
                 </StackPanel>
@@ -874,51 +884,51 @@
               <StackPanel Grid.Row="2">
               <Border x:Name="EpicConnectionCard" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="22" Margin="0,12,0,0">
                 <StackPanel>
-                  <TextBlock Text="Epic Games" FontSize="19" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=T_8710257e833cb13e316d}" FontSize="19" FontWeight="SemiBold" />
                   <TextBlock Text="{Binding EpicStateLabel}" Foreground="{DynamicResource AccentBrush}" FontSize="12" Margin="0,6,0,0" />
-                  <TextBlock Text="Todos tus juegos adquiridos, estén o no instalados" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,14" />
+                  <TextBlock Text="{loc:Loc Key=T_619760cbefe35a9ea368}" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,14" />
                   <TextBlock Text="{Binding EpicDisplayName}" FontWeight="SemiBold" />
                   <TextBlock Text="{Binding EpicLastSyncLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,5,0,0" />
-                  <CheckBox Content="Importar nuevos juegos solo si están instalados" Foreground="{DynamicResource TextBrush}" IsChecked="{Binding EpicOnlyInstalled}" IsEnabled="{Binding IsEpicIdle}" Margin="0,16,0,0" ToolTip="Desmarcado importa la biblioteca adquirida completa. Cambiar esta opción no elimina juegos guardados." />
+                  <CheckBox Content="{loc:Loc Key=T_4e2cd5fbfeac70095eb5}" Foreground="{DynamicResource TextBrush}" IsChecked="{Binding EpicOnlyInstalled}" IsEnabled="{Binding IsEpicIdle}" Margin="0,16,0,0" ToolTip="{loc:Loc Key=T_7b0e841c900241e4b353}" />
                   <WrapPanel IsEnabled="{Binding IsEpicIdle}" Margin="0,16,0,0">
-                    <Button Content="Conectar / cambiar cuenta" Click="ConnectEpic_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" />
-                    <Button Content="Acceso con código" Click="ConnectEpicWithCode_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" />
-                    <Button Content="Sincronizar Epic" Click="SyncEpic_Click" Style="{StaticResource PrimaryButton}" IsEnabled="{Binding IsEpicConnected}" Margin="0,0,8,8" />
-                    <Button Content="Desconectar" Click="DisconnectEpic_Click" Style="{StaticResource SecondaryButton}" IsEnabled="{Binding IsEpicConnected}" Margin="0,0,8,8" />
+                    <Button Content="{loc:Loc Key=T_3300cd8adead532ba50d}" Click="ConnectEpic_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" />
+                    <Button Content="{loc:Loc Key=T_4fed382cbcbca6de855e}" Click="ConnectEpicWithCode_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" />
+                    <Button Content="{loc:Loc Key=T_f82969987bf95adedc9b}" Click="SyncEpic_Click" Style="{StaticResource PrimaryButton}" IsEnabled="{Binding IsEpicConnected}" Margin="0,0,8,8" />
+                    <Button Content="{loc:Loc Key=T_89130f77b7fa436bc6c9}" Click="DisconnectEpic_Click" Style="{StaticResource SecondaryButton}" IsEnabled="{Binding IsEpicConnected}" Margin="0,0,8,8" />
                   </WrapPanel>
-                  <Button Content="Cancelar sincronización" Click="CancelEpic_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="{Binding IsEpicBusy, Converter={StaticResource BooleanToVisibility}}" />
+                  <Button Content="{loc:Loc Key=T_062bd1414bda055d6153}" Click="CancelEpic_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,8,0,0" Visibility="{Binding IsEpicBusy, Converter={StaticResource BooleanToVisibility}}" />
                   <TextBlock Text="{Binding EpicStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,0" />
                   <TextBlock Text="{Binding EpicStorefrontStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
                 </StackPanel>
               </Border>
               <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="22" Margin="0,12,0,0">
                 <StackPanel>
-                  <TextBlock Text="GOG" FontSize="19" FontWeight="SemiBold" />
-                  <TextBlock Text="Importa tu biblioteca de cuenta, portadas y horas disponibles. No requiere tener los juegos instalados. Este conector todavía no importa logros." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,12" />
+                  <TextBlock Text="{loc:Loc Key=T_34722db53246b0075fc6}" FontSize="19" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=T_1fbbbbb5aca3f42813f9}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,12" />
                   <TextBlock Text="{Binding GogConnectionStatus}" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
                   <TextBlock Text="{Binding GogStorefrontStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
-                  <Button Content="Conectar / sincronizar GOG" Tag="GOG" Click="ConnectAccountStore_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" />
+                  <Button Content="{loc:Loc Key=T_89ff0d3a1781d07119fd}" Tag="GOG" Click="ConnectAccountStore_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" />
                 </StackPanel>
               </Border>
 
               <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="22" Margin="0,12,0,0">
                 <StackPanel>
-                  <TextBlock Text="Rockstar Games y juegos instalados" FontSize="19" FontWeight="SemiBold" />
-                  <TextBlock Text="Busca instalaciones de Epic, GOG y Rockstar. Los juegos de Rockstar se abren con su launcher oficial. Rockstar tiene cobertura local: su biblioteca de cuenta, horas remotas y logros no están disponibles."
+                  <TextBlock Text="{loc:Loc Key=T_fe6d1fa4c45e8d0bc3f1}" FontSize="19" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=T_61bdc4243244c3d44a90}"
                              Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" MaxWidth="720" Margin="0,5,0,14" />
                   <Button x:Name="ScanInstalledStoresButton" Style="{StaticResource SecondaryButton}"
-                          Content="Buscar juegos instalados" Click="ScanInstalledStores_Click" HorizontalAlignment="Left" />
+                          Content="{loc:Loc Key=T_6a72877e833be6d5d5ef}" Click="ScanInstalledStores_Click" HorizontalAlignment="Left" />
                 </StackPanel>
               </Border>
               <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="22" Margin="0,12,0,0">
                 <StackPanel>
-                  <TextBlock Text="Logros" FontSize="19" FontWeight="SemiBold" />
-                  <TextBlock Text="Actualiza manualmente los logros de Steam y Epic. La cola limita la simultaneidad y reutiliza resultados recientes durante 24 horas."
+                  <TextBlock Text="{loc:Loc Key=T_469f68b5b6d652874677}" FontSize="19" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=T_9e49ccfb9b70bfc8a7de}"
                              Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" MaxWidth="720" Margin="0,5,0,14" />
                   <WrapPanel>
-                    <Button Content="Sincronizar logros" Command="{Binding SyncAllAchievementsCommand}" IsEnabled="{Binding CanSyncAllAchievements}"
+                    <Button Content="{loc:Loc Key=T_ed2bffb0e1f5d1c81862}" Command="{Binding SyncAllAchievementsCommand}" IsEnabled="{Binding CanSyncAllAchievements}"
                             Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
-                    <Button Content="Cancelar" Click="CancelAchievementQueue_Click" IsEnabled="{Binding IsAchievementQueueBusy}"
+                    <Button Content="{loc:Loc Key=T_bb9dbb406dcbd5248bab}" Click="CancelAchievementQueue_Click" IsEnabled="{Binding IsAchievementQueueBusy}"
                             Style="{StaticResource SecondaryButton}" />
                   </WrapPanel>
                   <TextBlock Text="{Binding AchievementQueueStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,0" />
@@ -934,11 +944,11 @@
             <Grid x:Name="OffersHeader" Margin="0,0,0,12">
               <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-              <TextBlock Text="Ofertas" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0" />
-              <ListBox Grid.Column="1" ItemsSource="{Binding OfferStoreFilters}" SelectedItem="{Binding SelectedOfferStore}" ItemContainerStyle="{StaticResource OfferStoreSegment}"
+              <TextBlock Text="{loc:Loc Key=T_2d9219ead0cf092dce50}" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0" />
+              <ListBox Grid.Column="1" ItemsSource="{Binding OfferStoreFilters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedOfferStore}" ItemContainerStyle="{StaticResource OfferStoreSegment}"
                        Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Padding="3" Height="40" MaxWidth="520" Margin="0,0,10,0"
                        ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                       HorizontalContentAlignment="Left" VerticalContentAlignment="Center" AutomationProperties.Name="Filtrar ofertas por tienda">
+                       HorizontalContentAlignment="Left" VerticalContentAlignment="Center" AutomationProperties.Name="{loc:Loc Key=T_b0ff257f09c40e9ca7d1}">
                 <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
               </ListBox>
               <Grid x:Name="OffersToolbar" Grid.Column="2" Height="40" VerticalAlignment="Center" Margin="0,0,10,0">
@@ -949,28 +959,28 @@
                       <Ellipse Width="11" Height="11" HorizontalAlignment="Left" VerticalAlignment="Top" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5" />
                       <Path Data="M9,9 L15,15" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5" />
                     </Grid>
-                    <TextBox Text="{Binding OfferSearchText, UpdateSourceTrigger=PropertyChanged}" Background="Transparent" BorderThickness="0" BorderBrush="Transparent" Padding="4,0" MinHeight="0" VerticalContentAlignment="Center" ToolTip="Buscar ofertas por título" AutomationProperties.Name="Buscar ofertas" />
+                    <TextBox Text="{Binding OfferSearchText, UpdateSourceTrigger=PropertyChanged}" Background="Transparent" BorderThickness="0" BorderBrush="Transparent" Padding="4,0" MinHeight="0" VerticalContentAlignment="Center" ToolTip="{loc:Loc Key=T_06a6266c551076b07418}" AutomationProperties.Name="{loc:Loc Key=T_2eba5d000b108c359aac}" />
                   </DockPanel>
                 </Border>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,8,0">
-                  <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsOfferGridView, Mode=TwoWay}" ToolTip="Vista de cuadrícula" AutomationProperties.Name="Vista de cuadrícula" Margin="0,0,2,0">
+                  <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsOfferGridView, Mode=TwoWay}" ToolTip="{loc:Loc Key=T_d61168b9008f0872d70a}" AutomationProperties.Name="{loc:Loc Key=T_d61168b9008f0872d70a}" Margin="0,0,2,0">
                     <Path Data="M1,1 H7 V7 H1 Z M9,1 H15 V7 H9 Z M1,9 H7 V15 H1 Z M9,9 H15 V15 H9 Z" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.3" />
                   </ToggleButton>
-                  <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsOfferListView, Mode=TwoWay}" ToolTip="Vista de lista" AutomationProperties.Name="Vista de lista">
+                  <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsOfferListView, Mode=TwoWay}" ToolTip="{loc:Loc Key=T_2eaa9ea4b35b2c87bb01}" AutomationProperties.Name="{loc:Loc Key=T_2eaa9ea4b35b2c87bb01}">
                     <Path Data="M1,3 H15 M1,8 H15 M1,13 H15" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.5" />
                   </ToggleButton>
                 </StackPanel>
-                <ComboBox Grid.Column="2" Width="120" Style="{StaticResource OffersFilterComboBox}" ItemsSource="{Binding OfferKindFilters}" SelectedItem="{Binding SelectedOfferKind}" AutomationProperties.Name="Filtrar por tipo de oferta" ToolTip="Filtrar por tipo de oferta" Margin="0,0,8,0" />
+                <ComboBox Grid.Column="2" Width="120" Style="{StaticResource OffersFilterComboBox}" ItemsSource="{Binding OfferKindFilters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedOfferKind}" AutomationProperties.Name="{loc:Loc Key=T_879e9bd4de581e721359}" ToolTip="{loc:Loc Key=T_879e9bd4de581e721359}" Margin="0,0,8,0" />
               </Grid>
               <Grid Grid.Column="3" Height="40" VerticalAlignment="Center" Margin="10,0,0,0">
-                <ComboBox Width="138" Height="36" VerticalAlignment="Center" Style="{StaticResource OffersFilterComboBox}" ItemsSource="{Binding OfferCountries}" DisplayMemberPath="Name" SelectedValuePath="Code" SelectedValue="{Binding SelectedOfferCountry}" AutomationProperties.Name="Región de la tienda" />
-                <TextBlock Text="REGIÓN" Style="{StaticResource SectionLabel}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="7,-14,0,0" IsHitTestVisible="False" />
+                <ComboBox Width="138" Height="36" VerticalAlignment="Center" Style="{StaticResource OffersFilterComboBox}" ItemsSource="{Binding OfferCountries}" DisplayMemberPath="Name" SelectedValuePath="Code" SelectedValue="{Binding SelectedOfferCountry}" AutomationProperties.Name="{loc:Loc Key=T_e12068a3d88d7242692f}" />
+                <TextBlock Text="{loc:Loc Key=T_4ac187ce74425071c266}" Style="{StaticResource SectionLabel}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="7,-14,0,0" IsHitTestVisible="False" />
               </Grid>
-              <Button Grid.Column="4" Command="{Binding RefreshOffersCommand}" Style="{StaticResource OffersFilterButton}" Width="38" Height="36" Padding="8" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="Actualizar ofertas" AutomationProperties.Name="Actualizar ofertas">
+              <Button Grid.Column="4" Command="{Binding RefreshOffersCommand}" Style="{StaticResource OffersFilterButton}" Width="38" Height="36" Padding="8" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="{loc:Loc Key=T_a4a10e36eb0bce7f8837}" AutomationProperties.Name="{loc:Loc Key=T_a4a10e36eb0bce7f8837}">
                 <Path Data="M14,5.5 A6,6 0 1 0 14.3,9 M14,5.5 L14,1 M14,5.5 L10,5.5" Width="17" Height="17" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" />
               </Button>
             </Grid>
-            <ScrollViewer x:Name="OffersContentScroller" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False" SizeChanged="OffersContentScroller_SizeChanged" ScrollChanged="OffersContentScroller_ScrollChanged" AutomationProperties.Name="Portada y catálogo de ofertas">
+            <ScrollViewer x:Name="OffersContentScroller" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False" SizeChanged="OffersContentScroller_SizeChanged" ScrollChanged="OffersContentScroller_ScrollChanged" AutomationProperties.Name="{loc:Loc Key=T_2f68991cae2e84b6f4d6}">
               <StackPanel>
                 <StackPanel Visibility="{Binding HasEditorialContent, Converter={StaticResource BooleanToVisibility}}">
                   <StackPanel x:Name="OffersFeaturedCarousel" MouseEnter="OffersHero_MouseEnter" MouseLeave="OffersHero_MouseLeave" GotKeyboardFocus="OffersHero_GotKeyboardFocus" LostKeyboardFocus="OffersHero_LostKeyboardFocus">
@@ -996,19 +1006,19 @@
                               <Border Background="{DynamicResource AccentBrush}" CornerRadius="11" Padding="8,4" Margin="0,0,8,0"><TextBlock Text="{Binding SelectedFeaturedOffer.DiscountLabel}" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" FontSize="12" /></Border>
                               <TextBlock Text="{Binding SelectedFeaturedOffer.Offer.OriginalPriceLabel}" TextDecorations="Strikethrough" Foreground="#D0D7DF" VerticalAlignment="Center" Margin="0,0,9,0" />
                               <TextBlock Text="{Binding SelectedFeaturedOffer.Offer.CardPriceLabel}" FontSize="15" FontWeight="Bold" VerticalAlignment="Center" />
-                              <TextBlock Text="En tu biblioteca" Foreground="#D0D7DF" FontSize="11" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding SelectedFeaturedOffer.IsLinked, Converter={StaticResource BooleanToVisibility}}" />
+                              <TextBlock Text="{loc:Loc Key=T_f4d14c79c59f5ddc1002}" Foreground="#D0D7DF" FontSize="11" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding SelectedFeaturedOffer.IsLinked, Converter={StaticResource BooleanToVisibility}}" />
                             </WrapPanel>
                             <StackPanel Orientation="Horizontal">
-                              <Button Content="Ver oferta" Tag="{Binding SelectedFeaturedOffer.Offer.Url}" Click="OpenOffer_Click" Style="{StaticResource PrimaryButton}" Padding="17,8" ToolTip="Abrir la oferta seleccionada" />
+                              <Button Content="{loc:Loc Key=T_ed4e58cda574616dabc3}" Tag="{Binding SelectedFeaturedOffer.Offer.Url}" Click="OpenOffer_Click" Style="{StaticResource PrimaryButton}" Padding="17,8" ToolTip="{loc:Loc Key=T_288febdb7dfba2bdb28d}" />
                               <ToggleButton Style="{StaticResource OfferFollowButton}" IsChecked="{Binding SelectedFeaturedOffer.IsTracked, Mode=OneWay}"
                                             Command="{Binding ToggleOfferTrackedCommand}" CommandParameter="{Binding SelectedFeaturedOffer}"
-                                            ToolTip="{Binding SelectedFeaturedOffer.TrackingActionLabel}" AutomationProperties.Name="Seguir oferta seleccionada" Width="38" Height="36" Margin="8,0,0,0" />
+                                            ToolTip="{Binding SelectedFeaturedOffer.TrackingActionLabel}" AutomationProperties.Name="{loc:Loc Key=T_4ed42575007ec6e02c7b}" Width="38" Height="36" Margin="8,0,0,0" />
                             </StackPanel>
                           </StackPanel>
                         </Grid>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,17,17,0">
-                          <Button Content="‹" Tag="-1" Click="FeaturedOfferStep_Click" Style="{StaticResource SecondaryButton}" Width="36" Height="36" Padding="0" ToolTip="Oferta anterior" AutomationProperties.Name="Oferta anterior" Margin="0,0,6,0" />
-                          <Button Content="›" Tag="1" Click="FeaturedOfferStep_Click" Style="{StaticResource SecondaryButton}" Width="36" Height="36" Padding="0" ToolTip="Oferta siguiente" AutomationProperties.Name="Oferta siguiente" />
+                          <Button Content="{loc:Loc Key=T_0685a836e46144a549d3}" Tag="-1" Click="FeaturedOfferStep_Click" Style="{StaticResource SecondaryButton}" Width="36" Height="36" Padding="0" ToolTip="{loc:Loc Key=T_991a1d5c55538830feb4}" AutomationProperties.Name="{loc:Loc Key=T_991a1d5c55538830feb4}" Margin="0,0,6,0" />
+                          <Button Content="{loc:Loc Key=T_7bb37df5cb369f1856c1}" Tag="1" Click="FeaturedOfferStep_Click" Style="{StaticResource SecondaryButton}" Width="36" Height="36" Padding="0" ToolTip="{loc:Loc Key=T_854742cf153b7335b391}" AutomationProperties.Name="{loc:Loc Key=T_854742cf153b7335b391}" />
                         </StackPanel>
                         <StackPanel HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,18,16" IsHitTestVisible="False">
                           <TextBlock Text="{Binding FeaturedProgressLabel}" Foreground="#F2F4F7" FontSize="11" HorizontalAlignment="Right" Margin="0,0,0,4" />
@@ -1022,14 +1032,14 @@
                                ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                ScrollViewer.CanContentScroll="False" VirtualizingPanel.IsVirtualizing="False"
                                ScrollViewer.PanningMode="None"
-                               AutomationProperties.Name="Elegir oferta destacada">
+                               AutomationProperties.Name="{loc:Loc Key=T_e5bd6236bd3046ad7374}">
                         <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
                       </ListBox>
                     </Border>
                   </Grid>
                   <ListBox x:Name="OffersHeroCompactSelector" ItemsSource="{Binding FeaturedOfferListings}" SelectedItem="{Binding SelectedFeaturedOffer, Mode=TwoWay}" ItemContainerStyle="{StaticResource FeaturedOfferSelectorItem}" Visibility="{Binding HasFeaturedOffers, Converter={StaticResource BooleanToVisibility}}"
                            ItemTemplate="{StaticResource FeaturedOfferCompactItemTemplate}" Background="Transparent" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Padding="5" Height="78" Margin="0,0,0,24"
-                           ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="Elegir oferta destacada">
+                           ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Auto" AutomationProperties.Name="{loc:Loc Key=T_e5bd6236bd3046ad7374}">
                     <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
                   </ListBox>
                   </StackPanel>
@@ -1039,19 +1049,19 @@
                 </StackPanel>
                 <TextBlock x:Name="OffersCatalogHeading" Text="{Binding OfferCatalogHeading}" FontSize="24" FontWeight="SemiBold" Margin="0,5,0,14" />
                 <Grid>
-                  <ItemsControl ItemsSource="{Binding VisibleOfferListings}" ItemTemplate="{StaticResource OfferGridCardTemplate}" Visibility="{Binding IsOfferGridView, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="Cuadrícula de ofertas">
+                  <ItemsControl ItemsSource="{Binding VisibleOfferListings}" ItemTemplate="{StaticResource OfferGridCardTemplate}" Visibility="{Binding IsOfferGridView, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="{loc:Loc Key=T_7e2053f1aed9b131279b}">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   </ItemsControl>
-                  <ItemsControl ItemsSource="{Binding VisibleOfferListings}" ItemTemplate="{StaticResource OfferListRowTemplate}" Visibility="{Binding IsOfferListView, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="Lista de ofertas" />
+                  <ItemsControl ItemsSource="{Binding VisibleOfferListings}" ItemTemplate="{StaticResource OfferListRowTemplate}" Visibility="{Binding IsOfferListView, Converter={StaticResource BooleanToVisibility}}" AutomationProperties.Name="{loc:Loc Key=T_cfb22fd1322be165d73c}" />
                   <TextBlock Text="{Binding OfferEmptyState}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" TextAlignment="Center" IsHitTestVisible="False" Visibility="{Binding HasVisibleOffers, Converter={StaticResource InverseBooleanToVisibility}}" />
                 </Grid>
                 <DockPanel Margin="0,14,0,12" LastChildFill="False">
                   <TextBlock Text="{Binding OfferPageLabel}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Por página" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
-                    <ComboBox Width="72" ItemsSource="{Binding OfferPageSizeOptions}" SelectedItem="{Binding OfferPageSize}" AutomationProperties.Name="Ofertas por página" Margin="0,0,10,0" />
-                    <Button Command="{Binding PreviousOfferPageCommand}" Style="{StaticResource SecondaryButton}" Padding="9,5" Content="Anterior" AutomationProperties.Name="Página anterior de ofertas" Margin="0,0,6,0" />
-                    <Button Command="{Binding NextOfferPageCommand}" Style="{StaticResource SecondaryButton}" Padding="9,5" Content="Siguiente" AutomationProperties.Name="Página siguiente de ofertas" />
+                    <TextBlock Text="{loc:Loc Key=T_1a69cc01539db143a96e}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                    <ComboBox Width="72" ItemsSource="{Binding OfferPageSizeOptions}" SelectedItem="{Binding OfferPageSize}" AutomationProperties.Name="{loc:Loc Key=T_a471347ef75729082b7b}" Margin="0,0,10,0" />
+                    <Button Command="{Binding PreviousOfferPageCommand}" Style="{StaticResource SecondaryButton}" Padding="9,5" Content="{loc:Loc Key=T_e4ce7c09d51e3b8831d3}" AutomationProperties.Name="{loc:Loc Key=T_48409761121d792ba5d7}" Margin="0,0,6,0" />
+                    <Button Command="{Binding NextOfferPageCommand}" Style="{StaticResource SecondaryButton}" Padding="9,5" Content="{loc:Loc Key=T_49683b71c6acf522415c}" AutomationProperties.Name="{loc:Loc Key=T_a4ee36739313a62410f3}" />
                   </StackPanel>
                 </DockPanel>
               </StackPanel>
@@ -1059,11 +1069,12 @@
           </Grid>
         </TabItem>
       <TabItem x:Name="StorefrontsTab"><Grid x:Name="DesktopStorefrontHost" /></TabItem>
+      <TabItem><downloads:DownloadsView /></TabItem>
     </TabControl>
     <Border Grid.Row="2" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,0">
       <DockPanel>
         <TextBlock DockPanel.Dock="Right" Text="{Binding ApplicationVersion}" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" />
-        <TextBlock DockPanel.Dock="Left" Text="Cargando…" Foreground="{DynamicResource AccentBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,12,0" Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibility}}" />
+        <TextBlock DockPanel.Dock="Left" Text="{loc:Loc Key=T_205443ee88568e8c8320}" Foreground="{DynamicResource AccentBrush}" FontSize="11" VerticalAlignment="Center" Margin="0,0,12,0" Visibility="{Binding IsLoading, Converter={StaticResource BooleanToVisibility}}" />
         <TextBlock Text="{Binding StatusMessage}" ToolTip="{Binding StatusMessage}" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" />
       </DockPanel>
     </Border>

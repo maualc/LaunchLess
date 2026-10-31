@@ -21,7 +21,7 @@ public sealed class ControllerLibraryService(LibraryStore store)
 
     private async Task<IReadOnlyList<Game>> LoadCoreAsync(bool partial, ControllerFilter filter)
     {
-        var games = await store.GetGamesAsync("", filter.Hidden ? "hidden" : "all", "Todas las colecciones");
+        var games = await store.GetGamesAsync("", filter.Hidden ? "hidden" : "all", LibraryStore.AllCollectionsId);
         var collection = filter.CollectionId is { } id ? (await store.GetSidebarCollectionsAsync()).FirstOrDefault(c => c.Id == id) : null;
         if (filter.CollectionId.HasValue && collection is null) throw new InvalidOperationException("La colección de este filtro se ha eliminado. Edita o elimina el filtro.");
         var result = new List<Game>();

@@ -1,0 +1,2941 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms</value>
+  </resheader>
+  <data name="T_81289f7b51b4eba047a1" xml:space="preserve">
+    <value>
+
+Разные названия:
+</value>
+  </data>
+  <data name="T_e32834d1cd5fc66dbefa" xml:space="preserve">
+    <value>  Ваши достижения</value>
+  </data>
+  <data name="T_588da410532073f8daec" xml:space="preserve">
+    <value> · </value>
+  </data>
+  <data name="T_186e82a7ae1d829e9056" xml:space="preserve">
+    <value> · Обновлена ​​библиотека: {0} игры</value>
+  </data>
+  <data name="T_17fef67fa59dc7b8172a" xml:space="preserve">
+    <value> Некоторые установки не удалось проверить; Ваши предыдущие данные были сохранены.</value>
+  </data>
+  <data name="T_ee1cab32326c338fcc2f" xml:space="preserve">
+    <value> поле(а)</value>
+  </data>
+  <data name="T_2cdad808cce717a38712" xml:space="preserve">
+    <value> Токены с метаданными Epic: {0} · Обновлены часы: {1} · Нет данных о часах: {2} · Медиа: {3} · Медиа-задачи/часы ожидания: {4}.</value>
+  </data>
+  <data name="T_f483361e8c5d912ccea6" xml:space="preserve">
+    <value> Есть ожидающие каталоги; Они возобновятся в следующем обновлении.</value>
+  </data>
+  <data name="T_d2aecc0a614d13b49b52" xml:space="preserve">
+    <value> изображения</value>
+  </data>
+  <data name="T_61c4f6129fa85d9b4ba2" xml:space="preserve">
+    <value> игры в одном месте</value>
+  </data>
+  <data name="T_1cd923caef1b75db49f2" xml:space="preserve">
+    <value>Удалить </value>
+  </data>
+  <data name="T_70acf9f14669516cfd6b" xml:space="preserve">
+    <value>Удалить {0}?
+
+{1}
+{2}
+
+Ваш токен и история LauncherLess будут сохранены.</value>
+  </data>
+  <data name="T_78463a111e557df05973" xml:space="preserve">
+    <value>. Бесплатные рекламные акции исходят от GamerPower и показывают их условия и первоисточник.</value>
+  </data>
+  <data name="T_ae5b98fdbb752c69efcf" xml:space="preserve">
+    <value>. Вы можете сохранить их конфиденциальность; сохраненный прогресс сохраняется.</value>
+  </data>
+  <data name="T_97dd9df1018ef75dbb6e" xml:space="preserve">
+    <value>. Он сохраняется в зашифрованном виде с помощью DPAPI. Этот путь также позволяет вам импортировать достижения, когда Steam предоставляет их.</value>
+  </data>
+  <data name="T_0685a836e46144a549d3" xml:space="preserve">
+    <value>‹</value>
+  </data>
+  <data name="T_7bb37df5cb369f1856c1" xml:space="preserve">
+    <value>›</value>
+  </data>
+  <data name="T_b842eab7e6e5a3b94115" xml:space="preserve">
+    <value>{0}
+{1} копий · {2} + {3} копий · {4}
+Сохраняем первый: {5}</value>
+  </data>
+  <data name="T_58bb2af4ed88febbd506" xml:space="preserve">
+    <value>{0} · {1} games · Последний импорт: {2}</value>
+  </data>
+  <data name="T_acaf953d0dbc5cd890a2" xml:space="preserve">
+    <value>{0} · активен в {1}</value>
+  </data>
+  <data name="T_927e463d71cdc28057cb" xml:space="preserve">
+    <value>{0} · активация не указана</value>
+  </data>
+  <data name="T_4eff9b89bbba8256a5c9" xml:space="preserve">
+    <value>{0} · выберите «Загрузить сведения», чтобы просмотреть заполненные поля.</value>
+  </data>
+  <data name="T_01e6c251537be5a92ce5" xml:space="preserve">
+    <value>{0} % игроков</value>
+  </data>
+  <data name="T_397f697e939c926ce3f4" xml:space="preserve">
+    <value>{0} еще не предоставили часы</value>
+  </data>
+  <data name="T_92f7da5a90883e7b8ac1" xml:space="preserve">
+    <value>{0} из {1}</value>
+  </data>
+  <data name="T_c7000660fd0aeef05234" xml:space="preserve">
+    <value>{0} из {1} · {2} завершено</value>
+  </data>
+  <data name="T_9fcb7b2df69dcf81aede" xml:space="preserve">
+    <value>{0} из {1} · выполнено на 100 %</value>
+  </data>
+  <data name="T_3e23d0601839aae5b4a6" xml:space="preserve">
+    <value>{0} из {1} разблокировано</value>
+  </data>
+  <data name="T_971b0999efe4a1ec4e4c" xml:space="preserve">
+    <value>{0} из {1} разблокировано · незавершенный прогресс</value>
+  </data>
+  <data name="T_de614b69aaffa1cc8fa7" xml:space="preserve">
+    <value>{0} скидки загружены для {1}.</value>
+  </data>
+  <data name="T_157e86da839fc50fb035" xml:space="preserve">
+    <value>{0} скидки от {1} загружены.</value>
+  </data>
+  <data name="T_f0b00b0c662f470b4f8c" xml:space="preserve">
+    <value>{0} Эпические скидки, загруженные из вашего рекламного канала для {1}.</value>
+  </data>
+  <data name="T_f9fc7bdf4c908080b5da" xml:space="preserve">
+    <value>{0} Скидки Steam загружены для {1}.</value>
+  </data>
+  <data name="T_d16b7fa67d7d859bec59" xml:space="preserve">
+    <value>{0} вернул частичные данные. Предыдущий полный прогресс сохранился.</value>
+  </data>
+  <data name="T_6726358ec53b58a58c6d" xml:space="preserve">
+    <value>{0} в {1}; ваша цель была {2}.</value>
+  </data>
+  <data name="T_1a5440a4e1194fc41313" xml:space="preserve">
+    <value>{0} переработанная игра(ы) · {1} с изменениями · версия {2}.</value>
+  </data>
+  <data name="T_33cda42006d3fe76fbf9" xml:space="preserve">
+    <value>{0} игры · изменения сохраняются на этом компьютере.</value>
+  </data>
+  <data name="T_64dfe57d60881021a603" xml:space="preserve">
+    <value>{0} игры · страница {1} / {2}</value>
+  </data>
+  <data name="T_4c40da07d26531e4da61" xml:space="preserve">
+    <value>{0} игры, сохраненные на этом компьютере.</value>
+  </data>
+  <data name="T_4eaf2a5fdd5083fd4517" xml:space="preserve">
+    <value>{0} игры ожидают синхронизации</value>
+  </data>
+  <data name="T_4643b04c34438bd8ec8e" xml:space="preserve">
+    <value>{0} старые достижения · непроверенные</value>
+  </data>
+  <data name="T_452f7c7edb3b2e9b7f6a" xml:space="preserve">
+    <value>{0} достижения в каталоге · неизвестный прогресс</value>
+  </data>
+  <data name="T_f649245b6d7ae5b3edb8" xml:space="preserve">
+    <value>{0} не раскрывает прогресс этой учетной записи для этой игры.</value>
+  </data>
+  <data name="T_ae0125deea848281fa10" xml:space="preserve">
+    <value>{0} не публикует достижения для этой игры.</value>
+  </data>
+  <data name="T_bfe5bbe677bc42570075" xml:space="preserve">
+    <value>{0} Предложения GOG загружены; Каталог продолжается на следующей странице.</value>
+  </data>
+  <data name="T_ab0924b5309081f75849" xml:space="preserve">
+    <value>{0} Предложения GOG загружены.</value>
+  </data>
+  <data name="T_bd33634e13a6e20eb04f" xml:space="preserve">
+    <value>{0} Рекламные акции по играм для ПК загружены. Прежде чем открыть предложение, ознакомьтесь с требованиями.</value>
+  </data>
+  <data name="T_d9a9d7db9d8dc55d346b" xml:space="preserve">
+    <value>{0} загружены бесплатные рекламные акции Epic.</value>
+  </data>
+  <data name="T_d819ffa991464f11a152" xml:space="preserve">
+    <value>{0} добавлен в вашу библиотеку.</value>
+  </data>
+  <data name="T_ba851e40daf9f67235c9" xml:space="preserve">
+    <value>{0} добавлен в отслеживание.</value>
+  </data>
+  <data name="T_92e016f4afe683fc43c2" xml:space="preserve">
+    <value>{0} обновлен.</value>
+  </data>
+  <data name="T_e35e4bb6378d71f4e048" xml:space="preserve">
+    <value>{0} будет вводиться поэтапно. Первая запланированная версия: {1}.</value>
+  </data>
+  <data name="T_882c9aae4f288c252afb" xml:space="preserve">
+    <value>{0} удален из отслеживания.</value>
+  </data>
+  <data name="T_d4b85f440c61fc000cd7" xml:space="preserve">
+    <value>{0}–{1} из {2}</value>
+  </data>
+  <data name="T_0bd503e6c4b54f7e7b06" xml:space="preserve">
+    <value>{0}: {1} сохранено · продолжение со следующей страницы · {2}</value>
+  </data>
+  <data name="T_c44a7d55646b4a94c703" xml:space="preserve">
+    <value>{0}: {1} игр · {2} добавлено · {3} объединенные копии · {4} обновлено.</value>
+  </data>
+  <data name="T_4fef2431bff1ff1932ba" xml:space="preserve">
+    <value>{0}: добавьте свой ключ в Настройках</value>
+  </data>
+  <data name="T_774f1d6b2910de200115" xml:space="preserve">
+    <value>←</value>
+  </data>
+  <data name="T_161660030aa6c9e32470" xml:space="preserve">
+    <value>→ __LLS0000ТОКЕН__</value>
+  </data>
+  <data name="T_8db71ed28b0f2f143256" xml:space="preserve">
+    <value>×</value>
+  </data>
+  <data name="T_0e3a010e9d91e415d279" xml:space="preserve">
+    <value>0 из 0</value>
+  </data>
+  <data name="T_4a522ae5867011782cc2" xml:space="preserve">
+    <value>Открытие </value>
+  </data>
+  <data name="T_e30c902a8ff1bb82e62e" xml:space="preserve">
+    <value>Открываем официальную страницу Epic…</value>
+  </data>
+  <data name="T_6532b15132e482fa58e4" xml:space="preserve">
+    <value>Открываем официальную страницу Steam…</value>
+  </data>
+  <data name="T_ad2dfdbe9f6fa997a888" xml:space="preserve">
+    <value>ОТКРЫТЬ ЭПИК</value>
+  </data>
+  <data name="T_7ed347b711131a9405a2" xml:space="preserve">
+    <value>Откройте Epic Games</value>
+  </data>
+  <data name="T_53ead960a29b0c2aed1d" xml:space="preserve">
+    <value>ОТКРЫТЬ GOG</value>
+  </data>
+  <data name="T_2495d4cf71f8ddeaafe6" xml:space="preserve">
+    <value>Откройте GOG Galaxy</value>
+  </data>
+  <data name="T_eccf684b55b8d0afef5d" xml:space="preserve">
+    <value>Открытый источник предложений</value>
+  </data>
+  <data name="T_583f035783c6dacdbfa8" xml:space="preserve">
+    <value>Открытое предложение</value>
+  </data>
+  <data name="T_288febdb7dfba2bdb28d" xml:space="preserve">
+    <value>Откройте выбранное предложение</value>
+  </data>
+  <data name="T_d14326a688eef44f7f17" xml:space="preserve">
+    <value>Открыть лаунчер без</value>
+  </data>
+  <data name="T_15cf26886307fd01cb7c" xml:space="preserve">
+    <value>Откройте достижения для {0}</value>
+  </data>
+  <data name="T_d5c7360a7c74693a72f3" xml:space="preserve">
+    <value>Откройте достижения для {0}: {1}</value>
+  </data>
+  <data name="T_590271fe6868f2951ba4" xml:space="preserve">
+    <value>Откройте достижения для {0}: {1}{2}{3}</value>
+  </data>
+  <data name="T_0fd614144a1215a8807c" xml:space="preserve">
+    <value>Откройте официальную страницу, чтобы получить код</value>
+  </data>
+  <data name="T_4fed382cbcbca6de855e" xml:space="preserve">
+    <value>Доступ по коду</value>
+  </data>
+  <data name="T_e0285ea7519cbe90905a" xml:space="preserve">
+    <value>Доступ запрещен</value>
+  </data>
+  <data name="T_d1c1dc4c2653f4f4a0c8" xml:space="preserve">
+    <value>Временный доступ</value>
+  </data>
+  <data name="T_212e06c386ff2f18fc00" xml:space="preserve">
+    <value>Действие</value>
+  </data>
+  <data name="T_07df204f970d06d108c7" xml:space="preserve">
+    <value>Действие изображения</value>
+  </data>
+  <data name="T_4a4bd547edfd9430105e" xml:space="preserve">
+    <value>Действие поля</value>
+  </data>
+  <data name="T_640d6761c178f2ad81e2" xml:space="preserve">
+    <value>Примите</value>
+  </data>
+  <data name="T_d134a8ecb32a6e6ebe5a" xml:space="preserve">
+    <value>Действие</value>
+  </data>
+  <data name="T_9e49ccfb9b70bfc8a7de" xml:space="preserve">
+    <value>Вручную обновите достижения Steam и Epic. Очередь ограничивает параллелизм и повторно использует последние результаты в течение 24 часов.</value>
+  </data>
+  <data name="T_efd4acd6d8c4a66d2f27" xml:space="preserve">
+    <value>Обновлено с ожидающими данными</value>
+  </data>
+  <data name="T_ebf62777d244cd950f37" xml:space="preserve">
+    <value>Обновление изображений Epic · {0} из {1}…</value>
+  </data>
+  <data name="T_fe5f6628c7b56bf16ad0" xml:space="preserve">
+    <value>Обновить</value>
+  </data>
+  <data name="T_da735c2eb6c96354c9aa" xml:space="preserve">
+    <value>Обновить библиотеку</value>
+  </data>
+  <data name="T_3e8387151d0e4cb11ed8" xml:space="preserve">
+    <value>Обновить библиотеку (F5)</value>
+  </data>
+  <data name="T_e3295f325450e93d16d8" xml:space="preserve">
+    <value>Обновляйте библиотеки каждые</value>
+  </data>
+  <data name="T_fbb72ed4ea8cd73827f0" xml:space="preserve">
+    <value>Обновление библиотек и достижений в фоновом режиме</value>
+  </data>
+  <data name="T_a4a10e36eb0bce7f8837" xml:space="preserve">
+    <value>Обновление предложений</value>
+  </data>
+  <data name="T_fe3ee1137c19c746f31a" xml:space="preserve">
+    <value>Обновление акций и скидок в фоновом режиме</value>
+  </data>
+  <data name="T_723028286c2e36269e9f" xml:space="preserve">
+    <value>Подсказки по обновлению</value>
+  </data>
+  <data name="T_c553ff89492d41630da5" xml:space="preserve">
+    <value>Куплено у Epic · не установлено</value>
+  </data>
+  <data name="T_4f2debbbf4fab6c9d57f" xml:space="preserve">
+    <value>Настройки</value>
+  </data>
+  <data name="T_476fa53526b1738d1aa2" xml:space="preserve">
+    <value>Расширенные настройки рабочего стола</value>
+  </data>
+  <data name="T_24c1b539b9d727a2d85a" xml:space="preserve">
+    <value>Оповещение о цене</value>
+  </data>
+  <data name="T_b188bb88f4335e9b5a2d" xml:space="preserve">
+    <value>Оповещение о цене сохранено для {0}.</value>
+  </data>
+  <data name="T_ff33900f1081e36b96d6" xml:space="preserve">
+    <value>Желтый</value>
+  </data>
+  <data name="T_e4ce7c09d51e3b8831d3" xml:space="preserve">
+    <value>Предыдущий</value>
+  </data>
+  <data name="T_9e13440ed0efca13ddf8" xml:space="preserve">
+    <value>Ранее: </value>
+  </data>
+  <data name="T_a229ce82c629253fdd50" xml:space="preserve">
+    <value>Добавляет исполняемый файл для начала работы. Ваши игры и часы будут сохранены на этом устройстве.</value>
+  </data>
+  <data name="T_d30e040bf3a5891a5cf9" xml:space="preserve">
+    <value>Добавьте игру для Windows или настройте эмулятор и его ПЗУ. LauncherLess сохранит маршрут и зарегистрирует сеансы локально.</value>
+  </data>
+  <data name="T_193aa8ac19b0e4ba0bc6" xml:space="preserve">
+    <value>Добавьте игру, чтобы начать создавать свою библиотеку.</value>
+  </data>
+  <data name="T_cd2319d6f377b6493619" xml:space="preserve">
+    <value>Добавить в избранное</value>
+  </data>
+  <data name="T_c11af7eae35df9a56feb" xml:space="preserve">
+    <value>Добавить игру</value>
+  </data>
+  <data name="T_cf0057b629aa16960320" xml:space="preserve">
+    <value>Добавить игру</value>
+  </data>
+  <data name="T_1ce6fb9241ead5fbbf95" xml:space="preserve">
+    <value>Необязательный год</value>
+  </data>
+  <data name="T_e3e9cbaccaec3d2a1f8c" xml:space="preserve">
+    <value>Внешний вид</value>
+  </data>
+  <data name="T_6510ab30f1f986a3ce1d" xml:space="preserve">
+    <value>Применение изменений от игры к игре. Серьги сохранят свою прежнюю ценность.</value>
+  </data>
+  <data name="T_3a04898a6b8b6e0f1e90" xml:space="preserve">
+    <value>Применить</value>
+  </data>
+  <data name="T_07e143028a9800537c72" xml:space="preserve">
+    <value>Применить исправленные изменения</value>
+  </data>
+  <data name="T_7bae0b2ddaf6d1a4300a" xml:space="preserve">
+    <value>Воспользуйтесь предложением {0}.</value>
+  </data>
+  <data name="T_7e3e0a9622fb971e0995" xml:space="preserve">
+    <value>Ваша библиотека начинается здесь</value>
+  </data>
+  <data name="T_b3b16fc0e12098e355e8" xml:space="preserve">
+    <value>ФАЙЛ ДАННЫХ</value>
+  </data>
+  <data name="T_799000a9dfdf10faf557" xml:space="preserve">
+    <value>Файл ROM</value>
+  </data>
+  <data name="T_085f844c9b33afa1374a" xml:space="preserve">
+    <value>Аргументы</value>
+  </data>
+  <data name="T_68f5bb55e233d99f97b7" xml:space="preserve">
+    <value>Пока нет подтвержденных дат разблокировки.</value>
+  </data>
+  <data name="T_d187a632e72fd921ab9b" xml:space="preserve">
+    <value>Результаты пока не сохранены. </value>
+  </data>
+  <data name="T_20dcbf47df7d16b46f11" xml:space="preserve">
+    <value>Сообщите мне, когда вы загрузите</value>
+  </data>
+  <data name="T_703390318bd55aef50b7" xml:space="preserve">
+    <value>Бета-версию</value>
+  </data>
+  <data name="T_43ea0370deddab3cdcdb" xml:space="preserve">
+    <value>БИБЛИОТЕКА</value>
+  </data>
+  <data name="T_ba3ec2d8c38ec33fb58d" xml:space="preserve">
+    <value>Обновленная библиотека.</value>
+  </data>
+  <data name="T_ef1f6bd5e956db2acbcf" xml:space="preserve">
+    <value>Объединенная библиотека. Ваши текущие счета и группы сохранились; автоматическая копия была создана до изменения.</value>
+  </data>
+  <data name="T_f17c0eb2db763e0e4b0c" xml:space="preserve">
+    <value>Полная библиотека</value>
+  </data>
+  <data name="T_4b79e8823c58a5bbd5e8" xml:space="preserve">
+    <value>Библиотека подключена как {0} · {1}</value>
+  </data>
+  <data name="T_740cce04906ebb962a59" xml:space="preserve">
+    <value>Библиотека учетных записей ожидает синхронизации</value>
+  </data>
+  <data name="T_6cd6e22830e77cf4073e" xml:space="preserve">
+    <value>Библиотека на обслуживании</value>
+  </data>
+  <data name="T_2bbb0a5f435ef44de8fa" xml:space="preserve">
+    <value>Локальная библиотека</value>
+  </data>
+  <data name="T_859fb377e3c0f4220a56" xml:space="preserve">
+    <value>Библиотека восстановлена. Аккаунты находятся в автономном режиме; Переподключите их и проверьте установленные маршруты. Перед восстановлением была создана автоматическая копия.</value>
+  </data>
+  <data name="T_12ec7c7a10d695e5dca5" xml:space="preserve">
+    <value>Проверенная библиотека. Проверка сеанса сообщества Steam для включения достижений…</value>
+  </data>
+  <data name="T_31e587f1187a4ef74dc8" xml:space="preserve">
+    <value>Проверенная библиотека. Сообщество Steam не подтвердило сеанс достижений; библиотеку можно подключить, а для достижения потребуется ключ API или повторный вход.</value>
+  </data>
+  <data name="T_d50a3d44683561324c26" xml:space="preserve">
+    <value>Очистить</value>
+  </data>
+  <data name="T_e99da332705e5a6dd6e8" xml:space="preserve">
+    <value>Очистить файлы cookie и данные просмотра</value>
+  </data>
+  <data name="T_f2daa18861b5c952ff3f" xml:space="preserve">
+    <value>Пакет</value>
+  </data>
+  <data name="T_61bdc4243244c3d44a90" xml:space="preserve">
+    <value>Поиск установок из Epic, GOG и Rockstar. Игры Rockstar открываются с помощью официального лаунчера. У Rockstar местное покрытие: библиотека вашей учетной записи, удаленные часы и достижения недоступны.</value>
+  </data>
+  <data name="T_70d33caf1e0f8c9bc2eb" xml:space="preserve">
+    <value>Поиск установленных игр от Epic, GOG и Rockstar…</value>
+  </data>
+  <data name="T_5f55edf9008960128df9" xml:space="preserve">
+    <value>Поиск</value>
+  </data>
+  <data name="T_4d3497b382ed18af7829" xml:space="preserve">
+    <value>Поиск в IGDB</value>
+  </data>
+  <data name="T_40d19b52d5d6885c6ce6" xml:space="preserve">
+    <value>Поиск достижений</value>
+  </data>
+  <data name="T_a9d415c860d53ec00784" xml:space="preserve">
+    <value>Поиск в вашей библиотеке</value>
+  </data>
+  <data name="T_82847d47597a6e9c85bc" xml:space="preserve">
+    <value>Поиск в вашей библиотеке (Ctrl+F)</value>
+  </data>
+  <data name="T_d9b20ad963330f61e661" xml:space="preserve">
+    <value>Поиск игры</value>
+  </data>
+  <data name="T_6a72877e833be6d5d5ef" xml:space="preserve">
+    <value>Поиск установленных игр</value>
+  </data>
+  <data name="T_8dcdc88bcf9f2b0b26d9" xml:space="preserve">
+    <value>Поиск игр для редактирования</value>
+  </data>
+  <data name="T_303a5d4b15b07eaff0e5" xml:space="preserve">
+    <value>Поиск достижений</value>
+  </data>
+  <data name="T_2eba5d000b108c359aac" xml:space="preserve">
+    <value>Поиск предложений</value>
+  </data>
+  <data name="T_06a6266c551076b07418" xml:space="preserve">
+    <value>Поиск предложений по названию</value>
+  </data>
+  <data name="T_cb30927f00c885905ce0" xml:space="preserve">
+    <value>Поиск по названию или платформе</value>
+  </data>
+  <data name="T_d6f7feda7a7e2af72a7f" xml:space="preserve">
+    <value>Поиск</value>
+  </data>
+  <data name="T_823ee86fbf83a6d23343" xml:space="preserve">
+    <value>Каждое поле начинается с Keep. Назначить и Очистить — явные действия для всех выбранных игр.</value>
+  </data>
+  <data name="T_206de5cb20660dcdc463" xml:space="preserve">
+    <value>Изменить учетную запись</value>
+  </data>
+  <data name="T_bd1700cc8649ad0ac34b" xml:space="preserve">
+    <value>Изменить активную команду</value>
+  </data>
+  <data name="T_bc7ac144dfcea4d0f199" xml:space="preserve">
+    <value>Изменение отменено. Предыдущее соединение сохраняется.</value>
+  </data>
+  <data name="T_45789cc13c6b10348264" xml:space="preserve">
+    <value>Поле</value>
+  </data>
+  <data name="T_461488602dd28b727303" xml:space="preserve">
+    <value>Поля метаданных</value>
+  </data>
+  <data name="T_4b89a4037dc41058fa76" xml:space="preserve">
+    <value>Канада</value>
+  </data>
+  <data name="T_6ff29803ef57c0e9187d" xml:space="preserve">
+    <value>Отмена активной операции перед закрытием. Уже примененные игры будут сохранены.</value>
+  </data>
+  <data name="T_1854fe07ef61f383c160" xml:space="preserve">
+    <value>Отмена. Уже примененные игры будут сохранены; Следующие вопросы останутся на рассмотрении.</value>
+  </data>
+  <data name="T_bb9dbb406dcbd5248bab" xml:space="preserve">
+    <value>Отменить</value>
+  </data>
+  <data name="T_fef8b8f4333f7d55f65c" xml:space="preserve">
+    <value>Отменить заявку</value>
+  </data>
+  <data name="T_062bd1414bda055d6153" xml:space="preserve">
+    <value>Отменить синхронизацию</value>
+  </data>
+  <data name="T_111bff6affa474ba180d" xml:space="preserve">
+    <value>Отменить ожидающую синхронизацию</value>
+  </data>
+  <data name="T_6b6e7c9f030712b31041" xml:space="preserve">
+    <value>Обложка</value>
+  </data>
+  <data name="T_02da11b4f116bae4d2be" xml:space="preserve">
+    <value>Загрузка действий…</value>
+  </data>
+  <data name="T_baadf1b68bc972d68454" xml:space="preserve">
+    <value>Загрузка описания…</value>
+  </data>
+  <data name="T_5cfb83b575a9dfc3f8c2" xml:space="preserve">
+    <value>Загрузка достижений из {0}…</value>
+  </data>
+  <data name="T_68628b089d7a18c463a1" xml:space="preserve">
+    <value>Загрузка сохраненных предложений…</value>
+  </data>
+  <data name="T_1d04650e9abf32e68520" xml:space="preserve">
+    <value>Загрузка страницы…</value>
+  </data>
+  <data name="T_9d0a1c998f163078cdbc" xml:space="preserve">
+    <value>Загрузка сохраненного прогресса…</value>
+  </data>
+  <data name="T_205443ee88568e8c8320" xml:space="preserve">
+    <value>Загрузка…</value>
+  </data>
+  <data name="T_a6161c6221bde4029afc" xml:space="preserve">
+    <value>Загрузка одобренной ассоциации</value>
+  </data>
+  <data name="T_230bd0293058929bae14" xml:space="preserve">
+    <value>Загрузка сведений о совпадении</value>
+  </data>
+  <data name="T_a7cf74a7af897fb90f37" xml:space="preserve">
+    <value>Домашняя папка</value>
+  </data>
+  <data name="T_aeccae342e4bd0a70ded" xml:space="preserve">
+    <value>Закрыть</value>
+  </data>
+  <data name="T_44d4429bd016e39c5938" xml:space="preserve">
+    <value>Закрыть эту вкладку</value>
+  </data>
+  <data name="T_5d4bca945e656651bff9" xml:space="preserve">
+    <value>Закрыть окно</value>
+  </data>
+  <data name="T_2f3e8dcc246498504bc7" xml:space="preserve">
+    <value>Конечно</value>
+  </data>
+  <data name="T_2da61ba36c4a10716954" xml:space="preserve">
+    <value>Зашифрованный ключ сохранен на этом компьютере.</value>
+  </data>
+  <data name="T_2aa08d8bf7699f844b32" xml:space="preserve">
+    <value>Ключ IsReAnyDeal</value>
+  </data>
+  <data name="T_26869c81f89e61c794b5" xml:space="preserve">
+    <value>Ключ веб-API</value>
+  </data>
+  <data name="T_8726db013948f0703807" xml:space="preserve">
+    <value>Идентификатор клиента</value>
+  </data>
+  <data name="T_ae21cf6d24b8ca460e91" xml:space="preserve">
+    <value>Секрет клиента</value>
+  </data>
+  <data name="T_c40245f46cd9294bc552" xml:space="preserve">
+    <value>Код авторизации Epic</value>
+  </data>
+  <data name="T_f3eff38659b7c5d7e6e2" xml:space="preserve">
+    <value>Код авторизации или ответ JSON</value>
+  </data>
+  <data name="T_fa8fefa137fd5cd675f3" xml:space="preserve">
+    <value>Соответствия IGDB</value>
+  </data>
+  <data name="T_505a00ccb396487e66af" xml:space="preserve">
+    <value>Найдены совпадения</value>
+  </data>
+  <data name="T_d55fb32ce8a0ebddb1b9" xml:space="preserve">
+    <value>Коллекции</value>
+  </data>
+  <data name="T_c5a2a054d1ef714d5fc6" xml:space="preserve">
+    <value>Акцентный цвет</value>
+  </data>
+  <data name="T_1eb5a3063f38672a79de" xml:space="preserve">
+    <value>Пользовательский цвет в формате #RRGGBB</value>
+  </data>
+  <data name="T_b426d244e1a35fc75b1b" xml:space="preserve">
+    <value>Комод</value>
+  </data>
+  <data name="T_a2ca5e248c7835380a10" xml:space="preserve">
+    <value>Компактный</value>
+  </data>
+  <data name="T_887efaeb3765c127b612" xml:space="preserve">
+    <value>Совместимость</value>
+  </data>
+  <data name="T_559231854d4303b67542" xml:space="preserve">
+    <value>Полный доступ на официальном сайте. Затем нажмите «Подключиться/подтвердить сеанс». __LLS0054ТОКЕН__</value>
+  </data>
+  <data name="T_803eb9c0585832a69021" xml:space="preserve">
+    <value>Завершите вход. Steam может запросить Steam Guard, QR или дополнительную проверку.</value>
+  </data>
+  <data name="T_52d261aa9b7cfeadf9df" xml:space="preserve">
+    <value>Выполнено на 100 %</value>
+  </data>
+  <data name="T_4c03439c94fe8c68210c" xml:space="preserve">
+    <value>Проверка библиотеки {0}…</value>
+  </data>
+  <data name="T_3e8f42accf8b6878040b" xml:space="preserve">
+    <value>Проверка учетной записи Epic и чтение вашей библиотеки…</value>
+  </data>
+  <data name="T_feedb084bede1bde7619" xml:space="preserve">
+    <value>Проверка установки…</value>
+  </data>
+  <data name="T_fef586cf89d0d1b286e1" xml:space="preserve">
+    <value>Подключитесь {0} для загрузки достижений</value>
+  </data>
+  <data name="T_9fb1592c430150e3d520" xml:space="preserve">
+    <value>Подключите Steam или Epic и синхронизируйте свою библиотеку перед импортом достижений.</value>
+  </data>
+  <data name="T_5925ea5b3ec4856185ed" xml:space="preserve">
+    <value>Подключите свою учетную запись, чтобы импортировать неустановленные игры.</value>
+  </data>
+  <data name="T_db1596b41b793dd10ccc" xml:space="preserve">
+    <value>Подключите свои библиотеки, чтобы собирать игры, часы и достижения в локальном профиле.</value>
+  </data>
+  <data name="T_5d2bd518ab170e10c039" xml:space="preserve">
+    <value>ПОДКЛЮЧЕНО</value>
+  </data>
+  <data name="T_bd342c47cab3b07dcf01" xml:space="preserve">
+    <value>Подключено · обновлена библиотека</value>
+  </data>
+  <data name="T_3300cd8adead532ba50d" xml:space="preserve">
+    <value>Подключиться/сменить аккаунт</value>
+  </data>
+  <data name="T_89ff0d3a1781d07119fd" xml:space="preserve">
+    <value>Подключиться/синхронизировать GOG</value>
+  </data>
+  <data name="T_f55b5b9eb48e88d3d62d" xml:space="preserve">
+    <value>Подключиться с кодом</value>
+  </data>
+  <data name="T_72ab0f3549b9f249e46c" xml:space="preserve">
+    <value>Подключиться с помощью этого аккаунта</value>
+  </data>
+  <data name="T_eebe101cf1b172f02976" xml:space="preserve">
+    <value>Подключиться с официальной страницы Steam</value>
+  </data>
+  <data name="T_31c6a29ab6e5dea85d1a" xml:space="preserve">
+    <value>Подключите Epic Games</value>
+  </data>
+  <data name="T_da4e7842ab6bb6131658" xml:space="preserve">
+    <value>Подключите GOG</value>
+  </data>
+  <data name="T_94665f4f307d93fedc03" xml:space="preserve">
+    <value>Подключите Steam</value>
+  </data>
+  <data name="T_4eb97ea43facf5b572bb" xml:space="preserve">
+    <value>Стабильное соединение. Невыполненные задачи будут рассмотрены.</value>
+  </data>
+  <data name="T_b75aba214ccacf2ce2e3" xml:space="preserve">
+    <value>Соединение восстановлено; ждем стабильности</value>
+  </data>
+  <data name="T_ec1279529e56bec74a1b" xml:space="preserve">
+    <value>Соединение восстановлено. Перед синхронизацией дождитесь стабилизации.</value>
+  </data>
+  <data name="T_b91b4b93c283e7316797" xml:space="preserve">
+    <value>Соединения</value>
+  </data>
+  <data name="T_1ac05dc117c220860918" xml:space="preserve">
+    <value>Соединения и синхронизация</value>
+  </data>
+  <data name="T_ad719a92676ce652161e" xml:space="preserve">
+    <value>Настройка дополнительного поставщика</value>
+  </data>
+  <data name="T_87dd56392c375fd094f8" xml:space="preserve">
+    <value>Подтверждение удаления</value>
+  </data>
+  <data name="T_04ec69046e1922d38afd" xml:space="preserve">
+    <value>Выполнено</value>
+  </data>
+  <data name="T_040f2936182770e98c51" xml:space="preserve">
+    <value>Ошибка запроса ({0}) · отображаются сохраненные данные</value>
+  </data>
+  <data name="T_52c4c1cf99038cd08485" xml:space="preserve">
+    <value>Консультации по каталогу Epic · {0} из {1}…</value>
+  </data>
+  <data name="T_2768619821a41ac595b4" xml:space="preserve">
+    <value>Дополнительный контент</value>
+  </data>
+  <data name="T_ebd162e1c0531e20da3b" xml:space="preserve">
+    <value>Копировать</value>
+  </data>
+  <data name="T_1af20f82b27bc7ed45bd" xml:space="preserve">
+    <value>Копировать {0} · {1}
+{2} игры · {3} копий · {4} сеансов · {5} достижений · схема {6}.
+
+Да: заменить текущую библиотеку.
+Нет: объединить с текущей библиотекой.
+Отмена: ничего не менять.</value>
+  </data>
+  <data name="T_bcc2cd0975b29e68557f" xml:space="preserve">
+    <value>Экспортированная резервная копия. Включает ручные игры, сеансы, достижения, настройки и пользовательские изображения; При восстановлении аккаунты должны быть переподключены.</value>
+  </data>
+  <data name="T_57ae4b59911dc302acf1" xml:space="preserve">
+    <value>Доступные копии</value>
+  </data>
+  <data name="T_f1c40a7c7734616cf4f5" xml:space="preserve">
+    <value>Создайте или проверьте свой пароль в </value>
+  </data>
+  <data name="T_6ca0a322ffc820851640" xml:space="preserve">
+    <value>Создайте пароль в </value>
+  </data>
+  <data name="T_e0db05165f16bf61d266" xml:space="preserve">
+    <value>Создайте оповещение о цене</value>
+  </data>
+  <data name="T_49076adae25cec04dcc2" xml:space="preserve">
+    <value>Кредиты</value>
+  </data>
+  <data name="T_7e2053f1aed9b131279b" xml:space="preserve">
+    <value>Сетка предложений</value>
+  </data>
+  <data name="T_7d0eefac2a79a0d090fd" xml:space="preserve">
+    <value>Аккаунт активирован в Stores and Connections. Обновленная библиотека.</value>
+  </data>
+  <data name="T_549dc06be7baf1518c69" xml:space="preserve">
+    <value>Аккаунт Epic подключен</value>
+  </data>
+  <data name="T_208a3eb2eb6fef22ed70" xml:space="preserve">
+    <value>Аккаунт Epic отключен · неподтвержденный доступ</value>
+  </data>
+  <data name="T_057f40ab03db46a6e2d8" xml:space="preserve">
+    <value>Автономный аккаунт · неподтвержденный доступ</value>
+  </data>
+  <data name="T_8a0b52959bc9c91aed5d" xml:space="preserve">
+    <value>Проверенный аккаунт: {0} · {1} игры · достижения включены.</value>
+  </data>
+  <data name="T_6814ef46f686990cf4e9" xml:space="preserve">
+    <value>FROM</value>
+  </data>
+  <data name="T_c67642b02a172eb6a1ac" xml:space="preserve">
+    <value>Отменить подписку на предложение</value>
+  </data>
+  <data name="T_220ef28d98190ecf772a" xml:space="preserve">
+    <value>Плотность бокового списка</value>
+  </data>
+  <data name="T_89130f77b7fa436bc6c9" xml:space="preserve">
+    <value>Отключить</value>
+  </data>
+  <data name="T_dc131ad4e22fbe957739" xml:space="preserve">
+    <value>Удалить</value>
+  </data>
+  <data name="T_3a2554326905c4e3ca15" xml:space="preserve">
+    <value>Удалить · </value>
+  </data>
+  <data name="T_a2dc151a810a0a189dce" xml:space="preserve">
+    <value>Удалить игру</value>
+  </data>
+  <data name="T_7b0e841c900241e4b353" xml:space="preserve">
+    <value>Если флажок снят, импортируется вся приобретенная библиотека. Изменение этой опции не удаляет сохраненные игры.</value>
+  </data>
+  <data name="T_bfba5b05e81ae5e59336" xml:space="preserve">
+    <value>Веб-адрес или поиск в Google</value>
+  </data>
+  <data name="T_ac080c0ecadb45d9a534" xml:space="preserve">
+    <value>Доступно в библиотеке аккаунта</value>
+  </data>
+  <data name="T_bbdb02e0f377d2c9fca5" xml:space="preserve">
+    <value>Доступно в библиотеке Steam</value>
+  </data>
+  <data name="T_3efa74bad3e59c114fb4" xml:space="preserve">
+    <value>Доступно в библиотеке Steam, не установлено</value>
+  </data>
+  <data name="T_d3387a15055f423f7d3a" xml:space="preserve">
+    <value>DLC</value>
+  </data>
+  <data name="T_f752e54e05765232e014" xml:space="preserve">
+    <value>Пакетная версия, подготовленная для игр {0}. Каждое поле начинается с Keep.</value>
+  </data>
+  <data name="T_6817aa7a2387f668669e" xml:space="preserve">
+    <value>Ручное и пакетное редактирование</value>
+  </data>
+  <data name="T_2eba946b2e1ee4b62a8d" xml:space="preserve">
+    <value>Редактировать</value>
+  </data>
+  <data name="T_aab64b78741ef0e8f006" xml:space="preserve">
+    <value>Редактировать · </value>
+  </data>
+  <data name="T_d4bda764d38396b8aee3" xml:space="preserve">
+    <value>Редактировать на рабочем столе</value>
+  </data>
+  <data name="T_ab5c261bc29a6de13d15" xml:space="preserve">
+    <value>Редактировать игру</value>
+  </data>
+  <data name="T_e51b834f3242590fd260" xml:space="preserve">
+    <value>Исполняемый файл</value>
+  </data>
+  <data name="T_369535a738cb3579c61e" xml:space="preserve">
+    <value>Изменение будет применено при следующем запуске LauncherLess.</value>
+  </data>
+  <data name="T_559a2dfafbf3ba6a1162" xml:space="preserve">
+    <value>Не удалось прочитать каталог {0}.</value>
+  </data>
+  <data name="T_007e378aa2c55493583b" xml:space="preserve">
+    <value>Каталог для {0} имеет неожиданный формат.</value>
+  </data>
+  <data name="T_9ee70a5b9b52a7432950" xml:space="preserve">
+    <value>Каталог предложений недоступен.</value>
+  </data>
+  <data name="T_9fdc9e5c266bb9e0e6d2" xml:space="preserve">
+    <value>Программа удаления завершилась с кодом {0}. Возможно, оно было отменено.</value>
+  </data>
+  <data name="T_b93f305b2dcc97cbf5f4" xml:space="preserve">
+    <value>Эта ссылка на предложение недоступна или небезопасна.</value>
+  </data>
+  <data name="T_8cab59ea0ea9e94c2d16" xml:space="preserve">
+    <value>Игра больше не отображается в этом представлении. Обновите библиотеку.</value>
+  </data>
+  <data name="T_62d138ea6d9f008cb01f" xml:space="preserve">
+    <value>Браузер поддерживает до {0} вкладок.</value>
+  </data>
+  <data name="T_cf0a13e309e89048ccc8" xml:space="preserve">
+    <value>Браузер перестал отвечать. Нажмите «Повторить», чтобы восстановить его.</value>
+  </data>
+  <data name="T_bd689af54083256815f6" xml:space="preserve">
+    <value>Браузер заблокировал разрешение страницы.</value>
+  </data>
+  <data name="T_e0eeeeee2c13bbecbadd" xml:space="preserve">
+    <value>Целевая цена не может быть отрицательной.</value>
+  </data>
+  <data name="T_a340d77aa004fd9434f6" xml:space="preserve">
+    <value>Первая указанная цена устанавливает только ссылку. Предупреждение активируется, когда вы переходите от уровня выше цели к достижению ее уровня или падению ниже нее. Валюты не конвертируются.</value>
+  </data>
+  <data name="T_691569ca443177fe6acc" xml:space="preserve">
+    <value>Поставщик предложений ответил HTTP {0}.</value>
+  </data>
+  <data name="T_7e070deccf63e7ae6880" xml:space="preserve">
+    <value>Поставщик вернул недействительную ссылку на предложение.</value>
+  </data>
+  <data name="T_1bde1e031d9af8c98361" xml:space="preserve">
+    <value>Поставщик вернул неверную ссылку.</value>
+  </data>
+  <data name="T_9a60279adcc1234f9774" xml:space="preserve">
+    <value>Указатель недоступен. Используйте элементы управления или мышь.</value>
+  </data>
+  <data name="T_c46b328d8dcaa3505fd4" xml:space="preserve">
+    <value>Рейтинг будет заполнен после игры.</value>
+  </data>
+  <data name="T_9d999bb0d73544f9bbed" xml:space="preserve">
+    <value>Регистрация начинается при игре из LauncherLess. Часы, импортированные из магазина, не позволяют восстановить предыдущие сеансы. __LLS0037ТОКЕН__</value>
+  </data>
+  <data name="T_e574307ae71d3d0676b3" xml:space="preserve">
+    <value>Отслеживание превышает лимит {0} игр на одно обновление.</value>
+  </data>
+  <data name="T_58bc6278f0d01b736f32" xml:space="preserve">
+    <value>Ссылка является ручной и используется только для отображения этого предложения рядом с выбранной игрой. Это не меняет владельца или копии библиотеки.</value>
+  </data>
+  <data name="T_65dce01b0ecb72058e4f" xml:space="preserve">
+    <value>Выберите файл…</value>
+  </data>
+  <data name="T_0b3536fc2c81c1cbee9b" xml:space="preserve">
+    <value>Выберите копию для воспроизведения</value>
+  </data>
+  <data name="T_027cd9116c7ca0f5f16c" xml:space="preserve">
+    <value>Выберите изображение</value>
+  </data>
+  <data name="T_e5bd6236bd3046ad7374" xml:space="preserve">
+    <value>Выберите избранное предложение</value>
+  </data>
+  <data name="T_510e4a66efce9cf672cc" xml:space="preserve">
+    <value>Выберите хотя бы одну копию и оставьте другую в исходном пуле.</value>
+  </data>
+  <data name="T_2b3d9d0997732c017ba2" xml:space="preserve">
+    <value>Выберите способ просмотра библиотеки.</value>
+  </data>
+  <data name="T_61eec2aba8ae927cf9a3" xml:space="preserve">
+    <value>Выберите две игры и какую из них оставить. Копии и сеансы будут перенесены в основную игру.</value>
+  </data>
+  <data name="T_c9894cf002f90bd0be90" xml:space="preserve">
+    <value>Удалить</value>
+  </data>
+  <data name="T_bbbd89d4c5bd8ce521e5" xml:space="preserve">
+    <value>Удалить ключ</value>
+  </data>
+  <data name="T_e2528d8c3f8f7435555e" xml:space="preserve">
+    <value>Эмуляция</value>
+  </data>
+  <data name="T_a98e85e3115f45a683f1" xml:space="preserve">
+    <value>Эмулятор</value>
+  </data>
+  <data name="T_f4d14c79c59f5ddc1002" xml:space="preserve">
+    <value>В вашей библиотеке</value>
+  </data>
+  <data name="T_0fc8db4020b82a96b564" xml:space="preserve">
+    <value>Ссылка на предложение</value>
+  </data>
+  <data name="T_159088de8e44f7d913dc" xml:space="preserve">
+    <value>Среди самых популярных · # {0}</value>
+  </data>
+  <data name="T_661e6fd450fab470addb" xml:space="preserve">
+    <value>Обновлено Epic: {0} элементов · {1} игр · Обновлено {2} копий · {3} связано · {4} установлено · {5} исключено · {6} ожидающий каталог.</value>
+  </data>
+  <data name="T_df29d6dbe4a46e42df3c" xml:space="preserve">
+    <value>Epic отменена. Инвентарь уже был сохранен; Возможно, для обновления останутся изображения и часы.</value>
+  </data>
+  <data name="T_b94b8cccd2f5e5d819d4" xml:space="preserve">
+    <value>Epic не в сети. Игры и история сохраняются; Ваша учетная запись отображается как неподтвержденная.</value>
+  </data>
+  <data name="T_5d0b8764e8f0e2f2c640" xml:space="preserve">
+    <value>Epic вернула неверный обратный адрес. Вы можете использовать ручной код.</value>
+  </data>
+  <data name="T_8070cdc55d1e9d44e4ee" xml:space="preserve">
+    <value>Epic синхронизируется. Подождите, пока он завершится, прежде чем переключать учетные записи.</value>
+  </data>
+  <data name="T_8710257e833cb13e316d" xml:space="preserve">
+    <value>Epic Games</value>
+  </data>
+  <data name="T_ee65110a665d4ccfb124" xml:space="preserve">
+    <value>Магазин Epic Games</value>
+  </data>
+  <data name="T_5bb262e0fb1f7ef75b03" xml:space="preserve">
+    <value>Epic не вернула читаемую авторизацию. Вы можете использовать ручной код.</value>
+  </data>
+  <data name="T_25db5ad7738c365ad0b5" xml:space="preserve">
+    <value>Epic был сохранен, но представление не удалось перезагрузить. Нажмите «Обновить», чтобы повторить попытку.</value>
+  </data>
+  <data name="T_d5d712d0f03139890617" xml:space="preserve">
+    <value>Ошибка перезагрузки</value>
+  </data>
+  <data name="T_e417aa8d6de62cfce3f6" xml:space="preserve">
+    <value>Ошибка данных</value>
+  </data>
+  <data name="T_ce344a418127968f2bd0" xml:space="preserve">
+    <value>ES</value>
+  </data>
+  <data name="T_76c20c86c9c874a97fa3" xml:space="preserve">
+    <value>Запишите ключ перед его сохранением.</value>
+  </data>
+  <data name="T_6c1cf1988ccee04802f6" xml:space="preserve">
+    <value>Введите действительную цену с десятичными знаками в этой валюте.</value>
+  </data>
+  <data name="T_3304bb84d6b0dd12599d" xml:space="preserve">
+    <value>Введите значение для {0} или выберите «Пусто».</value>
+  </data>
+  <data name="T_b6eb121a60a5cbfffa3a" xml:space="preserve">
+    <value>Введите действительный адрес HTTPS.</value>
+  </data>
+  <data name="T_3192cd7733efbb77bad0" xml:space="preserve">
+    <value>В этой цене больше десятичных знаков, чем разрешено для этой валюты.</value>
+  </data>
+  <data name="T_cd50fe8f86b020996cc9" xml:space="preserve">
+    <value>Пробел</value>
+  </data>
+  <data name="T_f85c9fe36948469b69f3" xml:space="preserve">
+    <value>Испания</value>
+  </data>
+  <data name="T_599c8376190d5556101f" xml:space="preserve">
+    <value>Прежде чем активировать GOG, дождитесь завершения операции библиотеки.</value>
+  </data>
+  <data name="T_78d776e73dc92d1d4c36" xml:space="preserve">
+    <value>Ожидание завершения доступа Steam. Если страница изменилась, используйте параметр ключа веб-API.</value>
+  </data>
+  <data name="T_9d19e59f4f5c8f3a1739" xml:space="preserve">
+    <value>Ожидание входа в систему Epic…</value>
+  </data>
+  <data name="T_ccc77f0f10b8639a7ea5" xml:space="preserve">
+    <value>Для этой копии может потребоваться клавиатура или мышь.</value>
+  </data>
+  <data name="T_cae5902f47c8e5eaa548" xml:space="preserve">
+    <value>Данное предложение закончилось.</value>
+  </data>
+  <data name="T_2725285cc7a578c20b8a" xml:space="preserve">
+    <value>Это предложение не имеет поддающейся проверке цены и личности для создания оповещения.</value>
+  </data>
+  <data name="T_36d73a8b458847742343" xml:space="preserve">
+    <value>Статистика профиля</value>
+  </data>
+  <data name="T_c74d07090f6140c425dc" xml:space="preserve">
+    <value>Библиотечная полка</value>
+  </data>
+  <data name="T_04e7ba9d215540288a1b" xml:space="preserve">
+    <value>Эти совпадения только предлагаются — LauncherLess никогда не объединяет их автоматически.</value>
+  </data>
+  <data name="T_a73580f90fd51a0e0b47" xml:space="preserve">
+    <value>Этот компьютер</value>
+  </data>
+  <data name="T_bac3900b1b27886fdee2" xml:space="preserve">
+    <value>В этой игре нет опубликованных достижений.</value>
+  </data>
+  <data name="T_137cb944c5267302b61a" xml:space="preserve">
+    <value>Теги</value>
+  </data>
+  <data name="T_a4167efa63e9f61cb2a0" xml:space="preserve">
+    <value>EPIC EXPERIENCE</value>
+  </data>
+  <data name="T_72faa209f6e7b953994b" xml:space="preserve">
+    <value>Экспорт резервной копии</value>
+  </data>
+  <data name="T_b00968226da41071aafe" xml:space="preserve">
+    <value>Отсутствует эмулятор или ПЗУ</value>
+  </data>
+  <data name="T_e7a2c0c4dbfbbf3db62c" xml:space="preserve">
+    <value>Избранное</value>
+  </data>
+  <data name="T_ad2c8ba9ac94925f642d" xml:space="preserve">
+    <value>Избранное</value>
+  </data>
+  <data name="T_42fe889f7c660ff7a09d" xml:space="preserve">
+    <value>Последняя дата</value>
+  </data>
+  <data name="T_3ce08b10bc90fd83562f" xml:space="preserve">
+    <value>Фильтровать игры</value>
+  </data>
+  <data name="T_f3eb2d8d36a9e7f9f3e9" xml:space="preserve">
+    <value>Фильтровать игры по названию</value>
+  </data>
+  <data name="T_b0ff257f09c40e9ca7d1" xml:space="preserve">
+    <value>Фильтровать предложения по магазинам</value>
+  </data>
+  <data name="T_759f9c3d8d29b9cbe4eb" xml:space="preserve">
+    <value>Фильтровать по коллекции</value>
+  </data>
+  <data name="T_879e9bd4de581e721359" xml:space="preserve">
+    <value>Фильтровать по типу предложений</value>
+  </data>
+  <data name="T_57ac13ce3d5bedffd83b" xml:space="preserve">
+    <value>Фильтры</value>
+  </data>
+  <data name="T_38993c9b7af856181bf4" xml:space="preserve">
+    <value>Фильтры предложений</value>
+  </data>
+  <data name="T_710ccc63fa58e121fcab" xml:space="preserve">
+    <value>Фильтры сохранены</value>
+  </data>
+  <data name="T_357d029d6398efd089bb" xml:space="preserve">
+    <value>Фильтры сброшены.</value>
+  </data>
+  <data name="T_02ec9686c39944ff6441" xml:space="preserve">
+    <value>Объединить</value>
+  </data>
+  <data name="T_099bbc0c6dabf86f17a9" xml:space="preserve">
+    <value>Объединить «{0}» внутри «{1}»?
+
+Ваши копии, время, сеансы и коллекции будут перемещены. Обложка и основное название сохранятся.</value>
+  </data>
+  <data name="T_5a2c95e82a0026b5b655" xml:space="preserve">
+    <value>Объединить выбранные игры</value>
+  </data>
+  <data name="T_379777ded578bbbd6fc6" xml:space="preserve">
+    <value>Объединить и сохранить первый</value>
+  </data>
+  <data name="T_323d9e9508f73b33d359" xml:space="preserve">
+    <value>Жанры</value>
+  </data>
+  <data name="T_34722db53246b0075fc6" xml:space="preserve">
+    <value>GOG</value>
+  </data>
+  <data name="T_45fbe99b103ce035103d" xml:space="preserve">
+    <value>Большой</value>
+  </data>
+  <data name="T_b4d8e02e070d2f8624e6" xml:space="preserve">
+    <value>Отличные игры в продаже</value>
+  </data>
+  <data name="T_c7f50bb8c9d5113f56d8" xml:space="preserve">
+    <value>Бесплатно в течение ограниченного времени</value>
+  </data>
+  <data name="T_151bfff8ee73f19309bc" xml:space="preserve">
+    <value>Скоро будет бесплатно</value>
+  </data>
+  <data name="T_27c2c5246663e777b5c4" xml:space="preserve">
+    <value>Green Man Gaming</value>
+  </data>
+  <data name="T_fd958e2fea9f8485d6f5" xml:space="preserve">
+    <value>Сохранено из другой учетной записи · проверьте доступ на клиенте</value>
+  </data>
+  <data name="T_e664033936e9d55008e6" xml:space="preserve">
+    <value>Сохранено из другой учетной записи Epic · проверьте доступ на клиенте</value>
+  </data>
+  <data name="T_d6af6a256099387c62ab" xml:space="preserve">
+    <value>Сохранено в вашей библиотеке · проверьте копию, чтобы просмотреть свою учетную запись</value>
+  </data>
+  <data name="T_8873eba6963de396aca5" xml:space="preserve">
+    <value>Сохранить оповещение</value>
+  </data>
+  <data name="T_14bdfaf2face3a07de25" xml:space="preserve">
+    <value>Сохранить изменения</value>
+  </data>
+  <data name="T_b55e1f6ee0f527020a2d" xml:space="preserve">
+    <value>Сохранить ключ</value>
+  </data>
+  <data name="T_d5ce88fe16f707aa15b7" xml:space="preserve">
+    <value>Сохранить как…</value>
+  </data>
+  <data name="T_721695ba4e0f6fae2f8d" xml:space="preserve">
+    <value>Сохранить учетные данные</value>
+  </data>
+  <data name="T_b3ff3cdb38b1127752da" xml:space="preserve">
+    <value>Сохранить фильтр</value>
+  </data>
+  <data name="T_2e62365dfe8f86ac3460" xml:space="preserve">
+    <value>Сохранить игру</value>
+  </data>
+  <data name="T_a3d475370d35fc63a6f1" xml:space="preserve">
+    <value>часов</value>
+  </data>
+  <data name="T_06e2e15619776a6c1a19" xml:space="preserve">
+    <value>Сэкономленные часы · ожидается обновление</value>
+  </data>
+  <data name="T_1ce627322db734e47167" xml:space="preserve">
+    <value>Часы импортированы из {0}</value>
+  </data>
+  <data name="T_8b73e622b8ab35295ded" xml:space="preserve">
+    <value>Часы без данных</value>
+  </data>
+  <data name="T_53e50ec43602a999a3e4" xml:space="preserve">
+    <value>ВСЕГО ЧАСОВ</value>
+  </data>
+  <data name="T_f057f53e8a1221e6fbbd" xml:space="preserve">
+    <value>https://www.gog.com/en/game/{0}</value>
+  </data>
+  <data name="T_66d3a9e0d54cc02db16a" xml:space="preserve">
+    <value>Humble</value>
+  </data>
+  <data name="T_7e79c25ec3cb7732e598" xml:space="preserve">
+    <value>17-значный цифровой идентификатор профиля</value>
+  </data>
+  <data name="T_a44204ce1a2fc99bcd27" xml:space="preserve">
+    <value>Языковое приложение</value>
+  </data>
+  <data name="T_bbe8a8d5cc024aed2d52" xml:space="preserve">
+    <value>IGDB настроен для этого пользователя · Идентификатор клиента {0}.</value>
+  </data>
+  <data name="T_0f73680b878baf50dff5" xml:space="preserve">
+    <value>Выбранное изображение для {0}. Он будет проверен перед сохранением.</value>
+  </data>
+  <data name="T_98f60447c34ede755ba3" xml:space="preserve">
+    <value>Изображения</value>
+  </data>
+  <data name="T_ee1f06b59fad094d9a91" xml:space="preserve">
+    <value>Доступные изображения</value>
+  </data>
+  <data name="T_134ee10ff8a538b9086f" xml:space="preserve">
+    <value>Импортируйте игры, чтобы просмотреть сохраненные достижения.</value>
+  </data>
+  <data name="T_1fbbbbb5aca3f42813f9" xml:space="preserve">
+    <value>Импортируйте свою библиотеку аккаунта, обложки и доступные часы. Для этого не требуется установка игр. Этот коннектор по-прежнему не импортирует достижения.</value>
+  </data>
+  <data name="T_0939f059a871fdd399a4" xml:space="preserve">
+    <value>Импорт библиотеки из {0}…</value>
+  </data>
+  <data name="T_3db8634af32558d54efe" xml:space="preserve">
+    <value>Импортировать/обновлять с помощью ключа API</value>
+  </data>
+  <data name="T_07b58030c0b8f016fdd3" xml:space="preserve">
+    <value>Импортировать библиотеку</value>
+  </data>
+  <data name="T_4e2cd5fbfeac70095eb5" xml:space="preserve">
+    <value>Импортировать новые игры, только если они установлены</value>
+  </data>
+  <data name="T_6d7d1eeaf8d6628a10c0" xml:space="preserve">
+    <value>Включить предлагаемое поле или выполнить сброс в IGDB</value>
+  </data>
+  <data name="T_5cc89baa4e88199c81e8" xml:space="preserve">
+    <value>Включить изображение поставщика</value>
+  </data>
+  <data name="T_d2c9308ec8c600e0fa80" xml:space="preserve">
+    <value>Включить скрытые игры</value>
+  </data>
+  <data name="T_2360c405cdb136dee524" xml:space="preserve">
+    <value>Войдите в систему с новой учетной записью. Предыдущее соединение сохраняется до активации. __LLS0054ТОКЕН__</value>
+  </data>
+  <data name="T_f683182c8414ba215b98" xml:space="preserve">
+    <value>Войдите в официальную форму и нажмите «Импортировать библиотеку».</value>
+  </data>
+  <data name="T_ba9ea57174355644ac7f" xml:space="preserve">
+    <value>Войдите в Epic. Когда проверка будет завершена, LauncherLess проверит учетную запись.</value>
+  </data>
+  <data name="T_3c98962da6b7dc1bffac" xml:space="preserve">
+    <value>Войдите на официальную страницу Epic. LauncherLess не получает и не сохраняет ваш пароль. В этом окне вы можете выполнить CAPTCHA и второй фактор.</value>
+  </data>
+  <data name="T_cf986b6b0aa47b662c1e" xml:space="preserve">
+    <value>Войдите на официальную страницу, чтобы импортировать библиотеку и часы.</value>
+  </data>
+  <data name="T_4afb42d318855010f524" xml:space="preserve">
+    <value>Войдите на официальную страницу. LauncherLess не получает и не сохраняет ваш пароль. Библиотека и часы будут включены только в том случае, если сеанс пройдет проверку Steam.</value>
+  </data>
+  <data name="T_6adcd5cf515ba4f2b9e4" xml:space="preserve">
+    <value>Запуск браузера…</value>
+  </data>
+  <data name="T_9bcd8f7ba714e27f68d7" xml:space="preserve">
+    <value>НАЧАТЬ С</value>
+  </data>
+  <data name="T_f54266f4d6beb4662a94" xml:space="preserve">
+    <value>Запускать LauncherLess при входе в Windows</value>
+  </data>
+  <data name="T_6aca407ce4fc457b7ccb" xml:space="preserve">
+    <value>Запускать свернутым в трее</value>
+  </data>
+  <data name="T_1eb27ecbac6a2f2735fc" xml:space="preserve">
+    <value>Запустить или установить</value>
+  </data>
+  <data name="T_8d518bb65ea3dedb5250" xml:space="preserve">
+    <value>Войти</value>
+  </data>
+  <data name="T_5ae57a36bb3df69b2adc" xml:space="preserve">
+    <value>Войти в Steam</value>
+  </data>
+  <data name="T_70411d5676f131eebd1c" xml:space="preserve">
+    <value>WINDOWS HOME</value>
+  </data>
+  <data name="T_d6843e60e14f032900cd" xml:space="preserve">
+    <value>Установите или откройте официальный клиент {0}, чтобы запустить или установить игру.</value>
+  </data>
+  <data name="T_e086c96ef7cadab6b097" xml:space="preserve">
+    <value>Установка Epic без проверки</value>
+  </data>
+  <data name="T_c738d2356c42434130e8" xml:space="preserve">
+    <value>Установка запрошена в </value>
+  </data>
+  <data name="T_6684678516785d046c67" xml:space="preserve">
+    <value>Установлен</value>
+  </data>
+  <data name="T_a66ced440030a4053e07" xml:space="preserve">
+    <value>Установлено на Epic Games</value>
+  </data>
+  <data name="T_58fed8ea70d96ce239f4" xml:space="preserve">
+    <value>Установлен на этом компьютере</value>
+  </data>
+  <data name="T_8d4cf63db737e64c78a3" xml:space="preserve">
+    <value>Установлен в Steam</value>
+  </data>
+  <data name="T_287ac1506ffa7575346c" xml:space="preserve">
+    <value>Установить в Steam</value>
+  </data>
+  <data name="T_b69d7b129cbf88e83e63" xml:space="preserve">
+    <value>Япония</value>
+  </data>
+  <data name="T_5ce22671b23f42899b3a" xml:space="preserve">
+    <value>Левый джойстик: указатель · правый джойстик: прокрутка · A: щелчок · B: назад · X: элементы управления · Y: клавиатура · LT/RT: вкладки · Клавиатура:</value>
+  </data>
+  <data name="T_f7d7c835e69a2d191c09" xml:space="preserve">
+    <value>Игра для Windows</value>
+  </data>
+  <data name="T_cdad0f2755b269892e1e" xml:space="preserve">
+    <value>Эмулируемая игра</value>
+  </data>
+  <data name="T_61e74d41511b5eba5630" xml:space="preserve">
+    <value>Скрытая игра</value>
+  </data>
+  <data name="T_f51cfe8315ad72a0c878" xml:space="preserve">
+    <value>Рекомендуемая игра</value>
+  </data>
+  <data name="T_29b2b88100263156e38a" xml:space="preserve">
+    <value>ИГРЫ</value>
+  </data>
+  <data name="T_9115f56cf9bb8e19709b" xml:space="preserve">
+    <value>100% пройденные игры</value>
+  </data>
+  <data name="T_f628a3a0e3454705cfcb" xml:space="preserve">
+    <value>Библиотека игр</value>
+  </data>
+  <data name="T_57daf222b41d1096c89f" xml:space="preserve">
+    <value>Игры доступны для редактирования</value>
+  </data>
+  <data name="T_177485b0b083784b96c2" xml:space="preserve">
+    <value>Новые игры: {0} · соответствие: {1}
+Конфликты заголовков: {2} · обложка: {3}
+Конфликты метаданных и изображений вручную: {4}
+Новые сессии: {5}
+
+Текущие названия, обложки и группировки будут сохранены в соответствующих играх. Теги, коллекции и избранное будут объединены; Часы работы магазина будут учитывать самые последние наблюдения.{6}
+
+Объединить эту копию?</value>
+  </data>
+  <data name="T_5b6eb3ad1018f6193c3a" xml:space="preserve">
+    <value>Последние игры</value>
+  </data>
+  <data name="T_4c762f86f23274be381d" xml:space="preserve">
+    <value>Игры, коллекции, сеансы и настройки остаются на этом компьютере.</value>
+  </data>
+  <data name="T_5533e5400f151d15851f" xml:space="preserve">
+    <value>Недавно играл</value>
+  </data>
+  <data name="T_f66ee2992bf48725cfce" xml:space="preserve">
+    <value>Партнерство утверждается только тогда, когда вы готовите матч. Поля вручную сохраняются; Установите этот флажок, чтобы сбросить это поле до значения IGDB.</value>
+  </data>
+  <data name="T_3caa6c888b5cf5224411" xml:space="preserve">
+    <value>Кэш предложений для {0} поврежден.</value>
+  </data>
+  <data name="T_d684f66f9a6344e8f87d" xml:space="preserve">
+    <value>Частичный кэш предложений для {0} поврежден.</value>
+  </data>
+  <data name="T_e25579380a8ae3d729c4" xml:space="preserve">
+    <value>Ключ Steam API не удалось расшифровать. Переподключите его из дополнительных параметров.</value>
+  </data>
+  <data name="T_02f4438c398df396e255" xml:space="preserve">
+    <value>Ключ Is ThereAnyDeal был сохранен в зашифрованном виде для этой учетной записи Windows.</value>
+  </data>
+  <data name="T_c49c885c6df3d2b944de" xml:space="preserve">
+    <value>Ключ сохраняется в зашифрованном виде для вашей учетной записи Windows.</value>
+  </data>
+  <data name="T_3f4ae11b2081daab0f85" xml:space="preserve">
+    <value>Соединение Steam требует переподключения. Сохраненные игры сохраняются.</value>
+  </data>
+  <data name="T_e0ddc2f6c6e4836a6f82" xml:space="preserve">
+    <value>Копия содержит {0} игр, копии которых соответствуют различным группам в этой библиотеке. Никакие данные не были изменены; отделите или сгруппируйте эти копии и еще раз просмотрите резервную копию.</value>
+  </data>
+  <data name="T_ff66ebf2239a9acd03e1" xml:space="preserve">
+    <value>Копия все еще установлена; Удаление может быть отложено или отменено.</value>
+  </data>
+  <data name="T_a2be8d8c6996cabc2525" xml:space="preserve">
+    <value>Копия больше не доступна.</value>
+  </data>
+  <data name="T_36ed8f3bba79c8c6f544" xml:space="preserve">
+    <value>Копия больше не устанавливается. Ваша история сохраняется.</value>
+  </data>
+  <data name="T_034fa7355298416b4feb" xml:space="preserve">
+    <value>Количество кодов сохранено. Подтвердите веб-сеанс для той же учетной записи в магазинах, чтобы включить синхронизацию.</value>
+  </data>
+  <data name="T_d5367fae2c76a0f979ce" xml:space="preserve">
+    <value>Аккаунт сохранился, но библиотеку Epic обновить не удалось. Повторите активацию.</value>
+  </data>
+  <data name="T_a7b2ac1a1afe126c850f" xml:space="preserve">
+    <value>Слияние объединяет теги и коллекции, сохраняя избранное, если какой-либо из них отмечен, и сохраняя группу скрытой, только если отмечены оба.</value>
+  </data>
+  <data name="T_9ef825f249d0373aa981" xml:space="preserve">
+    <value>Акция начинается {0}.</value>
+  </data>
+  <data name="T_0d8b27e1f1a2d1b53347" xml:space="preserve">
+    <value>Выбор или значения изменились во время подготовки предварительного просмотра. Проверьте это еще раз.</value>
+  </data>
+  <data name="T_588e9873187c14ab61d8" xml:space="preserve">
+    <value>Выбор сохраняется по идентификатору при фильтрации.</value>
+  </data>
+  <data name="T_34cf18779acf34bb7490" xml:space="preserve">
+    <value>Требуется переподключение сеанса Steam. Сохраненная библиотека сохраняется.</value>
+  </data>
+  <data name="T_5223d963600030595482" xml:space="preserve">
+    <value>Требуется переподключение веб-сеанса Steam. Сохраненные данные сохраняются.</value>
+  </data>
+  <data name="T_7fdcee228c7d9c541e69" xml:space="preserve">
+    <value>Требуется переподключение веб-сеанса Steam. Переподключите Steam.</value>
+  </data>
+  <data name="T_1c3c915dc2eb7117c7cb" xml:space="preserve">
+    <value>Веб-сеанс требует проверки в магазинах. Синхронизация приостановлена.</value>
+  </data>
+  <data name="T_bf7430689294751a43b5" xml:space="preserve">
+    <value>Веб-сессия сохраняется на этом компьютере. LauncherLess не запрашивает ваш пароль за пределами официальной формы.</value>
+  </data>
+  <data name="T_cfdd31071a791e28514d" xml:space="preserve">
+    <value>Автоматическая синхронизация приостановлена.</value>
+  </data>
+  <data name="T_b88054e30e45c305efbc" xml:space="preserve">
+    <value>Автоматическая синхронизация возобновилась.</value>
+  </data>
+  <data name="T_27b12e6643e86206333a" xml:space="preserve">
+    <value>Для синхронизации {0} необходимо подключить учетную запись.</value>
+  </data>
+  <data name="T_6e4b8a336a2456123833" xml:space="preserve">
+    <value>Магазин не вернул действительную библиотеку. Пожалуйста, проверьте сеанс и повторите попытку; сохраненные игры сохраняются.</value>
+  </data>
+  <data name="T_95e2eaf6322bcabca4f6" xml:space="preserve">
+    <value>Магазин ответил HTTP {0}. Пожалуйста, войдите в систему еще раз или повторите попытку позже.</value>
+  </data>
+  <data name="T_72c8f5be10f51b2307dc" xml:space="preserve">
+    <value>Магазин отвечал слишком долго. Пожалуйста, попробуйте импорт еще раз.</value>
+  </data>
+  <data name="T_74ad4a48b81ce5391eb7" xml:space="preserve">
+    <value>Значение должно находиться в диапазоне от 0 до {0}.</value>
+  </data>
+  <data name="T_1d0e4914dc782d140baa" xml:space="preserve">
+    <value>Версия</value>
+  </data>
+  <data name="T_9c95e799748fba0d6c9c" xml:space="preserve">
+    <value>Копии «{0}» соответствуют нескольким существующим группам. Слияние было отменено, чтобы избежать неправильного присоединения к ним.</value>
+  </data>
+  <data name="T_8db161567219e22f5d7e" xml:space="preserve">
+    <value>Загрузки недоступны в браузере режима контроллера.</value>
+  </data>
+  <data name="T_dc2dca21e5680b951a7b" xml:space="preserve">
+    <value>Выбранные вами изображения копируются в локальную папку LauncherLess и проверяются перед применением.</value>
+  </data>
+  <data name="T_55bfd0c2d290da0bf7b6" xml:space="preserve">
+    <value>Здесь будут появляться акции и скидки.</value>
+  </data>
+  <data name="T_bfc1e7bac617c3d9dde6" xml:space="preserve">
+    <value>LauncherLess</value>
+  </data>
+  <data name="T_f83578fe74e2b8eeea06" xml:space="preserve">
+    <value>LauncherLess · Режим контроллера</value>
+  </data>
+  <data name="T_e4016cf9bcdeb0d759a0" xml:space="preserve">
+    <value>LauncherLess запущен</value>
+  </data>
+  <data name="T_33f4a1f4e98227222f65" xml:space="preserve">
+    <value>LauncherLess будет записывать время, в течение которого игра для Windows остается открытой.</value>
+  </data>
+  <data name="T_38896574fe7fb98c8e57" xml:space="preserve">
+    <value>Чтение Epic Library · страница {0}…</value>
+  </data>
+  <data name="T_9d81f3077d72e9c3f330" xml:space="preserve">
+    <value>Чтение вашей библиотеки. Сохраненные игры сохраняются в случае сбоя соединения...</value>
+  </data>
+  <data name="T_bc606c6d015025b56dc6" xml:space="preserve">
+    <value>Запрос ограничения по времени</value>
+  </data>
+  <data name="T_08df229fa5adc7fa78db" xml:space="preserve">
+    <value>Очистить</value>
+  </data>
+  <data name="T_bfc2d16235868e7cc481" xml:space="preserve">
+    <value>Очистить фильтры</value>
+  </data>
+  <data name="T_38a02592315d72d547f6" xml:space="preserve">
+    <value>Список игр</value>
+  </data>
+  <data name="T_cfb22fd1322be165d73c" xml:space="preserve">
+    <value>Список предложений</value>
+  </data>
+  <data name="T_469f68b5b6d652874677" xml:space="preserve">
+    <value>Достижения</value>
+  </data>
+  <data name="T_ef716dc98ab98f950491" xml:space="preserve">
+    <value>ДОСТИЖЕНИЯ ДОСТИЖЕНИЙ</value>
+  </data>
+  <data name="T_9953a7285ac0117a2e64" xml:space="preserve">
+    <value>{0} достижения обновлены: {1} разблокирован из {2}.</value>
+  </data>
+  <data name="T_17911bcc5b197d030888" xml:space="preserve">
+    <value>Игровые достижения</value>
+  </data>
+  <data name="T_27e13a2d58be64823af3" xml:space="preserve">
+    <value>Последние достижения просматриваются ежедневно, а полный каталог — еженедельно. Соединение с истекшим сроком действия остается в ожидании повторного подключения без открытия окон доступа.</value>
+  </data>
+  <data name="T_0eb5bace1588b9f516b3" xml:space="preserve">
+    <value>Достижения можно синхронизировать с сеансом сообщества Steam.</value>
+  </data>
+  <data name="T_2bc7fb60526493d75cf4" xml:space="preserve">
+    <value>Значения изменены. Дважды проверьте изменения перед их применением.</value>
+  </data>
+  <data name="T_776cb60eea81299ec6e3" xml:space="preserve">
+    <value>Лот</value>
+  </data>
+  <data name="T_78eb2e0551731bd4f9d2" xml:space="preserve">
+    <value>Большинство действий</value>
+  </data>
+  <data name="T_33496e7d8582c730f7c7" xml:space="preserve">
+    <value>Самые популярные</value>
+  </data>
+  <data name="T_cd98149a405da5e53137" xml:space="preserve">
+    <value>Средний</value>
+  </data>
+  <data name="T_23fbd830a5c5c09ca20a" xml:space="preserve">
+    <value>Меню</value>
+  </data>
+  <data name="T_d139afff716743ab3340" xml:space="preserve">
+    <value>Метаданные и изображения</value>
+  </data>
+  <data name="T_3fc5f90b27f1acbcb89e" xml:space="preserve">
+    <value>Свернуть</value>
+  </data>
+  <data name="T_6da32ed0b5f2e3a4cd01" xml:space="preserve">
+    <value>КОМАНДА РЕЖИМА</value>
+  </data>
+  <data name="T_db3be7a56059c6080738" xml:space="preserve">
+    <value>Командный режим · F11</value>
+  </data>
+  <data name="T_7e10716e15dcb6119686" xml:space="preserve">
+    <value>Показать в библиотеке</value>
+  </data>
+  <data name="T_de18e786573d133faafc" xml:space="preserve">
+    <value>Показать больше игр</value>
+  </data>
+  <data name="T_d2638f4a8ee76b516f53" xml:space="preserve">
+    <value>Показывать уведомление Windows при пересечении цены</value>
+  </data>
+  <data name="T_8ff8d5a7350b3fdf7489" xml:space="preserve">
+    <value>Браузер</value>
+  </data>
+  <data name="T_1e24b78e55ac60c90f43" xml:space="preserve">
+    <value>требует переподключения</value>
+  </data>
+  <data name="T_852114c5a0ef1a9fff15" xml:space="preserve">
+    <value>Библиотека учетных записей не импортирована</value>
+  </data>
+  <data name="T_f15f675c431dd1cbefce" xml:space="preserve">
+    <value>Не отображается в последней библиотеке Epic</value>
+  </data>
+  <data name="T_ef1105a0f31b14c1dced" xml:space="preserve">
+    <value>Есть не отображается в последней библиотеке учетной записи</value>
+  </data>
+  <data name="T_119726b088d5d028d7a4" xml:space="preserve">
+    <value>Нет сохраненного ключа.</value>
+  </data>
+  <data name="T_44265e438bf52ef3e53f" xml:space="preserve">
+    <value>Нечетких совпадений нет.</value>
+  </data>
+  <data name="T_4bcd2f03f2cf71c467f9" xml:space="preserve">
+    <value>Для этого фильтра нет поддерживаемых игр.</value>
+  </data>
+  <data name="T_6140373ae956e1d9b835" xml:space="preserve">
+    <value>Нет игр, ожидающих синхронизации.</value>
+  </data>
+  <data name="T_5309f18506e9b315a9d7" xml:space="preserve">
+    <value>Нет подходящих игр.</value>
+  </data>
+  <data name="T_90c84dfd2e63f82490f0" xml:space="preserve">
+    <value>Нет подходящих игр. Попробуйте другие фильтры.</value>
+  </data>
+  <data name="T_f95620b4205dad6cc2f6" xml:space="preserve">
+    <value>На {0} нет активных предложений.</value>
+  </data>
+  <data name="T_1ea109b71ede31a2819a" xml:space="preserve">
+    <value>Для этой страны и этих магазинов не сохранено предложений. Обновляйте каталог и следите за акциями.</value>
+  </data>
+  <data name="T_2d68ba97c9aed2c439f2" xml:space="preserve">
+    <value>Нет предложений, соответствующих этим фильтрам.</value>
+  </data>
+  <data name="T_1c30b7c17f9f6501226d" xml:space="preserve">
+    <value>На данный момент доступных рекламных акций нет.</value>
+  </data>
+  <data name="T_84a5d8388b8828fe6236" xml:space="preserve">
+    <value>Нет копии с поддающейся проверке программой удаления.</value>
+  </data>
+  <data name="T_0aaf37ed52573b2d1d03" xml:space="preserve">
+    <value>Для запуска этой игры не существует копии.</value>
+  </data>
+  <data name="T_97ddd80374e00d8012d3" xml:space="preserve">
+    <value>На этом компьютере не обнаружено никаких установок Epic, GOG или Rockstar.</value>
+  </data>
+  <data name="T_6143b04e1ccbaaf290e3" xml:space="preserve">
+    <value>Ресурс популярности {0} не найден.</value>
+  </data>
+  <data name="T_cefb14b674c01c800d2c" xml:space="preserve">
+    <value>Исполняемый файл не найден</value>
+  </data>
+  <data name="T_a2c4982509a1845cdbba" xml:space="preserve">
+    <value>Локальный исполняемый файл не найден</value>
+  </data>
+  <data name="T_5cdca06eccb1c444ef8e" xml:space="preserve">
+    <value>Не удалось прочитать каталог предложений.</value>
+  </data>
+  <data name="T_351cb149c2a73d793478" xml:space="preserve">
+    <value>Не удалось загрузить предложения.</value>
+  </data>
+  <data name="T_d016ceea2304d03915a2" xml:space="preserve">
+    <value>Не удалось открыть магазины. Пожалуйста, проверьте WebView2 и повторите попытку.</value>
+  </data>
+  <data name="T_f7594d185d888c4c84a0" xml:space="preserve">
+    <value>Не удалось обновить предложения: {0}</value>
+  </data>
+  <data name="T_264be3dbd940e56d40b7" xml:space="preserve">
+    <value>Не удалось загрузить игры: </value>
+  </data>
+  <data name="T_c3e8778eeb206e2e0089" xml:space="preserve">
+    <value>Не удалось загрузить сохраненные достижения.</value>
+  </data>
+  <data name="T_246f6e4fa7ee7797294c" xml:space="preserve">
+    <value>Не удалось загрузить достижения: {0}</value>
+  </data>
+  <data name="T_f9dd61560b8a28d3704c" xml:space="preserve">
+    <value>Не удалось загрузить метаданные этой игры.</value>
+  </data>
+  <data name="T_ae879a7871810197c6c1" xml:space="preserve">
+    <value>Не удалось загрузить текущие значения выбора.</value>
+  </data>
+  <data name="T_38ba9811f55e980a41ff" xml:space="preserve">
+    <value>Не удалось сохранить фильтры предложений: {0}</value>
+  </data>
+  <data name="T_96e5d80902402d3da15b" xml:space="preserve">
+    <value>Не удалось импортировать объекты: {0}</value>
+  </data>
+  <data name="T_c146064ca4c18b3f2476" xml:space="preserve">
+    <value>Не удалось отобразить оповещения о ценах: {0}</value>
+  </data>
+  <data name="T_6a2f560be81aa31593d3" xml:space="preserve">
+    <value>Не удалось просмотреть оповещения о ценах: {0}</value>
+  </data>
+  <data name="T_374248242ccc92f82afa" xml:space="preserve">
+    <value>Не удалось синхронизировать достижения: {0}</value>
+  </data>
+  <data name="T_5c66e908b8b21a4b7b13" xml:space="preserve">
+    <value>Не удалось синхронизировать достижения.</value>
+  </data>
+  <data name="T_9857c26e6fdbb6905abb" xml:space="preserve">
+    <value>Не удалось открыть Epic Access. Попробуйте еще раз.</value>
+  </data>
+  <data name="T_4bbc52cb174a31bc0954" xml:space="preserve">
+    <value>Не удалось открыть доступ к магазину. Попробуйте еще раз.</value>
+  </data>
+  <data name="T_b09480f1750316c34451" xml:space="preserve">
+    <value>Не удалось открыть Steam Access. Убедитесь, что установлена ​​среда выполнения Microsoft Edge WebView2.</value>
+  </data>
+  <data name="T_a389863b7b445c682705" xml:space="preserve">
+    <value>Не удалось открыть Steam Access. Попробуйте еще раз.</value>
+  </data>
+  <data name="T_1175233c1b66fa033a13" xml:space="preserve">
+    <value>Не удалось открыть интегрированный доступ. Используйте код вручную или убедитесь, что установлен WebView2.</value>
+  </data>
+  <data name="T_c0363e65505028fe408c" xml:space="preserve">
+    <value>Не удалось открыть браузер для входа. Убедитесь, что установлена ​​среда выполнения Microsoft Edge WebView2.</value>
+  </data>
+  <data name="T_29fc8533840577a36b5b" xml:space="preserve">
+    <value>Не удалось открыть библиотеку: {0}</value>
+  </data>
+  <data name="T_7ecbff02735a1d5aec27" xml:space="preserve">
+    <value>Не удалось открыть кэш предложений: {0}</value>
+  </data>
+  <data name="T_6675a3bd2617969a6b7e" xml:space="preserve">
+    <value>Не удалось открыть предложение</value>
+  </data>
+  <data name="T_34a8db9a9d5bd5a18fe6" xml:space="preserve">
+    <value>Не удалось открыть предложение: {0}</value>
+  </data>
+  <data name="T_16e57185797105815294" xml:space="preserve">
+    <value>Не удалось открыть сохраненную сессию Epic. Восстановить соединение; игры сохранились.</value>
+  </data>
+  <data name="T_022c644b57416cf6af6e" xml:space="preserve">
+    <value>Не удалось открыть магазин. Проверьте WebView2 и нажмите «Пуск», чтобы повторить попытку.</value>
+  </data>
+  <data name="T_cfe2642d68d1e03c8937" xml:space="preserve">
+    <value>Не удалось обновить</value>
+  </data>
+  <data name="T_d65174d0d7f394e655a4" xml:space="preserve">
+    <value>Не удалось обновить запуск Windows</value>
+  </data>
+  <data name="T_95ee2d26026350e87a04" xml:space="preserve">
+    <value>Не удалось обновить действие.</value>
+  </data>
+  <data name="T_78e71f19944e210404a1" xml:space="preserve">
+    <value>Не удалось обновить библиотеку: {0}</value>
+  </data>
+  <data name="T_e311f967b9eb49041aa6" xml:space="preserve">
+    <value>Не удалось изменить группу</value>
+  </data>
+  <data name="T_7ffae411425dad39a3df" xml:space="preserve">
+    <value>Не удалось изменить запуск Windows</value>
+  </data>
+  <data name="T_cb64a6177f9c70b1f6ad" xml:space="preserve">
+    <value>Не удалось загрузить эту страницу. Пожалуйста, проверьте подключение и повторите попытку.</value>
+  </data>
+  <data name="T_a31fd9e9a9bb861a7207" xml:space="preserve">
+    <value>Не удалось загрузить библиотеку.</value>
+  </data>
+  <data name="T_f0dfc5a6a84059c416e2" xml:space="preserve">
+    <value>Не удалось загрузить библиотеку для редактирования метаданных.</value>
+  </data>
+  <data name="T_fa9058929766d8213dce" xml:space="preserve">
+    <value>Не удалось загрузить сохраненное описание.</value>
+  </data>
+  <data name="T_983ff3366633971fbdbf" xml:space="preserve">
+    <value>Не удалось безопасно завершить синхронизацию. Попробуйте еще раз.</value>
+  </data>
+  <data name="T_ea9d464ee58dfb62b0c9" xml:space="preserve">
+    <value>Не удалось завершить доступ к Epic с помощью кода. Предыдущее соединение сохраняется.</value>
+  </data>
+  <data name="T_d2aec89d75a81b479f62" xml:space="preserve">
+    <value>Не удалось завершить регистрацию сеанса. Последнее сохраненное время сохраняется.</value>
+  </data>
+  <data name="T_ed829afba9c31ee0e6fd" xml:space="preserve">
+    <value>Не удалось выполнить действие. Попробуйте еще раз.</value>
+  </data>
+  <data name="T_306dce04552e61fc0877" xml:space="preserve">
+    <value>Не удалось установить соединение с Epic. Попробуйте еще раз.</value>
+  </data>
+  <data name="T_5b691819d6a516307750" xml:space="preserve">
+    <value>Не удалось завершить синхронизацию:</value>
+  </data>
+  <data name="T_8d2882c74051962cffc0" xml:space="preserve">
+    <value>Не удалось завершить синхронизацию: {0}</value>
+  </data>
+  <data name="T_f60a4c78b1efeeda0940" xml:space="preserve">
+    <value>Не удалось подключиться к Steam</value>
+  </data>
+  <data name="T_fab47cb9399c51a6d2f3" xml:space="preserve">
+    <value>Не удалось отключить Epic. Попробуйте еще раз.</value>
+  </data>
+  <data name="T_ea2af5cb73f8de2cd540" xml:space="preserve">
+    <value>Не удалось отключить Steam. Попробуйте еще раз.</value>
+  </data>
+  <data name="T_bb0b88ab14024203fb00" xml:space="preserve">
+    <value>Не удалось удалить: </value>
+  </data>
+  <data name="T_1ff6f9b3142778ac289e" xml:space="preserve">
+    <value>Не удалось удалить ключ</value>
+  </data>
+  <data name="T_0d43f63104a4fa50e56d" xml:space="preserve">
+    <value>Не удалось экспортировать копию</value>
+  </data>
+  <data name="T_f2ccd8eb27a0de57c610" xml:space="preserve">
+    <value>Не удалось сохранить статус категории.</value>
+  </data>
+  <data name="T_9e22094addf308537b63" xml:space="preserve">
+    <value>Не удалось сохранить игру.</value>
+  </data>
+  <data name="T_b1e6f0ee434a8c574d16" xml:space="preserve">
+    <value>Не удалось сохранить отслеживание: {0}</value>
+  </data>
+  <data name="T_3cd8a3bf312c9d9e6025" xml:space="preserve">
+    <value>Не удалось сохранить ссылку: {0}</value>
+  </data>
+  <data name="T_9526aae38ae86d3addeb" xml:space="preserve">
+    <value>Не удалось сохранить ценовое оповещение: {0}</value>
+  </data>
+  <data name="T_2609fb603cafc29b6e86" xml:space="preserve">
+    <value>Не удалось сохранить внешний вид: {0}</value>
+  </data>
+  <data name="T_89300f24e883282efcff" xml:space="preserve">
+    <value>Не удалось сохранить библиотеку {0}. Сохраненные игры сохраняются.</value>
+  </data>
+  <data name="T_2a10e632495bb736b8ed" xml:space="preserve">
+    <value>Не удалось сохранить ключ.</value>
+  </data>
+  <data name="T_16a4160d38952275a3f7" xml:space="preserve">
+    <value>Не удалось сохранить параметр импорта Epic.</value>
+  </data>
+  <data name="T_362b35b095e02dd8f712" xml:space="preserve">
+    <value>Не удалось сохранить выбор магазина: {0}</value>
+  </data>
+  <data name="T_d7b8bad7422546949335" xml:space="preserve">
+    <value>Не удалось сохранить или прочитать библиотеку Epic. Попробуйте еще раз; предыдущие данные сохраняются.</value>
+  </data>
+  <data name="T_836d5ccabe0b3faa3f87" xml:space="preserve">
+    <value>Не удалось сохранить одну из настроек.</value>
+  </data>
+  <data name="T_3fddc6d94c73cc8dac92" xml:space="preserve">
+    <value>Не удалось запустить игру: {0}</value>
+  </data>
+  <data name="T_03dbf5041d5138d2301e" xml:space="preserve">
+    <value>Не удалось прочитать кэш предложений: {0}</value>
+  </data>
+  <data name="T_399f9cfe9c59da39ae9f" xml:space="preserve">
+    <value>Не удалось прочитать сохраненное соединение Steam. Переподключите учетную запись; местные игры сохранились.</value>
+  </data>
+  <data name="T_cb42a9e0cc37f88f12eb" xml:space="preserve">
+    <value>Не удалось очистить веб-сеанс. Закройте и снова откройте это окно.</value>
+  </data>
+  <data name="T_bd968e8edda89ca2bc67" xml:space="preserve">
+    <value>Не удалось перезапустить веб-сеанс. Закройте и снова откройте это окно.</value>
+  </data>
+  <data name="T_e0b272f58385e936e733" xml:space="preserve">
+    <value>Не удалось восстановить копию</value>
+  </data>
+  <data name="T_1903b76b430f7bc907a9" xml:space="preserve">
+    <value>Не удалось синхронизировать Epic: {0}</value>
+  </data>
+  <data name="T_7759fb48709933974992" xml:space="preserve">
+    <value>Не удалось синхронизировать Steam: {0}</value>
+  </data>
+  <data name="T_74e8aa8201afdc9a0031" xml:space="preserve">
+    <value>Не удалось проверить содержимое {0}.</value>
+  </data>
+  <data name="T_857c0c2ae097e145f3a1" xml:space="preserve">
+    <value>Не удалось проверить установку: </value>
+  </data>
+  <data name="T_562bb15757a8b593d6fd" xml:space="preserve">
+    <value>Имя</value>
+  </data>
+  <data name="T_99537219d98d6afc17bc" xml:space="preserve">
+    <value>Имя фильтра</value>
+  </data>
+  <data name="T_1d8169002e343fe957a8" xml:space="preserve">
+    <value>Новая вкладка</value>
+  </data>
+  <data name="T_dc7e6c660f3da99a5e70" xml:space="preserve">
+    <value>Новая вкладка. Нажмите кнопку поиска, чтобы ввести адрес или выполнить поиск в Google.</value>
+  </data>
+  <data name="T_9b8d6c0995a2a8b3f6a5" xml:space="preserve">
+    <value>Сохранена цель для {0}; уведомления отключены.</value>
+  </data>
+  <data name="T_11a1cc45378f2dd77ab7" xml:space="preserve">
+    <value>Скрыть игру</value>
+  </data>
+  <data name="T_ab54917f451eb16fe751" xml:space="preserve">
+    <value>Скрытый</value>
+  </data>
+  <data name="T_6db5237a10f97706ccb4" xml:space="preserve">
+    <value>Скрытый</value>
+  </data>
+  <data name="T_25a72b987f4a02e52697" xml:space="preserve">
+    <value>ПРЕДЛОЖЕНИЕ</value>
+  </data>
+  <data name="T_991a1d5c55538830feb4" xml:space="preserve">
+    <value>Предыдущее предложение</value>
+  </data>
+  <data name="T_514f45496a61c60e643e" xml:space="preserve">
+    <value>Бесплатное предложение</value>
+  </data>
+  <data name="T_854742cf153b7335b391" xml:space="preserve">
+    <value>Следующее предложение</value>
+  </data>
+  <data name="T_2d9219ead0cf092dce50" xml:space="preserve">
+    <value>Предложения</value>
+  </data>
+  <data name="T_a471347ef75729082b7b" xml:space="preserve">
+    <value>Предложений на странице</value>
+  </data>
+  <data name="T_d0a4f53b1edfd442fd3d" xml:space="preserve">
+    <value>Дополнительные параметры · Ключ веб-API</value>
+  </data>
+  <data name="T_e3faaab02ba3f3280278" xml:space="preserve">
+    <value>Алфавитный порядок</value>
+  </data>
+  <data name="T_7885d3d33fb9755c586d" xml:space="preserve">
+    <value>Сортировка библиотеки</value>
+  </data>
+  <data name="T_1b8d52ae1c0403162ab4" xml:space="preserve">
+    <value>Сортировка по</value>
+  </data>
+  <data name="T_c1375115cc62afba5e37" xml:space="preserve">
+    <value>Упорядочить игры</value>
+  </data>
+  <data name="T_211de77c3f27a23a618b" xml:space="preserve">
+    <value>Домашнее происхождение</value>
+  </data>
+  <data name="T_9b56ec80de746e815116" xml:space="preserve">
+    <value>Origin: Epic Games</value>
+  </data>
+  <data name="T_c4776c7c5a672dfcbadb" xml:space="preserve">
+    <value>Origin: GOG</value>
+  </data>
+  <data name="T_31ae501c5e8378438870" xml:space="preserve">
+    <value>Origin: Rockstar</value>
+  </data>
+  <data name="T_ceb9a79eeb374206271b" xml:space="preserve">
+    <value>Origin: Steam</value>
+  </data>
+  <data name="T_1b1c27c397aee60cfa87" xml:space="preserve">
+    <value>Dark</value>
+  </data>
+  <data name="T_5b3359652e1e091676c3" xml:space="preserve">
+    <value>Страница {0} / {1} · {2} предлагает</value>
+  </data>
+  <data name="T_9bcad734827a849a17f4" xml:space="preserve">
+    <value>Предыдущая страница</value>
+  </data>
+  <data name="T_351a7caf7cb7e45e04ba" xml:space="preserve">
+    <value>Предыдущая страница раздела</value>
+  </data>
+  <data name="T_48409761121d792ba5d7" xml:space="preserve">
+    <value>Предыдущая страница предложений</value>
+  </data>
+  <data name="T_9dd6b398421db42f5da3" xml:space="preserve">
+    <value>Следующая страница</value>
+  </data>
+  <data name="T_99beaf8b25e6defba752" xml:space="preserve">
+    <value>Следующая страница раздела</value>
+  </data>
+  <data name="T_a4ee36739313a62410f3" xml:space="preserve">
+    <value>Следующая страница предложений</value>
+  </data>
+  <data name="T_8cbd3bc35b42100d86f8" xml:space="preserve">
+    <value>Страна магазина</value>
+  </data>
+  <data name="T_8b09102ef42a4fd98639" xml:space="preserve">
+    <value>Показать</value>
+  </data>
+  <data name="T_0b87826e4219fa3fd639" xml:space="preserve">
+    <value>Для синхронизации достижений подключите Сообщество Steam или настройте API-ключ.</value>
+  </data>
+  <data name="T_d35358419f5a664da85e" xml:space="preserve">
+    <value>Приостановить автоматическую синхронизацию</value>
+  </data>
+  <data name="T_2ef68536d8e212339255" xml:space="preserve">
+    <value>Ожидание</value>
+  </data>
+  <data name="T_bb6e430ce0a7eb8b64bd" xml:space="preserve">
+    <value>Ожидание</value>
+  </data>
+  <data name="T_53a5305b621d58308fc3" xml:space="preserve">
+    <value>Маленький</value>
+  </data>
+  <data name="T_03663ee1c485a0ce5e75" xml:space="preserve">
+    <value>ПРОФИЛЬ</value>
+  </data>
+  <data name="T_7676c95d89f20f435e3e" xml:space="preserve">
+    <value>Профиль: {0}</value>
+  </data>
+  <data name="T_0b8bf7488d85fc610188" xml:space="preserve">
+    <value>Период активности</value>
+  </data>
+  <data name="T_cc446ee76165fafde985" xml:space="preserve">
+    <value>Настраивайте LauncherLess и управляйте локальными данными.</value>
+  </data>
+  <data name="T_4290938ed5e690dd6d45" xml:space="preserve">
+    <value>Пользовательский</value>
+  </data>
+  <data name="T_5d7325dd007ccc28def0" xml:space="preserve">
+    <value>Платформа</value>
+  </data>
+  <data name="T_2014eed7cc3210e87b08" xml:space="preserve">
+    <value>Дополнительная платформа</value>
+  </data>
+  <data name="T_2ca4b935a99e3cc1ba52" xml:space="preserve">
+    <value>PLATINUMS</value>
+  </data>
+  <data name="T_c4dcf08fd7d91a66662f" xml:space="preserve">
+    <value>Например: история, кооператив</value>
+  </data>
+  <data name="T_ddba060d6d51d7edb99a" xml:space="preserve">
+    <value>По штату</value>
+  </data>
+  <data name="T_1a69cc01539db143a96e" xml:space="preserve">
+    <value>По странице</value>
+  </data>
+  <data name="T_2f68991cae2e84b6f4d6" xml:space="preserve">
+    <value>Обложка и каталог предложений</value>
+  </data>
+  <data name="T_1efe5f9428dc42e6b8a3" xml:space="preserve">
+    <value>Обложки</value>
+  </data>
+  <data name="T_89bab56116d8c94e6ee9" xml:space="preserve">
+    <value>Справочная цена: {0} · {1}</value>
+  </data>
+  <data name="T_573f306944a97e282137" xml:space="preserve">
+    <value>Цена недоступна</value>
+  </data>
+  <data name="T_76d0f8882c608e11d120" xml:space="preserve">
+    <value>Целевая цена</value>
+  </data>
+  <data name="T_76c9b72773b0fff5ef0b" xml:space="preserve">
+    <value>Официальный приз Epic · {0} × {1}</value>
+  </data>
+  <data name="T_065102ea7d5aebf1bc82" xml:space="preserve">
+    <value>Официальные призы Epic: {0}</value>
+  </data>
+  <data name="T_c231c0f761f2205df53f" xml:space="preserve">
+    <value>Подготовка достижений…</value>
+  </data>
+  <data name="T_c93d91580c15fe20f587" xml:space="preserve">
+    <value>Предложение IGDB</value>
+  </data>
+  <data name="T_7e4d7b26c18a673849b2" xml:space="preserve">
+    <value>Защита библиотеки во время технического обслуживания…</value>
+  </data>
+  <data name="T_45d7097f18497e1270ff" xml:space="preserve">
+    <value>СКОРО</value>
+  </data>
+  <data name="T_4792072ef3970c4be6c6" xml:space="preserve">
+    <value>Попробуйте другие фильтры или добавьте игра в вашу библиотеку.</value>
+  </data>
+  <data name="T_66ba4c7c288144a832fe" xml:space="preserve">
+    <value>Удалить из избранного</value>
+  </data>
+  <data name="T_6938faaa6a0db80fd413" xml:space="preserve">
+    <value>Удалить сохраненный фильтр из библиотеки</value>
+  </data>
+  <data name="T_018fd8be25593f62579b" xml:space="preserve">
+    <value>Возобновить автоматическую синхронизацию</value>
+  </data>
+  <data name="T_0d3a5833ba6c00460181" xml:space="preserve">
+    <value>Требуется переподключение</value>
+  </data>
+  <data name="T_4ac187ce74425071c266" xml:space="preserve">
+    <value>REGION</value>
+  </data>
+  <data name="T_e12068a3d88d7242692f" xml:space="preserve">
+    <value>Регион магазина</value>
+  </data>
+  <data name="T_aa21dce6ce4d85675679" xml:space="preserve">
+    <value>Сбросить доступ</value>
+  </data>
+  <data name="T_a9254c5f812829afde4d" xml:space="preserve">
+    <value>Повторить</value>
+  </data>
+  <data name="T_c89723ac88fde6bfa3ab" xml:space="preserve">
+    <value>Переименовать</value>
+  </data>
+  <data name="T_8bdc831f8165ba651711" xml:space="preserve">
+    <value>Сбросить сохраненные фильтры</value>
+  </data>
+  <data name="T_d32290324cef6c2f47db" xml:space="preserve">
+    <value>Восстановить настройки</value>
+  </data>
+  <data name="T_bf8c108026f8d269906c" xml:space="preserve">
+    <value>Восстановить резервную копию</value>
+  </data>
+  <data name="T_ebb705baca25d0a9d1b9" xml:space="preserve">
+    <value>Восстановить тему, цвет, библиотеку и автосинхронизацию до исходных значений?</value>
+  </data>
+  <data name="T_19fef6b93ad6b095c82c" xml:space="preserve">
+    <value>Восстановить или объединить копию</value>
+  </data>
+  <data name="T_1d321d8f9e8bb466141d" xml:space="preserve">
+    <value>Восстановить значения по умолчанию</value>
+  </data>
+  <data name="T_3ec9b104df7c316cbbe8" xml:space="preserve">
+    <value>Результаты для «{0}»</value>
+  </data>
+  <data name="T_ed7bdc67c84b3ed6bbef" xml:space="preserve">
+    <value>Сводка</value>
+  </data>
+  <data name="T_e95d12757b351b9a5b3a" xml:space="preserve">
+    <value>Просматривает каждое совпадение и решает, какие данные следует сохранить, выделить или сбросить.</value>
+  </data>
+  <data name="T_84b4f7945a337edde2a1" xml:space="preserve">
+    <value>Просмотрите проверенную учетную запись и нажмите «Активировать эту учетную запись», чтобы использовать ее в Connections.</value>
+  </data>
+  <data name="T_67522cfd655951aa7b67" xml:space="preserve">
+    <value>Перед объединением просмотрите предложения. Разные издания хранятся отдельно.</value>
+  </data>
+  <data name="T_d56b93bfbc0097ba4ba2" xml:space="preserve">
+    <value>Просмотр изменений, внесенных вручную</value>
+  </data>
+  <data name="T_134c8ab2f6e312b2fadd" xml:space="preserve">
+    <value>Просмотр соответствия</value>
+  </data>
+  <data name="T_489c1a47ca7b908b5149" xml:space="preserve">
+    <value>Просмотр игр на рабочем столе</value>
+  </data>
+  <data name="T_45d46b24e14084bed21d" xml:space="preserve">
+    <value>Просмотр значений перед их назначением</value>
+  </data>
+  <data name="T_ca889c08652d4e76cb16" xml:space="preserve">
+    <value>Rockstar Games</value>
+  </data>
+  <data name="T_fe6d1fa4c45e8d0bc3f1" xml:space="preserve">
+    <value>Rockstar Games и установленные игры</value>
+  </data>
+  <data name="T_cce9738bf63f5eac4d0c" xml:space="preserve">
+    <value>Путь к файлу образа __LLS0037ТОКЕН__</value>
+  </data>
+  <data name="T_a4764376c32245ddc078" xml:space="preserve">
+    <value>Путь недоступен</value>
+  </data>
+  <data name="T_93fffbf7ce799f33fad9" xml:space="preserve">
+    <value>Выход</value>
+  </data>
+  <data name="T_c6c47965f9cdcb33d230" xml:space="preserve">
+    <value>{0} Оповещения о ценах активированы.</value>
+  </data>
+  <data name="T_52a939ceafeadc66b90a" xml:space="preserve">
+    <value>Всплывающее окно было заблокировано, поскольку оно не было веб-адресом.</value>
+  </data>
+  <data name="T_d105ebda0d141c266149" xml:space="preserve">
+    <value>Страница за пределами официального доступа Steam была заблокирована.</value>
+  </data>
+  <data name="T_e1fa3575f1ce999c3e47" xml:space="preserve">
+    <value>Внешняя страница заблокирована от официального доступа. Если вы использовали федеративный провайдер, попробуйте Epic Access или ручной метод.</value>
+  </data>
+  <data name="T_2e83547e2e02006e4eb7" xml:space="preserve">
+    <value>Файлы cookie и данные браузера были удалены.</value>
+  </data>
+  <data name="T_31ef3d113bccb4672dc0" xml:space="preserve">
+    <value>{0} скидки загружены; Каталог продолжается на следующей странице.</value>
+  </data>
+  <data name="T_b038a9b979be56503bc0" xml:space="preserve">
+    <value>Шифрует с помощью DPAPI для этой учетной записи Windows; Она не включена в библиотеку или ее экземпляры.</value>
+  </data>
+  <data name="T_6312a67b2e20cba93277" xml:space="preserve">
+    <value>«{0}» будет сохранен, а копии {1} «{2}» будут перемещены.
+
+Совокупные часы: {3}
+Теги: {4} · {5}</value>
+  </data>
+  <data name="T_1354b05db124095d6cb5" xml:space="preserve">
+    <value>Сохранено {0} Предложения Steam; будет продолжено с ожидающей страницы. Установка</value>
+  </data>
+  <data name="T_b2dc7f1f7886ca30f269" xml:space="preserve">
+    <value>Удален ключ Is ThereAnyDeal.</value>
+  </data>
+  <data name="T_255904743f73cbefa58d" xml:space="preserve">
+    <value>Эпическая библиотека открыта. Установите игру на клиент, а затем обновите установки в LauncherLess.</value>
+  </data>
+  <data name="T_de17355f8ad0f8ea1048" xml:space="preserve">
+    <value>Токен GOG Galaxy открыт. Установите игру на клиент и ищите установки в LauncherLess.</value>
+  </data>
+  <data name="T_2e121c9ce964e19fee74" xml:space="preserve">
+    <value>Установка</value>
+  </data>
+  <data name="T_9f27ae0bb77670d7b312" xml:space="preserve">
+    <value>{0} открылась в Steam.</value>
+  </data>
+  <data name="T_b2cd199ab712bcbb9513" xml:space="preserve">
+    <value>{0} отправлен в Epic Games. Ваши часы обновляются при синхронизации Epic.</value>
+  </data>
+  <data name="T_425e9be98546475ed9e5" xml:space="preserve">
+    <value>{0} отправлен в Steam. Ваши часы будут обновлены при синхронизации библиотеки.</value>
+  </data>
+  <data name="T_bc5b2bb5ea3a9c47e288" xml:space="preserve">
+    <value>{0} отправлен в программу запуска Rockstar Games.</value>
+  </data>
+  <data name="T_e1684496b6da891d57b1" xml:space="preserve">
+    <value>{0} запущен. Я зарегистрирую сеанс, пока он еще открыт.</value>
+  </data>
+  <data name="T_bd7eef809f41efd6038b" xml:space="preserve">
+    <value>открыта. Запрошено удаление. Обновите объекты после завершения.</value>
+  </data>
+  <data name="T_27d42f06a294a8ec9cb6" xml:space="preserve">
+    <value>{0} Предложения Steam загружены; Каталог продолжается на следующей странице.</value>
+  </data>
+  <data name="T_81e7bee8cf571d72963b" xml:space="preserve">
+    <value>{0} скидки сохранены; будет продолжено с ожидающей страницы.</value>
+  </data>
+  <data name="T_23478c6671cc94eb4b1c" xml:space="preserve">
+    <value>{0} Предложения GOG сохранены; будет продолжено с ожидающей страницы.</value>
+  </data>
+  <data name="T_dcbf34e459bfdd72bdda" xml:space="preserve">
+    <value>Предлагается оригинальное название копии. Вы можете изменить его перед расставанием.</value>
+  </data>
+  <data name="T_18a5927ab5f10bdd4af7" xml:space="preserve">
+    <value>Образ руководства будет удален.</value>
+  </data>
+  <data name="T_eef0bcdf579211b27ed3" xml:space="preserve">
+    <value>Настройки по умолчанию восстановлены.</value>
+  </data>
+  <data name="T_f3f242588be0b448389e" xml:space="preserve">
+    <value>Обзор игр {0} с оповещениями; Первая цена устанавливает только ссылку.</value>
+  </data>
+  <data name="T_c6782fec3fb37a599a41" xml:space="preserve">
+    <value>ВИДИМЫЕ РАЗДЕЛЫ</value>
+  </data>
+  <data name="T_088da3172f24b8af4960" xml:space="preserve">
+    <value>Секреты</value>
+  </data>
+  <data name="T_1c6e467753fc52fa2c50" xml:space="preserve">
+    <value>Следовать предложению</value>
+  </data>
+  <data name="T_4ed42575007ec6e02c7b" xml:space="preserve">
+    <value>Следовать выбранному предложению</value>
+  </data>
+  <data name="T_bac65bf296ca28c4d6f4" xml:space="preserve">
+    <value>Выберите хотя бы одну игру.</value>
+  </data>
+  <data name="T_f1d1fecb5cd7061186bb" xml:space="preserve">
+    <value>Выберите две разные игры и одну из них как основную.</value>
+  </data>
+  <data name="T_8a5f642bb0884f2d97c0" xml:space="preserve">
+    <value>Выберите файл игры или ПЗУ</value>
+  </data>
+  <data name="T_986ee2531d81881d71c0" xml:space="preserve">
+    <value>Выберите исполняемый файл игры</value>
+  </data>
+  <data name="T_d820f0cba04e3187faef" xml:space="preserve">
+    <value>Выберите точку с помощью левой или правой стороны.</value>
+  </data>
+  <data name="T_85f05035ab1b4e0585f9" xml:space="preserve">
+    <value>Выберите домашнюю папку</value>
+  </data>
+  <data name="T_2ac5537d5010300c0fd0" xml:space="preserve">
+    <value>Выберите копии, которые необходимо преобразовать в отдельную игру. Сессии следуют за вашей копией.</value>
+  </data>
+  <data name="T_2cbef6ec1920a103cd5f" xml:space="preserve">
+    <value>Выберите копию Steam или Epic, чтобы синхронизировать свои достижения.</value>
+  </data>
+  <data name="T_b0cef77c9090d65b0a72" xml:space="preserve">
+    <value>Выберите копию, чтобы увидеть ее достижения.</value>
+  </data>
+  <data name="T_a2aa58fc48e1fe9c8532" xml:space="preserve">
+    <value>Выберите изображение обложки</value>
+  </data>
+  <data name="T_46b948fcd4ba6879f2c2" xml:space="preserve">
+    <value>Выберите предложение, чтобы просмотреть его сравнение.</value>
+  </data>
+  <data name="T_2c3244212ac2e88e88de" xml:space="preserve">
+    <value>Выберите одну или несколько игр, чтобы просмотреть их метаданные.</value>
+  </data>
+  <data name="T_0e676a246895f37798bd" xml:space="preserve">
+    <value>Разделяйте несколько коллекций запятыми</value>
+  </data>
+  <data name="T_a6e610ff1818dd84a878" xml:space="preserve">
+    <value>Отдельные копии {0} «{1}» как «{2}»?</value>
+  </data>
+  <data name="T_5bd9d80209d93c96b441" xml:space="preserve">
+    <value>Отдельные копии</value>
+  </data>
+  <data name="T_9c69bdccb9d6333f2255" xml:space="preserve">
+    <value>Отдельные выбранные копии</value>
+  </data>
+  <data name="T_5025886e2f26912ae6a7" xml:space="preserve">
+    <value>СЕССИЯ · ПОСЛЕДНИЕ 365 ДНЕЙ</value>
+  </data>
+  <data name="T_7d85bf275de772436305" xml:space="preserve">
+    <value>Сохраненная сессия</value>
+  </data>
+  <data name="T_9954a01dd5aea0266001" xml:space="preserve">
+    <value>Сохраненная сессия. Синхронизируйте, чтобы проверить и обновить библиотеку.</value>
+  </data>
+  <data name="T_6a995a23c4d47d326045" xml:space="preserve">
+    <value>Очищен веб-сеанс Epic. Войдите в систему с нужной учетной записью.</value>
+  </data>
+  <data name="T_be6e7edbe71e23b61b45" xml:space="preserve">
+    <value>Проверенная веб-сессия Steam. Подключен как {0}. Сохранение библиотеки…</value>
+  </data>
+  <data name="T_e210b5325b257b3fe89b" xml:space="preserve">
+    <value>Веб-сеанс удален. Войдите в учетную запись, которую хотите импортировать.</value>
+  </data>
+  <data name="T_909675e2b56571d24bd6" xml:space="preserve">
+    <value>ЗАРЕГИСТРИРОВАННЫЕ СЕССИИ</value>
+  </data>
+  <data name="T_77fdc3cddba8245b2b8e" xml:space="preserve">
+    <value>Если Steam указывает, что достижения являются частными, отметьте </value>
+  </data>
+  <data name="T_49683b71c6acf522415c" xml:space="preserve">
+    <value>Далее</value>
+  </data>
+  <data name="T_9a32825e61a398259f0b" xml:space="preserve">
+    <value>Символы кнопок</value>
+  </data>
+  <data name="T_39b8891bb9ed60b0aa5c" xml:space="preserve">
+    <value>Не в сети</value>
+  </data>
+  <data name="T_9eadc0d2b0f981dc0ca5" xml:space="preserve">
+    <value>Не в сети; ожидается синхронизация</value>
+  </data>
+  <data name="T_101dd8f477ed8f99f0b8" xml:space="preserve">
+    <value>Нет соединения. Ожидающие синхронизации возобновятся, когда сеть восстановится.</value>
+  </data>
+  <data name="T_df167095977b7c4e67b8" xml:space="preserve">
+    <value>Аккаунт не подключен.</value>
+  </data>
+  <data name="T_8952d8102f0d8ef1fe4f" xml:space="preserve">
+    <value>Описание отсутствует.</value>
+  </data>
+  <data name="T_9534409a3aae11efc4b6" xml:space="preserve">
+    <value>Дата окончания не указана.</value>
+  </data>
+  <data name="T_41e2eb8a72d9497bd3c0" xml:space="preserve">
+    <value>Жанры не указаны.</value>
+  </data>
+  <data name="T_c17e3e1959a2fdea9b7b" xml:space="preserve">
+    <value>Не требуется установка</value>
+  </data>
+  <data name="T_752e16d60a3ca2421e87" xml:space="preserve">
+    <value>Последняя игра не записана</value>
+  </data>
+  <data name="T_850ed080a91062c6470e" xml:space="preserve">
+    <value>Копия недоступна</value>
+  </data>
+  <data name="T_0c70d79e0a78eaf2f11c" xml:space="preserve">
+    <value>АВТОМАТИЧЕСКАЯ СИНХРОНИЗАЦИЯ</value>
+  </data>
+  <data name="T_030e6763480b485c9219" xml:space="preserve">
+    <value>Автоматическая синхронизация приостановлена ​​</value>
+  </data>
+  <data name="T_3584458977fbe3ecfe2c" xml:space="preserve">
+    <value>Синхронизация отменена. Уже обновленные игры сохраняются.</value>
+  </data>
+  <data name="T_872139c498e8f9c70c0a" xml:space="preserve">
+    <value>Синхронизация Epic отменена. Сохраненная библиотека сохраняется.</value>
+  </data>
+  <data name="T_72da88845ddb75487072" xml:space="preserve">
+    <value>Синхронизация готова</value>
+  </data>
+  <data name="T_39627db1a85dc2baa0e5" xml:space="preserve">
+    <value>Ожидается ручная синхронизация</value>
+  </data>
+  <data name="T_0d3bdce206be70b9c513" xml:space="preserve">
+    <value>Синхронизация библиотеки Steam…</value>
+  </data>
+  <data name="T_8e868ab8793f74e7a1d2" xml:space="preserve">
+    <value>Синхронизация библиотек и достижений</value>
+  </data>
+  <data name="T_062064a1f1b66f715248" xml:space="preserve">
+    <value>Синхронизация библиотек и достижений…</value>
+  </data>
+  <data name="T_d7be5fb88db37eb9a127" xml:space="preserve">
+    <value>Синхронизация в Фон</value>
+  </data>
+  <data name="T_655909c1a216abfba574" xml:space="preserve">
+    <value>Синхронизировать сейчас</value>
+  </data>
+  <data name="T_f82969987bf95adedc9b" xml:space="preserve">
+    <value>Синхронизировать Epic</value>
+  </data>
+  <data name="T_ed2bffb0e1f5d1c81862" xml:space="preserve">
+    <value>Синхронизировать достижения</value>
+  </data>
+  <data name="T_f150afd3c5994d185052" xml:space="preserve">
+    <value>Система</value>
+  </data>
+  <data name="T_84aac65eb6d1eaaec6ed" xml:space="preserve">
+    <value>Запрос на удаление отправлен. Установка будет проверена, когда вы вернетесь в LauncherLess.</value>
+  </data>
+  <data name="T_a01ef22c9e48c01a4f84" xml:space="preserve">
+    <value>Только установленный</value>
+  </data>
+  <data name="T_f6de453a64c53bc84ba6" xml:space="preserve">
+    <value>Разрешены только веб-страницы HTTP и HTTPS.</value>
+  </data>
+  <data name="T_4d15bd0268d2c5f0876c" xml:space="preserve">
+    <value>Только игровые предложения могут быть связаны с подтвержденным идентификатором Is ThereAnyDeal.</value>
+  </data>
+  <data name="T_f71a850301976cee8f8f" xml:space="preserve">
+    <value>Steam</value>
+  </data>
+  <data name="T_63972540220f3e0c464d" xml:space="preserve">
+    <value>Сообщество Steam ответило HTTP-кодом {0}. Сохраненные достижения сохраняются.</value>
+  </data>
+  <data name="T_e865658764d8379de329" xml:space="preserve">
+    <value>Steam оффлайн. Импортированные игры, часы и достижения остаются в местной библиотеке.</value>
+  </data>
+  <data name="T_9dba70e6c054abf39c5b" xml:space="preserve">
+    <value>Steam сохраняет конфиденциальность игровых данных этого аккаунта. Прежде чем синхронизировать достижения, проверьте настройки конфиденциальности.</value>
+  </data>
+  <data name="T_4fca74999a979e8151bb" xml:space="preserve">
+    <value>Steam не вернул поддерживаемый идентификатор. Ни одна сессия не сохранилась.</value>
+  </data>
+  <data name="T_ca52dd7ef7cc1e2049d8" xml:space="preserve">
+    <value>Steam ответил HTTP-кодом {0}. Пожалуйста, повторите попытку позже.</value>
+  </data>
+  <data name="T_01096a1a28880a3f91e6" xml:space="preserve">
+    <value>Steam подключился, но игры не вернул. Убедитесь, что в профиле видны подробности игры.</value>
+  </data>
+  <data name="T_73b21cf72c37bee9006e" xml:space="preserve">
+    <value>Синхронизировано со Steam: {0} игр · {1} добавлено · {2} копий в комплекте · {3} обновлено · {4} токенов завершено.</value>
+  </data>
+  <data name="T_ff02619e4497955863af" xml:space="preserve">
+    <value>Синхронизировано со Steam: {0} игр · {1} добавлено · {2} копий в комплекте · {3} обновлено · {4} токенов завершено. {5}</value>
+  </data>
+  <data name="T_1737a93b345e974a225c" xml:space="preserve">
+    <value>Steam еще не авторизован. Полный доступ на этой странице.</value>
+  </data>
+  <data name="T_bbf8b8ff1a78e5d25884" xml:space="preserve">
+    <value>SteamID64</value>
+  </data>
+  <data name="T_1d7db4dc1bab9affd2f2" xml:space="preserve">
+    <value>Отпустите кнопки и нажмите одну на контроллере, который вы хотите использовать.</value>
+  </data>
+  <data name="T_70cf296fe178d5d4e68b" xml:space="preserve">
+    <value>Предложения</value>
+  </data>
+  <data name="T_d5df3708bc688543b1a2" xml:space="preserve">
+    <value>Тема</value>
+  </data>
+  <data name="T_a7e9182efa6d73429532" xml:space="preserve">
+    <value>Завершается </value>
+  </data>
+  <data name="T_4a705d3ff01c399da911" xml:space="preserve">
+    <value>Завершено · {0} обновлено · {1} кэшировано · {2} нет достижений · {3} частный/неоткрытый прогресс · {4} ошибки. __LLS0031ТОКЕН__</value>
+  </data>
+  <data name="T_fd79fb6f9b4c2b703916" xml:space="preserve">
+    <value>Время до изменения предложения</value>
+  </data>
+  <data name="T_98d91383048664a3b628" xml:space="preserve">
+    <value>ВРЕМЯ ИГРЫ</value>
+  </data>
+  <data name="T_49c081725b0b36b158d2" xml:space="preserve">
+    <value>Магазин</value>
+  </data>
+  <data name="T_ed2f6e829a358a9b4944" xml:space="preserve">
+    <value>Магазин (пусто: все)</value>
+  </data>
+  <data name="T_0b92915501c7dc7ec21a" xml:space="preserve">
+    <value>STORES</value>
+  </data>
+  <data name="T_bb47c4a72bc1759d594d" xml:space="preserve">
+    <value>Магазины совместно используют веб-доступ с помощью этого подключения.</value>
+  </data>
+  <data name="T_109bce09be85aac09054" xml:space="preserve">
+    <value>Включенные магазины</value>
+  </data>
+  <data name="T_661b0cfddabccf8490db" xml:space="preserve">
+    <value>Магазины: {0} установок · {1} игр · {2} копий в комплекте · {3} обновлено.</value>
+  </data>
+  <data name="T_7c602f0aa2cf6b4b9a09" xml:space="preserve">
+    <value>Тип игры</value>
+  </data>
+  <data name="T_5d32ccf314c75fdc5ab6" xml:space="preserve">
+    <value>Название игры</value>
+  </data>
+  <data name="T_3ad1508d36f702768a43" xml:space="preserve">
+    <value>Новое название игры</value>
+  </data>
+  <data name="T_f88598610fcf7e8d72d2" xml:space="preserve">
+    <value>Все коллекции</value>
+  </data>
+  <data name="T_86f0c8c534478a9b113d" xml:space="preserve">
+    <value>Все предложения</value>
+  </data>
+  <data name="T_c320cedb36d78fd0df7b" xml:space="preserve">
+    <value>Все магазины</value>
+  </data>
+  <data name="T_f5e3bbefa5179eb58816" xml:space="preserve">
+    <value>Нет сеансов зарегистрирован еще.</value>
+  </data>
+  <data name="T_bd02b9a7d71dac67a21b" xml:space="preserve">
+    <value>Все</value>
+  </data>
+  <data name="T_619760cbefe35a9ea368" xml:space="preserve">
+    <value>Все купленные вами игры, независимо от того, установлены они или нет</value>
+  </data>
+  <data name="T_ca69434e202345d45b6d" xml:space="preserve">
+    <value>Ваша активность</value>
+  </data>
+  <data name="T_0e59792926415d8aba0e" xml:space="preserve">
+    <value>Ваша библиотека</value>
+  </data>
+  <data name="T_fba52c34d1e109e800ed" xml:space="preserve">
+    <value>Ваша библиотека сохранена на этом компьютере.</value>
+  </data>
+  <data name="T_3d45976ea18156280436" xml:space="preserve">
+    <value>Ваш профиль</value>
+  </data>
+  <data name="T_b53aeb20b1aa0a2efd4c" xml:space="preserve">
+    <value>Ваш рейтинг: </value>
+  </data>
+  <data name="T_e18812dcfeed1c8aa43a" xml:space="preserve">
+    <value>Ваши трофеи</value>
+  </data>
+  <data name="T_d603201a7fc105c7f8c5" xml:space="preserve">
+    <value>Последняя игра недоступна</value>
+  </data>
+  <data name="T_133bc169fa8dcd2b02c1" xml:space="preserve">
+    <value>Последние 2 недели</value>
+  </data>
+  <data name="T_a98ce74cec6f67d36b6e" xml:space="preserve">
+    <value>Последние 52 недели</value>
+  </data>
+  <data name="T_bb16b73fa6875b67c80b" xml:space="preserve">
+    <value>Последние 7 дней</value>
+  </data>
+  <data name="T_005f513bf59e31a1dd4f" xml:space="preserve">
+    <value>Последние игры</value>
+  </data>
+  <data name="T_a30fe5abf7333461b595" xml:space="preserve">
+    <value>Последние достижения</value>
+  </data>
+  <data name="T_21a5e92d7fa8f79bfc63" xml:space="preserve">
+    <value>Используйте ручной код</value>
+  </data>
+  <data name="T_1922aff0e444dc3a5cbf" xml:space="preserve">
+    <value>Используйте официальную форму GOG; Внешние страницы в этом окне не открываются.</value>
+  </data>
+  <data name="T_8b58bc8387bfc8fe46fa" xml:space="preserve">
+    <value>Проверяет веб-сеанс перед синхронизацией.</value>
+  </data>
+  <data name="T_5c49f42104142a0bab5a" xml:space="preserve">
+    <value>Проверяет веб-сеанс {0} в магазинах перед синхронизацией.</value>
+  </data>
+  <data name="T_4895e42afd739730dc8a" xml:space="preserve">
+    <value>Подтвердите веб-сеанс в магазинах перед синхронизацией достижений.</value>
+  </data>
+  <data name="T_b2f530c46991311cd367" xml:space="preserve">
+    <value>Значение</value>
+  </data>
+  <data name="T_c7907193b95df7e4367c" xml:space="preserve">
+    <value>Текущее значение</value>
+  </data>
+  <data name="T_fa541673012fd39b8ee0" xml:space="preserve">
+    <value>Значение поля</value>
+  </data>
+  <data name="T_85498d08d99b26364e8e" xml:space="preserve">
+    <value>Рейтинг поставщика</value>
+  </data>
+  <data name="T_c26b580216f137801262" xml:space="preserve">
+    <value>Рейтинги</value>
+  </data>
+  <data name="T_3c7964799315f6524f38" xml:space="preserve">
+    <value>См. описание</value>
+  </data>
+  <data name="T_27d6854a522e6245a08b" xml:space="preserve">
+    <value>Посмотреть файл и копии</value>
+  </data>
+  <data name="T_bf2f1a86f3def58d3fa0" xml:space="preserve">
+    <value>Посмотреть достижения</value>
+  </data>
+  <data name="T_2cd89d5ad8253f1184f6" xml:space="preserve">
+    <value>Посмотреть скрытое</value>
+  </data>
+  <data name="T_ed4e58cda574616dabc3" xml:space="preserve">
+    <value>Посмотреть предложение</value>
+  </data>
+  <data name="T_6240cde90c92ce1cacb0" xml:space="preserve">
+    <value>Посмотреть все</value>
+  </data>
+  <data name="T_40598e1cb1d239fd0cbf" xml:space="preserve">
+    <value>Зеленый</value>
+  </data>
+  <data name="T_38497edf1c9bc41162f5" xml:space="preserve">
+    <value>Проверка личности и доступ к библиотеке…</value>
+  </data>
+  <data name="T_373351d5719e417f4f71" xml:space="preserve">
+    <value>Ссылка на эту игру</value>
+  </data>
+  <data name="T_6f23d6a3eb12059512fa" xml:space="preserve">
+    <value>Ссылка или изменение игры</value>
+  </data>
+  <data name="T_675df1d30dfe2418e1a6" xml:space="preserve">
+    <value>Связать предложение с игрой</value>
+  </data>
+  <data name="T_b586aef838e2c95828e8" xml:space="preserve">
+    <value>Связать предложение с игрой</value>
+  </data>
+  <data name="T_264f2ba06e85cbafbaa4" xml:space="preserve">
+    <value>Фиолетовый</value>
+  </data>
+  <data name="T_d61168b9008f0872d70a" xml:space="preserve">
+    <value>Вид в виде сетки</value>
+  </data>
+  <data name="T_2eaa9ea4b35b2c87bb01" xml:space="preserve">
+    <value>Просмотр в виде списка</value>
+  </data>
+  <data name="T_3a484be4e677d732fc97" xml:space="preserve">
+    <value>Предварительный просмотр комбинации</value>
+  </data>
+  <data name="T_ab26ae7bca362195383b" xml:space="preserve">
+    <value>Назад</value>
+  </data>
+  <data name="T_183b5a7e673384d9c87e" xml:space="preserve">
+    <value>Вернитесь в библиотеку</value>
+  </data>
+  <data name="T_d3da794fca60dcb12d06" xml:space="preserve">
+    <value>Вернитесь на вкладку</value>
+  </data>
+  <data name="T_11324ddfc93034188a4f" xml:space="preserve">
+    <value>Вернитесь на рабочий стол</value>
+  </data>
+  <data name="T_5d1e5b9b62bd5ef9f353" xml:space="preserve">
+    <value>переподключитесь</value>
+  </data>
+  <data name="T_fb97c412833998a13512" xml:space="preserve">
+    <value>Повторно подключите {0}, чтобы проверить ход выполнения.</value>
+  </data>
+  <data name="T_8cd547459accc8462fec" xml:space="preserve">
+    <value>Переподключите {0}, чтобы синхронизировать достижения. __LLS0003ТОКЕН__</value>
+  </data>
+  <data name="T_88c320da5586825b2199" xml:space="preserve">
+    <value>Переподключитесь к Epic, чтобы обновить библиотеку.</value>
+  </data>
+  <data name="T_8216e352988a1ca8c9cf" xml:space="preserve">
+    <value>Переподключите Steam, чтобы обновить библиотеку.</value>
+  </data>
+  <data name="T_a82fe0777e10612232ff" xml:space="preserve">
+    <value>Переподключите свою учетную запись</value>
+  </data>
+  <data name="T_d598026a9cbc60505f13" xml:space="preserve">
+    <value>Windows</value>
+  </data>
+  <data name="T_40b9d1023644aa9a42f8" xml:space="preserve">
+    <value>Windows не удалось открыть страницу авторизации Epic. Вы можете попробовать интегрированный доступ еще раз.</value>
+  </data>
+  <data name="T_9a5e35d9cc58a2e33845" xml:space="preserve">
+    <value>Уже выполняется подключение из этого хранилища. __LLS0038ТОКЕН__</value>
+  </data>
+  <data name="T_f8ebc0865f0a812cd94f" xml:space="preserve"><value>ПРЕДЛОЖЕНИЯ</value></data>
+  <data name="T_5d8d4f8ebea4df39288f" xml:space="preserve"><value>ПОДКЛЮЧЕНИЯ</value></data>
+  <data name="T_cec46f2d41a960b5a7fb" xml:space="preserve"><value>НАСТРОЙКИ</value></data>
+  <data name="T_a5a787f1e8a01c74c600" xml:space="preserve"><value>Время в игре</value></data>
+  <data name="T_b669c0a23fa5eb5aa5df" xml:space="preserve"><value>Синхронизировать Steam</value></data>
+  <data name="T_75139f1bf15f3e75a9ba" xml:space="preserve"><value>Платина</value></data>
+  <data name="T_720d86a7f9b60941e11f" xml:space="preserve"><value>Золото</value></data>
+  <data name="T_dafdc47b0cf61df03050" xml:space="preserve"><value>Серебро</value></data>
+  <data name="T_c0b7f2449a75c875d185" xml:space="preserve"><value>Бронза</value></data>
+  <data name="T_aff4d19d6ee43b204bc2" xml:space="preserve"><value>Все</value></data>
+  <data name="T_12f1f58a8440677dec23" xml:space="preserve"><value>Бесплатно</value></data>
+  <data name="T_a245257d4945ac3f52ef" xml:space="preserve"><value>Скидки</value></data>
+  <data name="T_6b2421cb1936f25d6452" xml:space="preserve"><value>Отслеживаемые</value></data>
+  <data name="T_e7964bb1380f5ef6158d" xml:space="preserve"><value>Проверьте состояние синхронизации в разделе «Подключения».</value></data>
+  <data name="T_b803f24d52edd7bc295a" xml:space="preserve"><value>Автоматически</value></data>
+  <data name="T_c29446754ae19b90204f" xml:space="preserve"><value>Этот компьютер</value></data>
+  <data name="T_f4e4f699637be88f2791" xml:space="preserve"><value>Доступно</value></data>
+  <data name="T_8104f50d9d776ca5c39a" xml:space="preserve"><value>Получено</value></data>
+  <data name="T_89e3a70c9247f0de8723" xml:space="preserve"><value>игроков</value></data>
+  <data name="T_407fd0f4d151074e379e" xml:space="preserve"><value>Нет активности</value></data>
+  <data name="T_1f4029ad2f370370047c" xml:space="preserve"><value>Официальные награды Epic</value></data>
+  <data name="T_29867fd41bd67285ff85" xml:space="preserve"><value>игр ожидают синхронизации</value></data>
+  <data name="T_d2f537c48a0399b1632d" xml:space="preserve"><value>Платформа не указана</value></data>
+  <data name="T_00fb4ae19532aa9761da" xml:space="preserve"><value>Дата не указана</value></data>
+  <data name="T_008b4ebd0c22e5eaeeb2" xml:space="preserve"><value>Нет оценки</value></data>
+  <data name="T_edaee4ea256afa0ab78f" xml:space="preserve"><value>Разработчик</value></data>
+  <data name="T_7a49b25640f5cfe89b2b" xml:space="preserve"><value>Издатель</value></data>
+  <data name="T_0794e550cb50a3f4d1a6" xml:space="preserve"><value>Разработчик и издатель не указаны</value></data>
+  <data name="T_8e8cd901d55858a390d2" xml:space="preserve"><value>Ваша оценка</value></data>
+  <data name="T_ecd60ee62c9aa533babd" xml:space="preserve"><value>Нет оценок</value></data>
+  <data name="T_0fd2d5a997e5215a8f16" xml:space="preserve"><value>Возможное совпадение</value></data>
+  <data name="T_aaa9402664f1a41f40eb" xml:space="preserve"><value>ч</value></data>
+  <data name="T_1f6fa6f69d185e6086d0" xml:space="preserve"><value>мин</value></data>
+  <data name="T_043a718774c572bd8a25" xml:space="preserve"><value>с</value></data>
+  <data name="T_b10d9bd946d4eb42000c" xml:space="preserve"><value>Запрос</value></data>
+  <data name="T_585b485939cbc7ed1b5f" xml:space="preserve"><value>Сохранённые результаты могли измениться.</value></data>
+  <data name="T_2bbfdeee53ed4c2d6aa8" xml:space="preserve"><value>Предыдущие результаты сохранены; некоторые источники требуют повторного обновления.</value></data>
+  <data name="T_1baa646122af495148ff" xml:space="preserve"><value>добавьте ключ в Настройках</value></data>
+  <data name="T_4a2d8a55f2a02c3fdf16" xml:space="preserve"><value>доступно</value></data>
+  <data name="T_ea53840cfa8ebef0fc31" xml:space="preserve"><value>сохранено</value></data>
+  <data name="T_c69affad6cc2b757886d" xml:space="preserve"><value>продолжить со следующей страницы</value></data>
+  <data name="T_add8379d51e56d8c8db4" xml:space="preserve"><value>ещё не обновлялись</value></data>
+  <data name="T_2ccf89d2ef8eb6307aa9" xml:space="preserve"><value>Последний сохранённый каталог</value></data>
+  <data name="T_aaeda46dc6f07a07affa" xml:space="preserve"><value>Сохранённых результатов пока нет.</value></data>
+  <data name="T_608f4659e61488ac1cf0" xml:space="preserve"><value>Некоторые каталоги ожидают обновления; загрузка продолжится при следующем обновлении.</value></data>
+  <data name="T_8a9efc002dfc6279bad0" xml:space="preserve"><value>Акции</value></data>
+  <data name="T_ee00b96fff266fe2567d" xml:space="preserve">
+    <value>Описание</value>
+  </data>
+  <data name="T_7b2696be239b90627af8" xml:space="preserve">
+    <value>Предложение</value>
+  </data>
+  <data name="T_d78d81586a74ebc5fbdb" xml:space="preserve">
+    <value>Применить фильтры</value>
+  </data>
+  <data name="T_73389e60fff6f8d13207" xml:space="preserve">
+    <value>Подробнее</value>
+  </data>
+  <data name="T_f55c2e9ee7460791e20d" xml:space="preserve">
+    <value>Вернуться к предложениям</value>
+  </data>
+  <data name="T_89d11283a3b329046b02" xml:space="preserve">
+    <value>Обновлено </value>
+  </data>
+  <data name="T_8e27fdb15f4e575053b5" xml:space="preserve">
+    <value>Открыть новую вкладку в Google</value>
+  </data>
+  <data name="T_f9618693ab0e05f9bd60" xml:space="preserve">
+    <value>Назад</value>
+  </data>
+  <data name="T_fa244127aafb164a54c1" xml:space="preserve">
+    <value>Вперёд</value>
+  </data>
+  <data name="T_9565f197873f81dfc21f" xml:space="preserve">
+    <value>Перезагрузить</value>
+  </data>
+  <data name="T_7e1979484e1bb13431e3" xml:space="preserve">
+    <value>Веб-адрес или поиск</value>
+  </data>
+  <data name="T_c3a04607f672d9b9f688" xml:space="preserve">
+    <value>Закрыть вкладку</value>
+  </data>
+  <data name="T_4c8667f204d3b70131a7" xml:space="preserve">
+    <value>Вкладка: {0}</value>
+  </data>
+  <data name="T_368e0e2802c71aa4f836" xml:space="preserve">
+    <value>Рекомендуемое</value>
+  </data>
+  <data name="T_0609d7a58c5f180a1765" xml:space="preserve">
+    <value>Популярное</value>
+  </data>
+  <data name="T_7b620f49f8e8c978f0f8" xml:space="preserve">
+    <value>Бесплатные игры</value>
+  </data>
+  <data name="T_7b31e2574ff46ac64a20" xml:space="preserve">
+    <value>Загрузки</value>
+  </data>
+  <data name="T_c263a028740efffb3b60" xml:space="preserve">
+    <value>Устанавливайте игры Epic и GOG и управляйте ими в LauncherLess.</value>
+  </data>
+  <data name="T_38461f653c956a01a018" xml:space="preserve">
+    <value>Подключить аккаунт GOG</value>
+  </data>
+  <data name="T_6a2152329027acad9491" xml:space="preserve">
+    <value>Сменить аккаунт GOG</value>
+  </data>
+  <data name="T_e707bb63440ffe8127c2" xml:space="preserve">
+    <value>Скачать или обновить игру</value>
+  </data>
+  <data name="T_c9145f93eb79434faaa6" xml:space="preserve">
+    <value>Восстановить игру</value>
+  </data>
+  <data name="T_f1a19535b4add63dfc5b" xml:space="preserve">
+    <value>Игра</value>
+  </data>
+  <data name="T_98e5acddb6c46a248f96" xml:space="preserve">
+    <value>Статус</value>
+  </data>
+  <data name="T_1d4a9eeb215d2221d780" xml:space="preserve">
+    <value>Прогресс</value>
+  </data>
+  <data name="T_a60b5f318d9ffa205c54" xml:space="preserve">
+    <value>Скорость</value>
+  </data>
+  <data name="T_fb89a30ba7f64d186e0d" xml:space="preserve">
+    <value>Действия</value>
+  </data>
+  <data name="T_cd25ee5b1db8f5b0aaf7" xml:space="preserve">
+    <value>Приостановить</value>
+  </data>
+  <data name="T_5685e1faf0b38db283ae" xml:space="preserve">
+    <value>Продолжить</value>
+  </data>
+  <data name="T_f039f4a8c9759318cc3e" xml:space="preserve">
+    <value>Убрать</value>
+  </data>
+  <data name="T_fe7ccbb25debcd077d35" xml:space="preserve">
+    <value>Папка установки</value>
+  </data>
+  <data name="T_4ebca1adcaed8fb7a382" xml:space="preserve">
+    <value>Обзор…</value>
+  </data>
+  <data name="T_b0623970bc7bae1d847b" xml:space="preserve">
+    <value>Язык игры</value>
+  </data>
+  <data name="T_1bf216d1df2388b7bec3" xml:space="preserve">
+    <value>Действие</value>
+  </data>
+  <data name="T_ce90bf064af85435d690" xml:space="preserve">
+    <value>Добавить в загрузки</value>
+  </data>
+  <data name="T_ab808cde4d9027bb9014" xml:space="preserve">
+    <value>Встроенная загрузка</value>
+  </data>
+  <data name="T_d452acb1614675e4e026" xml:space="preserve">
+    <value>Примерный размер загрузки</value>
+  </data>
+  <data name="T_33f162f9e965de7deabd" xml:space="preserve">
+    <value>Не удалось определить размер. Перед продолжением проверьте свободное место.</value>
+  </data>
+  <data name="T_8afb43af688724144812" xml:space="preserve">
+    <value>Свободное место на диске</value>
+  </data>
+  <data name="T_344bd4f9905c005c4c1f" xml:space="preserve">
+    <value>Выберите диск для установки.</value>
+  </data>
+  <data name="T_a7353ac9cc1a18cc7637" xml:space="preserve">
+    <value>Выбранный диск недоступен.</value>
+  </data>
+  <data name="T_f73f32f8853630fc01d7" xml:space="preserve">
+    <value>Выбранная папка недопустима.</value>
+  </data>
+  <data name="T_7c7b03af0764858148fc" xml:space="preserve">
+    <value>Выберите место для игр LauncherLess</value>
+  </data>
+  <data name="T_6be3745d1a132e500140" xml:space="preserve">
+    <value>Выберите допустимую папку.</value>
+  </data>
+  <data name="T_d197619adfc61289bcb6" xml:space="preserve">
+    <value>В очереди</value>
+  </data>
+  <data name="T_fa540e3582ca08dc397a" xml:space="preserve">
+    <value>Загрузка</value>
+  </data>
+  <data name="T_c28d816de9826906782f" xml:space="preserve">
+    <value>Приостановлено</value>
+  </data>
+  <data name="T_bb51d6c78634dcb002da" xml:space="preserve">
+    <value>Ожидает настройки</value>
+  </data>
+  <data name="T_856641d2b3eef4396e0d" xml:space="preserve">
+    <value>Завершено</value>
+  </data>
+  <data name="T_54a0e8c17ebb21a11f8a" xml:space="preserve">
+    <value>Ошибка</value>
+  </data>
+  <data name="T_f407384e2f304cf032d3" xml:space="preserve">
+    <value>Отменено</value>
+  </data>
+  <data name="T_8e8a1dd4867699097dcf" xml:space="preserve">
+    <value>Установить</value>
+  </data>
+  <data name="T_dfd0079f0c5ce2d4145a" xml:space="preserve">
+    <value>Восстановить</value>
+  </data>
+  <data name="T_084d9cd4d31bcf57eabe" xml:space="preserve">
+    <value>Осталось</value>
+  </data>
+  <data name="T_3bbc057bf19d12474016" xml:space="preserve">
+    <value>Очередь готова к установке игр Epic и GOG.</value>
+  </data>
+  <data name="T_ff07fd9c90832a02287e" xml:space="preserve">
+    <value>«{0}» добавлена в очередь.</value>
+  </data>
+  <data name="T_6e73ed95613fab96982d" xml:space="preserve">
+    <value>Аккаунт GOG готов к загрузке игр.</value>
+  </data>
+  <data name="T_568ebf2c826c01a61d83" xml:space="preserve">
+    <value>Не удалось обновить очередь: {0}</value>
+  </data>
+  <data name="T_676b987eb0216bbd2fe1" xml:space="preserve">
+    <value>Выберите версию игры из Epic или GOG.</value>
+  </data>
+  <data name="T_4c1e24292b1e8815be5a" xml:space="preserve">
+    <value>Частичные файлы в этой папке будут удалены</value>
+  </data>
+  <data name="T_b8b59f7cbe2aa4f25099" xml:space="preserve">
+    <value>Удалить загруженные части</value>
+  </data>
+  <data name="T_803bd0725d10ae4e3e04" xml:space="preserve">
+    <value>Размер загрузки будет рассчитан при её запуске.</value>
+  </data>
+  <data name="T_ed3d9c907370d71150f4" xml:space="preserve">
+    <value>Скачать</value>
+  </data>
+  <data name="T_eeff52ff20663283a2d5" xml:space="preserve">
+    <value>Скачать через LauncherLess</value>
+  </data>
+  <data name="T_55b42f277d64ceab2249" xml:space="preserve">
+    <value>Обновить через LauncherLess</value>
+  </data>
+  <data name="T_1e7f28f3494295c51883" xml:space="preserve">
+    <value>СКАЧАТЬ ЧЕРЕЗ LAUNCHERLESS</value>
+  </data>
+  <data name="T_1f9a89a1981d2e3dbb50" xml:space="preserve">
+    <value>Подключить GOG для загрузок</value>
+  </data>
+  <data name="T_5d2878fbdf6501fb5abd" xml:space="preserve">
+    <value>Войдите в GOG, чтобы разрешить встроенные загрузки.</value>
+  </data>
+  <data name="T_541940c49bbeef5e1e19" xml:space="preserve">
+    <value>Во время входа в GOG заблокирована неавторизованная страница.</value>
+  </data>
+  <data name="T_7cb05142ce30d4be79bc" xml:space="preserve">
+    <value>Не удалось открыть официальную страницу входа GOG. Проверьте WebView2 и повторите попытку.</value>
+  </data>
+  <data name="T_8ef900d662792d0aa2ca" xml:space="preserve">
+    <value>GOG не вернула действительный код авторизации. Закройте окно и повторите попытку.</value>
+  </data>
+  <data name="T_e4217179609b0a601fd9" xml:space="preserve">
+    <value>GOG авторизовала аккаунт. Сохраняем защищённую сессию на этом устройстве…</value>
+  </data>
+  <data name="T_b49d5b4969c7a4220d48" xml:space="preserve">
+    <value>GOG не вернула действительный код авторизации.</value>
+  </data>
+  <data name="T_aab29d08c9638a891673" xml:space="preserve">
+    <value>GOG не удалось завершить авторизацию. Закройте окно и подключите аккаунт заново.</value>
+  </data>
+  <data name="T_38d875c951454107252e" xml:space="preserve">
+    <value>GOG вернула неполную сессию. Подключите аккаунт заново.</value>
+  </data>
+  <data name="T_2910f7ce7fed439d533c" xml:space="preserve">
+    <value>Не найден встроенный в LauncherLess движок загрузки.</value>
+  </data>
+  <data name="T_4fe30710fbdfb01a13d0" xml:space="preserve">
+    <value>Windows не удалось запустить движок загрузки.</value>
+  </data>
+  <data name="T_acf5666e8c690b9cdd7f" xml:space="preserve">
+    <value>Не удалось определить текущего пользователя.</value>
+  </data>
+  <data name="T_398e0f0f942c39791d0b" xml:space="preserve">
+    <value>Встроенные загрузки доступны для Epic и GOG.</value>
+  </data>
+  <data name="T_2912979f48a875f0a1eb" xml:space="preserve">
+    <value>Для загрузки этой версии не хватает идентификаторов.</value>
+  </data>
+  <data name="T_e444b02affe7807fd162" xml:space="preserve">
+    <value>Подключите и синхронизируйте аккаунт Epic, которому принадлежит игра.</value>
+  </data>
+  <data name="T_1d88317c1698a911329e" xml:space="preserve">
+    <value>Epic не предоставила идентификаторы, необходимые для установки игры.</value>
+  </data>
+  <data name="T_a4cf8cbb0fa0d9730121" xml:space="preserve">
+    <value>Перед загрузкой синхронизируйте библиотеку аккаунта GOG, которому принадлежит игра.</value>
+  </data>
+  <data name="T_004a6f80a8db62068f9b" xml:space="preserve">
+    <value>Перед установкой подключите аккаунт GOG на странице «Загрузки».</value>
+  </data>
+  <data name="T_4d15bd92cb5d8c2a6668" xml:space="preserve">
+    <value>LauncherLess не управляет этой установкой. Используйте клиент, через который она была выполнена.</value>
+  </data>
+  <data name="T_8a4be5f2e92dfa1a0a90" xml:space="preserve">
+    <value>Сначала установите игру, затем обновляйте или восстанавливайте её.</value>
+  </data>
+  <data name="T_906f9bc871ad7bc03e74" xml:space="preserve">
+    <value>Недопустимый путь установки.</value>
+  </data>
+  <data name="T_3aceaea39534c67fa578" xml:space="preserve">
+    <value>Выберите папку для установки.</value>
+  </data>
+  <data name="T_2e302755d1723b639902" xml:space="preserve">
+    <value>Папка игры должна находиться в выбранном расположении.</value>
+  </data>
+  <data name="T_0e94cc43d2e69ff91440" xml:space="preserve">
+    <value>В выбранной папке уже есть файлы. Выберите другое место или нажмите «Продолжить», чтобы возобновить загрузку.</value>
+  </data>
+  <data name="T_318656e1dfcc7234b185" xml:space="preserve">
+    <value>Не удалось найти диск назначения.</value>
+  </data>
+  <data name="T_1681c6fd301d524f3cf5" xml:space="preserve">
+    <value>На целевом диске осталось менее 512 МБ.</value>
+  </data>
+  <data name="T_c3a55d27457c06e6d26c" xml:space="preserve">
+    <value>Недостаточно свободного места для загрузки такого размера.</value>
+  </data>
+  <data name="T_dc7f79b5e13689d9adee" xml:space="preserve">
+    <value>В этой папке уже выполняется загрузка.</value>
+  </data>
+  <data name="T_720323cd8fbd0f76e2ec" xml:space="preserve">
+    <value>Не удалось добавить задачу в очередь.</value>
+  </data>
+  <data name="T_03c0f3ff908e14fbcea1" xml:space="preserve">
+    <value>Приостановите или отмените загрузку, прежде чем удалить её.</value>
+  </data>
+  <data name="T_68182759a64dc254a406" xml:space="preserve">
+    <value>Удалите завершённую установку со страницы игры.</value>
+  </data>
+  <data name="T_476e231ec4136d3f6b91" xml:space="preserve">
+    <value>Файлы существующей установки нельзя удалить как частичные.</value>
+  </data>
+  <data name="T_ce585f63163f269261dc" xml:space="preserve">
+    <value>LauncherLess не управляет этой установкой.</value>
+  </data>
+  <data name="T_75bf609c87d1eadb7fc5" xml:space="preserve">
+    <value>Путь установки не совпадает с записью загрузки.</value>
+  </data>
+  <data name="T_b4bb66da495608aed58a" xml:space="preserve">
+    <value>Legendary не удалось удалить установку из каталога. Файлы сохранены.</value>
+  </data>
+  <data name="T_c491365640453246c390" xml:space="preserve">
+    <value>Подключите аккаунт GOG заново, чтобы запустить игру.</value>
+  </data>
+  <data name="T_d85baaa0c056d9a5fff6" xml:space="preserve">
+    <value>Движку не удалось запустить игру.</value>
+  </data>
+  <data name="T_9e76b3bade4c378aaf92" xml:space="preserve">
+    <value>Перед загрузкой подключите аккаунт GOG заново.</value>
+  </data>
+  <data name="T_61c70ae5192907cf64cb" xml:space="preserve">
+    <value>Движок завершил работу, не создав папку установки.</value>
+  </data>
+  <data name="T_1f4c774dc8d216e6d8ab" xml:space="preserve">
+    <value>Задача загрузки не найдена.</value>
+  </data>
+  <data name="T_4934eddd7d4c16c2b510" xml:space="preserve">
+    <value>Из названия игры нельзя создать допустимое имя папки установки.</value>
+  </data>
+  <data name="T_6da7311902112f30d1cf" xml:space="preserve">
+    <value>Выбранный путь находится за пределами папки этой установки.</value>
+  </data>
+  <data name="T_55be50642c82120f9335" xml:space="preserve">
+    <value>Папка с внешней ссылкой не будет удалена.</value>
+  </data>
+  <data name="T_6a162173009b88248709" xml:space="preserve">
+    <value>Установка с внешней ссылкой не будет удалена.</value>
+  </data>
+  <data name="T_5a3032a64e5d034e67bf" xml:space="preserve">
+    <value>Путь установки указывает на файл, а не на папку.</value>
+  </data>
+  <data name="T_5680c33e4d2ec255cccf" xml:space="preserve">
+    <value>Для этой версии требуется официальный клиент {0}.</value>
+  </data>
+  <data name="T_9beb48b5b6f414ef2992" xml:space="preserve">
+    <value>{0} завершился с кодом {1}. Проверьте аккаунт и повторите попытку.</value>
+  </data>
+  <data name="T_279f35ec763794220f2f" xml:space="preserve">
+    <value>Очередь пуста. Выберите игру Epic или GOG в библиотеке, чтобы начать.</value>
+  </data>
+  <data name="T_bda5231ab786f942311e" xml:space="preserve">
+    <value>Не удалось установить зависимости GOG. Повторите подготовку.</value>
+  </data>
+  <data name="T_7905fc084051a0c85279" xml:space="preserve">
+    <value>Повторите подготовку или удалите игру, прежде чем убирать эту задачу.</value>
+  </data>
+</root>

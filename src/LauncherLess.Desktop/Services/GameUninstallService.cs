@@ -3,6 +3,7 @@ using LauncherLess.Desktop.Models;
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using LauncherLess.Desktop.Services.Downloads;
 
 namespace LauncherLess.Desktop.Services;
 
@@ -22,7 +23,7 @@ public interface IUninstallRunner
     Task<UninstallLaunchResult> RunAsync(UninstallCapability capability, CancellationToken ct);
 }
 
-public sealed class GameUninstallService(LibraryStore store, IUninstallEnvironment? environment = null, IUninstallRunner? runner = null)
+public sealed class GameUninstallService(LibraryStore store, IUninstallEnvironment? environment = null, IUninstallRunner? runner = null, DownloadQueueManager? downloads = null)
 {
     private readonly IUninstallEnvironment _environment = environment ?? new WindowsUninstallEnvironment();
     private readonly IUninstallRunner _runner = runner ?? new WindowsUninstallRunner();
@@ -32,6 +33,13 @@ public sealed class GameUninstallService(LibraryStore store, IUninstallEnvironme
         var location = copy.WorkingDirectory;
         UninstallCapability Unavailable(string reason) => new(false, reason, location ?? "");
         if (copy.Store == "Emulador") return Unavailable("Las ROM y los emuladores no tienen desinstalación automática.");
+        if (copy.InstallBackend is "Legendary" or "Gogdl")
+        {
+            if (downloads is null) return Unavailable("La gestión de esta instalación no está disponible.");
+            if (string.IsNullOrWhiteSpace(copy.WorkingDirectory) || !Directory.Exists(copy.WorkingDirectory)) return Unavailable("No se encuentra la carpeta instalada.");
+            if (await store.HasRunningSessionAsync(copy.GameId, ct) || _environment.IsRunning(copy.WorkingDirectory)) return Unavailable("Cierra el juego antes de desinstalarlo.");
+            return new(true, "LauncherLess eliminará los archivos de esta carpeta y conservará la ficha y el historial.", copy.WorkingDirectory);
+        }
         if (copy.Store == "Steam")
         {
             if (!_environment.SteamInstallations().TryGetValue(copy.ExternalId, out var detectedLocation)) return Unavailable("El juego no está instalado en una biblioteca de Steam detectada.");
@@ -70,6 +78,11 @@ public sealed class GameUninstallService(LibraryStore store, IUninstallEnvironme
     {
         var capability = await GetCapabilityAsync(copy, ct);
         if (!capability.Available) throw new InvalidOperationException(capability.Reason);
+        if ((copy.InstallBackend is "Legendary" or "Gogdl") && downloads is not null)
+        {
+            await downloads.UninstallAsync(copy, ct);
+            return new(true, 0);
+        }
         return await _runner.RunAsync(capability, ct);
     }
     private static bool SameDirectory(string left, string right)

@@ -1,0 +1,170 @@
+using LauncherLess.Desktop.Infrastructure;
+using System.IO.Compression;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Text;
+
+namespace LauncherLess.Desktop.Services.Downloads;
+
+internal sealed class DownloadEngineProfileHost(LibraryStore store)
+{
+    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("LauncherLess/DownloadEngineProfile/v1");
+    private static readonly string SessionRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "EngineSessions");
+    private readonly Dictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
+
+    public async Task<T> WithProfileAsync<T>(string engine, Func<string, Task<T>> action, CancellationToken ct = default)
+    {
+        var gate = GetGate(engine);
+        await gate.WaitAsync(ct);
+        var directory = Path.Combine(SessionRoot, Guid.NewGuid().ToString("N"));
+        var profileLoaded = false;
+        try
+        {
+            Directory.CreateDirectory(directory);
+            RestrictDirectory(directory);
+            if (await store.GetDownloadEngineProfileAsync(engine, ct) is { } protectedPayload)
+            {
+                var archive = ProtectedData.Unprotect(protectedPayload, Entropy, DataProtectionScope.CurrentUser);
+                try { ExtractArchive(archive, directory); }
+                finally { CryptographicOperations.ZeroMemory(archive); }
+            }
+            profileLoaded = true;
+            return await action(directory);
+        }
+        finally
+        {
+            try
+            {
+                if (profileLoaded && Directory.Exists(directory))
+                {
+                    var archive = CreateArchive(directory);
+                    try
+                    {
+                        var protectedPayload = ProtectedData.Protect(archive, Entropy, DataProtectionScope.CurrentUser);
+                        await store.SaveDownloadEngineProfileAsync(engine, protectedPayload, CancellationToken.None);
+                        CryptographicOperations.ZeroMemory(protectedPayload);
+                    }
+                    finally { CryptographicOperations.ZeroMemory(archive); }
+                }
+            }
+            finally
+            {
+                WipeAndDelete(directory);
+                gate.Release();
+            }
+        }
+    }
+
+    public async Task<bool> HasGogCredentialsAsync(CancellationToken ct = default) => await WithProfileAsync("Gogdl", directory =>
+    {
+        var path = Path.Combine(directory, "auth.json");
+        if (!File.Exists(path)) return Task.FromResult(false);
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(path));
+            return Task.FromResult(json.RootElement.TryGetProperty(GogAuthorization.ClientId, out var credentials)
+                && credentials.TryGetProperty("refresh_token", out var refresh)
+                && refresh.ValueKind == System.Text.Json.JsonValueKind.String && !string.IsNullOrWhiteSpace(refresh.GetString()));
+        }
+        catch (System.Text.Json.JsonException) { return Task.FromResult(false); }
+    }, ct);
+
+    public static async Task ClearStaleSessionsAsync(CancellationToken ct = default)
+    {
+        if (!Directory.Exists(SessionRoot)) return;
+        var engineDirectory = Path.Combine(AppContext.BaseDirectory, "engines");
+        foreach (var processName in new[] { "legendary", "gogdl" })
+        foreach (var process in System.Diagnostics.Process.GetProcessesByName(processName))
+        {
+            using (process)
+            {
+                try
+                {
+                    if (string.Equals(Path.GetFullPath(process.MainModule?.FileName ?? ""), Path.GetFullPath(Path.Combine(engineDirectory, processName + ".exe")), StringComparison.OrdinalIgnoreCase)) return;
+                }
+                catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException) { }
+            }
+        }
+        foreach (var directory in Directory.EnumerateDirectories(SessionRoot))
+        {
+            ct.ThrowIfCancellationRequested();
+            WipeAndDelete(directory);
+            await Task.Yield();
+        }
+    }
+
+    private SemaphoreSlim GetGate(string engine)
+    {
+        lock (_locks)
+        {
+            if (!_locks.TryGetValue(engine, out var gate)) _locks[engine] = gate = new SemaphoreSlim(1, 1);
+            return gate;
+        }
+    }
+
+    private static void RestrictDirectory(string path)
+    {
+        var sid = WindowsIdentity.GetCurrent().User ?? throw new InvalidOperationException("No se ha podido identificar al usuario actual.");
+        var security = new DirectorySecurity();
+        security.SetOwner(sid);
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        new DirectoryInfo(path).SetAccessControl(security);
+    }
+
+    private static byte[] CreateArchive(string root)
+    {
+        using var output = new MemoryStream();
+        using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(root, file);
+                var entry = archive.CreateEntry(relative, CompressionLevel.Fastest);
+                using var source = File.OpenRead(file);
+                using var destination = entry.Open(); source.CopyTo(destination);
+            }
+        }
+        return output.ToArray();
+    }
+
+    private static void ExtractArchive(byte[] data, string root)
+    {
+        var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        using var input = new MemoryStream(data, writable: false);
+        using var archive = new ZipArchive(input, ZipArchiveMode.Read);
+        foreach (var entry in archive.Entries)
+        {
+            var path = Path.GetFullPath(Path.Combine(root, entry.FullName));
+            if (!path.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase)) throw new CryptographicException("El perfil del motor no es válido.");
+            if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\')) { Directory.CreateDirectory(path); continue; }
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using var source = entry.Open(); using var destination = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+            source.CopyTo(destination);
+        }
+    }
+
+    private static void WipeAndDelete(string directory)
+    {
+        try
+        {
+            if (!Directory.Exists(directory)) return;
+            foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    using var stream = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.None);
+                    if (stream.Length is > 0 and <= 4 * 1024 * 1024)
+                    {
+                        var zeros = new byte[(int)stream.Length]; stream.Position = 0; stream.Write(zeros); CryptographicOperations.ZeroMemory(zeros);
+                    }
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
+            Directory.Delete(directory, recursive: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+    }
+}

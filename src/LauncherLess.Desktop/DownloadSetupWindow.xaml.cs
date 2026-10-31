@@ -1,0 +1,110 @@
+using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Downloads;
+using System.Windows;
+using System.Windows.Controls;
+using Forms = System.Windows.Forms;
+
+namespace LauncherLess.Desktop;
+
+public partial class DownloadSetupWindow : Window
+{
+    private readonly GameCopy _copy;
+    private readonly string _initialOperation;
+    public long? EstimatedSizeBytes { get; private set; }
+    public string InstallLocation => PathInput.Text.Trim();
+    public string SelectedLanguage => LanguageInput.SelectedValue?.ToString() ?? "en-US";
+    public string SelectedOperation => OperationInput.SelectedValue?.ToString() ?? _initialOperation;
+
+    public DownloadSetupWindow(Game game, GameCopy copy, string defaultLocation, string language, string operation)
+    {
+        InitializeComponent();
+        Title = LocalizationService.Translate("Preparar descarga");
+        _copy = copy; _initialOperation = operation;
+        GameTitleText.Text = game.Title;
+        StoreLabelText.Text = copy.DisplayLabel + " · " + LocalizationService.Translate("Descarga integrada");
+        EstimateText.Text = LocalizationService.Translate("El tamaño de descarga se calcula al iniciar.");
+        PathInput.Text = copy.IsInstalled ? copy.WorkingDirectory : defaultLocation;
+        LanguageInput.ItemsSource = LocalizationService.Languages;
+        LanguageInput.SelectedValue = LocalizationService.NormalizeCode(language);
+        var operations = copy.IsInstalled
+            ? new[] { new OperationOption("Update", LocalizationService.Translate("Actualizar")), new OperationOption("Repair", LocalizationService.Translate("Reparar")) }
+            : new[] { new OperationOption("Install", LocalizationService.Translate("Instalar")) };
+        OperationInput.ItemsSource = operations;
+        OperationInput.SelectedValue = operation;
+        if (OperationInput.SelectedItem is null) OperationInput.SelectedIndex = 0;
+        if (copy.IsInstalled) BrowseButton.IsEnabled = false;
+        UpdateSpace();
+    }
+
+    public void SetEstimatedSize(long? bytes)
+    {
+        EstimatedSizeBytes = bytes;
+        EstimateText.Text = bytes is > 0
+            ? LocalizationService.Translate("Tamaño de descarga estimado") + ": " + FormatBytes(bytes.Value)
+            : LocalizationService.Translate("No se pudo calcular el tamaño. Comprueba el espacio libre antes de continuar.");
+    }
+
+    private void PathInput_TextChanged(object sender, TextChangedEventArgs e) => UpdateSpace();
+
+    private void UpdateSpace()
+    {
+        try
+        {
+            var location = _copy.IsInstalled ? Path.GetDirectoryName(PathInput.Text) : PathInput.Text;
+            if (string.IsNullOrWhiteSpace(location)) { FreeSpaceText.Text = LocalizationService.Translate("Selecciona una unidad de destino."); return; }
+            var full = Path.GetFullPath(location);
+            var root = Path.GetPathRoot(full);
+            var drive = DriveInfo.GetDrives().FirstOrDefault(item => item.IsReady && string.Equals(item.RootDirectory.FullName, root, StringComparison.OrdinalIgnoreCase));
+            FreeSpaceText.Text = drive is null
+                ? LocalizationService.Translate("La unidad seleccionada no está disponible.")
+                : LocalizationService.Translate("Espacio libre en la unidad") + ": " + FormatBytes(drive.AvailableFreeSpace);
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            FreeSpaceText.Text = LocalizationService.Translate("La carpeta seleccionada no es válida.");
+        }
+    }
+
+    private void Browse_Click(object sender, RoutedEventArgs e)
+    {
+        using var dialog = new Forms.FolderBrowserDialog { Description = LocalizationService.Translate("Elige dónde guardar los juegos de LauncherLess"), UseDescriptionForTitle = true };
+        if (Directory.Exists(PathInput.Text)) dialog.SelectedPath = PathInput.Text;
+        if (dialog.ShowDialog() == Forms.DialogResult.OK) PathInput.Text = dialog.SelectedPath;
+    }
+
+    private void Continue_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(PathInput.Text) || !Path.IsPathFullyQualified(PathInput.Text.Trim()))
+        {
+            MessageBox.Show(this, LocalizationService.Translate("Selecciona una carpeta válida."), Title, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        try
+        {
+            var path = Path.GetFullPath(PathInput.Text.Trim());
+            var root = Path.GetPathRoot(path);
+            if (string.IsNullOrWhiteSpace(root) || !DriveInfo.GetDrives().Any(drive => drive.IsReady && string.Equals(drive.RootDirectory.FullName, root, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("La unidad seleccionada no está disponible.");
+            if (new DriveInfo(root).AvailableFreeSpace < 512L * 1024 * 1024)
+                throw new InvalidOperationException("Quedan menos de 512 MB libres en la unidad de destino.");
+            if (EstimatedSizeBytes is > 0 && new DriveInfo(root).AvailableFreeSpace < EstimatedSizeBytes.Value)
+                throw new InvalidOperationException("No hay espacio libre suficiente para el tamaño estimado de esta descarga.");
+            DialogResult = true;
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
+        {
+            MessageBox.Show(this, LocalizationService.Translate(error.Message), Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        string[] units = ["B", "KB", "MB", "GB", "TB"];
+        var amount = (double)Math.Max(0, bytes); var unit = 0;
+        while (amount >= 1024 && unit < units.Length - 1) { amount /= 1024; unit++; }
+        return $"{amount:0.#} {units[unit]}";
+    }
+
+    private sealed record OperationOption(string Id, string Label);
+}

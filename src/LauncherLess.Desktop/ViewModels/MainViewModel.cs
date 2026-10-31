@@ -32,14 +32,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private CancellationTokenSource? _achievementSyncCancellation;
     private CancellationTokenSource? _achievementQueueCancellation;
     private string _searchText = string.Empty;
-    private string _selectedFilter = "Todos";
-    private string _selectedCollection = "Todas las colecciones";
-    private string _statusMessage = "Tu biblioteca se guarda en este equipo.";
-    private string _themePreference = "Oscuro";
-    private string _accentPreference = "Steam";
+    private string _selectedFilter = "all";
+    private string _selectedCollection = LibraryStore.AllCollectionsId;
+    private string _statusMessage = LocalizationService.Translate("Tu biblioteca se guarda en este equipo.");
+    private string _themePreference = "dark";
+    private string _accentPreference = "steam";
     private string _customAccentHex = "#66C0F4";
-    private string _coverSizePreference = "Mediano";
-    private string _densityPreference = "Cómoda";
+    private string _coverSizePreference = "medium";
+    private string _densityPreference = "comfortable";
     private bool _showRecent = true;
     private bool _showShelf = true;
     private bool _showStats = true;
@@ -53,15 +53,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private int _selectedPageIndex;
     private bool _isLoading;
     private bool _isLibraryHome = true;
-    private string _selectedSort = "Orden alfabético";
+    private string _selectedSort = "alphabetical";
     private string _selectedAchievementStatus = "Selecciona una copia para ver sus logros.";
     private string _selectedAchievementAccountLabel = "";
     private bool _selectedAchievementCatalogComplete;
     private bool _selectedAchievementProgressComplete;
     private IReadOnlyList<AchievementAward> _selectedAchievementAwards = [];
-    private string _selectedAchievementFilter = "Todos";
+    private string _selectedAchievementFilter = "all";
     private string _selectedAchievementSearchText = "";
-    private string _selectedAchievementSort = "Por estado";
+    private string _selectedAchievementSort = "status";
     private string _achievementQueueStatus = "";
     private bool _isAchievementQueueBusy;
 
@@ -89,13 +89,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _achievementIcons = new AchievementIconCache(Path.Combine(Path.GetDirectoryName(databasePath)!, "Media", "Achievements"));
         DatabaseLocation = databasePath;
         InitializeEpic();
+        InitializeDownloadCommands();
         _achievementSync = new AchievementSyncService(_store,
         [
             new SteamAchievementProvider(_steam, _steamCredentials, _steamWebSessions,
                 new SteamCommunityAchievementClient(), () => SteamProfileId),
             new EpicAchievementProvider(EpicApi, _epicSessions)
         ], _achievementIcons);
-        NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 5); if (page == 0) IsLibraryHome = true; });
+        NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 6); if (page == 0) IsLibraryHome = true; });
         ShowLibraryHomeCommand = new RelayCommand(() => { SelectedPageIndex = 0; IsLibraryHome = true; });
         SelectLibraryGameCommand = new RelayCommand<Game>(game =>
         {
@@ -135,10 +136,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<Game> Games { get; } = new ResettableObservableCollection<Game>();
     public ObservableCollection<Game> GalleryGames { get; } = new ResettableObservableCollection<Game>();
     public ICollectionView SidebarGames { get; }
-    public const string SteamSourceFilter = "Origen: Steam";
-    public const string EpicSourceFilter = "Origen: Epic Games";
-    public const string GogSourceFilter = "Origen: GOG";
-    public const string RockstarSourceFilter = "Origen: Rockstar";
+    public const string SteamSourceFilter = "__source_steam";
+    public const string EpicSourceFilter = "__source_epic";
+    public const string GogSourceFilter = "__source_gog";
+    public const string RockstarSourceFilter = "__source_rockstar";
+    private const string AllFilterId = "all";
+    private const string FavoritesFilterId = "favorites";
+    private const string HiddenFilterId = "hidden";
     public RelayCommand LoadMoreGamesCommand { get; }
     public bool HasMoreGalleryGames => GalleryGames.Count < Games.Count;
     public ObservableCollection<Game> RecentlyPlayed { get; } = [];
@@ -147,16 +151,19 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<ActivityBar> ActivityWeeks { get; } = [];
     public ObservableCollection<GameAchievement> SelectedAchievements { get; } = [];
     public ObservableCollection<GameAchievement> VisibleAchievements { get; } = [];
-    public ObservableCollection<string> CollectionFilters { get; } = new ResettableObservableCollection<string> { "Todas las colecciones" };
-    public IReadOnlyList<string> Filters { get; } = ["Todos", "Favoritos", "Ocultos"];
-    public IReadOnlyList<string> SortOptions { get; } = ["Orden alfabético", "Jugados recientemente", "Tiempo jugado"];
-    public IReadOnlyList<string> ThemeOptions { get; } = ["Oscuro", "Claro", "Sistema"];
-    public IReadOnlyList<string> AccentOptions { get; } = ["Steam", "Verde", "Violeta", "Ámbar", "Personalizado"];
-    public IReadOnlyList<string> CoverSizeOptions { get; } = ["Pequeño", "Mediano", "Grande"];
-    public IReadOnlyList<string> DensityOptions { get; } = ["Compacta", "Cómoda"];
+    public ObservableCollection<LocalizedOption> CollectionFilters { get; } = new ResettableObservableCollection<LocalizedOption>
+    {
+        new(LibraryStore.AllCollectionsId, LocalizationService.Translate("Todas las colecciones"))
+    };
+    public IReadOnlyList<LocalizedOption> Filters { get; } = Options(("all", "Todos"), ("favorites", "Favoritos"), ("hidden", "Ocultos"));
+    public IReadOnlyList<LocalizedOption> SortOptions { get; } = Options(("alphabetical", "Orden alfabético"), ("recent", "Jugados recientemente"), ("playtime", "Tiempo jugado"));
+    public IReadOnlyList<LocalizedOption> ThemeOptions { get; } = Options(("dark", "Oscuro"), ("light", "Claro"), ("system", "Sistema"));
+    public IReadOnlyList<LocalizedOption> AccentOptions { get; } = Options(("steam", "Steam"), ("green", "Verde"), ("violet", "Violeta"), ("amber", "Ámbar"), ("custom", "Personalizado"));
+    public IReadOnlyList<LocalizedOption> CoverSizeOptions { get; } = Options(("small", "Pequeño"), ("medium", "Mediano"), ("large", "Grande"));
+    public IReadOnlyList<LocalizedOption> DensityOptions { get; } = Options(("compact", "Compacta"), ("comfortable", "Cómoda"));
     public IReadOnlyList<string> SyncIntervalOptions { get; } = ["1", "4", "12", "24"];
-    public IReadOnlyList<string> AchievementFilters { get; } = ["Todos", "Conseguidos", "Pendientes", "Secretos"];
-    public IReadOnlyList<string> AchievementSortOptions { get; } = ["Por estado", "Fecha reciente", "Nombre"];
+    public IReadOnlyList<LocalizedOption> AchievementFilters { get; } = Options(("all", "Todos"), ("unlocked", "Conseguidos"), ("pending", "Pendientes"), ("secret", "Secretos"));
+    public IReadOnlyList<LocalizedOption> AchievementSortOptions { get; } = Options(("status", "Por estado"), ("recent", "Fecha reciente"), ("name", "Nombre"));
     public string DatabaseLocation { get; }
     public string ApplicationVersion => "v" + (System.Reflection.Assembly.GetExecutingAssembly()
         .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
@@ -201,6 +208,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(HiddenLabel));
             (SyncAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
             SelectedGameCopy = value?.Copies.FirstOrDefault(copy => copy.Id == preserveCopyId) ?? value?.Copies.FirstOrDefault();
+            QueueSelectedDownloadCommand.NotifyCanExecuteChanged();
+            RepairSelectedDownloadCommand.NotifyCanExecuteChanged();
             OnSelectedGameChanged(value);
         }
     }
@@ -228,11 +237,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanSyncSelectedCopy));
             OnPropertyChanged(nameof(SelectedAchievementProviderLabel));
             (SyncAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
+            QueueSelectedDownloadCommand.NotifyCanExecuteChanged();
+            RepairSelectedDownloadCommand.NotifyCanExecuteChanged();
             if (!IsLibraryHome && previousCopyId != value?.Id) _ = LoadSelectedAchievementsAsync();
         }
     }
 
-    public string SelectedCopyStatus => SelectedGameCopy?.StatusLabel ?? "Sin una copia disponible";
+    public string SelectedCopyStatus => LocalizationService.Translate(SelectedGameCopy?.StatusLabel ?? "Sin una copia disponible");
     public bool HasSteamCopy => SelectedGame?.HasSteamCopy == true;
     public bool CanSyncSelectedCopy => SelectedGameCopy?.Store switch
     {
@@ -242,9 +253,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     };
     public string SelectedAchievementProviderLabel => SelectedGameCopy?.Store switch
     {
-        "Steam" => "Sincronizar Steam",
-        "Epic" => "Sincronizar Epic",
-        _ => "Sincronizar logros"
+        "Steam" => LocalizationService.Translate("Sincronizar Steam"),
+        "Epic" => LocalizationService.Translate("Sincronizar Epic"),
+        _ => LocalizationService.Translate("Sincronizar logros")
     };
     public string SelectedAchievementStatus
     {
@@ -252,15 +263,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         private set
         {
             if (_selectedAchievementStatus == value) return;
-            _selectedAchievementStatus = value; OnPropertyChanged(); OnPropertyChanged(nameof(SelectedAchievementCountLabel));
+            _selectedAchievementStatus = LocalizationService.Translate(value); OnPropertyChanged(); OnPropertyChanged(nameof(SelectedAchievementCountLabel));
         }
     }
     public string SelectedAchievementAccountLabel => string.IsNullOrWhiteSpace(_selectedAchievementAccountLabel)
-        ? "" : $"Perfil: {_selectedAchievementAccountLabel}";
+        ? "" : LocalizationService.Translate($"Perfil: {_selectedAchievementAccountLabel}");
     public string SelectedAchievementFilter
     {
         get => _selectedAchievementFilter;
-        set { if (_selectedAchievementFilter == value) return; _selectedAchievementFilter = value; OnPropertyChanged(); ApplyAchievementFilters(); }
+        set { var id = ResolveOption(value, AchievementFilters, "all"); if (_selectedAchievementFilter == id) return; _selectedAchievementFilter = id; OnPropertyChanged(); ApplyAchievementFilters(); }
     }
     public string SelectedAchievementSearchText
     {
@@ -270,7 +281,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public string SelectedAchievementSort
     {
         get => _selectedAchievementSort;
-        set { if (_selectedAchievementSort == value) return; _selectedAchievementSort = value; OnPropertyChanged(); ApplyAchievementFilters(); }
+        set { var id = ResolveOption(value, AchievementSortOptions, "status"); if (_selectedAchievementSort == id) return; _selectedAchievementSort = id; OnPropertyChanged(); ApplyAchievementFilters(); }
     }
 
     public string SteamProfileId
@@ -311,11 +322,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public string SteamConnectionStatus
     {
         get => _steamConnectionStatus;
-        private set { if (_steamConnectionStatus == value) return; _steamConnectionStatus = value; OnPropertyChanged(); }
+        private set { value = LocalizationService.Translate(value); if (_steamConnectionStatus == value) return; _steamConnectionStatus = value; OnPropertyChanged(); }
     }
 
     public int SelectedAchievementsUnlocked => SelectedAchievements.Count(achievement => achievement.IsVerified && achievement.IsUnlocked);
-    public string SelectedAchievementCountLabel => SelectedAchievements.Count == 0
+    public string SelectedAchievementCountLabel => LocalizationService.Translate(SelectedAchievements.Count == 0
         ? SelectedAchievementStatus
         : SelectedAchievements.All(item => !item.IsVerified)
             ? $"{SelectedAchievements.Count} logros antiguos · sin verificar"
@@ -323,36 +334,36 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 ? $"{SelectedAchievementsUnlocked} de {SelectedAchievements.Count} desbloqueados"
                 : SelectedAchievements.Count(item => item.IsVerified && item.State != AchievementState.Unknown) == 0
                     ? $"{SelectedAchievements.Count} logros en el catálogo · progreso desconocido"
-                    : $"{SelectedAchievementsUnlocked} de {SelectedAchievements.Count} desbloqueados · progreso incompleto";
+                    : $"{SelectedAchievementsUnlocked} de {SelectedAchievements.Count} desbloqueados · progreso incompleto");
     public double SelectedAchievementProgress => HasVerifiedAchievementProgress
         ? (double)SelectedAchievementsUnlocked / SelectedAchievements.Count
         : 0;
     public bool SelectedAchievementCatalogComplete => _selectedAchievementCatalogComplete;
     public IReadOnlyList<AchievementAward> SelectedAchievementAwards => _selectedAchievementAwards;
-    public string SelectedOfficialAwardLabel => string.Join(" · ", _selectedAchievementAwards
+    public string SelectedOfficialAwardLabel => LocalizationService.Translate(string.Join(" · ", _selectedAchievementAwards
         .GroupBy(award => award.AwardType, StringComparer.OrdinalIgnoreCase)
-        .Select(group => $"Premio oficial de Epic · {TranslateOfficialAward(group.Key)} × {group.Count()}"));
+        .Select(group => $"Premio oficial de Epic · {TranslateOfficialAward(group.Key)} × {group.Count()}")));
 
     private static string TranslateOfficialAward(string awardType) => awardType.ToUpperInvariant() switch
     {
-        "PLATINUM" => "Platino",
-        "GOLD" => "Oro",
-        "SILVER" => "Plata",
-        "BRONZE" => "Bronce",
+        "PLATINUM" => LocalizationService.Translate("Platino"),
+        "GOLD" => LocalizationService.Translate("Oro"),
+        "SILVER" => LocalizationService.Translate("Plata"),
+        "BRONZE" => LocalizationService.Translate("Bronce"),
         _ => awardType
     };
     public bool HasVerifiedAchievementProgress => _selectedAchievementCatalogComplete && _selectedAchievementProgressComplete
         && SelectedAchievements.Count > 0
         && SelectedAchievements.All(item => item.IsVerified && item.State != AchievementState.Unknown);
-    public string SelectedAchievementProgressLabel => HasVerifiedAchievementProgress
-        ? $"{SelectedAchievementProgress:P0} completado" : SelectedAchievements.Count > 0 ? "Progreso incompleto" : "";
+    public string SelectedAchievementProgressLabel => LocalizationService.Translate(HasVerifiedAchievementProgress
+        ? $"{SelectedAchievementProgress:P0} completado" : SelectedAchievements.Count > 0 ? "Progreso incompleto" : "");
     public string SelectedPlatinumLabel => HasVerifiedAchievementProgress
         && SelectedAchievementProgress >= 1
-        ? "Completado al 100 %"
+        ? LocalizationService.Translate("Completado al 100 %")
         : string.Empty;
 
-    public string FavoriteLabel => SelectedGame?.IsFavorite == true ? "Quitar de favoritos" : "Añadir a favoritos";
-    public string HiddenLabel => SelectedGame?.IsHidden == true ? "Mostrar en biblioteca" : "Ocultar juego";
+    public string FavoriteLabel => LocalizationService.Translate(SelectedGame?.IsFavorite == true ? "Quitar de favoritos" : "Añadir a favoritos");
+    public string HiddenLabel => LocalizationService.Translate(SelectedGame?.IsHidden == true ? "Mostrar en biblioteca" : "Ocultar juego");
 
     public string SearchText
     {
@@ -376,29 +387,33 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         get => _selectedFilter;
         set
         {
-            if (string.IsNullOrWhiteSpace(value) || _selectedFilter == value)
+            var id = ResolveOption(value, Filters, AllFilterId);
+            if (_selectedFilter == id)
             {
                 return;
             }
 
-            _selectedFilter = value;
+            _selectedFilter = id;
             IsLibraryHome = true;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedFilterLabel));
             ScheduleSearch();
         }
     }
+    public string SelectedFilterLabel => OptionLabel(Filters, _selectedFilter, "Todos");
 
     public string SelectedCollection
     {
         get => _selectedCollection;
         set
         {
-            if (_applyingLibrary || string.IsNullOrWhiteSpace(value) || _selectedCollection == value)
+            var id = NormalizeCollectionOption(value);
+            if (_applyingLibrary || string.IsNullOrWhiteSpace(id) || _selectedCollection == id)
             {
                 return;
             }
 
-            _selectedCollection = value;
+            _selectedCollection = id;
             IsLibraryHome = true;
             OnPropertyChanged();
             ScheduleSearch();
@@ -410,22 +425,23 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         get => _themePreference;
         set
         {
-            if (_themePreference == value)
+            var id = ResolveOption(value, ThemeOptions, "dark");
+            if (_themePreference == id)
             {
                 return;
             }
 
-            _themePreference = value;
+            _themePreference = id;
             OnPropertyChanged();
-            ThemeChanged?.Invoke(value);
-            _ = SaveThemeAsync(value);
+            ThemeChanged?.Invoke(id);
+            _ = SaveThemeAsync(id);
         }
     }
 
-    public string AccentPreference { get => _accentPreference; set { if (_accentPreference == value) return; _accentPreference = value; OnPropertyChanged(); AccentChanged?.Invoke(value); _ = SaveSettingAsync("appearance.accent", value); } }
-    public string CustomAccentHex { get => _customAccentHex; set { if (_customAccentHex == value) return; _customAccentHex = value; OnPropertyChanged(); if (AccentPreference == "Personalizado") AccentChanged?.Invoke(value); _ = SaveSettingAsync("appearance.customAccent", value); } }
-    public string CoverSizePreference { get => _coverSizePreference; set { if (_coverSizePreference == value) return; _coverSizePreference = value; OnPropertyChanged(); CoverSizeChanged?.Invoke(value); _ = SaveSettingAsync("library.coverSize", value); } }
-    public string DensityPreference { get => _densityPreference; set { if (_densityPreference == value) return; _densityPreference = value; OnPropertyChanged(); DensityChanged?.Invoke(value); _ = SaveSettingAsync("library.density", value); } }
+    public string AccentPreference { get => _accentPreference; set { var id = ResolveOption(value, AccentOptions, "steam"); if (_accentPreference == id) return; _accentPreference = id; OnPropertyChanged(); AccentChanged?.Invoke(id); _ = SaveSettingAsync("appearance.accent", id); } }
+    public string CustomAccentHex { get => _customAccentHex; set { if (_customAccentHex == value) return; _customAccentHex = value; OnPropertyChanged(); if (AccentPreference == "custom") AccentChanged?.Invoke(value); _ = SaveSettingAsync("appearance.customAccent", value); } }
+    public string CoverSizePreference { get => _coverSizePreference; set { var id = ResolveOption(value, CoverSizeOptions, "medium"); if (_coverSizePreference == id) return; _coverSizePreference = id; OnPropertyChanged(); CoverSizeChanged?.Invoke(id); _ = SaveSettingAsync("library.coverSize", id); } }
+    public string DensityPreference { get => _densityPreference; set { var id = ResolveOption(value, DensityOptions, "comfortable"); if (_densityPreference == id) return; _densityPreference = id; OnPropertyChanged(); DensityChanged?.Invoke(id); _ = SaveSettingAsync("library.density", id); } }
     public bool ShowRecent { get => _showRecent; set { if (_showRecent == value) return; _showRecent = value; OnPropertyChanged(); _ = SaveSettingAsync("library.showRecent", value ? "true" : "false"); } }
     public bool ShowShelf { get => _showShelf; set { if (_showShelf == value) return; _showShelf = value; OnPropertyChanged(); _ = SaveSettingAsync("library.showShelf", value ? "true" : "false"); } }
     public bool ShowStats { get => _showStats; set { if (_showStats == value) return; _showStats = value; OnPropertyChanged(); _ = SaveSettingAsync("library.showStats", value ? "true" : "false"); } }
@@ -435,7 +451,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         get => _statusMessage;
         private set
         {
-            _statusMessage = value;
+            _statusMessage = LocalizationService.Translate(value);
             OnPropertyChanged();
         }
     }
@@ -476,10 +492,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         get => _selectedSort;
         set
         {
-            if (_selectedSort == value) return;
-            _selectedSort = value;
+            var id = ResolveOption(value, SortOptions, "alphabetical");
+            if (_selectedSort == id) return;
+            _selectedSort = id;
             OnPropertyChanged();
-            _ = SaveSettingAsync("library.defaultSort", value);
+            _ = SaveSettingAsync("library.defaultSort", id);
             ScheduleSearch();
         }
     }
@@ -502,7 +519,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public string AchievementQueueStatus
     {
         get => _achievementQueueStatus;
-        private set { if (_achievementQueueStatus == value) return; _achievementQueueStatus = value; OnPropertyChanged(); }
+        private set { value = LocalizationService.Translate(value); if (_achievementQueueStatus == value) return; _achievementQueueStatus = value; OnPropertyChanged(); }
     }
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
@@ -513,19 +530,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             await Task.Run(() => _store.InitializeAsync(cancellationToken), cancellationToken);
             await LoadOffersAsync(cancellationToken);
             var savedTheme = await _store.GetPreferenceAsync("appearance", cancellationToken);
-            if (savedTheme is "Oscuro" or "Claro" or "Sistema")
-            {
-                _themePreference = savedTheme;
-                OnPropertyChanged(nameof(ThemePreference));
-                ThemeChanged?.Invoke(savedTheme);
-            }
+            _themePreference = ResolveOption(savedTheme ?? _themePreference, ThemeOptions, "dark");
+            OnPropertyChanged(nameof(ThemePreference));
+            ThemeChanged?.Invoke(_themePreference);
 
             var accent = await _store.GetPreferenceAsync("appearance.accent", cancellationToken);
-            if (accent is "Steam" or "Verde" or "Violeta" or "Ámbar" or "Personalizado") _accentPreference = accent;
+            _accentPreference = ResolveOption(accent ?? _accentPreference, AccentOptions, "steam");
             _customAccentHex = await _store.GetPreferenceAsync("appearance.customAccent", cancellationToken) ?? _customAccentHex;
-            _coverSizePreference = await _store.GetPreferenceAsync("library.coverSize", cancellationToken) ?? _coverSizePreference;
-            _densityPreference = await _store.GetPreferenceAsync("library.density", cancellationToken) ?? _densityPreference;
-            _selectedSort = await _store.GetPreferenceAsync("library.defaultSort", cancellationToken) ?? _selectedSort;
+            _coverSizePreference = ResolveOption(await _store.GetPreferenceAsync("library.coverSize", cancellationToken) ?? _coverSizePreference, CoverSizeOptions, "medium");
+            _densityPreference = ResolveOption(await _store.GetPreferenceAsync("library.density", cancellationToken) ?? _densityPreference, DensityOptions, "comfortable");
+            _selectedSort = ResolveOption(await _store.GetPreferenceAsync("library.defaultSort", cancellationToken) ?? _selectedSort, SortOptions, "alphabetical");
             _showRecent = !string.Equals(await _store.GetPreferenceAsync("library.showRecent", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
             _showShelf = !string.Equals(await _store.GetPreferenceAsync("library.showShelf", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
             _showStats = !string.Equals(await _store.GetPreferenceAsync("library.showStats", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
@@ -566,7 +580,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             var snapshot = await Task.Run(async () =>
             {
-                var games = await _store.GetGamesAsync("", "includingHidden", "Todas las colecciones", cancellationToken);
+                var games = await _store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId, cancellationToken);
                 var collections = await _store.GetCollectionsAsync(cancellationToken);
                 var profile = await _store.GetProfileAsync(cancellationToken);
                 var memberships = await _store.GetCollectionMembershipsAsync(cancellationToken);
@@ -586,8 +600,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _applyingLibrary = true;
             try
             {
-                var collections = new[] { "Todas las colecciones", SteamSourceFilter, EpicSourceFilter, GogSourceFilter, RockstarSourceFilter }.Concat(snapshot.Collections).Distinct().ToArray();
-                if (!collections.Contains(SelectedCollection)) _selectedCollection = "Todas las colecciones";
+                var collections = new[]
+                {
+                    new LocalizedOption(LibraryStore.AllCollectionsId, LocalizationService.Translate("Todas las colecciones")),
+                    new LocalizedOption(SteamSourceFilter, LocalizationService.Translate("Origen: Steam")),
+                    new LocalizedOption(EpicSourceFilter, LocalizationService.Translate("Origen: Epic Games")),
+                    new LocalizedOption(GogSourceFilter, LocalizationService.Translate("Origen: GOG")),
+                    new LocalizedOption(RockstarSourceFilter, LocalizationService.Translate("Origen: Rockstar"))
+                }.Concat(snapshot.Collections.Select(name => new LocalizedOption(name, name))).ToArray();
+                if (!collections.Any(option => string.Equals(option.Id, SelectedCollection, StringComparison.Ordinal))) _selectedCollection = LibraryStore.AllCollectionsId;
                 Replace(CollectionFilters, collections);
                 OnPropertyChanged(nameof(SelectedCollection));
             }
@@ -616,8 +637,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         if (_disposed) return;
         var selectedId = SelectedGame?.Id;
         var query = SearchText.Trim();
-        IEnumerable<Game> games = (_controllerPresetGames ?? _libraryGames).Where(game => _controllerPreset?.Hidden == true || SelectedFilter == "Ocultos" ? game.IsHidden : !game.IsHidden);
-        if (SelectedFilter == "Favoritos") games = games.Where(game => game.IsFavorite);
+        IEnumerable<Game> games = (_controllerPresetGames ?? _libraryGames).Where(game => _controllerPreset?.Hidden == true || SelectedFilter == HiddenFilterId ? game.IsHidden : !game.IsHidden);
+        if (SelectedFilter == FavoritesFilterId) games = games.Where(game => game.IsFavorite);
         if (SelectedCollection == SteamSourceFilter)
             games = games.Where(game => game.Copies.Any(copy => copy.Store == "Steam"));
         else if (SelectedCollection == EpicSourceFilter)
@@ -626,7 +647,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             games = games.Where(game => game.Copies.Any(copy => copy.Store == "GOG"));
         else if (SelectedCollection == RockstarSourceFilter)
             games = games.Where(game => game.Copies.Any(copy => copy.Store == "Rockstar"));
-        else if (SelectedCollection != "Todas las colecciones")
+        else if (SelectedCollection != LibraryStore.AllCollectionsId)
             games = games.Where(game => _collectionMemberships.TryGetValue(SelectedCollection, out var ids) && ids.Contains(game.Id));
         if (query.Length > 0)
             games = games.Where(game => game.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)
@@ -635,8 +656,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 || game.Collections.Contains(query, StringComparison.CurrentCultureIgnoreCase));
         games = SelectedSort switch
         {
-            "Jugados recientemente" => games.OrderByDescending(game => game.LastPlayedAtUtc).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
-            "Tiempo jugado" => games.OrderByDescending(game => game.PlaytimeSeconds).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
+            "recent" => games.OrderByDescending(game => game.LastPlayedAtUtc).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
+            "playtime" => games.OrderByDescending(game => game.PlaytimeSeconds).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
             _ => games.OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase)
         };
         var filtered = games.ToArray();
@@ -664,10 +685,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public bool HasGames => Games.Count > 0;
     public bool HasSelection => SelectedGame is not null;
-    public string EmptyStateTitle => Profile.GamesTotal == 0 ? "Aquí empieza tu biblioteca" : "No hay juegos que coincidan";
+    public string EmptyStateTitle => LocalizationService.Translate(Profile.GamesTotal == 0 ? "Aquí empieza tu biblioteca" : "No hay juegos que coincidan");
     public string EmptyStateDescription => Profile.GamesTotal == 0
-        ? "Añade un ejecutable para empezar. Tus juegos y tus horas se quedarán guardados en este equipo."
-        : "Prueba otros filtros o añade un juego a tu biblioteca.";
+        ? LocalizationService.Translate("Añade un ejecutable para empezar. Tus juegos y tus horas se quedarán guardados en este equipo.")
+        : LocalizationService.Translate("Prueba otros filtros o añade un juego a tu biblioteca.");
 
     public Func<string, bool> ProviderSessionCanSynchronize { get; set; } = _ => true;
     private void EnsureProviderSession(string provider)
@@ -684,7 +705,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             await _store.SaveGameAsync(draft, id, cancellationToken);
             SearchText = string.Empty;
             SelectedFilter = "Todos";
-            SelectedCollection = "Todas las colecciones";
+            SelectedCollection = LibraryStore.AllCollectionsId;
             await RefreshAsync(cancellationToken);
             SelectedGame = Games.FirstOrDefault(game => string.Equals(game.Title, draft.Title.Trim(), StringComparison.OrdinalIgnoreCase)) ?? SelectedGame;
             StatusMessage = id is null ? $"{draft.Title.Trim()} se añadió a tu biblioteca." : $"{draft.Title.Trim()} se ha actualizado.";
@@ -1106,9 +1127,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         IEnumerable<GameAchievement> filtered = SelectedAchievements;
         filtered = SelectedAchievementFilter switch
         {
-            "Conseguidos" => filtered.Where(item => item.IsUnlocked),
-            "Pendientes" => filtered.Where(item => item.IsVerified && item.State == AchievementState.Locked),
-            "Secretos" => filtered.Where(item => item.IsSecret),
+            "unlocked" => filtered.Where(item => item.IsUnlocked),
+            "pending" => filtered.Where(item => item.IsVerified && item.State == AchievementState.Locked),
+            "secret" => filtered.Where(item => item.IsSecret),
             _ => filtered
         };
         var query = SelectedAchievementSearchText.Trim();
@@ -1117,8 +1138,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 || item.Description.Contains(query, StringComparison.CurrentCultureIgnoreCase));
         filtered = SelectedAchievementSort switch
         {
-            "Fecha reciente" => filtered.OrderByDescending(item => item.UnlockedAtUtc).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
-            "Nombre" => filtered.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
+            "recent" => filtered.OrderByDescending(item => item.UnlockedAtUtc).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
+            "name" => filtered.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase),
             _ => filtered.OrderByDescending(item => item.IsUnlocked).ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
         };
         Replace(VisibleAchievements, filtered);
@@ -1141,6 +1162,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
             var title = SelectedGame.Title;
             var store = SelectedGameCopy.Store;
+            if (SelectedGameCopy.InstallBackend is "Legendary" or "Gogdl")
+            {
+                await LaunchManagedCopyAsync(SelectedGame, SelectedGameCopy);
+                StatusMessage = $"Se ha cerrado {title}. He guardado el tiempo de juego.";
+                return;
+            }
+            if (SelectedGameCopy.Store is "Epic" or "GOG" && !SelectedGameCopy.IsInstalled
+                && SelectedGameCopy.OwnershipStatus == "CurrentAccount" && string.IsNullOrWhiteSpace(SelectedGameCopy.ManagedBy))
+            {
+                RequestDownloadSelected();
+                return;
+            }
             await _launcher.LaunchAsync(SelectedGame, SelectedGameCopy);
             StatusMessage = store switch
             {
@@ -1234,10 +1267,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _searchCancellation = null;
 
         _searchText = string.Empty;
-        _selectedFilter = "Todos";
-        _selectedCollection = "Todas las colecciones";
+        _selectedFilter = AllFilterId;
+        _selectedCollection = LibraryStore.AllCollectionsId;
         OnPropertyChanged(nameof(SearchText));
         OnPropertyChanged(nameof(SelectedFilter));
+        OnPropertyChanged(nameof(SelectedFilterLabel));
         OnPropertyChanged(nameof(SelectedCollection));
     }
 
@@ -1274,6 +1308,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _achievementQueueCancellation?.Cancel();
         _achievementQueueCancellation?.Dispose();
         _achievementIcons.Dispose();
+        _downloads.JobChanged -= Downloads_JobChanged;
+        _ = _downloads.DisposeAsync();
         if (_offersService is not null)
         {
             _offersService.FeedUpdated -= ForwardOffersFeedUpdate;
@@ -1295,4 +1331,51 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+
+    private static IReadOnlyList<LocalizedOption> Options(params (string Id, string Source)[] values) =>
+        values.Select(value => new LocalizedOption(value.Id, LocalizationService.Translate(value.Source))).ToArray();
+
+    private static readonly IReadOnlyDictionary<string, string> LegacyOptionIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Todos"] = "all", ["Favoritos"] = "favorites", ["Ocultos"] = "hidden",
+        ["Orden alfabético"] = "alphabetical", ["Jugados recientemente"] = "recent", ["Tiempo jugado"] = "playtime",
+        ["Oscuro"] = "dark", ["Claro"] = "light", ["Sistema"] = "system",
+        ["Steam"] = "steam", ["Verde"] = "green", ["Violeta"] = "violet", ["Ámbar"] = "amber", ["Personalizado"] = "custom",
+        ["Pequeño"] = "small", ["Mediano"] = "medium", ["Grande"] = "large",
+        ["Compacta"] = "compact", ["Cómoda"] = "comfortable",
+        ["Conseguidos"] = "unlocked", ["Pendientes"] = "pending", ["Secretos"] = "secret",
+        ["Por estado"] = "status", ["Fecha reciente"] = "recent", ["Nombre"] = "name"
+    };
+
+    private static string ResolveOption(string? value, IReadOnlyList<LocalizedOption> options, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return fallback;
+        var option = options.FirstOrDefault(item =>
+            string.Equals(item.Id, value, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(item.Label, value, StringComparison.OrdinalIgnoreCase));
+        if (option is not null) return option.Id;
+        if (LegacyOptionIds.TryGetValue(value, out var legacyId) && options.Any(item => item.Id == legacyId)) return legacyId;
+        return fallback;
+    }
+
+    private static string OptionLabel(IReadOnlyList<LocalizedOption> options, string id, string fallback) =>
+        options.FirstOrDefault(item => item.Id == id)?.Label ?? LocalizationService.Translate(fallback);
+
+    private static string NormalizeCollectionOption(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return LibraryStore.AllCollectionsId;
+        if (string.Equals(value, LibraryStore.AllCollectionsId, StringComparison.Ordinal)) return value;
+        var fixedOptions = new (string Id, string Source)[]
+        {
+            (LibraryStore.AllCollectionsId, "Todas las colecciones"),
+            (SteamSourceFilter, "Origen: Steam"), (EpicSourceFilter, "Origen: Epic Games"),
+            (GogSourceFilter, "Origen: GOG"), (RockstarSourceFilter, "Origen: Rockstar")
+        };
+        foreach (var option in fixedOptions)
+            if (string.Equals(value, option.Id, StringComparison.Ordinal)
+                || string.Equals(value, option.Source, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, LocalizationService.Translate(option.Source), StringComparison.OrdinalIgnoreCase))
+                return option.Id;
+        return value;
+    }
 }

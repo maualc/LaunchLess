@@ -14,7 +14,7 @@ namespace LauncherLess.Desktop;
 
 public sealed partial class ControllerWindow
 {
-    private readonly GameInstallService _gameInstall = new();
+    private readonly GameInstallService _gameInstall;
     private CancellationTokenSource? _achievementSummaryCancellation;
     private long? _detailPlayCopyId;
     private long? _achievementCopyId;
@@ -45,8 +45,8 @@ public sealed partial class ControllerWindow
 
         if (!home) return;
         _homeInfo.Children.Clear();
-        _homeInfo.Children.Add(Text(game.Title, 42));
-        _homeInfo.Children.Add(Text(game.SourcesLabel + " · " + game.PlaytimeLabel, 20));
+        _homeInfo.Children.Add(RawText(game.Title, 42));
+        _homeInfo.Children.Add(RawText(game.SourcesLabel + " · " + game.PlaytimeLabel, 20));
 
         var playCopy = ChoosePlayCopy(game);
         if (playCopy is not null)
@@ -118,11 +118,11 @@ public sealed partial class ControllerWindow
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         var information = new StackPanel { VerticalAlignment = VerticalAlignment.Center, MaxWidth = Width * .57 };
-        information.Children.Add(Text(game.Title, 46));
-        information.Children.Add(Text(game.CopiesLabel + " · " + game.PlaytimeLabel, 20));
+        information.Children.Add(RawText(game.Title, 46));
+        information.Children.Add(RawText(game.CopiesLabel + " · " + game.PlaytimeLabel, 20));
         var description = new TextBlock
         {
-            Text = "Cargando descripción…", FontSize = 22, TextWrapping = TextWrapping.Wrap,
+            Text = LocalizationService.Translate("Cargando descripción…"), FontSize = 22, TextWrapping = TextWrapping.Wrap,
             TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 118, Margin = new Thickness(0, 18, 0, 10)
         };
         information.Children.Add(description);
@@ -206,14 +206,14 @@ public sealed partial class ControllerWindow
         catch (Exception error) when (error is not OperationCanceledException)
         {
             if (!_closed && _detail?.Id == gameId && generation == _detailsRenderGeneration)
-                target.Text = "No se pudo cargar la descripción guardada.";
+                target.Text = LocalizationService.Translate("No se pudo cargar la descripción guardada.");
         }
     }
 
     private void ShowFullDescription(string title, string description)
     {
         var panel = new StackPanel();
-        panel.Children.Add(Text(title + " · Descripción", 30));
+        panel.Children.Add(RawText(title + " · " + LocalizationService.Translate("Descripción"), 30));
         panel.Children.Add(new TextBlock { Text = description, FontSize = 22, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 20) });
         panel.Children.Add(Button("Volver a la ficha", Dismiss));
         ShowModal(panel);
@@ -224,8 +224,8 @@ public sealed partial class ControllerWindow
         var capability = await _gameInstall.GetCapabilityAsync(copy);
         if (_closed || _detail?.Id != game.Id || generation != _detailsRenderGeneration
             || _detailPlayCopyId != copy.Id || _detailPrimaryButton is null) return;
-        _detailPrimaryButton.Content = capability.Label;
-        AutomationProperties.SetName(_detailPrimaryButton, capability.Label);
+        _detailPrimaryButton.Content = LocalizationService.Translate(capability.Label);
+        AutomationProperties.SetName(_detailPrimaryButton, LocalizationService.Translate(capability.Label));
     }
 
     private async Task RefreshHomeActionAsync(Game game, GameCopy copy, Button button)
@@ -266,14 +266,18 @@ public sealed partial class ControllerWindow
     private async Task RunPrimaryActionAsync(Game game, GameCopy copy)
     {
         var fallbackReason = "";
-        if (!copy.IsInstalled && (copy.Store is "Steam" or "Epic"))
+        if (!copy.IsInstalled && (copy.Store is "Steam" or "Epic" or "GOG"))
         {
             var capability = await _gameInstall.GetCapabilityAsync(copy);
             if (!capability.Available) throw new InvalidOperationException(capability.Reason);
             if (capability.IsInstallRequest)
             {
-                await _gameInstall.RequestInstallAsync(copy);
-                _notice.Text = "Instalación solicitada en " + copy.Store + ". Vuelve a LauncherLess al terminar para actualizar el estado.";
+                if (copy.Store is "Epic" or "GOG")
+                    _vm.RequestDownload(game, copy, "Install");
+                else
+                    await _gameInstall.RequestInstallAsync(copy);
+                if (copy.Store is "Epic" or "GOG") return;
+                _notice.Text = LocalizationService.Translate("Instalación solicitada en ") + copy.Store + ". Vuelve a LauncherLess al terminar para actualizar el estado.";
                 return;
             }
             if (capability.OpensStorePage)
@@ -312,7 +316,7 @@ public sealed partial class ControllerWindow
         {
             if (selector.SelectedItem is GameCopy copy) OpenGameAchievements(game, copy, fromHome);
         });
-        AutomationProperties.SetName(card, $"Abrir logros de {game.Title}");
+        AutomationProperties.SetName(card, LocalizationService.Format("Abrir logros de {0}", game.Title));
         card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         card.MinHeight = fromHome ? 100 : 128;
         card.Padding = new Thickness(14);
@@ -327,9 +331,9 @@ public sealed partial class ControllerWindow
         var content = new StackPanel();
         var heading = new StackPanel { Orientation = Orientation.Horizontal };
         heading.Children.Add(ControllerIcons.Create("Logros", 24));
-        heading.Children.Add(new TextBlock { Text = "  Tus logros", FontSize = 21, FontWeight = FontWeights.SemiBold });
+        heading.Children.Add(new TextBlock { Text = LocalizationService.Translate("  Tus logros"), FontSize = 21, FontWeight = FontWeights.SemiBold });
         content.Children.Add(heading);
-        var count = new TextBlock { Text = "Cargando progreso guardado…", FontSize = 18, Margin = new Thickness(0, 8, 0, 2), TextWrapping = TextWrapping.Wrap };
+        var count = new TextBlock { Text = LocalizationService.Translate("Cargando progreso guardado…"), FontSize = 18, Margin = new Thickness(0, 8, 0, 2), TextWrapping = TextWrapping.Wrap };
         var progress = new ProgressBar { Maximum = 1, Height = 6, Margin = new Thickness(0, 7, 0, 4), Visibility = Visibility.Collapsed };
         var tiers = new TextBlock { FontSize = 16, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap };
         content.Children.Add(count); content.Children.Add(progress); content.Children.Add(tiers);
@@ -348,9 +352,9 @@ public sealed partial class ControllerWindow
             var request = ++selectionGeneration;
             card.Content = content;
             card.IsEnabled = true;
-            count.Text = $"Cargando logros de {copy.Store}…";
+            count.Text = LocalizationService.Translate($"Cargando logros de {copy.Store}…");
             count.Visibility = Visibility.Visible;
-            AutomationProperties.SetName(card, $"Abrir logros de {game.Title}: {count.Text}");
+            AutomationProperties.SetName(card, LocalizationService.Format("Abrir logros de {0}: {1}", game.Title, count.Text));
             progress.Visibility = Visibility.Collapsed;
             tiers.Text = "";
             try
@@ -404,15 +408,16 @@ public sealed partial class ControllerWindow
             && verified.Length > 0 && verified.All(item => item.State != AchievementState.Unknown);
 
         if (view.CatalogComplete && verified.Length == 0)
-            count.Text = "Este juego no tiene logros publicados.";
+            count.Text = LocalizationService.Translate("Este juego no tiene logros publicados.");
         else if (verified.Length > 0)
             count.Text = complete
                 ? (unlocked == verified.Length
-                    ? $"{unlocked} de {verified.Length} · Completado al 100 %"
-                    : $"{unlocked} de {verified.Length} · {((double)unlocked / verified.Length):P0} completado")
+                    ? LocalizationService.Translate($"{unlocked} de {verified.Length} · Completado al 100 %")
+                    : LocalizationService.Format("{0} de {1} · {2} completado", unlocked, verified.Length,
+                        ((double)unlocked / verified.Length).ToString("P0", CultureInfo.CurrentCulture)))
                 : (known == 0
-                    ? $"{verified.Length} logros en el catálogo · progreso desconocido"
-                    : $"{unlocked} de {verified.Length} desbloqueados · progreso incompleto");
+                    ? LocalizationService.Translate($"{verified.Length} logros en el catálogo · progreso desconocido")
+                    : LocalizationService.Translate($"{unlocked} de {verified.Length} desbloqueados · progreso incompleto"));
         else
         {
             var synchronizedStatus = view.Status.Contains("Progreso sincronizado", StringComparison.OrdinalIgnoreCase);
@@ -426,16 +431,17 @@ public sealed partial class ControllerWindow
         foreach (var tier in new[] { ("Bronze", "Bronce"), ("Silver", "Plata"), ("Gold", "Oro"), ("Platinum", "Platino") })
         {
             var items = verified.Where(item => string.Equals(item.Tier, tier.Item1, StringComparison.OrdinalIgnoreCase)).ToArray();
-            if (items.Length > 0) tierRows.Add($"{tier.Item2}: {items.Count(item => item.IsUnlocked)}/{items.Length}");
+            if (items.Length > 0) tierRows.Add($"{LocalizationService.Translate(tier.Item2)}: {items.Count(item => item.IsUnlocked)}/{items.Length}");
         }
         var awards = (view.Awards ?? []).GroupBy(award => award.AwardType, StringComparer.OrdinalIgnoreCase)
-            .Select(group => $"{TranslateAward(group.Key)} × {group.Count()}").ToArray();
+            .Select(group => $"{LocalizationService.Translate(TranslateAward(group.Key))} × {group.Count()}").ToArray();
         var extras = new List<string>();
         if (tierRows.Count > 0) extras.AddRange(tierRows);
-        if (awards.Length > 0) extras.Add("Premios oficiales de Epic: " + string.Join(", ", awards));
+        if (awards.Length > 0) extras.Add(LocalizationService.Translate($"Premios oficiales de Epic: {string.Join(", ", awards)}"));
         tiers.Text = string.Join(" · ", extras);
-        var timestamp = view.LastSyncedAtUtc is { } synced ? " · Actualizado " + synced.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture) : "";
-        AutomationProperties.SetName(card, $"Abrir logros de {game.Title}: {count.Text}{(string.IsNullOrWhiteSpace(view.AccountName) ? "" : " · " + view.AccountName)}{timestamp}");
+        var timestamp = view.LastSyncedAtUtc is { } synced ? " · " + LocalizationService.Translate("Actualizado ") + synced.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture) : "";
+        AutomationProperties.SetName(card, LocalizationService.Format("Abrir logros de {0}: {1}{2}{3}", game.Title, count.Text,
+            string.IsNullOrWhiteSpace(view.AccountName) ? "" : " · " + view.AccountName, timestamp));
     }
 
     private static string TranslateAward(string awardType) => awardType.ToUpperInvariant() switch
@@ -479,7 +485,7 @@ public sealed partial class ControllerWindow
 
         var panel = new StackPanel();
         panel.Children.Add(Button(_achievementFromHome ? "Volver a Inicio" : "Volver al juego", Back));
-        panel.Children.Add(Text(game.Title + " · Logros", 32));
+        panel.Children.Add(RawText(game.Title + " · " + LocalizationService.Translate("Logros"), 32));
         AddTrophySummary(panel);
         var controls = new WrapPanel();
         panel.Children.Add(controls);
@@ -501,10 +507,10 @@ public sealed partial class ControllerWindow
         }
         var sync = AsyncButton("Sincronizar logros", () => _vm.SyncAchievementsCommand.ExecuteAsync());
         sync.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding("CanSyncSelectedCopy")); controls.Children.Add(sync);
-        var filter = new ComboBox { ItemsSource = _vm.AchievementFilters, Width = 190, MinHeight = 56, FontSize = 24, Margin = new Thickness(0, 0, 12, 12) };
-        filter.SetBinding(ComboBox.SelectedItemProperty, new System.Windows.Data.Binding("SelectedAchievementFilter") { Mode = System.Windows.Data.BindingMode.TwoWay }); controls.Children.Add(filter);
-        var order = new ComboBox { ItemsSource = _vm.AchievementSortOptions, Width = 230, FontSize = 24, MinHeight = 56, Margin = new Thickness(0, 0, 12, 12) };
-        order.SetBinding(ComboBox.SelectedItemProperty, new System.Windows.Data.Binding("SelectedAchievementSort") { Mode = System.Windows.Data.BindingMode.TwoWay }); controls.Children.Add(order);
+        var filter = new ComboBox { ItemsSource = _vm.AchievementFilters, DisplayMemberPath = nameof(LocalizedOption.Label), SelectedValuePath = nameof(LocalizedOption.Id), Width = 190, MinHeight = 56, FontSize = 24, Margin = new Thickness(0, 0, 12, 12) };
+        filter.SetBinding(ComboBox.SelectedValueProperty, new System.Windows.Data.Binding("SelectedAchievementFilter") { Mode = System.Windows.Data.BindingMode.TwoWay }); controls.Children.Add(filter);
+        var order = new ComboBox { ItemsSource = _vm.AchievementSortOptions, DisplayMemberPath = nameof(LocalizedOption.Label), SelectedValuePath = nameof(LocalizedOption.Id), Width = 230, FontSize = 24, MinHeight = 56, Margin = new Thickness(0, 0, 12, 12) };
+        order.SetBinding(ComboBox.SelectedValueProperty, new System.Windows.Data.Binding("SelectedAchievementSort") { Mode = System.Windows.Data.BindingMode.TwoWay }); controls.Children.Add(order);
         controls.Children.Add(Button("Buscar logros", () => Keyboard("Buscar logros", _vm.SelectedAchievementSearchText, value => { _vm.SelectedAchievementSearchText = value; RenderGameAchievements(); })));
         var list = new ListBox { MaxHeight = Math.Max(200, Height * .48), FontSize = 22, ItemsSource = _vm.VisibleAchievements, ItemTemplate = AchievementRowTemplate() };
         panel.Children.Add(list);

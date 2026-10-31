@@ -12,9 +12,9 @@ public sealed partial class MainViewModel
     public string SteamStorefrontStatus => StorefrontStatus("Steam");
     public string EpicStorefrontStatus => StorefrontStatus("Epic");
     public string GogStorefrontStatus => StorefrontStatus("GOG");
-    private string StorefrontStatus(string provider) => ProviderSessionCanSynchronize(provider)
+    private string StorefrontStatus(string provider) => LocalizationService.Translate(ProviderSessionCanSynchronize(provider)
         ? "Tiendas comparte el acceso web con esta conexión."
-        : "La sesión web requiere validación en Tiendas. La sincronización está suspendida.";
+        : "La sesión web requiere validación en Tiendas. La sincronización está suspendida.");
 
     public void NotifyStorefrontSessionChanged(string provider)
     {

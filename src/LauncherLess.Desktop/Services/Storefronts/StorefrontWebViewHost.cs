@@ -124,7 +124,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
         var panel = new Grid(); panel.SetResourceReference(BackgroundProperty, "CanvasBrush");
         panel.RowDefinitions.Add(new() { Height = GridLength.Auto }); panel.RowDefinitions.Add(new());
         var bar = new DockPanel { Margin = new Thickness(8) };
-        var close = new Button { Content = "Cerrar ventana", Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(12, 0, 0, 0) };
+        var close = new Button { Content = LocalizationService.Translate("Cerrar ventana"), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(12, 0, 0, 0) };
         close.SetResourceReference(StyleProperty, "SecondaryButton");
         AutomationProperties.SetName(close, "Cerrar ventana de acceso o pago");
         close.Click += (_, _) => ClosePopup(view);

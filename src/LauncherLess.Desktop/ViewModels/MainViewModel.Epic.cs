@@ -16,21 +16,23 @@ public sealed partial class MainViewModel
     private string _epicStatus = "Conecta tu cuenta para importar también juegos no instalados.";
     private string _epicLastSync = "Biblioteca de cuenta pendiente de sincronizar";
     private string _epicState = "Sin conexión";
-    public string EpicStateLabel { get=>_epicState; private set{_epicState=value;OnPropertyChanged();} }
+    public string EpicStateLabel { get=>_epicState; private set{_epicState=LocalizationService.Translate(value);OnPropertyChanged();} }
 
     public bool IsEpicBusy { get => _isEpicBusy; private set { _isEpicBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsEpicIdle)); } }
     public bool IsEpicIdle => !IsEpicBusy;
     public bool IsEpicConnected { get => _isEpicConnected; private set { _isEpicConnected = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanSyncAllAchievements)); OnPropertyChanged(nameof(CanSyncSelectedCopy)); (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged(); (SyncAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged(); } }
     public string EpicDisplayName { get => _epicDisplayName; private set { _epicDisplayName = value; OnPropertyChanged(); } }
-    public string EpicStatus { get => _epicStatus; private set { _epicStatus = value; OnPropertyChanged(); } }
-    public string EpicLastSyncLabel { get => _epicLastSync; private set { _epicLastSync = value; OnPropertyChanged(); } }
+    public string EpicStatus { get => _epicStatus; private set { _epicStatus = LocalizationService.Translate(value); OnPropertyChanged(); } }
+    public string EpicLastSyncLabel { get => _epicLastSync; private set { _epicLastSync = LocalizationService.Translate(value); OnPropertyChanged(); } }
     public bool IsEpicInstallAction => SelectedGameCopy?.Store == "Epic" && !SelectedGameCopy.IsInstalled;
     public bool IsSteamInstallAction => SelectedGameCopy is { Store: "Steam", IsInstalled: false };
     public bool IsLauncherOpenAction => IsSteamInstallAction || IsEpicInstallAction
         || SelectedGameCopy is { Store: "GOG" } gog && !File.Exists(gog.LaunchTarget);
-    public string SelectedLaunchLabel => IsSteamInstallAction ? "INSTALAR EN STEAM"
+    public string SelectedLaunchLabel => LocalizationService.Translate(IsSteamInstallAction ? "INSTALAR EN STEAM"
+        : IsEpicInstallAction && SelectedGameCopy?.OwnershipStatus == "CurrentAccount" && string.IsNullOrWhiteSpace(SelectedGameCopy.ManagedBy) ? "DESCARGAR CON LAUNCHERLESS"
+        : SelectedGameCopy is { Store: "GOG", IsInstalled: false, OwnershipStatus: "CurrentAccount" } ? "DESCARGAR CON LAUNCHERLESS"
         : IsLauncherOpenAction ? SelectedGameCopy?.Store switch { "GOG" => "ABRIR GOG", _ => "ABRIR EPIC" }
-        : "JUGAR";
+        : "JUGAR");
     public string? SelectedHeroArtwork => SelectedGame?.CoverPath ?? SelectedGame?.MetadataBackgroundPath ?? (SelectedGameCopy is { } copy ? Services.GameArtworkResolver.EpicBackground(copy) : null) ?? SelectedGame?.HeroArtworkSource;
     public string SelectedCopyPlaytimeStatus => SelectedGameCopy?.PlaytimeStatusLabel ?? "";
     public bool EpicOnlyInstalled

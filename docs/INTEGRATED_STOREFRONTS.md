@@ -1,10 +1,14 @@
 # Integrated storefronts
 
-LauncherLess includes Steam, Epic Games and GOG web stores on desktop and in controller mode. This is web browsing and account integration; downloads, native installation and updates remain the official clients' responsibility.
+LauncherLess includes Steam, Epic Games and GOG web stores on desktop and in controller mode. Epic and GOG games can also be installed and updated through LauncherLess; Steam downloads and installations continue to use the official client.
 
 ## Behavior
 
 Open **Tiendas**, select a store and use its original website. Official Steam/Epic/GOG offer URLs open the corresponding product here. Intermediaries and additional shops retain external-browser routing. **Abrir fuera** opens the current HTTPS URL in the system browser, whose cookies are independent of WebView2.
+
+## Native game downloads
+
+The **Descargas** section manages native Epic and GOG installs with Legendary and gogdl. It keeps a persistent queue, supports pause/resume/cancel/retry, updates and repairs, and checks available space before starting. Epic uses the validated Epic account session; GOG uses a separate sign-in flow. GOG redistributables declared by a game are installed during setup. Some older GOG titles that require Galaxy-specific setup scripts or temporary installers may still need the official client. Steam remains managed by Steam.
 
 The same `StorefrontBrowserView` instance moves between the desktop and controller shells. Each store retains its main page and up to four popup windows while LauncherLess is running. Switching presentation therefore retains page history, carts and popup state. No purchase or callback URL is restored from disk: after restart the store opens its home page with the persistent web profile.
 
@@ -28,7 +32,7 @@ Browsing accepts HTTPS without embedded credentials or non-default ports. Identi
 
 `NewWindowRequested` creates a fresh WebView2 core on the opener's environment and supplies it through `NewWindow` after an asynchronous deferral. It does not replace window creation with a `Navigate` call, so opener communication and popup form state remain available. Empty popup documents are permitted for the initial `window.open` document; subsequent top-level navigation must satisfy the HTTPS policy.
 
-Device permissions, downloads, developer tools, password autosave and general autofill are disabled in store views. Popup, navigation and process failures expose recovery controls. **Inicio** reconstructs a failed view at the store home; recovery never automatically replays the last payment request. Normal user-requested reload remains available. Runtime failures and store-specific restrictions may require opening the system browser; session transfer to that browser is not promised.
+Device permissions, browser-initiated downloads, developer tools, password autosave and general autofill are disabled in store views. Popup, navigation and process failures expose recovery controls. **Inicio** reconstructs a failed view at the store home; recovery never automatically replays the last payment request. Normal user-requested reload remains available. Runtime failures and store-specific restrictions may require opening the system browser; session transfer to that browser is not promised.
 
 ## Validation
 

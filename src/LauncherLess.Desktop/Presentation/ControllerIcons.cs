@@ -31,6 +31,7 @@ public static class ControllerIcons
             "Biblioteca" => "M1,1 H8 V8 H1 Z M13,1 H20 V8 H13 Z M1,13 H8 V20 H1 Z M13,13 H20 V20 H13 Z",
             "Tiendas" => "M3,9 V23 H21 V9 M1,9 L4,1 H20 L23,9 Z M8,23 V14 H16 V23",
             "Ofertas" => "M2,3 H12 L22,13 L13,22 L2,11 Z M6,7 H6.1 M10,16 L16,10",
+            "Descargas" => "M12,1 V15 M6,10 L12,16 L18,10 M3,19 H21 V23 H3 Z",
             "Navegador" => "M12,1 A11,11 0 1 1 12,23 A11,11 0 1 1 12,1 Z M1,12 H23 M12,1 C6,7 6,17 12,23 M12,1 C18,7 18,17 12,23 M3,6 H21 M3,18 H21",
             "Logros" => "M7,2 H17 V9 C17,16 7,16 7,9 Z M7,4 H2 V7 C2,11 5,12 8,12 M17,4 H22 V7 C22,11 19,12 16,12 M12,14 V20 M7,22 H17 M9,20 H15",
             "Perfil" => "M16,6 A5,5 0 1 1 6,6 A5,5 0 1 1 16,6 M1,23 C1,12 21,12 21,23",

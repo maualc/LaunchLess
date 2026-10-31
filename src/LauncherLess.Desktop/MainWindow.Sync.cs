@@ -23,12 +23,12 @@ public partial class MainWindow
         if (_syncPauseMenuItem is { } pauseMenu)
         {
             pauseMenu.Checked = status.IsManuallyPaused;
-            pauseMenu.Text = status.IsManuallyPaused ? "Reanudar sincronización automática" : "Pausar sincronización automática";
+            pauseMenu.Text = LocalizationService.Translate(status.IsManuallyPaused ? "Reanudar sincronización automática" : "Pausar sincronización automática");
         }
         if (_cancelPendingSyncMenuItem is { } cancelMenu)
             cancelMenu.Enabled = status.HasPendingManualRequest;
 
-        var trayText = status.Connectivity == ConnectivityState.Unavailable
+        var trayText = LocalizationService.Translate(status.Connectivity == ConnectivityState.Unavailable
             ? "Sin conexión; sincronización pendiente"
             : status.IsWaitingForNetwork
                 ? "Conexión recuperada; esperando estabilidad"
@@ -40,7 +40,7 @@ public partial class MainWindow
                             ? "Sincronización manual pendiente"
                             : status.IsRunning
                                 ? "Sincronizando bibliotecas y logros"
-                                : "Sincronización lista";
+                                : "Sincronización lista");
         _trayIcon.Text = $"LauncherLess · {trayText}";
         if (_controllerWindow is not null) _controllerWindow.SyncStatus = trayText;
         if (_syncStatusMenuItem is { } statusMenu) statusMenu.Text = trayText;

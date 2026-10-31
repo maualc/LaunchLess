@@ -34,9 +34,9 @@ public sealed class SteamAuthenticationWindow : Window
         _cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _cancellation.CancelAfter(TimeSpan.FromMinutes(10));
         _browser = new StoreWebViewHost("Steam", _profileId);
-        _status = new TextBlock { Text = "Abriendo la página oficial de Steam…", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
-        _connect = new Button { Content = "Conectar con esta cuenta", IsEnabled = false, MinWidth = 190, Margin = new Thickness(8, 0, 0, 0) };
-        Title = "Iniciar sesión en Steam";
+        _status = new TextBlock { Text = LocalizationService.Translate("Abriendo la página oficial de Steam…"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
+        _connect = new Button { Content = LocalizationService.Translate("Conectar con esta cuenta"), IsEnabled = false, MinWidth = 190, Margin = new Thickness(8, 0, 0, 0) };
+        Title = LocalizationService.Translate("Iniciar sesión en Steam");
         Width = 920; Height = 760; MinWidth = 680; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SetResourceReference(BackgroundProperty, "CanvasBrush");
@@ -47,10 +47,10 @@ public sealed class SteamAuthenticationWindow : Window
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var heading = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
-        heading.Children.Add(new TextBlock { Text = "Conectar Steam", FontSize = 25, FontWeight = FontWeights.SemiBold });
+        heading.Children.Add(new TextBlock { Text = LocalizationService.Translate("Conectar Steam"), FontSize = 25, FontWeight = FontWeights.SemiBold });
         heading.Children.Add(new TextBlock
         {
-            Text = "Inicia sesión en la página oficial. LauncherLess no recibe ni guarda tu contraseña. La biblioteca y las horas se habilitarán solo si la sesión supera la comprobación de Steam.",
+            Text = LocalizationService.Translate("Inicia sesión en la página oficial. LauncherLess no recibe ni guarda tu contraseña. La biblioteca y las horas se habilitarán solo si la sesión supera la comprobación de Steam."),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 8, 0, 0),
             Foreground = (Brush)FindResource("MutedBrush")
@@ -64,7 +64,7 @@ public sealed class SteamAuthenticationWindow : Window
         bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bottom.Children.Add(_status);
-        var cancel = new Button { Content = "Cancelar", MinWidth = 90 };
+        var cancel = new Button { Content = LocalizationService.Translate("Cancelar"), MinWidth = 90 };
         cancel.SetResourceReference(StyleProperty, "SecondaryButton");
         cancel.Click += (_, _) => { _cancellation.Cancel(); DialogResult = false; };
         Grid.SetColumn(cancel, 1);
@@ -77,7 +77,7 @@ public sealed class SteamAuthenticationWindow : Window
         grid.Children.Add(bottom);
         Content = grid;
 
-        _browser.NavigationRejected += () => { if (!_closed) _status.Text = "Se bloqueó una página ajena al acceso oficial de Steam."; };
+        _browser.NavigationRejected += () => { if (!_closed) _status.Text = LocalizationService.Translate("Se bloqueó una página ajena al acceso oficial de Steam."); };
         _browser.Browser.NavigationCompleted += Browser_NavigationCompleted;
         Loaded += InitializeBrowser;
         Closed += (_, _) =>
@@ -97,10 +97,10 @@ public sealed class SteamAuthenticationWindow : Window
         try
         {
             await _browser.InitializeAsync(new Uri("https://store.steampowered.com/login/"), cancellationToken: _cancellation.Token);
-            if (!_closed) _status.Text = "Completa el inicio de sesión. Steam puede pedir Steam Guard, QR o una verificación adicional.";
+            if (!_closed) _status.Text = LocalizationService.Translate("Completa el inicio de sesión. Steam puede pedir Steam Guard, QR o una verificación adicional.");
         }
         catch (OperationCanceledException) when (_cancellation.IsCancellationRequested) { }
-        catch { if (!_closed) _status.Text = "No se pudo abrir el acceso de Steam. Comprueba que Microsoft Edge WebView2 Runtime está instalado."; }
+        catch { if (!_closed) _status.Text = LocalizationService.Translate("No se pudo abrir el acceso de Steam. Comprueba que Microsoft Edge WebView2 Runtime está instalado."); }
     }
 
     private async void Browser_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
@@ -139,14 +139,14 @@ public sealed class SteamAuthenticationWindow : Window
             switch (result.State)
             {
                 case SteamWebSessionParseState.NotLoggedIn:
-                    _status.Text = "Steam todavía no ha iniciado sesión. Completa el acceso en esta página.";
+                    _status.Text = LocalizationService.Translate("Steam todavía no ha iniciado sesión. Completa el acceso en esta página.");
                     return;
                 case SteamWebSessionParseState.PageFormatChanged:
-                    _status.Text = "Esperando a que Steam termine el acceso. Si la página ha cambiado, usa la opción de clave Web API.";
+                    _status.Text = LocalizationService.Translate("Esperando a que Steam termine el acceso. Si la página ha cambiado, usa la opción de clave Web API.");
                     return;
                 case SteamWebSessionParseState.InvalidAccount:
                 case SteamWebSessionParseState.InvalidToken:
-                    _status.Text = "Steam no devolvió una identidad compatible. No se guardó ninguna sesión.";
+                    _status.Text = LocalizationService.Translate("Steam no devolvió una identidad compatible. No se guardó ninguna sesión.");
                     return;
                 case SteamWebSessionParseState.LoggedInWithToken when result.Candidate is { } candidate:
                     _status.Text = $"Comprobando la biblioteca de {SafeDisplayName(candidate.DisplayName)}…";
@@ -154,7 +154,7 @@ public sealed class SteamAuthenticationWindow : Window
                     if (_closed || _cancellation.IsCancellationRequested || attemptId != _attemptId) return;
                     _pendingLibrarySession = verified;
                     _pendingCommunityCandidate = candidate;
-                    _status.Text = "Biblioteca verificada. Comprobando la sesión de Steam Community para habilitar los logros…";
+                    _status.Text = LocalizationService.Translate("Biblioteca verificada. Comprobando la sesión de Steam Community para habilitar los logros…");
                     _browser.Browser.CoreWebView2.Navigate("https://steamcommunity.com/my/");
                     return;
             }
@@ -232,7 +232,7 @@ public sealed class SteamAuthenticationWindow : Window
         _verifiedSession = _pendingLibrarySession;
         _pendingLibrarySession = null;
         _pendingCommunityCandidate = null;
-        _status.Text = "Biblioteca verificada. Steam Community no confirmó la sesión de logros; la biblioteca se puede conectar y los logros requerirán una clave API o volver a iniciar sesión.";
+        _status.Text = LocalizationService.Translate("Biblioteca verificada. Steam Community no confirmó la sesión de logros; la biblioteca se puede conectar y los logros requerirán una clave API o volver a iniciar sesión.");
         _connect.IsEnabled = true;
     }
 

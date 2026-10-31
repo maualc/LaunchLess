@@ -112,7 +112,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     {
         var button = new Button { Content = label, Padding = new Thickness(11, 8, 11, 8), Margin = new Thickness(0, 0, 6, 6), MinHeight = 38 };
         button.SetResourceReference(StyleProperty, "SecondaryButton"); AutomationProperties.SetName(button, label);
-        button.Click += (_, _) => { try { action(); } catch { _notice.Text = "No se pudo completar la acción. Vuelve a intentarlo."; } };
+        button.Click += (_, _) => { try { action(); } catch { _notice.Text = LocalizationService.Translate("No se pudo completar la acción. Vuelve a intentarlo."); } };
         return button;
     }
 
@@ -133,9 +133,9 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         if (!_pages.TryGetValue(provider, out var host))
         {
             host = CreateHost(provider, session.ProfileId); _pages[provider] = host;
-            Select(host); _notice.Text = "Abriendo " + host.Store.Name + "…";
+            Select(host); _notice.Text = LocalizationService.Translate("Abriendo ") + host.Store.Name + "…";
             try { await host.InitializeAsync(destination ?? (signIn ? host.Store.Login : host.Store.Home), _lifetime.Token); }
-            catch { if (!_disposed) _notice.Text = "No se pudo abrir la tienda. Comprueba WebView2 y pulsa Inicio para reintentar."; return; }
+            catch { if (!_disposed) _notice.Text = LocalizationService.Translate("No se pudo abrir la tienda. Comprueba WebView2 y pulsa Inicio para reintentar."); return; }
         }
         else
         {
@@ -184,7 +184,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private void UpdateAddress()
     {
         if (!_address.IsKeyboardFocused && Core is { } core) _address.Text = core.Source;
-        if (_current?.Loading == true) _notice.Text = "Cargando página…";
+        if (_current?.Loading == true) _notice.Text = LocalizationService.Translate("Cargando página…");
         else if (_notice.Text == "Cargando página…") _notice.Text = "";
     }
 
@@ -220,7 +220,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     {
         if (_current is not { } host || host.View.CoreWebView2 is null || _validating || _operating) return;
         _validating = true; _connecting = true; _pending = null;
-        _activation.Visibility = Visibility.Collapsed; SetBusy(true); _notice.Text = "Verificando la identidad y el acceso a la biblioteca…";
+        _activation.Visibility = Visibility.Collapsed; SetBusy(true); _notice.Text = LocalizationService.Translate("Verificando la identidad y el acceso a la biblioteca…");
         try
         {
             if (!_candidates.ContainsKey(host.Store.Id)) await _sessions.RequireVerificationAsync(host.Store.Id, _lifetime.Token);
@@ -234,13 +234,13 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
             _connecting = false; _pending = validation;
             _validatedFingerprint = await StorefrontSessionManager.FingerprintAsync(host.Store.Id, host.View.CoreWebView2);
             _activation.Visibility = Visibility.Visible;
-            _notice.Text = "Revisa la cuenta verificada y pulsa Activar esta cuenta para usarla en Conexiones.";
+            _notice.Text = LocalizationService.Translate("Revisa la cuenta verificada y pulsa Activar esta cuenta para usarla en Conexiones.");
             await UpdateAccountAsync();
         }
         catch (StorefrontSignInRequiredException)
         {
             if (_disposed || _current != host) return;
-            _notice.Text = "Completa el acceso en la página oficial. Después pulsa Conectar / validar sesión.";
+            _notice.Text = LocalizationService.Translate("Completa el acceso en la página oficial. Después pulsa Conectar / validar sesión.");
             if (begin) host.View.CoreWebView2.Navigate(host.Store.Login.AbsoluteUri);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
@@ -276,7 +276,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
                 RemoveHost(previous); WebProfileLifetime.Retire(previous.Store.Id, previous.ProfileId);
             }
             _pending = null; _activation.Visibility = _cancel.Visibility = Visibility.Collapsed;
-            _notice.Text = "Cuenta activada en Tiendas y Conexiones. Biblioteca actualizada.";
+            _notice.Text = LocalizationService.Translate("Cuenta activada en Tiendas y Conexiones. Biblioteca actualizada.");
             host.View.CoreWebView2.Navigate(host.Store.Home.AbsoluteUri);
             await UpdateAccountAsync();
         }
@@ -295,7 +295,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
             _candidates[provider] = candidate; Select(candidate);
             await candidate.InitializeAsync(candidate.Store.Login, _lifetime.Token);
             if (_disposed || _current != candidate) return;
-            _connecting = true; _notice.Text = "Inicia sesión con la nueva cuenta. La conexión anterior se conserva hasta activarla.";
+            _connecting = true; _notice.Text = LocalizationService.Translate("Inicia sesión con la nueva cuenta. La conexión anterior se conserva hasta activarla.");
             await UpdateAccountAsync();
         }
         finally { _operating = false; if (!_disposed) SetBusy(false); }
@@ -306,7 +306,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         if (_current is not { } host || _operating || _validating || !_candidates.Remove(host.Store.Id)) return;
         try { if (host.View.CoreWebView2 is { } core) await core.Profile.ClearBrowsingDataAsync(); }
         finally { RemoveHost(host); WebProfileLifetime.Retire(host.Store.Id, host.ProfileId); Select(_pages[host.Store.Id]); }
-        _notice.Text = "Cambio cancelado. Se conserva la conexión anterior.";
+        _notice.Text = LocalizationService.Translate("Cambio cancelado. Se conserva la conexión anterior.");
         await UpdateAccountAsync();
     }
 
@@ -314,7 +314,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     {
         if (_current is not { } host || !_sessions.CanSynchronize(host.Store.Id) || _operating || _candidates.ContainsKey(host.Store.Id)) return;
         _operating = true; SetBusy(true);
-        try { await _sync(host.Store.Id); _notice.Text = "Biblioteca actualizada."; }
+        try { await _sync(host.Store.Id); _notice.Text = LocalizationService.Translate("Biblioteca actualizada."); }
         finally { _operating = false; SetBusy(false); }
     }
 
@@ -392,7 +392,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private void NavigateAddress()
     {
         if (!Uri.TryCreate(_address.Text.Contains("://", StringComparison.Ordinal) ? _address.Text.Trim() : "https://" + _address.Text.Trim(), UriKind.Absolute, out var uri)
-            || !StorefrontDefinition.IsWebUri(uri)) { _notice.Text = "Escribe una dirección HTTPS válida."; return; }
+            || !StorefrontDefinition.IsWebUri(uri)) { _notice.Text = LocalizationService.Translate("Escribe una dirección HTTPS válida."); return; }
         Core?.Navigate(uri.AbsoluteUri); HideKeyboard();
     }
     private void OpenExternal()
@@ -473,7 +473,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
             var down = sample.Actions.Contains(swap ? ControllerAction.Back : ControllerAction.Confirm);
             if (down != _mouseDown) { _mouseDown = down; SendMouse(down ? CoreWebView2MouseEventKind.LeftButtonDown : CoreWebView2MouseEventKind.LeftButtonUp); }
         }
-        catch { ReleaseMouse(); _toolbar = true; _notice.Text = "El puntero no está disponible. Usa los controles o un ratón."; }
+        catch { ReleaseMouse(); _toolbar = true; _notice.Text = LocalizationService.Translate("El puntero no está disponible. Usa los controles o un ratón."); }
     }
     private void SendMouse(CoreWebView2MouseEventKind kind, uint data = 0)
     {

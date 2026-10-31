@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services;
 using System.Windows;
 using System.Windows.Controls;
@@ -32,7 +33,7 @@ public partial class MainWindow
     }
     private void InitializeLibraryPresentation()
     {
-        _uninstaller = new GameUninstallService(_store);
+        _uninstaller = new GameUninstallService(_store, downloads: _viewModel.Downloads);
         _viewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(_viewModel.SelectedGame)) return;
@@ -79,7 +80,7 @@ public partial class MainWindow
         }
         if (game.Copies.Count > 1)
         {
-            var launch = new MenuItem { Header = "Iniciar o instalar" };
+            var launch = new MenuItem { Header = LocalizationService.Translate("Iniciar o instalar") };
             foreach (var copy in game.Copies)
             {
                 var item = new MenuItem { Header = copy.DisplayLabel + " · " + CopyActionLabel(copy) };
@@ -99,7 +100,7 @@ public partial class MainWindow
         Action("Editar", _ => { _viewModel.EditGameCommand.Execute(null); return Task.CompletedTask; });
         Action(game.IsFavorite ? "Quitar de favoritos" : "Añadir a favoritos", _ => _viewModel.ToggleFavoriteCommand.ExecuteAsync());
         Action(game.IsHidden ? "Mostrar en biblioteca" : "Ocultar", _ => _viewModel.ToggleHiddenCommand.ExecuteAsync());
-        var uninstall = new MenuItem { Header = "Desinstalar", ToolTip = "Comprobando las instalaciones…" };
+        var uninstall = new MenuItem { Header = LocalizationService.Translate("Desinstalar"), ToolTip = LocalizationService.Translate("Comprobando las instalaciones…") };
         menu.Items.Add(new Separator()); menu.Items.Add(uninstall);
         try
         {
@@ -121,7 +122,7 @@ public partial class MainWindow
                     uninstall.Items.Add(item);
                 }
             }
-            if (game.Copies.Count == 0) { uninstall.IsEnabled = false; uninstall.ToolTip = "No hay una copia con desinstalador verificable."; ToolTipService.SetShowOnDisabled(uninstall, true); }
+            if (game.Copies.Count == 0) { uninstall.IsEnabled = false; uninstall.ToolTip = LocalizationService.Translate("No hay una copia con desinstalador verificable."); ToolTipService.SetShowOnDisabled(uninstall, true); }
         }
         catch (OperationCanceledException) { menu.IsOpen = false; }
         catch (Exception error) { uninstall.IsEnabled = false; uninstall.ToolTip = error.Message; }
@@ -160,8 +161,8 @@ public partial class MainWindow
             if (pending.Store == "Epic")
                 await _store.ReconcileEpicInstallationsAsync(await Task.Run(() => new Services.Epic.EpicInstalledGameScanner().Scan(), _exitCancellation.Token), _exitCancellation.Token);
             await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true);
-            var games = (await _store.GetGamesAsync("", "all", "Todas las colecciones", _exitCancellation.Token))
-                .Concat(await _store.GetGamesAsync("", "hidden", "Todas las colecciones", _exitCancellation.Token));
+            var games = (await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, _exitCancellation.Token))
+                .Concat(await _store.GetGamesAsync("", "hidden", LibraryStore.AllCollectionsId, _exitCancellation.Token));
             var copy = games.SelectMany(game => game.Copies).FirstOrDefault(copy => copy.Id == pending.Id);
             if (copy is { IsInstalled: false }) { _pendingUninstall = null; _viewModel.SetStatusMessage("La copia ya no está instalada. Se conserva su historial."); }
             else _viewModel.SetStatusMessage("La copia sigue instalada; la desinstalación puede estar pendiente o haberse cancelado.");

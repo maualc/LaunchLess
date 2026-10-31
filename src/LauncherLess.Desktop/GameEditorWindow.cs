@@ -15,7 +15,7 @@ public sealed class GameEditorWindow : Window
     private readonly GameMetadataService _metadata;
     private readonly LibraryOperationGate _gate;
     private readonly TextBox _title = Input(), _platform = Input(), _tags = Input(), _newCollection = Input();
-    private readonly CheckBox _favorite = new() { Content = "Favorito" }, _hidden = new() { Content = "Oculto" };
+    private readonly CheckBox _favorite = new() { Content = LocalizationService.Translate("Favorito") }, _hidden = new() { Content = LocalizationService.Translate("Oculto") };
     private readonly List<(SidebarCollection Collection, CheckBox Toggle)> _collections = [];
     private readonly List<(GameCopy Copy, TextBox Path, TextBox Arguments, TextBox Directory, TextBox Rom)> _routes = [];
     private readonly Dictionary<GameMetadataField, TextBox> _fields = [];
@@ -23,7 +23,7 @@ public sealed class GameEditorWindow : Window
     private readonly Dictionary<MetadataImageRole, MetadataImageEdit> _images = [];
     private readonly StackPanel _metadataPanel = new(), _organization = new();
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
-    private readonly Button _save = new() { Content = "Guardar cambios", IsDefault = true };
+    private readonly Button _save = new() { Content = LocalizationService.Translate("Guardar cambios"), IsDefault = true };
     private bool _saving;
     private readonly List<(GameCopy Copy, ComboBox Support)> _controllerSupport = [];
     public bool OrganizeCopiesRequested { get; private set; }
@@ -31,7 +31,7 @@ public sealed class GameEditorWindow : Window
     public GameEditorWindow(LibraryStore store, Game game, GameMetadataService metadata, LibraryOperationGate gate)
     {
         _store = store; _game = game; _metadata = metadata; _gate = gate;
-        Title = "Editar · " + game.Title; Width = 780; Height = 760; MinWidth = 590; MinHeight = 480;
+        Title = LocalizationService.Translate("Editar · ") + game.Title; Width = 780; Height = 760; MinWidth = 590; MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
         var root = new DockPanel { Margin = new Thickness(22) }; root.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush"); Content = root;
@@ -42,7 +42,7 @@ public sealed class GameEditorWindow : Window
         var cancel = ActionButton("Cerrar", () => { Close(); return Task.CompletedTask; });
         cancel.IsCancel = true;
         buttons.Children.Add(cancel); buttons.Children.Add(_save); DockPanel.SetDock(buttons, Dock.Right); actions.Children.Add(buttons); actions.Children.Add(_status);
-        var heading = new TextBlock { Text = "Editar juego", FontSize = 25, Margin = new Thickness(0, 0, 0, 15) };
+        var heading = new TextBlock { Text = LocalizationService.Translate("Editar juego"), FontSize = 25, Margin = new Thickness(0, 0, 0, 15) };
         DockPanel.SetDock(heading, Dock.Top); root.Children.Add(heading);
         var tabs = new TabControl(); root.Children.Add(tabs);
         var general = new StackPanel(); _title.Text = game.Title; _platform.Text = game.Platform; _tags.Text = game.Tags;
@@ -112,7 +112,7 @@ public sealed class GameEditorWindow : Window
                 if (picker.ShowDialog(this) == true) { _images[role] = new(MetadataChangeAction.Set, LocalPath: picker.FileName); path.Text = picker.FileName; }
                 return Task.CompletedTask;
             }));
-            buttons.Children.Add(ActionButton("Quitar imagen manual", () => { _images[role] = new(MetadataChangeAction.Clear); path.Text = "Se quitará la imagen manual"; return Task.CompletedTask; }));
+            buttons.Children.Add(ActionButton("Quitar imagen manual", () => { _images[role] = new(MetadataChangeAction.Clear); path.Text = LocalizationService.Translate("Se quitará la imagen manual"); return Task.CompletedTask; }));
             _metadataPanel.Children.Add(buttons);
         }
         _metadataPanel.Children.Add(ActionButton("Buscar datos e imágenes del proveedor…", async () =>
@@ -136,7 +136,7 @@ public sealed class GameEditorWindow : Window
             var update = new GameDetailsUpdate(_game.Id, _title.Text, _platform.Text, _tags.Text, _favorite.IsChecked == true, _hidden.IsChecked == true,
                 _collections.Where(row => row.Toggle.IsChecked == true).Select(row => row.Collection.Id).ToArray(), string.IsNullOrWhiteSpace(_newCollection.Text) ? [] : [_newCollection.Text], routes);
             await using (await _gate.EnterAsync()) await _store.SaveGameDetailsAsync(update);
-            var savedGame = (await _store.GetGamesAsync("", _hidden.IsChecked == true ? "hidden" : "all", "Todas las colecciones")).First(game => game.Id == _game.Id);
+            var savedGame = (await _store.GetGamesAsync("", _hidden.IsChecked == true ? "hidden" : "all", LibraryStore.AllCollectionsId)).First(game => game.Id == _game.Id);
             foreach (var (copy, selector) in _controllerSupport)
             {
                 var updatedCopy = savedGame.Copies.FirstOrDefault(candidate => candidate.Id == copy.Id) ?? copy;

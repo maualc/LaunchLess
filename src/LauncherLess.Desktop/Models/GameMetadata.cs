@@ -1,3 +1,4 @@
+using LauncherLess.Desktop.Services;
 using System.Globalization;
 using System.Text.Json;
 
@@ -87,10 +88,10 @@ public sealed record MetadataCandidate(
     IReadOnlyDictionary<MetadataImageRole, string?> Images,
     string? Edition = null)
 {
-    public string PlatformsLabel => Platforms.Count == 0 ? "Plataforma sin indicar" : string.Join(" · ", Platforms);
-    public string ReleaseLabel => ReleaseDate?.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture) ?? "Fecha sin indicar";
+    public string PlatformsLabel => Platforms.Count == 0 ? LocalizationService.Translate("Plataforma sin indicar") : string.Join(" · ", Platforms);
+    public string ReleaseLabel => ReleaseDate?.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture) ?? LocalizationService.Translate("Fecha sin indicar");
     public string RatingLabel => Fields.TryGetValue(GameMetadataField.ProviderRating, out var value) && !string.IsNullOrWhiteSpace(value)
-        ? $"IGDB {value} / 100" : "Sin valoración";
+        ? $"IGDB {value} / 100" : LocalizationService.Translate("Sin valoración");
 }
 
 public sealed record MetadataFieldEdit(

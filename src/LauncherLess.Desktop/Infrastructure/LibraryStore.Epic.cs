@@ -77,12 +77,12 @@ public sealed partial class LibraryStore
         await using (var missing = EpicCommand(connection, transaction, "UPDATE GameCopyOwnership SET IsPresent=0 WHERE AccountId=$account;", ("$account", accountId))) await missing.ExecuteNonQueryAsync(ct);
         if (snapshot.Installed.IsComplete)
         {
-            await using var reset = EpicCommand(connection, transaction, "UPDATE GameCopies SET InstallState='NotInstalled',InstallationObservedAtUtc=$now WHERE Store='Epic';", ("$now", now));
+            await using var reset = EpicCommand(connection, transaction, "UPDATE GameCopies SET InstallState='NotInstalled',InstallationObservedAtUtc=$now WHERE Store='Epic' AND COALESCE(InstallBackend,'')<>'Legendary';", ("$now", now));
             await reset.ExecuteNonQueryAsync(ct);
         }
         foreach (var installed in snapshot.Installed.Games)
         {
-            await using var mark = EpicCommand(connection, transaction, "UPDATE GameCopies SET InstallState='Installed',WorkingDirectory=$directory,LaunchTarget=$launch,InstallationObservedAtUtc=$now WHERE Store='Epic' AND ExternalId=$app;",
+            await using var mark = EpicCommand(connection, transaction, "UPDATE GameCopies SET InstallState='Installed',WorkingDirectory=$directory,LaunchTarget=$launch,InstallationObservedAtUtc=$now WHERE Store='Epic' AND ExternalId=$app AND COALESCE(InstallBackend,'')<>'Legendary';",
                 ("$directory", installed.WorkingDirectory), ("$launch", installed.LaunchTarget), ("$now", now), ("$app", installed.ExternalId));
             await mark.ExecuteNonQueryAsync(ct);
         }
@@ -173,14 +173,14 @@ public sealed partial class LibraryStore
         var now=UtcNow();
         if(scan.IsComplete)
         {
-            await using var reset=EpicCommand(connection,transaction,"UPDATE GameCopies SET InstallState='NotInstalled',InstallationObservedAtUtc=$now WHERE Store='Epic';",("$now",now));
+            await using var reset=EpicCommand(connection,transaction,"UPDATE GameCopies SET InstallState='NotInstalled',InstallationObservedAtUtc=$now WHERE Store='Epic' AND COALESCE(InstallBackend,'')<>'Legendary';",("$now",now));
             await reset.ExecuteNonQueryAsync(ct);
         }
         foreach(var game in scan.Games)
         {
             await using var update=EpicCommand(connection,transaction,"""
                 UPDATE GameCopies SET InstallState='Installed',InstallationObservedAtUtc=$now,WorkingDirectory=$working,LaunchTarget=$launch
-                WHERE Store='Epic' AND ExternalId=$app AND ($namespace IS NULL OR ProviderNamespace IS NULL OR (ProviderNamespace=$namespace AND CatalogItemId=$catalog));
+                WHERE Store='Epic' AND ExternalId=$app AND COALESCE(InstallBackend,'')<>'Legendary' AND ($namespace IS NULL OR ProviderNamespace IS NULL OR (ProviderNamespace=$namespace AND CatalogItemId=$catalog));
                 """,("$now",now),("$working",game.WorkingDirectory),("$launch",game.LaunchTarget),("$app",game.ExternalId),("$namespace",game.ProviderNamespace),("$catalog",game.CatalogItemId));
             await update.ExecuteNonQueryAsync(ct);
         }
