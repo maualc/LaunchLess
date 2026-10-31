@@ -9,6 +9,19 @@ namespace LauncherLess.Desktop;
 
 public partial class DownloadSetupWindow : Window
 {
+    private static readonly LanguageOption[] DownloadLanguages =
+    [
+        new("en-US", "English"),
+        new("es-ES", "Español"),
+        new("pt-PT", "Português (Portugal)"),
+        new("fr-FR", "Français"),
+        new("ru-RU", "Русский"),
+        new("de-DE", "Deutsch"),
+        new("it-IT", "Italiano"),
+        new("zh-CN", "简体中文"),
+        new("ja-JP", "日本語")
+    ];
+
     private readonly GameCopy _copy;
     private readonly string _initialOperation;
     public long? EstimatedSizeBytes { get; private set; }
@@ -25,8 +38,9 @@ public partial class DownloadSetupWindow : Window
         StoreLabelText.Text = copy.DisplayLabel + " · " + LocalizationService.Translate("Descarga integrada");
         EstimateText.Text = LocalizationService.Translate("El tamaño de descarga se calcula al iniciar.");
         PathInput.Text = copy.IsInstalled ? copy.WorkingDirectory : defaultLocation;
-        LanguageInput.ItemsSource = LocalizationService.Languages;
-        LanguageInput.SelectedValue = LocalizationService.NormalizeCode(language);
+        LanguageInput.ItemsSource = DownloadLanguages;
+        LanguageInput.SelectedValue = DownloadLanguages.FirstOrDefault(option =>
+            string.Equals(option.Code, language, StringComparison.OrdinalIgnoreCase))?.Code ?? "en-US";
         var operations = copy.IsInstalled
             ? new[] { new OperationOption("Update", LocalizationService.Translate("Actualizar")), new OperationOption("Repair", LocalizationService.Translate("Reparar")) }
             : new[] { new OperationOption("Install", LocalizationService.Translate("Instalar")) };

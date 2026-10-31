@@ -6,7 +6,7 @@ using System.Resources;
 internal static partial class Program
 {
     private static readonly string[] SupportedUiLanguages =
-        ["en-US", "es-ES", "pt-PT", "fr-FR", "ru-RU", "de-DE", "it-IT", "zh-CN", "ja-JP"];
+        ["en-US", "es-ES"];
 
     private static void RunLocalizationChecks()
     {
@@ -20,6 +20,7 @@ internal static partial class Program
             Check(LocalizationService.Languages.Select(language => language.Code).SequenceEqual(SupportedUiLanguages),
                 "Idiomas admitidos y orden del selector");
             Check(LocalizationService.NormalizeCode("not-a-culture") == "en-US", "Idioma inválido vuelve a inglés");
+            Check(LocalizationService.NormalizeCode("fr-FR") == "en-US", "Una preferencia antigua no admitida vuelve a inglés");
 
             var resources = new ResourceManager("LauncherLess.Desktop.Resources.Strings", typeof(LocalizationService).Assembly);
             var neutral = resources.GetResourceSet(CultureInfo.GetCultureInfo("en-US"), true, true)
@@ -33,8 +34,8 @@ internal static partial class Program
             }
 
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("es-ES");
-            LocalizationService.SetLanguage("fr-FR", CultureInfo.GetCultureInfo("de-DE"));
-            Check(CultureInfo.CurrentUICulture.Name == "fr-FR", "La lengua de interfaz cambia al iniciar");
+            LocalizationService.SetLanguage("es-ES", CultureInfo.GetCultureInfo("de-DE"));
+            Check(CultureInfo.CurrentUICulture.Name == "es-ES", "La lengua de interfaz cambia al iniciar");
             Check(CultureInfo.CurrentCulture.Name == "es-ES", "La lengua de interfaz no cambia el formato regional");
             Check(LocalizationService.ProviderCulture.Name == "de-DE", "La lengua del proveedor se mantiene independiente");
 
@@ -48,11 +49,6 @@ internal static partial class Program
 
                 var dynamic = LocalizationService.Translate("Resultados para «Portal 2»");
                 Check(dynamic.Contains("Portal 2", StringComparison.Ordinal), $"La plantilla dinámica conserva el valor en {code}");
-
-                var duration = LauncherLess.Desktop.Models.Game.FormatDuration(3660);
-                if (code == "ru-RU") Check(duration.Contains("ч", StringComparison.Ordinal), "Las horas usan la unidad rusa");
-                if (code == "zh-CN") Check(duration.Contains("小时", StringComparison.Ordinal), "Las horas usan la unidad china");
-                if (code == "ja-JP") Check(duration.Contains("時間", StringComparison.Ordinal), "Las horas usan la unidad japonesa");
             }
 
             LocalizationService.SetLanguage("en-US", CultureInfo.GetCultureInfo("fr-FR"));

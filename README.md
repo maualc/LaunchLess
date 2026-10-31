@@ -6,7 +6,7 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 Version `0.11.1` fixes startup failures and GOG profile deadlocks, improves offer matching and library responsiveness, and excludes download-engine credentials from backups. See [release notes](docs/RELEASE_NOTES_0.11.1.md).
 
-Version `0.11.0` adds integrated Epic Games and GOG downloads with a persistent queue for installing, updating, repairing, pausing, resuming and retrying games. It bundles Legendary and gogdl, reuses the connected Epic session, and adds a separate GOG sign-in flow. English is the default app language, with Spanish, Portuguese, French, Russian, German, Italian, Chinese and Japanese available in Settings. This release also includes faster library loading, shared storefront sessions and controller browser navigation improvements from `0.10.10`.
+Version `0.11.0` adds integrated Epic Games and GOG downloads with a persistent queue for installing, updating, repairing, pausing, resuming and retrying games. It bundles Legendary and gogdl, reuses the connected Epic session, and adds a separate GOG sign-in flow. English is the default app language, with Spanish available in Settings. This release also includes faster library loading, shared storefront sessions and controller browser navigation improvements from `0.10.10`.
 
 ## Requirements
 

@@ -22,7 +22,7 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <NeutralLanguage>en-US</NeutralLanguage>
-    <SatelliteResourceLanguages>es-ES;pt-PT;fr-FR;ru-RU;de-DE;it-IT;zh-CN;ja-JP</SatelliteResourceLanguages>
+    <SatelliteResourceLanguages>es-ES</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>

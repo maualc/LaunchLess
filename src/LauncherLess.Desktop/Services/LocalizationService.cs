@@ -23,14 +23,7 @@ public static class LocalizationService
     private static readonly IReadOnlyDictionary<string, string> Cultures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["en-US"] = "English",
-        ["es-ES"] = "Español",
-        ["pt-PT"] = "Português (Portugal)",
-        ["fr-FR"] = "Français",
-        ["ru-RU"] = "Русский",
-        ["de-DE"] = "Deutsch",
-        ["it-IT"] = "Italiano",
-        ["zh-CN"] = "简体中文",
-        ["ja-JP"] = "日本語"
+        ["es-ES"] = "Español"
     };
 
     private static readonly IReadOnlyList<LanguageOption> Supported = Cultures
