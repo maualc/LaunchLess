@@ -193,10 +193,34 @@ internal static partial class Program
         }
         typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null);
         Check(typeof(ControllerWindow).GetField("_detail", flags)!.GetValue(window) is null, "Volver desde la ficha regresa a la biblioteca de mando");
-        go.Invoke(window, ["Perfil"]); await Task.Delay(150); go.Invoke(window, ["Ajustes"]); await Task.Delay(150);
+        void CaptureInteraction(string name)
+        {
+            window.UpdateLayout();
+            var image = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(window);
+            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(Path.Combine(output, name + ".png")); encoder.Save(file);
+        }
+        var inputAction = typeof(ControllerWindow).GetMethod("Input", flags)!;
+        go.Invoke(window, ["Perfil"]); await Task.Delay(150); CaptureInteraction("profile-controller");
+        go.Invoke(window, ["Ajustes"]); await Task.Delay(150);
+        var settingCombo = ControllerDescendants(window).OfType<System.Windows.Controls.ComboBox>().First(combo => combo.IsVisible);
+        settingCombo.Focus(); var oldSetting = settingCombo.SelectedIndex;
+        inputAction.Invoke(window, [ControllerAction.Confirm]);
+        Check(settingCombo.SelectedIndex != oldSetting, "Confirmar cambia la opción del desplegable en ajustes");
+        CaptureInteraction("settings-controller");
+        typeof(ControllerWindow).GetMethod("Filters", flags)!.Invoke(window, null); await Task.Delay(250);
+        inputAction.Invoke(window, [ControllerAction.Down]);
+        var filterModal = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
+        Check(filterModal.IsKeyboardFocusWithin, "La navegación del filtro mantiene el foco dentro del panel");
+        CaptureInteraction("filters-controller"); typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
+        typeof(ControllerWindow).GetMethod("QuickMenu", flags)!.Invoke(window, null); await Task.Delay(50);
+        CaptureInteraction("menu-controller"); typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
         Check(window.IsVisible, "Perfil y ajustes se abren en la ventana WPF real");
         go.Invoke(window, ["Logros"]); await Task.Delay(350);
         Check(ControllerDescendants(window).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == "Tus trofeos"), "La pantalla de trofeos es accesible desde la navegación del mando");
+        var pageNext = ControllerDescendants(window).OfType<System.Windows.Controls.Button>().First(button => Equals(button.Content, "→"));
+        pageNext.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(300);
+        Check(System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button pagingButton && (Equals(pagingButton.Content, "→") || Equals(pagingButton.Content, "←")), "Cambiar página de logros conserva el foco en las flechas");
+        CaptureInteraction("trophy-paging");
         var achievementTemplate = (System.Windows.DataTemplate)typeof(ControllerWindow).GetMethod("AchievementRowTemplate", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.Invoke(null, null)!;
         Check(achievementTemplate.LoadContent() is System.Windows.Controls.Grid, "Las filas de logros cargan el icono vectorial de reserva y el conversor de imágenes");
         var trophyImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); trophyImage.Render(window);
@@ -228,6 +252,9 @@ internal static partial class Program
         var homeEncoder = new PngBitmapEncoder(); homeEncoder.Frames.Add(BitmapFrame.Create(homeImage)); using (var imageFile = File.Create(Path.Combine(output, "home.png"))) homeEncoder.Save(imageFile);
         typeof(ControllerWindow).GetField("_screen", flags)!.SetValue(window, "Navegador");
         typeof(ControllerWindow).GetMethod("Render", flags, null, Type.EmptyTypes, null)!.Invoke(window, null);
+        var pointerOutline = (System.Windows.Shapes.Path)typeof(ControllerWindow).GetField("_browserPointerShape", flags)!.GetValue(window)!;
+        Check(pointerOutline.Stroke is SolidColorBrush outlineBrush && outlineBrush.Color == Colors.Black && pointerOutline.StrokeThickness >= 2,
+            "El repintado conserva el contorno negro visible del puntero del mando");
         var createBrowserTab = (Task)typeof(ControllerWindow).GetMethod("CreateBrowserTabAsync", flags)!.Invoke(window, [null, true, 0])!;
         await createBrowserTab;
         typeof(ControllerWindow).GetMethod("SetBrowserReadyState", flags)!.Invoke(window, [true]);
@@ -306,6 +333,13 @@ internal static partial class Program
                 && !(bool)pending.GetType().GetProperty("IsInitialized")!.GetValue(pending)!,
                 "Cerrar una pestaña durante el arranque no reactiva el WebView destruido");
         }
+        typeof(ControllerWindow).GetMethod("HideBrowserKeyboard", flags)!.Invoke(window, null);
+        inputAction.Invoke(window, [ControllerAction.Previous]); await Task.Delay(150);
+        var returnedStoreRoot = (FrameworkElement)typeof(ControllerWindow).GetField("_storeRoot", flags)!.GetValue(window)!;
+        Check(returnedStoreRoot.IsVisible && (string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Ofertas", "L1 desde navegador muestra Ofertas y oculta el navegador");
+        var returnedNavButtons = (Dictionary<string, System.Windows.Controls.Button>)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!;
+        Check(returnedNavButtons["Ofertas"].BorderThickness.Bottom == 3 && returnedNavButtons["Navegador"].BorderThickness.Bottom == 0, "La selección superior coincide con la pantalla al salir del navegador");
+        CaptureInteraction("navigation-offers");
         window.Close(); vm.Dispose();
     }
     private static IEnumerable<DependencyObject> ControllerDescendants(DependencyObject root)

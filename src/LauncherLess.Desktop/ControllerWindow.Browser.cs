@@ -32,7 +32,7 @@ public sealed partial class ControllerWindow
     private readonly Border _browserStatusCard = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(28), CornerRadius = new CornerRadius(10), MaxWidth = 620 };
     private readonly TextBlock _browserStatusText = new() { FontSize = 22, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 18) };
     private readonly Canvas _browserPointerLayer = new() { IsHitTestVisible = false, ClipToBounds = true, Visibility = Visibility.Collapsed };
-    private readonly System.Windows.Shapes.Path _browserPointerShape = new() { Width = 22, Height = 27, Stretch = Stretch.Fill, Data = Geometry.Parse("M2,1 L2,23 L8,17 L12,26 L16,24 L12,15 L21,15 Z"), StrokeThickness = 1.3 };
+    private readonly System.Windows.Shapes.Path _browserPointerShape = new() { Width = 22, Height = 27, Stretch = Stretch.Fill, Data = Geometry.Parse("M2,1 L2,23 L8,17 L12,26 L16,24 L12,15 L21,15 Z"), StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round };
     private Button? _browserRetryButton;
     private readonly TextBlock _browserKeyboardLabel = new() { FontSize = 16, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly List<BrowserTab> _browserTabs = [];
@@ -61,6 +61,7 @@ public sealed partial class ControllerWindow
         public required Grid Page { get; init; }
         public required WebView2CompositionControl View { get; init; }
         public required Button Selector { get; set; }
+        public TextBlock Label { get; } = new();
         public string Title { get; set; } = "Nueva pestaña";
         public bool IsInitialized { get; set; }
         public bool IsInitializing { get; set; }
@@ -362,6 +363,14 @@ public sealed partial class ControllerWindow
         selector.SetResourceReference(StyleProperty, "NavigationButton"); selector.Click += (_, _) => SelectBrowserTab(tab);
         AutomationProperties.SetName(selector, "Pestaña nueva");
         tab.Selector = selector;
+        var tabContent = new DockPanel();
+        var closeTab = new Button { Content = "×", Width = 34, Height = 34, Padding = new Thickness(2), Margin = new Thickness(10, 0, 0, 0) };
+        closeTab.SetResourceReference(StyleProperty, "NavigationButton");
+        closeTab.HorizontalContentAlignment = HorizontalAlignment.Center;
+        AutomationProperties.SetName(closeTab, "Cerrar pestaña");
+        closeTab.Click += (_, e) => { e.Handled = true; CloseBrowserTab(tab); };
+        DockPanel.SetDock(closeTab, Dock.Right); tabContent.Children.Add(closeTab);
+        tab.Label.VerticalAlignment = VerticalAlignment.Center; tabContent.Children.Add(tab.Label); selector.Content = tabContent;
         _browserTabs.Add(tab); _browserTabStrip.Children.Insert(_browserTabStrip.Children.Count - 1, selector);
         _browserNewTabButton.IsEnabled = _browserReady && _browserTabs.Count < BrowserTabLimit;
         view.LostKeyboardFocus += (_, _) => { if (_browserAddressOwnsTyping) _browserAddressOwnsTyping = false; };
@@ -558,21 +567,26 @@ public sealed partial class ControllerWindow
         tab.Selector.SetResourceReference(Border.BorderBrushProperty, _activeBrowserTab == tab ? "AccentBrush" : "LineBrush");
         tab.Selector.SetResourceReference(BackgroundProperty, _activeBrowserTab == tab ? "RaisedBrush" : "CanvasBrush");
         var title = tab.Title.Length > 18 ? tab.Title[..17] + "…" : tab.Title;
-        tab.Selector.Content = (_activeBrowserTab == tab ? "● " : "") + title;
+        tab.Label.Text = title;
         AutomationProperties.SetName(tab.Selector, $"Pestaña: {tab.Title}");
     }
 
     private void CloseActiveBrowserTab()
     {
-        if (_activeBrowserTab is not { } tab) return;
-        ReleaseBrowserMouse();
-        _activeBrowserTab = null;
+        if (_activeBrowserTab is { } tab) CloseBrowserTab(tab);
+    }
+
+    private void CloseBrowserTab(BrowserTab tab)
+    {
         var index = _browserTabs.IndexOf(tab);
+        if (index < 0) return;
+        var wasActive = _activeBrowserTab == tab;
+        if (wasActive) { ReleaseBrowserMouse(); _activeBrowserTab = null; }
         _browserTabs.Remove(tab); _browserPages.Children.Remove(tab.Page); _browserTabStrip.Children.Remove(tab.Selector);
         DisposeBrowserTab(tab);
         _browserNewTabButton.IsEnabled = _browserReady && _browserTabs.Count < BrowserTabLimit;
         if (_browserTabs.Count == 0) { _activeBrowserTab = null; _ = CreateBrowserTabAsync(null, true); }
-        else SelectBrowserTab(_browserTabs[Math.Min(index, _browserTabs.Count - 1)]);
+        else if (wasActive) SelectBrowserTab(_browserTabs[Math.Min(index, _browserTabs.Count - 1)]);
         SaveBrowserSession();
     }
 
@@ -832,13 +846,14 @@ public sealed partial class ControllerWindow
         if (_browserKeyboard.Visibility == Visibility.Visible)
         {
             if (action == ControllerAction.Back) { HideBrowserKeyboard(); return; }
+            if (action == ControllerAction.Context) { SendBrowserKey(0x08); return; }
             if (action == ControllerAction.Search) { _browserShift = !_browserShift; RenderBrowserKeyboard(); return; }
             if (action == ControllerAction.Confirm) { ActivateBrowserKey(_browserKeyboardIndex); return; }
             if (action is ControllerAction.Left or ControllerAction.Right or ControllerAction.Up or ControllerAction.Down)
             {
                 MoveBrowserKeyboardSelection(action); return;
             }
-            if (action == ControllerAction.Menu) BrowserMenu();
+            if (action == ControllerAction.Menu) { ActivateBrowserKey(_browserKeys.FindIndex(button => button.Tag is BrowserKey key && key.Action == "Enter")); }
             return;
         }
         if (action == ControllerAction.Back) { BrowserBack(); return; }
@@ -846,7 +861,9 @@ public sealed partial class ControllerWindow
         { _browserRetryButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); return; }
         if (action == ControllerAction.Context) { _browserToolbarMode = !_browserToolbarMode; if (_browserToolbarMode) FocusBrowserToolbar(); else _activeBrowserTab?.View.Focus(); return; }
         if (action == ControllerAction.Search) { _browserToolbarMode = true; FocusBrowserAddress(); ShowBrowserKeyboard(true); return; }
-        if (action == ControllerAction.Menu) { BrowserMenu(); return; }
+        if (action == ControllerAction.Menu)
+        { var selectedTab = _browserTabs.FirstOrDefault(tab => tab.Selector.IsKeyboardFocusWithin);
+          if (_browserToolbarMode && selectedTab is not null) CloseBrowserTab(selectedTab); else BrowserMenu(); return; }
         if (_browserToolbarMode)
         {
             if (action == ControllerAction.Confirm && System.Windows.Input.Keyboard.FocusedElement is Button button && button.IsEnabled) button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -864,7 +881,7 @@ public sealed partial class ControllerWindow
         panel.Children.Add(Button("Nueva pestaña", () => { Dismiss(); _ = CreateBrowserTabAsync(null, true); }));
         panel.Children.Add(Button("Cerrar esta pestaña", () => { Dismiss(); CloseActiveBrowserTab(); }));
         panel.Children.Add(Button("Borrar cookies y datos de navegación", () => { Dismiss(); _ = ClearBrowserDataAsync(); }));
-        panel.Children.Add(Text("Joystick izquierdo: puntero · joystick derecho: desplazamiento · A: clic · B: atrás · X: controles · Y: teclado · LT/RT: pestañas", 18));
+        panel.Children.Add(Text("Joystick izquierdo: puntero · joystick derecho: desplazamiento · A: clic · B: atrás · X: controles · Y: teclado · LT/RT: pestañas · Teclado: X borrar, Y mayúsculas, Menú intro · Ctrl+T nueva pestaña · Ctrl+W cerrar · Ctrl+Tab cambiar pestaña", 18));
         ShowModal(panel);
     }
 
@@ -891,14 +908,14 @@ public sealed partial class ControllerWindow
     {
         if (_browserKeyboard.Visibility == Visibility.Visible && _browserAddressOwnsTyping == forAddress) return;
         _browserAddressOwnsTyping = forAddress;
-        _browserKeyboardLabel.Text = forAddress ? "Escribir dirección o búsqueda" : "Escribir en la página";
+        _browserKeyboardLabel.Text = (forAddress ? "Dirección o búsqueda" : "Escribir en la página") + " · X: borrar · Y: mayúsculas · Menú: intro";
         _browserStatusCard.Visibility = Visibility.Collapsed;
-        _browserKeyboard.Visibility = Visibility.Visible; _browserShift = false; _browserKeyboardIndex = 0; RenderBrowserKeyboard();
+        _browserKeyboard.Visibility = Visibility.Visible; _browserShift = false; _browserKeyboardIndex = 0; RenderBrowserKeyboard(); UpdateControllerHints(browser: true);
     }
 
     private void HideBrowserKeyboard()
     {
-        _browserKeyboard.Visibility = Visibility.Collapsed; UpdateBrowserStatus();
+        _browserKeyboard.Visibility = Visibility.Collapsed; UpdateBrowserStatus(); UpdateControllerHints(browser: _screen == "Navegador");
     }
 
     private void RenderBrowserKeyboard()
@@ -1066,6 +1083,7 @@ public sealed partial class ControllerWindow
         { SwitchBrowserTab(System.Windows.Input.Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1); e.Handled = true; return true; }
         if (_browserKeyboard.Visibility == Visibility.Visible)
         {
+            if (e.Key == Key.CapsLock) { _browserShift = !_browserShift; RenderBrowserKeyboard(); e.Handled = true; return true; }
             if (e.Key == Key.Escape) { HideBrowserKeyboard(); e.Handled = true; return true; }
             var direction = e.Key switch { Key.Left => ControllerAction.Left, Key.Right => ControllerAction.Right, Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down, _ => (ControllerAction?)null };
             if (direction is { } action) { MoveBrowserKeyboardSelection(action); e.Handled = true; return true; }

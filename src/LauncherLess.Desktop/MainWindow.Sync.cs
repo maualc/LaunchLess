@@ -62,7 +62,7 @@ public partial class MainWindow
                 "running" => "Sincronizando bibliotecas y logros…",
                 _ when _lastSyncCoordinatorStatus?.IsWaitingForNetwork == true => "Conexión estable. Se revisarán las tareas pendientes.",
                 _ when _lastSyncPresentationKey == "paused" => "La sincronización automática se ha reanudado.",
-                _ when _lastSyncPresentationKey == "running" => "La sincronización automática está lista.",
+                _ when _lastSyncPresentationKey == "running" => "",
                 _ => null
             };
             _lastSyncPresentationKey = presentationKey;

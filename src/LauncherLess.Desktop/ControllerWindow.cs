@@ -196,11 +196,12 @@ public sealed partial class ControllerWindow : Window
     {
         if (_screen == "Navegador" && screen != "Navegador") DeactivateControllerBrowser();
         _achievementSummaryCancellation?.Cancel();
+        ++_generation; _refreshing = false;
         if (screen == "Ofertas") _storeExpiry.Start(); else _storeExpiry.Stop();
         if (screen == "Ofertas") _notice.Text = "";
-        _achievementPage = false; _achievementFromHome = false; _screen = screen; _detail = null; _page = 0;
+        _trophyPagingFocus = 0; _achievementPage = false; _achievementFromHome = false; _screen = screen; _detail = null; _page = 0;
         if (screen == "Navegador") { Mouse.OverrideCursor = Cursors.None; Render(); ActivateControllerBrowser(); return; }
-        if (screen == "Ofertas" && _storeSnapshot is null) { _storeLoading = true; Render(); _storeLoading = false; }
+        Render();
         await Safe(ReloadAsync);
     }
     private async Task ReloadAsync()
@@ -256,7 +257,7 @@ public sealed partial class ControllerWindow : Window
             _body.Children.Add(Button("Limpiar filtros", () => { _filter = new("current", "Biblioteca"); Go("Biblioteca"); }));
             _body.Children.Add(Button("Ajustes", () => Go("Ajustes"))); FocusFirst(_body); Fail(error);
         }
-        finally { _refreshing = false; }
+        finally { if (generation == _generation) _refreshing = false; }
     }
     private void Render()
     {
@@ -267,11 +268,14 @@ public sealed partial class ControllerWindow : Window
         _storeRoot.Visibility = _screen == "Ofertas" ? Visibility.Visible : Visibility.Collapsed;
         _browserRoot.Visibility = _screen == "Navegador" ? Visibility.Visible : Visibility.Collapsed;
         _consoleFocus.Visibility = Visibility.Collapsed;
-        foreach (var path in Descendants(_shell).OfType<System.Windows.Shapes.Path>())
+        UpdateControllerHints(browser: _screen == "Navegador");
+        foreach (var path in Descendants(_shell).OfType<System.Windows.Shapes.Path>().Where(path => path != _browserPointerShape))
             if (_screen == "Inicio" && _detail is null) path.Stroke = Brushes.White; else path.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
         foreach (var (name, button) in _navButtons)
         {
             if (_screen == "Inicio" && _detail is null) button.Foreground = Brushes.White; else button.SetResourceReference(ForegroundProperty, "TextBrush");
+            button.BorderThickness = new Thickness(0, 0, 0, name == _screen ? 3 : 0);
+            button.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
             if (name == _screen) foreach (var icon in Descendants(button).OfType<System.Windows.Shapes.Path>()) icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
         }
         if (_screen == "Navegador")
@@ -347,9 +351,14 @@ public sealed partial class ControllerWindow : Window
     private void Achievements() => RenderGameAchievements();
     private void Profile()
     {
-        _body.Children.Add(Text("Tiempo jugado", 20)); BoundText(_body, "Profile.PlaytimeLabel", 32);
-        _body.Children.Add(Text("Juegos", 20)); BoundText(_body, "Profile.GamesTotal");
-        _body.Children.Add(Text("Platinos", 20)); BoundText(_body, "Profile.PlatinumGames");
+        var stats = new UniformGrid { Columns = 3, Margin = new Thickness(0, 16, 0, 32) };
+        foreach (var metric in new[] { ("Tiempo jugado", "Profile.PlaytimeLabel"), ("Juegos en tu biblioteca", "Profile.GamesTotal"), ("Juegos completados", "Profile.PlatinumGames") })
+        {
+            var column = new StackPanel { Margin = new Thickness(0, 0, 28, 0) };
+            BoundText(column, metric.Item2, 32); column.Children.Add(Text(metric.Item1, 20)); stats.Children.Add(column);
+        }
+        _body.Children.Add(stats); _body.Children.Add(Text("Tu actividad", 28));
+        _body.Children.Add(Text("Selecciona el periodo con izquierda o derecha.", 18));
         var period = new ComboBox { ItemsSource = _vm.ActivityPeriodOptions, MinHeight = 56, FontSize = 24 };
         period.SetBinding(ComboBox.SelectedItemProperty, new Binding("SelectedActivityPeriod") { Mode = BindingMode.TwoWay }); _body.Children.Add(period);
         var list = new ListBox { ItemsSource = _vm.ActivityWeeks, DisplayMemberPath = "Tooltip", FontSize = 22, MaxHeight = Height * .55 }; _body.Children.Add(list); FocusFirst(_body);
@@ -427,7 +436,7 @@ public sealed partial class ControllerWindow : Window
     }
     private void QuickMenu()
     {
-        var panel = new StackPanel(); panel.Children.Add(Text("LauncherLess", 32)); panel.Children.Add(Text(SyncStatus, 20)); BoundText(panel, "StatusMessage", 20);
+        var panel = new StackPanel(); panel.Children.Add(Text("LauncherLess", 32));
         foreach (var screen in new[] { "Inicio", "Biblioteca", "Ofertas", "Perfil", "Ajustes" }) panel.Children.Add(Button(screen, () => { Dismiss(); Go(screen); }));
         panel.Children.Add(AsyncButton("Actualizar biblioteca", async () => { await _vm.RefreshAsync(); Dismiss(); await ReloadAsync(); }));
         panel.Children.Add(Button("Conexiones y sincronización", () => _desktop(3)));
@@ -495,7 +504,11 @@ public sealed partial class ControllerWindow : Window
         if (_swap) action = action == ControllerAction.Confirm ? ControllerAction.Back : action == ControllerAction.Back ? ControllerAction.Confirm : action;
         Mouse.OverrideCursor = Cursors.None;
         UpdateControllerHints(browser: _screen == "Navegador");
-        if (_screen == "Navegador" && _modal is null && _browserToolbarMode && IsNavigationButton(System.Windows.Input.Keyboard.FocusedElement)
+        if (action is ControllerAction.Next or ControllerAction.Previous && _modal is null)
+        {
+        var screens = new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Navegador", "Perfil", "Ajustes" }; var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : screens.Length - 1)) % screens.Length]); return;
+        }
+        if (_modal is null && (_screen != "Navegador" || _browserToolbarMode) && IsNavigationButton(System.Windows.Input.Keyboard.FocusedElement)
             && action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right)
         { MoveNavigationFocus(action); return; }
         if (_screen == "Navegador" && _modal is null && _browserToolbarMode && action == ControllerAction.Up
@@ -506,10 +519,6 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Back) { Back(); return; }
         if (action == ControllerAction.Menu) { if (_modal is not null) Dismiss(); else QuickMenu(); return; }
         if (action == ControllerAction.Search && _modal is null) { Search(); return; }
-        if (action is ControllerAction.Next or ControllerAction.Previous && _modal is null)
-        {
-        var screens = new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Navegador", "Perfil", "Ajustes" }; var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : screens.Length - 1)) % screens.Length]); return;
-        }
         if (action == ControllerAction.Context && _modal is null) { if (_focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game); return; }
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
         if (_modal is null && focused is Button { Tag: long } cover && _screen == "Biblioteca" && action is ControllerAction.Left or ControllerAction.Right)
@@ -518,6 +527,10 @@ public sealed partial class ControllerWindow : Window
             if (action == ControllerAction.Right && index == _covers.Count - 1 && (_page + 1) * 12 < _games.Count) { _page++; _focusedGame = _games[_page * 12].Id; Render(); return; }
             if (action == ControllerAction.Left && index == 0 && _page > 0) { _page--; _focusedGame = _games[Math.Min(_games.Count - 1, _page * 12 + 11)].Id; Render(); return; }
         }
+        if (focused is ComboBox selectedCombo && action == ControllerAction.Confirm)
+        { selectedCombo.SelectedIndex = (selectedCombo.SelectedIndex + 1) % Math.Max(1, selectedCombo.Items.Count); return; }
+        if (focused is Slider slider && action is ControllerAction.Left or ControllerAction.Right)
+        { slider.Value = Math.Clamp(slider.Value + (action == ControllerAction.Right ? 1 : -1) * slider.SmallChange, slider.Minimum, slider.Maximum); return; }
         if (action == ControllerAction.Confirm)
         {
             if (focused is Button button && button.IsEnabled) button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -537,6 +550,13 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Up && IsNavigationButton(next) && _modal is null) { FocusCurrentSection(); return; }
         if (action == ControllerAction.Up && _modal is null && focused is not null && IsInside(focused, _contentHost)
             && (next is null || !IsInside(next, _contentHost))) { FocusCurrentSection(); return; }
+        if (_modal is not null && action is ControllerAction.Up or ControllerAction.Down)
+        {
+            var controls = Descendants(_modal).OfType<Control>().Where(c => c.Focusable && c.IsEnabled && c.IsVisible && c is ButtonBase or ComboBox or TextBox or Slider or ListBox).ToList();
+            var index = controls.FindIndex(c => c == focused);
+            if (controls.Count > 0) { var target = controls[(index + (action == ControllerAction.Down ? 1 : controls.Count - 1)) % controls.Count]; target.Focus(); target.BringIntoView(); }
+            return;
+        }
         if (next is not null && (_modal is null || IsInside(next, _modal))) { next.Focus(); next.BringIntoView(); }
     }
     private bool IsNavigationButton(IInputElement? element) => element is Button button && _navButtons.Values.Contains(button);
@@ -548,7 +568,10 @@ public sealed partial class ControllerWindow : Window
     private void MoveNavigationFocus(ControllerAction action)
     {
         if (System.Windows.Input.Keyboard.FocusedElement is not Button focused) return;
-        if (action is ControllerAction.Up or ControllerAction.Down) { FocusCurrentSection(); return; }
+        if (action == ControllerAction.Up) return;
+        if (action == ControllerAction.Down)
+        { if (_screen == "Navegador") { _browserToolbarMode = true; FocusBrowserToolbar(); }
+          else FocusFirst(_screen == "Ofertas" ? _storeRoot : _body); return; }
         var navigation = new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Navegador", "Perfil", "Ajustes" };
         var index = Array.FindIndex(navigation, name => _navButtons.TryGetValue(name, out var button) && button == focused);
         if (index >= 0) _navButtons[navigation[(index + (action == ControllerAction.Left ? navigation.Length - 1 : 1)) % navigation.Length]].Focus();
@@ -563,11 +586,12 @@ public sealed partial class ControllerWindow : Window
         {
             AddHintText("Joystick izq. · puntero"); AddHintText("Joystick der. · desplazar");
         }
-        AddActionHint(confirmButton, playStation, browser ? "Clic" : "Aceptar");
+        AddActionHint(confirmButton, playStation, browser ? (_browserKeyboard.Visibility == Visibility.Visible ? "Escribir" : "Clic") : "Aceptar");
         AddActionHint(cancelButton, playStation, browser ? "Atrás" : "Volver");
         if (browser)
         {
-            AddActionHint(2, playStation, "Controles"); AddActionHint(3, playStation, "Buscar/teclado");
+            AddActionHint(2, playStation, _browserKeyboard.Visibility == Visibility.Visible ? "Borrar" : "Controles"); AddActionHint(3, playStation, _browserKeyboard.Visibility == Visibility.Visible ? "Mayúsculas" : "Buscar/teclado");
+            AddHintText(_browserKeyboard.Visibility == Visibility.Visible ? "Menú · intro" : "Menú en pestaña · cerrar");
             AddHintText("LT/RT · pestañas");
         }
         else AddHintText("Esc · volver    F11 · escritorio");
@@ -597,5 +621,5 @@ public sealed partial class ControllerWindow : Window
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     { for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) { var child = VisualTreeHelper.GetChild(root, i); yield return child; foreach (var nested in Descendants(child)) yield return nested; } }
     private void VmChanged(object? sender, PropertyChangedEventArgs e)
-    { if (e.PropertyName == nameof(MainViewModel.StatusMessage)) _notice.Text = _vm.StatusMessage; }
+    { if (e.PropertyName == nameof(MainViewModel.StatusMessage)) _notice.Text = _vm.StatusMessage.Contains("automática está lista", StringComparison.OrdinalIgnoreCase) ? "" : _vm.StatusMessage; }
 }
