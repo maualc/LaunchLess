@@ -16,7 +16,7 @@ public sealed record SyncCoordinatorStatus(
     bool IsRunning,
     bool HasPendingManualRequest,
     bool IsInMaintenance,
-    string? ActiveProvider);
+    string? ActiveProvider, int Percentage = 0);
 
 public sealed class SyncCoordinator : IAsyncDisposable
 {
@@ -47,6 +47,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
     private bool _disposed;
     private long _connectivityGeneration;
     private string? _activeProvider;
+    private int _syncWorkTotal, _syncWorkFinished;
 
     public SyncCoordinator(LibraryStore store, Func<string, bool> canSync,
         Func<string, CancellationToken, Task<int>> syncLibrary,
@@ -266,18 +267,22 @@ public sealed class SyncCoordinator : IAsyncDisposable
     {
         var syncSetting = await _store.GetPreferenceAsync("sync.enabled", ct).ConfigureAwait(false);
         var librarySyncEnabled = force || !bool.TryParse(syncSetting ?? "true", out var enabled) || enabled;
+        var offersSetting = await _store.GetPreferenceAsync("offers.autoRefresh", ct).ConfigureAwait(false);
+        var offersEnabled = !bool.TryParse(offersSetting ?? "true", out var autoRefresh) || autoRefresh;
+        var providersForPass = librarySyncEnabled ? new[] { "Steam", "Epic" }.Where(_canSync).ToArray() : [];
+        lock (_stateGate) { _syncWorkFinished = 0; _syncWorkTotal = providersForPass.Sum(provider => 1 + (_canSyncAchievements(provider) ? force ? 1 : 2 : 0)) + (offersEnabled && _syncOffers is not null ? 1 : 0); }
         var jobs = new List<Task>();
         if (librarySyncEnabled)
         {
-            var providers = new[] { "Steam", "Epic" }.Where(_canSync).ToArray();
+            var providers = providersForPass;
             jobs.AddRange(providers.Select(provider => RunProviderAsync(provider, force, ct, networkToken, callerToken)));
         }
 
-        var offersSetting = await _store.GetPreferenceAsync("offers.autoRefresh", ct).ConfigureAwait(false);
-        var offersEnabled = !bool.TryParse(offersSetting ?? "true", out var autoRefresh) || autoRefresh;
         if (offersEnabled && _syncOffers is not null)
             jobs.Add(RunOffersIfDueAsync(ct, networkToken, callerToken));
         if (jobs.Count > 0) await Task.WhenAll(jobs).ConfigureAwait(false);
+        lock (_stateGate) { _syncWorkFinished = _syncWorkTotal; }
+        RaiseStatus(Status);
     }
 
     private async Task RunOffersIfDueAsync(CancellationToken ct, CancellationToken networkToken, CancellationToken callerToken)
@@ -304,7 +309,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch { }
             }
-            await RunJobIfDueAsync("offers-refresh", provider, cadence, false,
+            await RunTrackedJobAsync("offers-refresh", provider, cadence, false,
                 token => _syncOffers!(token), ct, networkToken, callerToken).ConfigureAwait(false);
         }
         finally
@@ -330,15 +335,15 @@ public sealed class SyncCoordinator : IAsyncDisposable
             SetActiveProvider(provider);
             var intervalText = await _store.GetPreferenceAsync("sync.intervalHours", ct).ConfigureAwait(false) ?? "4";
             var interval = int.TryParse(intervalText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours) && hours is 1 or 4 or 12 or 24 ? hours : 4;
-            await RunJobIfDueAsync("library", provider, TimeSpan.FromHours(interval), force, token => _syncLibrary(provider, token), ct, networkToken, callerToken).ConfigureAwait(false);
+            await RunTrackedJobAsync("library", provider, TimeSpan.FromHours(interval), force, token => _syncLibrary(provider, token), ct, networkToken, callerToken).ConfigureAwait(false);
             if (_canSyncAchievements(provider) && force)
-                await RunJobIfDueAsync("achievements-weekly", provider, TimeSpan.FromDays(7), true,
+                await RunTrackedJobAsync("achievements-weekly", provider, TimeSpan.FromDays(7), true,
                     token => _syncAchievements(provider, true, token), ct, networkToken, callerToken).ConfigureAwait(false);
             else if (_canSyncAchievements(provider))
             {
-                await RunJobIfDueAsync("achievements-daily", provider, TimeSpan.FromDays(1), false,
+                await RunTrackedJobAsync("achievements-daily", provider, TimeSpan.FromDays(1), false,
                     token => _syncAchievements(provider, false, token), ct, networkToken, callerToken).ConfigureAwait(false);
-                await RunJobIfDueAsync("achievements-weekly", provider, TimeSpan.FromDays(7), false,
+                await RunTrackedJobAsync("achievements-weekly", provider, TimeSpan.FromDays(7), false,
                     token => _syncAchievements(provider, true, token), ct, networkToken, callerToken).ConfigureAwait(false);
             }
         }
@@ -347,6 +352,18 @@ public sealed class SyncCoordinator : IAsyncDisposable
             if (acquiredProvider) gate!.Release();
             if (acquiredSlot) _providerSlots.Release();
             SetActiveProvider(null);
+        }
+    }
+
+    private async Task RunTrackedJobAsync(string kind, string provider, TimeSpan cadence, bool force,
+        Func<CancellationToken, Task<int>> action, CancellationToken ct, CancellationToken networkToken, CancellationToken callerToken)
+    {
+        try { await RunJobIfDueAsync(kind, provider, cadence, force, action, ct, networkToken, callerToken).ConfigureAwait(false); }
+        finally
+        {
+            SyncCoordinatorStatus status;
+            lock (_stateGate) { _syncWorkFinished++; status = SnapshotUnsafe(); }
+            RaiseStatus(status);
         }
     }
 
@@ -569,7 +586,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
         _activeTick is not null,
         _forcePending,
         _isInMaintenance,
-        _activeProvider);
+        _activeProvider, _syncWorkTotal == 0 ? 0 : Math.Clamp(_syncWorkFinished * 100 / _syncWorkTotal, 0, 100));
 
     private void RaiseStatus(SyncCoordinatorStatus status)
     {

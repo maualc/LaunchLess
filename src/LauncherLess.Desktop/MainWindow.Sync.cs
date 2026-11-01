@@ -41,6 +41,7 @@ public partial class MainWindow
                             : status.IsRunning
                                 ? "Sincronizando bibliotecas y logros"
                                 : "Sincronización lista");
+        if (status.IsRunning) trayText += $" ({status.Percentage}%)";
         _trayIcon.Text = $"LauncherLess · {trayText}";
         if (_controllerWindow is not null) _controllerWindow.SyncStatus = trayText;
         if (_syncStatusMenuItem is { } statusMenu) statusMenu.Text = trayText;
@@ -68,6 +69,7 @@ public partial class MainWindow
             _lastSyncPresentationKey = presentationKey;
             if (message is not null) _viewModel.SetStatusMessage(message);
         }
+        if (presentationKey == "running") _viewModel.SetStatusMessage(LocalizationService.Translate("Sincronizando bibliotecas y logros…") + $" ({status.Percentage}%)");
         _lastSyncCoordinatorStatus = status;
     }
 

@@ -255,12 +255,25 @@ internal static partial class Program
             desktop.Children.Remove(view); controller.Children.Add(view); window.Content = controller; view.SetControllerMode(true);
             var navigation = (WrapPanel)typeof(StorefrontBrowserView).GetField("_controls", flags)!.GetValue(view)!;
             Check(navigation.Children.OfType<Button>().Count() == 5
-                && navigation.Children.OfType<Button>().All(button => button.Content is FrameworkElement && button.Width == 48
+                && navigation.Children.OfType<Button>().All(button => button.Content is FrameworkElement && button.Width == 34 && button.MinHeight == 32
                     && !string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(button))),
-                "El navegador de tiendas con mando usa cinco iconos con controles amplios y nombres accesibles");
+                "El navegador de tiendas con mando usa cinco iconos compactos y nombres accesibles");
             Check(navigation.Children.OfType<Button>().Take(3).Select(button => (button.Content as TextBlock)?.Text).SequenceEqual(new[] { "←", "→", "↻" }),
                 "Tiendas en consola reutiliza los símbolos de atrás, adelante y recargar del navegador");
             await view.OpenAsync("Steam");
+            window.Activate(); await Task.Delay(100); window.UpdateLayout();
+            var backControl = navigation.Children.OfType<Button>().First();
+            var nativeClicks = 0;
+            RoutedEventHandler clickedChrome = (_, _) => nativeClicks++;
+            backControl.Click += clickedChrome;
+            typeof(StorefrontBrowserView).GetField("_pointer", flags)!.SetValue(view,
+                backControl.TranslatePoint(new Point(backControl.ActualWidth / 2, backControl.ActualHeight / 2), view));
+            typeof(StorefrontBrowserView).GetField("_toolbar", flags)!.SetValue(view, false);
+            view.HandleSample(new ControllerSample([ControllerAction.Confirm], 0, 0, 0, 0, 0, 0), false);
+            view.HandleSample(ControllerSample.Empty, false);
+            Check(nativeClicks == 1, "El puntero virtual puede pulsar Atrás en la barra nativa de tiendas");
+            backControl.Click -= clickedChrome;
+
             Check(host.View.CoreWebView2 == core && core.Source == host.Store.Home.AbsoluteUri,
                 "Entrar en Tiendas en consola conserva la instancia de Steam y su dirección");
             Check(host.View.CoreWebView2 == core, "Cambiar a mando conserva exactamente la página y el carrito");

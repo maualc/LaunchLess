@@ -1,4 +1,5 @@
 using System.Windows.Documents;
+using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Storefronts;
 using Microsoft.Web.WebView2.Core;
@@ -36,6 +37,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private long _selectionGeneration;
     private int _keyIndex;
     private Point _pointer;
+    private readonly VirtualPointer _chromePointer = new();
     private DateTime _sampleUtc;
     private double _scrollX, _scrollY;
     public event Action? FocusNavigation;
@@ -67,9 +69,12 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         AutomationProperties.SetName(_address, LocalizationService.Translate("Dirección de la tienda"));
         _address.KeyDown += (_, e) => { if (e.Key == Key.Enter) { NavigateAddress(); e.Handled = true; } };
         SetRow(_viewport, 2); Children.Add(_viewport);
-        _pointerLayer.Children.Add(_pointerShape); _viewport.Children.Add(_pointerLayer);
+        _pointerLayer.Children.Add(_pointerShape); SetRowSpan(_pointerLayer, 4); SetZIndex(_pointerLayer, 50); Children.Add(_pointerLayer);
         _keyboard.SetResourceReference(BackgroundProperty, "SurfaceBrush"); _keyboard.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
         _viewport.Children.Add(_keyboard);
+        var noticeStyle = new Style(typeof(TextBlock));
+        noticeStyle.Triggers.Add(new Trigger { Property = TextBlock.TextProperty, Value = "", Setters = { new Setter(VisibilityProperty, Visibility.Collapsed) } });
+        _notice.Style = noticeStyle;
         SetRow(_notice, 3); Children.Add(_notice);
         IsVisibleChanged += (_, _) => { if (!IsVisible) Deactivate(); };
         PreviewKeyDown += OnKey;
@@ -112,18 +117,21 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
 
     public void SetControllerMode(bool controller)
     {
-        Deactivate(); _controller = controller; TextElement.SetFontSize(this, controller ? 18 : 14);
+        Deactivate(); _controller = controller; TextElement.SetFontSize(this, controller ? 15 : 14);
         foreach (var (button, icon) in _navigationButtons)
         {
-            button.Width = controller ? 48 : 38;
-            button.MinHeight = controller ? 48 : 38;
-            icon.Width = icon.Height = controller ? 24 : 18;
+            button.Width = controller ? 34 : 38;
+            button.MinHeight = controller ? 32 : 38;
+            icon.Width = icon.Height = controller ? 17 : 18;
             button.Padding = new Thickness(8);
             var symbol = button.Tag switch { "Atrás" => "←", "Adelante" => "→", "Recargar / detener" => "↻", _ => null };
-            button.Content = controller && symbol is not null ? new TextBlock { Text = symbol, FontSize = 22, VerticalAlignment = VerticalAlignment.Center } : icon;
+            button.Content = controller && symbol is not null ? new TextBlock { Text = symbol, FontSize = 17, VerticalAlignment = VerticalAlignment.Center } : icon;
             button.ToolTip = controller ? null : AutomationProperties.GetName(button);
         }
-        _toolbar = true; _sampleUtc = default;
+        _address.Padding = controller ? new Thickness(8, 3, 8, 3) : new Thickness(12, 9, 12, 9);
+        _address.MinHeight = controller ? 32 : 38;
+        Margin = controller ? new Thickness(0) : new Thickness(16, 8, 16, 8);
+        _toolbar = false; _sampleUtc = default;
     }
 
     public async Task OpenAsync(string provider, Uri? destination = null, bool signIn = false)
@@ -206,7 +214,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         _current = host; host.Visibility = Visibility.Visible;
         foreach (var button in _selectors.Children.OfType<Button>())
             button.SetResourceReference(Border.BorderBrushProperty, Equals(button.Tag, host.Store.Id) ? "AccentBrush" : "LineBrush");
-        _toolbar = true; _pointer = new(Math.Max(0, _viewport.ActualWidth / 2), Math.Max(0, _viewport.ActualHeight / 2));
+        _toolbar = false; _pointer = new(Math.Max(0, ActualWidth / 2), Math.Max(0, ActualHeight / 2));
         UpdateAddress(); _notice.Text = "";
     }
 
@@ -268,7 +276,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         ReleaseMouse(); HideKeyboard(); _pointerLayer.Visibility = Visibility.Collapsed; _sampleUtc = default;
         foreach (var host in _pages.Values) if (host.Core is { } core) core.IsMuted = true;
     }
-    public void ActivatePresentation() { if (Core is { } core) core.IsMuted = false; _toolbar = true; }
+    public void ActivatePresentation() { if (Core is { } core) core.IsMuted = false; _toolbar = false; }
 
     public async Task EnsureInitialPageAsync()
     {
@@ -308,11 +316,13 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         if (sample.LeftTrigger > 16000 && !_leftTrigger) SwitchStore(-1);
         if (sample.RightTrigger > 16000 && !_rightTrigger) SwitchStore(1);
         _leftTrigger = sample.LeftTrigger > 16000; _rightTrigger = sample.RightTrigger > 16000;
+        if (Math.Abs((int)sample.LeftX) > 6000 || Math.Abs((int)sample.LeftY) > 6000) _toolbar = false;
         if (_toolbar || KeyboardVisible) { ReleaseMouse(); _pointerLayer.Visibility = Visibility.Collapsed; return; }
-        _pointer = new(Math.Clamp(_pointer.X + WebViewInput.Axis(sample.LeftX) * 1050 * seconds, 0, Math.Max(0, _viewport.ActualWidth - 22)), Math.Clamp(_pointer.Y + WebViewInput.Axis(sample.LeftY) * 1050 * seconds, 0, Math.Max(0, _viewport.ActualHeight - 27)));
+        _pointer = new(Math.Clamp(_pointer.X + WebViewInput.Axis(sample.LeftX) * 1050 * seconds, 0, Math.Max(0, ActualWidth - 22)), Math.Clamp(_pointer.Y + WebViewInput.Axis(sample.LeftY) * 1050 * seconds, 0, Math.Max(0, ActualHeight - 27)));
         _pointerLayer.Visibility = Visibility.Visible; Canvas.SetLeft(_pointerShape, _pointer.X); Canvas.SetTop(_pointerShape, _pointer.Y);
         try
         {
+            if (_chromePointer.Update(this, _pointer, sample.Actions.Contains(swap ? ControllerAction.Back : ControllerAction.Confirm))) { ReleaseMouse(); return; }
             SendMouse(CoreWebView2MouseEventKind.Move);
             _scrollX += WebViewInput.Axis(sample.RightX) * 2400 * seconds; _scrollY += WebViewInput.Axis(sample.RightY) * 2400 * seconds;
             var x = (int)(_scrollX / 120) * 120; var y = (int)(_scrollY / 120) * 120;
@@ -326,7 +336,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private void SendMouse(CoreWebView2MouseEventKind kind, uint data = 0)
     {
         if (_current?.ActiveView is not { } view || view.CoreWebView2 is null) return;
-        var point = _viewport.TranslatePoint(_pointer, view);
+        var point = TranslatePoint(_pointer, view);
         if (kind == CoreWebView2MouseEventKind.LeftButtonUp) point = new(Math.Clamp(point.X, 0, Math.Max(0, view.ActualWidth - 1)), Math.Clamp(point.Y, 0, Math.Max(0, view.ActualHeight - 1)));
         else if (point.X < 0 || point.Y < 0 || point.X >= view.ActualWidth || point.Y >= view.ActualHeight) return;
         WebViewInput.Mouse(view, kind, _mouseDown ? CoreWebView2MouseEventVirtualKeys.LeftButton : CoreWebView2MouseEventVirtualKeys.None, data, point);

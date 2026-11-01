@@ -48,24 +48,24 @@ public sealed partial class EpicLibrarySyncService(EpicApiClient api, EpicSessio
                     else games.Add(new EpicOwnedGame(item, catalog.Title.Length > 0 ? catalog.Title : item.Title is { Length: > 0 } ? item.Title : item.AppName, catalog.ManagedBy, catalog));
                 }
                 catch (EpicApiException exception) when (exception.Failure is EpicFailure.Service or EpicFailure.Protocol or EpicFailure.RateLimited) { Interlocked.Increment(ref pending); }
-                progress?.Report($"Consultando catálogo de Epic · {Interlocked.Increment(ref completed)} de {items.Count}…");
+                progress?.Report($"Consultando catálogo de Epic · {Interlocked.Increment(ref completed)} de {items.Count} ({(items.Count == 0 ? 100 : 10 + Volatile.Read(ref completed) * 60 / items.Count)}%)…");
             });
             _log.Write(operation,EpicDiagnosticStage.CatalogRead);
             foreach (var failure in _cache.StoreMetadataFailureCategories)
                 _log.Write(operation,EpicDiagnosticStage.StoreMetadataUnavailable,failure);
-            progress?.Report("Comprobando instalaciones locales de Epic…");
+            progress?.Report("Comprobando instalaciones locales de Epic… (70%)");
             var installed = await Task.Run(() => _scanner.Scan(), ct);
             _log.Write(operation,EpicDiagnosticStage.InstallationsScanned);
             // Local discovery has no ownership semantics; the account snapshot below is atomic.
             var local = await store.UpsertInstalledGamesAsync(installed.Games, ct);
-            progress?.Report("Guardando la biblioteca de Epic…");
+            progress?.Report("Guardando la biblioteca de Epic… (75%)");
             var report = await store.ApplyEpicSnapshotAsync(new EpicLibrarySnapshot(session.AccountId, items, games.ToArray(), installed, excluded, pending, onlyInstalled), ct);
             LastInventoryCommitted=true;
             _log.Write(operation,EpicDiagnosticStage.InventoryStored);
-            progress?.Report("Importando metadatos de Epic…");
+            progress?.Report("Importando metadatos de Epic… (80%)");
             var metadataUpdated = await store.ApplyEpicCatalogMetadataAsync(session.AccountId, games.ToArray(), ct);
             _log.Write(operation,EpicDiagnosticStage.StoreMetadataImported);
-            progress?.Report("Actualizando horas de Epic…");
+            progress?.Report("Actualizando horas de Epic… (85%)");
             IReadOnlyDictionary<string,long>? times = null;
             try { times = await AuthorizedAsync(s=>api.GetPlaytimeAsync(s, ct)); }
             catch (EpicApiException) { }
@@ -75,7 +75,7 @@ public sealed partial class EpicLibrarySyncService(EpicApiClient api, EpicSessio
             await Parallel.ForEachAsync(mediaGames,new ParallelOptions{MaxDegreeOfParallelism=3,CancellationToken=ct},async(game,token)=>
             {
                 media.Add(await _cache.GetMediaAsync(game, token));
-                progress?.Report($"Actualizando imágenes de Epic · {Interlocked.Increment(ref mediaCompleted)} de {mediaGames.Length}…");
+                progress?.Report($"Actualizando imágenes de Epic · {Interlocked.Increment(ref mediaCompleted)} de {mediaGames.Length} ({(mediaGames.Length == 0 ? 100 : 85 + Volatile.Read(ref mediaCompleted) * 15 / mediaGames.Length)}%)…");
             });
             var enrichment = await store.ApplyEpicEnrichmentAsync(session.AccountId, times, media.ToArray(), ct);
             _log.Write(operation,EpicDiagnosticStage.Completed);

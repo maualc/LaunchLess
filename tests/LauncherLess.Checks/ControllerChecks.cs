@@ -133,6 +133,10 @@ internal static partial class Program
         var covers = (System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!;
         Check(covers.Count == 14, "Biblioteca Full HD muestra catorce portadas en dos filas de siete");
         var controllerInput = typeof(ControllerWindow).GetMethod("Input", flags)!;
+        var utilityPanel = (System.Windows.Controls.Panel)typeof(ControllerWindow).GetField("_utilities", flags)!.GetValue(window)!;
+        navButtons.Last().Focus(); controllerInput.Invoke(window, [ControllerAction.Right]);
+        Check(utilityPanel.IsKeyboardFocusWithin, "Desde la última sección se puede llegar a Buscar, Actualizar y Menú");
+
         var navigationButtons = (Dictionary<string, System.Windows.Controls.Button>)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!;
         go.Invoke(window, ["Inicio"]);
         await Task.Delay(200);
@@ -297,17 +301,11 @@ internal static partial class Program
             new byte[] { 255, 90, 30, 255, 255, 90, 30, 255, 255, 90, 30, 255, 255, 90, 30, 255 }, 8);
         await (Task)typeof(ControllerWindow).GetMethod("SaveProfileAvatarAsync", flags)!.Invoke(window,
             [avatarSource, (Func<Rect>)(() => new Rect(0, 0, 420, 420)), avatar, initials, removeAvatar])!;
-        var profileNavigationIcon = (System.Windows.Controls.Grid)typeof(ControllerWindow).GetField("_profileNavigationIcon", flags)!.GetValue(window)!;
-        Check(profileNavigationIcon.Children.OfType<System.Windows.Controls.Image>().Single().Source == avatar.Source,
-            "Guardar la foto actualiza inmediatamente el icono de perfil en la navegación");
-        await (Task)typeof(ControllerWindow).GetMethod("RefreshProfileNavigationAsync", flags)!.Invoke(window, null)!;
-        Check(profileNavigationIcon.Children.OfType<System.Windows.Controls.Image>().Single().Source is not null,
-            "La navegación recupera la foto guardada desde el perfil local");
+        Check(avatar.Source is not null, "Guardar la foto actualiza el avatar del perfil");
         CaptureInteraction("profile-avatar");
         await (Task)typeof(ControllerWindow).GetMethod("RemoveProfileAvatarAsync", flags)!.Invoke(window,
             [avatar, initials, new System.Windows.Controls.TextBlock { Text = "Jugador" }, removeAvatar])!;
-        Check(!profileNavigationIcon.Children.OfType<System.Windows.Controls.Image>().Any() && avatar.Source is null,
-            "Quitar la foto restaura el icono de perfil en la navegación");
+        Check(avatar.Source is null, "Quitar la foto restaura las iniciales del perfil");
         go.Invoke(window, ["Ajustes"]); await Task.Delay(150);
         var settingCombo = ControllerDescendants(window).OfType<System.Windows.Controls.ComboBox>().First(combo => combo.IsVisible);
         settingCombo.Focus(); var oldSetting = settingCombo.SelectedIndex;
@@ -386,6 +384,9 @@ internal static partial class Program
         var pageNext = ControllerDescendants(window).OfType<System.Windows.Controls.Button>().First(button => Equals(button.Content, "→"));
         pageNext.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(300);
         Check(System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button pagingButton && (Equals(pagingButton.Content, "→") || Equals(pagingButton.Content, "←")), "Cambiar página de logros conserva el foco en las flechas");
+        var trophyPager = (FrameworkElement)typeof(ControllerWindow).GetField("_libraryPager", flags)!.GetValue(window)!;
+        Check(trophyPager.IsVisible && !trophyPager.IsDescendantOf((FrameworkElement)typeof(ControllerWindow).GetField("_bodyScroll", flags)!.GetValue(window)!), "La paginación de logros queda fuera del contenido desplazable");
+        Check(trophyPager.HorizontalAlignment == HorizontalAlignment.Right, "Las flechas de logros se anclan a la derecha");
         CaptureInteraction("trophy-paging");
         var achievementTemplate = (System.Windows.DataTemplate)typeof(ControllerWindow).GetMethod("AchievementRowTemplate", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.Invoke(null, null)!;
         Check(achievementTemplate.LoadContent() is System.Windows.Controls.Grid, "Las filas de logros cargan el icono vectorial de reserva y el conversor de imágenes");

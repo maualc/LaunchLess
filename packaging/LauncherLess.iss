@@ -25,8 +25,8 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName={#AppName} {#AppVersion}
 UninstallDisplayIcon={app}\{#AppExeName}
-VersionInfoVersion=0.11.4.0
-VersionInfoProductVersion=0.11.4.0
+VersionInfoVersion=0.11.5.0
+VersionInfoProductVersion=0.11.5.0
 CloseApplications=yes
 RestartApplications=no
 

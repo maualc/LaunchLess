@@ -53,6 +53,7 @@ public sealed partial class ControllerWindow
         if (playCopy is not null)
         {
             var play = AsyncButton(InitialActionLabel(playCopy), () => RunPrimaryActionAsync(game, playCopy));
+            play.Tag = "console-play";
             play.SetResourceReference(StyleProperty, "PrimaryButton");
             play.SetResourceReference(ForegroundProperty, "AccentTextBrush");
             play.MinWidth = 190;
@@ -157,6 +158,7 @@ public sealed partial class ControllerWindow
         if (selectedCopy is not null)
         {
             _detailPrimaryButton = AsyncButton(InitialActionLabel(selectedCopy), () => RunDetailPrimaryActionAsync(game, generation));
+            _detailPrimaryButton.Tag = "console-play";
             _detailPrimaryButton.SetResourceReference(StyleProperty, "PrimaryButton");
             _detailPrimaryButton.SetResourceReference(ForegroundProperty, "AccentTextBrush");
             _detailPrimaryButton.FontSize = 25;

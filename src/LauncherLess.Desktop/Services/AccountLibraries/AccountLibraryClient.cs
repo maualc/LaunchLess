@@ -6,8 +6,9 @@ namespace LauncherLess.Desktop.Services.AccountLibraries;
 
 public sealed class AccountLibraryClient(HttpClient http)
 {
-    public async Task<AccountLibrarySnapshot> ReadGogAsync(CancellationToken ct)
+    public async Task<AccountLibrarySnapshot> ReadGogAsync(CancellationToken ct, IProgress<int>? progress = null)
     {
+        progress?.Report(0);
         using var account = await GetAsync("https://menu.gog.com/v1/account/basic", ct);
         var root = account.RootElement;
         if (!root.TryGetProperty("isLoggedIn", out var logged) || logged.ValueKind != JsonValueKind.True)
@@ -25,6 +26,7 @@ public sealed class AccountLibraryClient(HttpClient http)
                 throw new InvalidOperationException("GOG devolvió una biblioteca incompleta. Los datos guardados se conservan.");
             if (page > 1 && pages != total) throw new InvalidOperationException("La biblioteca GOG cambió de tamaño durante la lectura. Vuelve a intentar.");
             pages = total;
+            progress?.Report(page * 70 / Math.Max(1, pages));
             foreach (var product in products.EnumerateArray())
             {
                 var gameId = Id(product, "id"); var title = Text(product, "title");
@@ -42,6 +44,7 @@ public sealed class AccountLibraryClient(HttpClient http)
                 using var stats = await GetAsync($"https://www.gog.com/u/{Uri.EscapeDataString(name)}/games/stats?sort=recent_playtime&order=desc&page={page}", ct);
                 var r = stats.RootElement;
                 if (!r.TryGetProperty("pages", out var p) || !p.TryGetInt32(out statsPages) || statsPages is < 0 or > 1000) break;
+                progress?.Report(70 + page * 30 / Math.Max(1, statsPages));
                 foreach (var item in r.GetProperty("_embedded").GetProperty("items").EnumerateArray())
                 {
                     var gameId = Id(item.GetProperty("game"), "id");
@@ -54,6 +57,7 @@ public sealed class AccountLibraryClient(HttpClient http)
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException or JsonException or KeyNotFoundException or OperationCanceledException) { }
+        progress?.Report(100);
         return new("GOG", id, name, games.Values.ToArray());
     }
 

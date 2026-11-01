@@ -326,13 +326,14 @@ public sealed partial class ControllerWindow : Window
         _storefrontRoot.Visibility = _screen == "Tiendas" ? Visibility.Visible : Visibility.Collapsed;
         _browserRoot.Visibility = _screen == "Navegador" ? Visibility.Visible : Visibility.Collapsed;
         _consoleFocus.Visibility = Visibility.Collapsed;
+        _shell.Margin = _screen is "Navegador" or "Tiendas" ? new Thickness(8, 8, 8, 0) : new Thickness(40, 22, 40, 18);
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
         foreach (var path in _navButtons.Values.SelectMany(button => Descendants(button)).Concat(Descendants(_utilities)).OfType<System.Windows.Shapes.Path>())
             if (_screen == "Inicio" && _detail is null) path.Stroke = Brushes.White; else path.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
         foreach (var (name, button) in _navButtons)
         {
             if (_screen == "Inicio" && _detail is null) button.Foreground = Brushes.White; else button.SetResourceReference(ForegroundProperty, "TextBrush");
-            button.BorderThickness = new Thickness(0, 0, 0, name == _screen ? 3 : 0);
+            button.BorderThickness = new Thickness(0);
             button.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
             if (name == _screen) foreach (var icon in Descendants(button).OfType<System.Windows.Shapes.Path>()) icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
         }
@@ -364,15 +365,16 @@ public sealed partial class ControllerWindow : Window
         }
         // Only materialize one viewport-sized page; stable IDs preserve focus across pages.
         var pageSize = home ? 12 : LibraryPageSize; _page = Math.Clamp(_page, 0, (games.Count - 1) / pageSize);
-        var coverExpansion = home ? Math.Clamp(Width * .066, 84, 130) * .25 : 0;
+        var homeCoverBase = Math.Clamp(Width * .066, 84, 130) * 1.1;
+        var coverExpansion = home ? homeCoverBase * .25 : 0;
         Panel row = _screen == "Inicio" ? new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10 + coverExpansion, 12, 10 + coverExpansion, 12 + coverExpansion) } : new UniformGrid { Columns = LibraryColumns, Rows = LibraryRows, Margin = new Thickness(8, 5, 8, 15) };
         foreach (var game in games.Skip(_page * pageSize).Take(pageSize))
         {
             var card = RawButton(game.Title, () => { _detail = game; _vm.SelectLibraryGameCommand.Execute(game); Render(); });
             card.SetResourceReference(StyleProperty, "NavigationButton"); card.Padding = new Thickness(8); card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             card.Tag = game.Id;
-            if (home) { card.Width = Math.Clamp(Width * .066, 84, 130); card.Padding = new Thickness(5); }
-            var stack = new StackPanel(); var art = new Grid { Height = home ? Math.Clamp(Width * .066, 84, 130) - 10 : Math.Clamp((Height - 300) / LibraryRows - 110, 80, 250), ClipToBounds = true };
+            if (home) { card.Width = homeCoverBase; card.Padding = new Thickness(5); }
+            var stack = new StackPanel(); var art = new Grid { Height = home ? homeCoverBase - 11 : Math.Clamp((Height - 300) / LibraryRows - 110, 80, 250), ClipToBounds = true };
             art.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
             var initials = RawText(game.Initials, 40); initials.HorizontalAlignment = HorizontalAlignment.Center; initials.VerticalAlignment = VerticalAlignment.Center; art.Children.Add(initials);
             art.Children.Add(new Image { Source = _images.Convert(game.ArtworkSource!, typeof(ImageSource), 320, System.Globalization.CultureInfo.CurrentCulture) as ImageSource, Stretch = Stretch.UniformToFill });
@@ -655,7 +657,8 @@ public sealed partial class ControllerWindow : Window
     }
     private void Input(ControllerAction action)
     {
-        if (_swap) action = action == ControllerAction.Confirm ? ControllerAction.Back : action == ControllerAction.Back ? ControllerAction.Confirm : action;
+        var physicalConfirm = action == ControllerAction.Confirm;
+        if (_swap && (System.Windows.Input.Keyboard.FocusedElement as FrameworkElement)?.Tag as string != "console-play") action = action == ControllerAction.Confirm ? ControllerAction.Back : action == ControllerAction.Back ? ControllerAction.Confirm : action;
         Mouse.OverrideCursor = Cursors.None;
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
         if (_searchOpen && HandleInlineSearchAction(action)) return;
@@ -674,7 +677,7 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Navegador" && _modal is null) { HandleControllerBrowserAction(action); return; }
         if (_screen == "Ofertas" && _modal is null && HandleControllerStoreInput(action)) return;
         if (action == ControllerAction.Back) { Back(); return; }
-        if (action == ControllerAction.Menu) { if (_modal is not null) Dismiss(); else QuickMenu(); return; }
+        if (action == ControllerAction.Menu) { if (_modal is not null) Dismiss(); else if ((_detail ?? (_focusedGame is { } gameId && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement target && IsInside(target, _contentHost) ? _games.FirstOrDefault(game => game.Id == gameId) : null)) is { } selectedGame) Context(selectedGame); else QuickMenu(); return; }
         if (action == ControllerAction.Search && _modal is null) { Search(); return; }
         if (action == ControllerAction.Context && _modal is null) { if (_focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game); return; }
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
@@ -690,6 +693,7 @@ public sealed partial class ControllerWindow : Window
         { slider.Value = Math.Clamp(slider.Value + (action == ControllerAction.Right ? 1 : -1) * slider.SmallChange, slider.Minimum, slider.Maximum); return; }
         if (action == ControllerAction.Confirm)
         {
+            if (focused is Button { Tag: "console-play" } && !physicalConfirm) return;
             if (focused is Button button && button.IsEnabled) button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             else if (focused is CheckBox check) { check.IsChecked = !check.IsChecked; check.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); }
             return;
@@ -716,7 +720,7 @@ public sealed partial class ControllerWindow : Window
         }
         if (next is not null && (_modal is null || IsInside(next, _modal))) { next.Focus(); next.BringIntoView(); }
     }
-    private bool IsNavigationButton(IInputElement? element) => element is Button button && _navButtons.Values.Contains(button);
+    private bool IsNavigationButton(IInputElement? element) => element is Button button && (_navButtons.Values.Contains(button) || _utilities.Children.Contains(button));
     private bool FocusCurrentSection()
     {
         if (_modal is not null || !_navButtons.TryGetValue(_screen, out var button) || !button.IsEnabled || !button.IsVisible) return false;
@@ -729,9 +733,9 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Down)
         { if (_screen == "Navegador") { _browserToolbarMode = true; FocusBrowserToolbar(); }
           else FocusFirst(_screen == "Tiendas" ? _storefrontRoot : _screen == "Ofertas" ? _storeRoot : _body); return; }
-        var navigation = NavigationSections;
-        var index = Array.FindIndex(navigation, name => _navButtons.TryGetValue(name, out var button) && button == focused);
-        if (index >= 0) _navButtons[navigation[(index + (action == ControllerAction.Left ? navigation.Length - 1 : 1)) % navigation.Length]].Focus();
+        var navigation = NavigationSections.Select(name => _navButtons[name]).Concat(_utilities.Children.OfType<Button>()).Where(button => button.IsVisible && button.IsEnabled).ToArray();
+        var index = Array.IndexOf(navigation, focused);
+        if (index >= 0) navigation[(index + (action == ControllerAction.Left ? navigation.Length - 1 : 1)) % navigation.Length].Focus();
     }
     private void UpdateControllerHints(bool browser = false)
     {

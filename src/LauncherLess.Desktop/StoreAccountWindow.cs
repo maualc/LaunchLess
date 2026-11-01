@@ -80,7 +80,8 @@ public sealed class StoreAccountWindow : Window
             using var handler = new HttpClientHandler { CookieContainer = cookies, UseCookies = true, AllowAutoRedirect = false };
             using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
             var client = new AccountLibraryClient(http);
-            var result = await Task.Run(() => client.ReadGogAsync(_cancellation.Token), _cancellation.Token);
+            var progress = new Progress<int>(percent => { if (!_closed) _status.Text = LocalizationService.Translate("Leyendo tu biblioteca. Los juegos guardados se conservan si la conexión falla…") + $" ({percent}%)"; });
+            var result = await Task.Run(() => client.ReadGogAsync(_cancellation.Token, progress), _cancellation.Token);
             if (_closed) return;
             ProgressChanged?.Invoke("LibraryRead"); Result = result; DialogResult = true;
         }

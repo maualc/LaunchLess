@@ -95,7 +95,7 @@ public sealed partial class EpicApiClient : IDisposable
         for (var page = 1; page <= 1000; page++)
         {
             ct.ThrowIfCancellationRequested();
-            progress?.Report($"Leyendo biblioteca de Epic · página {page}…");
+            progress?.Report($"Leyendo biblioteca de Epic · página {page}… (0%)");
             var path = "library/api/public/items?includeMetadata=true&platform=Windows" + (cursor is null ? "" : "&cursor=" + Uri.EscapeDataString(cursor));
             using var request = Authorized(new Uri(_options.LibraryService, path), session);
             using var json = await SendJsonAsync(request, ct);

@@ -780,6 +780,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         IsLibraryHome = SelectedGame is null;
     }
 
+    private IProgress<int> SteamSyncProgress() => new Progress<int>(percent => StatusMessage = LocalizationService.Translate("Sincronizando biblioteca de Steam…") + $" ({percent}%)");
+
     public async Task<int> SyncSteamLibraryAsync(string apiKey, string steamId, CancellationToken cancellationToken = default)
     {
         try
@@ -787,7 +789,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             SteamIntegrationService.ValidateCredentials(apiKey, steamId);
             IsLoading = true;
             StatusMessage = "Sincronizando biblioteca de Steam…";
-            var report = await _steam.SyncLibraryAsync(apiKey, steamId, cancellationToken);
+            var report = await _steam.SyncLibraryAsync(apiKey, steamId, cancellationToken, SteamSyncProgress());
             await _steamCredentials.SaveAsync(apiKey, steamId, cancellationToken);
             await LoadSteamConnectionStateAsync(cancellationToken);
             if (report.TotalGames > 0)
@@ -835,7 +837,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public async Task<int> CompleteSteamWebImportAsync(SteamSyncReport report, CancellationToken ct = default)
     {
-        var enriched = await _steam.EnrichLibraryMetadataAsync(report, ct);
+        var enriched = await _steam.EnrichLibraryMetadataAsync(report, ct, SteamSyncProgress());
         ResetLibraryFilters();
         await RefreshAsync(ct);
         if (enriched.TotalGames > 0) SelectedPageIndex = 0;
@@ -866,7 +868,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 webSession ??= await _steamWebSessions.GetAsync(ct);
                 if (webSession is null)
                     throw new InvalidOperationException("La sesión web de Steam necesita reconexión. Vuelve a conectar Steam.");
-                var webReport = await _steam.SyncLibraryWithAccessTokenAsync(webSession.AuthorizationToken, webSession.AccountId, ct);
+                var webReport = await _steam.SyncLibraryWithAccessTokenAsync(webSession.AuthorizationToken, webSession.AccountId, ct, SteamSyncProgress());
                 await RefreshAsync(ct);
                 return webReport.TotalGames;
             }
@@ -876,7 +878,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(steamId))
                 throw new InvalidOperationException("Vuelve a conectar Steam para actualizar la biblioteca.");
             SteamIntegrationService.ValidateCredentials(apiKey, steamId);
-            var report = await _steam.SyncLibraryAsync(apiKey, steamId, ct);
+            var report = await _steam.SyncLibraryAsync(apiKey, steamId, ct, SteamSyncProgress());
             await RefreshAsync(ct);
             return report.TotalGames;
         }
@@ -1023,6 +1025,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _achievementSyncCancellation = syncCancellation;
         try
         {
+            StatusMessage = LocalizationService.Translate("Sincronizando bibliotecas y logros…") + " (0%)";
             var summary = await _achievementSync.SyncAsync(copy, syncCancellation.Token);
             if (SelectedGameCopy?.Id == copy.Id)
             {
@@ -1076,7 +1079,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 return;
             }
             var progress = new Progress<AchievementSyncQueueProgress>(update =>
-                AchievementQueueStatus = LocalizationService.Format("{0}/{1} · {2} · {3}", update.Finished, update.Total, update.Item, LocalizationService.Translate(update.Outcome)));
+                AchievementQueueStatus = LocalizationService.Format("{0}/{1} · {2} · {3}", update.Finished, update.Total, update.Item, LocalizationService.Translate(update.Outcome)) + $" ({(update.Total == 0 ? 100 : update.Finished * 100 / update.Total)}%)");
             var result = await _achievementSync.SyncAllAsync(candidates, progress, cancellation.Token);
             Profile = await Task.Run(() => _store.GetProfileAsync(cancellation.Token), cancellation.Token);
             AchievementQueueStatus = LocalizationService.Format("Terminada · {0} actualizados · {1} en caché · {2} sin logros · {3} progreso privado/no expuesto · {4} errores.", result.Updated, result.Cached, result.Unsupported, result.NotExposed, result.Failed);

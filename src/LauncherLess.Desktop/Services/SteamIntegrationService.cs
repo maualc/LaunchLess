@@ -14,26 +14,31 @@ public sealed class SteamIntegrationService(LibraryStore store, SteamWebApiClien
     public async Task<SteamSyncReport> SyncLibraryAsync(
         string apiKey,
         string steamId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, IProgress<int>? progress = null)
     {
         ValidateCredentials(apiKey, steamId);
+        progress?.Report(0);
         var games = await api.GetOwnedGamesAsync(apiKey, steamId, cancellationToken);
-        return await ImportLibrarySnapshotAsync(games, steamId, cancellationToken);
+        progress?.Report(25);
+        return await ImportLibrarySnapshotAsync(games, steamId, cancellationToken, progress);
     }
 
     public async Task<SteamSyncReport> ImportLibrarySnapshotAsync(
         IReadOnlyList<SteamOwnedGame> games,
         string steamId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, IProgress<int>? progress = null)
     {
         var report = await SaveLibrarySnapshotAsync(games, steamId, cancellationToken);
-        return await EnrichLibraryMetadataAsync(report, cancellationToken);
+        progress?.Report(50);
+        return await EnrichLibraryMetadataAsync(report, cancellationToken, progress);
     }
 
-    public async Task<SteamSyncReport> SyncLibraryWithAccessTokenAsync(string accessToken, string steamId, CancellationToken ct = default)
+    public async Task<SteamSyncReport> SyncLibraryWithAccessTokenAsync(string accessToken, string steamId, CancellationToken ct = default, IProgress<int>? progress = null)
     {
+        progress?.Report(0);
         var games = await api.GetOwnedGamesWithAccessTokenAsync(accessToken, steamId, ct);
-        return await ImportLibrarySnapshotAsync(games, steamId, ct);
+        progress?.Report(25);
+        return await ImportLibrarySnapshotAsync(games, steamId, ct, progress);
     }
 
     public async Task<SteamSyncReport> SaveLibrarySnapshotAsync(
@@ -47,15 +52,18 @@ public sealed class SteamIntegrationService(LibraryStore store, SteamWebApiClien
         return report;
     }
 
-    public async Task<SteamSyncReport> EnrichLibraryMetadataAsync(SteamSyncReport report, CancellationToken cancellationToken = default)
+    public async Task<SteamSyncReport> EnrichLibraryMetadataAsync(SteamSyncReport report, CancellationToken cancellationToken = default, IProgress<int>? progress = null)
     {
         var targets = await store.GetStoreMetadataImportTargetsAsync("Steam", MetadataImportBatchSize, cancellationToken);
         var updated = 0;
+        var finished = 0;
         await Parallel.ForEachAsync(targets, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken }, async (target, ct) =>
         {
             if (await EnsureSteamStoreMetadataAsync(target.GameId, target.ExternalId, ct))
                 Interlocked.Increment(ref updated);
+            progress?.Report(50 + Interlocked.Increment(ref finished) * 50 / Math.Max(1, targets.Count));
         });
+        progress?.Report(100);
         return report with { MetadataGamesUpdated = updated };
     }
 

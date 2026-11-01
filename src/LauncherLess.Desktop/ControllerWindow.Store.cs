@@ -179,7 +179,7 @@ public sealed partial class ControllerWindow
         if (snapshot is null) { _storeContent.Children.Add(Text("No se ha podido leer el catálogo de ofertas.", 24)); _storeContent.Children.Add(StoreButton("Reintentar", () => _ = Safe(LoadControllerStoreAsync))); return; }
         if (snapshot.IsPartial || snapshot.IsStale)
             _storeContent.Children.Add(Text(snapshot.IsPartial ? "Catálogo incompleto · algunas tiendas aún no han terminado de actualizar." : "Mostrando ofertas guardadas · comprueba el precio en la tienda.", 17));
-        if (!string.IsNullOrWhiteSpace(_vm.ControllerOfferFeedStatus)) _storeContent.Children.Add(RawText(_vm.ControllerOfferFeedStatus, 15));
+        // Feed counts remain available on desktop; console keeps the catalogue unobstructed.
         if (_storeRoute == ControllerStoreRoute.Detail && _storeSelectedItem is not null)
         {
             RenderControllerStoreDetail(_storeSelectedItem); RestoreControllerStoreFocus(); return;

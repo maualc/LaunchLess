@@ -4,6 +4,8 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 ## Development status
 
+Version `0.11.5` fixes Console navigation and game actions, moves achievement paging out of the scroll area, improves browser controls and pointer interaction, and shows synchronization progress percentages. See [release notes](docs/RELEASE_NOTES_0.11.5.md).
+
 Version `0.11.4` adds a subtle starfield with occasional shooting stars to secondary Console screens and improves shared storefront sessions and sign-in recovery. See [release notes](docs/RELEASE_NOTES_0.11.4.md).
 
 Version `0.11.3` renames controller mode to Console mode, adds an adaptive library and inline search, improves cover selection and storefront loading, and simplifies desktop navigation. See [release notes](docs/RELEASE_NOTES_0.11.3.md).
@@ -38,7 +40,7 @@ Keyboard shortcuts: **Ctrl+F** focuses library search; **F5** refreshes; **Alt+L
 
 ## Build the Windows installer
 
-Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.11.4.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
+Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.11.5.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
 
 The installer is not code-signed, so Windows may show an unknown-publisher notice when it is downloaded or opened.
 
