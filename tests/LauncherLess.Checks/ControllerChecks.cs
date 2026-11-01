@@ -151,6 +151,13 @@ internal static partial class Program
             && headerButtons["Biblioteca"].Foreground is SolidColorBrush activeBrush
             && headerButtons["Inicio"].Foreground is SolidColorBrush inactiveBrush && activeBrush.Color != inactiveBrush.Color,
             "La sección activa usa acento sin fondo azul");
+        bool HeaderColorsAgree() => headerButtons.Values.All(button =>
+            button.Content is System.Windows.Controls.StackPanel content
+            && button.Foreground is SolidColorBrush foreground
+            && content.Children.OfType<System.Windows.Controls.TextBlock>().Single().Foreground is SolidColorBrush label
+            && content.Children.OfType<System.Windows.Shapes.Path>().Single().Stroke is SolidColorBrush icon
+            && foreground.Color == label.Color && foreground.Color == icon.Color);
+        Check(HeaderColorsAgree(), "Los iconos y las etiquetas superiores indican la misma sección en Biblioteca");
         var controllerInput = typeof(ControllerWindow).GetMethod("Input", flags)!;
         var utilityPanel = (System.Windows.Controls.Panel)typeof(ControllerWindow).GetField("_utilities", flags)!.GetValue(window)!;
         navButtons.Last().Focus(); controllerInput.Invoke(window, [ControllerAction.Right]);
@@ -159,6 +166,7 @@ internal static partial class Program
         var navigationButtons = (Dictionary<string, System.Windows.Controls.Button>)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!;
         go.Invoke(window, ["Inicio"]);
         await Task.Delay(200);
+        Check(HeaderColorsAgree(), "Volver a Inicio actualiza juntos los iconos y las etiquetas tras cambiar la plantilla");
         navigationButtons["Inicio"].Focus();
         controllerInput.Invoke(window, [ControllerAction.Down]);
         await Task.Delay(200);

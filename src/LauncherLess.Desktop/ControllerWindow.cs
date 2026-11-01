@@ -114,7 +114,10 @@ public sealed partial class ControllerWindow : Window
             var button = IconButton(name, () => Go(name));
             var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             FrameworkElement icon = ControllerIcons.Create(name, 23); icon.HorizontalAlignment = HorizontalAlignment.Center;
-            content.Children.Add(icon); content.Children.Add(new TextBlock { Text = LocalizationService.Translate(name), FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) });
+            icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new Binding(nameof(Foreground)) { Source = button });
+            var label = new TextBlock { Text = LocalizationService.Translate(name), FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
+            label.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(Foreground)) { Source = button });
+            content.Children.Add(icon); content.Children.Add(label);
             button.Content = content;
             button.Width = 78; button.MinHeight = 70; button.Padding = new Thickness(3);
             button.Margin = new Thickness(5, 0, 5, 8);
@@ -345,7 +348,10 @@ public sealed partial class ControllerWindow : Window
     private Button RawAsyncButton(string label, Func<Task> action) => RawButton(label, () => _ = Safe(action));
     private Button IconButton(string name, Action action)
     {
-        var button = Button(name, action); button.Content = ControllerIcons.Create(name);
+        var button = Button(name, action);
+        var icon = ControllerIcons.Create(name);
+        icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new Binding(nameof(Foreground)) { Source = button });
+        button.Content = icon;
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(button, UsesModernConsolePresentation);
         button.LostKeyboardFocus += (_, _) => button.BorderBrush = Brushes.Transparent;
         button.Width = 52; button.MinHeight = 48; button.Padding = new Thickness(12); button.Margin = new Thickness(0, 0, 10, 8); return button;
@@ -550,8 +556,6 @@ public sealed partial class ControllerWindow : Window
         _browserRoot.Visibility = _screen == "Navegador" ? Visibility.Visible : Visibility.Collapsed;
         _consoleFocus.Visibility = Visibility.Collapsed;
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
-        foreach (var path in _navButtons.Values.SelectMany(button => Descendants(button)).Concat(Descendants(_utilities)).OfType<System.Windows.Shapes.Path>())
-            if (_screen == "Inicio" && _detail is null) path.Stroke = Brushes.White; else path.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
         foreach (var (name, button) in _navButtons)
         {
             var isActive = string.Equals(name, _screen, StringComparison.OrdinalIgnoreCase);
@@ -559,7 +563,6 @@ public sealed partial class ControllerWindow : Window
             button.Background = Brushes.Transparent;
             button.BorderBrush = Brushes.Transparent;
             button.SetResourceReference(ForegroundProperty, isActive ? "AccentBrush" : "TextBrush");
-            if (name == _screen) foreach (var icon in Descendants(button).OfType<System.Windows.Shapes.Path>()) icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
         }
         if (_screen == "Tiendas") { _background.Opacity = .12; _scrim.Opacity = 0; UpdateAmbientBackground(); _utilities.Visibility = Visibility.Collapsed; UpdateControllerHints(browser: true); return; }
         if (_screen == "Navegador")

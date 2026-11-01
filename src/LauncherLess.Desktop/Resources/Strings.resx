@@ -1263,7 +1263,7 @@ Your copies, times, sessions and collections will be moved. The cover and main t
     <value>GAMES</value>
   </data>
   <data name="T_29b2b88100263156e38a" xml:space="preserve">
-    <value>100% completed games</value>
+    <value>Games</value>
   </data>
   <data name="T_9115f56cf9bb8e19709b" xml:space="preserve">
     <value>Library games</value>
@@ -1285,16 +1285,16 @@ Current titles, covers, and groupings will be retained on matching games. Tags, 
 Combine this copy?</value>
   </data>
   <data name="T_5b6eb3ad1018f6193c3a" xml:space="preserve">
-    <value>Games, collections, sessions and preferences remain on this computer.</value>
+    <value>Show recent games</value>
   </data>
   <data name="T_4c762f86f23274be381d" xml:space="preserve">
-    <value>Recently played</value>
+    <value>Games, collections, sessions and preferences remain on this computer.</value>
   </data>
   <data name="T_5533e5400f151d15851f" xml:space="preserve">
-    <value>The association is approved only when you prepare the match. Manual fields are preserved; Check its box to reset that field to the IGDB value.</value>
+    <value>Recently played</value>
   </data>
   <data name="T_f66ee2992bf48725cfce" xml:space="preserve">
-    <value>The Steam API key could not be decrypted. Reconnect it from the advanced options.</value>
+    <value>The association is approved only when you prepare the match. Manual fields are preserved; check its box to reset that field to the IGDB value.</value>
   </data>
   <data name="T_3caa6c888b5cf5224411" xml:space="preserve">
     <value>The offer cache for {0} is corrupted.</value>
