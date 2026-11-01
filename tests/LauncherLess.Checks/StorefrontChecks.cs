@@ -172,6 +172,40 @@ internal static partial class Program
             Check(await host.ActiveView.CoreWebView2.ExecuteScriptAsync("!!window.opener") == "true", "La ventana de pago conserva opener y el entorno original");
             host.ClosePopup();
             Check(!host.HasPopup && host.ActiveView == host.View, "Cerrar pago devuelve la página original sin reenviar formularios");
+            var sourceBeforeOAuth = core.Source;
+            await core.ExecuteScriptAsync("window.testPopup=window.open('about:blank');");
+            await WaitStorefrontAsync(() => host.HasPopup && host.ActiveView.CoreWebView2 is not null);
+            await core.ExecuteScriptAsync("window.testPopup.close();");
+            await WaitStorefrontAsync(() => !host.HasPopup);
+            Check(window.IsVisible, "El cierre OAuth conserva visible la ventana de la aplicación");
+            Check(host.ActiveView == host.View, "El cierre OAuth devuelve el control a la tienda original");
+            Check(core.Source == sourceBeforeOAuth, "El cierre OAuth conserva la dirección de la tienda original");
+            var dialogProfile = "checks-" + Guid.NewGuid().ToString("N");
+            using (var dialogHost = new LauncherLess.Desktop.Services.Authentication.StoreWebViewHost("Steam", dialogProfile))
+            {
+                var dialog = new Window { Content = dialogHost, Width = 900, Height = 650 };
+                dialog.Show();
+                try
+                {
+                    dialogHost.Browser.CoreWebView2InitializationCompleted += (_, initialized) =>
+                    {
+                        if (initialized.IsSuccess) InstallFixture(dialogHost.Browser.CoreWebView2, dialogHost.Browser.CoreWebView2.Environment);
+                    };
+                    await dialogHost.InitializeAsync(host.Store.Home);
+                    var dialogCore = dialogHost.Browser.CoreWebView2;
+                    await WaitStorefrontAsync(() => dialogCore.Source == host.Store.Home.AbsoluteUri);
+                    await dialogCore.ExecuteScriptAsync("window.authPopup=window.open('about:blank');");
+                    var popupField = typeof(LauncherLess.Desktop.Services.Authentication.StoreWebViewHost).GetField("_popups", flags)!;
+                    var dialogPopups = (System.Collections.IDictionary)popupField.GetValue(dialogHost)!;
+                    await WaitStorefrontAsync(() => dialogPopups.Count == 1);
+                    await WaitStorefrontAsync(() => dialogPopups.Keys.Cast<Microsoft.Web.WebView2.Wpf.WebView2>().Single().CoreWebView2 is not null);
+                    await dialogCore.ExecuteScriptAsync("window.authPopup.close();");
+                    await WaitStorefrontAsync(() => dialogPopups.Count == 0);
+                    Check(dialog.IsVisible, "Cerrar un popup del diálogo de autenticación mantiene abierto el diálogo");
+                }
+                finally { dialog.Close(); }
+            }
+            WebProfileLifetime.Retire("Steam", dialogProfile);
             var controller = new Grid();
             desktop.Children.Remove(view); controller.Children.Add(view); window.Content = controller; view.SetControllerMode(true);
             var navigation = (WrapPanel)typeof(StorefrontBrowserView).GetField("_controls", flags)!.GetValue(view)!;

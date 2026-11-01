@@ -12,7 +12,7 @@ namespace LauncherLess.Desktop.Services.Storefronts;
 public sealed class StorefrontWebViewHost : Grid, IDisposable
 {
     private readonly StorefrontSessionManager _sessions;
-    private readonly List<(WebView2CompositionControl View, Grid Panel)> _popups = [];
+    private readonly List<(WebView2CompositionControl View, Window Window)> _popups = [];
     private readonly CancellationTokenSource _lifetime = new();
     private CoreWebView2Environment? _environment;
     private bool _disposed;
@@ -96,7 +96,11 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
             Changed?.Invoke();
         };
         core.NewWindowRequested += (_, e) => OpenPopup(view, e);
-        core.WindowCloseRequested += (_, _) => { if (view != View) ClosePopup(view); };
+        core.WindowCloseRequested += (_, _) =>
+        {
+            // WebView2 must finish its callback before its control is removed/disposed.
+            if (view != View) Dispatcher.BeginInvoke(new Action(() => { if (!_disposed) ClosePopup(view); }));
+        };
         core.WebMessageReceived += (_, e) => ReadEditable(view, e);
         core.FrameCreated += (_, e) => e.Frame.WebMessageReceived += (_, message) => ReadEditable(view, message);
         await core.AddScriptToExecuteOnDocumentCreatedAsync("(() => { let previous=false; const probe=()=>{ const e=document.activeElement; const tag=(e?.tagName||'').toLowerCase(); const value=!!e&&!e.disabled&&!e.readOnly&&(tag==='textarea'||tag==='input'&&/^(text|search|email|password|tel|url|number)$/i.test(e.type||'text')||e.isContentEditable); if(value!==previous){previous=value;chrome.webview.postMessage(JSON.stringify({type:'editable',value}));}};document.addEventListener('focusin',probe,true);document.addEventListener('focusout',()=>setTimeout(probe,0),true);})();");
@@ -124,37 +128,70 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
             (e.Uri != "about:blank" && (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) || !StorefrontDefinition.IsWebUri(uri))))
         { Notice?.Invoke("No se pudo abrir la ventana emergente."); return; }
         var deferral = e.GetDeferral();
-        var view = new WebView2CompositionControl();
-        var panel = new Grid(); panel.SetResourceReference(BackgroundProperty, "CanvasBrush");
-        panel.RowDefinitions.Add(new() { Height = GridLength.Auto }); panel.RowDefinitions.Add(new());
-        var bar = new DockPanel { Margin = new Thickness(8) };
-        var close = new Button { Content = LocalizationService.Translate("Cerrar ventana"), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(12, 0, 0, 0) };
-        close.SetResourceReference(StyleProperty, "SecondaryButton");
-        AutomationProperties.SetName(close, "Cerrar ventana de acceso o pago");
-        close.Click += (_, _) => ClosePopup(view);
-        DockPanel.SetDock(close, Dock.Right); bar.Children.Add(close);
-        var address = new TextBox { IsReadOnly = true, VerticalContentAlignment = VerticalAlignment.Center, Text = e.Uri };
-        AutomationProperties.SetName(address, "Dirección de la ventana emergente");
-        bar.Children.Add(address); panel.Children.Add(bar); Grid.SetRow(view, 1); panel.Children.Add(view);
-        _popups.Add((view, panel)); Children.Add(panel);
+        WebView2CompositionControl? view = null;
         try
         {
-            // Do not Navigate: NewWindow must receive a fresh core on exactly the opener's environment.
+            view = new WebView2CompositionControl();
+            var popup = view;
+            var panel = new Grid(); panel.SetResourceReference(BackgroundProperty, "CanvasBrush");
+            panel.RowDefinitions.Add(new() { Height = GridLength.Auto }); panel.RowDefinitions.Add(new());
+            var bar = new DockPanel { Margin = new Thickness(8) };
+            var close = new Button { Content = LocalizationService.Translate("Cerrar ventana"), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(12, 0, 0, 0) };
+            close.SetResourceReference(StyleProperty, "SecondaryButton");
+            AutomationProperties.SetName(close, LocalizationService.Translate("Cerrar ventana de acceso o pago"));
+            close.Click += (_, _) => ClosePopup(popup);
+            DockPanel.SetDock(close, Dock.Right); bar.Children.Add(close);
+            var address = new TextBox { IsReadOnly = true, VerticalContentAlignment = VerticalAlignment.Center, Text = e.Uri };
+            AutomationProperties.SetName(address, LocalizationService.Translate("Dirección de la ventana emergente"));
+            bar.Children.Add(address); panel.Children.Add(bar); Grid.SetRow(view, 1); panel.Children.Add(view);
+            // The WPF WebView2 control closes its containing Window on window.close().
+            // A popup must therefore own a separate window, never the application shell.
+            var popupWindow = new Window
+            {
+                Owner = Window.GetWindow(this), Title = Store.Name,
+                Content = panel, Width = 1000, Height = 760, MinWidth = 480, MinHeight = 360,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner
+            };
+            popupWindow.Closed += (_, _) => Dispatcher.BeginInvoke(new Action(() => { if (!_disposed) ClosePopup(popup); }));
+            _popups.Add((view, popupWindow)); popupWindow.Show();
+            // Preserve window.opener and the original profile for federated sign-in.
             await view.EnsureCoreWebView2Async(_environment).WaitAsync(TimeSpan.FromSeconds(20), _lifetime.Token);
-            if (_disposed || !_popups.Any(p => p.View == view)) return;
+            if (_disposed || !_popups.Any(p => p.View == popup)) return;
             await ConfigureAsync(view);
-            view.CoreWebView2.SourceChanged += (_, _) => address.Text = view.CoreWebView2.Source;
-            e.NewWindow = view.CoreWebView2;
+            if (_disposed || !_popups.Any(p => p.View == popup)) return;
+            var core = view.CoreWebView2;
+            core.SourceChanged += (_, _) =>
+            {
+                if (!_disposed && _popups.Any(p => p.View == popup)) address.Text = core.Source;
+            };
+            e.NewWindow = core;
             view.Focus(); Changed?.Invoke();
         }
         catch (Exception error) when (error is not OutOfMemoryException)
-        { ClosePopup(view); if (!_disposed) Notice?.Invoke("No se pudo abrir la ventana. Prueba en el navegador externo."); }
+        {
+            if (view is not null && !_disposed) ClosePopup(view);
+            ReportPopupFailure(error);
+        }
         finally
         {
-            // Dispose completes the deferral; calling Complete as well completes it twice.
             try { deferral.Dispose(); }
-            catch (System.Runtime.InteropServices.COMException) when (_disposed) { }
+            catch (Exception error) when (error is System.Runtime.InteropServices.COMException or InvalidOperationException)
+            { ReportPopupFailure(error); }
         }
+    }
+
+    private void ReportPopupFailure(Exception error)
+    {
+        if (_disposed) return;
+        // Do not persist OAuth addresses, cookies, or exception messages containing them.
+        try
+        {
+            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "Logs", "storefront-popup-error.log");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, $"{DateTimeOffset.UtcNow:O} {Store.Id} {error.GetType().Name} 0x{error.HResult:X8}");
+        }
+        catch (Exception logError) when (logError is IOException or UnauthorizedAccessException) { }
+        Notice?.Invoke("No se pudo abrir la ventana. Prueba en el navegador externo.");
     }
 
     public void ClosePopup() { if (_popups.Count > 0) ClosePopup(_popups[^1].View); }
@@ -163,7 +200,13 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
         var index = _popups.FindIndex(p => p.View == view);
         if (index < 0) return;
         for (var i = _popups.Count - 1; i >= index; i--)
-        { var popup = _popups[i]; _popups.RemoveAt(i); Children.Remove(popup.Panel); popup.View.Dispose(); }
+        {
+            var popup = _popups[i]; _popups.RemoveAt(i);
+            popup.Window.Close();
+            try { popup.View.Dispose(); }
+            catch (Exception error) when (error is System.Runtime.InteropServices.COMException or InvalidOperationException) { ReportPopupFailure(error); }
+        }
+        if (_disposed) return;
         ActiveView.Focus(); Changed?.Invoke(); PageCompleted?.Invoke();
     }
 
@@ -171,7 +214,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
     {
         if (_disposed) return;
         _disposed = true; _lifetime.Cancel();
-        foreach (var popup in _popups) popup.View.Dispose();
+        foreach (var popup in _popups) { popup.Window.Close(); popup.View.Dispose(); }
         _popups.Clear(); View.Dispose(); Children.Clear(); _profileLease.Dispose(); _lifetime.Dispose();
         Changed = null; Notice = null; PageCompleted = null; EditableChanged = null;
     }

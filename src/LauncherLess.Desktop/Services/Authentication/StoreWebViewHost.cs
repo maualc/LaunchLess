@@ -14,6 +14,8 @@ public sealed class StoreWebViewHost : Grid, IDisposable
     private bool _hasSeenOfficialPage;
     private bool _disposed;
     private readonly IDisposable _profileLease;
+    private CoreWebView2Environment? _environment;
+    private readonly Dictionary<WebView2, Window> _popups = [];
 
     public StoreWebViewHost(string provider, string profileId = "default")
     {
@@ -57,14 +59,20 @@ public sealed class StoreWebViewHost : Grid, IDisposable
         _isAuthorizationCallback = isAuthorizationCallback;
         Directory.CreateDirectory(_profilePath);
         cancellationToken.ThrowIfCancellationRequested();
-        var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: _profilePath);
+        var environment = _environment = await CoreWebView2Environment.CreateAsync(userDataFolder: _profilePath);
         cancellationToken.ThrowIfCancellationRequested();
         ObjectDisposedException.ThrowIf(_disposed, this);
         await Browser.EnsureCoreWebView2Async(environment);
         cancellationToken.ThrowIfCancellationRequested();
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var core = Browser.CoreWebView2;
+        ConfigureBrowser(Browser, userAgent);
+        Browser.CoreWebView2.Navigate(initialUri.AbsoluteUri);
+    }
+
+    private void ConfigureBrowser(WebView2 view, string? userAgent = null)
+    {
+        var core = view.CoreWebView2;
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.AreDefaultContextMenusEnabled = false;
         core.Settings.IsWebMessageEnabled = false;
@@ -73,7 +81,10 @@ public sealed class StoreWebViewHost : Grid, IDisposable
         core.DownloadStarting += (_, request) => request.Cancel = true;
         core.NavigationStarting += OnNavigationStarting;
         core.NewWindowRequested += OnNewWindowRequested;
-        core.Navigate(initialUri.AbsoluteUri);
+        core.WindowCloseRequested += (_, _) =>
+        {
+            if (view != Browser) Dispatcher.BeginInvoke(new Action(() => ClosePopup(view)));
+        };
     }
 
     public static bool IsAllowedOfficialPage(string provider, Uri uri) =>
@@ -86,6 +97,7 @@ public sealed class StoreWebViewHost : Grid, IDisposable
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs args)
     {
         if (_disposed) { args.Cancel = true; return; }
+        if (args.Uri == "about:blank" && sender is CoreWebView2 popupCore && popupCore != Browser.CoreWebView2) return;
         if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri))
         {
             args.Cancel = true;
@@ -93,7 +105,7 @@ public sealed class StoreWebViewHost : Grid, IDisposable
             return;
         }
 
-        var core = Browser.CoreWebView2;
+        var core = sender as CoreWebView2 ?? Browser.CoreWebView2;
         var fromOfficialPage = _hasSeenOfficialPage || core is not null && Uri.TryCreate(core.Source, UriKind.Absolute, out var current)
             && StoreWebViewHost.IsAllowedOfficialPage(_provider, current);
         var decision = StoreNavigationPolicy.Classify(_provider, uri,
@@ -115,25 +127,55 @@ public sealed class StoreWebViewHost : Grid, IDisposable
         NavigationRejected?.Invoke();
     }
 
-    private void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs args)
+    private async void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs args)
     {
         args.Handled = true;
-        if (_disposed) return;
-        if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri))
-        {
-            NavigationRejected?.Invoke();
-            return;
-        }
-
-        var sourceIsOfficial = Browser.CoreWebView2 is { } core
-            && Uri.TryCreate(core.Source, UriKind.Absolute, out var current)
+        if (_disposed || _environment is null || _popups.Count >= 4) return;
+        var opener = sender as CoreWebView2 ?? Browser.CoreWebView2;
+        var sourceIsOfficial = Uri.TryCreate(opener.Source, UriKind.Absolute, out var current)
             && IsAllowedOfficialPage(_provider, current);
-        var decision = StoreNavigationPolicy.Classify(_provider, uri,
-            callback => sourceIsOfficial && (_isAuthorizationCallback?.Invoke(callback) ?? false));
-        if (decision is StoreNavigationDecision.AllowOfficialPage or StoreNavigationDecision.OpenVerifiedFederatedPopup)
-            Browser.CoreWebView2?.Navigate(uri.AbsoluteUri);
-        else
-            NavigationRejected?.Invoke();
+        var decision = Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri)
+            ? StoreNavigationPolicy.Classify(_provider, uri,
+                callback => sourceIsOfficial && (_isAuthorizationCallback?.Invoke(callback) ?? false))
+            : StoreNavigationDecision.Reject;
+        if (decision == StoreNavigationDecision.CaptureAuthorization)
+        { AuthorizationRedirected?.Invoke(uri!); return; }
+        if (args.Uri != "about:blank" && decision is not (StoreNavigationDecision.AllowOfficialPage or StoreNavigationDecision.OpenVerifiedFederatedPopup))
+        { NavigationRejected?.Invoke(); return; }
+
+        using var deferral = args.GetDeferral();
+        WebView2? popup = null;
+        try
+        {
+            popup = new WebView2();
+            var popupView = popup;
+            var window = new Window
+            {
+                Owner = Window.GetWindow(this), Content = popup, Width = 1000, Height = 760,
+                Title = _provider,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner
+            };
+            window.Closed += (_, _) => Dispatcher.BeginInvoke(new Action(() => ClosePopup(popupView)));
+            _popups.Add(popup, window); window.Show();
+            await popup.EnsureCoreWebView2Async(_environment);
+            if (_disposed || !_popups.ContainsKey(popup)) return;
+            ConfigureBrowser(popup, opener.Settings.UserAgent);
+            args.NewWindow = popup.CoreWebView2;
+            popup.Focus();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            if (popup is not null) ClosePopup(popup);
+            if (!_disposed) NavigationRejected?.Invoke();
+        }
+    }
+
+    private void ClosePopup(WebView2 popup)
+    {
+        if (_disposed || !_popups.Remove(popup, out var window)) return;
+        window.Close();
+        popup.Dispose();
+        (_popups.Keys.LastOrDefault() ?? Browser).Focus();
     }
 
     public void Dispose()
@@ -142,6 +184,8 @@ public sealed class StoreWebViewHost : Grid, IDisposable
         _disposed = true;
         AuthorizationRedirected = null;
         NavigationRejected = null;
+        foreach (var popup in _popups) { popup.Value.Close(); popup.Key.Dispose(); }
+        _popups.Clear();
         Browser.Dispose();
         _profileLease.Dispose();
     }
