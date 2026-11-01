@@ -57,6 +57,13 @@ public sealed partial class ControllerWindow : Window
     private long? _focusedGame;
     private int _page, _generation;
     private bool _partial = true, _closed, _launching, _refreshing, _reducedMotion;
+    private bool _startInConsole;
+    private ConsoleAccessibilitySettings _accessibilitySettings = new();
+    private readonly SemaphoreSlim _settingsSave = new(1, 1);
+    private string _settingsCategory = "";
+    private string _settingsFocusId = "category-accessibility";
+    private readonly Dictionary<string, double> _settingsScrollOffsets = new(StringComparer.Ordinal);
+    private bool _accessibilityApplyQueued;
     private string _labels = "automatic";
     private FrameworkElement? _modal;
     private IInputElement? _returnFocus;
@@ -74,6 +81,7 @@ public sealed partial class ControllerWindow : Window
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
         DataContext = vm; Content = _root; _root.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush");
         ToolTipService.SetIsEnabled(_root, false);
+        _root.AddHandler(FrameworkElement.LoadedEvent, new RoutedEventHandler((_, _) => ScheduleAccessibilityAppearance()), true);
         AddHandler(ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler((_, e) => e.Handled = true), true);
         _background.ImageFailed += BackgroundImageFailed;
         _root.Children.Add(_background); _root.Children.Add(_ambientBackground); _root.Children.Add(_scrim); _root.Children.Add(_shell);
@@ -130,6 +138,7 @@ public sealed partial class ControllerWindow : Window
         _notice.Foreground = Brushes.White;
         UpdateControllerHints();
         _input.Action += Input;
+        _input.DeviceChanged += ControllerDeviceChanged;
         _input.Sampled += ControllerBrowserSampled;
         _input.Sampled += StorefrontSampled;
         PreviewKeyDown += KeyInput;
@@ -155,7 +164,10 @@ public sealed partial class ControllerWindow : Window
             try
             {
                 _partial = await _store.GetPreferenceAsync("controller.partial") != "false";
+                _startInConsole = await _store.GetPreferenceAsync("controller.startup") == "true";
                 _reducedMotion = await _store.GetPreferenceAsync("controller.reducedMotion") == "true";
+                _accessibilitySettings = await ConsoleAccessibilitySettings.LoadAsync(_store);
+                _input.NavigationRepeat = _accessibilitySettings.NavigationRepeat;
                 _ambientStyle = ConsoleAmbientBackground.NormalizeStyle(await _store.GetPreferenceAsync(ConsoleAmbientBackground.PreferenceKey));
                 _ambientVisual.StyleId = _ambientStyle;
                 _labels = NormalizeControllerLabels(await _store.GetPreferenceAsync("controller.labels"));
@@ -173,7 +185,7 @@ public sealed partial class ControllerWindow : Window
         {
             _input.Sampled -= StorefrontSampled;
             if (_storefrontView is not null) { _storefrontView.FocusNavigation -= FocusStorefrontNavigation; _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView); }
-            _closed = true; ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            _closed = true; ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
@@ -207,7 +219,9 @@ public sealed partial class ControllerWindow : Window
             ["PlayTextBrush"] = "#FFFFFF",
             ["ErrorBrush"] = "#F28B82",
             ["HoverBrush"] = "#35465C",
-            ["SelectedBrush"] = "#324D69"
+            ["SelectedBrush"] = "#324D69",
+            ["AccentBrush"] = "#66C0F4",
+            ["AccentTextBrush"] = "#10283C"
         };
 
         foreach (var (key, color) in palette)
@@ -278,6 +292,11 @@ public sealed partial class ControllerWindow : Window
         _keepAcceptedSearch = false;
         if (_screen == "Navegador" && screen != "Navegador") DeactivateControllerBrowser();
         if (_screen == "Tiendas" && screen != "Tiendas") _storefrontView?.Deactivate();
+        if (screen == "Ajustes" && _screen != "Ajustes")
+        {
+            _settingsCategory = "";
+            _settingsFocusId = "category-accessibility";
+        }
         _achievementSummaryCancellation?.Cancel();
         ++_generation; _refreshing = false;
         if (screen == "Ofertas") _storeExpiry.Start(); else _storeExpiry.Stop();
@@ -347,6 +366,22 @@ public sealed partial class ControllerWindow : Window
     }
     private void Render()
     {
+        RenderCore();
+        ApplyAccessibilityAppearance();
+    }
+
+    private void ScheduleAccessibilityAppearance()
+    {
+        if (_accessibilityApplyQueued || _closed) return;
+        _accessibilityApplyQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
+        {
+            _accessibilityApplyQueued = false;
+            ApplyAccessibilityAppearance();
+        }));
+    }
+    private void RenderCore()
+    {
         _achievementSummaryCancellation?.Cancel();
         ClearBindings(); _body.Children.Clear(); _covers.Clear();
         _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
@@ -377,7 +412,7 @@ public sealed partial class ControllerWindow : Window
         if (_detail is not null) { _background.Opacity = .84; _scrim.Opacity = .91; UpdateAmbientBackground(); if (_achievementPage) Achievements(); else Details(_detail); return; }
         var home = _screen == "Inicio" && _detail is null;
         _background.Opacity = home ? 1 : .12; _scrim.Opacity = home ? 1 : 0; UpdateAmbientBackground();
-        if (!home && _screen is not "Ofertas" and not "Logros" and not "Descargas") _body.Children.Add(Text(_screen, 36));
+        if (!home && _screen is not "Ofertas" and not "Logros" and not "Descargas" and not "Ajustes") _body.Children.Add(Text(_screen, 36));
         if (_screen == "Ajustes") { Settings(); return; }
         if (_screen == "Perfil") { Profile(); return; }
         if (_screen == "Logros") { TrophyLibrary(); return; }
@@ -412,7 +447,7 @@ public sealed partial class ControllerWindow : Window
             var column = home ? _covers.Count : _covers.Count % LibraryColumns;
             var columns = home ? Math.Min(pageSize, games.Count) : LibraryColumns;
             card.RenderTransformOrigin = new Point(column == 0 ? 0 : column == columns - 1 ? 1 : .5, 0);
-            card.GotKeyboardFocus += (_, _) => { Panel.SetZIndex(card, 1); if (home) AnimateHomeCoverSelection(card); else AnimateCover(card, 1.025); };
+            card.GotKeyboardFocus += (_, _) => { Panel.SetZIndex(card, 1); if (home) AnimateHomeCoverSelection(card); else AnimateCover(card, _accessibilitySettings.FocusCoverZoom ? 1.025 : 1); };
             card.LostKeyboardFocus += (_, e) =>
             {
                 Panel.SetZIndex(card, 0);
@@ -462,102 +497,6 @@ public sealed partial class ControllerWindow : Window
     private void Details(Game game) => RenderGameDetails(game);
     private void Achievements() => RenderGameAchievements();
     private void Profile() => RenderConsoleProfile();
-    private void Settings()
-    {
-        _body.Children.Add(AsyncButton("Restablecer filtros guardados", async () => { await _library.SavePresetsAsync([]); _filter = new("current", "Biblioteca"); _notice.Text = LocalizationService.Translate("Filtros restablecidos."); }));
-        _body.Children.Add(Button("Cambiar mando activo", () => { _input.ReleaseDevice(); _notice.Text = LocalizationService.Translate("Suelta los botones y pulsa uno en el mando que quieras usar."); }));
-        Toggle(_body, "Iniciar en modo consola", "controller.startup");
-        Toggle(_body, "Incluir juegos con soporte parcial", "controller.partial", value => _partial = value, defaultValue: true);
-        Toggle(_body, "Movimiento reducido", "controller.reducedMotion", value => { _reducedMotion = value; UpdateAmbientBackground(); });
-        var background = new ComboBox
-        {
-            ItemsSource = new[]
-            {
-                new LocalizedOption("black-waves", LocalizationService.Translate("Ondas negras")),
-                new LocalizedOption("blue-waves", LocalizationService.Translate("Ondas azules")),
-                new LocalizedOption("black-stars", LocalizationService.Translate("Negro estelar"))
-            },
-            DisplayMemberPath = nameof(LocalizedOption.Label), SelectedValuePath = nameof(LocalizedOption.Id),
-            SelectedValue = _ambientStyle, MinHeight = 56, FontSize = 24
-        };
-        AutomationProperties.SetName(background, LocalizationService.Translate("Fondo de consola"));
-        var backgroundSave = new SemaphoreSlim(1, 1);
-        var restoringBackground = false;
-        background.SelectionChanged += async (_, _) =>
-        {
-            if (restoringBackground || background.SelectedValue is not string selected) return;
-            await backgroundSave.WaitAsync();
-            try
-            {
-                await _store.SetPreferenceAsync(ConsoleAmbientBackground.PreferenceKey, selected);
-                _ambientStyle = ConsoleAmbientBackground.NormalizeStyle(selected);
-                _ambientVisual.StyleId = _ambientStyle;
-                UpdateAmbientBackground();
-            }
-            catch (Exception error)
-            {
-                restoringBackground = true;
-                if (background.SelectedValue as string == selected) background.SelectedValue = _ambientStyle;
-                Fail(error);
-            }
-            finally { restoringBackground = false; backgroundSave.Release(); }
-        };
-        _body.Children.Add(Text("Fondo de consola")); _body.Children.Add(background);
-        var labels = new ComboBox
-        {
-            ItemsSource = new[]
-            {
-                new LocalizedOption("automatic", LocalizationService.Translate("Automático")),
-                new LocalizedOption("xbox", "Xbox"),
-                new LocalizedOption("playstation", "PlayStation")
-            },
-            DisplayMemberPath = nameof(LocalizedOption.Label),
-            SelectedValuePath = nameof(LocalizedOption.Id),
-            SelectedValue = _labels,
-            MinHeight = 56,
-            FontSize = 24
-        };
-        labels.SelectionChanged += async (_, _) => await Safe(async () =>
-        {
-            if (labels.SelectedValue is not string selected) return;
-            _labels = selected;
-            await _store.SetPreferenceAsync("controller.labels", _labels);
-        });
-        _body.Children.Add(Text("Símbolos de botones")); _body.Children.Add(labels);
-        var monitor = new ComboBox { ItemsSource = Forms.Screen.AllScreens, DisplayMemberPath = "DeviceName", MinHeight = 56, FontSize = 24 };
-        monitor.SelectedItem = Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
-        monitor.SelectionChanged += async (_, _) => await Safe(async () => { if (monitor.SelectedItem is Forms.Screen s) { SetMonitor(s); await _store.SetPreferenceAsync("controller.monitor", s.DeviceName); } });
-        _body.Children.Add(Text("Pantalla")); _body.Children.Add(monitor);
-        var language = new ComboBox
-        {
-            ItemsSource = LocalizationService.Languages,
-            DisplayMemberPath = nameof(LanguageOption.NativeName),
-            SelectedValuePath = nameof(LanguageOption.Code),
-            SelectedValue = LocalizationService.CurrentCode,
-            Tag = "application-language",
-            MinHeight = 56,
-            FontSize = 24
-        };
-        AutomationProperties.SetName(language, LocalizationService.Translate("Idioma de la aplicación"));
-        language.SelectionChanged += async (_, _) =>
-        {
-            if (language.SelectedValue is not string code || string.Equals(code, LocalizationService.CurrentCode, StringComparison.OrdinalIgnoreCase)) return;
-            var previousCode = LocalizationService.CurrentCode;
-            LocalizationService.SetLanguage(code);
-            await Safe(async () =>
-            {
-                try { await _store.SetPreferenceAsync(LocalizationService.PreferenceKey, LocalizationService.CurrentCode); }
-                catch
-                {
-                    LocalizationService.SetLanguage(previousCode);
-                    throw;
-                }
-            });
-        };
-        _body.Children.Add(Text("Idioma de la aplicación")); _body.Children.Add(language);
-        _body.Children.Add(Button("Ajustes avanzados en escritorio", () => _desktop(2))); FocusFirst(_body);
-    }
-
     private void LocalizationService_LanguageChanged(object? sender, EventArgs e)
     {
         if (_closed) return;
@@ -603,14 +542,6 @@ public sealed partial class ControllerWindow : Window
         _ => "automatic"
     };
 
-    private async void Toggle(Panel panel, string label, string key, Action<bool>? changed = null, bool defaultValue = false)
-    {
-        var check = new CheckBox { Content = label, FontSize = 24, MinHeight = 56, Margin = new Thickness(0, 6, 0, 6) };
-        panel.Children.Add(check);
-        try { var saved = await _store.GetPreferenceAsync(key); check.IsChecked = saved is null ? defaultValue : saved == "true"; }
-        catch (Exception error) { Fail(error); }
-        check.Click += async (_, _) => await Safe(async () => { var value = check.IsChecked == true; await _store.SetPreferenceAsync(key, value ? "true" : "false"); changed?.Invoke(value); });
-    }
     private void Search()
     {
         if (_screen == "Ofertas") { SearchControllerStore(); return; }
@@ -727,6 +658,7 @@ public sealed partial class ControllerWindow : Window
     private void Back()
     {
         if (_modal is not null) { Dismiss(); return; }
+        if (_screen == "Ajustes" && BackSettings()) return;
         if (_screen == "Ofertas") { BackControllerStore(); return; }
         if (_achievementPage)
         {

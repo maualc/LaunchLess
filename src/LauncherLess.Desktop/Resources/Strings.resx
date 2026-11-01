@@ -3247,4 +3247,137 @@ Tags: {4} · {5}</value>
   <data name="T_351efc2a1b742a39aaf0" xml:space="preserve"><value>Blue waves</value></data>
   <data name="T_b1d1d7b85c62548c9f8e" xml:space="preserve"><value>Starry black</value></data>
   <data name="T_2256df9952af4a2948f0" xml:space="preserve"><value>Could not save the language</value></data>
+
+  <data name="T_9bd1f4e4a03ef74f6809" xml:space="preserve">
+    <value>Accessibility</value>
+  </data>
+  <data name="T_7dd3a739a3b35d56a731" xml:space="preserve">
+    <value>Display and appearance</value>
+  </data>
+  <data name="T_dd708a0fe3e9368b2df5" xml:space="preserve">
+    <value>Controller and navigation</value>
+  </data>
+  <data name="T_c910d474dcd724bff83d" xml:space="preserve">
+    <value>General</value>
+  </data>
+  <data name="T_499a3f68b23c28d3db6e" xml:space="preserve">
+    <value>Text, contrast, focus and motion.</value>
+  </data>
+  <data name="T_e3c20cc2a29a0fbce3bb" xml:space="preserve">
+    <value>Background, animations and display output.</value>
+  </data>
+  <data name="T_c7ab6647edf76d7eb6cf" xml:space="preserve">
+    <value>Active controller, button labels and navigation response.</value>
+  </data>
+  <data name="T_8b9d319070714b24e080" xml:space="preserve">
+    <value>Filters and controller compatibility.</value>
+  </data>
+  <data name="T_b691ff53daa08a5fb17e" xml:space="preserve">
+    <value>Language and console startup.</value>
+  </data>
+  <data name="T_03af7bf27c68e7846cd2" xml:space="preserve">
+    <value>Text size</value>
+  </data>
+  <data name="T_406bf01003b626cccaa9" xml:space="preserve">
+    <value>Makes menu text and descriptions larger.</value>
+  </data>
+  <data name="T_88bf8b4ddd029ab1887b" xml:space="preserve">
+    <value>Bold text</value>
+  </data>
+  <data name="T_0a036d5754b062601aee" xml:space="preserve">
+    <value>Uses heavier strokes for labels and values.</value>
+  </data>
+  <data name="T_1e3daea03996058b5326" xml:space="preserve">
+    <value>High contrast</value>
+  </data>
+  <data name="T_9225629345123a75f4fe" xml:space="preserve">
+    <value>Uses solid surfaces and clearly highlights text, selection and focus.</value>
+  </data>
+  <data name="T_77206778ad78ff7cf630" xml:space="preserve">
+    <value>Stronger focus outline</value>
+  </data>
+  <data name="T_79798acfd26595ba633e" xml:space="preserve">
+    <value>Makes the outline around the focused control thicker.</value>
+  </data>
+  <data name="T_3f0290103d41bf1ba0a0" xml:space="preserve">
+    <value>Reduced motion</value>
+  </data>
+  <data name="T_7bfec67544aadc630c5f" xml:space="preserve">
+    <value>Disables transitions and background motion. Windows animation settings are also respected.</value>
+  </data>
+  <data name="T_ebd9301f89773e4fd55d" xml:space="preserve">
+    <value>Enlarge focused game covers</value>
+  </data>
+  <data name="T_ef839eafcb5b1610b7f2" xml:space="preserve">
+    <value>Highlights the selected cover on Home and Library.</value>
+  </data>
+  <data name="T_f47c78ca84751bb816b4" xml:space="preserve">
+    <value>Choose which monitor shows console mode.</value>
+  </data>
+  <data name="T_1f389487e14d7bc2ffcf" xml:space="preserve">
+    <value>The selected display is no longer available.</value>
+  </data>
+  <data name="T_a195ece817afa280c0fa" xml:space="preserve">
+    <value>Choose one of the available backgrounds.</value>
+  </data>
+  <data name="T_7854b893dc3f9c243849" xml:space="preserve">
+    <value>Animate background</value>
+  </data>
+  <data name="T_5d9dc08a9e8c6b68492f" xml:space="preserve">
+    <value>Stops decorative background motion while keeping other transitions.</value>
+  </data>
+  <data name="T_4a3e2caf1fcd66ebabb8" xml:space="preserve">
+    <value>Active controller</value>
+  </data>
+  <data name="T_6790462a7ee072917bce" xml:space="preserve">
+    <value>Press a button on the controller you want to use.</value>
+  </data>
+  <data name="T_23b9f8093daa60a89ac4" xml:space="preserve">
+    <value>Choose which symbols appear in button prompts.</value>
+  </data>
+  <data name="T_407bdfb8e66976ecf631" xml:space="preserve">
+    <value>Navigation repeat</value>
+  </data>
+  <data name="T_4fd5f74e9b779631679d" xml:space="preserve">
+    <value>Controls how quickly a held direction repeats.</value>
+  </data>
+  <data name="T_cd7c726c8e3a7dedfcf6" xml:space="preserve">
+    <value>No repeat</value>
+  </data>
+  <data name="T_22f57c27058169037421" xml:space="preserve">
+    <value>Slow</value>
+  </data>
+  <data name="T_a7248eeb45eb1ce247f8" xml:space="preserve">
+    <value>Normal</value>
+  </data>
+  <data name="T_c74d7b8572e1766f2111" xml:space="preserve">
+    <value>Fast</value>
+  </data>
+  <data name="T_0d0fb590508fcd29cca9" xml:space="preserve">
+    <value>Includes games confirmed to have partial controller support.</value>
+  </data>
+  <data name="T_eb7e7cfe8583b7df3ff4" xml:space="preserve">
+    <value>Removes saved custom filters and restores the full library.</value>
+  </data>
+  <data name="T_4d6774ed37aaaad5607b" xml:space="preserve">
+    <value>Opens the console interface when LauncherLess starts.</value>
+  </data>
+  <data name="T_6dc87ec7bf4301546f66" xml:space="preserve">
+    <value>Changes the language used by LauncherLess.</value>
+  </data>
+  <data name="T_9d96b0e4c086b19b17c6" xml:space="preserve">
+    <value>Opens the full LauncherLess settings.</value>
+  </data>
+  <data name="T_0a0ca661486c7ebc46cd" xml:space="preserve">
+    <value>On</value>
+  </data>
+  <data name="T_e252efe6974743f63e8e" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="T_014349ed447bfcef0230" xml:space="preserve">
+    <value>Reset saved filters?</value>
+  </data>
+  <data name="T_7cca17e57ab1c5147fa9" xml:space="preserve">
+    <value>Custom filters will be removed and the full library will be shown.</value>
+  </data>
 </root>

@@ -1,0 +1,586 @@
+using System.Runtime.CompilerServices;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using LauncherLess.Desktop.Presentation;
+using LauncherLess.Desktop.Services;
+using Forms = System.Windows.Forms;
+
+namespace LauncherLess.Desktop;
+
+public sealed partial class ControllerWindow
+{
+    private static readonly IReadOnlyDictionary<string, string> SettingsCategoryNames = new Dictionary<string, string>
+    {
+        ["accessibility"] = "Accesibilidad",
+        ["display"] = "Pantalla y apariencia",
+        ["controller"] = "Mando y navegación",
+        ["library"] = "Biblioteca",
+        ["general"] = "General"
+    };
+
+    private void Settings()
+    {
+        var page = new StackPanel { MaxWidth = 1280, HorizontalAlignment = HorizontalAlignment.Center };
+        if (string.IsNullOrEmpty(_settingsCategory))
+        {
+            page.Children.Add(SettingsTitle("Ajustes"));
+            AddCategory(page, "accessibility", "Accesibilidad", "Ajustes", "Texto, contraste, foco y movimiento.");
+            AddCategory(page, "display", "Pantalla y apariencia", "Inicio", "Fondo, animaciones y pantalla de salida.");
+            AddCategory(page, "controller", "Mando y navegación", "Mando", "Mando activo, símbolos y respuesta de navegación.");
+            AddCategory(page, "library", "Biblioteca", "Biblioteca", "Filtros y compatibilidad con mando.");
+            AddCategory(page, "general", "General", "Ajustes", "Idioma e inicio del modo consola.");
+        }
+        else
+        {
+            var categoryName = LocalizationService.Translate(SettingsCategoryNames[_settingsCategory]);
+            page.Children.Add(SettingsTitle(categoryName, LocalizationService.Translate("Ajustes") + " / " + categoryName));
+            switch (_settingsCategory)
+            {
+                case "accessibility": BuildAccessibilitySettings(page); break;
+                case "display": BuildDisplaySettings(page); break;
+                case "controller": BuildControllerSettings(page); break;
+                case "library": BuildLibrarySettings(page); break;
+                case "general": BuildGeneralSettings(page); break;
+            }
+        }
+
+        _body.Children.Add(new Border
+        {
+            MaxWidth = 1320,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Padding = new Thickness(12, 0, 12, 24),
+            Child = page
+        });
+        RestoreSettingsPagePosition();
+    }
+
+    private FrameworkElement SettingsTitle(string title, string? breadcrumb = null)
+    {
+        var block = new StackPanel { Margin = new Thickness(0, 8, 0, 18) };
+        if (!string.IsNullOrWhiteSpace(breadcrumb))
+        {
+            var path = Text(breadcrumb, 18);
+            path.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            path.Margin = new Thickness(0, 0, 0, 7);
+            block.Children.Add(path);
+        }
+        block.Children.Add(Text(title, 40));
+        return block;
+    }
+
+    private void AddCategory(Panel page, string id, string title, string icon, string description)
+    {
+        AddSettingsRow(page, "category-" + id, title, description, icon, null, null,
+            () => OpenSettingsCategory(id), isCategory: true);
+    }
+
+    private void BuildAccessibilitySettings(Panel page)
+    {
+        AddSettingsChoice(page, "text-scale", "Tamaño del texto", "Aumenta el texto de los menús y sus descripciones.",
+            TextScaleLabel(_accessibilitySettings.TextScale), "Accesibilidad", [
+            ("100", "100 %"), ("125", "125 %"), ("150", "150 %")], async value =>
+            {
+                var scale = ConsoleAccessibilitySettings.ParseTextScale(value);
+                return await SaveControllerPreferenceAsync(ConsoleAccessibilitySettings.TextScaleKey, value,
+                    settings => settings with { TextScale = scale });
+            }, selectedId: _accessibilitySettings.TextScale.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        AddSettingsToggle(page, "bold-text", "Texto en negrita", "Usa trazos más gruesos en las etiquetas y los valores.",
+            _accessibilitySettings.BoldText, ConsoleAccessibilitySettings.BoldTextKey, settings => settings with { BoldText = !settings.BoldText }, icon: "Accesibilidad");
+        AddSettingsToggle(page, "high-contrast", "Contraste alto", "Usa superficies opacas y resalta claramente texto, selección y foco.",
+            _accessibilitySettings.HighContrast, ConsoleAccessibilitySettings.HighContrastKey, settings => settings with { HighContrast = !settings.HighContrast }, icon: "Accesibilidad");
+        AddSettingsToggle(page, "strong-focus", "Foco reforzado", "Aumenta el grosor del marco que señala el control activo.",
+            _accessibilitySettings.StrongFocus, ConsoleAccessibilitySettings.StrongFocusKey, settings => settings with { StrongFocus = !settings.StrongFocus }, icon: "Accesibilidad");
+        AddSettingsToggle(page, "reduced-motion", "Movimiento reducido", "Desactiva transiciones y movimiento del fondo. También respeta los ajustes de Windows.",
+            _reducedMotion, "controller.reducedMotion", settings => settings, async value =>
+            {
+                var saved = await SaveControllerPreferenceAsync("controller.reducedMotion", value ? "true" : "false", settings => settings);
+                if (saved) { _reducedMotion = value; UpdateAmbientBackground(); ApplyAccessibilityAppearance(); }
+                return saved;
+            }, icon: "Accesibilidad");
+        AddSettingsToggle(page, "cover-zoom", "Ampliar carátulas al enfocarlas", "Destaca la carátula seleccionada en Inicio y Biblioteca.",
+            _accessibilitySettings.FocusCoverZoom, ConsoleAccessibilitySettings.FocusCoverZoomKey,
+            settings => settings with { FocusCoverZoom = !settings.FocusCoverZoom }, icon: "Accesibilidad");
+    }
+
+    private void BuildDisplaySettings(Panel page)
+    {
+        var currentScreen = Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+        AddSettingsChoice(page, "monitor", "Pantalla", "Elige en qué monitor se muestra el modo consola.", currentScreen.DeviceName, "Pantalla",
+            Forms.Screen.AllScreens.Select(screen => (screen.DeviceName, screen.DeviceName)).ToArray(), async value =>
+            {
+                var target = Forms.Screen.AllScreens.FirstOrDefault(screen => screen.DeviceName == value);
+                if (target is null) { Fail(new InvalidOperationException("La pantalla seleccionada ya no está disponible.")); return false; }
+                if (await SaveControllerPreferenceAsync("controller.monitor", value, settings => settings)) SetMonitor(target);
+                else return false;
+                return true;
+            });
+        AddSettingsChoice(page, "background", "Fondo de consola", "Selecciona uno de los fondos disponibles.",
+            LocalizationService.Translate(_ambientStyle switch { "blue-waves" => "Ondas azules", "black-stars" => "Negro estelar", _ => "Ondas negras" }), "Pantalla", [
+                ("black-waves", "Ondas negras"), ("blue-waves", "Ondas azules"), ("black-stars", "Negro estelar")], async value =>
+            {
+                if (!await SaveControllerPreferenceAsync(ConsoleAmbientBackground.PreferenceKey, value, settings => settings)) return false;
+                _ambientStyle = ConsoleAmbientBackground.NormalizeStyle(value);
+                _ambientVisual.StyleId = _ambientStyle;
+                UpdateAmbientBackground();
+                return true;
+            }, selectedId: _ambientStyle);
+        AddSettingsToggle(page, "animate-background", "Animar fondo", "Permite detener el movimiento decorativo sin cambiar las demás transiciones.",
+            _accessibilitySettings.AnimateBackground, ConsoleAccessibilitySettings.AnimateBackgroundKey,
+            settings => settings with { AnimateBackground = !settings.AnimateBackground }, icon: "Pantalla");
+    }
+
+    private void BuildControllerSettings(Panel page)
+    {
+        AddSettingsRow(page, "active-controller", "Mando activo", _input.Name, "Mando", _input.Name, null, () => { }, focusable: false);
+        AddSettingsRow(page, "change-controller", "Cambiar mando activo", "Pulsa un botón en el mando que quieres utilizar.", "Mando", null, null,
+            () => { _input.ReleaseDevice(); _notice.Text = LocalizationService.Translate("Suelta los botones y pulsa uno en el mando que quieras usar."); Render(); FocusSettingsElement("active-controller"); });
+        AddSettingsChoice(page, "button-labels", "Símbolos de botones", "Elige los símbolos que se muestran en las indicaciones.",
+            LocalizationService.Translate(_labels switch { "xbox" => "Xbox", "playstation" => "PlayStation", _ => "Automático" }), "Mando", [
+                ("automatic", "Automático"), ("xbox", "Xbox"), ("playstation", "PlayStation")], async value =>
+            {
+                if (!await SaveControllerPreferenceAsync("controller.labels", value, settings => settings)) return false;
+                _labels = NormalizeControllerLabels(value);
+                UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
+                return true;
+            }, selectedId: _labels);
+        AddSettingsChoice(page, "navigation-repeat", "Repetición de navegación", "Controla la rapidez al mantener una dirección pulsada.",
+            RepeatLabel(_accessibilitySettings.NavigationRepeat), "Mando", [
+                ("none", "Sin repetición"), ("slow", "Lenta"), ("normal", "Normal"), ("fast", "Rápida")], async value =>
+            {
+                var repeat = ConsoleAccessibilitySettings.ParseRepeat(value);
+                if (await SaveControllerPreferenceAsync(ConsoleAccessibilitySettings.NavigationRepeatKey, value,
+                    settings => settings with { NavigationRepeat = repeat })) _input.NavigationRepeat = repeat;
+                else return false;
+                return true;
+            }, selectedId: ConsoleAccessibilitySettings.RepeatValue(_accessibilitySettings.NavigationRepeat));
+    }
+
+    private void ControllerDeviceChanged()
+    {
+        if (_closed) return;
+        Dispatcher.BeginInvoke(DispatcherPriority.DataBind, new Action(() =>
+        {
+            if (_closed) return;
+            if (_screen == "Ajustes" && _settingsCategory == "controller" && _modal is null)
+            {
+                StoreSettingsPagePosition();
+                Render();
+                FocusSettingsElement(_settingsFocusId);
+            }
+            UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
+        }));
+    }
+
+    private void BuildLibrarySettings(Panel page)
+    {
+        AddSettingsToggle(page, "partial-support", "Incluir juegos con soporte parcial", "Incluye juegos cuya compatibilidad con mando está confirmada como parcial.",
+            _partial, "controller.partial", settings => settings, async value =>
+            {
+                if (!await SaveControllerPreferenceAsync("controller.partial", value ? "true" : "false", settings => settings)) return false;
+                _partial = value;
+                return true;
+            }, icon: "Biblioteca");
+        AddSettingsRow(page, "reset-filters", "Restablecer filtros guardados", "Elimina los filtros personalizados y vuelve a mostrar la biblioteca completa.", "Filtros", null, null,
+            ConfirmResetSavedFilters);
+    }
+
+    private void BuildGeneralSettings(Panel page)
+    {
+        AddSettingsToggle(page, "startup", "Iniciar en modo consola", "Abre LauncherLess directamente en la interfaz de consola al iniciar.",
+            _startInConsole, "controller.startup", settings => settings, async value =>
+            {
+                await _store.SetPreferenceAsync("controller.startup", value ? "true" : "false");
+                _startInConsole = value;
+                return true;
+            }, icon: "Ajustes");
+        AddSettingsChoice(page, "language", "Idioma de la aplicación", "Cambia el idioma de LauncherLess.",
+            LocalizationService.Languages.FirstOrDefault(option => option.Code == LocalizationService.CurrentCode)?.NativeName ?? "English",
+            "Ajustes", LocalizationService.Languages.Select(option => (option.Code, option.NativeName)).ToArray(), async value =>
+            {
+                if (string.Equals(value, LocalizationService.CurrentCode, StringComparison.OrdinalIgnoreCase)) return true;
+                var previous = LocalizationService.CurrentCode;
+                LocalizationService.SetLanguage(value);
+                try { await _store.SetPreferenceAsync(LocalizationService.PreferenceKey, LocalizationService.CurrentCode); return true; }
+                catch { LocalizationService.SetLanguage(previous); throw; }
+            }, selectedId: LocalizationService.CurrentCode);
+        AddSettingsRow(page, "desktop-settings", "Ajustes avanzados en escritorio", "Abre los ajustes completos de LauncherLess.", "Ajustes", null, null, () => _desktop(2));
+    }
+
+    private void AddSettingsToggle(Panel page, string id, string title, string description, bool current,
+        string key, Func<ConsoleAccessibilitySettings, ConsoleAccessibilitySettings> update,
+        Func<bool, Task<bool>>? save = null, string icon = "Ajustes")
+    {
+        AddSettingsRow(page, id, title, description, icon, null, current,
+            () => _ = Safe(async () =>
+            {
+                var next = !current;
+                var saved = save is null
+                    ? await SaveControllerPreferenceAsync(key, next ? "true" : "false", update)
+                    : await save(next);
+                StoreSettingsPagePosition();
+                if (!saved)
+                {
+                    Render();
+                    FocusSettingsElement(id);
+                    return;
+                }
+                Render();
+                FocusSettingsElement(id);
+            }));
+    }
+
+    private void AddSettingsChoice(Panel page, string id, string title, string description, string current,
+        string icon, IReadOnlyList<(string Id, string Label)> values, Func<string, Task<bool>> selected, string? selectedId = null)
+    {
+        AddSettingsRow(page, id, title, description, icon, current, null, () =>
+        {
+            var panel = new StackPanel();
+            panel.Children.Add(Text(title, 30));
+            panel.Children.Add(Text(description, 20));
+            Button? selectedOption = null;
+            foreach (var (value, label) in values)
+            {
+                var isSelected = string.Equals(value, selectedId ?? current, StringComparison.OrdinalIgnoreCase);
+                var optionLabel = LocalizationService.Translate(label) + (isSelected ? "  ✓" : "");
+                var option = Button(optionLabel,
+                    () => _ = Safe(async () =>
+                    {
+                        if (!await selected(value)) return;
+                        StoreSettingsPagePosition();
+                        Dismiss();
+                        _settingsFocusId = id;
+                        Render();
+                        FocusSettingsElement(id);
+                    }), translate: false);
+                option.MinHeight = 64;
+                option.Tag = "settings-option-" + value;
+                if (isSelected) selectedOption = option;
+                panel.Children.Add(option);
+            }
+            ShowModal(panel);
+            if (selectedOption is not null)
+                Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
+                {
+                    if (_modal is not null && IsInside(selectedOption, _modal)) selectedOption.Focus();
+                }));
+        });
+    }
+
+    private void AddSettingsRow(Panel page, string id, string title, string description, string icon,
+        string? value, bool? isChecked, Action action, bool isCategory = false, bool enabled = true, bool focusable = true)
+    {
+        ContentControl row;
+        if (isChecked.HasValue)
+        {
+            var toggle = new CheckBox { IsChecked = isChecked.Value };
+            toggle.SetResourceReference(StyleProperty, "ConsoleSettingsRowToggle");
+            toggle.Click += (_, _) => action();
+            row = toggle;
+        }
+        else
+        {
+            var button = Button(title, action);
+            button.SetResourceReference(StyleProperty, "NavigationButton");
+            row = button;
+        }
+        row.Tag = id;
+        row.IsEnabled = enabled;
+        row.Focusable = focusable;
+        row.IsTabStop = focusable;
+        row.MinHeight = string.IsNullOrWhiteSpace(description) ? 72 : 92;
+        row.Margin = new Thickness(0);
+        row.Padding = new Thickness(16, 9, 16, 9);
+        row.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        row.BorderThickness = new Thickness(0);
+        row.GotKeyboardFocus += (_, _) => { _settingsFocusId = id; MoveConsoleFocus(row); };
+        row.PreviewMouseDown += (_, _) => _settingsFocusId = id;
+        AutomationProperties.SetName(row, LocalizationService.Translate(title));
+        AutomationProperties.SetHelpText(row, LocalizationService.Translate(description));
+        if (isChecked.HasValue)
+            AutomationProperties.SetItemStatus(row, LocalizationService.Translate(isChecked.Value ? "Activado" : "Desactivado"));
+        else if (!string.IsNullOrWhiteSpace(value))
+            AutomationProperties.SetItemStatus(row, LocalizationService.Translate(value));
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var path = ControllerIcons.Create(icon, 27);
+        path.VerticalAlignment = VerticalAlignment.Center;
+        path.HorizontalAlignment = HorizontalAlignment.Left;
+        path.SetResourceReference(Shape.StrokeProperty, "TextBrush");
+        Grid.SetColumn(path, 0); grid.Children.Add(path);
+
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var name = Text(title, 26); name.Margin = new Thickness(0, 0, 12, string.IsNullOrWhiteSpace(description) ? 0 : 3);
+        text.Children.Add(name);
+        if (!string.IsNullOrWhiteSpace(description))
+        {
+            var help = Text(description, 18);
+            help.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            help.Margin = new Thickness(0);
+            text.Children.Add(help);
+        }
+        Grid.SetColumn(text, 1); grid.Children.Add(text);
+
+        FrameworkElement trailing;
+        if (isChecked.HasValue)
+        {
+            var box = new Border { Width = 31, Height = 31, BorderThickness = new Thickness(2), VerticalAlignment = VerticalAlignment.Center };
+            box.SetResourceReference(Border.BorderBrushProperty, "TextBrush");
+            box.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
+            if (isChecked.Value)
+            {
+                var check = new TextBlock { Text = "✓", FontSize = 23, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                check.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+                box.Child = check;
+            }
+            trailing = box;
+        }
+        else
+        {
+            var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                var valueText = Text(value, 21);
+                valueText.TextAlignment = TextAlignment.Right;
+                valueText.VerticalAlignment = VerticalAlignment.Center;
+                valueText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                valueText.Margin = new Thickness(4, 0, 12, 0);
+                right.Children.Add(valueText);
+            }
+            if (isCategory)
+            {
+                var arrow = Text("›", 34);
+                arrow.VerticalAlignment = VerticalAlignment.Center;
+                arrow.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                arrow.Margin = new Thickness(8, 0, 0, 0);
+                right.Children.Add(arrow);
+            }
+            trailing = right;
+        }
+        trailing.Margin = new Thickness(12, 0, 2, 0);
+        Grid.SetColumn(trailing, 2); grid.Children.Add(trailing);
+        row.Content = grid;
+        page.Children.Add(row);
+        var divider = new Border { Height = 1, Margin = new Thickness(48, 0, 0, 0) };
+        divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+        page.Children.Add(divider);
+    }
+
+    private void OpenSettingsCategory(string category)
+    {
+        _settingsScrollOffsets["root"] = _bodyScroll.VerticalOffset;
+        _settingsCategory = category;
+        _settingsFocusId = category switch
+        {
+            "accessibility" => "text-scale",
+            "display" => "monitor",
+            "controller" => "change-controller",
+            "library" => "partial-support",
+            _ => "startup"
+        };
+        Render();
+    }
+
+    private bool BackSettings()
+    {
+        if (string.IsNullOrEmpty(_settingsCategory)) return false;
+        var previousCategory = _settingsCategory;
+        _settingsScrollOffsets[previousCategory] = _bodyScroll.VerticalOffset;
+        _settingsCategory = "";
+        _settingsFocusId = "category-" + previousCategory;
+        Render();
+        return true;
+    }
+
+    private void RestoreSettingsPagePosition()
+    {
+        var key = string.IsNullOrEmpty(_settingsCategory) ? "root" : _settingsCategory;
+        var offset = _settingsScrollOffsets.GetValueOrDefault(key);
+        var focusId = _settingsFocusId;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (_closed || _screen != "Ajustes" || _modal is not null) return;
+            _bodyScroll.ScrollToVerticalOffset(offset);
+            FocusSettingsElement(focusId);
+        }));
+    }
+
+    private void StoreSettingsPagePosition()
+    {
+        var key = string.IsNullOrEmpty(_settingsCategory) ? "root" : _settingsCategory;
+        _settingsScrollOffsets[key] = _bodyScroll.VerticalOffset;
+    }
+
+    private void FocusSettingsElement(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (_closed || _screen != "Ajustes" || _modal is not null) return;
+            var control = Descendants(_body).OfType<Control>().FirstOrDefault(candidate => Equals(candidate.Tag, id));
+            if (control is null) return;
+            _settingsFocusId = id;
+            control.Focus();
+            control.BringIntoView();
+        }));
+    }
+
+    private async Task<bool> SaveControllerPreferenceAsync(string key, string value,
+        Func<ConsoleAccessibilitySettings, ConsoleAccessibilitySettings> update)
+    {
+        await _settingsSave.WaitAsync();
+        try
+        {
+            await _store.SetPreferenceAsync(key, value);
+            _accessibilitySettings = update(_accessibilitySettings);
+            if (key == "controller.reducedMotion") _reducedMotion = value == "true";
+            if (key == ConsoleAccessibilitySettings.NavigationRepeatKey) _input.NavigationRepeat = _accessibilitySettings.NavigationRepeat;
+            UpdateAmbientBackground();
+            return true;
+        }
+        catch (Exception error) { Fail(error); return false; }
+        finally { _settingsSave.Release(); }
+    }
+
+    private void ConfirmResetSavedFilters()
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(Text("¿Restablecer los filtros guardados?", 30));
+        panel.Children.Add(Text("Se eliminarán los filtros personalizados y se mostrará la biblioteca completa.", 20));
+        panel.Children.Add(Button("Cancelar", Dismiss));
+        panel.Children.Add(AsyncButton("Restablecer filtros", async () =>
+        {
+            await _library.SavePresetsAsync([]);
+            _filter = new("current", "Biblioteca");
+            StoreSettingsPagePosition();
+            Dismiss();
+            _notice.Text = LocalizationService.Translate("Filtros restablecidos.");
+            Render();
+            FocusSettingsElement("reset-filters");
+        }));
+        ShowModal(panel);
+    }
+
+    private static string TextScaleLabel(int scale) => scale.ToString(System.Globalization.CultureInfo.InvariantCulture) + " %";
+    private static string RepeatLabel(ControllerNavigationRepeat repeat) => LocalizationService.Translate(repeat switch
+    {
+        ControllerNavigationRepeat.None => "Sin repetición",
+        ControllerNavigationRepeat.Slow => "Lenta",
+        ControllerNavigationRepeat.Fast => "Rápida",
+        _ => "Normal"
+    });
+
+    private static class ConsoleFontScaling
+    {
+        private sealed record Baseline(double? FontSize, FontWeight? FontWeight);
+        private static readonly ConditionalWeakTable<FrameworkElement, Baseline> Baselines = new();
+
+        public static void Apply(DependencyObject root, double scale, bool bold)
+        {
+            var elements = Enumerate(root).OfType<FrameworkElement>().Distinct().ToArray();
+            var tracked = new List<(FrameworkElement Element, DependencyProperty? Size, DependencyProperty? Weight, Baseline Baseline)>();
+            foreach (var element in elements)
+            {
+                var sizeProperty = element switch
+                {
+                    TextBlock => TextBlock.FontSizeProperty,
+                    Control => Control.FontSizeProperty,
+                    _ => null
+                };
+                var weightProperty = element switch
+                {
+                    TextBlock => TextBlock.FontWeightProperty,
+                    Control => Control.FontWeightProperty,
+                    _ => null
+                };
+                double? size = sizeProperty is not null && !BindingOperations.IsDataBound(element, sizeProperty)
+                    ? element.GetValue(sizeProperty) as double? : null;
+                FontWeight? weight = weightProperty is not null && !BindingOperations.IsDataBound(element, weightProperty)
+                    ? element.GetValue(weightProperty) as FontWeight? : null;
+                var baseline = Baselines.GetValue(element, _ => new Baseline(size, weight));
+                tracked.Add((element, sizeProperty, weightProperty, baseline));
+            }
+            foreach (var (element, sizeProperty, weightProperty, baseline) in tracked)
+            {
+                if (baseline.FontSize is { } baseSize && sizeProperty is not null) element.SetCurrentValue(sizeProperty, baseSize * scale);
+                if (baseline.FontWeight is { } baseWeight && weightProperty is not null)
+                    element.SetCurrentValue(weightProperty,
+                        bold && baseWeight.ToOpenTypeWeight() < FontWeights.SemiBold.ToOpenTypeWeight() ? FontWeights.SemiBold : baseWeight);
+            }
+        }
+
+        private static IEnumerable<DependencyObject> Enumerate(DependencyObject root)
+        {
+            var queue = new Queue<DependencyObject>();
+            var seen = new HashSet<DependencyObject>();
+            queue.Enqueue(root);
+            while (queue.Count > 0)
+            {
+                var current = queue.Dequeue();
+                if (!seen.Add(current)) continue;
+                yield return current;
+                try
+                {
+                    foreach (var child in LogicalTreeHelper.GetChildren(current).OfType<DependencyObject>()) queue.Enqueue(child);
+                }
+                catch (InvalidOperationException) { }
+                if (current is not Visual and not System.Windows.Media.Media3D.Visual3D) continue;
+                int count;
+                try { count = VisualTreeHelper.GetChildrenCount(current); }
+                catch (InvalidOperationException) { continue; }
+                for (var index = 0; index < count; index++) queue.Enqueue(VisualTreeHelper.GetChild(current, index));
+            }
+        }
+    }
+
+    private void ApplyAccessibilityAppearance()
+    {
+        if (_closed) return;
+        ApplyConsoleContrastPalette(_accessibilitySettings.HighContrast);
+        ConsoleFontScaling.Apply(this, _accessibilitySettings.TextScale / 100d, _accessibilitySettings.BoldText);
+        _consoleFocus.BorderThickness = _accessibilitySettings.StrongFocus ? new Thickness(4) : new Thickness(2);
+        _consoleFocus.CornerRadius = _screen == "Ajustes" ? new CornerRadius(0) : new CornerRadius(6);
+        if (_accessibilitySettings.HighContrast)
+        {
+            _background.Opacity = 0;
+            _ambientBackground.Visibility = Visibility.Collapsed;
+            _scrim.Opacity = 0;
+        }
+        else UpdateAmbientBackground();
+        UpdateConsoleFocus();
+    }
+
+    private void ApplyConsoleContrastPalette(bool highContrast)
+    {
+        var colors = highContrast
+            ? new Dictionary<string, string>
+            {
+                ["CanvasBrush"] = "#000000", ["SidebarBrush"] = "#000000", ["SurfaceBrush"] = "#000000",
+                ["RaisedBrush"] = "#111111", ["LineBrush"] = "#FFFFFF", ["TextBrush"] = "#FFFFFF",
+                ["MutedBrush"] = "#FFFFFF", ["AccentBrush"] = "#FFFF00", ["AccentTextBrush"] = "#000000",
+                ["PlayBrush"] = "#000000", ["PlayTextBrush"] = "#FFFFFF", ["ErrorBrush"] = "#FF8080",
+                ["HoverBrush"] = "#333300", ["SelectedBrush"] = "#333300"
+            }
+            : new Dictionary<string, string>
+            {
+                ["CanvasBrush"] = "#1B2838", ["SidebarBrush"] = "#171D25", ["SurfaceBrush"] = "#202B3B",
+                ["RaisedBrush"] = "#2A3749", ["LineBrush"] = "#3C4B5F", ["TextBrush"] = "#E7ECF2",
+                ["MutedBrush"] = "#ADBACA", ["AccentBrush"] = "#66C0F4", ["AccentTextBrush"] = "#10283C",
+                ["PlayBrush"] = "#4C8018", ["PlayTextBrush"] = "#FFFFFF", ["ErrorBrush"] = "#F28B82",
+                ["HoverBrush"] = "#35465C", ["SelectedBrush"] = "#324D69"
+            };
+        foreach (var (key, color) in colors)
+        {
+            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+            brush.Freeze();
+            Resources[key] = brush;
+        }
+    }
+}

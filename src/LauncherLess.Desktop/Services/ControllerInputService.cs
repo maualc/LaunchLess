@@ -97,21 +97,31 @@ public sealed class ControllerInputService : IDisposable
     private HashSet<ControllerAction> _held = [];
     private bool _armed;
     private DateTime _repeat;
+    private string _lastDeviceName;
+    public ControllerNavigationRepeat NavigationRepeat { get; set; } = ControllerNavigationRepeat.Normal;
     public Func<bool> OwnsFocus { get; set; } = () => false;
     public event Action<ControllerAction>? Action;
     public event Action<ControllerSample>? Sampled;
+    public event Action? DeviceChanged;
     public string Name => _backend.Name;
     public bool PlayStation => _backend.PlayStation;
-    public void ReleaseDevice() { if (_backend is SdlGamepadBackend sdl) sdl.ReleaseDevice(); _armed = false; _held = []; }
+    public void ReleaseDevice()
+    {
+        if (_backend is SdlGamepadBackend sdl) sdl.ReleaseDevice();
+        _armed = false; _held = [];
+        NotifyDeviceChanged();
+    }
     public ControllerInputService(IGamepadBackend backend)
     {
         _backend = backend;
+        _lastDeviceName = backend.Name;
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(32) };
         _timer.Tick += Tick; _timer.Start();
     }
     private void Tick(object? sender, EventArgs e)
     {
         var sample = _backend.ReadSample();
+        NotifyDeviceChanged();
         var active = OwnsFocus();
         var wasArmed = _armed;
         Process(active ? sample.Actions : [], active, DateTime.UtcNow);
@@ -126,16 +136,31 @@ public sealed class ControllerInputService : IDisposable
     {
         if (!active) { _armed = false; _held = []; return; }
         if (!_armed) { if (down.Count == 0) _armed = true; return; }
+        var intervals = NavigationRepeat switch
+        {
+            ControllerNavigationRepeat.None => (Initial: 0, Repeat: 0),
+            ControllerNavigationRepeat.Slow => (Initial: 600, Repeat: 220),
+            ControllerNavigationRepeat.Fast => (Initial: 280, Repeat: 80),
+            _ => (Initial: 380, Repeat: 120)
+        };
         foreach (var action in down)
         {
             var fresh = !_held.Contains(action);
             var direction = action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right;
-            if (fresh || direction && now >= _repeat)
+            if (fresh || direction && intervals.Repeat > 0 && now >= _repeat)
             {
-                _repeat = now.AddMilliseconds(fresh ? 380 : 120); Action?.Invoke(action);
+                if (direction) _repeat = now.AddMilliseconds(fresh ? intervals.Initial : intervals.Repeat);
+                Action?.Invoke(action);
             }
         }
         _held = down;
+    }
+    private void NotifyDeviceChanged()
+    {
+        var current = _backend.Name;
+        if (string.Equals(current, _lastDeviceName, StringComparison.Ordinal)) return;
+        _lastDeviceName = current;
+        DeviceChanged?.Invoke();
     }
     public void Dispose() { _timer.Stop(); _timer.Tick -= Tick; _backend.Dispose(); }
 }

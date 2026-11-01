@@ -69,10 +69,17 @@ public sealed partial class ControllerWindow
     private void UpdateAmbientBackground()
     {
         if (_closed) return;
+        if (_accessibilitySettings.HighContrast)
+        {
+            _ambientBackground.Visibility = Visibility.Collapsed;
+            _ambientVisual.SetPlaybackEnabled(false);
+            return;
+        }
         var hasSelectedGame = _detail is not null || _focusedGame.HasValue;
         var showAmbient = _screen != "Inicio" || !hasSelectedGame;
         _ambientBackground.Visibility = showAmbient ? Visibility.Visible : Visibility.Collapsed;
-        _ambientVisual.SetPlaybackEnabled(showAmbient && MotionEnabled && IsActive && WindowState != WindowState.Minimized);
+        _ambientVisual.SetPlaybackEnabled(showAmbient && MotionEnabled && _accessibilitySettings.AnimateBackground
+            && !_accessibilitySettings.HighContrast && IsActive && WindowState != WindowState.Minimized);
     }
 
     private void StopAmbientBackground() => _ambientVisual.Dispose();
@@ -106,13 +113,14 @@ public sealed partial class ControllerWindow
     private void AnimateHomeCoverSelection(Button? selected)
     {
         var selectedIndex = selected is null ? -1 : _covers.IndexOf(selected);
-        var extraWidth = selected?.ActualWidth * .25 ?? 0;
+        var zoomSelected = _accessibilitySettings.FocusCoverZoom ? selected : null;
+        var extraWidth = zoomSelected?.ActualWidth * .25 ?? 0;
         var anchor = selected?.RenderTransformOrigin.X ?? 0;
         for (var index = 0; index < _covers.Count; index++)
         {
             var offset = selectedIndex < 0 || index == selectedIndex ? 0
                 : index < selectedIndex ? -extraWidth * anchor : extraWidth * (1 - anchor);
-            AnimateCover(_covers[index], index == selectedIndex ? 1.25 : 1, offset);
+            AnimateCover(_covers[index], zoomSelected is not null && index == selectedIndex ? 1.25 : 1, offset);
         }
     }
 

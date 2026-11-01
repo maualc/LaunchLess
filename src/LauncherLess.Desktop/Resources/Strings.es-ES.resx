@@ -3247,4 +3247,137 @@ Etiquetas: {4} · {5}</value>
   <data name="T_351efc2a1b742a39aaf0" xml:space="preserve"><value>Ondas azules</value></data>
   <data name="T_b1d1d7b85c62548c9f8e" xml:space="preserve"><value>Negro estelar</value></data>
   <data name="T_2256df9952af4a2948f0" xml:space="preserve"><value>No se pudo guardar el idioma</value></data>
+
+  <data name="T_9bd1f4e4a03ef74f6809" xml:space="preserve">
+    <value>Accesibilidad</value>
+  </data>
+  <data name="T_7dd3a739a3b35d56a731" xml:space="preserve">
+    <value>Pantalla y apariencia</value>
+  </data>
+  <data name="T_dd708a0fe3e9368b2df5" xml:space="preserve">
+    <value>Mando y navegación</value>
+  </data>
+  <data name="T_c910d474dcd724bff83d" xml:space="preserve">
+    <value>General</value>
+  </data>
+  <data name="T_499a3f68b23c28d3db6e" xml:space="preserve">
+    <value>Texto, contraste, foco y movimiento.</value>
+  </data>
+  <data name="T_e3c20cc2a29a0fbce3bb" xml:space="preserve">
+    <value>Fondo, animaciones y pantalla de salida.</value>
+  </data>
+  <data name="T_c7ab6647edf76d7eb6cf" xml:space="preserve">
+    <value>Mando activo, símbolos y respuesta de navegación.</value>
+  </data>
+  <data name="T_8b9d319070714b24e080" xml:space="preserve">
+    <value>Filtros y compatibilidad con mando.</value>
+  </data>
+  <data name="T_b691ff53daa08a5fb17e" xml:space="preserve">
+    <value>Idioma e inicio del modo consola.</value>
+  </data>
+  <data name="T_03af7bf27c68e7846cd2" xml:space="preserve">
+    <value>Tamaño del texto</value>
+  </data>
+  <data name="T_406bf01003b626cccaa9" xml:space="preserve">
+    <value>Aumenta el texto de los menús y sus descripciones.</value>
+  </data>
+  <data name="T_88bf8b4ddd029ab1887b" xml:space="preserve">
+    <value>Texto en negrita</value>
+  </data>
+  <data name="T_0a036d5754b062601aee" xml:space="preserve">
+    <value>Usa trazos más gruesos en las etiquetas y los valores.</value>
+  </data>
+  <data name="T_1e3daea03996058b5326" xml:space="preserve">
+    <value>Contraste alto</value>
+  </data>
+  <data name="T_9225629345123a75f4fe" xml:space="preserve">
+    <value>Usa superficies opacas y resalta claramente texto, selección y foco.</value>
+  </data>
+  <data name="T_77206778ad78ff7cf630" xml:space="preserve">
+    <value>Foco reforzado</value>
+  </data>
+  <data name="T_79798acfd26595ba633e" xml:space="preserve">
+    <value>Aumenta el grosor del marco que señala el control activo.</value>
+  </data>
+  <data name="T_3f0290103d41bf1ba0a0" xml:space="preserve">
+    <value>Movimiento reducido</value>
+  </data>
+  <data name="T_7bfec67544aadc630c5f" xml:space="preserve">
+    <value>Desactiva transiciones y movimiento del fondo. También respeta los ajustes de Windows.</value>
+  </data>
+  <data name="T_ebd9301f89773e4fd55d" xml:space="preserve">
+    <value>Ampliar carátulas al enfocarlas</value>
+  </data>
+  <data name="T_ef839eafcb5b1610b7f2" xml:space="preserve">
+    <value>Destaca la carátula seleccionada en Inicio y Biblioteca.</value>
+  </data>
+  <data name="T_f47c78ca84751bb816b4" xml:space="preserve">
+    <value>Elige en qué monitor se muestra el modo consola.</value>
+  </data>
+  <data name="T_1f389487e14d7bc2ffcf" xml:space="preserve">
+    <value>La pantalla seleccionada ya no está disponible.</value>
+  </data>
+  <data name="T_a195ece817afa280c0fa" xml:space="preserve">
+    <value>Selecciona uno de los fondos disponibles.</value>
+  </data>
+  <data name="T_7854b893dc3f9c243849" xml:space="preserve">
+    <value>Animar fondo</value>
+  </data>
+  <data name="T_5d9dc08a9e8c6b68492f" xml:space="preserve">
+    <value>Permite detener el movimiento decorativo sin cambiar las demás transiciones.</value>
+  </data>
+  <data name="T_4a3e2caf1fcd66ebabb8" xml:space="preserve">
+    <value>Mando activo</value>
+  </data>
+  <data name="T_6790462a7ee072917bce" xml:space="preserve">
+    <value>Pulsa un botón en el mando que quieres utilizar.</value>
+  </data>
+  <data name="T_23b9f8093daa60a89ac4" xml:space="preserve">
+    <value>Elige los símbolos que se muestran en las indicaciones.</value>
+  </data>
+  <data name="T_407bdfb8e66976ecf631" xml:space="preserve">
+    <value>Repetición de navegación</value>
+  </data>
+  <data name="T_4fd5f74e9b779631679d" xml:space="preserve">
+    <value>Controla la rapidez al mantener una dirección pulsada.</value>
+  </data>
+  <data name="T_cd7c726c8e3a7dedfcf6" xml:space="preserve">
+    <value>Sin repetición</value>
+  </data>
+  <data name="T_22f57c27058169037421" xml:space="preserve">
+    <value>Lenta</value>
+  </data>
+  <data name="T_a7248eeb45eb1ce247f8" xml:space="preserve">
+    <value>Normal</value>
+  </data>
+  <data name="T_c74d7b8572e1766f2111" xml:space="preserve">
+    <value>Rápida</value>
+  </data>
+  <data name="T_0d0fb590508fcd29cca9" xml:space="preserve">
+    <value>Incluye juegos cuya compatibilidad con mando está confirmada como parcial.</value>
+  </data>
+  <data name="T_eb7e7cfe8583b7df3ff4" xml:space="preserve">
+    <value>Elimina los filtros personalizados y vuelve a mostrar la biblioteca completa.</value>
+  </data>
+  <data name="T_4d6774ed37aaaad5607b" xml:space="preserve">
+    <value>Abre LauncherLess directamente en la interfaz de consola al iniciar.</value>
+  </data>
+  <data name="T_6dc87ec7bf4301546f66" xml:space="preserve">
+    <value>Cambia el idioma de LauncherLess.</value>
+  </data>
+  <data name="T_9d96b0e4c086b19b17c6" xml:space="preserve">
+    <value>Abre los ajustes completos de LauncherLess.</value>
+  </data>
+  <data name="T_0a0ca661486c7ebc46cd" xml:space="preserve">
+    <value>Activado</value>
+  </data>
+  <data name="T_e252efe6974743f63e8e" xml:space="preserve">
+    <value>Desactivado</value>
+  </data>
+  <data name="T_014349ed447bfcef0230" xml:space="preserve">
+    <value>¿Restablecer los filtros guardados?</value>
+  </data>
+  <data name="T_7cca17e57ab1c5147fa9" xml:space="preserve">
+    <value>Se eliminarán los filtros personalizados y se mostrará la biblioteca completa.</value>
+  </data>
 </root>

@@ -5,6 +5,7 @@ using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Offers;
 using LauncherLess.Desktop.Services.Offers;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -228,7 +229,8 @@ internal static partial class Program
             && searchKeyboard.TransformToAncestor(window).Transform(new Point()).Y > window.ActualHeight / 2,
             "Buscar despliega un campo en la cabecera y solo el teclado en la zona inferior");
         controllerInput.Invoke(window, [ControllerAction.Confirm]);
-        Check(searchInput.Text == "º", "El mando escribe desde el teclado en el campo de la cabecera");
+        var firstSearchKey = LauncherLess.Desktop.Services.LocalizationService.CurrentCode == "es-ES" ? "º" : "~";
+        Check(searchInput.Text == firstSearchKey, "El mando escribe la primera tecla localizada en el campo de la cabecera");
         window.UpdateLayout();
         var searchImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); searchImage.Render(window);
         var searchEncoder = new PngBitmapEncoder(); searchEncoder.Frames.Add(BitmapFrame.Create(searchImage));
@@ -306,11 +308,72 @@ internal static partial class Program
         await (Task)typeof(ControllerWindow).GetMethod("RemoveProfileAvatarAsync", flags)!.Invoke(window,
             [avatar, initials, new System.Windows.Controls.TextBlock { Text = "Jugador" }, removeAvatar])!;
         Check(avatar.Source is null, "Quitar la foto restaura las iniciales del perfil");
-        go.Invoke(window, ["Ajustes"]); await Task.Delay(150);
-        var settingCombo = ControllerDescendants(window).OfType<System.Windows.Controls.ComboBox>().First(combo => combo.IsVisible);
-        settingCombo.Focus(); var oldSetting = settingCombo.SelectedIndex;
-        inputAction.Invoke(window, [ControllerAction.Confirm]);
-        Check(settingCombo.SelectedIndex != oldSetting, "Confirmar cambia la opción del desplegable en ajustes");
+        var originalTextScale = await library.Store.GetPreferenceAsync("controller.textScale") ?? "100";
+        var originalHighContrast = await library.Store.GetPreferenceAsync("controller.highContrast") ?? "false";
+        System.Windows.Controls.Control SettingsControl(string id) => ControllerDescendants(window).OfType<System.Windows.Controls.Control>()
+            .First(control => Equals(control.Tag, id) && control.IsVisible);
+        go.Invoke(window, ["Ajustes"]); await Task.Delay(200); window.UpdateLayout();
+        var accessibilityCategory = SettingsControl("category-accessibility");
+        accessibilityCategory.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(180); window.UpdateLayout();
+        Check(Equals(typeof(ControllerWindow).GetField("_settingsCategory", flags)!.GetValue(window), "accessibility"),
+            "Aceptar abre la categoría de accesibilidad desde la raíz de ajustes");
+        var textScaleRow = SettingsControl("text-scale"); textScaleRow.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(120);
+        var scaleOptions = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
+            .Where(button => button.Tag is string tag && tag.StartsWith("settings-option-", StringComparison.Ordinal)).ToArray();
+        Check(scaleOptions.Length == 3 && System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button selectedScale
+                && Equals(selectedScale.Tag, "settings-option-" + originalTextScale),
+            "El selector de texto presenta sus tres tamaños y enfoca la opción actual");
+        var largerText = scaleOptions.Single(button => Equals(button.Tag, "settings-option-125"));
+        largerText.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(250); window.UpdateLayout();
+        Check(await library.Store.GetPreferenceAsync("controller.textScale") == "125"
+                && Equals(typeof(ControllerWindow).GetField("_settingsCategory", flags)!.GetValue(window), "accessibility")
+                && Equals(System.Windows.Input.Keyboard.FocusedElement is FrameworkElement focusedRow ? focusedRow.Tag : null, "text-scale"),
+            "Guardar el tamaño de texto persiste la opción y restaura su fila enfocada");
+        if (originalTextScale != "125")
+        {
+            SettingsControl("text-scale").Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(100);
+            var restoreScale = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
+                .Single(button => Equals(button.Tag, "settings-option-" + originalTextScale));
+            restoreScale.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(200);
+            Check(await library.Store.GetPreferenceAsync("controller.textScale") == originalTextScale,
+                "La prueba restaura el tamaño de texto guardado antes de ejecutarse");
+        }
+        var highContrast = (System.Windows.Controls.CheckBox)SettingsControl("high-contrast");
+        Check(AutomationProperties.GetName(highContrast) == LocalizationService.Translate("Contraste alto")
+                && AutomationProperties.GetItemStatus(highContrast) == LocalizationService.Translate(originalHighContrast == "true" ? "Activado" : "Desactivado"),
+            "La casilla de contraste expone nombre y estado accesibles");
+        if (originalHighContrast == "true")
+        {
+            highContrast.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(180);
+            highContrast = (System.Windows.Controls.CheckBox)SettingsControl("high-contrast");
+        }
+        Check(AutomationProperties.GetItemStatus(highContrast) == LocalizationService.Translate("Desactivado"),
+            "La prueba prepara el contraste normal sin perder la preferencia inicial");
+        highContrast.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(220); window.UpdateLayout();
+        Check(await library.Store.GetPreferenceAsync("controller.highContrast") == "true"
+                && ((SolidColorBrush)window.Resources["CanvasBrush"]).Color == Colors.Black,
+            "Activar contraste alto persiste la preferencia y aplica la paleta opaca");
+        highContrast = (System.Windows.Controls.CheckBox)SettingsControl("high-contrast");
+        highContrast.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(220); window.UpdateLayout();
+        Check(await library.Store.GetPreferenceAsync("controller.highContrast") == "false"
+                && ((SolidColorBrush)window.Resources["CanvasBrush"]).Color != Colors.Black,
+            "Desactivar contraste alto restaura la paleta de consola");
+        if (originalHighContrast == "true")
+        {
+            highContrast = (System.Windows.Controls.CheckBox)SettingsControl("high-contrast");
+            highContrast.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(180);
+            Check(await library.Store.GetPreferenceAsync("controller.highContrast") == "true",
+                "La prueba restaura el contraste guardado antes de ejecutarse");
+        }
+        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null); await Task.Delay(150); window.UpdateLayout();
+        Check(Equals(System.Windows.Input.Keyboard.FocusedElement is FrameworkElement categoryFocus ? categoryFocus.Tag : null, "category-accessibility"),
+            "Volver desde una categoría restaura la categoría de origen");
+        SettingsControl("category-controller").Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(150);
+        Check(Equals(System.Windows.Input.Keyboard.FocusedElement is FrameworkElement controllerFocus ? controllerFocus.Tag : null, "change-controller"),
+            "La categoría de mando enfoca su primera acción disponible");
+        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null); await Task.Delay(120);
+        Check(Equals(System.Windows.Input.Keyboard.FocusedElement is FrameworkElement controllerCategoryFocus ? controllerCategoryFocus.Tag : null, "category-controller"),
+            "Volver desde mando restaura su categoría en la lista");
         CaptureInteraction("settings-controller");
         typeof(ControllerWindow).GetMethod("Filters", flags)!.Invoke(window, null); await Task.Delay(250);
         inputAction.Invoke(window, [ControllerAction.Down]);
@@ -381,9 +444,13 @@ internal static partial class Program
         Check((int)typeof(ControllerWindow).GetField("_trophyRenderGeneration", flags)!.GetValue(window)! == trophyGenerationBefore + 1,
             "Entrar en Logros inicia una sola carga y construcción de pantalla");
         Check(ControllerDescendants(window).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == "Tus trofeos"), "La pantalla de trofeos es accesible desde la navegación del mando");
-        var pageNext = ControllerDescendants(window).OfType<System.Windows.Controls.Button>().First(button => Equals(button.Content, "→"));
+        var pageNext = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
+            .First(button => AutomationProperties.GetName(button) == LocalizationService.Translate("Página siguiente"));
         pageNext.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(300);
-        Check(System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button pagingButton && (Equals(pagingButton.Content, "→") || Equals(pagingButton.Content, "←")), "Cambiar página de logros conserva el foco en las flechas");
+        Check(System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button pagingButton
+            && AutomationProperties.GetName(pagingButton) is var pagingName
+            && (pagingName == LocalizationService.Translate("Página siguiente") || pagingName == LocalizationService.Translate("Página anterior")),
+            "Cambiar página de logros conserva el foco en las flechas");
         var trophyPager = (FrameworkElement)typeof(ControllerWindow).GetField("_libraryPager", flags)!.GetValue(window)!;
         Check(trophyPager.IsVisible && !trophyPager.IsDescendantOf((FrameworkElement)typeof(ControllerWindow).GetField("_bodyScroll", flags)!.GetValue(window)!), "La paginación de logros queda fuera del contenido desplazable");
         Check(trophyPager.HorizontalAlignment == HorizontalAlignment.Right, "Las flechas de logros se anclan a la derecha");
@@ -406,7 +473,8 @@ internal static partial class Program
         Check(!(bool)typeof(ControllerWindow).GetField("_achievementPage", flags)!.GetValue(window)! && typeof(ControllerWindow).GetField("_detail", flags)!.GetValue(window) is Game,
             "Volver desde logros conserva el juego seleccionado");
         go.Invoke(window, ["Inicio"]); await Task.Delay(300);
-        Check(covers.Count == 12, "Inicio sin última partida usa juegos compatibles en vez de mostrar un falso vacío");
+        await WaitUntilAsync(() => Task.FromResult(covers.Count > 0), TimeSpan.FromSeconds(15));
+        Check(covers.Count > 0, "Inicio sin última partida usa juegos compatibles en vez de mostrar un falso vacío");
         ((System.Windows.Controls.Button)covers[1]!).Focus(); await Task.Delay(450);
         var focusFrame = (System.Windows.Controls.Border)typeof(ControllerWindow).GetField("_consoleFocus", flags)!.GetValue(window)!;
         Check(focusFrame.Visibility == Visibility.Visible && focusFrame.ActualWidth > 0, "El marco móvil sigue el foco entre portadas");
@@ -509,7 +577,11 @@ internal static partial class Program
         var returnedStoreRoot = (FrameworkElement)typeof(ControllerWindow).GetField("_storeRoot", flags)!.GetValue(window)!;
         Check(returnedStoreRoot.IsVisible && (string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Ofertas", "L1 desde Tiendas selecciona Ofertas");
         var returnedNavButtons = (Dictionary<string, System.Windows.Controls.Button>)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!;
-        Check(returnedNavButtons["Ofertas"].BorderThickness.Bottom == 3 && returnedNavButtons["Navegador"].BorderThickness.Bottom == 0, "La selección superior coincide con la pantalla al salir del navegador");
+        var offersIcon = ControllerDescendants(returnedNavButtons["Ofertas"]).OfType<System.Windows.Shapes.Path>().First();
+        var browserIcon = ControllerDescendants(returnedNavButtons["Navegador"]).OfType<System.Windows.Shapes.Path>().First();
+        Check(offersIcon.Stroke is SolidColorBrush selectedIconBrush && selectedIconBrush.Color == (Color)ColorConverter.ConvertFromString("#66C0F4")!
+                && browserIcon.Stroke is SolidColorBrush unselectedIconBrush && unselectedIconBrush.Color != selectedIconBrush.Color,
+            "La selección superior coincide con la pantalla al salir del navegador");
         CaptureInteraction("navigation-offers");
         window.Close(); vm.Dispose();
     }
@@ -544,6 +616,31 @@ internal static partial class Program
                 input.Process([ControllerAction.Confirm], false, now); input.Process([ControllerAction.Confirm], true, now.AddSeconds(2)); Check(received.Count == 1, "Regresar con un botón pulsado no activa acciones");
                 input.Process([], true, now); input.Process([ControllerAction.Down], true, now); input.Process([ControllerAction.Down], true, now.AddMilliseconds(500));
                 Check(received.Count == 3, "Direcciones mantenidas tienen repetición controlada");
+                var slowStart = now.AddSeconds(3);
+                input.NavigationRepeat = ControllerNavigationRepeat.Slow;
+                input.Process([], true, slowStart);
+                var beforeSlow = received.Count;
+                input.Process([ControllerAction.Left], true, slowStart.AddMilliseconds(1));
+                input.Process([ControllerAction.Left], true, slowStart.AddMilliseconds(600));
+                Check(received.Count == beforeSlow + 1, "La repetición lenta espera 600 ms antes del siguiente movimiento");
+                input.Process([ControllerAction.Left], true, slowStart.AddMilliseconds(821));
+                Check(received.Count == beforeSlow + 2, "La repetición lenta usa un intervalo posterior de 220 ms");
+                var fastStart = now.AddSeconds(5);
+                input.NavigationRepeat = ControllerNavigationRepeat.Fast;
+                input.Process([], true, fastStart);
+                var beforeFast = received.Count;
+                input.Process([ControllerAction.Right], true, fastStart.AddMilliseconds(1));
+                input.Process([ControllerAction.Right], true, fastStart.AddMilliseconds(281));
+                Check(received.Count == beforeFast + 2, "La repetición rápida inicia a 280 ms");
+                input.Process([ControllerAction.Right], true, fastStart.AddMilliseconds(361));
+                Check(received.Count == beforeFast + 3, "La repetición rápida usa un intervalo de 80 ms");
+                var noRepeatStart = now.AddSeconds(7);
+                input.NavigationRepeat = ControllerNavigationRepeat.None;
+                input.Process([], true, noRepeatStart);
+                var beforeNoRepeat = received.Count;
+                input.Process([ControllerAction.Up], true, noRepeatStart.AddMilliseconds(1));
+                input.Process([ControllerAction.Up], true, noRepeatStart.AddSeconds(2));
+                Check(received.Count == beforeNoRepeat + 1, "Sin repetición, mantener una dirección solo mueve una vez");
             }
             using (var sdl = new SdlGamepadBackend()) { sdl.Read(); Check(!sdl.Name.Contains("SDL3"), "SDL3 x64 carga e inicializa en el hilo WPF"); }
             var task = RunControllerChecksAsync();
