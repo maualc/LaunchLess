@@ -4,6 +4,8 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 ## Development status
 
+Version `0.11.4` adds a subtle starfield with occasional shooting stars to secondary Console screens and improves shared storefront sessions and sign-in recovery. See [release notes](docs/RELEASE_NOTES_0.11.4.md).
+
 Version `0.11.3` renames controller mode to Console mode, adds an adaptive library and inline search, improves cover selection and storefront loading, and simplifies desktop navigation. See [release notes](docs/RELEASE_NOTES_0.11.3.md).
 
 Version `0.11.2` fixes controller navigation and a crash when a download appears. It also adds storefront browser icons and limits app languages to English and Spanish. See [release notes](docs/RELEASE_NOTES_0.11.2.md).
@@ -36,7 +38,7 @@ Keyboard shortcuts: **Ctrl+F** focuses library search; **F5** refreshes; **Alt+L
 
 ## Build the Windows installer
 
-Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.11.3.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
+Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script publishes the self-contained x64 app for Windows 10/11 and creates `artifacts\installer\LauncherLess-Setup-0.11.4.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
 
 The installer is not code-signed, so Windows may show an unknown-publisher notice when it is downloaded or opened.
 
@@ -52,7 +54,7 @@ Profile activity can show 52 weeks, 14 days or 7 days, with time totals and the 
 
 **Tiendas** opens Steam, Epic Games and GOG inside LauncherLess on desktop and in controller mode. Official product links from **Ofertas** open here; links to intermediaries or other shops use the system browser. Back, forward, reload/stop, home and **Abrir fuera** are available. Pages, carts and popup windows stay alive when switching between desktop and controller mode; after restarting, each store opens its home page with its saved web session.
 
-Store web sessions and **Conexiones** use the same account profile. Sign in on the official page, choose **Conectar / validar sesión**, review the verified identity, then choose **Activar esta cuenta**. **Cambiar cuenta** opens a provisional profile; **Cancelar cambio** keeps the previous connection. Changing authentication cookies suspends that provider's synchronization until validation and activation. Disconnecting clears the shared web session and connector credentials while keeping games and history. Steam's advanced API-key fields and Epic's **Acceso con código** remain available; a code-based Epic connection still needs a matching verified web session for unified synchronization.
+**Tiendas** is a browser for shopping with persistent web sessions. Library connections are managed only in **Conexiones**, using separate authentication windows and profiles. Browsing, signing out or changing accounts on a store website does not change or suspend library synchronization. Disconnecting a library account keeps games, history and the shopping session.
 
 In controller mode, the left stick moves a virtual pointer, the right stick scrolls, **A** clicks, **X** changes between page and controls, **Y** opens the keyboard, and **LT/RT** changes stores. **B** closes the keyboard or popup first, then goes back; at the beginning of history it focuses the store selector. Purchase and free-game flows use the original store website, including embedded popup windows. **Inicio** recovers failed pages at the store home without automatically resubmitting a purchase. External-browser sessions are managed by that browser. Browser downloads and device permissions remain blocked.
 
@@ -70,7 +72,7 @@ The connection uses Steam's [GetOwnedGames API](https://partner.steamgames.com/d
 
 ## Epic Games
 
-In **Conexiones → Epic Games**, choose **Conectar / cambiar cuenta** to open the shared store browser. Complete official sign-in, validate the session and activate the verified account. **Acceso con código** retains the previous compatibility flow: obtain a fresh code from Epic and paste it only into the local dialog. Finish by validating the matching web session in **Tiendas**. Do not send authorization codes through chat.
+In **Conexiones → Epic Games**, choose **Conectar / cambiar cuenta** to open the authentication dialog. Supported federated providers open their own popup. Google requires the system browser: complete Epic authorization there, then paste its `authorizationCode` into the local dialog. **Acceso con código** opens that compatibility method directly. The validated account and inventory are imported without visiting **Tiendas**. Do not send authorization codes through chat.
 
 The app imports the account's Windows games by default. **Importar nuevos juegos solo si están instalados** limits new entries; it does not remove previously imported games. Local `.item` manifests identify installations. An installed copy offers **Jugar**; an uninstalled copy offers **Abrir Epic**, where installation remains the official client's responsibility. Third-party-managed games retain their provider label. In controller mode, a non-installed Epic copy with complete product identifiers offers **Instalar en Epic** through the client's installer protocol; when those identifiers are unavailable, it opens the Epic library. Disconnecting keeps games and history; changing account preserves each acquisition's source.
 
@@ -80,7 +82,7 @@ Images are cached under `%LocalAppData%\LauncherLess\Media\Epic`; manual covers 
 
 ## GOG and Rockstar
 
-In **Conexiones**, choose **Conectar / sincronizar GOG**, sign in using the official GOG form in **Tiendas**, validate the session and activate the verified account. **Sincronizar biblioteca** refreshes it afterward. Each store keeps an isolated profile shared between the two interfaces. Passwords and authentication payloads are never written to application diagnostics.
+In **Conexiones**, choose **Conectar / sincronizar GOG**, sign in using the official GOG form in the authentication dialog, then press **Importar biblioteca**. Repeat this action to refresh the account library. GOG library authentication has a persistent profile separate from shopping. Google sign-in cannot complete inside this dialog; use the official GOG email/password method. Passwords and authentication payloads are never written to application diagnostics.
 
 Choose **Buscar juegos instalados** to discover Epic, GOG and Rockstar installations. GOG reads `goggame-<id>.info`. Rockstar recognizes supported launcher uninstall identifiers and verifies the game executable before offering launch through the official launcher. Library filters display store names without a source prefix.
 

@@ -43,6 +43,7 @@ public sealed partial class ControllerWindow : Window
     private readonly WrapPanel _hints = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _notice = new() { FontSize = 19, TextWrapping = TextWrapping.Wrap };
     private readonly Image _background = new() { Stretch = Stretch.UniformToFill };
+    private readonly Canvas _ambientBackground = new() { IsHitTestVisible = false, ClipToBounds = true, Visibility = Visibility.Collapsed };
     private readonly Border _scrim = new() { IsHitTestVisible = false, Background = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(190, 8, 14, 24), 0), new(Color.FromArgb(100, 8, 14, 24), .5), new(Color.FromArgb(15, 8, 14, 24), 1) }, new Point(0, 1), new Point(1, 0)) };
     private readonly TextBlock _clock = new() { Foreground = Brushes.White, FontSize = 21, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 12) };
     private readonly FileImageConverter _images = new();
@@ -74,7 +75,8 @@ public sealed partial class ControllerWindow : Window
         ToolTipService.SetIsEnabled(_root, false);
         AddHandler(ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler((_, e) => e.Handled = true), true);
         _background.ImageFailed += BackgroundImageFailed;
-        _root.Children.Add(_background); _root.Children.Add(_scrim); _root.Children.Add(_shell);
+        _root.Children.Add(_background); _root.Children.Add(_ambientBackground); _root.Children.Add(_scrim); _root.Children.Add(_shell);
+        InitializeAmbientBackground();
         InitializeConsolePresentation();
         var footer = new StackPanel(); footer.Children.Add(_notice); footer.Children.Add(_hints);
         DockPanel.SetDock(footer, Dock.Bottom); _shell.Children.Add(footer);
@@ -168,7 +170,7 @@ public sealed partial class ControllerWindow : Window
         {
             _input.Sampled -= StorefrontSampled;
             if (_storefrontView is not null) { _storefrontView.FocusNavigation -= FocusStorefrontNavigation; _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView); }
-            _closed = true; ++_generation; _refresh.Stop(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            _closed = true; ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
@@ -334,17 +336,17 @@ public sealed partial class ControllerWindow : Window
             button.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
             if (name == _screen) foreach (var icon in Descendants(button).OfType<System.Windows.Shapes.Path>()) icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
         }
-        if (_screen == "Tiendas") { _background.Opacity = .12; _scrim.Opacity = 0; _utilities.Visibility = Visibility.Collapsed; UpdateControllerHints(browser: true); return; }
+        if (_screen == "Tiendas") { _background.Opacity = .12; _scrim.Opacity = 0; UpdateAmbientBackground(); _utilities.Visibility = Visibility.Collapsed; UpdateControllerHints(browser: true); return; }
         if (_screen == "Navegador")
         {
-            _background.Opacity = .12; _scrim.Opacity = 0;
+            _background.Opacity = .12; _scrim.Opacity = 0; UpdateAmbientBackground();
             UpdateControllerHints(browser: true);
             UpdateBrowserStatus();
             return;
         }
-        if (_detail is not null) { _background.Opacity = .84; _scrim.Opacity = .91; if (_achievementPage) Achievements(); else Details(_detail); return; }
+        if (_detail is not null) { _background.Opacity = .84; _scrim.Opacity = .91; UpdateAmbientBackground(); if (_achievementPage) Achievements(); else Details(_detail); return; }
         var home = _screen == "Inicio" && _detail is null;
-        _background.Opacity = home ? 1 : .12; _scrim.Opacity = home ? 1 : 0;
+        _background.Opacity = home ? 1 : .12; _scrim.Opacity = home ? 1 : 0; UpdateAmbientBackground();
         if (!home && _screen is not "Ofertas" and not "Logros" and not "Descargas") _body.Children.Add(Text(_screen, 36));
         if (_screen == "Ajustes") { Settings(); return; }
         if (_screen == "Perfil") { Profile(); return; }
@@ -436,7 +438,7 @@ public sealed partial class ControllerWindow : Window
         Toggle(_body, "Iniciar en modo consola", "controller.startup");
         Toggle(_body, "Incluir juegos con soporte parcial", "controller.partial", value => _partial = value, defaultValue: true);
         Toggle(_body, "Intercambiar confirmar y cancelar", "controller.swap", value => _swap = value);
-        Toggle(_body, "Movimiento reducido", "controller.reducedMotion", value => _reducedMotion = value);
+        Toggle(_body, "Movimiento reducido", "controller.reducedMotion", value => { _reducedMotion = value; UpdateAmbientBackground(); });
         var labels = new ComboBox
         {
             ItemsSource = new[]

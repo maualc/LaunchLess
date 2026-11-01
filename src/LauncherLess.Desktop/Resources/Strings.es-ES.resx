@@ -3195,4 +3195,7 @@ Etiquetas: {4} · {5}</value>
   <data name="T_3f0f01297cfde862e4cf" xml:space="preserve"><value>Títulos distintos:
 {0}</value></data>
   <data name="T_1a081f20f71d679a16b9" xml:space="preserve"><value>Hay grupos incompatibles</value></data>
+  <data name="T_034b6f7cb5bf01bf5c6d" xml:space="preserve"><value>Continúa en tu navegador con Google u otro proveedor. Al terminar, copia el valor authorizationCode de Epic y pégalo aquí para conectar la biblioteca.</value></data>
+  <data name="T_7d5457363765a744910b" xml:space="preserve"><value>Google requiere un navegador externo. Para importar GOG en esta ventana, utiliza el acceso oficial de GOG con correo y contraseña.</value></data>
+  <data name="T_35290e9f86f338403067" xml:space="preserve"><value>El proveedor intentó abrir una dirección no compatible. Reintenta el acceso o usa el código manual.</value></data>
 </root>

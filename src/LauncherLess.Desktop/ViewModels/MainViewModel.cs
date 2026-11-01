@@ -248,8 +248,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public bool HasSteamCopy => SelectedGame?.HasSteamCopy == true;
     public bool CanSyncSelectedCopy => SelectedGameCopy?.Store switch
     {
-        "Steam" => IsSteamConnected && ProviderSessionCanSynchronize("Steam"),
-        "Epic" => IsEpicConnected && ProviderSessionCanSynchronize("Epic"),
+        "Steam" => IsSteamConnected,
+        "Epic" => IsEpicConnected,
         _ => false
     };
     public string SelectedAchievementProviderLabel => SelectedGameCopy?.Store switch
@@ -521,7 +521,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         private set { if (_isAchievementQueueBusy == value) return; _isAchievementQueueBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsAchievementQueueIdle)); (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged(); }
     }
     public bool IsAchievementQueueIdle => !IsAchievementQueueBusy;
-    public bool CanSyncAllAchievements => IsSteamConnected && ProviderSessionCanSynchronize("Steam") || IsEpicConnected && ProviderSessionCanSynchronize("Epic");
+    public bool CanSyncAllAchievements => IsSteamConnected || IsEpicConnected;
     public string AchievementQueueStatus
     {
         get => LocalizationService.Translate(_achievementQueueStatus);
@@ -696,11 +696,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         ? LocalizationService.Translate("Connect a store to start your library, or add games manually.")
         : LocalizationService.Translate("Prueba otros filtros o añade un juego a tu biblioteca.");
 
-    public Func<string, bool> ProviderSessionCanSynchronize { get; set; } = _ => true;
-    private void EnsureProviderSession(string provider)
-    {
-        if (!ProviderSessionCanSynchronize(provider)) throw new InvalidOperationException(LocalizationService.Format("Valida la sesión web de {0} en Tiendas antes de sincronizar.", provider));
-    }
 
     public void RefreshLocalizedPresentation()
     {
@@ -787,7 +782,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public async Task<int> SyncSteamLibraryAsync(string apiKey, string steamId, CancellationToken cancellationToken = default)
     {
-        EnsureProviderSession("Steam");
         try
         {
             SteamIntegrationService.ValidateCredentials(apiKey, steamId);
@@ -858,7 +852,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public async Task<int> SyncSteamInBackgroundAsync(CancellationToken ct = default)
     {
-        EnsureProviderSession("Steam");
         try
         {
             var activeMethod = await _steamWebSessions.GetActiveMethodAsync(ct);
@@ -898,7 +891,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public async Task<int> SyncAchievementsInBackgroundAsync(string provider, bool full, CancellationToken ct = default)
     {
-        EnsureProviderSession(provider);
         if (provider == "Steam" && !IsSteamConnected || provider == "Epic" && !IsEpicConnected)
             throw new InvalidOperationException($"Vuelve a conectar {provider} para sincronizar los logros.");
         var candidates = await _store.GetAchievementSyncCandidatesAsync(ct);
@@ -1025,7 +1017,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             return;
         }
 
-        if (!ProviderSessionCanSynchronize(copy.Store)) { StatusMessage = "Valida la sesión web en Tiendas antes de sincronizar logros."; return; }
         _achievementSyncCancellation?.Cancel();
         _achievementSyncCancellation?.Dispose();
         var syncCancellation = new CancellationTokenSource();
@@ -1072,7 +1063,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         AchievementQueueStatus = "Preparando logros…";
         try
         {
-            var candidates = (await _store.GetAchievementSyncCandidatesAsync(cancellation.Token)).Where(copy => ProviderSessionCanSynchronize(copy.Store)).ToArray();
+            var candidates = (await _store.GetAchievementSyncCandidatesAsync(cancellation.Token)).ToArray();
             candidates = candidates.Where(copy => copy.Store switch
             {
                 "Steam" => IsSteamConnected,

@@ -20,18 +20,25 @@ public partial class EpicAuthenticationWindow : Window
     private CancellationTokenSource? _activeExchange;
     private bool _closed;
     public EpicAuthenticationResult? AuthenticationResult { get; private set; }
-    public EpicAuthenticationWindow(EpicApiClient api, CancellationToken cancellationToken = default, Guid? attemptId = null)
+    public EpicAuthenticationWindow(EpicApiClient api, CancellationToken cancellationToken = default, Guid? attemptId = null, bool manualCode = false)
     {
         InitializeComponent();
         _authentication = new EpicAuthenticationService(api);
         _attemptId = attemptId ?? Guid.NewGuid();
         _cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _cancellation.CancelAfter(TimeSpan.FromMinutes(10));
-        _browser = new StoreWebViewHost("Epic", "sign-in");
+        _browser = new StoreWebViewHost("Epic", "library-sign-in");
         BrowserHost.Children.Add(_browser);
         _browser.AuthorizationRedirected += AuthorizationRedirected;
         _browser.NavigationRejected += NavigationRejected;
-        _browser.Browser.NavigationCompleted += Browser_NavigationCompleted;
+        _browser.ExternalAuthenticationRequired += () =>
+        {
+            if (_closed) return;
+            ShowManual();
+            OpenCode_Click(this, new RoutedEventArgs());
+        };
+        _browser.OfficialPageCompleted += Browser_NavigationCompleted;
+        if (manualCode) ShowManual();
         Loaded += InitializeBrowser;
         Closed += (_, _) => { _closed = true; _cancellation.Cancel(); _browser.Dispose(); };
     }
@@ -64,9 +71,9 @@ public partial class EpicAuthenticationWindow : Window
         _ = AuthenticateCapturedCodeAsync(code);
     }
 
-    private async void Browser_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    private async void Browser_NavigationCompleted(CoreWebView2 core)
     {
-        if (_closed || !e.IsSuccess || _browser.Browser.Source is not { } currentPage
+        if (_closed || !Uri.TryCreate(core.Source, UriKind.Absolute, out var currentPage)
             || !StoreWebViewHost.IsAllowedOfficialPage("Epic", currentPage)
             || !currentPage.Host.Equals("www.epicgames.com", StringComparison.OrdinalIgnoreCase)) return;
         var isCodeResponse = currentPage.AbsolutePath.Equals("/id/api/redirect", StringComparison.Ordinal)
@@ -74,7 +81,7 @@ public partial class EpicAuthenticationWindow : Window
         if (!isCodeResponse) return;
         try
         {
-            var encodedText = await _browser.Browser.CoreWebView2.ExecuteScriptAsync("document.body ? document.body.innerText : ''");
+            var encodedText = await core.ExecuteScriptAsync("document.body ? document.body.innerText : ''");
             if (_closed || _cancellation.IsCancellationRequested) return;
             var pageText = JsonSerializer.Deserialize<string>(encodedText) ?? string.Empty;
             if (EpicAuthorizationCapture.TryGetCodeFromRedirectResponse(currentPage, pageText, out var code)
@@ -87,7 +94,7 @@ public partial class EpicAuthenticationWindow : Window
 
     private void NavigationRejected()
     {
-        if (!_closed) StatusText.Text = LocalizationService.Translate("Se bloqueó una página externa al acceso oficial. Si estabas usando un proveedor federado, prueba el acceso de Epic o el método manual.");
+        if (!_closed) StatusText.Text = LocalizationService.Translate("El proveedor intentó abrir una dirección no compatible. Reintenta el acceso o usa el código manual.");
     }
 
     private async void RestartSignIn_Click(object sender, RoutedEventArgs e)
@@ -114,7 +121,13 @@ public partial class EpicAuthenticationWindow : Window
 
     private void OpenCode_Click(object sender, RoutedEventArgs e)
     {
-        try { EpicAuthenticationService.OpenAuthorizationCode(); }
+        try
+        {
+            EpicAuthenticationService.OpenAuthorizationCode();
+            ShowManual();
+            StatusText.Text = LocalizationService.Translate("Continúa en tu navegador con Google u otro proveedor. Al terminar, copia el valor authorizationCode de Epic y pégalo aquí para conectar la biblioteca.");
+            CodeInput.Focus();
+        }
         catch { StatusText.Text = LocalizationService.Translate("Windows no pudo abrir la página de autorización de Epic. Puedes volver a intentar el acceso integrado."); }
     }
 

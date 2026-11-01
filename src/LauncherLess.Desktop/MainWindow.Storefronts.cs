@@ -12,15 +12,7 @@ public partial class MainWindow
     private void InitializeStorefronts()
     {
         _storefrontSessions = new(_store);
-        _viewModel.ProviderSessionCanSynchronize = _storefrontSessions.CanSynchronize;
-        _storefrontSessions.Changed += provider => _viewModel.NotifyStorefrontSessionChanged(provider);
-        _storefrontView = new(_store, _storefrontSessions, new(_steamApi, _viewModel.EpicApi),
-            ActivateStorefrontAccountAsync, DisconnectStorefrontAccountAsync, SyncStorefrontAccountAsync);
-        _storefrontView.ReturnToOffers += () =>
-        {
-            if (_controllerWindow is { } controller) controller.ReturnToStorefrontOffers();
-            else _viewModel.NavigateCommand.Execute(4);
-        };
+        _storefrontView = new(_storefrontSessions);
         DesktopStorefrontHost.Children.Add(_storefrontView);
     }
 
@@ -41,17 +33,41 @@ public partial class MainWindow
         catch { _viewModel.SetStatusMessage("No se pudieron abrir las tiendas. Comprueba WebView2 y vuelve a intentarlo."); }
     }
 
-    private async void ConnectEpicWithCode_Click(object sender, RoutedEventArgs e)
+    private bool _connectingAccount;
+
+    private async Task ConnectProviderAsync(string provider, bool manualCode = false)
     {
+        if (_connectingAccount) return;
+        _connectingAccount = true;
         try
         {
-            var dialog = new EpicAuthenticationWindow(_viewModel.EpicApi, _exitCancellation.Token) { Owner = this };
-            if (dialog.ShowDialog() != true || dialog.AuthenticationResult is not { } result) return;
-            await ActivateStorefrontAccountAsync(new() { Provider = "Epic", AccountId = result.Session.AccountId, DisplayName = result.Session.DisplayName, Epic = result });
-            await _storefrontSessions.RequireVerificationAsync("Epic", _exitCancellation.Token);
-            await OpenStorefrontAsync("Epic");
-            _viewModel.SetStatusMessage("La cuenta del código se guardó. Valida la sesión web de la misma cuenta en Tiendas para habilitar la sincronización.");
+            StorefrontValidation? validation = null;
+            if (provider == "Steam")
+            {
+                var dialog = new SteamAuthenticationWindow(_steamApi, _exitCancellation.Token) { Owner = this };
+                if (dialog.ShowDialog() == true && dialog.VerifiedSession is { } steam)
+                    validation = new() { Provider = provider, AccountId = steam.Candidate.AccountId, DisplayName = steam.Candidate.DisplayName, Steam = steam };
+            }
+            else if (provider == "Epic")
+            {
+                var dialog = new EpicAuthenticationWindow(_viewModel.EpicApi, _exitCancellation.Token, manualCode: manualCode) { Owner = this };
+                if (dialog.ShowDialog() == true && dialog.AuthenticationResult is { } epic)
+                    validation = new() { Provider = provider, AccountId = epic.Session.AccountId, DisplayName = epic.Session.DisplayName, Epic = epic };
+            }
+            else if (provider == "GOG")
+            {
+                var dialog = new StoreAccountWindow(provider) { Owner = this };
+                if (dialog.ShowDialog() == true && dialog.Result is { } gog)
+                    validation = new() { Provider = provider, AccountId = gog.AccountId, DisplayName = gog.DisplayName, Gog = gog };
+            }
+            if (validation is not null) await ActivateStorefrontAccountAsync(validation);
         }
+        finally { _connectingAccount = false; }
+    }
+
+    private async void ConnectEpicWithCode_Click(object sender, RoutedEventArgs e)
+    {
+        try { await ConnectProviderAsync("Epic", manualCode: true); }
         catch { _viewModel.SetStatusMessage("No se pudo completar el acceso de Epic con código. La conexión anterior se conserva."); }
     }
 
@@ -84,8 +100,7 @@ public partial class MainWindow
             await _viewModel.ReloadStorefrontConnectionAsync(validation.Provider);
             throw;
         }
-        // Sync completion can navigate to the library; keep the reviewed account visible until binding succeeds.
-        if (_controllerWindow is null) _viewModel.NavigateCommand.Execute(5);
+        _viewModel.NavigateCommand.Execute(3);
     }
 
     private async Task DisconnectStorefrontAccountAsync(string provider)
@@ -96,28 +111,4 @@ public partial class MainWindow
         else { await _store.DisconnectGogAccountAsync(_exitCancellation.Token); await _viewModel.ReloadStorefrontConnectionAsync(provider); }
     }
 
-    private async Task SyncStorefrontAccountAsync(string provider)
-    {
-        if (!_storefrontSessions.CanSynchronize(provider)) throw new InvalidOperationException("Valida la sesión web antes de sincronizar.");
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_exitCancellation.Token, _storefrontSessions.SynchronizationToken(provider));
-        var ct = cancellation.Token;
-        await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
-        if (provider == "Steam")
-        {
-            var total = await _viewModel.SyncSteamInBackgroundAsync(ct);
-            await _syncCoordinator.RecordManualLibrarySuccessAsync(provider, total, ct);
-        }
-        else if (provider == "Epic")
-        {
-            var total = await _viewModel.SyncEpicInBackgroundAsync(ct);
-            await _syncCoordinator.RecordManualLibrarySuccessAsync(provider, total, ct);
-        }
-        else await _viewModel.ImportAccountLibraryAsync(await _storefrontView.ReadGogSnapshotAsync(), ct, throwOnFailure: true);
-    }
-
-    private async Task<int> WithStorefrontSessionAsync(string provider, Func<CancellationToken, Task<int>> operation, CancellationToken ct)
-    {
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _storefrontSessions.SynchronizationToken(provider));
-        return await operation(linked.Token);
-    }
 }

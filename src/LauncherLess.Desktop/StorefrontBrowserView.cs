@@ -1,7 +1,5 @@
 using System.Windows.Documents;
-using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services;
-using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.Storefronts;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
@@ -20,57 +18,38 @@ namespace LauncherLess.Desktop;
 public sealed class StorefrontBrowserView : Grid, IDisposable
 {
     private readonly StorefrontSessionManager _sessions;
-    private readonly StorefrontAccountService _accounts;
-    private readonly LibraryStore _store;
-    private readonly Func<StorefrontValidation, Task> _activate;
-    private readonly Func<string, Task> _disconnect;
-    private readonly Func<string, Task> _sync;
     private readonly CancellationTokenSource _lifetime = new();
-    private readonly DispatcherTimer _sessionTimer = new() { Interval = TimeSpan.FromSeconds(15) };
     private readonly Dictionary<string, StorefrontWebViewHost> _pages = [];
-    private readonly Dictionary<string, StorefrontWebViewHost> _candidates = [];
     private readonly StackPanel _selectors = new() { Orientation = Orientation.Horizontal };
     private readonly WrapPanel _controls = new();
     private readonly Dictionary<Button, FrameworkElement> _navigationButtons = [];
     private readonly Grid _viewport = new() { ClipToBounds = true };
     private readonly TextBox _address = new() { MinWidth = 200, Margin = new Thickness(8, 0, 8, 6), VerticalContentAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _account = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 4, 8, 8) };
     private readonly TextBlock _notice = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 4, 8, 8) };
     private readonly Border _keyboard = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(10), Margin = new Thickness(10), BorderThickness = new Thickness(1) };
     private readonly Canvas _pointerLayer = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly System.Windows.Shapes.Path _pointerShape = new() { Width = 22, Height = 27, Stretch = Stretch.Fill, Fill = Brushes.White, Stroke = Brushes.Black, StrokeThickness = 2, Data = Geometry.Parse("M2,1 L2,23 L8,17 L12,26 L16,24 L12,15 L21,15 Z") };
     private readonly List<Button> _keys = [];
-    private readonly Button _activation;
-    private readonly Button _cancel;
-    private readonly Button _verify;
-    private readonly Button _change;
-    private readonly Button _disconnectButton;
-    private readonly Button _syncButton;
     private StorefrontWebViewHost? _current;
-    private StorefrontValidation? _pending;
-    private string? _validatedFingerprint;
-    private bool _disposed, _validating, _connecting, _operating, _observing, _toolbar = true, _shift, _mouseDown, _leftTrigger, _rightTrigger;
+    private bool _disposed, _toolbar = true, _shift, _mouseDown, _leftTrigger, _rightTrigger;
     private bool _controller, _addressTyping;
     private long _selectionGeneration;
     private int _keyIndex;
     private Point _pointer;
     private DateTime _sampleUtc;
     private double _scrollX, _scrollY;
-    public event Action? ReturnToOffers;
     public event Action? FocusNavigation;
     public bool ControllerToolbar => _toolbar;
     public bool KeyboardVisible => _keyboard.Visibility == Visibility.Visible;
     public string SelectedProvider => _current?.Store.Id ?? "Steam";
 
-    public StorefrontBrowserView(LibraryStore store, StorefrontSessionManager sessions, StorefrontAccountService accounts,
-        Func<StorefrontValidation, Task> activate, Func<string, Task> disconnect, Func<string, Task> sync)
+    public StorefrontBrowserView(StorefrontSessionManager sessions)
     {
-        _store = store; _sessions = sessions; _accounts = accounts; _activate = activate; _disconnect = disconnect; _sync = sync;
+        _sessions = sessions;
         SetResourceReference(BackgroundProperty, "CanvasBrush");
         RowDefinitions.Add(new() { Height = GridLength.Auto }); RowDefinitions.Add(new() { Height = GridLength.Auto });
-        RowDefinitions.Add(new() { Height = GridLength.Auto }); RowDefinitions.Add(new()); RowDefinitions.Add(new() { Height = GridLength.Auto });
+        RowDefinitions.Add(new()); RowDefinitions.Add(new() { Height = GridLength.Auto });
         Margin = new Thickness(16, 8, 16, 8);
-        _selectors.Children.Add(MakeButton("Volver a ofertas", () => ReturnToOffers?.Invoke()));
         foreach (var storeDefinition in StorefrontDefinition.All)
         {
             var selector = MakeButton(storeDefinition.Name, () => Run(() => OpenAsync(storeDefinition.Id)));
@@ -87,25 +66,14 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         SetRow(navigation, 1); Children.Add(navigation);
         AutomationProperties.SetName(_address, LocalizationService.Translate("Dirección de la tienda"));
         _address.KeyDown += (_, e) => { if (e.Key == Key.Enter) { NavigateAddress(); e.Handled = true; } };
-        var accountsBar = new WrapPanel();
-        _verify = MakeButton("Conectar / validar sesión", () => Run(() => ValidateAsync(true)));
-        _activation = MakeButton("Activar esta cuenta", () => Run(ActivateAsync)); _activation.Visibility = Visibility.Collapsed;
-        _change = MakeButton("Cambiar cuenta", () => Run(ChangeAccountAsync));
-        _cancel = MakeButton("Cancelar cambio", () => Run(CancelCandidateAsync)); _cancel.Visibility = Visibility.Collapsed;
-        _syncButton = MakeButton("Sincronizar biblioteca", () => Run(SyncAsync));
-        _disconnectButton = MakeButton("Desconectar", () => Run(DisconnectAsync));
-        foreach (var item in new UIElement[] { _verify, _activation, _change, _cancel, _syncButton, _disconnectButton, _account }) accountsBar.Children.Add(item);
-        SetRow(accountsBar, 2); Children.Add(accountsBar);
-        SetRow(_viewport, 3); Children.Add(_viewport);
+        SetRow(_viewport, 2); Children.Add(_viewport);
         _pointerLayer.Children.Add(_pointerShape); _viewport.Children.Add(_pointerLayer);
         _keyboard.SetResourceReference(BackgroundProperty, "SurfaceBrush"); _keyboard.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
         _viewport.Children.Add(_keyboard);
-        SetRow(_notice, 4); Children.Add(_notice);
+        SetRow(_notice, 3); Children.Add(_notice);
         IsVisibleChanged += (_, _) => { if (!IsVisible) Deactivate(); };
         PreviewKeyDown += OnKey;
-        _sessions.Changed += SessionChanged;
-        _sessionTimer.Tick += (_, _) => { if (IsVisible && _current is { } host) Run(() => PageCompletedAsync(host)); };
-        _sessionTimer.Start();
+
     }
 
     private CoreWebView2? Core => _current?.ActiveCore;
@@ -179,7 +147,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
             page = CreateHost(provider, session.ProfileId);
             _pages[provider] = page;
         }
-        var host = _candidates.GetValueOrDefault(provider) ?? page;
+        var host = page;
         if (host.IsDisposed || host.Failed) host = ReplaceHost(host);
         Select(host);
         _notice.Text = LocalizationService.Format("Abriendo {0}…", host.Store.Name);
@@ -194,19 +162,13 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         else if (!host.HasPopup && !host.Loading
             && (!Uri.TryCreate(core.Source, UriKind.Absolute, out var currentUri) || !StorefrontDefinition.IsWebUri(currentUri)))
             core.Navigate(host.Store.Home.AbsoluteUri);
-        if (signIn)
-        {
-            _connecting = true;
-            if (!_candidates.ContainsKey(provider)) await _sessions.RequireVerificationAsync(provider, _lifetime.Token);
-        }
-        await UpdateAccountAsync();
+        UpdateAddress();
     }
 
     private StorefrontWebViewHost ReplaceHost(StorefrontWebViewHost host)
     {
         var replacement = CreateHost(host.Store.Id, host.ProfileId);
-        if (_candidates.GetValueOrDefault(host.Store.Id) == host) _candidates[host.Store.Id] = replacement;
-        else _pages[host.Store.Id] = replacement;
+        _pages[host.Store.Id] = replacement;
         if (_current == host) { ReleaseMouse(); _current = null; }
         RemoveHost(host);
         return replacement;
@@ -226,7 +188,6 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         _viewport.Children.Insert(0, host);
         host.Changed += () => { if (_current == host) UpdateAddress(); };
         host.Notice += text => { if (_current == host) _notice.Text = LocalizationService.Translate(text); };
-        host.PageCompleted += () => { if (!_disposed && _current == host) Run(() => PageCompletedAsync(host)); };
         host.EditableChanged += editable =>
         {
             if (_controller && _current == host && !_toolbar && editable) ShowKeyboard(false);
@@ -236,14 +197,13 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
 
     private void Select(StorefrontWebViewHost host)
     {
-        ReleaseMouse(); HideKeyboard(); _pending = null; _connecting = false; _activation.Visibility = Visibility.Collapsed;
-        foreach (var page in _pages.Values.Concat(_candidates.Values))
+        ReleaseMouse(); HideKeyboard();
+        foreach (var page in _pages.Values)
         {
             page.Visibility = page == host ? Visibility.Visible : Visibility.Collapsed;
             if (page.Core is { } core) core.IsMuted = page != host;
         }
         _current = host; host.Visibility = Visibility.Visible;
-        _cancel.Visibility = _candidates.ContainsKey(host.Store.Id) ? Visibility.Visible : Visibility.Collapsed;
         foreach (var button in _selectors.Children.OfType<Button>())
             button.SetResourceReference(Border.BorderBrushProperty, Equals(button.Tag, host.Store.Id) ? "AccentBrush" : "LineBrush");
         _toolbar = true; _pointer = new(Math.Max(0, _viewport.ActualWidth / 2), Math.Max(0, _viewport.ActualHeight / 2));
@@ -256,194 +216,13 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
             _address.Text = Core is { } core && Uri.TryCreate(core.Source, UriKind.Absolute, out var uri) && StorefrontDefinition.IsWebUri(uri)
                 ? core.Source : host.Store.Home.AbsoluteUri;
         if (_current?.Loading == true) _notice.Text = LocalizationService.Translate("Cargando página…");
-        else if (_notice.Text == "Cargando página…") _notice.Text = "";
-    }
-
-    private async Task PageCompletedAsync(StorefrontWebViewHost host)
-    {
-        if (_disposed || _current != host || _observing || _validating || _operating || host.Core is not { } core) return;
-        _observing = true;
-        try
-        {
-            if (!_candidates.ContainsKey(host.Store.Id)) await _sessions.ObserveAsync(host.Store.Id, core, _lifetime.Token);
-            if (_current != host || _disposed) return;
-            await UpdateAccountAsync();
-        }
-        finally { _observing = false; }
-        if (_connecting && _current == host) await ValidateAsync(false);
-    }
-
-    private async Task UpdateAccountAsync()
-    {
-        if (_current is not { } host || _disposed) return;
-        var session = await _sessions.GetAsync(host.Store.Id, _lifetime.Token);
-        if (_current != host || _disposed) return;
-        _account.Text = _candidates.ContainsKey(host.Store.Id) && _pending is null
-            ? LocalizationService.Translate("Nueva cuenta pendiente de validar · la conexión anterior se conserva")
-            : _pending is { } pending
-                ? session.AccountId is not null && pending.AccountId != session.AccountId
-                    ? LocalizationService.Format("Cuenta verificada: {0} · sustituirá a {1}", SafeName(pending.DisplayName), SafeName(session.DisplayName ?? session.AccountId))
-                    : LocalizationService.Format("Cuenta verificada: {0}", SafeName(pending.DisplayName))
-                : !_sessions.CanSynchronize(host.Store.Id)
-                    ? LocalizationService.Translate("Sesión web pendiente de validar · sincronización suspendida")
-                    : session.AccountId is not null
-                        ? LocalizationService.Format("Cuenta: {0}", SafeName(session.DisplayName ?? session.AccountId))
-                        : LocalizationService.Translate("Sin cuenta web verificada");
-        _syncButton.IsEnabled = !_operating && _pending is null && !_candidates.ContainsKey(host.Store.Id) && _sessions.CanSynchronize(host.Store.Id);
-        if (!_operating && !_validating) _disconnectButton.IsEnabled = _change.IsEnabled = !_candidates.ContainsKey(host.Store.Id);
-    }
-
-    private async Task ValidateAsync(bool begin)
-    {
-        if (_current is not { } host || !host.IsBrowserInitialized || _validating || _operating) return;
-        _validating = true; _connecting = true; _pending = null;
-        _activation.Visibility = Visibility.Collapsed; SetBusy(true); _notice.Text = LocalizationService.Translate("Verificando la identidad y el acceso a la biblioteca…");
-        try
-        {
-            if (!_candidates.ContainsKey(host.Store.Id)) await _sessions.RequireVerificationAsync(host.Store.Id, _lifetime.Token);
-            // Steam may establish Community cookies while checking that second official origin.
-            // Compare the store session during validation; bind the full, verified cookie set afterward.
-            var fingerprint = await StorefrontSessionManager.FingerprintAsync(host.Store.Id, host.RequireCore(), includeRelated: host.Store.Id != "Steam");
-            var validation = await _accounts.ValidateAsync(host, begin, _lifetime.Token);
-            if (_disposed || _current != host) return;
-            if (fingerprint != await StorefrontSessionManager.FingerprintAsync(host.Store.Id, host.RequireCore(), includeRelated: host.Store.Id != "Steam"))
-                throw new InvalidOperationException("La sesión cambió durante la comprobación. Vuelve a validar la cuenta.");
-            _connecting = false; _pending = validation;
-            _validatedFingerprint = await StorefrontSessionManager.FingerprintAsync(host.Store.Id, host.RequireCore());
-            _activation.Visibility = Visibility.Visible;
-            _notice.Text = LocalizationService.Translate("Revisa la cuenta verificada y pulsa Activar esta cuenta para usarla en Conexiones.");
-            await UpdateAccountAsync();
-        }
-        catch (StorefrontSignInRequiredException)
-        {
-            if (_disposed || _current != host) return;
-            _notice.Text = LocalizationService.Translate("Completa el acceso en la página oficial. Después pulsa Conectar / validar sesión.");
-            if (begin && host.Core is { } readyCore) readyCore.Navigate(host.Store.Login.AbsoluteUri);
-        }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            _connecting = false;
-            if (!_disposed && _current == host) _notice.Text = error is InvalidOperationException
-                ? LocalizationService.Translate(error.Message)
-                : LocalizationService.Translate("No se pudo validar la cuenta. Reintenta el acceso; la biblioteca guardada se conserva.");
-        }
-        finally { _validating = false; if (!_disposed) SetBusy(false); }
-    }
-
-    private async Task ActivateAsync()
-    {
-        if (_pending is not { } validation || _current is not { } host || _operating || _validating) return;
-        SetBusy(true); _operating = true;
-        try
-        {
-            if (_validatedFingerprint != await StorefrontSessionManager.FingerprintAsync(host.Store.Id, host.RequireCore()))
-                throw new InvalidOperationException("La sesión cambió después de validarla. Vuelve a validar la cuenta.");
-            await _activate(validation);
-            if (_validatedFingerprint != await StorefrontSessionManager.FingerprintAsync(host.Store.Id, host.RequireCore()))
-            {
-                await _sessions.RequireVerificationAsync(host.Store.Id, _lifetime.Token);
-                throw new InvalidOperationException("La sesión web cambió al guardar la conexión. Vuelve a validarla antes de sincronizar.");
-            }
-            await _sessions.BindAsync(host.Store.Id, host.ProfileId, validation.AccountId, validation.DisplayName, host.RequireCore(), _lifetime.Token);
-            var replacing = _candidates.Remove(host.Store.Id);
-            var previous = _pages.GetValueOrDefault(host.Store.Id);
-            _pages[host.Store.Id] = host;
-            if (replacing && previous is not null && previous != host)
-            {
-                try { if (previous.Core is { } oldCore) await oldCore.Profile.ClearBrowsingDataAsync(); }
-                catch (Exception error) when (error is not OutOfMemoryException) { }
-                RemoveHost(previous); WebProfileLifetime.Retire(previous.Store.Id, previous.ProfileId);
-            }
-            _pending = null; _activation.Visibility = _cancel.Visibility = Visibility.Collapsed;
-            _notice.Text = LocalizationService.Translate("Cuenta activada en Tiendas y Conexiones. Biblioteca actualizada.");
-            host.RequireCore().Navigate(host.Store.Home.AbsoluteUri);
-            await UpdateAccountAsync();
-        }
-        finally { _operating = false; SetBusy(false); }
-    }
-
-    private async Task ChangeAccountAsync()
-    {
-        if (_current is not { } previous || _operating || _validating) return;
-        var provider = previous.Store.Id;
-        if (_candidates.ContainsKey(provider)) return;
-        _operating = true; SetBusy(true);
-        try
-        {
-            var candidate = CreateHost(provider, "candidate-" + Guid.NewGuid().ToString("N"));
-            _candidates[provider] = candidate; Select(candidate);
-            await candidate.InitializeAsync(candidate.Store.Login, _lifetime.Token);
-            if (_disposed || _current != candidate) return;
-            _connecting = true; _notice.Text = LocalizationService.Translate("Inicia sesión con la nueva cuenta. La conexión anterior se conserva hasta activarla.");
-            await UpdateAccountAsync();
-        }
-        finally { _operating = false; if (!_disposed) SetBusy(false); }
-    }
-
-    private async Task CancelCandidateAsync()
-    {
-        if (_current is not { } host || _operating || _validating || !_candidates.Remove(host.Store.Id)) return;
-        try { if (host.Core is { } core) await core.Profile.ClearBrowsingDataAsync(); }
-        finally { RemoveHost(host); WebProfileLifetime.Retire(host.Store.Id, host.ProfileId); Select(_pages[host.Store.Id]); }
-        _notice.Text = LocalizationService.Translate("Cambio cancelado. Se conserva la conexión anterior.");
-        await UpdateAccountAsync();
-    }
-
-    private async Task SyncAsync()
-    {
-        if (_current is not { } host || !_sessions.CanSynchronize(host.Store.Id) || _operating || _candidates.ContainsKey(host.Store.Id)) return;
-        _operating = true; SetBusy(true);
-        try { await _sync(host.Store.Id); _notice.Text = LocalizationService.Translate("Biblioteca actualizada."); }
-        finally { _operating = false; SetBusy(false); }
-    }
-
-    private async Task DisconnectAsync()
-    {
-        if (_current is not { } host || _operating || _validating) return;
-        _operating = true; SetBusy(true);
-        try
-        {
-            await _sessions.RequireVerificationAsync(host.Store.Id, _lifetime.Token);
-            await _disconnect(host.Store.Id);
-            var cleanupFailed = false;
-            foreach (var page in _pages.Values.Concat(_candidates.Values).Where(p => p.Store.Id == host.Store.Id).ToArray())
-            {
-                try { if (page.Core is { } core) await core.Profile.ClearBrowsingDataAsync(); }
-                catch (Exception error) when (error is not OutOfMemoryException) { cleanupFailed = true; }
-                finally { RemoveHost(page); WebProfileLifetime.Retire(page.Store.Id, page.ProfileId); }
-            }
-            _pages.Remove(host.Store.Id); _candidates.Remove(host.Store.Id); _current = null;
-            await _sessions.ForgetAsync(host.Store.Id, _lifetime.Token, resetProfile: true);
-            await OpenAsync(host.Store.Id);
-            _notice.Text = LocalizationService.Translate(cleanupFailed
-                ? "Cuenta desconectada y perfil nuevo. No se pudo completar la limpieza del perfil anterior."
-                : "Cuenta desconectada. Los juegos y el historial se conservan.");
-        }
-        finally { _operating = false; SetBusy(false); }
-    }
-
-    public async Task DisconnectProviderAsync(string provider)
-    {
-        await OpenAsync(provider);
-        await DisconnectAsync();
-    }
-
-    public async Task<Models.AccountLibrarySnapshot> ReadGogSnapshotAsync()
-    {
-        if (_current is not { Store.Id: "GOG" } host) throw new InvalidOperationException("Abre GOG antes de sincronizar.");
-        var session = await _sessions.GetAsync("GOG", _lifetime.Token);
-        var validation = await _accounts.ValidateAsync(host, false, _lifetime.Token);
-        if (validation.AccountId != session.AccountId)
-        {
-            await _sessions.RequireVerificationAsync("GOG", _lifetime.Token);
-            throw new InvalidOperationException("GOG ha cambiado de cuenta. Valida y activa la nueva cuenta antes de importar.");
-        }
-        return validation.Gog!;
+        else if (_notice.Text == LocalizationService.Translate("Cargando página…")
+            || _current is { } current && _notice.Text == LocalizationService.Format("Abriendo {0}…", current.Store.Name)) _notice.Text = "";
     }
 
     private async Task RecoverAsync()
     {
-        if (_disposed || _validating || _operating) return;
+        if (_disposed) return;
         if (_current is not { } host) { await OpenAsync(SelectedProvider); return; }
         // Invalidate older open requests before replacing their control.
         ++_selectionGeneration;
@@ -454,19 +233,6 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
             return;
         }
         await ReopenHostAsync(host);
-    }
-
-    private void SetBusy(bool busy)
-    {
-        _viewport.IsEnabled = !busy;
-        foreach (var button in new[] { _verify, _activation, _cancel, _change, _disconnectButton, _syncButton }) button.IsEnabled = !busy;
-        foreach (var button in _selectors.Children.OfType<Button>()) button.IsEnabled = !busy;
-        if (!busy && _current is { } host)
-        {
-            var candidate = _candidates.ContainsKey(host.Store.Id);
-            _syncButton.IsEnabled = _pending is null && !candidate && _sessions.CanSynchronize(host.Store.Id);
-            _disconnectButton.IsEnabled = _change.IsEnabled = !candidate;
-        }
     }
 
     private void NavigateAddress()
@@ -487,7 +253,6 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         if (Core is { CanGoBack: true } core) { core.GoBack(); return; }
         _toolbar = true; _selectors.Children.OfType<Button>().FirstOrDefault(b => Equals(b.Tag, _current?.Store.Id))?.Focus();
     }
-    private void SessionChanged(string provider) { if (!_disposed && _current?.Store.Id == provider) Run(UpdateAccountAsync); }
     private void Run(Func<Task> action) => _ = RunAsync(action);
     private async Task RunAsync(Func<Task> action)
     {
@@ -496,13 +261,12 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         catch (Exception error) when (error is not OutOfMemoryException)
         { if (!_disposed) _notice.Text = StorefrontDiagnostics.Report(_current?.Store.Id ?? SelectedProvider, "operation", error); }
     }
-    private static string SafeName(string name) => new(name.Where(c => !char.IsControl(c)).Take(100).ToArray());
     private void RemoveHost(StorefrontWebViewHost host) { if (_current == host) ReleaseMouse(); _viewport.Children.Remove(host); host.Dispose(); }
 
     public void Deactivate()
     {
         ReleaseMouse(); HideKeyboard(); _pointerLayer.Visibility = Visibility.Collapsed; _sampleUtc = default;
-        foreach (var host in _pages.Values.Concat(_candidates.Values)) if (host.Core is { } core) core.IsMuted = true;
+        foreach (var host in _pages.Values) if (host.Core is { } core) core.IsMuted = true;
     }
     public void ActivatePresentation() { if (Core is { } core) core.IsMuted = false; _toolbar = true; }
 
@@ -529,7 +293,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         if (action == ControllerAction.Back) { Back(); return; }
         if (action == ControllerAction.Context) { _toolbar = !_toolbar; ReleaseMouse(); if (_toolbar) _selectors.Children.OfType<Button>().First().Focus(); else _current?.ActiveView.Focus(); return; }
         if (action == ControllerAction.Search) { ShowKeyboard(false); return; }
-        if (action == ControllerAction.Menu) { _toolbar = true; _verify.Focus(); return; }
+        if (action == ControllerAction.Menu) { _toolbar = true; _selectors.Children.OfType<Button>().First().Focus(); return; }
         if (!_toolbar) return; // Directional samples are consumed by the virtual pointer.
         if (action == ControllerAction.Up && Keyboard.FocusedElement is Button selected && _selectors.Children.Contains(selected)) { FocusNavigation?.Invoke(); return; }
         if (action == ControllerAction.Confirm && Keyboard.FocusedElement is Button button && button.IsEnabled) button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -541,13 +305,10 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     {
         if (!_controller || !IsVisible || _disposed || Window.GetWindow(this) is not { IsActive: true } || Core is null) { ReleaseMouse(); return; }
         var now = DateTime.UtcNow; var seconds = _sampleUtc == default ? .032 : Math.Clamp((now - _sampleUtc).TotalSeconds, .001, .08); _sampleUtc = now;
-        if (!_validating && !_operating)
-        {
-            if (sample.LeftTrigger > 16000 && !_leftTrigger) SwitchStore(-1);
-            if (sample.RightTrigger > 16000 && !_rightTrigger) SwitchStore(1);
-        }
+        if (sample.LeftTrigger > 16000 && !_leftTrigger) SwitchStore(-1);
+        if (sample.RightTrigger > 16000 && !_rightTrigger) SwitchStore(1);
         _leftTrigger = sample.LeftTrigger > 16000; _rightTrigger = sample.RightTrigger > 16000;
-        if (_toolbar || KeyboardVisible || _operating) { ReleaseMouse(); _pointerLayer.Visibility = Visibility.Collapsed; return; }
+        if (_toolbar || KeyboardVisible) { ReleaseMouse(); _pointerLayer.Visibility = Visibility.Collapsed; return; }
         _pointer = new(Math.Clamp(_pointer.X + WebViewInput.Axis(sample.LeftX) * 1050 * seconds, 0, Math.Max(0, _viewport.ActualWidth - 22)), Math.Clamp(_pointer.Y + WebViewInput.Axis(sample.LeftY) * 1050 * seconds, 0, Math.Max(0, _viewport.ActualHeight - 27)));
         _pointerLayer.Visibility = Visibility.Visible; Canvas.SetLeft(_pointerShape, _pointer.X); Canvas.SetTop(_pointerShape, _pointer.Y);
         try
@@ -628,8 +389,8 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     public void Dispose()
     {
         if (_disposed) return;
-        Deactivate(); _disposed = true; _lifetime.Cancel(); _sessionTimer.Stop(); _sessions.Changed -= SessionChanged;
-        foreach (var page in _pages.Values.Concat(_candidates.Values)) page.Dispose();
-        _pages.Clear(); _candidates.Clear(); _lifetime.Dispose();
+        Deactivate(); _disposed = true; _lifetime.Cancel();
+        foreach (var page in _pages.Values) page.Dispose();
+        _pages.Clear(); _lifetime.Dispose();
     }
 }

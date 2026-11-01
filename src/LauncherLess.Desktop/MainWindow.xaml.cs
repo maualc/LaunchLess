@@ -92,9 +92,9 @@ public partial class MainWindow : Window
         _viewModel.CoverSizeChanged += ApplyCoverSize;
         _viewModel.DensityChanged += ApplyDensity;
         _syncCoordinator = new SyncCoordinator(store,
-            provider => _storefrontSessions.CanSynchronize(provider) && (provider == "Steam" ? _viewModel.IsSteamLibraryConnected : _viewModel.IsEpicConnected),
-            (provider, ct) => WithStorefrontSessionAsync(provider, token => provider == "Steam" ? _viewModel.SyncSteamInBackgroundAsync(token) : _viewModel.SyncEpicInBackgroundAsync(token), ct),
-            (provider, full, ct) => WithStorefrontSessionAsync(provider, token => _viewModel.SyncAchievementsInBackgroundAsync(provider, full, token), ct),
+            provider => (provider == "Steam" ? _viewModel.IsSteamLibraryConnected : _viewModel.IsEpicConnected),
+            (provider, ct) => provider == "Steam" ? _viewModel.SyncSteamInBackgroundAsync(ct) : _viewModel.SyncEpicInBackgroundAsync(ct),
+            (provider, full, ct) => _viewModel.SyncAchievementsInBackgroundAsync(provider, full, ct),
             new WindowsConnectivityMonitor(),
             syncOffers: async ct =>
             {
@@ -105,7 +105,7 @@ public partial class MainWindow : Window
             },
             offersNeedContinuation: ct => _offersService.HasPendingCatalogsAsync(
                 _viewModel.CurrentOfferCountry, _viewModel.CurrentOfferStoreIds, ct),
-            canSyncAchievements: provider => _storefrontSessions.CanSynchronize(provider) && (provider == "Steam" ? _viewModel.IsSteamConnected : _viewModel.IsEpicConnected));
+            canSyncAchievements: provider => (provider == "Steam" ? _viewModel.IsSteamConnected : _viewModel.IsEpicConnected));
         _viewModel.OffersManuallyRefreshed += items => _ = RecordManualOfferRefreshAsync(items);
         _trayIcon = CreateTrayIcon();
         _syncCoordinator.ReconnectRequired += provider => Dispatcher.BeginInvoke(new Action(() =>
@@ -751,16 +751,15 @@ public partial class MainWindow : Window
             return;
         }
 
-        using var sessionCancellation = CancellationTokenSource.CreateLinkedTokenSource(_exitCancellation.Token, _storefrontSessions.SynchronizationToken("Steam"));
         SyncSteamButton.IsEnabled = false;
         try
         {
             await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
-            var imported = await _viewModel.SyncSteamLibraryAsync(SteamApiKeyInput.Password, _viewModel.SteamProfileId.Trim(), sessionCancellation.Token);
+            var imported = await _viewModel.SyncSteamLibraryAsync(SteamApiKeyInput.Password, _viewModel.SteamProfileId.Trim(), _exitCancellation.Token);
             SteamApiKeyInput.Clear();
             if (_viewModel.IsSteamConnected) await _syncCoordinator.RecordManualLibrarySuccessAsync("Steam", imported);
         }
-        catch (OperationCanceledException) when (sessionCancellation.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception exception)
         {
             MessageBox.Show(this, exception.Message, "No se pudo conectar con Steam", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -773,7 +772,7 @@ public partial class MainWindow : Window
 
     private async void DisconnectSteam_Click(object sender, RoutedEventArgs e)
     {
-        try { await _storefrontView.DisconnectProviderAsync("Steam"); }
+        try { await DisconnectStorefrontAccountAsync("Steam"); }
         catch { _viewModel.SetStatusMessage("No se pudo desconectar Steam. Vuelve a intentarlo."); }
     }
 
@@ -803,18 +802,18 @@ public partial class MainWindow : Window
 
     private async void ConnectEpic_Click(object sender, RoutedEventArgs e)
     {
-        try { await OpenStorefrontAsync("Epic", signIn: true); }
+        try { await ConnectProviderAsync("Epic"); }
         catch { _viewModel.SetStatusMessage("No se pudo abrir el acceso de Epic. Vuelve a intentarlo."); }
     }
 
     private async void ConnectSteamWeb_Click(object sender, RoutedEventArgs e)
     {
-        try { await OpenStorefrontAsync("Steam", signIn: true); }
+        try { await ConnectProviderAsync("Steam"); }
         catch { _viewModel.SetStatusMessage("No se pudo abrir el acceso de Steam. Vuelve a intentarlo."); }
     }
     private async void ConnectAccountStore_Click(object sender, RoutedEventArgs e)
     {
-        try { if (sender is System.Windows.Controls.Button { Tag: string provider }) await OpenStorefrontAsync(provider, signIn: true); }
+        try { if (sender is System.Windows.Controls.Button { Tag: string provider }) await ConnectProviderAsync(provider); }
         catch { _viewModel.SetStatusMessage("No se pudo abrir el acceso de la tienda. Vuelve a intentarlo."); }
     }
 
@@ -831,7 +830,7 @@ public partial class MainWindow : Window
     private void CancelAchievementQueue_Click(object sender, RoutedEventArgs e) => _viewModel.CancelAchievementQueue();
     private async void DisconnectEpic_Click(object sender, RoutedEventArgs e)
     {
-        try { await _storefrontView.DisconnectProviderAsync("Epic"); }
+        try { await DisconnectStorefrontAccountAsync("Epic"); }
         catch { _viewModel.SetStatusMessage("No se pudo desconectar Epic. Vuelve a intentarlo."); }
     }
 

@@ -46,6 +46,8 @@ public sealed class StoreWebViewHost : Grid, IDisposable
     public string ProfilePath => _profilePath;
     public event Action<Uri>? AuthorizationRedirected;
     public event Action? NavigationRejected;
+    public event Action<CoreWebView2>? OfficialPageCompleted;
+    public event Action? ExternalAuthenticationRequired;
 
     public async Task InitializeAsync(
         Uri initialUri,
@@ -80,6 +82,11 @@ public sealed class StoreWebViewHost : Grid, IDisposable
         core.PermissionRequested += (_, request) => request.State = CoreWebView2PermissionState.Deny;
         core.DownloadStarting += (_, request) => request.Cancel = true;
         core.NavigationStarting += OnNavigationStarting;
+        core.NavigationCompleted += (_, args) =>
+        {
+            if (!_disposed && args.IsSuccess && Uri.TryCreate(core.Source, UriKind.Absolute, out var uri)
+                && IsAllowedOfficialPage(_provider, uri)) OfficialPageCompleted?.Invoke(core);
+        };
         core.NewWindowRequested += OnNewWindowRequested;
         core.WindowCloseRequested += (_, _) =>
         {
@@ -117,9 +124,21 @@ public sealed class StoreWebViewHost : Grid, IDisposable
             return;
         }
 
+        if (decision == StoreNavigationDecision.OpenVerifiedFederatedPopup && RequiresExternalBrowser(uri))
+        {
+            args.Cancel = true;
+            ExternalAuthenticationRequired?.Invoke();
+            return;
+        }
+        if (decision == StoreNavigationDecision.OpenVerifiedFederatedPopup && core == Browser.CoreWebView2)
+        {
+            args.Cancel = true;
+            _ = OpenFederatedPopupAsync(uri);
+            return;
+        }
         if (decision is StoreNavigationDecision.AllowOfficialPage or StoreNavigationDecision.OpenVerifiedFederatedPopup)
         {
-            _hasSeenOfficialPage = decision == StoreNavigationDecision.AllowOfficialPage;
+            if (decision == StoreNavigationDecision.AllowOfficialPage) _hasSeenOfficialPage = true;
             return;
         }
 
@@ -140,6 +159,8 @@ public sealed class StoreWebViewHost : Grid, IDisposable
             : StoreNavigationDecision.Reject;
         if (decision == StoreNavigationDecision.CaptureAuthorization)
         { AuthorizationRedirected?.Invoke(uri!); return; }
+        if (decision == StoreNavigationDecision.OpenVerifiedFederatedPopup && RequiresExternalBrowser(uri!))
+        { ExternalAuthenticationRequired?.Invoke(); return; }
         if (args.Uri != "about:blank" && decision is not (StoreNavigationDecision.AllowOfficialPage or StoreNavigationDecision.OpenVerifiedFederatedPopup))
         { NavigationRejected?.Invoke(); return; }
 
@@ -170,6 +191,48 @@ public sealed class StoreWebViewHost : Grid, IDisposable
         }
     }
 
+    public static bool RequiresExternalBrowser(Uri destination) =>
+        destination.IsAbsoluteUri && destination.Host.Equals("accounts.google.com", StringComparison.OrdinalIgnoreCase);
+
+    private async Task OpenFederatedPopupAsync(Uri destination)
+    {
+        if (_disposed || _environment is null || _popups.Count >= 4) return;
+        WebView2? popup = null;
+        try
+        {
+            popup = new WebView2();
+            var popupView = popup;
+            var window = new Window
+            {
+                Owner = Window.GetWindow(this), Content = popup, Width = 1000, Height = 760,
+                Title = destination.Host, WindowStartupLocation = WindowStartupLocation.CenterOwner
+            };
+            window.Closed += (_, _) => Dispatcher.BeginInvoke(new Action(() => ClosePopup(popupView)));
+            _popups.Add(popup, window);
+            window.Show();
+            await popup.EnsureCoreWebView2Async(_environment);
+            if (_disposed || !_popups.ContainsKey(popup)) return;
+            ConfigureBrowser(popup, Browser.CoreWebView2.Settings.UserAgent);
+            // A same-window OAuth redirect continues in the parent after the provider returns.
+            popup.CoreWebView2.NavigationStarting += (_, args) =>
+            {
+                if (Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri) && IsAllowedOfficialPage(_provider, uri))
+                {
+                    args.Cancel = true;
+                    Browser.CoreWebView2.Navigate(uri.AbsoluteUri);
+                    Dispatcher.BeginInvoke(new Action(() => ClosePopup(popupView)));
+                }
+            };
+            popup.CoreWebView2.Navigate(destination.AbsoluteUri);
+            popup.Focus();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            if (popup is not null) ClosePopup(popup);
+            if (!_disposed) NavigationRejected?.Invoke();
+        }
+    }
+
     private void ClosePopup(WebView2 popup)
     {
         if (_disposed || !_popups.Remove(popup, out var window)) return;
@@ -184,6 +247,8 @@ public sealed class StoreWebViewHost : Grid, IDisposable
         _disposed = true;
         AuthorizationRedirected = null;
         NavigationRejected = null;
+        OfficialPageCompleted = null;
+        ExternalAuthenticationRequired = null;
         foreach (var popup in _popups) { popup.Value.Close(); popup.Key.Dispose(); }
         _popups.Clear();
         Browser.Dispose();

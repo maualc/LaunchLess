@@ -26,7 +26,7 @@ public sealed class StoreAccountWindow : Window
     {
         if (provider != "GOG") throw new ArgumentException("Proveedor no compatible", nameof(provider));
         _provider = provider;
-        _browser = new StoreWebViewHost(provider);
+        _browser = new StoreWebViewHost(provider, "library-sign-in");
         Title = LocalizationService.Translate("Conectar GOG");
         Width = 920; Height = 760; MinWidth = 640; MinHeight = 540; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
@@ -41,6 +41,10 @@ public sealed class StoreAccountWindow : Window
         _import.SetResourceReference(StyleProperty, "PrimaryButton"); _reset.SetResourceReference(StyleProperty, "SecondaryButton");
         Content = grid;
         Loaded += InitializeAsync; _import.Click += ImportAsync; _reset.Click += ResetAsync;
+        _browser.ExternalAuthenticationRequired += () =>
+        {
+            if (!_closed) _status.Text = LocalizationService.Translate("Google requiere un navegador externo. Para importar GOG en esta ventana, utiliza el acceso oficial de GOG con correo y contraseña.");
+        };
         _browser.NavigationRejected += () => { if (!_closed) _status.Text = LocalizationService.Translate("Utiliza el formulario oficial de GOG; las páginas externas no se abren en esta ventana."); };
         Closed += (_, _) => { _closed = true; _cancellation.Cancel(); _browser.Dispose(); _cancellation.Dispose(); };
     }

@@ -3195,4 +3195,7 @@ Tags: {4} · {5}</value>
   <data name="T_3f0f01297cfde862e4cf" xml:space="preserve"><value>Different titles:
 {0}</value></data>
   <data name="T_1a081f20f71d679a16b9" xml:space="preserve"><value>Incompatible groups</value></data>
+  <data name="T_034b6f7cb5bf01bf5c6d" xml:space="preserve"><value>Continue in your browser with Google or another provider. When finished, copy Epic’s authorizationCode value and paste it here to connect your library.</value></data>
+  <data name="T_7d5457363765a744910b" xml:space="preserve"><value>Google requires an external browser. To import GOG in this window, use the official GOG email and password sign-in.</value></data>
+  <data name="T_35290e9f86f338403067" xml:space="preserve"><value>The provider tried to open an unsupported address. Try signing in again or use the manual code.</value></data>
 </root>

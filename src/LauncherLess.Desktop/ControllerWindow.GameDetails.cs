@@ -30,6 +30,7 @@ public sealed partial class ControllerWindow
     private void PreviewGame(Game game)
     {
         _focusedGame = game.Id;
+        UpdateAmbientBackground();
         _background.Source = null;
         _previewArtworkCandidates = game.HeroArtworkCandidates.Append(game.ArtworkSource)
             .Where(source => !string.IsNullOrWhiteSpace(source)).Select(source => source!)

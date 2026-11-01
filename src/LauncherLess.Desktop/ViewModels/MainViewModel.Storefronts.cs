@@ -9,23 +9,4 @@ public sealed partial class MainViewModel
         else await LoadAccountLibrariesAsync();
         await RefreshAsync();
     }
-    public string SteamStorefrontStatus => StorefrontStatus("Steam");
-    public string EpicStorefrontStatus => StorefrontStatus("Epic");
-    public string GogStorefrontStatus => StorefrontStatus("GOG");
-    private string StorefrontStatus(string provider) => LocalizationService.Translate(ProviderSessionCanSynchronize(provider)
-        ? "Tiendas comparte el acceso web con esta conexión."
-        : "La sesión web requiere validación en Tiendas. La sincronización está suspendida.");
-
-    public void NotifyStorefrontSessionChanged(string provider)
-    {
-        if (!ProviderSessionCanSynchronize(provider))
-        {
-            if (provider == "Epic") _epicCancellation?.Cancel();
-            if (SelectedGameCopy?.Store == provider) _achievementSyncCancellation?.Cancel();
-            _achievementQueueCancellation?.Cancel();
-        }
-        OnPropertyChanged(nameof(SteamStorefrontStatus)); OnPropertyChanged(nameof(EpicStorefrontStatus)); OnPropertyChanged(nameof(GogStorefrontStatus));
-        OnPropertyChanged(nameof(CanSyncSelectedCopy)); OnPropertyChanged(nameof(CanSyncAllAchievements));
-        SyncAchievementsCommand.NotifyCanExecuteChanged(); SyncAllAchievementsCommand.NotifyCanExecuteChanged();
-    }
 }

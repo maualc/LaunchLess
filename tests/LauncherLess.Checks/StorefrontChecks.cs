@@ -33,25 +33,20 @@ internal static partial class Program
         }
         using var fixture = new TemporaryLibrary(); await fixture.Store.InitializeAsync();
         var sessions = new StorefrontSessionManager(fixture.Store); await sessions.InitializeAsync();
-        var running = sessions.SynchronizationToken("Epic");
-        await sessions.RequireVerificationAsync("Epic");
-        Check(running.IsCancellationRequested && sessions.SynchronizationToken("Epic").IsCancellationRequested, "Suspender una sesión cancela también los trabajos ya iniciados");
-        Check(!sessions.CanSynchronize("Epic") && sessions.CanSynchronize("Steam"), "La suspensión se limita al proveedor afectado");
+        await sessions.SelectProfileAsync("Epic", "shopping-test", default);
         var reopened = new StorefrontSessionManager(fixture.Store); await reopened.InitializeAsync();
-        Check(!reopened.CanSynchronize("Epic"), "Reiniciar no omite una sesión pendiente de validar");
+        Check((await reopened.GetAsync("Epic")).ProfileId == "shopping-test", "El perfil de compras se conserva al reiniciar");
         await fixture.SqlAsync("INSERT INTO ProviderAccounts(Provider,ExternalAccountId,DisplayName,IsActive) VALUES('GOG','old-account','Anterior',1),('GOG','new-account','Nueva',0);");
         var original = await fixture.Store.CaptureStorefrontConnectionAsync("GOG", default);
         await fixture.SqlAsync("UPDATE ProviderAccounts SET IsActive=0 WHERE Provider='GOG'; UPDATE ProviderAccounts SET IsActive=1 WHERE Provider='GOG' AND ExternalAccountId='new-account';");
         await fixture.Store.RestoreStorefrontConnectionAsync(original, default);
         Check((await fixture.Store.GetStorefrontAccountAsync("GOG"))?.AccountId == "old-account", "Un fallo de activación puede restaurar la cuenta anterior sin eliminar su historial");
         var protectedValue = await fixture.Store.GetPreferenceAsync("storefront.epic.session.protected.v1");
-        Check(protectedValue is not null && !protectedValue.Contains("sign-in"), "La asociación de perfil se guarda cifrada");
-        await reopened.ForgetAsync("Epic", default);
-        Check((await reopened.GetAsync("Epic")).AccountId is null && !reopened.CanSynchronize("Epic"), "Desconexión conserva el bloqueo hasta validar un nuevo acceso");
-        Check(await fixture.ScalarAsync("SELECT COUNT(*) FROM GameCopyOwnership") == 0, "Abrir y desconectar sesiones vacías no inventa compras");
+        Check(protectedValue is not null && !protectedValue.Contains("shopping-test"), "La asociación de perfil se guarda cifrada");
+        Check(await fixture.ScalarAsync("SELECT COUNT(*) FROM GameCopyOwnership") == 0, "Las sesiones de compras no inventan compras");
         await fixture.Store.SetPreferenceAsync("steam.webSession.protected.v1", Convert.ToBase64String(new byte[] { 1, 2, 3 }));
         var damagedLegacy = new StorefrontSessionManager(fixture.Store); await damagedLegacy.InitializeAsync();
-        Check(!damagedLegacy.CanSynchronize("Steam"), "Una sesión Steam antigua ilegible exige reconexión sin impedir el arranque");
+        Check((await damagedLegacy.GetAsync("Steam")).ProfileId == "default", "Una sesión antigua ilegible no impide abrir la tienda");
     }
 
     private static int RunStorefrontUiChecks()
@@ -88,7 +83,7 @@ internal static partial class Program
         using var steam = new SteamWebApiClient(new HttpClient(new FakeHandler((_, _) => Json("{\"response\":{\"game_count\":0,\"games\":[]}}"))));
         using var epic = new EpicApiClient(new HttpClient(new FakeHandler((_, _) => throw new Exception("No se esperaba acceso Epic"))));
         var accounts = new StorefrontAccountService(steam, epic);
-        using var view = new StorefrontBrowserView(fixture.Store, sessions, accounts, _ => Task.CompletedTask, _ => Task.CompletedTask, _ => Task.CompletedTask);
+        using var view = new StorefrontBrowserView(sessions);
         var desktop = new Grid(); desktop.Children.Add(view);
         var window = new Window { Title = "LauncherLess · Tiendas (comprobaciones)", Content = desktop, Width = 1280, Height = 800 };
         window.SetResourceReference(Control.BackgroundProperty, "CanvasBrush"); window.SetResourceReference(Control.ForegroundProperty, "TextBrush");
@@ -137,36 +132,13 @@ internal static partial class Program
             await StorefrontAccountService.NavigateAsync(core, host.Store.Home, default);
             var cookie = core.CookieManager.CreateCookie("steamLoginSecure", "synthetic-session", "store.steampowered.com", "/"); cookie.IsSecure = true;
             core.CookieManager.AddOrUpdateCookie(cookie);
-            await sessions.BindAsync("Steam", profile, "76561198000000001", "Cuenta sintética", core, default);
-            await sessions.ObserveAsync("Steam", core, default);
-            Check(sessions.CanSynchronize("Steam"), "Cookies iguales mantienen habilitada la conexión verificada");
-            communityCookie.Value = "changed-community-session"; core.CookieManager.AddOrUpdateCookie(communityCookie);
-            await sessions.ObserveAsync("Steam", core, default);
-            Check(!sessions.CanSynchronize("Steam"), "Cambiar solamente Steam Community también suspende la conexión compartida");
-            await sessions.BindAsync("Steam", profile, "76561198000000001", "Cuenta sintética", core, default);
-            cookie.Value = "different-synthetic-session"; core.CookieManager.AddOrUpdateCookie(cookie);
-            await sessions.ObserveAsync("Steam", core, default);
-            Check(!sessions.CanSynchronize("Steam"), "Cambiar la sesión suspende la sincronización antes de activar otra cuenta");
-            var persisted = new StorefrontSessionManager(fixture.Store); await persisted.InitializeAsync();
-            Check(!persisted.CanSynchronize("Steam"), "El bloqueo por cookies cambiadas sobrevive a reinicio");
-            await sessions.BindAsync("Steam", profile, "76561198000000001", "Cuenta sintética", core, default);
-            Check(!sessions.SynchronizationToken("Steam").IsCancellationRequested, "Activar una sesión válida habilita trabajos nuevos con un token sin cancelar");
-            var candidateProfile = "checks-" + Guid.NewGuid().ToString("N");
-            var candidate = (StorefrontWebViewHost)typeof(StorefrontBrowserView).GetMethod("CreateHost", flags)!.Invoke(view, ["Steam", candidateProfile])!;
-            var candidates = (Dictionary<string, StorefrontWebViewHost>)typeof(StorefrontBrowserView).GetField("_candidates", flags)!.GetValue(view)!;
-            candidates["Steam"] = candidate;
-            typeof(StorefrontBrowserView).GetMethod("Select", flags)!.Invoke(view, [candidate]);
-            var candidateEnvironment = await sessions.EnvironmentAsync("Steam", candidateProfile);
-            await candidate.View.EnsureCoreWebView2Async(candidateEnvironment).WaitAsync(TimeSpan.FromSeconds(20));
-            InstallFixture(candidate.View.CoreWebView2, candidateEnvironment);
-            await candidate.InitializeAsync(candidate.Store.Home, default);
-            await WaitStorefrontAsync(() => !candidate.Loading && candidate.View.CoreWebView2.Source == candidate.Store.Home.AbsoluteUri);
-            await ((Task)typeof(StorefrontBrowserView).GetMethod("ValidateAsync", flags)!.Invoke(view, [true])!);
-            Check(sessions.CanSynchronize("Steam") && (await sessions.GetAsync("Steam")).ProfileId == profile,
-                "Validar un perfil provisional no sustituye ni suspende la cuenta anterior");
-            await ((Task)typeof(StorefrontBrowserView).GetMethod("CancelCandidateAsync", flags)!.Invoke(view, null)!);
-            Check(candidates.Count == 0 && pages["Steam"] == host && sessions.CanSynchronize("Steam"),
-                "Cancelar el cambio restaura la página anterior sin perder su conexión");
+            await fixture.SqlAsync("INSERT INTO ProviderAccounts(Provider,ExternalAccountId,DisplayName,IsActive) VALUES('Steam','76561198000000001','Library account',1);");
+            var libraryConnection = await fixture.Store.GetStorefrontAccountAsync("Steam");
+            cookie.Value = "shopping-account-changed"; core.CookieManager.AddOrUpdateCookie(cookie);
+            await view.OpenAsync("Steam");
+            await WaitStorefrontAsync(() => !host.Loading);
+            Check(await fixture.Store.GetStorefrontAccountAsync("Steam") == libraryConnection,
+                "Tiendas no sustituye la cuenta de biblioteca");
             await core.ExecuteScriptAsync("window.testPopup=window.open('about:blank');");
             await WaitStorefrontAsync(() => host.HasPopup && host.ActiveView.CoreWebView2 is not null);
             await core.ExecuteScriptAsync("window.testPopup.document.write('<h1>Pago de prueba</h1><input id=code>'); window.testPopup.document.close();");
@@ -233,6 +205,52 @@ internal static partial class Program
                 finally { dialog.Close(); }
             }
             WebProfileLifetime.Retire("Steam", dialogProfile);
+            var epicAuthProfile = "checks-" + Guid.NewGuid().ToString("N");
+            using (var authHost = new StoreWebViewHost("Epic", epicAuthProfile))
+            {
+                var authWindow = new Window { Content = authHost, Width = 900, Height = 650 };
+                authWindow.Show();
+                try
+                {
+                    authHost.Browser.CoreWebView2InitializationCompleted += (_, ready) =>
+                    {
+                        if (ready.IsSuccess) InstallFixture(authHost.Browser.CoreWebView2, authHost.Browser.CoreWebView2.Environment);
+                    };
+                    var externalRequests = 0;
+                    authHost.ExternalAuthenticationRequired += () => externalRequests++;
+                    var popupOfficialCompleted = false;
+                    authHost.OfficialPageCompleted += page => popupOfficialCompleted |= page != authHost.Browser.CoreWebView2;
+                    await authHost.InitializeAsync(new Uri("https://www.epicgames.com/id/login"));
+                    var authCore = authHost.Browser.CoreWebView2;
+                    await WaitStorefrontAsync(() => authCore.Source.Contains("/id/login"));
+                    var popupField = typeof(StoreWebViewHost).GetField("_popups", flags)!;
+                    var popups = (Dictionary<Microsoft.Web.WebView2.Wpf.WebView2, Window>)popupField.GetValue(authHost)!;
+                    await authCore.ExecuteScriptAsync("location.href='https://accounts.google.com/signin';");
+                    await WaitStorefrontAsync(() => externalRequests == 1);
+                    Check(popups.Count == 0 && authCore.Source.Contains("epicgames.com"), "Google por redirección solicita navegador externo y conserva el diálogo");
+                    await authCore.ExecuteScriptAsync("window.open('https://accounts.google.com/signin');");
+                    await WaitStorefrontAsync(() => externalRequests == 2);
+                    Check(popups.Count == 0, "Google por window.open tampoco crea un navegador embebido");
+                    await authCore.ExecuteScriptAsync("location.href='https://login.live.com/oauth20_authorize.srf';");
+                    await WaitStorefrontAsync(() => popups.Count == 1 && popups.Keys.Single().CoreWebView2 is not null);
+                    var federated = popups.Keys.Single();
+                    InstallFixture(federated.CoreWebView2, authCore.Environment);
+                    await WaitStorefrontAsync(() => federated.CoreWebView2.Source.Contains("login.live.com"));
+                    Check(authCore.Source.Contains("epicgames.com"), "El proveedor federado abre su ventana sin sustituir el diálogo Epic");
+                    federated.CoreWebView2.Navigate("https://www.epicgames.com/id/login?returned=1");
+                    await WaitStorefrontAsync(() => popups.Count == 0 && authCore.Source.Contains("returned=1"));
+                    Check(true, "El retorno federado reanuda el acceso en el diálogo principal");
+                    await authCore.ExecuteScriptAsync("window.open('about:blank');");
+                    await WaitStorefrontAsync(() => popups.Count == 1 && popups.Keys.Single().CoreWebView2 is not null);
+                    var officialPopup = popups.Keys.Single();
+                    InstallFixture(officialPopup.CoreWebView2, authCore.Environment);
+                    officialPopup.CoreWebView2.Navigate("https://www.epicgames.com/id/api/redirect");
+                    await WaitStorefrontAsync(() => popupOfficialCompleted);
+                    Check(popupOfficialCompleted, "Las páginas oficiales completadas en popup también notifican al capturador Epic");
+                }
+                finally { authWindow.Close(); }
+            }
+            WebProfileLifetime.Retire("Epic", epicAuthProfile);
             var controller = new Grid();
             desktop.Children.Remove(view); controller.Children.Add(view); window.Content = controller; view.SetControllerMode(true);
             var navigation = (WrapPanel)typeof(StorefrontBrowserView).GetField("_controls", flags)!.GetValue(view)!;
@@ -300,7 +318,7 @@ internal static partial class Program
             {
                 if (initialized.IsSuccess) InstallFixture(host.View.CoreWebView2, host.View.CoreWebView2.Environment);
             };
-            await WaitStorefrontAsync(() => host.IsBrowserInitialized && !host.Loading);
+            await WaitStorefrontAsync(() => host.IsBrowserInitialized && !host.Loading && host.RequireCore().Source == host.Store.Home.AbsoluteUri);
             core = host.RequireCore();
             Check(core.Source == host.Store.Home.AbsoluteUri && host.ProfileId == profile,
                 "La recuperación vuelve a Steam con el mismo perfil aislado");

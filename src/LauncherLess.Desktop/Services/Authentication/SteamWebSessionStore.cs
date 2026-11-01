@@ -42,7 +42,7 @@ public sealed class SteamWebSessionStore(LibraryStore store)
             ["steam.libraryAuth.method"] = "web"
         }, ct); }
         finally { CryptographicOperations.ZeroMemory(encrypted); }
-        // The shared storefront retires the old profile only after activation succeeds.
+        // Profile lifetime is separate from credential persistence.
     }
 
     public async Task<SteamWebSessionCandidate?> GetAsync(CancellationToken ct = default)
@@ -75,8 +75,10 @@ public sealed class SteamWebSessionStore(LibraryStore store)
         SteamWebSessionCandidate? previous = null;
         try { previous = await GetAsync(ct); }
         catch (CryptographicException) { }
+        using var shopping = new Storefronts.StorefrontSessionManager(store);
+        var shoppingProfile = (await shopping.GetAsync("Steam", ct)).ProfileId;
         await store.DeletePreferencesAsync([PreferenceKey, "steam.apiKey.protected", "steam.id", "steam.libraryAuth.method"], ct);
-        if (previous is not null) TryDeleteWebProfile(previous.ProfileId);
+        if (previous is not null && previous.ProfileId != shoppingProfile) TryDeleteWebProfile(previous.ProfileId);
     }
 
     public Task<string?> GetActiveMethodAsync(CancellationToken ct = default) => store.GetPreferenceAsync("steam.libraryAuth.method", ct);
