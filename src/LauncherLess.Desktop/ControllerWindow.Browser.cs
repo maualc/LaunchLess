@@ -789,7 +789,7 @@ public sealed partial class ControllerWindow
         _browserScrollX = scrollX - wheelX; _browserScrollY = scrollY - wheelY;
         if (wheelX != 0) SendBrowserWheel(CoreWebView2MouseEventKind.HorizontalWheel, wheelX);
         if (wheelY != 0) SendBrowserWheel(CoreWebView2MouseEventKind.Wheel, wheelY);
-        var confirm = _swap ? ControllerAction.Back : ControllerAction.Confirm;
+        var confirm = ControllerAction.Confirm;
         if (_browserChromePointer.Update(_browserRoot, _browserPointer ?? position, sample.Actions.Contains(confirm))) { ReleaseBrowserMouse(); return; }
         var down = sample.Actions.Contains(confirm);
         if (down != _browserMouseDown && _activeBrowserTab?.IsInitialized == true)

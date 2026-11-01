@@ -17,6 +17,6 @@ public sealed partial class ControllerWindow
     private void FocusStorefrontNavigation() => FocusCurrentSection();
     private void StorefrontSampled(ControllerSample sample)
     {
-        if (_screen == "Tiendas" && _modal is null && !_closed) _storefrontView?.HandleSample(sample, _swap);
+        if (_screen == "Tiendas" && _modal is null && !_closed) _storefrontView?.HandleSample(sample);
     }
 }

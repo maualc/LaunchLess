@@ -309,7 +309,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
             (Keyboard.FocusedElement as FrameworkElement)?.MoveFocus(new TraversalRequest(action switch { ControllerAction.Left => FocusNavigationDirection.Left, ControllerAction.Right => FocusNavigationDirection.Right, ControllerAction.Up => FocusNavigationDirection.Up, _ => FocusNavigationDirection.Down }));
     }
 
-    public void HandleSample(ControllerSample sample, bool swap)
+    public void HandleSample(ControllerSample sample)
     {
         if (!_controller || !IsVisible || _disposed || Window.GetWindow(this) is not { IsActive: true } || Core is null) { ReleaseMouse(); return; }
         var now = DateTime.UtcNow; var seconds = _sampleUtc == default ? .032 : Math.Clamp((now - _sampleUtc).TotalSeconds, .001, .08); _sampleUtc = now;
@@ -322,13 +322,13 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         _pointerLayer.Visibility = Visibility.Visible; Canvas.SetLeft(_pointerShape, _pointer.X); Canvas.SetTop(_pointerShape, _pointer.Y);
         try
         {
-            if (_chromePointer.Update(this, _pointer, sample.Actions.Contains(swap ? ControllerAction.Back : ControllerAction.Confirm))) { ReleaseMouse(); return; }
+            if (_chromePointer.Update(this, _pointer, sample.Actions.Contains(ControllerAction.Confirm))) { ReleaseMouse(); return; }
             SendMouse(CoreWebView2MouseEventKind.Move);
             _scrollX += WebViewInput.Axis(sample.RightX) * 2400 * seconds; _scrollY += WebViewInput.Axis(sample.RightY) * 2400 * seconds;
             var x = (int)(_scrollX / 120) * 120; var y = (int)(_scrollY / 120) * 120;
             if (x != 0) { SendMouse(CoreWebView2MouseEventKind.HorizontalWheel, unchecked((uint)x)); _scrollX -= x; }
             if (y != 0) { SendMouse(CoreWebView2MouseEventKind.Wheel, unchecked((uint)y)); _scrollY -= y; }
-            var down = sample.Actions.Contains(swap ? ControllerAction.Back : ControllerAction.Confirm);
+            var down = sample.Actions.Contains(ControllerAction.Confirm);
             if (down != _mouseDown) { _mouseDown = down; SendMouse(down ? CoreWebView2MouseEventKind.LeftButtonDown : CoreWebView2MouseEventKind.LeftButtonUp); }
         }
         catch { ReleaseMouse(); _toolbar = true; _notice.Text = LocalizationService.Translate("El puntero no está disponible. Usa los controles o un ratón."); }

@@ -35,9 +35,9 @@ public sealed partial class ControllerWindow : Window
     private readonly StackPanel _libraryPager = new() { HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
     private readonly ScrollViewer _bodyScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly Grid _contentHost = new();
-    private readonly Grid _storefrontRoot = new() { Visibility = Visibility.Collapsed };
+    private readonly Grid _storefrontRoot = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(-32, 0, -32, -18) };
     private readonly StorefrontBrowserView? _storefrontView;
-    private readonly Grid _browserRoot = new() { Visibility = Visibility.Collapsed };
+    private readonly Grid _browserRoot = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(-32, 0, -32, -18) };
     private readonly StackPanel _utilities = new() { Orientation = Orientation.Horizontal };
     private readonly StackPanel _homeInfo = new();
     private readonly WrapPanel _hints = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
@@ -56,7 +56,7 @@ public sealed partial class ControllerWindow : Window
     private string _screen = "Inicio";
     private long? _focusedGame;
     private int _page, _generation;
-    private bool _partial = true, _closed, _launching, _refreshing, _swap, _reducedMotion;
+    private bool _partial = true, _closed, _launching, _refreshing, _reducedMotion;
     private string _labels = "automatic";
     private FrameworkElement? _modal;
     private IInputElement? _returnFocus;
@@ -153,7 +153,6 @@ public sealed partial class ControllerWindow : Window
             try
             {
                 _partial = await _store.GetPreferenceAsync("controller.partial") != "false";
-                _swap = await _store.GetPreferenceAsync("controller.swap") == "true";
                 _reducedMotion = await _store.GetPreferenceAsync("controller.reducedMotion") == "true";
                 _labels = NormalizeControllerLabels(await _store.GetPreferenceAsync("controller.labels"));
                 var last = await _store.GetPreferenceAsync("controller.lastPreset");
@@ -280,12 +279,12 @@ public sealed partial class ControllerWindow : Window
                 {
                     var previousOrder = _screen == "Inicio"
                         ? _games.OrderByDescending(game => game.LastPlayedAtUtc.HasValue).ThenByDescending(game => game.LastPlayedAtUtc)
-                            .ThenByDescending(game => game.PlaytimeSeconds).ThenBy(game => game.Title).Take(12).ToArray()
+                            .ThenByDescending(game => game.PlaytimeSeconds).ThenBy(game => game.Title).Take(11).ToArray()
                         : _games.ToArray();
                     var oldIndex = Array.FindIndex(previousOrder, game => game.Id == openDetail.Id);
                     var nextOrder = _screen == "Inicio"
                         ? result.OrderByDescending(game => game.LastPlayedAtUtc.HasValue).ThenByDescending(game => game.LastPlayedAtUtc)
-                            .ThenByDescending(game => game.PlaytimeSeconds).ThenBy(game => game.Title).Take(12).ToArray()
+                            .ThenByDescending(game => game.PlaytimeSeconds).ThenBy(game => game.Title).Take(11).ToArray()
                         : result.ToArray();
                     _detail = null;
                     _achievementPage = false;
@@ -326,7 +325,6 @@ public sealed partial class ControllerWindow : Window
         _storefrontRoot.Visibility = _screen == "Tiendas" ? Visibility.Visible : Visibility.Collapsed;
         _browserRoot.Visibility = _screen == "Navegador" ? Visibility.Visible : Visibility.Collapsed;
         _consoleFocus.Visibility = Visibility.Collapsed;
-        _shell.Margin = _screen is "Navegador" or "Tiendas" ? new Thickness(8, 8, 8, 0) : new Thickness(40, 22, 40, 18);
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
         foreach (var path in _navButtons.Values.SelectMany(button => Descendants(button)).Concat(Descendants(_utilities)).OfType<System.Windows.Shapes.Path>())
             if (_screen == "Inicio" && _detail is null) path.Stroke = Brushes.White; else path.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
@@ -355,7 +353,7 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Ofertas") { RenderControllerStore(); return; }
         if (_screen == "Descargas") { RenderDownloads(); return; }
         if (!home && _filter.Id != "current") _body.Children.Add(Text(_filter.Name, 20));
-        var games = home ? _games.OrderByDescending(g => g.LastPlayedAtUtc.HasValue).ThenByDescending(g => g.LastPlayedAtUtc).ThenByDescending(g => g.PlaytimeSeconds).ThenBy(g => g.Title).Take(12).ToList() : _games;
+        var games = home ? _games.OrderByDescending(g => g.LastPlayedAtUtc.HasValue).ThenByDescending(g => g.LastPlayedAtUtc).ThenByDescending(g => g.PlaytimeSeconds).ThenBy(g => g.Title).Take(11).ToList() : _games;
         if (games.Count == 0)
         {
             _body.Children.Add(Text("No hay juegos compatibles para este filtro."));
@@ -398,7 +396,7 @@ public sealed partial class ControllerWindow : Window
             };
             row.Children.Add(card); _covers.Add(card);
         }
-        if (_screen == "Inicio") _body.Children.Add(new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        if (_screen == "Inicio") _body.Children.Add(new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
         else _body.Children.Add(row);
         if (_screen == "Biblioteca")
         {
@@ -439,7 +437,6 @@ public sealed partial class ControllerWindow : Window
         _body.Children.Add(Button("Cambiar mando activo", () => { _input.ReleaseDevice(); _notice.Text = LocalizationService.Translate("Suelta los botones y pulsa uno en el mando que quieras usar."); }));
         Toggle(_body, "Iniciar en modo consola", "controller.startup");
         Toggle(_body, "Incluir juegos con soporte parcial", "controller.partial", value => _partial = value, defaultValue: true);
-        Toggle(_body, "Intercambiar confirmar y cancelar", "controller.swap", value => _swap = value);
         Toggle(_body, "Movimiento reducido", "controller.reducedMotion", value => { _reducedMotion = value; UpdateAmbientBackground(); });
         var labels = new ComboBox
         {
@@ -597,6 +594,13 @@ public sealed partial class ControllerWindow : Window
     {
         _vm.SelectLibraryGameCommand.Execute(game);
         var panel = new StackPanel();
+        panel.Children.Add(AsyncButton("Ver descripción", async () =>
+        {
+            var metadata = await _store.GetMetadataSnapshotAsync(game.Id);
+            var description = metadata.GetDisplayValue(GameMetadataField.Description);
+            Dismiss();
+            ShowFullDescription(game.Title, description.Length > 0 ? description : LocalizationService.Translate("Descripción no disponible."));
+        }));
         panel.Children.Add(Button("Ver ficha y copias", () => { Dismiss(); _detail = game; Render(); }));
         panel.Children.Add(AsyncButton(game.IsFavorite ? "Quitar favorito" : "Añadir favorito", async () => { _vm.SelectedGame = game; await _vm.ToggleFavoriteCommand.ExecuteAsync(); Dismiss(); await ReloadAsync(); }));
         panel.Children.Add(AsyncButton(game.IsHidden ? "Mostrar" : "Ocultar", async () => { _vm.SelectedGame = game; await _vm.ToggleHiddenCommand.ExecuteAsync(); Dismiss(); await ReloadAsync(); }));
@@ -658,7 +662,6 @@ public sealed partial class ControllerWindow : Window
     private void Input(ControllerAction action)
     {
         var physicalConfirm = action == ControllerAction.Confirm;
-        if (_swap && (System.Windows.Input.Keyboard.FocusedElement as FrameworkElement)?.Tag as string != "console-play") action = action == ControllerAction.Confirm ? ControllerAction.Back : action == ControllerAction.Back ? ControllerAction.Confirm : action;
         Mouse.OverrideCursor = Cursors.None;
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
         if (_searchOpen && HandleInlineSearchAction(action)) return;
@@ -677,9 +680,16 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Navegador" && _modal is null) { HandleControllerBrowserAction(action); return; }
         if (_screen == "Ofertas" && _modal is null && HandleControllerStoreInput(action)) return;
         if (action == ControllerAction.Back) { Back(); return; }
-        if (action == ControllerAction.Menu) { if (_modal is not null) Dismiss(); else if ((_detail ?? (_focusedGame is { } gameId && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement target && IsInside(target, _contentHost) ? _games.FirstOrDefault(game => game.Id == gameId) : null)) is { } selectedGame) Context(selectedGame); else QuickMenu(); return; }
+        if (action == ControllerAction.Menu)
+        {
+            if (_modal is not null) Dismiss();
+            else if (_detail is { } detail) Context(detail);
+            else if (_screen is ("Inicio" or "Biblioteca") && _focusedGame is { } gameId && _games.FirstOrDefault(game => game.Id == gameId) is { } selectedGame) Context(selectedGame);
+            else QuickMenu();
+            return;
+        }
         if (action == ControllerAction.Search && _modal is null) { Search(); return; }
-        if (action == ControllerAction.Context && _modal is null) { if (_focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game); return; }
+        if (action == ControllerAction.Context && _modal is null) { if (_screen is ("Inicio" or "Biblioteca") && _focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game); return; }
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
         if (_modal is null && focused is Button { Tag: long } cover && _screen == "Biblioteca" && action is ControllerAction.Left or ControllerAction.Right)
         {
@@ -741,8 +751,8 @@ public sealed partial class ControllerWindow : Window
     {
         var keyboardVisible = _screen == "Tiendas" ? _storefrontView?.KeyboardVisible == true : _browserKeyboard.Visibility == Visibility.Visible;
         var playStation = _labels == "playstation" || _labels == "automatic" && _input.PlayStation;
-        var confirmButton = _swap ? 1 : 0;
-        var cancelButton = _swap ? 0 : 1;
+        const int confirmButton = 0;
+        const int cancelButton = 1;
         _hints.Children.Clear();
         if (!_searchOpen) AddHintText("L1 / R1 · Cambiar pantalla");
         if (browser)

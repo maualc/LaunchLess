@@ -269,8 +269,8 @@ internal static partial class Program
             typeof(StorefrontBrowserView).GetField("_pointer", flags)!.SetValue(view,
                 backControl.TranslatePoint(new Point(backControl.ActualWidth / 2, backControl.ActualHeight / 2), view));
             typeof(StorefrontBrowserView).GetField("_toolbar", flags)!.SetValue(view, false);
-            view.HandleSample(new ControllerSample([ControllerAction.Confirm], 0, 0, 0, 0, 0, 0), false);
-            view.HandleSample(ControllerSample.Empty, false);
+            view.HandleSample(new ControllerSample([ControllerAction.Confirm], 0, 0, 0, 0, 0, 0));
+            view.HandleSample(ControllerSample.Empty);
             Check(nativeClicks == 1, "El puntero virtual puede pulsar Atrás en la barra nativa de tiendas");
             backControl.Click -= clickedChrome;
 

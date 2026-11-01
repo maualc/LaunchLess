@@ -47,6 +47,7 @@ public sealed partial class ControllerWindow
             dot.SetResourceReference(Shape.FillProperty, "TextBrush"); dots.Children.Add(dot);
         }
         button.Content = dots; button.Width = 68; button.MinHeight = 64;
+        button.Tag = "console-game-actions";
         return button;
     }
 
