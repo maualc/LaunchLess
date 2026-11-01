@@ -94,12 +94,12 @@ public sealed partial class ControllerWindow
         _background.Source = null;
     }
 
-    private static ImageSource? ResolveArtwork(string? source)
+    private ImageSource? ResolveArtwork(string? source)
     {
         if (string.IsNullOrWhiteSpace(source)) return null;
         try
         {
-            return new FileImageConverter().Convert(source, typeof(ImageSource), 1600, CultureInfo.CurrentCulture) as ImageSource;
+            return _images.Convert(source, typeof(ImageSource), 1600, CultureInfo.CurrentCulture) as ImageSource;
         }
         catch (Exception error) when (error is IOException or UriFormatException or ArgumentException or InvalidOperationException)
         {

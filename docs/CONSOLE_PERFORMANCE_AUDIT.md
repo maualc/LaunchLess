@@ -113,4 +113,26 @@ No se confirma un fallo de SDL, Bluetooth o del controlador físico con la evide
 - Recorrer las nueve secciones, menús, teclado, ficha y logros; verificar selección, cancelación, foco tras scroll, controles web y progreso de descarga.
 - La suite funcional del mando ya existente debe seguir pasando, pero no detecta por sí sola este bucle ni sustituye las mediciones.
 
-Esta entrega es una investigación. No aplica aún la optimización a producción ni regenera el instalador. Las modificaciones previas pendientes de cabecera/etiqueta se han conservado.
+## Optimizaciones implementadas después de la investigación
+
+Se ha corregido el bucle del marco: solo cambia su geometría de recorte cuando cambian sus límites. Conserva el recorte y la ocultación al salir del área visible. La geometría queda congelada. El sondeo SDL continúa en el hilo propietario WPF, con prioridad Input e intervalo solicitado de 16 ms; conserva las preferencias de repetición.
+
+La paleta solo se reconstruye al cambiar el contraste. La accesibilidad captura las bases antes de aplicar la escala y evita asignar tamaños/pesos que ya coinciden; se eliminaron enumeraciones redundantes. Las imágenes del fondo reutilizan la caché acotada de la ventana. Las ondas reutilizan sus dos buffers de puntos y las llamadas repetidas de reproducción/estilo no invalidan el fondo. El progreso de descarga actualiza texto y barra existentes; los cambios de estado o acciones siguen reconstruyendo y restaurando el foco. Las consultas de trofeos abandonan el recorrido entre copias cuando su vista deja de ser vigente.
+
+Repetición del mismo banco Release con 514 juegos sintéticos (`artifacts/console-perf/results-optimized.txt`):
+
+| Medida | Antes | Después |
+|---|---:|---:|
+| LayoutUpdated con fila quieta, fondo detenido, ~2 s | 756.585 | 0 |
+| CPU del mismo caso, porcentaje de un núcleo | 98,4 % | 0,0 % (redondeado) |
+| Pase de accesibilidad de Ajustes, media | 1,097 ms | 0,101 ms |
+| Render síncrono de Biblioteca, media | 4,178 ms | 1,465 ms |
+| Asignaciones por frame de ondas negras | 181.578 B | 152.378 B |
+
+La sonda de dispatcher del banco conserva 32 ms para comparar: no mide la frecuencia nueva del servicio ni la latencia física. El render de Perfil tuvo ruido (p95 8,765 ms); no se atribuye una mejora a esa pantalla con esta muestra. Se mantienen las limitaciones del banco: falta medir mando físico, carátulas reales, composición GPU y carga de WebView/proveedores. El fondo mantiene su frecuencia de 30 Hz.
+
+La biblioteca de Logros reutiliza su snapshot al paginar u ordenar. Se invalida al navegar entre secciones, abrir los logros de un juego o recibir una actualización del perfil. Una carga sustituida abandona el recorrido entre copias. La prueba funcional verifica que paginar conserva el snapshot.
+
+Validación Release: `dotnet run --project tests/LauncherLess.Checks --configuration Release -- --controller` finalizó con **165 comprobaciones correctas**. Incluye regresiones para el layout estable con foco, progreso de descarga sin reemplazar controles y reutilización del snapshot de Logros, además de los recorridos y preferencias existentes.
+
+Continúan como trabajo posterior la consulta SQL agregada para la primera carga de logros, la indexación del catálogo de ofertas y la decodificación asíncrona de imágenes. El instalador se regenera cuando se solicite.

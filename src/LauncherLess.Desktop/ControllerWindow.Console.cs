@@ -22,6 +22,7 @@ public sealed partial class ControllerWindow
     private readonly Canvas _focusLayer = new() { IsHitTestVisible = false, ClipToBounds = true };
     private FrameworkElement? _focusTarget;
     private Rect _focusRect;
+    private Rect _focusClipRect = Rect.Empty;
     private bool _achievementPage;
     private bool MotionEnabled => !_reducedMotion && SystemParameters.ClientAreaAnimation;
     private readonly ConsoleAmbientBackground _ambientVisual = new();
@@ -105,9 +106,17 @@ public sealed partial class ControllerWindow
         var visibleRect = GetVisibleFocusOutlineBounds(target, rect);
         if (visibleRect.IsEmpty)
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
-        _consoleFocus.Clip = visibleRect == rect
-            ? null
-            : new RectangleGeometry(new Rect(visibleRect.Left - rect.Left, visibleRect.Top - rect.Top, visibleRect.Width, visibleRect.Height));
+        // Clip is a layout-affecting property. Replacing its geometry on every
+        // LayoutUpdated creates another layout even when the focus never moved.
+        var clipRect = visibleRect == rect ? Rect.Empty
+            : new Rect(visibleRect.Left - rect.Left, visibleRect.Top - rect.Top, visibleRect.Width, visibleRect.Height);
+        if (clipRect != _focusClipRect)
+        {
+            _focusClipRect = clipRect;
+            RectangleGeometry? clip = clipRect.IsEmpty ? null : new RectangleGeometry(clipRect);
+            clip?.Freeze();
+            _consoleFocus.Clip = clip;
+        }
         if (rect.Width <= 0 || rect.Height <= 0 || rect == _focusRect && _consoleFocus.Visibility == Visibility.Visible) return;
         var animate = animateTransition && MotionEnabled && _consoleFocus.Visibility == Visibility.Visible;
         _focusRect = rect; _consoleFocus.Visibility = Visibility.Visible;
@@ -270,6 +279,8 @@ public sealed partial class ControllerWindow
         """);
 
     private int _trophyRenderGeneration;
+    private Game[]? _trophyLibraryGames;
+    private Dictionary<long, (int Unlocked, int Total, double Percent)>? _trophyLibraryProgress;
     private int _trophyPagingFocus;
     private long? _focusedTrophyGame;
     private bool _achievementFromTrophyLibrary;
@@ -304,27 +315,36 @@ public sealed partial class ControllerWindow
         var gamesPanel = new StackPanel(); _body.Children.Add(gamesPanel);
         try
         {
-            var progressByGame = new Dictionary<long, (int Unlocked, int Total, double Percent)>();
-            var games = await Task.Run(async () =>
+            var progressByGame = _trophyLibraryProgress ?? new Dictionary<long, (int Unlocked, int Total, double Percent)>();
+            var games = _trophyLibraryGames;
+            if (games is null)
             {
-                var library = (await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId)).Where(game => !game.IsHidden).ToArray();
-                foreach (var game in library)
+                games = await Task.Run(async () =>
                 {
-                    var best = (Unlocked: 0, Total: 0, Percent: -1d);
-                    foreach (var copy in game.Copies.Where(copy => copy.Store is "Steam" or "Epic"))
+                    var library = (await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId)).Where(game => !game.IsHidden).ToArray();
+                    foreach (var game in library)
                     {
-                        var view = await _store.GetAchievementViewAsync(copy.Id);
-                        var verified = view.Achievements.Where(item => item.IsVerified).ToArray();
-                        var unlocked = verified.Count(item => item.IsUnlocked);
-                        var complete = view.CatalogComplete && view.ProgressComplete && verified.Length > 0
-                            && verified.Length == view.Achievements.Count && verified.All(item => item.State != LauncherLess.Desktop.Models.Achievements.AchievementState.Unknown);
-                        var percent = complete ? 100d * unlocked / verified.Length : -1d;
-                        if (percent > best.Percent || best.Total == 0) best = (unlocked, verified.Length, percent);
+                        if (_closed || generation != _trophyRenderGeneration || _screen != "Logros") return library;
+                        var best = (Unlocked: 0, Total: 0, Percent: -1d);
+                        foreach (var copy in game.Copies.Where(copy => copy.Store is "Steam" or "Epic"))
+                        {
+                            if (_closed || generation != _trophyRenderGeneration || _screen != "Logros") return library;
+                            var view = await _store.GetAchievementViewAsync(copy.Id);
+                            var verified = view.Achievements.Where(item => item.IsVerified).ToArray();
+                            var unlocked = verified.Count(item => item.IsUnlocked);
+                            var complete = view.CatalogComplete && view.ProgressComplete && verified.Length > 0
+                                && verified.Length == view.Achievements.Count && verified.All(item => item.State != LauncherLess.Desktop.Models.Achievements.AchievementState.Unknown);
+                            var percent = complete ? 100d * unlocked / verified.Length : -1d;
+                            if (percent > best.Percent || best.Total == 0) best = (unlocked, verified.Length, percent);
+                        }
+                        progressByGame[game.Id] = best;
                     }
-                    progressByGame[game.Id] = best;
-                }
-                return library;
-            });
+                    return library;
+                });
+                if (_closed || _screen != "Logros" || generation != _trophyRenderGeneration) return;
+                _trophyLibraryGames = games;
+                _trophyLibraryProgress = progressByGame;
+            }
             games = (_trophySort switch
             {
                 "title" => games.OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),

@@ -35,11 +35,13 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private readonly Brush _vignette = Vignette();
     private bool _playbackEnabled, _disposed;
     private string _styleId = DefaultStyle;
+    private readonly Point[] _ribbonUpper = new Point[181];
+    private readonly Point[] _ribbonLower = new Point[181];
 
     public string StyleId
     {
         get => _styleId;
-        set { _styleId = NormalizeStyle(value); InvalidateVisual(); }
+        set { var style = NormalizeStyle(value); if (_styleId == style) return; _styleId = style; InvalidateVisual(); }
     }
 
     public static string NormalizeStyle(string? value) => value is "blue-waves" or "black-stars" ? value : DefaultStyle;
@@ -57,6 +59,7 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
 
     public void SetPlaybackEnabled(bool enabled)
     {
+        if (_playbackEnabled == enabled) return;
         _playbackEnabled = enabled;
         UpdatePlayback();
     }
@@ -133,7 +136,7 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     {
         for (var band = 0; band < 5; band++)
         {
-            var upper = new Point[181]; var lower = new Point[181];
+            var upper = _ribbonUpper; var lower = _ribbonLower;
             for (var n = 0; n <= 180; n++)
             {
                 var u = n / 180d; var phase = band * .62;

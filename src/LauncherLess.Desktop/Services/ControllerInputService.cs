@@ -115,7 +115,7 @@ public sealed class ControllerInputService : IDisposable
     {
         _backend = backend;
         _lastDeviceName = backend.Name;
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(32) };
+        _timer = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(16) };
         _timer.Tick += Tick; _timer.Start();
     }
     private void Tick(object? sender, EventArgs e)

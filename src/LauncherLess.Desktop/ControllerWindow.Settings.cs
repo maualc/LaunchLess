@@ -478,7 +478,7 @@ public sealed partial class ControllerWindow
 
         public static void Apply(DependencyObject root, double scale, bool bold)
         {
-            var elements = Enumerate(root).OfType<FrameworkElement>().Distinct().ToArray();
+            var elements = Enumerate(root).OfType<FrameworkElement>();
             var tracked = new List<(FrameworkElement Element, DependencyProperty? Size, DependencyProperty? Weight, Baseline Baseline)>();
             foreach (var element in elements)
             {
@@ -503,10 +503,13 @@ public sealed partial class ControllerWindow
             }
             foreach (var (element, sizeProperty, weightProperty, baseline) in tracked)
             {
-                if (baseline.FontSize is { } baseSize && sizeProperty is not null) element.SetCurrentValue(sizeProperty, baseSize * scale);
+                if (baseline.FontSize is { } baseSize && sizeProperty is not null
+                    && !Equals(element.GetValue(sizeProperty), baseSize * scale)) element.SetCurrentValue(sizeProperty, baseSize * scale);
                 if (baseline.FontWeight is { } baseWeight && weightProperty is not null)
-                    element.SetCurrentValue(weightProperty,
-                        bold && baseWeight.ToOpenTypeWeight() < FontWeights.SemiBold.ToOpenTypeWeight() ? FontWeights.SemiBold : baseWeight);
+                {
+                    var desired = bold && baseWeight.ToOpenTypeWeight() < FontWeights.SemiBold.ToOpenTypeWeight() ? FontWeights.SemiBold : baseWeight;
+                    if (!Equals(element.GetValue(weightProperty), desired)) element.SetCurrentValue(weightProperty, desired);
+                }
             }
         }
 
@@ -551,8 +554,11 @@ public sealed partial class ControllerWindow
         UpdateConsoleFocus();
     }
 
+    private bool? _appliedConsoleHighContrast;
     private void ApplyConsoleContrastPalette(bool highContrast)
     {
+        if (_appliedConsoleHighContrast == highContrast) return;
+        _appliedConsoleHighContrast = highContrast;
         var colors = highContrast
             ? new Dictionary<string, string>
             {

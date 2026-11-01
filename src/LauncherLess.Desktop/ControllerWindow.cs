@@ -432,6 +432,7 @@ public sealed partial class ControllerWindow : Window
     private void ClearBindings() { foreach (var action in _unwire) action(); _unwire.Clear(); }
     private async void Go(string screen)
     {
+        _trophyLibraryGames = null; _trophyLibraryProgress = null;
         if (_searchOpen) Dismiss();
         if (!_keepAcceptedSearch) _filter = _filter with { Search = "" };
         _keepAcceptedSearch = false;
@@ -673,7 +674,11 @@ public sealed partial class ControllerWindow : Window
         finally { _launching = false; }
     }
     private void Details(Game game) => RenderGameDetails(game);
-    private void Achievements() => RenderGameAchievements();
+    private void Achievements()
+    {
+        _trophyLibraryGames = null; _trophyLibraryProgress = null;
+        RenderGameAchievements();
+    }
     private void Profile() => RenderConsoleProfile();
     private void LocalizationService_LanguageChanged(object? sender, EventArgs e)
     {
@@ -1159,13 +1164,38 @@ public sealed partial class ControllerWindow : Window
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     { for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) { var child = VisualTreeHelper.GetChild(root, i); yield return child; foreach (var nested in Descendants(child)) yield return nested; } }
     private void VmChanged(object? sender, PropertyChangedEventArgs e)
-    { if (e.PropertyName == nameof(MainViewModel.StatusMessage)) _notice.Text = _vm.StatusMessage.Contains("automática está lista", StringComparison.OrdinalIgnoreCase) ? "" : _vm.StatusMessage; }
+    {
+        if (e.PropertyName == nameof(MainViewModel.Profile))
+        {
+            _trophyLibraryGames = null; _trophyLibraryProgress = null;
+            if (!_closed && _screen == "Logros" && _detail is null && _modal is null) Render();
+        }
+        if (e.PropertyName == nameof(MainViewModel.StatusMessage)) _notice.Text = _vm.StatusMessage.Contains("automática está lista", StringComparison.OrdinalIgnoreCase) ? "" : _vm.StatusMessage;
+    }
 
     private void DownloadJobs_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     { if (!_closed && _screen == "Descargas" && _modal is null) { RememberDownloadFocus(); Render(); } }
 
     private void DownloadQueue_JobChanged(Models.DownloadJob job)
-    { if (!_closed && _screen == "Descargas") _ = Dispatcher.BeginInvoke(new Action(() => { if (!_closed && _screen == "Descargas" && _modal is null) { RememberDownloadFocus(); Render(); } })); }
+    { if (!_closed && _screen == "Descargas") _ = Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_closed || _screen != "Descargas" || _modal is not null) return;
+            if (_downloadProgressViews.TryGetValue(job.Id, out var view) && view.Signature == DownloadViewSignature(job))
+            {
+                view.State.Text = job.StateLabel;
+                view.Label.Text = DownloadProgressText(job);
+                view.Progress.Value = job.ProgressPercent;
+                return;
+            }
+            RememberDownloadFocus(); Render();
+        })); }
+
+    private readonly Dictionary<string, (string Signature, TextBlock State, TextBlock Label, ProgressBar Progress)> _downloadProgressViews = new();
+    private static string DownloadViewSignature(Models.DownloadJob job) =>
+        $"{job.State}|{job.LocalizedErrorMessage}|{job.CanPause}|{job.CanResume}|{job.CanRetry}|{job.CanDeletePartial}|{job.CanRemoveHistory}";
+    private static string DownloadProgressText(Models.DownloadJob job) => job.ProgressLabel
+        + (string.IsNullOrWhiteSpace(job.SpeedLabel) ? "" : " · " + job.SpeedLabel)
+        + (string.IsNullOrWhiteSpace(job.EtaLabel) ? "" : " · " + job.EtaLabel);
 
     private void RememberDownloadFocus()
     {
@@ -1175,6 +1205,7 @@ public sealed partial class ControllerWindow : Window
 
     private void RenderDownloads()
     {
+        _downloadProgressViews.Clear();
         _body.Children.Add(Text("Descargas", 34));
         BoundText(_body, nameof(MainViewModel.DownloadStatus), 19);
         var queueActions = new WrapPanel();
@@ -1197,14 +1228,14 @@ public sealed partial class ControllerWindow : Window
             var state = RawText(job.StateLabel, 19);
             state.SetResourceReference(TextBlock.ForegroundProperty, job.State == "Failed" ? "ErrorBrush" : "TextBrush");
             content.Children.Add(state);
-            var progressLabel = RawText(job.ProgressLabel + (string.IsNullOrWhiteSpace(job.SpeedLabel) ? "" : " · " + job.SpeedLabel)
-                + (string.IsNullOrWhiteSpace(job.EtaLabel) ? "" : " · " + job.EtaLabel), 17);
+            var progressLabel = RawText(DownloadProgressText(job), 17);
             progressLabel.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
             content.Children.Add(progressLabel);
             var progress = new ProgressBar { Minimum = 0, Maximum = 100, Value = job.ProgressPercent, Height = 12, Margin = new Thickness(0, 0, 0, 12) };
             progress.SetResourceReference(ProgressBar.ForegroundProperty, "AccentBrush");
             progress.SetResourceReference(ProgressBar.BackgroundProperty, "RaisedBrush");
             content.Children.Add(progress);
+            _downloadProgressViews[job.Id] = (DownloadViewSignature(job), state, progressLabel, progress);
             if (!string.IsNullOrWhiteSpace(job.LocalizedErrorMessage)) content.Children.Add(Text(job.LocalizedErrorMessage, 17));
             var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
             void AddAction(string key, string label, Action action)

@@ -363,6 +363,14 @@ internal static partial class Program
             .First(control => Equals(control.Tag, id) && control.IsVisible);
         go.Invoke(window, ["Ajustes"]); await Task.Delay(200); window.UpdateLayout();
         var accessibilityCategory = SettingsControl("category-accessibility");
+        accessibilityCategory.Focus();
+        await Task.Delay(250);
+        var stationaryFocusLayouts = 0;
+        EventHandler countFocusLayouts = (_, _) => stationaryFocusLayouts++;
+        window.LayoutUpdated += countFocusLayouts;
+        await Task.Delay(250);
+        window.LayoutUpdated -= countFocusLayouts;
+        Check(stationaryFocusLayouts < 1000, "Una fila enfocada quieta no provoca un bucle continuo de layout");
         accessibilityCategory.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(180); window.UpdateLayout();
         Check(Equals(typeof(ControllerWindow).GetField("_settingsCategory", flags)!.GetValue(window), "accessibility"),
             "Aceptar abre la categoría de accesibilidad desde la raíz de ajustes");
@@ -552,6 +560,14 @@ internal static partial class Program
             && Equals(updatedDownloadAction.Tag, $"download:{downloadJob.Id}:pause"),
             "La actualización de una descarga mueve el foco a una acción válida del mismo trabajo");
         CaptureInteraction("downloads-controller");
+        var progressFocus = System.Windows.Input.Keyboard.FocusedElement;
+        var progressControl = ControllerDescendants(window).OfType<System.Windows.Controls.ProgressBar>().Single();
+        typeof(DownloadJob).GetProperty(nameof(DownloadJob.ProgressPercent))!.SetValue(downloadJob, 42d);
+        typeof(ControllerWindow).GetMethod("DownloadQueue_JobChanged", flags)!.Invoke(window, [downloadJob]);
+        await Task.Delay(100);
+        Check(ReferenceEquals(progressFocus, System.Windows.Input.Keyboard.FocusedElement)
+            && progressControl.IsDescendantOf(window) && progressControl.Value == 42d,
+            "El progreso de descarga actualiza el control existente sin reconstruir ni perder el foco");
         go.Invoke(window, ["Perfil"]); await Task.Delay(100);
         vm.DownloadJobs.Remove(downloadJob);
         var trophyGenerationBefore = (int)typeof(ControllerWindow).GetField("_trophyRenderGeneration", flags)!.GetValue(window)!;
@@ -561,7 +577,11 @@ internal static partial class Program
         Check(ControllerDescendants(window).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == "Tus trofeos"), "La pantalla de trofeos es accesible desde la navegación del mando");
         var pageNext = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
             .First(button => AutomationProperties.GetName(button) == LocalizationService.Translate("Página siguiente"));
+        var trophySnapshot = typeof(ControllerWindow).GetField("_trophyLibraryGames", flags)!.GetValue(window);
         pageNext.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(300);
+        Check(trophySnapshot is not null && ReferenceEquals(trophySnapshot,
+            typeof(ControllerWindow).GetField("_trophyLibraryGames", flags)!.GetValue(window)),
+            "Paginar logros reutiliza los datos cargados sin consultar de nuevo cada copia");
         Check(System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button pagingButton
             && AutomationProperties.GetName(pagingButton) is var pagingName
             && (pagingName == LocalizationService.Translate("Página siguiente") || pagingName == LocalizationService.Translate("Página anterior")),
