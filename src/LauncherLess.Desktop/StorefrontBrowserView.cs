@@ -85,7 +85,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         var navigation = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(_controls, Dock.Left); navigation.Children.Add(_controls); navigation.Children.Add(_address);
         SetRow(navigation, 1); Children.Add(navigation);
-        AutomationProperties.SetName(_address, "Dirección de la tienda");
+        AutomationProperties.SetName(_address, LocalizationService.Translate("Dirección de la tienda"));
         _address.KeyDown += (_, e) => { if (e.Key == Key.Enter) { NavigateAddress(); e.Handled = true; } };
         var accountsBar = new WrapPanel();
         _verify = MakeButton("Conectar / validar sesión", () => Run(() => ValidateAsync(true)));
@@ -111,16 +111,17 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private CoreWebView2? Core => _current?.ActiveCore;
     private Button MakeButton(string label, Action action)
     {
-        var button = new Button { Content = label, Padding = new Thickness(11, 8, 11, 8), Margin = new Thickness(0, 0, 6, 6), MinHeight = 38 };
-        button.SetResourceReference(StyleProperty, "SecondaryButton"); AutomationProperties.SetName(button, label);
+        var localizedLabel = LocalizationService.Translate(label);
+        var button = new Button { Content = localizedLabel, Padding = new Thickness(11, 8, 11, 8), Margin = new Thickness(0, 0, 6, 6), MinHeight = 38 };
+        button.SetResourceReference(StyleProperty, "SecondaryButton"); AutomationProperties.SetName(button, localizedLabel);
         button.Click += (_, _) => { try { action(); } catch { _notice.Text = LocalizationService.Translate("No se pudo completar la acción. Vuelve a intentarlo."); } };
         return button;
     }
 
     private Button MakeNavigationButton(string label, string geometry, Action action)
     {
-        var localizedLabel = LocalizationService.Translate(label);
-        var button = MakeButton(localizedLabel, action);
+        var button = MakeButton(label, action);
+        var localizedLabel = AutomationProperties.GetName(button);
         button.Tag = label;
         button.Width = 38;
         button.Padding = new Thickness(8);
@@ -181,7 +182,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         var host = _candidates.GetValueOrDefault(provider) ?? page;
         if (host.IsDisposed || host.Failed) host = ReplaceHost(host);
         Select(host);
-        _notice.Text = LocalizationService.Translate("Abriendo ") + host.Store.Name + "…";
+        _notice.Text = LocalizationService.Format("Abriendo {0}…", host.Store.Name);
         await host.InitializeAsync(destination ?? (signIn ? host.Store.Login : host.Store.Home), _lifetime.Token);
         // A different selection/recovery can finish while WebView2 is starting.
         if (_disposed || host.IsDisposed || generation != _selectionGeneration || _current != host) return;
@@ -224,7 +225,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         var host = new StorefrontWebViewHost(_sessions, provider, profile) { Visibility = Visibility.Collapsed };
         _viewport.Children.Insert(0, host);
         host.Changed += () => { if (_current == host) UpdateAddress(); };
-        host.Notice += text => { if (_current == host) _notice.Text = text; };
+        host.Notice += text => { if (_current == host) _notice.Text = LocalizationService.Translate(text); };
         host.PageCompleted += () => { if (!_disposed && _current == host) Run(() => PageCompletedAsync(host)); };
         host.EditableChanged += editable =>
         {
@@ -277,11 +278,17 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         if (_current is not { } host || _disposed) return;
         var session = await _sessions.GetAsync(host.Store.Id, _lifetime.Token);
         if (_current != host || _disposed) return;
-        _account.Text = _candidates.ContainsKey(host.Store.Id) && _pending is null ? "Nueva cuenta pendiente de validar · la conexión anterior se conserva"
-            : _pending is { } pending ? "Cuenta verificada: " + SafeName(pending.DisplayName)
-            + (session.AccountId is not null && pending.AccountId != session.AccountId ? " · sustituirá a " + SafeName(session.DisplayName ?? session.AccountId) : "")
-            : !_sessions.CanSynchronize(host.Store.Id) ? "Sesión web pendiente de validar · sincronización suspendida"
-            : session.AccountId is not null ? "Cuenta: " + SafeName(session.DisplayName ?? session.AccountId) : "Sin cuenta web verificada";
+        _account.Text = _candidates.ContainsKey(host.Store.Id) && _pending is null
+            ? LocalizationService.Translate("Nueva cuenta pendiente de validar · la conexión anterior se conserva")
+            : _pending is { } pending
+                ? session.AccountId is not null && pending.AccountId != session.AccountId
+                    ? LocalizationService.Format("Cuenta verificada: {0} · sustituirá a {1}", SafeName(pending.DisplayName), SafeName(session.DisplayName ?? session.AccountId))
+                    : LocalizationService.Format("Cuenta verificada: {0}", SafeName(pending.DisplayName))
+                : !_sessions.CanSynchronize(host.Store.Id)
+                    ? LocalizationService.Translate("Sesión web pendiente de validar · sincronización suspendida")
+                    : session.AccountId is not null
+                        ? LocalizationService.Format("Cuenta: {0}", SafeName(session.DisplayName ?? session.AccountId))
+                        : LocalizationService.Translate("Sin cuenta web verificada");
         _syncButton.IsEnabled = !_operating && _pending is null && !_candidates.ContainsKey(host.Store.Id) && _sessions.CanSynchronize(host.Store.Id);
         if (!_operating && !_validating) _disconnectButton.IsEnabled = _change.IsEnabled = !_candidates.ContainsKey(host.Store.Id);
     }
@@ -316,7 +323,9 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             _connecting = false;
-            if (!_disposed && _current == host) _notice.Text = error is InvalidOperationException ? error.Message : "No se pudo validar la cuenta. Reintenta el acceso; la biblioteca guardada se conserva.";
+            if (!_disposed && _current == host) _notice.Text = error is InvalidOperationException
+                ? LocalizationService.Translate(error.Message)
+                : LocalizationService.Translate("No se pudo validar la cuenta. Reintenta el acceso; la biblioteca guardada se conserva.");
         }
         finally { _validating = false; if (!_disposed) SetBusy(false); }
     }
@@ -406,8 +415,9 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
             _pages.Remove(host.Store.Id); _candidates.Remove(host.Store.Id); _current = null;
             await _sessions.ForgetAsync(host.Store.Id, _lifetime.Token, resetProfile: true);
             await OpenAsync(host.Store.Id);
-            _notice.Text = cleanupFailed ? "Cuenta desconectada y perfil nuevo. No se pudo completar la limpieza del perfil anterior."
-                : "Cuenta desconectada. Los juegos y el historial se conservan.";
+            _notice.Text = LocalizationService.Translate(cleanupFailed
+                ? "Cuenta desconectada y perfil nuevo. No se pudo completar la limpieza del perfil anterior."
+                : "Cuenta desconectada. Los juegos y el historial se conservan.");
         }
         finally { _operating = false; SetBusy(false); }
     }
@@ -575,7 +585,13 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private void RenderKeyboard()
     {
         var panel = new StackPanel();
-        var label = new TextBlock { Text = (_addressTyping ? "Dirección" : "Escribir en la página") + " · X borrar · Y mayúsculas · Menú intro", Margin = new Thickness(4, 0, 4, 8) };
+        var label = new TextBlock
+        {
+            Text = LocalizationService.Translate(_addressTyping
+                ? "Dirección o búsqueda · X: borrar · Y: mayúsculas · Menú: intro"
+                : "Escribir en la página · X: borrar · Y: mayúsculas · Menú: intro"),
+            Margin = new Thickness(4, 0, 4, 8)
+        };
         panel.Children.Add(label);
         var keys = new UniformGrid { Columns = 10 }; _keys.Clear();
         foreach (var character in "1234567890qwertyuiopasdfghjklñzxcvbnm@.-_/:?&=+!()")

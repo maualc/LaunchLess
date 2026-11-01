@@ -62,7 +62,7 @@ public sealed partial class ControllerWindow
         public required WebView2CompositionControl View { get; init; }
         public required Button Selector { get; set; }
         public TextBlock Label { get; } = new();
-        public string Title { get; set; } = "Nueva pestaña";
+        public string Title { get; set; } = LocalizationService.Translate("Nueva pestaña");
         public bool IsInitialized { get; set; }
         public bool IsInitializing { get; set; }
         public bool IsLoading { get; set; }
@@ -248,7 +248,7 @@ public sealed partial class ControllerWindow
         LogBrowserFailure("Startup: " + _browserInitializationStage, error);
         SetBrowserReadyState(false);
         _browserStartupFailed = true;
-        _browserStatusText.Text = message;
+        _browserStatusText.Text = LocalizationService.Translate(message);
         UpdateBrowserStatus();
         FocusBrowserRetry();
         if (error is not null)
@@ -353,7 +353,7 @@ public sealed partial class ControllerWindow
         if (_closed) return;
         if (generation == 0) generation = _browserInitializationGeneration;
         if (generation != 0 && (generation != _browserInitializationGeneration || _closed)) return;
-        if (_browserTabs.Count >= BrowserTabLimit) { _notice.Text = $"El navegador admite hasta {BrowserTabLimit} pestañas."; return; }
+        if (_browserTabs.Count >= BrowserTabLimit) { _notice.Text = LocalizationService.Format("El navegador admite hasta {0} pestañas.", BrowserTabLimit); return; }
         var id = Guid.NewGuid();
         var page = new Grid { Visibility = Visibility.Collapsed, ClipToBounds = true };
         var view = new WebView2CompositionControl { Focusable = true };
@@ -456,7 +456,7 @@ public sealed partial class ControllerWindow
             if (TryNormalizeBrowserUri(core.Source, out var uri)) tab.Url = uri.AbsoluteUri;
             SaveBrowserSession();
         };
-        core.DocumentTitleChanged += (_, _) => { if (!IsBrowserTabLive(tab)) return; tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Nueva pestaña" : core.DocumentTitle; UpdateBrowserTabLabel(tab); };
+        core.DocumentTitleChanged += (_, _) => { if (!IsBrowserTabLive(tab)) return; tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? LocalizationService.Translate("Nueva pestaña") : core.DocumentTitle; UpdateBrowserTabLabel(tab); };
         core.NavigationCompleted += (_, args) =>
         {
             if (!IsBrowserTabLive(tab) || args.NavigationId != tab.NavigationId) return;
@@ -908,7 +908,9 @@ public sealed partial class ControllerWindow
     {
         if (_browserKeyboard.Visibility == Visibility.Visible && _browserAddressOwnsTyping == forAddress) return;
         _browserAddressOwnsTyping = forAddress;
-        _browserKeyboardLabel.Text = (forAddress ? "Dirección o búsqueda" : "Escribir en la página") + " · X: borrar · Y: mayúsculas · Menú: intro";
+        _browserKeyboardLabel.Text = LocalizationService.Translate(forAddress
+            ? "Dirección o búsqueda · X: borrar · Y: mayúsculas · Menú: intro"
+            : "Escribir en la página · X: borrar · Y: mayúsculas · Menú: intro");
         _browserStatusCard.Visibility = Visibility.Collapsed;
         _browserKeyboard.Visibility = Visibility.Visible; _browserShift = false; _browserKeyboardIndex = 0; RenderBrowserKeyboard(); UpdateControllerHints(browser: true);
     }

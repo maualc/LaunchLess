@@ -78,7 +78,7 @@ public sealed class OfferGameLinkWindow : Window
 
     private Button CreateButton(string label, string style)
     {
-        var button = new Button { Content = label, MinHeight = 38, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 0, 8) };
+        var button = new Button { Content = LocalizationService.Translate(label), MinHeight = 38, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 0, 8) };
         button.SetResourceReference(StyleProperty, style);
         return button;
     }
@@ -118,8 +118,8 @@ public sealed class OfferWatchSettingsWindow : Window
         var content = new StackPanel();
         content.Children.Add(new TextBlock { Text = LocalizationService.Translate("Avisarme cuando baje"), FontSize = 24, FontWeight = FontWeights.SemiBold });
         content.Children.Add(new TextBlock { Text = offer.Title, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 12) });
-        content.Children.Add(new TextBlock { Text = $"Precio de referencia: {_currencyReference.ToDisplayString()} · {offer.Store}", Opacity = .78, TextWrapping = TextWrapping.Wrap });
-        content.Children.Add(new TextBlock { Text = $"Precio máximo ({_currencyReference.Currency})", Margin = new Thickness(0, 16, 0, 5) });
+        content.Children.Add(new TextBlock { Text = LocalizationService.Format("Precio de referencia: {0} · {1}", _currencyReference.ToDisplayString(), offer.Store), Opacity = .78, TextWrapping = TextWrapping.Wrap });
+        content.Children.Add(new TextBlock { Text = LocalizationService.Format("Precio máximo ({0})", _currencyReference.Currency), Margin = new Thickness(0, 16, 0, 5) });
         var amount = existingRule?.TargetPrice is { } previous && previous.Currency == _currencyReference.Currency
             ? previous.Amount : _currencyReference.Amount;
         _target = new TextBox { Text = amount.ToString($"F{_currencyReference.FractionDigits}", CultureInfo.CurrentCulture), MinHeight = 38, Padding = new Thickness(9, 5, 9, 5) };
@@ -154,19 +154,19 @@ public sealed class OfferWatchSettingsWindow : Window
         if (!decimal.TryParse(_target.Text.Trim(), NumberStyles.Number, CultureInfo.CurrentCulture, out var amount)
             && !decimal.TryParse(_target.Text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out amount))
         {
-            MessageBox.Show(this, "Escribe un precio válido con los decimales de esta moneda.", "Precio objetivo", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, LocalizationService.Translate("Escribe un precio válido con los decimales de esta moneda."), LocalizationService.Translate("Precio objetivo"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         if (amount < 0)
         {
-            MessageBox.Show(this, "El precio objetivo no puede ser negativo.", "Precio objetivo", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, LocalizationService.Translate("El precio objetivo no puede ser negativo."), LocalizationService.Translate("Precio objetivo"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         var scale = _currencyReference.FractionDigits switch { 0 => 1m, 1 => 10m, 2 => 100m, 3 => 1000m, _ => throw new InvalidOperationException("La moneda no tiene una precisión compatible.") };
         var scaled = amount * scale;
         if (scaled != decimal.Truncate(scaled) || scaled > long.MaxValue)
         {
-            MessageBox.Show(this, "Ese precio tiene más decimales de los permitidos para esta moneda.", "Precio objetivo", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, LocalizationService.Translate("Ese precio tiene más decimales de los permitidos para esta moneda."), LocalizationService.Translate("Precio objetivo"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         TargetPrice = new OfferMoney(decimal.ToInt64(scaled), _currencyReference.Currency, _currencyReference.FractionDigits);

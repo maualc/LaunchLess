@@ -43,7 +43,7 @@
         <Button Grid.Row="3" Grid.Column="2" Click="BrowseExecutable_Click" Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=T_5f55edf9008960128df9}" Margin="0,0,0,13" />
 
         <TextBlock Grid.Row="4" Text="{loc:Loc Key=T_085f844c9b33afa1374a}" VerticalAlignment="Center" Margin="0,0,12,13" />
-        <TextBox x:Name="ArgumentsInput" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" ToolTip="Para emuladores, usa {rom} donde deba insertarse la ruta de la ROM." Margin="0,0,0,13" />
+        <TextBox x:Name="ArgumentsInput" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" ToolTip="{loc:Loc Key=T_fbe09b720c20d2cef8f0}" Margin="0,0,0,13" />
 
         <TextBlock Grid.Row="5" Text="{loc:Loc Key=T_a7cf74a7af897fb90f37}" VerticalAlignment="Center" Margin="0,0,12,13" />
         <TextBox x:Name="WorkingDirectoryInput" Grid.Row="5" Grid.Column="1" Margin="0,0,8,13" />

@@ -215,7 +215,7 @@ public static class MetadataValueCodec
         if (!decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var rating)
             && !decimal.TryParse(value, NumberStyles.Number, CultureInfo.CurrentCulture, out rating))
             throw new ArgumentException("La valoración debe ser un número.");
-        if (rating < 0 || rating > maximum) throw new ArgumentException($"La valoración debe estar entre 0 y {maximum}.");
+        if (rating < 0 || rating > maximum) throw new ArgumentException(LocalizationService.Format("La valoración debe estar entre 0 y {0}.", maximum));
         return rating.ToString("0.##", CultureInfo.InvariantCulture);
     }
 }

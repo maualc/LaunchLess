@@ -2979,4 +2979,220 @@ Tags: {4} · {5}</value>
   <data name="T_b9278b3cd81d38e91a1a" xml:space="preserve"><value>The selected image could not be read.</value></data>
   <data name="T_34274bd7369d1afe0dac" xml:space="preserve"><value>The image exceeds the 20 MB limit.</value></data>
   <data name="T_647e26f900b62c13382f" xml:space="preserve"><value>The name must contain between 1 and 32 characters.</value></data>
+  <data name="T_d038dc532b574c20e733" xml:space="preserve"><value>Connect a store</value></data>
+  <data name="T_20252befce714203f77f" xml:space="preserve"><value>Connect a store to start your library, or add games manually.</value></data>
+  <data name="T_08f8246f813046cd876a" xml:space="preserve"><value>Popup window address</value></data>
+  <data name="T_09f5a7c6ee3c8d12b5df" xml:space="preserve"><value>Details and paths</value></data>
+  <data name="T_0f18c54a3fe72c8c353e" xml:space="preserve"><value>New account pending verification · the previous connection is preserved</value></data>
+  <data name="T_0f2ae3f4217e6df57bcb" xml:space="preserve"><value>Use {rom} in the arguments to insert the ROM path. Play time will be tracked while the emulator remains open.</value></data>
+  <data name="T_10d08ef539c089fb0cf8" xml:space="preserve"><value>Full support only</value></data>
+  <data name="T_111ad228f6c5edee9048" xml:space="preserve"><value>The registered command requires an interpreter and cannot be run directly.</value></data>
+  <data name="T_13aaddc64c9f927c19a0" xml:space="preserve"><value>Downloads are handled by the external browser or the store client.</value></data>
+  <data name="T_1499c4ee0482745096d7" xml:space="preserve"><value>Controller compatible · full support verified</value></data>
+  <data name="T_14edb6a96add504407b6" xml:space="preserve"><value>Save and organize copies…</value></data>
+  <data name="T_174d5a96a90552954117" xml:space="preserve"><value>Maximum price ({0})</value></data>
+  <data name="T_17a851798ff49c6d74ff" xml:space="preserve"><value>Controller support per copy (Emulator: also confirm its configuration)</value></data>
+  <data name="T_1a7afcece4b76e1ca729" xml:space="preserve"><value>No verifiable local installation was found.</value></data>
+  <data name="T_1d6161d4fd4769bb339c" xml:space="preserve"><value>Largest discount</value></data>
+  <data name="T_201301ca5df0f10879e9" xml:space="preserve"><value>Invalid address.</value></data>
+  <data name="T_2112a51521ea753d16a7" xml:space="preserve"><value>More featured offers</value></data>
+  <data name="T_23a89aa162b4883b8edb" xml:space="preserve"><value>Set up download</value></data>
+  <data name="T_24048510bca7533925ee" xml:space="preserve"><value>The selected cover could not be found. Choose another image or clear the path.</value></data>
+  <data name="T_264e9f7780b208a955c6" xml:space="preserve"><value>The window could not be opened. Try the external browser.</value></data>
+  <data name="T_2fa8876068ad9bef43a4" xml:space="preserve"><value>General details were saved. Not all metadata was applied; review the changes and try again.</value></data>
+  <data name="T_3400ddaee6c48de234ed" xml:space="preserve"><value>Steam will ask you to confirm the uninstall.</value></data>
+  <data name="T_34ddd5e220072ae36a87" xml:space="preserve"><value>Couldn't open {0} ({1}). Select Home or Reload to try again.</value></data>
+  <data name="T_3cf94ef2bda19c375ca2" xml:space="preserve"><value>No store page is available for this copy.</value></data>
+  <data name="T_4c08a5d5feb22ce293c0" xml:space="preserve"><value>Title</value></data>
+  <data name="T_50f35bc8a3026f809575" xml:space="preserve"><value>Management for this installation is unavailable.</value></data>
+  <data name="T_51b04847fe93ab835be8" xml:space="preserve"><value>A non-HTTPS address was blocked.</value></data>
+  <data name="T_5363642acb0a3e9cff1f" xml:space="preserve"><value>Install request opened in {0}. Return to LauncherLess when it finishes to refresh the status.</value></data>
+  <data name="T_56811d270ba9fd5a109c" xml:space="preserve"><value>The game's registered uninstaller will open.</value></data>
+  <data name="T_57712a40c5a8ae00ea74" xml:space="preserve"><value>The lookup has its own preview and save steps. Unsaved metadata changes in this editor will be discarded. Continue?</value></data>
+  <data name="T_60ee015d9067bb847ec7" xml:space="preserve"><value>Back to offers</value></data>
+  <data name="T_61c64a4998e53980e591" xml:space="preserve"><value>Primary game; keep its title and cover</value></data>
+  <data name="T_6223a2d1edaf57c68e00" xml:space="preserve"><value>The registered uninstaller executable is invalid.</value></data>
+  <data name="T_623c03872a0276c70807" xml:space="preserve"><value>Address or search · X: delete · Y: uppercase · Menu: enter</value></data>
+  <data name="T_62da47c0974d8020ff70" xml:space="preserve"><value>The popup could not be opened.</value></data>
+  <data name="T_66667c6166614268c524" xml:space="preserve"><value>Unlink</value></data>
+  <data name="T_69619b4652731489aab4" xml:space="preserve"><value>Select an existing .exe file.</value></data>
+  <data name="T_6a250c2287496d899771" xml:space="preserve"><value>The executable does not identify this installation location.</value></data>
+  <data name="T_6b6e8ad0702d98a5f950" xml:space="preserve"><value>Price: low to high</value></data>
+  <data name="T_6c2df08b3dfa29716b68" xml:space="preserve"><value>This copy has not been verified as belonging to the connected account. Check the game's Steam page.</value></data>
+  <data name="T_6dfbcc6fb285566f78f3" xml:space="preserve"><value>Play</value></data>
+  <data name="T_6ea5a421a3de24915117" xml:space="preserve"><value>No Epic manifest was found to identify this installation.</value></data>
+  <data name="T_703373ddec86db64d821" xml:space="preserve"><value>Games completed at 100%</value></data>
+  <data name="T_70f6697bafeed564908f" xml:space="preserve"><value>Confirm merge</value></data>
+  <data name="T_77bd1c33df22b041f1c2" xml:space="preserve"><value>Confirm split</value></data>
+  <data name="T_7ef4eab73ebc9b95ecdf" xml:space="preserve"><value>Categories</value></data>
+  <data name="T_809fe0e78319ea758822" xml:space="preserve"><value>The browser stopped responding. Return to the store home to recover it; no form will be resubmitted.</value></data>
+  <data name="T_842f003999e31840ddce" xml:space="preserve"><value>Windows applications</value></data>
+  <data name="T_862cac5229b65f93207d" xml:space="preserve"><value>The store browser is unavailable. Select Reload to reopen it.</value></data>
+  <data name="T_86799a853f2b17f51b62" xml:space="preserve"><value>Description unavailable.</value></data>
+  <data name="T_8a116ed0decc5ba7402b" xml:space="preserve"><value>Controller compatible · partial support verified</value></data>
+  <data name="T_8c4e9f391bb8fabe4e6e" xml:space="preserve"><value>Remove manual image</value></data>
+  <data name="T_90417e835d5425a532f7" xml:space="preserve"><value>{0} · controller</value></data>
+  <data name="T_96e421dba8146f8ea0cb" xml:space="preserve"><value>Enter the emulated platform, such as SNES, PlayStation, or Game Boy Advance.</value></data>
+  <data name="T_99b019279ed74ab2b9cc" xml:space="preserve"><value>No verified web account</value></data>
+  <data name="T_9f9c95da84a771cb19f5" xml:space="preserve"><value>The Steam ID is invalid. Refresh the library.</value></data>
+  <data name="T_a4a04914f5f61cb5d870" xml:space="preserve"><value>All files</value></data>
+  <data name="T_a709671055fed5df152b" xml:space="preserve"><value>Link selected</value></data>
+  <data name="T_a99ed65427539a3c4f49" xml:space="preserve"><value>Select the emulator's .exe file.</value></data>
+  <data name="T_ab83a9d854bb4713e6ae" xml:space="preserve"><value>Store address</value></data>
+  <data name="T_ae1f5b449735e583c919" xml:space="preserve"><value>The account could not be verified. Sign in again; the saved library is preserved.</value></data>
+  <data name="T_b03bc9d2ba655c1749e4" xml:space="preserve"><value>ROMs and emulators cannot be uninstalled automatically.</value></data>
+  <data name="T_b1b45716bcd06ef2ef70" xml:space="preserve"><value>Select an existing ROM or game file.</value></data>
+  <data name="T_b4f7824345e232f79930" xml:space="preserve"><value>Sync library</value></data>
+  <data name="T_b6f06e30ff99b9b52b14" xml:space="preserve"><value>Second game</value></data>
+  <data name="T_b937d4d1340873a2197c" xml:space="preserve"><value>Organization and copies</value></data>
+  <data name="T_bc695d28455d466a43da" xml:space="preserve"><value>Close sign-in or payment window</value></data>
+  <data name="T_bda6b407123b1cea1020" xml:space="preserve"><value>Grouped game</value></data>
+  <data name="T_c005199b7ba3bad6c72d" xml:space="preserve"><value>Find provider details and images…</value></data>
+  <data name="T_c0522715411352d9130d" xml:space="preserve"><value>This copy is managed by {0}.</value></data>
+  <data name="T_c06eb6f01285855e6355" xml:space="preserve"><value>No manual image</value></data>
+  <data name="T_c0d8c27443b5aacac33f" xml:space="preserve"><value>Emulator executable</value></data>
+  <data name="T_c80ba745b6ecaa4923af" xml:space="preserve"><value>Game to add to the group</value></data>
+  <data name="T_cba19e18859426887679" xml:space="preserve"><value>Opening {0}…</value></data>
+  <data name="T_cbadad86a68258dce8d9" xml:space="preserve"><value>Type on page · X: delete · Y: uppercase · Menu: enter</value></data>
+  <data name="T_cbe2d182d31592706bea" xml:space="preserve"><value>Enter the game name.</value></data>
+  <data name="T_cdaa5c2d351d2ba88e60" xml:space="preserve"><value>This installation does not expose a single verifiable uninstaller.</value></data>
+  <data name="T_cfc9d2e573069cc856ee" xml:space="preserve"><value>LauncherLess will remove the files in this folder and preserve the game entry and history.</value></data>
+  <data name="T_d3f6b7406f4be4091717" xml:space="preserve"><value>Connect / validate session</value></data>
+  <data name="T_d49f3f2cfd852a96f790" xml:space="preserve"><value>Account: {0}</value></data>
+  <data name="T_d5b32e74afa864615dcc" xml:space="preserve"><value>All games</value></data>
+  <data name="T_d9988733bb4f9a40e33c" xml:space="preserve"><value>There is not enough information to open this game's installation directly.</value></data>
+  <data name="T_de44a848a0e1befee251" xml:space="preserve"><value>Cancel change</value></data>
+  <data name="T_dedf4918c3d3ca0fe0c2" xml:space="preserve"><value>Controller support is not confirmed for this copy</value></data>
+  <data name="T_dfaf797cc55d6904dc9a" xml:space="preserve"><value>Left stick · pointer</value></data>
+  <data name="T_e1cc0ce111be9d52cfbb" xml:space="preserve"><value>Verified account: {0}</value></data>
+  <data name="T_e24e772d3755bc276a28" xml:space="preserve"><value>Verified account: {0} · will replace {1}</value></data>
+  <data name="T_e2f2de3719b56ab03724" xml:space="preserve"><value>Activate this account</value></data>
+  <data name="T_e383f841d4c7551a98e1" xml:space="preserve"><value>Catalog is incomplete · some stores are still updating.</value></data>
+  <data name="T_e4b0d2fefb684a00ef58" xml:space="preserve"><value>Paths and store identities are managed by their client.</value></data>
+  <data name="T_e696bdd23d91d9d7f326" xml:space="preserve"><value>Controller support unknown</value></data>
+  <data name="T_e7e9d3bdb6558bc3d3f1" xml:space="preserve"><value>Recommended</value></data>
+  <data name="T_e8626c74b630710b91c7" xml:space="preserve"><value>Web session pending verification · sync is paused</value></data>
+  <data name="T_e8aa8187093e1e1d1314" xml:space="preserve"><value>The game is not installed in a detected Steam library.</value></data>
+  <data name="T_e9dfa420459dc588fe54" xml:space="preserve"><value>Right stick · scroll</value></data>
+  <data name="T_f29788d5c9fbbf03c101" xml:space="preserve"><value>Account disconnected. Games and history are preserved.</value></data>
+  <data name="T_f3d0c048089fe021e5b8" xml:space="preserve"><value>Controller compatible</value></data>
+  <data name="T_f5398757d2910943b5cd" xml:space="preserve"><value>Search metadata</value></data>
+  <data name="T_fd1c7ccb3d2eeb598dd0" xml:space="preserve"><value>Account disconnected and a new profile created. The previous profile could not be fully cleared.</value></data>
+  <data name="T_fde122ce4b91f8e1f50c" xml:space="preserve"><value>The page could not be loaded. Return to the store home or open the external browser.</value></data>
+  <data name="T_fbe09b720c20d2cef8f0" xml:space="preserve"><value>For emulators, use {rom} where the ROM path should be inserted.</value></data>
+  <data name="T_092b9ccfbf63a6ee5346" xml:space="preserve"><value>Maximize</value></data>
+  <data name="T_eda02893d340c1be7e6b" xml:space="preserve"><value>Restore</value></data>
+  <data name="T_0938f1795c6080d0add6" xml:space="preserve"><value>The Steam client could not be found.</value></data>
+  <data name="T_42157d645813b6ef720e" xml:space="preserve"><value>Close the game before uninstalling it.</value></data>
+  <data name="T_484d21139dc49ec54c43" xml:space="preserve"><value>Install or open Epic Games Launcher to install this game.</value></data>
+  <data name="T_6bac6f8a9b810d283479" xml:space="preserve"><value>Install or open the official Steam client to install this game.</value></data>
+  <data name="T_7dad3a3b7a906c884b31" xml:space="preserve"><value>Open store</value></data>
+  <data name="T_8561bde2a838751ff14e" xml:space="preserve"><value>This copy has not been verified as belonging to the connected account. Open the Epic Store to check the game.</value></data>
+  <data name="T_a47b4d1a0b87524b4617" xml:space="preserve"><value>Open Epic</value></data>
+  <data name="T_a8911029d56dc0fd08cd" xml:space="preserve"><value>This copy requires opening its store client.</value></data>
+  <data name="T_b61eda6f4b63d533dc50" xml:space="preserve"><value>Play</value></data>
+  <data name="T_cb8c00c9430e28faae89" xml:space="preserve"><value>The installed folder could not be found.</value></data>
+  <data name="T_dcedd0f87145fbe0c692" xml:space="preserve"><value>This source installs the game through its client.</value></data>
+  <data name="T_f23864e4beb67bbe3c15" xml:space="preserve"><value>Open Steam</value></data>
+  <data name="T_fa2cf9bc9e78e4b93984" xml:space="preserve"><value>The Windows Installer product cannot be verified.</value></data>
+  <data name="T_e9fbf918b846a898ca70" xml:space="preserve"><value>Install on Epic</value></data>
+  <data name="T_89b242a741f32edc7061" xml:space="preserve"><value>WebView2 did not create the store browser.</value></data>
+  <data name="T_b18d8f45983fa6603386" xml:space="preserve"><value>Shift</value></data>
+  <data name="T_81a73dd0b68616ba3e4c" xml:space="preserve"><value>Caps Lock</value></data>
+  <data name="T_08fd261502160b522a64" xml:space="preserve"><value>Tab</value></data>
+  <data name="T_4c77999cd4901be04641" xml:space="preserve"><value>Add to favorites</value></data>
+  <data name="T_b3c51a53599a77868e69" xml:space="preserve"><value>Uppercase</value></data>
+  <data name="T_002f310a3831039a31da" xml:space="preserve"><value>Menu · Enter</value></data>
+  <data name="T_c1b8de768e1df4db6b37" xml:space="preserve"><value>Menu · account</value></data>
+  <data name="T_32af34448e2acecc10e1" xml:space="preserve"><value>Menu on tab · close</value></data>
+  <data name="T_cf4803222dff8a1e1d0e" xml:space="preserve"><value>LT/RT · tabs</value></data>
+  <data name="T_551962d2a494faf06a00" xml:space="preserve"><value>New category</value></data>
+  <data name="T_e51e19df5b7449a9c1a0" xml:space="preserve"><value>Automatic</value></data>
+  <data name="T_60ba3b5aa3e3c50f10bd" xml:space="preserve"><value>Full (verified setup)</value></data>
+  <data name="T_d4ac12a56fff3353faf8" xml:space="preserve"><value>Your rating / 10</value></data>
+  <data name="T_671319a398fa9856e944" xml:space="preserve"><value>Provider rating / 100</value></data>
+  <data name="T_0ef8d22baebcd31fd1d4" xml:space="preserve"><value>Personal rating</value></data>
+  <data name="T_a7d56d0461924dbbb24e" xml:space="preserve"><value>IGDB rating</value></data>
+  <data name="T_1979c327e15a809b5da3" xml:space="preserve"><value>IGDB rating / 100</value></data>
+  <data name="T_b680592c5dc948f01384" xml:space="preserve"><value>Could not start the browser. Check that WebView2 is installed and Windows can access browser data.</value></data>
+  <data name="T_a5932ddc390b61b262a3" xml:space="preserve"><value>WebView2 did not start within 20 seconds. Check that its runtime is installed and Windows can access browser data.</value></data>
+  <data name="T_53a88a02624c113b63f0" xml:space="preserve"><value>WebView2 startup timed out after 20 seconds.</value></data>
+  <data name="T_f7a21308640754a0a3d2" xml:space="preserve"><value>Could not open this tab. Check that WebView2 is installed and Windows can access browser data.</value></data>
+  <data name="T_84beb1f386e3e75adcf4" xml:space="preserve"><value>This address does not belong to this store.</value></data>
+  <data name="T_c25abcb9179573dbee0a" xml:space="preserve"><value>The session changed during verification. Verify the account again.</value></data>
+  <data name="T_bac123ce1a4088834942" xml:space="preserve"><value>The session changed after verification. Verify the account again.</value></data>
+  <data name="T_71c6d9ecd0a1f5819b14" xml:space="preserve"><value>The web session changed while saving the connection. Verify it again before syncing.</value></data>
+  <data name="T_509506e2feea2e095279" xml:space="preserve"><value>This currency uses an unsupported precision.</value></data>
+  <data name="T_507daae99fb509557daf" xml:space="preserve"><value>Steam could not verify the library. The saved connection was not changed.</value></data>
+  <data name="T_cb13c44a3078cd49501b" xml:space="preserve"><value>The description exceeds the 20,000-character limit.</value></data>
+  <data name="T_4ffc92a467c19d24faca" xml:space="preserve"><value>The release date is invalid.</value></data>
+  <data name="T_1407cf6a9abfdae359de" xml:space="preserve"><value>The rating must be a number.</value></data>
+  <data name="T_5620ea3db554555c733e" xml:space="preserve"><value>Loading IGDB settings…</value></data>
+  <data name="T_a0271d3c2524b403fd27" xml:space="preserve"><value>Optional search · add your IGDB Client ID and Client Secret. DPAPI protects the secret on this device.</value></data>
+  <data name="T_fc60c4ebc260df3267b2" xml:space="preserve"><value>Could not read the local IGDB settings.</value></data>
+  <data name="T_a759af6e809102a63516" xml:space="preserve"><value>unavailable</value></data>
+  <data name="T_0c1d9853adab6a78183a" xml:space="preserve"><value>Keep the current value for each game</value></data>
+  <data name="T_56813d3f7da41f71dea1" xml:space="preserve"><value>Enter at least two characters of the title.</value></data>
+  <data name="T_3fdafa813ef887e29deb" xml:space="preserve"><value>The year must be between 1800 and 2200.</value></data>
+  <data name="T_336cb3f2945171d966ce" xml:space="preserve"><value>No matches found. Try another title, platform, or year.</value></data>
+  <data name="T_56536b273c638995affa" xml:space="preserve"><value>{0} match(es). Review the title, edition, platform, and year.</value></data>
+  <data name="T_8215d0adeaa37a382765" xml:space="preserve"><value>Search cancelled.</value></data>
+  <data name="T_35c4ff76260d49e2e08a" xml:space="preserve"><value>Could not search IGDB. Check the connection and credentials.</value></data>
+  <data name="T_c58a94ca9240526c8b2e" xml:space="preserve"><value>Details loaded. Select the fields and images to include.</value></data>
+  <data name="T_1135ee580d2d42d3abc5" xml:space="preserve"><value>Updating the approved IGDB association…</value></data>
+  <data name="T_c01f345994c6a1d746b1" xml:space="preserve"><value>Association loaded. Review the details before applying them.</value></data>
+  <data name="T_61207afa4351b1d7dc61" xml:space="preserve"><value>Association update cancelled.</value></data>
+  <data name="T_4052572261ee7af759d4" xml:space="preserve"><value>Could not update the approved association.</value></data>
+  <data name="T_4be3b3fb84be900b9b4d" xml:space="preserve"><value>Approve a match for one game at a time. Manual edits support batches.</value></data>
+  <data name="T_310a7501c3670ffe4798" xml:space="preserve"><value>Match ready. The association will be approved when you apply the reviewed changes.</value></data>
+  <data name="T_534c7b89c045bf4ea4fa" xml:space="preserve"><value>No game selected</value></data>
+  <data name="T_a0be64f421661ad09765" xml:space="preserve"><value>No saved value</value></data>
+  <data name="T_4737853cfaa4fc558ea9" xml:space="preserve"><value>No value</value></data>
+  <data name="T_bc2505b2aefa666b7c11" xml:space="preserve"><value>No image</value></data>
+  <data name="T_fe93113d3b2195d4b66f" xml:space="preserve"><value>Existing manual cover · {0}</value></data>
+  <data name="T_f19253bd60647c0753a1" xml:space="preserve"><value>Manual image · {0}</value></data>
+  <data name="T_7fde68929cb9d856e4b8" xml:space="preserve"><value>IGDB image · {0}</value></data>
+  <data name="T_d6649eec90d32ead1beb" xml:space="preserve"><value>Manual override · {0}</value></data>
+  <data name="T_7c2cebd108751c701712" xml:space="preserve"><value>empty</value></data>
+  <data name="T_2d77f3ac69570b1d13de" xml:space="preserve"><value>Select to reset this field to the value proposed by IGDB.</value></data>
+  <data name="T_0f21791de7e7d4e4e8e3" xml:space="preserve"><value>Import this value from IGDB.</value></data>
+  <data name="T_c6eb556c460854943528" xml:space="preserve"><value>The search criteria changed. Search again to see other matches.</value></data>
+  <data name="T_82f5efc5c2de26a0826f" xml:space="preserve"><value>Searching IGDB for matches…</value></data>
+  <data name="T_69ae97044160ca3d10dd" xml:space="preserve"><value>Loading match details…</value></data>
+  <data name="T_fa2189b773f56c9f65e7" xml:space="preserve"><value>Loading details cancelled.</value></data>
+  <data name="T_49c42eda4faa918626d1" xml:space="preserve"><value>Could not load the details for this match.</value></data>
+  <data name="T_9e0ea4f22d5a326a8df6" xml:space="preserve"><value>Manual preview created. Review the games and changes before applying them.</value></data>
+  <data name="T_dcecb121274b6c550c77" xml:space="preserve"><value>Applied: {0} · unchanged: {1} · conflicts: {2} · failed: {3} · pending: {4}.</value></data>
+  <data name="T_cf89a9085d4e75f18672" xml:space="preserve"><value>
+{0}: {1}</value></data>
+  <data name="T_2a42efb65d3cbb934fce" xml:space="preserve"><value>{0} selected</value></data>
+  <data name="T_4d7f31eb4e1dbdd1cf67" xml:space="preserve"><value>{0} selected · {1} hidden excluded</value></data>
+  <data name="T_c6fb79e7099988935b9b" xml:space="preserve"><value>Manual edit · </value></data>
+  <data name="T_20d1a5eb0b1a7bc0405a" xml:space="preserve"><value>United States</value></data>
+  <data name="T_b7b48516bc9dce88b94f" xml:space="preserve"><value>United Kingdom</value></data>
+  <data name="T_7630decd1ac1510e34d5" xml:space="preserve"><value>Germany</value></data>
+  <data name="T_6b6251a34becf1c47c98" xml:space="preserve"><value>France</value></data>
+  <data name="T_c1ef40ce0484c698eb4b" xml:space="preserve"><value>Australia</value></data>
+  <data name="T_773006d455401a165d09" xml:space="preserve"><value>Poland</value></data>
+  <data name="T_04feedee94d6fc9cf5e4" xml:space="preserve"><value>Featured discounts</value></data>
+  <data name="T_49bbfb31c68691ad20ba" xml:space="preserve"><value>Looking for promotions and discounts…</value></data>
+  <data name="T_f44cddb1bb0325b65ba9" xml:space="preserve"><value>Coming soon</value></data>
+  <data name="T_591363429a1497b89ded" xml:space="preserve"><value>0 offers</value></data>
+  <data name="T_13de13ad5384e67ab727" xml:space="preserve"><value>Last saved catalog: {0}.</value></data>
+  <data name="T_1266163d9814275b64c7" xml:space="preserve"><value>Ends {0}</value></data>
+  <data name="T_83e943e9becf4640c61a" xml:space="preserve"><value>Uninstall {0}?</value></data>
+  <data name="T_4ecd53bd5cda3786d4f3" xml:space="preserve"><value>{0} complete</value></data>
+  <data name="T_c368b19ec3b027b45fc9" xml:space="preserve"><value>Progress incomplete</value></data>
+  <data name="T_a97bbce8a976736555c9" xml:space="preserve"><value>{0} · library updated: {1} games</value></data>
+  <data name="T_94eefbe04d5589bb41be" xml:space="preserve"><value>{0}/{1} · {2} · {3}</value></data>
+  <data name="T_6885bc7bf1000ee13a19" xml:space="preserve"><value>achievements available</value></data>
+  <data name="T_3564bb9c05f679268706" xml:space="preserve"><value>achievements require an API key or reconnecting</value></data>
+  <data name="T_09a66c9eee4c77a48032" xml:space="preserve"><value>API key connected · SteamID {0}</value></data>
+  <data name="T_04e6f2ec881cb4a0cc77" xml:space="preserve"><value>Last sync: {0}</value></data>
+  <data name="T_4a5f4c9d904ab550eb16" xml:space="preserve"><value>Epic metadata entries: {0} · playtime updated: {1} · playtime unavailable: {2} · media updated: {3} · media/playtime tasks pending: {4}.</value></data>
+  <data name="T_a2a3d86ee252712e41ff" xml:space="preserve"><value>{0} copies available</value></data>
+  <data name="T_d68f357d405e00c5e684" xml:space="preserve"><value>Last played {0}</value></data>
+  <data name="T_3f0f01297cfde862e4cf" xml:space="preserve"><value>Different titles:
+{0}</value></data>
+  <data name="T_1a081f20f71d679a16b9" xml:space="preserve"><value>Incompatible groups</value></data>
 </root>

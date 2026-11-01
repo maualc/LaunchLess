@@ -7,6 +7,7 @@ using LauncherLess.Desktop.Services.Achievements;
 using LauncherLess.Desktop.Services.Offers;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Windows.Data;
 
@@ -267,7 +268,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
     public string SelectedAchievementAccountLabel => string.IsNullOrWhiteSpace(_selectedAchievementAccountLabel)
-        ? "" : LocalizationService.Translate($"Perfil: {_selectedAchievementAccountLabel}");
+        ? "" : LocalizationService.Format("Perfil: {0}", _selectedAchievementAccountLabel);
     public string SelectedAchievementFilter
     {
         get => _selectedAchievementFilter;
@@ -326,23 +327,23 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     }
 
     public int SelectedAchievementsUnlocked => SelectedAchievements.Count(achievement => achievement.IsVerified && achievement.IsUnlocked);
-    public string SelectedAchievementCountLabel => LocalizationService.Translate(SelectedAchievements.Count == 0
+    public string SelectedAchievementCountLabel => SelectedAchievements.Count == 0
         ? SelectedAchievementStatus
         : SelectedAchievements.All(item => !item.IsVerified)
-            ? $"{SelectedAchievements.Count} logros antiguos · sin verificar"
+            ? LocalizationService.Format("{0} logros antiguos · sin verificar", SelectedAchievements.Count)
             : HasVerifiedAchievementProgress
-                ? $"{SelectedAchievementsUnlocked} de {SelectedAchievements.Count} desbloqueados"
+                ? LocalizationService.Format("{0} de {1} desbloqueados", SelectedAchievementsUnlocked, SelectedAchievements.Count)
                 : SelectedAchievements.Count(item => item.IsVerified && item.State != AchievementState.Unknown) == 0
-                    ? $"{SelectedAchievements.Count} logros en el catálogo · progreso desconocido"
-                    : $"{SelectedAchievementsUnlocked} de {SelectedAchievements.Count} desbloqueados · progreso incompleto");
+                    ? LocalizationService.Format("{0} logros en el catálogo · progreso desconocido", SelectedAchievements.Count)
+                    : LocalizationService.Format("{0} de {1} desbloqueados · progreso incompleto", SelectedAchievementsUnlocked, SelectedAchievements.Count);
     public double SelectedAchievementProgress => HasVerifiedAchievementProgress
         ? (double)SelectedAchievementsUnlocked / SelectedAchievements.Count
         : 0;
     public bool SelectedAchievementCatalogComplete => _selectedAchievementCatalogComplete;
     public IReadOnlyList<AchievementAward> SelectedAchievementAwards => _selectedAchievementAwards;
-    public string SelectedOfficialAwardLabel => LocalizationService.Translate(string.Join(" · ", _selectedAchievementAwards
+    public string SelectedOfficialAwardLabel => string.Join(" · ", _selectedAchievementAwards
         .GroupBy(award => award.AwardType, StringComparer.OrdinalIgnoreCase)
-        .Select(group => $"Premio oficial de Epic · {TranslateOfficialAward(group.Key)} × {group.Count()}")));
+        .Select(group => LocalizationService.Format("Premio oficial de Epic · {0} × {1}", TranslateOfficialAward(group.Key), group.Count())));
 
     private static string TranslateOfficialAward(string awardType) => awardType.ToUpperInvariant() switch
     {
@@ -355,8 +356,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public bool HasVerifiedAchievementProgress => _selectedAchievementCatalogComplete && _selectedAchievementProgressComplete
         && SelectedAchievements.Count > 0
         && SelectedAchievements.All(item => item.IsVerified && item.State != AchievementState.Unknown);
-    public string SelectedAchievementProgressLabel => LocalizationService.Translate(HasVerifiedAchievementProgress
-        ? $"{SelectedAchievementProgress:P0} completado" : SelectedAchievements.Count > 0 ? "Progreso incompleto" : "");
+    public string SelectedAchievementProgressLabel => HasVerifiedAchievementProgress
+        ? LocalizationService.Format("{0} completado", SelectedAchievementProgress.ToString("P0", CultureInfo.CurrentCulture))
+        : SelectedAchievements.Count > 0 ? LocalizationService.Translate("Progreso incompleto") : "";
     public string SelectedPlatinumLabel => HasVerifiedAchievementProgress
         && SelectedAchievementProgress >= 1
         ? LocalizationService.Translate("Completado al 100 %")
@@ -691,13 +693,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public bool HasSelection => SelectedGame is not null;
     public string EmptyStateTitle => LocalizationService.Translate(Profile.GamesTotal == 0 ? "Aquí empieza tu biblioteca" : "No hay juegos que coincidan");
     public string EmptyStateDescription => Profile.GamesTotal == 0
-        ? LocalizationService.Translate("Añade un ejecutable para empezar. Tus juegos y tus horas se quedarán guardados en este equipo.")
+        ? LocalizationService.Translate("Connect a store to start your library, or add games manually.")
         : LocalizationService.Translate("Prueba otros filtros o añade un juego a tu biblioteca.");
 
     public Func<string, bool> ProviderSessionCanSynchronize { get; set; } = _ => true;
     private void EnsureProviderSession(string provider)
     {
-        if (!ProviderSessionCanSynchronize(provider)) throw new InvalidOperationException($"Valida la sesión web de {provider} en Tiendas antes de sincronizar.");
+        if (!ProviderSessionCanSynchronize(provider)) throw new InvalidOperationException(LocalizationService.Format("Valida la sesión web de {0} en Tiendas antes de sincronizar.", provider));
     }
 
     public void RefreshLocalizedPresentation()
@@ -764,7 +766,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             SelectedCollection = LibraryStore.AllCollectionsId;
             await RefreshAsync(cancellationToken);
             SelectedGame = Games.FirstOrDefault(game => string.Equals(game.Title, draft.Title.Trim(), StringComparison.OrdinalIgnoreCase)) ?? SelectedGame;
-            StatusMessage = id is null ? $"{draft.Title.Trim()} se añadió a tu biblioteca." : $"{draft.Title.Trim()} se ha actualizado.";
+            StatusMessage = id is null
+                ? LocalizationService.Format("{0} se añadió a tu biblioteca.", draft.Title.Trim())
+                : LocalizationService.Format("{0} se ha actualizado.", draft.Title.Trim());
         }
         catch (Exception exception)
         {
@@ -805,7 +809,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (report.TotalGames > 0)
             {
                 SelectedPageIndex = 0;
-                StatusMessage = $"Steam sincronizado: {report.TotalGames} juegos · {report.AddedGames} añadidos · {report.LinkedCopies} copias agrupadas · {report.UpdatedGames} actualizados · {report.MetadataGamesUpdated} fichas completadas.";
+                StatusMessage = LocalizationService.Format("Steam sincronizado: {0} juegos · {1} añadidos · {2} copias agrupadas · {3} actualizados · {4} fichas completadas.", report.TotalGames, report.AddedGames, report.LinkedCopies, report.UpdatedGames, report.MetadataGamesUpdated);
             }
             else
             {
@@ -815,7 +819,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception exception)
         {
-            StatusMessage = $"No se pudo sincronizar Steam: {exception.Message}";
+            StatusMessage = LocalizationService.Format("No se pudo sincronizar Steam: {0}", LocalizationService.Translate(exception.Message));
             throw;
         }
         finally
@@ -830,7 +834,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         SteamIntegrationService.ValidateSteamId(validation.Candidate.AccountId);
         await _steamWebSessions.SaveAsync(validation, ct);
         await LoadSteamConnectionStateAsync(ct);
-        StatusMessage = $"Sesión web de Steam verificada. Conectado como {DisplaySteamAccount(validation.Candidate.DisplayName, validation.Candidate.AccountId)}. Guardando biblioteca…";
+        StatusMessage = LocalizationService.Format("Sesión web de Steam verificada. Conectado como {0}. Guardando biblioteca…", DisplaySteamAccount(validation.Candidate.DisplayName, validation.Candidate.AccountId));
         var report = await _steam.SaveLibrarySnapshotAsync(validation.Games, validation.Candidate.AccountId, ct);
         return report;
     }
@@ -842,13 +846,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         await RefreshAsync(ct);
         if (enriched.TotalGames > 0) SelectedPageIndex = 0;
         SteamConnectionStatus = IsSteamLibraryConnected
-            ? SteamConnectionStatus + $" · biblioteca actualizada: {enriched.TotalGames} juegos"
+            ? LocalizationService.Format("{0} · biblioteca actualizada: {1} juegos", SteamConnectionStatus, enriched.TotalGames)
             : SteamConnectionStatus;
         var webSession = await _steamWebSessions.GetAsync(ct);
         var achievementAccess = webSession?.AchievementsAvailable == true
             ? "Los logros se pueden sincronizar con la sesión de Steam Community."
             : "Para sincronizar logros, conecta Steam Community o configura una clave API.";
-        StatusMessage = $"Steam sincronizado: {enriched.TotalGames} juegos · {enriched.AddedGames} añadidos · {enriched.LinkedCopies} copias agrupadas · {enriched.UpdatedGames} actualizados · {enriched.MetadataGamesUpdated} fichas completadas. {achievementAccess}";
+        StatusMessage = LocalizationService.Format("Steam sincronizado: {0} juegos · {1} añadidos · {2} copias agrupadas · {3} actualizados · {4} fichas completadas. {5}", enriched.TotalGames, enriched.AddedGames, enriched.LinkedCopies, enriched.UpdatedGames, enriched.MetadataGamesUpdated, LocalizationService.Translate(achievementAccess));
         return enriched.TotalGames;
     }
 
@@ -936,7 +940,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
             var report = await _store.UpsertInstalledGamesAsync(importedGames, cancellationToken);
             await RefreshAsync(cancellationToken);
-            StatusMessage = $"Tiendas: {report.TotalGames} instalaciones · {report.AddedGames} juegos añadidos · {report.LinkedCopies} copias agrupadas · {report.UpdatedCopies} actualizadas.";
+            StatusMessage = LocalizationService.Format("Tiendas: {0} instalaciones · {1} juegos añadidos · {2} copias agrupadas · {3} actualizadas.", report.TotalGames, report.AddedGames, report.LinkedCopies, report.UpdatedCopies);
         }
         catch (Exception exception)
         {
@@ -993,8 +997,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 _ => hasApiCredentials || webSession?.AchievementsAvailable == true
             };
             SteamConnectionStatus = activeMethod == "web" && webSession is not null
-                ? $"Biblioteca conectada como {DisplaySteamAccount(webSession.DisplayName, webSession.AccountId)} · {(webSession.AchievementsAvailable || matchingApiCredentials ? "logros disponibles" : "logros requieren clave API o reconexión")}"
-                : IsSteamConnected ? $"Clave API conectada · SteamID {SteamProfileId}"
+                ? LocalizationService.Format("Biblioteca conectada como {0} · {1}", DisplaySteamAccount(webSession.DisplayName, webSession.AccountId),
+                    LocalizationService.Translate(webSession.AchievementsAvailable || matchingApiCredentials ? "logros disponibles" : "logros requieren clave API o reconexión"))
+                : IsSteamConnected ? LocalizationService.Format("Clave API conectada · SteamID {0}", SteamProfileId)
                 : activeMethod == "web" || webSessionUnavailable ? "La sesión web de Steam necesita reconexión. Los datos guardados se conservan."
                 : apiKeyUnavailable ? "La clave API de Steam no se pudo descifrar. Vuelve a conectarla desde las opciones avanzadas."
                 : "Sin conexión";
@@ -1035,12 +1040,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             Profile = await Task.Run(() => _store.GetProfileAsync());
             StatusMessage = summary.Status switch
             {
-                "Unsupported" => $"{copy.Store} no publica logros para este juego.",
-                "NotExposed" or "PrivateOrUnavailable" => $"{copy.Store} no expone el progreso de esta cuenta para este juego.",
+                "Unsupported" => LocalizationService.Format("{0} no publica logros para este juego.", copy.Store),
+                "NotExposed" or "PrivateOrUnavailable" => LocalizationService.Format("{0} no expone el progreso de esta cuenta para este juego.", copy.Store),
                 "Private" => "Steam mantiene privados los detalles de juegos de esta cuenta. Revisa su configuración de privacidad antes de sincronizar los logros.",
-                "AuthenticationRequired" => $"Vuelve a conectar {copy.Store} para consultar el progreso.",
-                _ when summary.ProgressComplete => $"Logros de {copy.Store} actualizados: {summary.Unlocked} desbloqueados de {summary.Definitions}.",
-                _ => $"{copy.Store} devolvió datos parciales. Se conservó el progreso completo anterior."
+                "AuthenticationRequired" => LocalizationService.Format("Vuelve a conectar {0} para consultar el progreso.", copy.Store),
+                _ when summary.ProgressComplete => LocalizationService.Format("Logros de {0} actualizados: {1} desbloqueados de {2}.", copy.Store, summary.Unlocked, summary.Definitions),
+                _ => LocalizationService.Format("{0} devolvió datos parciales. Se conservó el progreso completo anterior.", copy.Store)
             };
         }
         catch (OperationCanceledException) when (syncCancellation.IsCancellationRequested)
@@ -1048,7 +1053,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception exception)
         {
-            StatusMessage = $"No se pudieron sincronizar los logros: {exception.Message}";
+            StatusMessage = LocalizationService.Format("No se pudieron sincronizar los logros: {0}", LocalizationService.Translate(exception.Message));
         }
         finally
         {
@@ -1080,10 +1085,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 return;
             }
             var progress = new Progress<AchievementSyncQueueProgress>(update =>
-                AchievementQueueStatus = $"{update.Finished}/{update.Total} · {update.Item} · {update.Outcome}");
+                AchievementQueueStatus = LocalizationService.Format("{0}/{1} · {2} · {3}", update.Finished, update.Total, update.Item, LocalizationService.Translate(update.Outcome)));
             var result = await _achievementSync.SyncAllAsync(candidates, progress, cancellation.Token);
             Profile = await Task.Run(() => _store.GetProfileAsync(cancellation.Token), cancellation.Token);
-            AchievementQueueStatus = $"Terminada · {result.Updated} actualizados · {result.Cached} en caché · {result.Unsupported} sin logros · {result.NotExposed} progreso privado/no expuesto · {result.Failed} errores.";
+            AchievementQueueStatus = LocalizationService.Format("Terminada · {0} actualizados · {1} en caché · {2} sin logros · {3} progreso privado/no expuesto · {4} errores.", result.Updated, result.Cached, result.Unsupported, result.NotExposed, result.Failed);
             StatusMessage = AchievementQueueStatus;
             if (SelectedGameCopy is { } selected) await LoadSelectedAchievementsAsync();
         }
@@ -1093,7 +1098,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception exception)
         {
-            AchievementQueueStatus = $"No se pudo completar la sincronización: {exception.Message}";
+            AchievementQueueStatus = LocalizationService.Format("No se pudo completar la sincronización: {0}", LocalizationService.Translate(exception.Message));
         }
         finally
         {
@@ -1233,17 +1238,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             await _launcher.LaunchAsync(SelectedGame, SelectedGameCopy);
             StatusMessage = store switch
             {
-                "Steam" when !SelectedGameCopy.IsInstalled => $"Se ha abierto la instalación de {title} en Steam.",
-                "Steam" => $"Se ha enviado {title} a Steam. Sus horas se actualizarán al sincronizar la biblioteca.",
-                "Epic" => SelectedGameCopy.IsInstalled ? $"Se ha enviado {title} a Epic Games. Sus horas se actualizan al sincronizar Epic." : "Se ha abierto la biblioteca de Epic. Instala el juego en el cliente y después actualiza las instalaciones en LauncherLess.",
+                "Steam" when !SelectedGameCopy.IsInstalled => LocalizationService.Format("Se ha abierto la instalación de {0} en Steam.", title),
+                "Steam" => LocalizationService.Format("Se ha enviado {0} a Steam. Sus horas se actualizarán al sincronizar la biblioteca.", title),
+                "Epic" => SelectedGameCopy.IsInstalled ? LocalizationService.Format("Se ha enviado {0} a Epic Games. Sus horas se actualizan al sincronizar Epic.", title) : "Se ha abierto la biblioteca de Epic. Instala el juego en el cliente y después actualiza las instalaciones en LauncherLess.",
                 "GOG" when !File.Exists(SelectedGameCopy.LaunchTarget) => "Se ha abierto la ficha de GOG Galaxy. Instala el juego en el cliente y busca las instalaciones en LauncherLess.",
-                "Rockstar" => $"Se ha enviado {title} al launcher de Rockstar Games.",
-                _ => $"Se ha iniciado {title}. Registraré la sesión mientras siga abierto."
+                "Rockstar" => LocalizationService.Format("Se ha enviado {0} al launcher de Rockstar Games.", title),
+                _ => LocalizationService.Format("Se ha iniciado {0}. Registraré la sesión mientras siga abierto.", title)
             };
         }
         catch (Exception exception)
         {
-            StatusMessage = $"No se pudo iniciar el juego: {exception.Message}";
+            StatusMessage = LocalizationService.Format("No se pudo iniciar el juego: {0}", LocalizationService.Translate(exception.Message));
         }
     }
 

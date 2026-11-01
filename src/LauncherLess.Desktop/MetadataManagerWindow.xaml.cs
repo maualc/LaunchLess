@@ -72,11 +72,11 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     public string SearchTitle { get => _searchTitle; set { if (_searchTitle == value) return; _searchTitle = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanSearch)); CancelProviderOperationForQueryChange(); } }
     public string SearchPlatform { get => _searchPlatform; set { if (_searchPlatform == value) return; _searchPlatform = value; OnPropertyChanged(); CancelProviderOperationForQueryChange(); } }
     public string SearchYear { get => _searchYear; set { if (_searchYear == value) return; _searchYear = value; OnPropertyChanged(); CancelProviderOperationForQueryChange(); } }
-    public string ProviderStatus { get => _providerStatus; private set { if (_providerStatus == value) return; _providerStatus = value; OnPropertyChanged(); } }
-    public string SearchStatus { get => _searchStatus; private set { if (_searchStatus == value) return; _searchStatus = value; OnPropertyChanged(); } }
-    public string StatusText { get => _statusText; private set { if (_statusText == value) return; _statusText = value; OnPropertyChanged(); } }
-    public string PreviewSummary { get => _previewSummary; private set { if (_previewSummary == value) return; _previewSummary = value; OnPropertyChanged(); } }
-    public string CandidateDetailLabel { get => _candidateDetailLabel; private set { if (_candidateDetailLabel == value) return; _candidateDetailLabel = value; OnPropertyChanged(); } }
+    public string ProviderStatus { get => LocalizationService.Translate(_providerStatus); private set { if (_providerStatus == value) return; _providerStatus = value; OnPropertyChanged(); } }
+    public string SearchStatus { get => LocalizationService.Translate(_searchStatus); private set { if (_searchStatus == value) return; _searchStatus = value; OnPropertyChanged(); } }
+    public string StatusText { get => LocalizationService.Translate(_statusText); private set { if (_statusText == value) return; _statusText = value; OnPropertyChanged(); } }
+    public string PreviewSummary { get => LocalizationService.Translate(_previewSummary); private set { if (_previewSummary == value) return; _previewSummary = value; OnPropertyChanged(); } }
+    public string CandidateDetailLabel { get => LocalizationService.Translate(_candidateDetailLabel); private set { if (_candidateDetailLabel == value) return; _candidateDetailLabel = value; OnPropertyChanged(); } }
     public bool IsSearching { get => _isSearching; private set { if (_isSearching == value) return; _isSearching = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanSearch)); OnPropertyChanged(nameof(CanSelectCandidate)); OnPropertyChanged(nameof(CanLoadCandidate)); OnPropertyChanged(nameof(CanReviewCandidate)); } }
     public bool IsApplying { get => _isApplying; private set { if (_isApplying == value) return; _isApplying = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanApplyPreview)); } }
     public string SelectionLabel
@@ -85,7 +85,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         {
             var selected = Rows.Count(row => row.IsSelected && (IncludeHidden || !row.IsHidden));
             var excludedHidden = IncludeHidden ? 0 : Rows.Count(row => row.IsSelected && row.IsHidden);
-            return excludedHidden == 0 ? $"{selected} seleccionado(s)" : $"{selected} seleccionado(s) · {excludedHidden} oculto(s) excluido(s)";
+            return excludedHidden == 0 ? LocalizationService.Format("{0} seleccionado(s)", selected) : LocalizationService.Format("{0} seleccionado(s) · {1} oculto(s) excluido(s)", selected, excludedHidden);
         }
     }
     public bool CanSearch => !IsSearching && SearchTitle.Trim().Length >= 2;
@@ -484,7 +484,8 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         _preview = preview;
         PreviewItems.Clear();
         foreach (var item in preview.Items) PreviewItems.Add(item);
-        PreviewSummary = $"{preview.TargetCount} juego(s) revisados · {preview.ChangedGameCount} con cambios · revisión {preview.Items.FirstOrDefault()?.ExpectedRevision.ToString(CultureInfo.InvariantCulture) ?? "—"}.";
+        PreviewSummary = LocalizationService.Format("{0} juego(s) revisados · {1} con cambios · revisión {2}.", preview.TargetCount, preview.ChangedGameCount,
+            preview.Items.FirstOrDefault()?.ExpectedRevision.ToString(CultureInfo.InvariantCulture) ?? "—");
         StatusText = message;
         OnPropertyChanged(nameof(CanApplyPreview));
     }
@@ -501,9 +502,9 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
             var report = await _service.ApplyPreviewAsync(preview, cancellation.Token);
             _preview = null; PreviewItems.Clear(); PreviewSummary = string.Empty;
             var unchanged = report.Items.Count(item => item.State == MetadataApplyState.Unchanged);
-            StatusText = $"Aplicados: {report.Applied} · sin cambios: {unchanged} · conflictos: {report.Conflicts} · fallidos: {report.Failed} · pendientes: {report.Pending}.";
+            StatusText = LocalizationService.Format("Aplicados: {0} · sin cambios: {1} · conflictos: {2} · fallidos: {3} · pendientes: {4}.", report.Applied, unchanged, report.Conflicts, report.Failed, report.Pending);
             foreach (var result in report.Items.Where(item => item.State is MetadataApplyState.Conflict or MetadataApplyState.Failed))
-                StatusText += $"\n{result.GameTitle}: {result.Message}";
+                StatusText += LocalizationService.Format("\n{0}: {1}", result.GameTitle, LocalizationService.Translate(result.Message));
             await LoadRowsAsync();
             await RefreshSelectionSnapshotsAsync();
         }
@@ -558,7 +559,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         var dialog = new OpenFileDialog
         {
             Title = LocalizationService.Translate("Elegir imagen"),
-            Filter = "Imágenes|*.png;*.jpg;*.jpeg;*.bmp;*.gif|Todos los archivos|*.*",
+            Filter = $"{LocalizationService.Translate("Imágenes")}|*.png;*.jpg;*.jpeg;*.bmp;*.gif|{LocalizationService.Translate("Todos los archivos")}|*.*",
             CheckFileExists = true,
             Multiselect = false
         };
@@ -632,7 +633,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         Dispatcher.BeginInvoke(new Action(Close));
     }
 
-    private static string FieldLabel(GameMetadataField field) => field switch
+    private static string FieldLabel(GameMetadataField field) => LocalizationService.Translate(field switch
     {
         GameMetadataField.Description => "Descripción",
         GameMetadataField.ReleaseDate => "Fecha de lanzamiento",
@@ -642,15 +643,15 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         GameMetadataField.UserRating => "Valoración personal",
         GameMetadataField.ProviderRating => "Valoración de IGDB",
         _ => field.ToString()
-    };
+    });
 
-    private static string ImageLabel(MetadataImageRole role) => role switch
+    private static string ImageLabel(MetadataImageRole role) => LocalizationService.Translate(role switch
     {
         MetadataImageRole.Cover => "Portada",
         MetadataImageRole.Background => "Fondo",
         MetadataImageRole.Icon => "Icono",
         _ => role.ToString()
-    };
+    });
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }
@@ -658,7 +659,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
 public sealed class MetadataActionChoice(MetadataChangeAction action, string label)
 {
     public MetadataChangeAction Action { get; } = action;
-    public string Label { get; } = label;
+    public string Label { get; } = LocalizationService.Translate(label);
     public static IReadOnlyList<MetadataActionChoice> Options { get; } =
     [
         new(MetadataChangeAction.Keep, "Conservar"),
@@ -716,7 +717,7 @@ public sealed class MetadataFieldEditorRow(GameMetadataField metadataField, Acti
     private MetadataActionChoice _selectedAction = MetadataActionChoice.Keep;
     public event PropertyChangedEventHandler? PropertyChanged;
     public GameMetadataField Field { get; } = metadataField;
-    public string Label => Field switch
+    public string Label => LocalizationService.Translate(Field switch
     {
         GameMetadataField.Description => "Descripción",
         GameMetadataField.ReleaseDate => "Fecha",
@@ -726,10 +727,10 @@ public sealed class MetadataFieldEditorRow(GameMetadataField metadataField, Acti
         GameMetadataField.UserRating => "Tu valoración / 10",
         GameMetadataField.ProviderRating => "Valoración IGDB / 100",
         _ => Field.ToString()
-    };
+    });
     public bool IsMultiline => Field == GameMetadataField.Description;
     public string Value { get => _value; set { if (_value == value) return; _value = value; OnChanged(); } }
-    public string CurrentLabel { get => _currentLabel; set { if (_currentLabel == value) return; _currentLabel = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentLabel))); } }
+    public string CurrentLabel { get => LocalizationService.Translate(_currentLabel); set { if (_currentLabel == value) return; _currentLabel = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentLabel))); } }
     public IReadOnlyList<MetadataActionChoice> ActionOptions => MetadataActionChoice.Options;
     public MetadataActionChoice SelectedAction { get => _selectedAction; set { if (_selectedAction == value) return; _selectedAction = value ?? MetadataActionChoice.Keep; OnChanged(); } }
     private void OnChanged([CallerMemberName] string? name = null) { PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name)); invalidate(); }
@@ -742,9 +743,9 @@ public sealed class MetadataImageEditorRow(MetadataImageRole role, Action invali
     private MetadataActionChoice _selectedAction = MetadataActionChoice.Keep;
     public event PropertyChangedEventHandler? PropertyChanged;
     public MetadataImageRole Role { get; } = role;
-    public string Label => Role switch { MetadataImageRole.Cover => "Portada", MetadataImageRole.Background => "Fondo", MetadataImageRole.Icon => "Icono", _ => Role.ToString() };
+    public string Label => LocalizationService.Translate(Role switch { MetadataImageRole.Cover => "Portada", MetadataImageRole.Background => "Fondo", MetadataImageRole.Icon => "Icono", _ => Role.ToString() });
     public string LocalPath { get => _localPath; set { if (_localPath == value) return; _localPath = value; OnChanged(); } }
-    public string CurrentLabel { get => _currentLabel; set { if (_currentLabel == value) return; _currentLabel = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentLabel))); } }
+    public string CurrentLabel { get => LocalizationService.Translate(_currentLabel); set { if (_currentLabel == value) return; _currentLabel = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CurrentLabel))); } }
     public IReadOnlyList<MetadataActionChoice> ActionOptions => MetadataActionChoice.Options;
     public MetadataActionChoice SelectedAction { get => _selectedAction; set { if (_selectedAction == value) return; _selectedAction = value ?? MetadataActionChoice.Keep; OnChanged(); } }
     private void OnChanged([CallerMemberName] string? name = null) { PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name)); invalidate(); }
@@ -755,9 +756,11 @@ public sealed class CandidateFieldReview(GameMetadataField field, string label, 
     private bool _isIncluded = isIncluded;
     public event PropertyChangedEventHandler? PropertyChanged;
     public GameMetadataField Field { get; } = field;
-    public string Label { get; } = label;
-    public string CurrentValue { get; } = (isManualOverride ? "Edición manual · " : string.Empty) + (string.IsNullOrWhiteSpace(currentValue) ? (isManualOverride ? "vacío" : "Sin valor") : currentValue);
-    public string ManualOverrideHint { get; } = isManualOverride ? "Activa para restablecer este campo al valor propuesto por IGDB." : "Importar este valor de IGDB.";
+    public string Label { get; } = LocalizationService.Translate(label);
+    public string CurrentValue { get; } = isManualOverride
+        ? LocalizationService.Format("Edición manual · {0}", string.IsNullOrWhiteSpace(currentValue) ? LocalizationService.Translate("vacío") : currentValue)
+        : string.IsNullOrWhiteSpace(currentValue) ? LocalizationService.Translate("Sin valor") : currentValue;
+    public string ManualOverrideHint { get; } = LocalizationService.Translate(isManualOverride ? "Activa para restablecer este campo al valor propuesto por IGDB." : "Importar este valor de IGDB.");
     public string ProposedValue { get; } = proposedValue;
     public bool IsIncluded { get => _isIncluded; set { if (_isIncluded == value) return; _isIncluded = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsIncluded))); invalidate(); } }
 }
@@ -767,7 +770,7 @@ public sealed class CandidateImageReview(MetadataImageRole role, string label, s
     private bool _isIncluded = isIncluded;
     public event PropertyChangedEventHandler? PropertyChanged;
     public MetadataImageRole Role { get; } = role;
-    public string Label { get; } = label;
+    public string Label { get; } = LocalizationService.Translate(label);
     public string CurrentLabel { get; } = currentLabel;
     public bool IsIncluded { get => _isIncluded; set { if (_isIncluded == value) return; _isIncluded = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsIncluded))); invalidate(); } }
 }

@@ -1,5 +1,6 @@
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Services;
 using System.Windows;
 using System.Windows.Controls;
 using Button = System.Windows.Controls.Button;
@@ -103,7 +104,7 @@ public sealed class GameGroupManagerWindow : Window
             }
             UpdateSplitCopies(); UpdateSuggestionPreview();
         }
-        catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo cargar la biblioteca", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception error) { MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudo cargar la biblioteca"), MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     private long OwnerSelectedGameId() => _initialGameId ?? (Owner?.DataContext is LauncherLess.Desktop.ViewModels.MainViewModel vm ? vm.SelectedGame?.Id ?? 0 : 0);
@@ -111,7 +112,8 @@ public sealed class GameGroupManagerWindow : Window
     private void UpdateSuggestionPreview()
     {
         if (_suggestions.SelectedItem is not DuplicateSuggestion item) { _suggestionDetails.Text = LocalizationService.Translate("No hay coincidencias aproximadas pendientes."); return; }
-        _suggestionDetails.Text = $"{item.SimilarityLabel}\n{item.First.Copies.Count} copias · {item.First.PlaytimeLabel}  +  {item.Second.Copies.Count} copias · {item.Second.PlaytimeLabel}\nConservando el primero: {item.First.Title}";
+        _suggestionDetails.Text = LocalizationService.Format("{0}\n{1} copias · {2}  +  {3} copias · {4}\nConservando el primero: {5}",
+            item.SimilarityLabel, item.First.Copies.Count, item.First.PlaytimeLabel, item.Second.Copies.Count, item.Second.PlaytimeLabel, item.First.Title);
     }
 
     private void UpdateSplitCopies()
@@ -123,18 +125,20 @@ public sealed class GameGroupManagerWindow : Window
 
     private async Task MergeSuggestedAsync()
     {
-        if (_suggestions.SelectedItem is not DuplicateSuggestion suggestion) { MessageBox.Show(this, "Selecciona una sugerencia para ver su comparación."); return; }
-        var preview = $"Se conservará «{suggestion.First.Title}» y se moverán {suggestion.Second.Copies.Count} copia(s) de «{suggestion.Second.Title}».\n\nHoras combinadas: {Game.FormatDuration(suggestion.First.PlaytimeSeconds + suggestion.Second.PlaytimeSeconds)}\nEtiquetas: {suggestion.First.Tags} · {suggestion.Second.Tags}";
-        if (MessageBox.Show(this, preview, "Confirmar agrupación", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (_suggestions.SelectedItem is not DuplicateSuggestion suggestion) { MessageBox.Show(this, LocalizationService.Translate("Selecciona una sugerencia para ver su comparación.")); return; }
+        var preview = LocalizationService.Format("Se conservará «{0}» y se moverán {1} copia(s) de «{2}».\n\nHoras combinadas: {3}\nEtiquetas: {4} · {5}",
+            suggestion.First.Title, suggestion.Second.Copies.Count, suggestion.Second.Title,
+            Game.FormatDuration(suggestion.First.PlaytimeSeconds + suggestion.Second.PlaytimeSeconds), suggestion.First.Tags, suggestion.Second.Tags);
+        if (MessageBox.Show(this, preview, LocalizationService.Translate("Confirmar agrupación"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         await ExecuteAsync(() => _store.MergeGamesAsync(suggestion.First.Id, suggestion.Second.Id));
     }
 
     private async Task MergeManualAsync()
     {
         if (_first.SelectedItem is not Game first || _second.SelectedItem is not Game second || _canonical.SelectedItem is not Game canonical || first.Id == second.Id || canonical.Id != first.Id && canonical.Id != second.Id)
-        { MessageBox.Show(this, "Selecciona dos juegos distintos y uno de ellos como principal."); return; }
+        { MessageBox.Show(this, LocalizationService.Translate("Selecciona dos juegos distintos y uno de ellos como principal.")); return; }
         var other = canonical.Id == first.Id ? second : first;
-        if (MessageBox.Show(this, $"Fusionar «{other.Title}» dentro de «{canonical.Title}»?\n\nSe moverán sus copias, horas, sesiones y colecciones. La portada y el título principal se conservarán.", "Confirmar agrupación", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (MessageBox.Show(this, LocalizationService.Format("Fusionar «{0}» dentro de «{1}»?\n\nSe moverán sus copias, horas, sesiones y colecciones. La portada y el título principal se conservarán.", other.Title, canonical.Title), LocalizationService.Translate("Confirmar agrupación"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         await ExecuteAsync(() => _store.MergeGamesAsync(canonical.Id, other.Id));
     }
 
@@ -142,15 +146,15 @@ public sealed class GameGroupManagerWindow : Window
     {
         if (_splitGame.SelectedItem is not Game game) return;
         var copies = _copies.SelectedItems.Cast<GameCopy>().ToArray();
-        if (copies.Length == 0 || copies.Length >= game.Copies.Count) { MessageBox.Show(this, "Elige al menos una copia y deja otra en el grupo original."); return; }
-        if (MessageBox.Show(this, $"Separar {copies.Length} copia(s) de «{game.Title}» como «{_splitTitle.Text.Trim()}»?", "Confirmar separación", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (copies.Length == 0 || copies.Length >= game.Copies.Count) { MessageBox.Show(this, LocalizationService.Translate("Elige al menos una copia y deja otra en el grupo original.")); return; }
+        if (MessageBox.Show(this, LocalizationService.Format("Separar {0} copia(s) de «{1}» como «{2}»?", copies.Length, game.Title, _splitTitle.Text.Trim()), LocalizationService.Translate("Confirmar separación"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         await ExecuteAsync(async () => await _store.SplitGameCopiesAsync(game.Id, copies.Select(copy => copy.Id).ToArray(), _splitTitle.Text));
     }
 
     private async Task ExecuteAsync(Func<Task> action)
     {
         try { await action(); await ReloadAsync(); }
-        catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo cambiar el grupo", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception error) { MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudo cambiar el grupo"), MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     private async Task ExecuteAsync(Func<Task<long>> action) => await ExecuteAsync(async () => { _ = await action(); });
@@ -158,11 +162,11 @@ public sealed class GameGroupManagerWindow : Window
     private static ComboBox GameCombo() => new() { DisplayMemberPath = nameof(Game.Title), MinWidth = 350, Margin = new Thickness(0, 5, 0, 8) };
     private static UIElement Labelled(string label, UIElement control)
     {
-        var panel = new StackPanel(); panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 9, 0, 0) }); panel.Children.Add(control); return panel;
+        var panel = new StackPanel(); panel.Children.Add(new TextBlock { Text = LocalizationService.Translate(label), Margin = new Thickness(0, 9, 0, 0) }); panel.Children.Add(control); return panel;
     }
     private static Button Button(string label, Func<Task> action)
     {
-        var button = new Button { Content = label, Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, 0, 8, 0), MinWidth = 120 };
+        var button = new Button { Content = LocalizationService.Translate(label), Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, 0, 8, 0), MinWidth = 120 };
         button.SetResourceReference(FrameworkElement.StyleProperty, "SecondaryButton");
         button.Click += async (_, _) => await action(); return button;
     }

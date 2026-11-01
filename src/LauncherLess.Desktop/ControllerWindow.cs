@@ -308,7 +308,7 @@ public sealed partial class ControllerWindow : Window
         }
         catch (Exception error)
         {
-            _body.Children.Clear(); _body.Children.Add(RawText(error.Message));
+            _body.Children.Clear(); _body.Children.Add(RawText(LocalizationService.Translate(error.Message)));
             _body.Children.Add(Button("Limpiar filtros", () => { _filter = new("current", "Biblioteca"); Go("Biblioteca"); }));
             _body.Children.Add(Button("Ajustes", () => Go("Ajustes"))); FocusFirst(_body); Fail(error);
         }
@@ -352,7 +352,7 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Logros") { TrophyLibrary(); return; }
         if (_screen == "Ofertas") { RenderControllerStore(); return; }
         if (_screen == "Descargas") { RenderDownloads(); return; }
-        if (!home && _filter.Id != "current") _body.Children.Add(RawText(_filter.Name, 20));
+        if (!home && _filter.Id != "current") _body.Children.Add(Text(_filter.Name, 20));
         var games = home ? _games.OrderByDescending(g => g.LastPlayedAtUtc.HasValue).ThenByDescending(g => g.LastPlayedAtUtc).ThenByDescending(g => g.PlaytimeSeconds).ThenBy(g => g.Title).Take(12).ToList() : _games;
         if (games.Count == 0)
         {
@@ -403,7 +403,7 @@ public sealed partial class ControllerWindow : Window
             var previous = IconButton("Página anterior", () => ChangeLibraryPage(-1));
             previous.IsEnabled = _page > 0;
             paging.Children.Add(previous);
-            var pageLabel = Text($"{games.Count} juegos · página {_page + 1} / {(games.Count + pageSize - 1) / pageSize}", 19);
+            var pageLabel = Text(LocalizationService.Format("{0} juegos · página {1} / {2}", games.Count, _page + 1, (games.Count + pageSize - 1) / pageSize), 19);
             pageLabel.VerticalAlignment = VerticalAlignment.Center; pageLabel.Margin = new Thickness(8, 0, 18, 8);
             paging.Children.Add(pageLabel);
             var next = IconButton("Página siguiente", () => ChangeLibraryPage(1));
@@ -603,7 +603,7 @@ public sealed partial class ControllerWindow : Window
             var service = new GameUninstallService(_store, downloads: _vm.Downloads);
             var capability = await service.GetCapabilityAsync(copy);
             if (!capability.Available) throw new InvalidOperationException(capability.Reason);
-            var confirm = new StackPanel(); confirm.Children.Add(RawText("¿" + LocalizationService.Translate("Desinstalar") + " " + game.Title + "?", 32));
+            var confirm = new StackPanel(); confirm.Children.Add(RawText(LocalizationService.Format("Desinstalar {0}?", game.Title), 32));
             confirm.Children.Add(RawText(copy.DisplayLabel + " · " + capability.Location));
             confirm.Children.Add(AsyncButton("Confirmar desinstalación", async () => { await service.UninstallAsync(copy); Dismiss(); _notice.Text = LocalizationService.Translate("Se ha solicitado la desinstalación. Actualiza las instalaciones al terminar."); })); ShowModal(confirm);
         }));

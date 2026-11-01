@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using LauncherLess.Desktop.Services;
 
 namespace LauncherLess.Desktop.Services.Storefronts;
 
@@ -18,6 +19,6 @@ internal static class StorefrontDiagnostics
             File.WriteAllText(path, $"{DateTimeOffset.UtcNow:O} {provider} {stage} {code}" + Environment.NewLine + string.Join(Environment.NewLine, frames));
         }
         catch (Exception logError) when (logError is IOException or UnauthorizedAccessException) { }
-        return $"No se pudo abrir {provider} ({code}). Pulsa Inicio o Recargar para reintentar.";
+        return LocalizationService.Format("No se pudo abrir {0} ({1}). Pulsa Inicio o Recargar para reintentar.", provider, code);
     }
 }

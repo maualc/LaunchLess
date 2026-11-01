@@ -215,9 +215,9 @@ public sealed record GameOffer(
         GameOfferKind.Discount => $"-{DiscountPercent ?? 0}%",
         _ => "Oferta"
     });
-    public string StoreAndPlatformLabel => LocalizationService.Translate(string.IsNullOrWhiteSpace(ActivationPlatform)
-        ? $"{Store} · activación no indicada"
-        : $"{Store} · activa en {ActivationPlatform}");
+    public string StoreAndPlatformLabel => string.IsNullOrWhiteSpace(ActivationPlatform)
+        ? LocalizationService.Format("{0} · activación no indicada", Store)
+        : LocalizationService.Format("{0} · activa en {1}", Store, ActivationPlatform);
 }
 
 public sealed record OfferProviderBatch(

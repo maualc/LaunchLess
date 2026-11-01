@@ -401,7 +401,7 @@
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
             <Button x:Name="MinimizeWindowButton" Style="{StaticResource WindowCaptionButton}" ToolTip="{loc:Loc Key=T_3fc5f90b27f1acbcb89e}" Click="MinimizeWindow_Click"><Path Data="M0,5 L10,5" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" /></Button>
             <Button x:Name="MaximizeWindowButton" Click="MaximizeWindow_Click">
-              <Button.Style><Style TargetType="Button" BasedOn="{StaticResource WindowCaptionButton}"><Setter Property="ToolTip" Value="Maximizar" /><Style.Triggers><DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized"><Setter Property="ToolTip" Value="Restaurar" /></DataTrigger></Style.Triggers></Style></Button.Style>
+              <Button.Style><Style TargetType="Button" BasedOn="{StaticResource WindowCaptionButton}"><Setter Property="ToolTip" Value="{loc:Loc Key=T_092b9ccfbf63a6ee5346}" /><Style.Triggers><DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized"><Setter Property="ToolTip" Value="{loc:Loc Key=T_eda02893d340c1be7e6b}" /></DataTrigger></Style.Triggers></Style></Button.Style>
               <Path Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1">
                 <Path.Style><Style TargetType="Path"><Setter Property="Data" Value="M0,0 H10 V10 H0 Z" /><Style.Triggers><DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized"><Setter Property="Data" Value="M2,2 V0 H10 V8 H8 M0,2 H8 V10 H0 Z" /></DataTrigger></Style.Triggers></Style></Path.Style>
               </Path>
@@ -494,7 +494,39 @@
                 <DockPanel Margin="0,0,16,16"><ComboBox DockPanel.Dock="Right" Width="210" ItemsSource="{Binding SortOptions}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedSort}" AutomationProperties.Name="{loc:Loc Key=T_7885d3d33fb9755c586d}" /><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="{Binding SelectedFilterLabel}" FontSize="19" /><TextBlock Text="{Binding Games.Count, StringFormat= ' ({0})'}" Foreground="{DynamicResource MutedBrush}" FontSize="19" /></StackPanel></DockPanel>
                 <ItemsControl ItemsSource="{Binding GalleryGames}" ItemTemplate="{StaticResource CoverCard}" Visibility="{Binding ShowShelf, Converter={StaticResource BooleanToVisibility}}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
                 <Button Content="{loc:Loc Key=T_de18e786573d133faafc}" Command="{Binding LoadMoreGamesCommand}" HorizontalAlignment="Center" Style="{StaticResource SecondaryButton}" Margin="0,0,16,16" Visibility="{Binding ShowShelf, Converter={StaticResource BooleanToVisibility}}" />
-                <StackPanel Margin="30,60,46,60" HorizontalAlignment="Center" MaxWidth="380" Visibility="{Binding HasGames, Converter={StaticResource InverseBooleanToVisibility}}"><TextBlock Text="{Binding EmptyStateTitle}" FontSize="23" TextAlignment="Center" /><TextBlock Text="{Binding EmptyStateDescription}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,22" /><Button Content="{loc:Loc Key=T_c11af7eae35df9a56feb}" Style="{StaticResource PrimaryButton}" Command="{Binding AddGameCommand}" HorizontalAlignment="Center" /></StackPanel>
+                <StackPanel Margin="30,60,46,60" HorizontalAlignment="Center" MaxWidth="380" Visibility="{Binding HasGames, Converter={StaticResource InverseBooleanToVisibility}}">
+                  <TextBlock Text="{Binding EmptyStateTitle}" FontSize="23" TextAlignment="Center" />
+                  <TextBlock Text="{Binding EmptyStateDescription}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,22" />
+                  <Button Content="{loc:Loc Key=T_d038dc532b574c20e733}" Command="{Binding NavigateCommand}" CommandParameter="3" HorizontalAlignment="Center" AutomationProperties.Name="{loc:Loc Key=T_d038dc532b574c20e733}">
+                    <Button.Style>
+                      <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Profile.GamesTotal}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </Button.Style>
+                  </Button>
+                  <Button Content="{loc:Loc Key=T_c11af7eae35df9a56feb}" Command="{Binding AddGameCommand}" HorizontalAlignment="Center" Margin="0,8,0,0">
+                    <Button.Style>
+                      <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Profile.GamesTotal}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </Button.Style>
+                  </Button>
+                  <Button Content="{loc:Loc Key=T_c11af7eae35df9a56feb}" Command="{Binding AddGameCommand}" HorizontalAlignment="Center">
+                    <Button.Style>
+                      <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Profile.GamesTotal}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </Button.Style>
+                  </Button>
+                </StackPanel>
               </StackPanel>
             </ScrollViewer>
             <ScrollViewer x:Name="SelectedGameScroll" PreviewMouseWheel="SelectedGameScroll_PreviewMouseWheel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource InverseBooleanToVisibility}}">

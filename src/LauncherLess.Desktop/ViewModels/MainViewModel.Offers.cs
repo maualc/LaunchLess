@@ -68,9 +68,8 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(CanMoveFeaturedOffers));
         }
     }
-    public string FeaturedProgressLabel => LocalizationService.Translate(FeaturedOfferListings.Count == 0
-        ? "0 de 0"
-        : $"{Math.Max(1, FeaturedOfferListings.IndexOf(SelectedFeaturedOffer!) + 1)} de {FeaturedOfferListings.Count}");
+    public string FeaturedProgressLabel => LocalizationService.Format("{0} de {1}", FeaturedOfferListings.Count == 0
+        ? 0 : Math.Max(1, FeaturedOfferListings.IndexOf(SelectedFeaturedOffer!) + 1), FeaturedOfferListings.Count);
     public double FeaturedRotationProgressPercent => _featuredRotationProgressPercent;
     public double FeaturedSideItemHeight => _featuredSideItemHeight;
     public bool CanMoveFeaturedOffers => FeaturedOfferListings.Count > 1;
@@ -84,9 +83,9 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(FeaturedSideItemHeight));
     }
     public bool HasEditorialContent => string.IsNullOrWhiteSpace(OfferSearchText);
-    public string OfferCatalogHeading => LocalizationService.Translate(string.IsNullOrWhiteSpace(OfferSearchText)
-        ? "Todas las ofertas"
-        : $"Resultados para «{OfferSearchText.Trim()}»");
+    public string OfferCatalogHeading => string.IsNullOrWhiteSpace(OfferSearchText)
+        ? LocalizationService.Translate("Todas las ofertas")
+        : LocalizationService.Format("Resultados para «{0}»", OfferSearchText.Trim());
     public ICollectionView FilteredOfferListings { get; private set; } = null!;
     public bool HasVisibleOffers => FilteredOfferListings.Cast<object>().Any();
     public string OfferEmptyState => LocalizationService.Translate(OfferListings.Count == 0
@@ -114,16 +113,16 @@ public sealed partial class MainViewModel
     ];
     public IReadOnlyList<int> OfferPageSizeOptions { get; } = [20, 50, 100];
     public int FilteredOfferCount => FilteredOfferListings.Cast<OfferListing>().Count();
-    public string OfferPageLabel => LocalizationService.Translate(FilteredOfferCount == 0
-        ? "0 ofertas"
-        : $"{((_offerPage - 1) * _offerPageSize) + 1}–{Math.Min(_offerPage * _offerPageSize, FilteredOfferCount)} de {FilteredOfferCount}");
+    public string OfferPageLabel => FilteredOfferCount == 0
+        ? LocalizationService.Translate("0 ofertas")
+        : LocalizationService.Format("{0}–{1} de {2}", ((_offerPage - 1) * _offerPageSize) + 1, Math.Min(_offerPage * _offerPageSize, FilteredOfferCount), FilteredOfferCount);
     public bool CanGoToPreviousOfferPage => _offerPage > 1;
     public bool CanGoToNextOfferPage => _offerPage < Math.Max(1, (int)Math.Ceiling(FilteredOfferCount / (double)_offerPageSize));
     public IReadOnlyList<OfferCountry> OfferCountries { get; } =
     [
-        new("ES", "España"), new("US", "Estados Unidos"), new("GB", "Reino Unido"),
-        new("DE", "Alemania"), new("FR", "Francia"), new("CA", "Canadá"),
-        new("AU", "Australia"), new("PL", "Polonia"), new("JP", "Japón")
+        new("ES", LocalizationService.Translate("España")), new("US", LocalizationService.Translate("Estados Unidos")), new("GB", LocalizationService.Translate("Reino Unido")),
+        new("DE", LocalizationService.Translate("Alemania")), new("FR", LocalizationService.Translate("Francia")), new("CA", LocalizationService.Translate("Canadá")),
+        new("AU", LocalizationService.Translate("Australia")), new("PL", LocalizationService.Translate("Polonia")), new("JP", LocalizationService.Translate("Japón"))
     ];
 
     public RelayCommand<OfferListing> ToggleOfferTrackedCommand { get; private set; } = null!;
@@ -347,7 +346,7 @@ public sealed partial class MainViewModel
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception error)
         {
-            OffersStatus = $"No se pudo abrir la caché de ofertas: {error.Message}";
+            OffersStatus = LocalizationService.Format("No se pudo abrir la caché de ofertas: {0}", LocalizationService.Translate(error.Message));
         }
     }
 
@@ -432,7 +431,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OffersStatus = $"No se pudo leer la caché de ofertas: {error.Message}";
+            OffersStatus = LocalizationService.Format("No se pudo leer la caché de ofertas: {0}", LocalizationService.Translate(error.Message));
         }
     }
 
@@ -470,9 +469,11 @@ public sealed partial class MainViewModel
         {
             await _store.SetOfferTrackedAsync(listing.Offer, !listing.IsTracked);
             SetOfferTrackedState(listing, !listing.IsTracked);
-            OffersStatus = listing.IsTracked ? $"{listing.Offer.Title} se añadió al seguimiento." : $"{listing.Offer.Title} se quitó del seguimiento.";
+            OffersStatus = listing.IsTracked
+                ? LocalizationService.Format("{0} se añadió al seguimiento.", listing.Offer.Title)
+                : LocalizationService.Format("{0} se quitó del seguimiento.", listing.Offer.Title);
         }
-        catch (Exception error) { OffersStatus = $"No se pudo guardar el seguimiento: {error.Message}"; }
+        catch (Exception error) { OffersStatus = LocalizationService.Format("No se pudo guardar el seguimiento: {0}", LocalizationService.Translate(error.Message)); }
     }
 
     private void SetOfferStore(string store, bool value)
@@ -504,7 +505,7 @@ public sealed partial class MainViewModel
             await _store.SetPreferenceAsync("offers.stores", JsonSerializer.Serialize(stores.OrderBy(value => value, StringComparer.Ordinal)));
             await ReloadOffersFromCacheAsync();
         }
-        catch (Exception error) { OffersStatus = $"No se pudo guardar la selección de tiendas: {error.Message}"; }
+        catch (Exception error) { OffersStatus = LocalizationService.Format("No se pudo guardar la selección de tiendas: {0}", LocalizationService.Translate(error.Message)); }
     }
 
     private async Task SaveAndReloadOffersSettingAsync(string key, string value)
@@ -643,10 +644,10 @@ public sealed partial class MainViewModel
     private static string FormatOffersStatus(OfferFeedSnapshot feed)
     {
         var updated = feed.LastUpdatedAtUtc is { } time
-            ? LocalizationService.Translate("Último catálogo guardado") + ": " + time.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture) + ". "
+            ? LocalizationService.Format("Último catálogo guardado: {0}.", time.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)) + " "
             : LocalizationService.Translate("Aún no hay resultados guardados.") + " ";
         var progress = feed.IsPartial ? " " + LocalizationService.Translate("Hay catálogos pendientes; se reanudarán en la próxima actualización.") : string.Empty;
-        return updated + feed.StatusMessage + progress;
+        return updated + LocalizationService.Translate(feed.StatusMessage) + progress;
     }
 
     private static string OfferTrackingKey(string provider, string product, string country) => $"{provider}:{product}:{country}";
@@ -746,7 +747,9 @@ public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGa
     public GameOffer Offer { get; } = offer;
     public int? PopularityRank { get; } = popularityRank;
     public string EditorialIdentityKey { get; } = editorialIdentityKey ?? OfferPopularityCatalog.NormalizeTitle(offer.Title);
-    public string PopularityLabel => LocalizationService.Translate(PopularityRank is { } rank ? $"Entre los más populares · n.º {rank}" : "Juego recomendado");
+    public string PopularityLabel => PopularityRank is { } rank
+        ? LocalizationService.Format("Entre los más populares · n.º {0}", rank)
+        : LocalizationService.Translate("Juego recomendado");
     public string HeroImageUrl => Offer.HeroImageUrl
         ?? (Offer.Provider == "SteamStore" && Offer.StoreProductType == "app" && uint.TryParse(Offer.StoreProductId, out var appId)
             ? $"https://cdn.akamai.steamstatic.com/steam/apps/{appId}/header.jpg"
@@ -757,7 +760,7 @@ public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGa
     {
         get
         {
-            if (string.IsNullOrWhiteSpace(Offer.Description)) return LocalizationService.Translate($"Aprovecha la oferta de {Offer.Store}.");
+            if (string.IsNullOrWhiteSpace(Offer.Description)) return LocalizationService.Format("Aprovecha la oferta de {0}.", Offer.Store);
             var plainText = WebUtility.HtmlDecode(Regex.Replace(Offer.Description, "<[^>]+>", " "));
             plainText = Regex.Replace(plainText, "\\s+", " ").Trim();
             return plainText.Length <= 220 ? plainText : plainText[..217].TrimEnd() + "…";
@@ -785,7 +788,9 @@ public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGa
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TrackingActionLabel)));
         }
     }
-    public string ExpirationLabel => LocalizationService.Translate(Offer.EndsAtUtc is { } expiry ? $"Termina {expiry.ToLocalTime():g}" : "Sin fecha de fin indicada");
+    public string ExpirationLabel => Offer.EndsAtUtc is { } expiry
+        ? LocalizationService.Format("Termina {0}", expiry.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture))
+        : LocalizationService.Translate("Sin fecha de fin indicada");
     public event PropertyChangedEventHandler? PropertyChanged;
 
     internal void RefreshLocalization() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));

@@ -64,17 +64,17 @@ public partial class MainWindow
         var menu = new ContextMenu();
         void Action(string title, Func<Game, Task> action)
         {
-            var item = new MenuItem { Header = title };
+            var item = new MenuItem { Header = LocalizationService.Translate(title) };
             item.Click += async (_, _) =>
             {
                 try
                 {
                     var current = _viewModel.Games.FirstOrDefault(candidate => candidate.Id == game.Id);
-                    if (current is null) throw new InvalidOperationException("El juego ya no está en esta vista. Actualiza la biblioteca.");
+                    if (current is null) throw new InvalidOperationException(LocalizationService.Translate("El juego ya no está en esta vista. Actualiza la biblioteca."));
                     _viewModel.SelectedGame = current;
                     await action(current);
                 }
-                catch (Exception error) { _viewModel.SetStatusMessage(error.Message); }
+                catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
             };
             menu.Items.Add(item);
         }
@@ -88,7 +88,7 @@ public partial class MainWindow
                 {
                     var current = _viewModel.Games.FirstOrDefault(candidate => candidate.Id == game.Id);
                     var selectedCopy = current?.Copies.FirstOrDefault(candidate => candidate.Id == copy.Id);
-                    if (current is null || selectedCopy is null) { _viewModel.SetStatusMessage("La copia ya no está disponible."); return; }
+                    if (current is null || selectedCopy is null) { _viewModel.SetStatusMessage(LocalizationService.Translate("La copia ya no está disponible.")); return; }
                     _viewModel.SelectedGame = current; _viewModel.SelectedGameCopy = selectedCopy;
                     await _viewModel.LaunchGameCommand.ExecuteAsync();
                 };
@@ -107,12 +107,13 @@ public partial class MainWindow
             foreach (var copy in game.Copies)
             {
                 var capability = await Task.Run(() => _uninstaller!.GetCapabilityAsync(copy, _exitCancellation.Token));
-                var item = new MenuItem { Header = copy.DisplayLabel + " · " + (string.IsNullOrWhiteSpace(capability.Location) ? "Sin instalación" : capability.Location), IsEnabled = capability.Available && !_uninstalling.Contains(copy.Id), ToolTip = capability.Reason };
+                var reason = LocalizationService.Translate(capability.Reason);
+                var item = new MenuItem { Header = copy.DisplayLabel + " · " + (string.IsNullOrWhiteSpace(capability.Location) ? LocalizationService.Translate("Sin instalación") : capability.Location), IsEnabled = capability.Available && !_uninstalling.Contains(copy.Id), ToolTip = reason };
                 ToolTipService.SetShowOnDisabled(item, true);
                 if (game.Copies.Count == 1)
                 {
                     uninstall.IsEnabled = item.IsEnabled;
-                    uninstall.ToolTip = capability.Reason + "\n" + capability.Location;
+                    uninstall.ToolTip = reason + "\n" + capability.Location;
                     ToolTipService.SetShowOnDisabled(uninstall, true);
                     uninstall.Click += async (_, _) => await UninstallCopyAsync(game, copy, capability);
                 }
@@ -131,19 +132,19 @@ public partial class MainWindow
 
     private static string CopyActionLabel(GameCopy copy) => copy.Store switch
     {
-        "Steam" when !copy.IsInstalled => "Instalar en Steam",
-        "Epic" when !copy.IsInstalled => "Abrir Epic Games",
-        "GOG" when !File.Exists(copy.LaunchTarget) => "Abrir GOG Galaxy",
-        _ => "Iniciar"
+        "Steam" when !copy.IsInstalled => LocalizationService.Translate("Instalar en Steam"),
+        "Epic" when !copy.IsInstalled => LocalizationService.Translate("Abrir Epic Games"),
+        "GOG" when !File.Exists(copy.LaunchTarget) => LocalizationService.Translate("Abrir GOG Galaxy"),
+        _ => LocalizationService.Translate("Iniciar")
     };
     private async Task UninstallCopyAsync(Game game, GameCopy copy, UninstallCapability capability)
     {
         if (!_uninstalling.Add(copy.Id)) return;
         try
         {
-            if (MessageBox.Show(this, $"¿Desinstalar {game.Title}?\n\n{copy.DisplayLabel}\n{capability.Location}\n\nSe conservarán la ficha y el historial de LauncherLess.", "Desinstalar juego", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            if (MessageBox.Show(this, LocalizationService.Format("¿Desinstalar {0}?\n\n{1}\n{2}\n\nSe conservarán la ficha y el historial de LauncherLess.", game.Title, copy.DisplayLabel, capability.Location), LocalizationService.Translate("Desinstalar juego"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             var result = await Task.Run(() => _uninstaller!.UninstallAsync(copy, _exitCancellation.Token));
-            if (result.ExitCode is { } code && code != 0) { _viewModel.SetStatusMessage($"El desinstalador terminó con el código {code}. Puede haberse cancelado."); return; }
+            if (result.ExitCode is { } code && code != 0) { _viewModel.SetStatusMessage(LocalizationService.Format("El desinstalador terminó con el código {0}. Puede haberse cancelado.", code)); return; }
             _pendingUninstall = copy;
             _viewModel.SetStatusMessage("Solicitud de desinstalación enviada. Se comprobará la instalación al regresar a LauncherLess.");
             await CheckPendingInstallationAsync();

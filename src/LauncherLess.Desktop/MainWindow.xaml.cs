@@ -8,6 +8,7 @@ using LauncherLess.Desktop.ViewModels;
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.ComponentModel;
+using System.Globalization;
 using System.Windows.Navigation;
 using System.Windows;
 using System.Windows.Controls;
@@ -108,7 +109,7 @@ public partial class MainWindow : Window
         _viewModel.OffersManuallyRefreshed += items => _ = RecordManualOfferRefreshAsync(items);
         _trayIcon = CreateTrayIcon();
         _syncCoordinator.ReconnectRequired += provider => Dispatcher.BeginInvoke(new Action(() =>
-            _trayIcon.ShowBalloonTip(5000, "Vuelve a conectar tu cuenta", $"La sincronización de {provider} necesita que conectes la cuenta.", Forms.ToolTipIcon.Warning)));
+            _trayIcon.ShowBalloonTip(5000, LocalizationService.Translate("Vuelve a conectar tu cuenta"), LocalizationService.Format("La sincronización de {0} necesita que conectes la cuenta.", provider), Forms.ToolTipIcon.Warning)));
         _syncCoordinator.StatusChanged += SyncCoordinator_StatusChanged;
         _syncTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         _syncTimer.Tick += async (_, _) =>
@@ -572,7 +573,7 @@ public partial class MainWindow : Window
 
     private async void ResetSettings_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this, "Restaurar el tema, el color, la biblioteca y la sincronización automática a sus valores iniciales?", "Restaurar ajustes", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (MessageBox.Show(this, LocalizationService.Translate("Restaurar el tema, el color, la biblioteca y la sincronización automática a sus valores iniciales?"), LocalizationService.Translate("Restaurar ajustes"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         _loadingSettings = true;
         _viewModel.ThemePreference = "dark";
         _viewModel.AccentPreference = "steam";
@@ -607,7 +608,7 @@ public partial class MainWindow : Window
             _viewModel.SetStatusMessage("Copia de seguridad exportada. Incluye juegos, sesiones, logros, preferencias e imágenes personalizadas manuales; las cuentas deben volver a conectarse al restaurarla.");
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo exportar la copia", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception error) { MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudo exportar la copia"), MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     private async void ImportBackup_Click(object sender, RoutedEventArgs e)
@@ -618,8 +619,11 @@ public partial class MainWindow : Window
         {
             var preview = await _backupService.InspectAsync(dialog.FileName);
             if (_exitCancellation.IsCancellationRequested) return;
-            var details = $"Copia {preview.ApplicationVersion} · {preview.CreatedAtUtc.ToLocalTime():g}\n{preview.Games:N0} juegos · {preview.Copies:N0} copias · {preview.Sessions:N0} sesiones · {preview.Achievements:N0} logros · esquema {preview.SchemaVersion}.\n\nSí: reemplazar la biblioteca actual.\nNo: combinarla con la biblioteca actual.\nCancelar: no cambiar nada.";
-            var choice = MessageBox.Show(this, details, "Restaurar copia de seguridad", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            var details = LocalizationService.Format("Copia {0} · {1}\n{2} juegos · {3} copias · {4} sesiones · {5} logros · esquema {6}.\n\nSí: reemplazar la biblioteca actual.\nNo: combinarla con la biblioteca actual.\nCancelar: no cambiar nada.",
+                preview.ApplicationVersion, preview.CreatedAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture),
+                preview.Games.ToString("N0", CultureInfo.CurrentCulture), preview.Copies.ToString("N0", CultureInfo.CurrentCulture),
+                preview.Sessions.ToString("N0", CultureInfo.CurrentCulture), preview.Achievements.ToString("N0", CultureInfo.CurrentCulture), preview.SchemaVersion);
+            var choice = MessageBox.Show(this, details, LocalizationService.Translate("Restaurar copia de seguridad"), MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (choice == MessageBoxResult.Cancel) return;
             if (choice == MessageBoxResult.No)
             {
@@ -627,12 +631,15 @@ public partial class MainWindow : Window
                 if (_exitCancellation.IsCancellationRequested) return;
                 if (merge.GroupingConflicts > 0)
                 {
-                    MessageBox.Show(this, $"La copia contiene {merge.GroupingConflicts} juego(s) cuyas copias corresponden a varios grupos de esta biblioteca. No se han cambiado datos; separa o agrupa esas copias y vuelve a revisar el respaldo.", "Hay grupos incompatibles", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(this, LocalizationService.Format("La copia contiene {0} juego(s) cuyas copias corresponden a varios grupos de esta biblioteca. No se han cambiado datos; separa o agrupa esas copias y vuelve a revisar el respaldo.", merge.GroupingConflicts), LocalizationService.Translate("Hay grupos incompatibles"), MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-                var conflictExamples = merge.ExampleTitleConflicts.Count == 0 ? "" : "\n\nTítulos distintos:\n" + string.Join("\n", merge.ExampleTitleConflicts);
-                var mergeDetails = $"Juegos nuevos: {merge.NewGames:N0} · coincidentes: {merge.MatchingGames:N0}\nConflictos de título: {merge.TitleConflicts:N0} · de portada: {merge.CoverConflicts:N0}\nConflictos manuales de metadatos e imágenes: {merge.MetadataConflicts:N0}\nSesiones nuevas: {merge.NewSessions:N0}\n\nSe conservarán títulos, portadas y grupos actuales en los juegos coincidentes. Se unirán etiquetas, colecciones y favoritos; las horas de tienda tomarán la observación más reciente.{conflictExamples}\n\n¿Combinar esta copia?";
-                if (MessageBox.Show(this, mergeDetails, "Vista previa de la combinación", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                var conflictExamples = merge.ExampleTitleConflicts.Count == 0 ? "" : "\n\n" + LocalizationService.Format("Títulos distintos:\n{0}", string.Join("\n", merge.ExampleTitleConflicts));
+                var mergeDetails = LocalizationService.Format("Juegos nuevos: {0} · coincidentes: {1}\nConflictos de título: {2} · de portada: {3}\nConflictos manuales de metadatos e imágenes: {4}\nSesiones nuevas: {5}\n\nSe conservarán títulos, portadas y grupos actuales en los juegos coincidentes. Se unirán etiquetas, colecciones y favoritos; las horas de tienda tomarán la observación más reciente.{6}\n\n¿Combinar esta copia?",
+                    merge.NewGames.ToString("N0", CultureInfo.CurrentCulture), merge.MatchingGames.ToString("N0", CultureInfo.CurrentCulture),
+                    merge.TitleConflicts.ToString("N0", CultureInfo.CurrentCulture), merge.CoverConflicts.ToString("N0", CultureInfo.CurrentCulture),
+                    merge.MetadataConflicts.ToString("N0", CultureInfo.CurrentCulture), merge.NewSessions.ToString("N0", CultureInfo.CurrentCulture), conflictExamples);
+                if (MessageBox.Show(this, mergeDetails, LocalizationService.Translate("Vista previa de la combinación"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             }
             await using var maintenance = await EnterBackupMaintenanceAsync(_exitCancellation.Token);
             if (choice == MessageBoxResult.Yes) await _backupService.RestoreReplaceAsync(dialog.FileName);
@@ -726,7 +733,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception exception)
         {
-            MessageBox.Show(this, exception.Message, "No se pudo guardar el juego", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, LocalizationService.Translate(exception.Message), LocalizationService.Translate("No se pudo guardar el juego"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -734,7 +741,7 @@ public partial class MainWindow : Window
     {
         var section = (sender as FrameworkElement)?.Tag?.ToString();
         var release = section == "Emuladores" ? "0.5.0-beta.1" : "0.3.0-alpha.1";
-        _viewModel.SetStatusMessage($"{section} se incorporará progresivamente. Primera versión prevista: {release}.");
+        _viewModel.SetStatusMessage(LocalizationService.Format("{0} se incorporará progresivamente. Primera versión prevista: {1}.", section, release));
     }
 
     private async void SyncSteam_Click(object sender, RoutedEventArgs e)

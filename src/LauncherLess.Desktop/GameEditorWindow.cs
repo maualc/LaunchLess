@@ -45,7 +45,7 @@ public sealed class GameEditorWindow : Window
         var heading = new TextBlock { Text = LocalizationService.Translate("Editar juego"), FontSize = 25, Margin = new Thickness(0, 0, 0, 15) };
         DockPanel.SetDock(heading, Dock.Top); root.Children.Add(heading);
         var tabs = new TabControl(); root.Children.Add(tabs);
-        var general = new StackPanel(); _title.Text = game.Title; _platform.Text = game.Platform; _tags.Text = game.Tags;
+        var general = new StackPanel(); _title.Text = game.Title; _platform.Text = game.Platform is "Emulación" or "Emulation" ? LocalizationService.Translate("Emulación") : game.Platform; _tags.Text = game.Tags;
         Field(general, "Nombre", _title); Field(general, "Plataforma", _platform); Field(general, "Etiquetas", _tags);
         foreach (var copy in game.Copies.Where(copy => copy.Store is "Equipo" or "Emulador"))
         {
@@ -78,14 +78,15 @@ public sealed class GameEditorWindow : Window
                 general.Children.Add(Label("Compatibilidad de mando por copia (Emulador: confirma también su configuración)"));
                 foreach (var copy in game.Copies)
                 {
-                    var choices = new[] { "Automática", "Completa (configuración verificada)", "Parcial", "Sin soporte", "Desconocida" };
+                    var choices = new[] { "Automática", "Completa (configuración verificada)", "Parcial", "Sin soporte", "Desconocida" }
+                        .Select(LocalizationService.Translate).ToArray();
                     var saved = await _store.GetPreferenceAsync(ControllerLibraryService.OverrideKey(copy));
                     var selector = new ComboBox { ItemsSource = choices, SelectedIndex = saved switch { "Full" => 1, "Partial" => 2, "Unsupported" => 3, "Unknown" => 4, _ => 0 } };
-                    Field(general, copy.DisplayLabel + " · mando", selector); _controllerSupport.Add((copy, selector));
+                    Field(general, LocalizationService.Format("{0} · mando", copy.DisplayLabel), selector); _controllerSupport.Add((copy, selector));
                 }
                 _save.IsEnabled = true;
             }
-            catch (Exception error) { _status.Text = error.Message; }
+            catch (Exception error) { _status.Text = LocalizationService.Translate(error.Message); }
         };
         Closing += (_, e) => { if (_saving) e.Cancel = true; };
     }
@@ -103,12 +104,12 @@ public sealed class GameEditorWindow : Window
         foreach (var role in Enum.GetValues<MetadataImageRole>())
         {
             var roleName = role switch { MetadataImageRole.Cover => "Carátula", MetadataImageRole.Background => "Fondo", _ => "Icono" };
-            var path = new TextBlock { Text = snapshot.Images.TryGetValue(role, out var image) ? image.LocalPath : "Sin imagen manual", TextWrapping = TextWrapping.Wrap };
+            var path = new TextBlock { Text = snapshot.Images.TryGetValue(role, out var image) ? image.LocalPath : LocalizationService.Translate("Sin imagen manual"), TextWrapping = TextWrapping.Wrap };
             _metadataPanel.Children.Add(Label(roleName)); _metadataPanel.Children.Add(path);
             var buttons = new WrapPanel();
             buttons.Children.Add(ActionButton("Elegir archivo…", () =>
             {
-                var picker = new OpenFileDialog { Filter = "Imágenes|*.png;*.jpg;*.jpeg;*.bmp;*.gif", CheckFileExists = true };
+                var picker = new OpenFileDialog { Filter = $"{LocalizationService.Translate("Imágenes")}|*.png;*.jpg;*.jpeg;*.bmp;*.gif", CheckFileExists = true };
                 if (picker.ShowDialog(this) == true) { _images[role] = new(MetadataChangeAction.Set, LocalPath: picker.FileName); path.Text = picker.FileName; }
                 return Task.CompletedTask;
             }));
@@ -117,7 +118,7 @@ public sealed class GameEditorWindow : Window
         }
         _metadataPanel.Children.Add(ActionButton("Buscar datos e imágenes del proveedor…", async () =>
         {
-            if (MessageBox.Show(this, "La búsqueda tiene su propia vista previa y guardado. Se descartarán los cambios de metadatos que aún no hayas guardado en este editor. ¿Continuar?", "Buscar metadatos", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            if (MessageBox.Show(this, LocalizationService.Translate("La búsqueda tiene su propia vista previa y guardado. Se descartarán los cambios de metadatos que aún no hayas guardado en este editor. ¿Continuar?"), LocalizationService.Translate("Buscar metadatos"), MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             new MetadataManagerWindow(_store, _metadata, _game.Id, singleGame: true) { Owner = this }.ShowDialog();
             _images.Clear(); await LoadMetadataAsync();
         }));
@@ -133,7 +134,9 @@ public sealed class GameEditorWindow : Window
             var preview = await _metadata.CreateManualPreviewAsync([_game.Id], fields, _images);
             var routes = _routes.Where(row => row.Path.Text != row.Copy.LaunchTarget || row.Arguments.Text != row.Copy.Arguments || row.Directory.Text != row.Copy.WorkingDirectory || row.Copy.Store == "Emulador" && row.Rom.Text != row.Copy.ExternalId)
                 .Select(row => new LocalCopyUpdate(row.Copy.Id, row.Path.Text.Trim(), row.Arguments.Text, row.Directory.Text.Trim(), row.Rom.Text.Trim())).ToArray();
-            var update = new GameDetailsUpdate(_game.Id, _title.Text, _platform.Text, _tags.Text, _favorite.IsChecked == true, _hidden.IsChecked == true,
+            var platform = _platform.Text.Trim();
+            if (string.Equals(platform, LocalizationService.Translate("Emulación"), StringComparison.OrdinalIgnoreCase)) platform = "Emulación";
+            var update = new GameDetailsUpdate(_game.Id, _title.Text, platform, _tags.Text, _favorite.IsChecked == true, _hidden.IsChecked == true,
                 _collections.Where(row => row.Toggle.IsChecked == true).Select(row => row.Collection.Id).ToArray(), string.IsNullOrWhiteSpace(_newCollection.Text) ? [] : [_newCollection.Text], routes);
             await using (await _gate.EnterAsync()) await _store.SaveGameDetailsAsync(update);
             var savedGame = (await _store.GetGamesAsync("", _hidden.IsChecked == true ? "hidden" : "all", LibraryStore.AllCollectionsId)).First(game => game.Id == _game.Id);
@@ -149,22 +152,22 @@ public sealed class GameEditorWindow : Window
             {
                 var result = await _metadata.ApplyPreviewAsync(preview);
                 if (result.Items.Any(item => item.State is not (MetadataApplyState.Applied or MetadataApplyState.Unchanged)))
-                    throw new InvalidOperationException("La información general está guardada. No se aplicaron todos los metadatos; revisa los cambios y vuelve a intentarlo.");
+                    throw new InvalidOperationException(LocalizationService.Translate("La información general está guardada. No se aplicaron todos los metadatos; revisa los cambios y vuelve a intentarlo."));
             }
             OrganizeCopiesRequested = organize; _saving = false; DialogResult = true;
         }
-        catch (Exception error) { _status.Text = error.Message; }
+        catch (Exception error) { _status.Text = LocalizationService.Translate(error.Message); }
         finally { _saving = false; _save.IsEnabled = true; IsEnabled = true; }
     }
     private static TextBox Input(string value = "") => new() { Text = value, Margin = new Thickness(0, 3, 0, 10) };
-    private static TextBlock Label(string value) => new() { Text = value, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 4) };
+    private static TextBlock Label(string value) => new() { Text = LocalizationService.Translate(value), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 4) };
     private static void Field(Panel panel, string label, UIElement input) { panel.Children.Add(Label(label)); panel.Children.Add(input); }
-    private static TabItem Tab(string name, UIElement content) => new() { Header = name, Content = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(4, 12, 4, 0) } };
+    private static TabItem Tab(string name, UIElement content) => new() { Header = LocalizationService.Translate(name), Content = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(4, 12, 4, 0) } };
     private Button ActionButton(string text, Func<Task> action)
     {
-        var button = new Button { Content = text, Margin = new Thickness(0, 6, 8, 4), HorizontalAlignment = HorizontalAlignment.Left };
+        var button = new Button { Content = LocalizationService.Translate(text), Margin = new Thickness(0, 6, 8, 4), HorizontalAlignment = HorizontalAlignment.Left };
         button.SetResourceReference(StyleProperty, "SecondaryButton");
-        button.Click += async (_, _) => { try { button.IsEnabled = false; await action(); } catch (Exception error) { _status.Text = error.Message; } finally { button.IsEnabled = true; } };
+        button.Click += async (_, _) => { try { button.IsEnabled = false; await action(); } catch (Exception error) { _status.Text = LocalizationService.Translate(error.Message); } finally { button.IsEnabled = true; } };
         return button;
     }
     private static string FieldName(GameMetadataField field) => field switch

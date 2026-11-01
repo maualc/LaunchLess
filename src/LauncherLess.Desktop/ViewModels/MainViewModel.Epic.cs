@@ -1,5 +1,6 @@
 using LauncherLess.Desktop.Models.Epic;
 using LauncherLess.Desktop.Services.Epic;
+using System.Globalization;
 
 namespace LauncherLess.Desktop.ViewModels;
 
@@ -69,7 +70,9 @@ public sealed partial class MainViewModel
             IsEpicConnected = saved is not null;
             EpicStateLabel=IsEpicConnected?"Sesión guardada":"Sin conexión";
             EpicDisplayName = saved is { } state ? string.IsNullOrWhiteSpace(state.Account.DisplayName) ? "Cuenta Epic conectada" : state.Account.DisplayName : "Sin cuenta conectada";
-            EpicLastSyncLabel = saved?.Account.LastSyncUtc is { } last ? $"Última sincronización: {last.ToLocalTime():g}" : "Biblioteca de cuenta pendiente de sincronizar";
+            EpicLastSyncLabel = saved?.Account.LastSyncUtc is { } last
+                ? LocalizationService.Format("Última sincronización: {0}", last.ToLocalTime().ToString("g", CultureInfo.CurrentCulture))
+                : "Biblioteca de cuenta pendiente de sincronizar";
             EpicStatus = IsEpicConnected ? "Sesión guardada. Sincroniza para comprobar y actualizar la biblioteca." : "Conecta tu cuenta para importar también juegos no instalados.";
             _epicOnlyInstalled = await _store.GetPreferenceAsync("epic.onlyInstalled", ct) == "true";
             OnPropertyChanged(nameof(EpicOnlyInstalled));
@@ -115,8 +118,8 @@ public sealed partial class MainViewModel
             ResetLibraryFilters();
             if (!await RefreshAsync(ct)) { EpicStateLabel="Error al recargar";EpicStatus = "Epic se guardó, pero la vista no pudo recargarse. Pulsa Actualizar para reintentar."; return report.TotalItems; }
             SelectedPageIndex = 0; IsLibraryHome = true;
-            EpicStatus = $"Epic actualizado: {report.TotalItems} elementos · {report.Added} juegos añadidos · {report.Updated} copias actualizadas · {report.Linked} vinculadas · {report.Installed} instalados · {report.Excluded} excluidos · {report.Pending} pendientes de catálogo.";
-            EpicStatus += $" Fichas con metadatos de Epic: {report.MetadataUpdated} · horas actualizadas: {report.PlaytimeUpdated} · sin datos de horas: {report.PlaytimeUnavailable} · medios: {report.MediaUpdated} · tareas de medios/horas pendientes: {report.EnrichmentPending}.";
+            EpicStatus = LocalizationService.Format("Epic actualizado: {0} elementos · {1} juegos añadidos · {2} copias actualizadas · {3} vinculadas · {4} instalados · {5} excluidos · {6} pendientes de catálogo.", report.TotalItems, report.Added, report.Updated, report.Linked, report.Installed, report.Excluded, report.Pending);
+            EpicStatus += " " + LocalizationService.Format("Fichas con metadatos de Epic: {0} · horas actualizadas: {1} · sin datos de horas: {2} · medios: {3} · tareas de medios/horas pendientes: {4}.", report.MetadataUpdated, report.PlaytimeUpdated, report.PlaytimeUnavailable, report.MediaUpdated, report.EnrichmentPending);
             EpicStateLabel=report.Pending>0 || report.EnrichmentPending>0 ? "Actualizado con datos pendientes":"Conectado · biblioteca actualizada";
             if (!report.InstallationComplete) EpicStatus += " Algunas instalaciones no se pudieron verificar; se conservaron sus datos anteriores.";
             StatusMessage = EpicStatus;

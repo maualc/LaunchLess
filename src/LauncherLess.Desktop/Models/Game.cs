@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Services;
+using System.Globalization;
 
 namespace LauncherLess.Desktop.Models;
 
@@ -48,13 +49,13 @@ public sealed record Game(
 
     public string SourcesLabel => string.Join(" · ", Copies.Select(copy => copy.DisplayLabel).Distinct());
 
-    public string CopiesLabel => Copies.Count > 1 ? LocalizationService.Translate($"{Copies.Count} copias disponibles") : SourcesLabel;
+    public string CopiesLabel => Copies.Count > 1 ? LocalizationService.Format("{0} copias disponibles", Copies.Count) : SourcesLabel;
 
     public string PlaytimeLabel => PlaytimeSeconds==0 && Copies.Count>0 && Copies.All(c=>c.Store is "Epic" or "GOG" && c.PlaytimeState=="Unknown") ? LocalizationService.Translate("Horas sin datos") : FormatDuration(PlaytimeSeconds);
 
-    public string LastPlayedLabel => LocalizationService.Translate(LastPlayedAtUtc is null
-        ? PlaytimeSeconds > 0 ? "Última partida no disponible" : "Sin última partida registrada"
-        : $"Última partida {LastPlayedAtUtc.Value.ToLocalTime():d MMM yyyy}");
+    public string LastPlayedLabel => LastPlayedAtUtc is null
+        ? LocalizationService.Translate(PlaytimeSeconds > 0 ? "Última partida no disponible" : "Sin última partida registrada")
+        : LocalizationService.Format("Última partida {0}", LastPlayedAtUtc.Value.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture));
 
     public string Initials => string.Concat(Title.Split(' ', StringSplitOptions.RemoveEmptyEntries)
         .Take(2).Select(word => char.ToUpperInvariant(word[0])));
@@ -111,11 +112,11 @@ public sealed record GameCopy(
 {
     public string PlaytimeLabel => Store == "Epic" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? LocalizationService.Translate("Horas sin datos")
         : Store == "GOG" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? LocalizationService.Translate("Horas sin datos") : Game.FormatDuration(PlaytimeSeconds);
-    public string PlaytimeStatusLabel => LocalizationService.Translate(Store == "Epic" ? PlaytimeState switch
-        { "Available" => $"Horas importadas de {DisplayLabel}", "Stale" => "Horas guardadas · actualización pendiente", _ => "" }
+    public string PlaytimeStatusLabel => Store == "Epic" ? PlaytimeState switch
+        { "Available" => LocalizationService.Format("Horas importadas de {0}", DisplayLabel), "Stale" => LocalizationService.Translate("Horas guardadas · actualización pendiente"), _ => "" }
         : Store == "GOG" ? PlaytimeState switch
-        { "Available" => $"Horas importadas de {DisplayLabel}", "Stale" => "Horas guardadas · actualización pendiente", _ => $"{DisplayLabel} aún no ha proporcionado las horas" }
-        : "");
+        { "Available" => LocalizationService.Format("Horas importadas de {0}", DisplayLabel), "Stale" => LocalizationService.Translate("Horas guardadas · actualización pendiente"), _ => LocalizationService.Format("{0} aún no ha proporcionado las horas", DisplayLabel) }
+        : "";
 
     public string DisplayLabel => LocalizationService.Translate(Store switch
     {

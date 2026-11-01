@@ -49,7 +49,7 @@ public partial class AddGameWindow : Window
         var dialog = new OpenFileDialog
         {
             Title = LocalizationService.Translate("Selecciona el ejecutable del juego"),
-            Filter = "Aplicaciones de Windows (*.exe)|*.exe",
+            Filter = $"{LocalizationService.Translate("Aplicaciones de Windows")} (*.exe)|*.exe",
             CheckFileExists = true,
             Multiselect = false,
             InitialDirectory = Directory.Exists(WorkingDirectoryInput.Text)
@@ -96,7 +96,7 @@ public partial class AddGameWindow : Window
         var dialog = new OpenFileDialog
         {
             Title = LocalizationService.Translate("Selecciona el archivo de juego o ROM"),
-            Filter = "Todos los archivos|*.*",
+            Filter = $"{LocalizationService.Translate("Todos los archivos")}|*.*",
             CheckFileExists = true,
             Multiselect = false,
             InitialDirectory = Directory.Exists(WorkingDirectoryInput.Text)
@@ -121,7 +121,7 @@ public partial class AddGameWindow : Window
         var dialog = new OpenFileDialog
         {
             Title = LocalizationService.Translate("Selecciona una imagen de carátula"),
-            Filter = "Imágenes|*.png;*.jpg;*.jpeg;*.webp;*.bmp",
+            Filter = $"{LocalizationService.Translate("Imágenes")}|*.png;*.jpg;*.jpeg;*.webp;*.bmp",
             CheckFileExists = true,
             Multiselect = false
         };
@@ -180,9 +180,11 @@ public partial class AddGameWindow : Window
             arguments = string.IsNullOrWhiteSpace(arguments) ? "{rom}" : $"{arguments} {{rom}}";
         }
 
+        var platform = PlatformInput.Text.Trim();
+        if (isEmulated && string.Equals(platform, LocalizationService.Translate("Emulación"), StringComparison.OrdinalIgnoreCase)) platform = "Emulación";
         Draft = new GameDraft(
             TitleInput.Text,
-            PlatformInput.Text,
+            platform,
             path,
             arguments,
             WorkingDirectoryInput.Text,
@@ -207,16 +209,16 @@ public partial class AddGameWindow : Window
         RomLabel.Visibility = visibility;
         RomInput.Visibility = visibility;
         RomBrowseButton.Visibility = visibility;
-        ExecutableLabel.Text = isEmulated ? "Ejecutable del emulador" : "Ejecutable";
-        DialogHint.Text = isEmulated
+        ExecutableLabel.Text = LocalizationService.Translate(isEmulated ? "Ejecutable del emulador" : "Ejecutable");
+        DialogHint.Text = LocalizationService.Translate(isEmulated
             ? "Usa {rom} en los argumentos para insertar la ruta de la ROM. El tiempo se registrará mientras el emulador permanezca abierto."
-            : "LauncherLess registrará el tiempo que el juego de Windows permanezca abierto.";
+            : "LauncherLess registrará el tiempo que el juego de Windows permanezca abierto.");
 
         if (isEmulated)
         {
             if (string.Equals(PlatformInput.Text.Trim(), "Windows", StringComparison.OrdinalIgnoreCase))
             {
-                PlatformInput.Text = "Emulación";
+                PlatformInput.Text = LocalizationService.Translate("Emulación");
             }
 
             if (string.IsNullOrWhiteSpace(ArgumentsInput.Text))
@@ -224,7 +226,8 @@ public partial class AddGameWindow : Window
                 ArgumentsInput.Text = "{rom}";
             }
         }
-        else if (string.Equals(PlatformInput.Text.Trim(), "Emulación", StringComparison.OrdinalIgnoreCase))
+        else if (string.Equals(PlatformInput.Text.Trim(), "Emulación", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(PlatformInput.Text.Trim(), LocalizationService.Translate("Emulación"), StringComparison.OrdinalIgnoreCase))
         {
             PlatformInput.Text = "Windows";
         }
@@ -237,7 +240,7 @@ public partial class AddGameWindow : Window
 
     private void ShowError(string message)
     {
-        ErrorMessage.Text = message;
+        ErrorMessage.Text = LocalizationService.Translate(message);
         ErrorMessage.Visibility = Visibility.Visible;
     }
 }

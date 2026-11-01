@@ -21,13 +21,13 @@ public sealed partial class MainViewModel
         }
         try
         {
-            IsLoading = true; StatusMessage = $"Importando la biblioteca de {snapshot.Provider}…";
+            IsLoading = true; StatusMessage = LocalizationService.Format("Importando la biblioteca de {0}…", snapshot.Provider);
             var report = await Task.Run(() => _store.ApplyAccountLibraryAsync(snapshot, ct), ct);
             await LoadAccountLibrariesAsync(ct);
             await RefreshAsync(ct);
-            StatusMessage = $"{snapshot.Provider}: {report.Total} juegos · {report.Added} añadidos · {report.Linked} copias agrupadas · {report.Updated} actualizados.";
+            StatusMessage = LocalizationService.Format("{0}: {1} juegos · {2} añadidos · {3} copias agrupadas · {4} actualizados.", snapshot.Provider, report.Total, report.Added, report.Linked, report.Updated);
         }
-        catch { StatusMessage = $"No se pudo guardar la biblioteca de {snapshot.Provider}. Los juegos guardados se conservan."; if (throwOnFailure) throw; }
+        catch { StatusMessage = LocalizationService.Format("No se pudo guardar la biblioteca de {0}. Los juegos guardados se conservan.", snapshot.Provider); if (throwOnFailure) throw; }
         finally { IsLoading = false; }
     }
 }

@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models.Offers;
+using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Offers;
 using Forms = System.Windows.Forms;
 
@@ -90,7 +91,7 @@ public partial class MainWindow
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception error)
         {
-            await Dispatcher.InvokeAsync(() => _viewModel.SetStatusMessage($"No se pudieron revisar las alertas de precio: {error.Message}"));
+            await Dispatcher.InvokeAsync(() => _viewModel.SetStatusMessage(LocalizationService.Format("No se pudieron revisar las alertas de precio: {0}", LocalizationService.Translate(error.Message))));
         }
 
         await DeliverPendingOfferNotificationsAsync(cancellationToken);
@@ -116,7 +117,7 @@ public partial class MainWindow
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception error)
         {
-            await Dispatcher.InvokeAsync(() => _viewModel.SetStatusMessage($"No se pudieron mostrar las alertas de precio: {error.Message}"));
+            await Dispatcher.InvokeAsync(() => _viewModel.SetStatusMessage(LocalizationService.Format("No se pudieron mostrar las alertas de precio: {0}", LocalizationService.Translate(error.Message))));
         }
     }
 
@@ -130,7 +131,7 @@ public partial class MainWindow
             if (dialog.IsUnlinkRequested) await _viewModel.RemoveOfferLinkAsync(listing, _exitCancellation.Token);
             else if (dialog.SelectedGame is { } game) await _viewModel.LinkOfferToGameAsync(listing, game, _exitCancellation.Token);
         }
-        catch (Exception error) { _viewModel.SetStatusMessage($"No se pudo guardar el vínculo: {error.Message}"); }
+        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el vínculo: {0}", LocalizationService.Translate(error.Message))); }
     }
 
     private async void ConfigureOfferWatch_Click(object sender, RoutedEventArgs e)
@@ -160,10 +161,10 @@ public partial class MainWindow
                 && rule.CountryCode.Equals(listing.Offer.CountryCode, StringComparison.OrdinalIgnoreCase));
             if (updated is not null) await _offersCache.ClearPriceObservationAsync(updated.Id, _exitCancellation.Token);
             _viewModel.SetStatusMessage(dialog.NotificationsEnabled
-                ? $"Alerta de precio guardada para {listing.Offer.Title}."
-                : $"Objetivo guardado para {listing.Offer.Title}; las notificaciones están desactivadas.");
+                ? LocalizationService.Format("Alerta de precio guardada para {0}.", listing.Offer.Title)
+                : LocalizationService.Format("Objetivo guardado para {0}; las notificaciones están desactivadas.", listing.Offer.Title));
         }
-        catch (Exception error) { _viewModel.SetStatusMessage($"No se pudo guardar la alerta de precio: {error.Message}"); }
+        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar la alerta de precio: {0}", LocalizationService.Translate(error.Message))); }
     }
 
     private static string TruncateBalloon(string value, int maxLength)

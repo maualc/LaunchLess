@@ -195,7 +195,7 @@ public sealed partial class ControllerWindow
             var metadata = await Task.Run(() => _store.GetMetadataSnapshotAsync(gameId));
             if (_closed || _detail?.Id != gameId || generation != _detailsRenderGeneration) return;
             var value = metadata.GetDisplayValue(GameMetadataField.Description);
-            target.Text = value.Length > 0 ? value : "Descripción no disponible.";
+            target.Text = value.Length > 0 ? value : LocalizationService.Translate("Descripción no disponible.");
             fullDescription.Visibility = value.Length > 160 ? Visibility.Visible : Visibility.Collapsed;
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -227,8 +227,8 @@ public sealed partial class ControllerWindow
     {
         var capability = await _gameInstall.GetCapabilityAsync(copy);
         if (_closed || _screen != "Inicio" || _detail is not null || _focusedGame != game.Id || !button.IsVisible) return;
-        button.Content = capability.Label;
-        AutomationProperties.SetName(button, capability.Label);
+        button.Content = LocalizationService.Translate(capability.Label);
+        AutomationProperties.SetName(button, LocalizationService.Translate(capability.Label));
     }
 
     private async Task ToggleDetailFavoriteAsync(Game game, int generation)
@@ -272,16 +272,16 @@ public sealed partial class ControllerWindow
                 else
                     await _gameInstall.RequestInstallAsync(copy);
                 if (copy.Store is "Epic" or "GOG") return;
-                _notice.Text = LocalizationService.Translate("Instalación solicitada en ") + copy.Store + ". Vuelve a LauncherLess al terminar para actualizar el estado.";
+                _notice.Text = LocalizationService.Format("Instalación solicitada en {0}. Vuelve a LauncherLess al terminar para actualizar el estado.", copy.Store);
                 return;
             }
             if (capability.OpensStorePage)
             {
                 await _gameInstall.OpenStorePageAsync(copy);
-                _notice.Text = capability.Reason;
+                _notice.Text = LocalizationService.Translate(capability.Reason);
                 return;
             }
-            fallbackReason = capability.Reason;
+            fallbackReason = LocalizationService.Translate(capability.Reason);
         }
         await LaunchAsync(game, copy);
         if (fallbackReason.Length > 0) _notice.Text = fallbackReason + " " + _vm.StatusMessage;
@@ -406,12 +406,12 @@ public sealed partial class ControllerWindow
         else if (verified.Length > 0)
             count.Text = complete
                 ? (unlocked == verified.Length
-                    ? LocalizationService.Translate($"{unlocked} de {verified.Length} · Completado al 100 %")
+                    ? LocalizationService.Format("{0} de {1} · Completado al 100 %", unlocked, verified.Length)
                     : LocalizationService.Format("{0} de {1} · {2} completado", unlocked, verified.Length,
                         ((double)unlocked / verified.Length).ToString("P0", CultureInfo.CurrentCulture)))
                 : (known == 0
-                    ? LocalizationService.Translate($"{verified.Length} logros en el catálogo · progreso desconocido")
-                    : LocalizationService.Translate($"{unlocked} de {verified.Length} desbloqueados · progreso incompleto"));
+                    ? LocalizationService.Format("{0} logros en el catálogo · progreso desconocido", verified.Length)
+                    : LocalizationService.Format("{0} de {1} desbloqueados · progreso incompleto", unlocked, verified.Length));
         else
         {
             var synchronizedStatus = view.Status.Contains("Progreso sincronizado", StringComparison.OrdinalIgnoreCase);

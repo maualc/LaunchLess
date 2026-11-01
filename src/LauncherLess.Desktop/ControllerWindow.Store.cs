@@ -262,7 +262,7 @@ public sealed partial class ControllerWindow
         _storeContent.Children.Add(grid);
         var paging = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         paging.Children.Add(StoreButton("Anterior", () => { _storePage = Math.Max(0, _storePage - 1); _storeReturnFocusKey = results[_storePage * pageSize].OfferKey; RenderControllerStore(); }));
-        paging.Children.Add(Text($"Página {_storePage + 1} / {(results.Count + pageSize - 1) / pageSize} · {results.Count} ofertas", 18));
+        paging.Children.Add(Text(LocalizationService.Format("Página {0} / {1} · {2} ofertas", _storePage + 1, (results.Count + pageSize - 1) / pageSize, results.Count), 18));
         paging.Children.Add(StoreButton("Siguiente", () => { if ((_storePage + 1) * pageSize < results.Count) _storePage++; _storeReturnFocusKey = results[Math.Min(results.Count - 1, _storePage * pageSize)].OfferKey; RenderControllerStore(); }));
         _storeContent.Children.Add(paging);
     }
@@ -422,21 +422,27 @@ public sealed partial class ControllerWindow
     private void ShowControllerStoreFilters()
     {
         var panel = new StackPanel(); panel.Children.Add(Text("Filtros de ofertas", 28));
-        var stores = new[] { "Todas las tiendas", "Steam", "Epic Games Store", "GOG", "Humble", "Green Man Gaming" };
-        var store = new ComboBox { ItemsSource = stores, SelectedItem = _storeQuery.Store ?? stores[0], MinHeight = 52, FontSize = 18 };
+        var stores = new[]
+        {
+            new LocalizedOption("", LocalizationService.Translate("Todas las tiendas")),
+            new LocalizedOption("Steam", "Steam"), new LocalizedOption("Epic Games Store", "Epic Games Store"),
+            new LocalizedOption("GOG", "GOG"), new LocalizedOption("Humble", "Humble"),
+            new LocalizedOption("Green Man Gaming", "Green Man Gaming")
+        };
+        var store = new ComboBox { ItemsSource = stores, DisplayMemberPath = nameof(LocalizedOption.Label), SelectedValuePath = nameof(LocalizedOption.Id), SelectedValue = _storeQuery.Store ?? "", MinHeight = 52, FontSize = 18 };
         panel.Children.Add(Text("Tienda", 17)); panel.Children.Add(store);
-        var support = new ComboBox { ItemsSource = new[] { "Todos los juegos", "Compatible con mando", "Solo soporte completo" }, SelectedIndex = (int)_storeQuery.Support, MinHeight = 52, FontSize = 18 };
+        var support = new ComboBox { ItemsSource = new[] { "Todos los juegos", "Compatible con mando", "Solo soporte completo" }.Select(LocalizationService.Translate).ToArray(), SelectedIndex = (int)_storeQuery.Support, MinHeight = 52, FontSize = 18 };
         panel.Children.Add(Text("Compatibilidad", 17)); panel.Children.Add(support);
         var current = _storeSnapshot is null ? [] : ControllerStoreCatalogService.Query(_storeSnapshot, _storeQuery);
         var mixedCurrencies = current.Where(item => item.Offer.CurrentPrice is not null).Select(item => item.Offer.CurrentPrice!.Currency).Distinct(StringComparer.OrdinalIgnoreCase).Skip(1).Any();
         var sortValues = mixedCurrencies ? new[] { ControllerStoreSort.Recommended, ControllerStoreSort.DiscountDescending, ControllerStoreSort.Title } : Enum.GetValues<ControllerStoreSort>();
-        var sortLabels = sortValues.Select(value => value switch { ControllerStoreSort.Recommended => "Recomendados", ControllerStoreSort.DiscountDescending => "Mayor descuento", ControllerStoreSort.Title => "Título", _ => "Precio ascendente" }).ToArray();
+        var sortLabels = sortValues.Select(value => LocalizationService.Translate(value switch { ControllerStoreSort.Recommended => "Recomendados", ControllerStoreSort.DiscountDescending => "Mayor descuento", ControllerStoreSort.Title => "Título", _ => "Precio ascendente" })).ToArray();
         var sort = new ComboBox { ItemsSource = sortLabels, SelectedIndex = Math.Max(0, Array.IndexOf(sortValues, _storeQuery.Sort)), MinHeight = 52, FontSize = 18 };
         panel.Children.Add(Text("Ordenar por", 17)); panel.Children.Add(sort);
         panel.Children.Add(StoreButton("Aplicar filtros", () =>
         {
-            var selectedStore = store.SelectedItem?.ToString();
-            _storeQuery = _storeQuery with { Store = selectedStore == stores[0] ? null : selectedStore,
+            var selectedStore = store.SelectedValue?.ToString();
+            _storeQuery = _storeQuery with { Store = string.IsNullOrEmpty(selectedStore) ? null : selectedStore,
                 Support = (ControllerStoreSupportFilter)Math.Clamp(support.SelectedIndex, 0, 2),
                 Sort = sortValues[Math.Clamp(sort.SelectedIndex, 0, sortValues.Length - 1)] };
             _storePage = 0; Dismiss(); RenderControllerStore();
@@ -530,7 +536,7 @@ public sealed partial class ControllerWindow
         _storeContent.Children.Add(Text(message, 17)); _storeContent.Children.Add(StoreButton("Reintentar", () => _ = Safe(LoadControllerStoreAsync)));
     }
 
-    private static string CategoryLabel(ControllerStoreCategory category) => category switch
+    private static string CategoryLabel(ControllerStoreCategory category) => LocalizationService.Translate(category switch
     {
         ControllerStoreCategory.Featured => "Destacados",
         ControllerStoreCategory.Popular => "Populares",
@@ -538,7 +544,7 @@ public sealed partial class ControllerWindow
         ControllerStoreCategory.Giveaways => "Juegos gratis",
         ControllerStoreCategory.Tracked => "Seguimiento",
         _ => "Todas las ofertas"
-    };
+    });
 
     private static string StoreDiscountText(GameOffer offer) => offer.Kind == GameOfferKind.Giveaway
         ? LocalizationService.Translate("Gratis") : offer.DiscountPercent is { } value ? $"-{value}%" : LocalizationService.Translate("Oferta");
