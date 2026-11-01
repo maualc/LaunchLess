@@ -41,6 +41,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private DateTime _sampleUtc;
     private double _scrollX, _scrollY;
     public event Action? FocusNavigation;
+    public event Action? ControllerContentChanged;
     public bool ControllerToolbar => _toolbar;
     public bool KeyboardVisible => _keyboard.Visibility == Visibility.Visible;
     public string SelectedProvider => _current?.Store.Id ?? "Steam";
@@ -86,7 +87,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     {
         var localizedLabel = LocalizationService.Translate(label);
         var button = new Button { Content = localizedLabel, Padding = new Thickness(11, 8, 11, 8), Margin = new Thickness(0, 0, 6, 6), MinHeight = 38 };
-        button.SetResourceReference(StyleProperty, "SecondaryButton"); AutomationProperties.SetName(button, localizedLabel);
+        ConsoleComponents.StyleButton(button, _controller); AutomationProperties.SetName(button, localizedLabel);
         button.Click += (_, _) => { try { action(); } catch { _notice.Text = LocalizationService.Translate("No se pudo completar la acción. Vuelve a intentarlo."); } };
         return button;
     }
@@ -135,6 +136,22 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     public void SetControllerMode(bool controller)
     {
         Deactivate(); _controller = controller; TextElement.SetFontSize(this, controller ? 15 : 14);
+        foreach (var button in _selectors.Children.OfType<Button>().Concat(_controls.Children.OfType<Button>()))
+            ConsoleComponents.StyleButton(button, controller);
+        foreach (var button in _navigationButtons.Keys) ConsoleComponents.StyleButton(button, controller);
+        foreach (var button in _keys) ConsoleComponents.StyleButton(button, controller);
+        ConsoleComponents.StyleTextBox(_address, controller);
+        RefreshProviderSelection();
+        if (controller)
+        {
+            _keyboard.CornerRadius = new CornerRadius(0);
+            _keyboard.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
+        }
+        else
+        {
+            _keyboard.ClearValue(FrameworkElement.StyleProperty);
+            _keyboard.CornerRadius = new CornerRadius(10);
+        }
         foreach (var (button, icon) in _navigationButtons)
         {
             button.Width = controller ? 34 : 38;
@@ -229,10 +246,31 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
             if (page.Core is { } core) core.IsMuted = page != host;
         }
         _current = host; host.Visibility = Visibility.Visible;
-        foreach (var button in _selectors.Children.OfType<Button>())
-            button.SetResourceReference(Border.BorderBrushProperty, Equals(button.Tag, host.Store.Id) ? "AccentBrush" : "LineBrush");
+        RefreshProviderSelection();
         _toolbar = false; _pointer = new(Math.Max(0, ActualWidth / 2), Math.Max(0, ActualHeight / 2));
         UpdateAddress(); _notice.Text = "";
+    }
+
+    private void RefreshProviderSelection()
+    {
+        foreach (var button in _selectors.Children.OfType<Button>())
+        {
+            var selected = Equals(button.Tag, _current?.Store.Id);
+            if (_controller)
+            {
+                if (selected) button.SetResourceReference(BackgroundProperty, "SelectedBrush");
+                else button.Background = Brushes.Transparent;
+                button.BorderThickness = selected ? new Thickness(1) : new Thickness(0);
+                if (selected) button.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+                else button.BorderBrush = Brushes.Transparent;
+            }
+            else
+            {
+                button.ClearValue(BackgroundProperty);
+                button.ClearValue(Border.BorderBrushProperty);
+                button.ClearValue(Border.BorderThicknessProperty);
+            }
+        }
     }
 
     private void UpdateAddress()
@@ -390,6 +428,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         foreach (var entry in new (string Label, Action Action)[] { ("Espacio", () => SendText(" ")), ("Borrar", () => SendKey(0x08)), ("Mayús", () => { _shift = !_shift; RenderKeyboard(); }), ("Intro", () => { SendKey(0x0D); HideKeyboard(); }), ("Cerrar", HideKeyboard) })
         { var key = MakeButton(entry.Label, entry.Action); _keys.Add(key); keys.Children.Add(key); }
         panel.Children.Add(keys); _keyboard.Child = panel; HighlightKey();
+        if (_controller) ControllerContentChanged?.Invoke();
     }
     private void HighlightKey()
     {

@@ -391,12 +391,12 @@ public sealed partial class ControllerWindow
         page.Children.Add(view); _browserPages.Children.Add(page);
         var tab = new BrowserTab { Id = id, Url = address?.AbsoluteUri ?? "https://www.google.com/", Page = page, View = view, Selector = null! };
         var selector = new Button { Content = LocalizationService.Translate("Nueva pestaña"), MinHeight = 30, MinWidth = 120, FontSize = 14, Margin = new Thickness(0, 0, 5, 0), Padding = new Thickness(10, 3, 10, 3), Focusable = true, IsEnabled = _browserReady, Tag = id };
-        selector.SetResourceReference(StyleProperty, "NavigationButton"); selector.Click += (_, _) => SelectBrowserTab(tab);
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(selector, UsesModernConsolePresentation); selector.Click += (_, _) => SelectBrowserTab(tab);
         AutomationProperties.SetName(selector, LocalizationService.Translate("Nueva pestaña"));
         tab.Selector = selector;
         var tabContent = new DockPanel();
         var closeTab = new Button { Content = LocalizationService.Translate("×"), Width = 26, Height = 26, Padding = new Thickness(2), Margin = new Thickness(10, 0, 0, 0) };
-        closeTab.SetResourceReference(StyleProperty, "NavigationButton");
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(closeTab, UsesModernConsolePresentation);
         closeTab.HorizontalContentAlignment = HorizontalAlignment.Center;
         AutomationProperties.SetName(closeTab, LocalizationService.Translate("Cerrar pestaña"));
         closeTab.Click += (_, e) => { e.Handled = true; CloseBrowserTab(tab); };
@@ -600,9 +600,27 @@ public sealed partial class ControllerWindow
 
     private void UpdateBrowserTabLabel(BrowserTab tab)
     {
-        tab.Selector.BorderThickness = new Thickness(2);
-        tab.Selector.SetResourceReference(Border.BorderBrushProperty, _activeBrowserTab == tab ? "AccentBrush" : "LineBrush");
-        tab.Selector.SetResourceReference(BackgroundProperty, _activeBrowserTab == tab ? "RaisedBrush" : "CanvasBrush");
+        var isActive = _activeBrowserTab == tab;
+        if (UsesModernConsolePresentation)
+        {
+            tab.Selector.BorderThickness = isActive ? new Thickness(1) : new Thickness(0);
+            if (isActive)
+            {
+                tab.Selector.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+                tab.Selector.SetResourceReference(BackgroundProperty, "SelectedBrush");
+            }
+            else
+            {
+                tab.Selector.BorderBrush = Brushes.Transparent;
+                tab.Selector.Background = Brushes.Transparent;
+            }
+        }
+        else
+        {
+            tab.Selector.BorderThickness = new Thickness(2);
+            tab.Selector.SetResourceReference(Border.BorderBrushProperty, isActive ? "AccentBrush" : "LineBrush");
+            tab.Selector.SetResourceReference(BackgroundProperty, isActive ? "RaisedBrush" : "CanvasBrush");
+        }
         var title = tab.Title.Length > 18 ? tab.Title[..17] + "…" : tab.Title;
         tab.Label.Text = title;
         AutomationProperties.SetName(tab.Selector, LocalizationService.Format("Pestaña: {0}", tab.Title));
@@ -1022,7 +1040,7 @@ public sealed partial class ControllerWindow
 
         PlaceKeyboardKey(panel, new("Espacio", " "), 6, 2, 11);
         _browserKeyboardIndex = Math.Clamp(_browserKeyboardIndex, 0, Math.Max(0, _browserKeys.Count - 1));
-        _browserKeyboard.Child = panel; UpdateBrowserKeyboardSelection();
+        _browserKeyboard.Child = panel; UpdateBrowserKeyboardSelection(); ScheduleAccessibilityAppearance();
     }
 
     private void PlaceKeyboardKey(Grid grid, BrowserKey key, int row, int column, int columnSpan = 1, int rowSpan = 1)

@@ -65,6 +65,7 @@ public sealed partial class ControllerWindow
         var menu = new Border { Tag = "console-actions", Width = menuWidth, MaxHeight = Math.Max(100, openAbove ? availableAbove : availableBelow), Padding = new Thickness(16), BorderThickness = new Thickness(1), Child = scroll,
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
         menu.SetResourceReference(Border.BackgroundProperty, "CanvasBrush"); menu.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(menu, UsesModernConsolePresentation);
         foreach (var button in content.Children.OfType<Button>())
         { button.FontSize = 19; button.Margin = new Thickness(0, 0, 0, 8); button.HorizontalContentAlignment = HorizontalAlignment.Left; }
         menu.Measure(new Size(menuWidth, menu.MaxHeight));
@@ -75,6 +76,7 @@ public sealed partial class ControllerWindow
         KeyboardNavigation.SetTabNavigation(menu, KeyboardNavigationMode.Cycle);
         KeyboardNavigation.SetDirectionalNavigation(menu, KeyboardNavigationMode.Cycle);
         FocusFirst(content);
+        ScheduleAccessibilityAppearance();
     }
 
     private void InitializeInlineSearch()
@@ -124,6 +126,7 @@ public sealed partial class ControllerWindow
         _searchExpansion.Visibility = Visibility.Visible;
         _searchExpansion.Margin = new Thickness(0, top, Math.Max(0, headerWidth - right), 0);
         _searchExpansion.Height = Math.Max(56, bottom - top);
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTextBox(_inlineSearch, UsesModernConsolePresentation);
         var openingWidth = Math.Min(searchButtonVisible && !offers ? searchBounds.Width : rightShoulderBounds.Width, width);
         _searchExpansion.Width = width;
         if (MotionEnabled) _searchExpansion.BeginAnimation(WidthProperty, new DoubleAnimation(openingWidth, width, TimeSpan.FromMilliseconds(220))
@@ -136,10 +139,12 @@ public sealed partial class ControllerWindow
         var keyboard = new Border { Tag = "console-keyboard", Child = panel, Padding = new Thickness(20), BorderThickness = new Thickness(1), Width = Math.Min(900, Math.Max(320, ActualWidth - 80)),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 58) };
         keyboard.SetResourceReference(Border.BackgroundProperty, "CanvasBrush"); keyboard.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(keyboard, UsesModernConsolePresentation);
         _modal = keyboard; _root.Children.Add(keyboard);
         KeyboardNavigation.SetTabNavigation(keyboard, KeyboardNavigationMode.Cycle);
         KeyboardNavigation.SetDirectionalNavigation(keyboard, KeyboardNavigationMode.Contained);
         FocusFirst(panel);
+        ScheduleAccessibilityAppearance();
     }
 
     private void RenderSearchKeyboard(Grid panel)

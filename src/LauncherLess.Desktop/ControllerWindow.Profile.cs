@@ -20,52 +20,57 @@ public sealed partial class ControllerWindow
     private int _profileSummaryGeneration;
     private void RenderConsoleProfile()
     {
+        var singleColumn = Width < 1500 || _accessibilitySettings.TextScale >= 150;
         var layout = new Grid
         {
-            Height = Math.Max(420, Height - 235),
             Margin = new Thickness(0, 4, 0, 8)
         };
-        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Clamp(Width * .245, 260, 340)) });
-        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        if (singleColumn)
+        {
+            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
+        else
+        {
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Clamp(Width * .245, 260, 340)) });
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
 
         var identity = BuildProfileIdentity(out var avatar, out var initials, out var name, out var removeAvatar);
-        identity.Margin = new Thickness(0, 0, 26, 0);
+        identity.Margin = singleColumn ? new Thickness(0, 0, 0, 18) : new Thickness(0, 0, 26, 0);
         Grid.SetColumn(identity, 0);
+        if (singleColumn) Grid.SetRow(identity, 0);
         layout.Children.Add(identity);
 
         var content = new StackPanel { Margin = new Thickness(0, 0, 10, 12) };
-        var summaryScroll = new ScrollViewer
-        {
-            Content = content,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
-        };
-        Grid.SetColumn(summaryScroll, 1);
-        layout.Children.Add(summaryScroll);
+        if (singleColumn) Grid.SetRow(content, 1);
+        else Grid.SetColumn(content, 1);
+        layout.Children.Add(content);
         _body.Children.Add(layout);
 
-        var scopePicker = new ComboBox
-        {
-            ItemsSource = new[]
-            {
-                new LocalizedOption("all", LocalizationService.Translate("Biblioteca completa")),
-                new LocalizedOption("controller", LocalizationService.Translate("Juegos compatibles con mando"))
-            },
-            DisplayMemberPath = nameof(LocalizedOption.Label),
-            SelectedValuePath = nameof(LocalizedOption.Id),
-            MinHeight = 48,
-            FontSize = 20,
-            Margin = new Thickness(0, 10, 0, 18)
-        };
-        var scopeHint = Text("Elige el alcance de las estadísticas.", 15);
-        scopeHint.Margin = new Thickness(0, 0, 0, 8);
-        content.Children.Add(Text("Resumen del jugador", 34));
-        content.Children.Add(scopeHint);
-        content.Children.Add(scopePicker);
-
         var generation = _generation;
+        var scopeOptions = new (string Id, string Label)[]
+        {
+            ("all", "Biblioteca completa"),
+            ("controller", "Juegos compatibles con mando")
+        };
+        var scopeSelector = CreateConsoleValueSelector("profile-scope", "Alcance de estadísticas",
+            "Elige qué juegos se incluyen en el resumen.", "Perfil", "all", scopeOptions, value =>
+            {
+                _ = Safe(async () =>
+                {
+                    await _store.SetPreferenceAsync(ProfileScopeKey, value);
+                    await LoadConsoleProfileSummaryAsync(generation, value, content);
+                });
+            });
+        scopeSelector.Row.Margin = new Thickness(0, 10, 0, 18);
+        scopeSelector.Row.IsEnabled = false;
+        content.Children.Add(Text("Resumen del jugador", 34));
+        content.Children.Add(scopeSelector.Row);
+
         _ = InitializeProfileIdentityAsync(generation, avatar, initials, name, removeAvatar);
-        _ = InitializeConsoleProfileSummaryAsync(generation, content, scopePicker);
+        _ = InitializeConsoleProfileSummaryAsync(generation, content, scopeSelector.Row, scopeSelector.UpdateValue);
         FocusFirst(layout);
     }
 
@@ -117,7 +122,18 @@ public sealed partial class ControllerWindow
         removeAvatarReference = removeButton;
         removeButton.IsEnabled = false;
         removeAvatar = removeButton;
-        actions.Children.Add(Button("Elige una imagen desde este PC", () => ChooseProfileAvatar(avatarElement, initialsElement, removeButton)));
+        var chooseAvatar = Button("Elige una imagen desde este PC", () => ChooseProfileAvatar(avatarElement, initialsElement, removeButton));
+        chooseAvatar.Content = new TextBlock
+        {
+            Text = LocalizationService.Translate("Elige una imagen desde este PC"),
+            FontSize = chooseAvatar.FontSize,
+            TextWrapping = TextWrapping.Wrap,
+            TextAlignment = TextAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        chooseAvatar.MinHeight = 64;
+        System.Windows.Automation.AutomationProperties.SetName(chooseAvatar, LocalizationService.Translate("Elige una imagen desde este PC"));
+        actions.Children.Add(chooseAvatar);
         actions.Children.Add(removeButton);
         actions.Children.Add(Button("Cambiar nombre", () => Keyboard("Nombre del jugador", nameElement.Text, value => _ = Safe(async () =>
         {
@@ -137,6 +153,7 @@ public sealed partial class ControllerWindow
         identity.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
         identity.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
         identity.BorderThickness = new Thickness(1);
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(identity, UsesModernConsolePresentation);
         return identity;
     }
 
@@ -164,20 +181,14 @@ public sealed partial class ControllerWindow
         catch (Exception error) { if (IsCurrentProfile(generation)) Fail(error); }
     }
 
-    private async Task InitializeConsoleProfileSummaryAsync(int generation, StackPanel content, ComboBox scopePicker)
+    private async Task InitializeConsoleProfileSummaryAsync(int generation, StackPanel content, Button scopeSelector, Action<string> updateScopeValue)
     {
         try
         {
             var scope = await _store.GetPreferenceAsync(ProfileScopeKey) == "controller" ? "controller" : "all";
             if (!IsCurrentProfile(generation)) return;
-            scopePicker.SelectedValue = scope;
-            scopePicker.SelectionChanged += async (_, _) => await Safe(async () =>
-            {
-                if (scopePicker.SelectedValue is not string selected) return;
-                await _store.SetPreferenceAsync(ProfileScopeKey, selected);
-                await LoadConsoleProfileSummaryAsync(generation, selected, content);
-            });
-            scopePicker.IsEnabled = true;
+            updateScopeValue(scope);
+            scopeSelector.IsEnabled = true;
             await LoadConsoleProfileSummaryAsync(generation, scope, content);
         }
         catch (Exception error) { if (IsCurrentProfile(generation)) Fail(error); }
@@ -205,6 +216,7 @@ public sealed partial class ControllerWindow
         AddProfileAchievements(content, data);
         if (scope == "controller" && data.GamesTotal == 0)
             content.Children.Add(ProfileMessage("No hay juegos con compatibilidad verificada para este mando."));
+        ScheduleAccessibilityAppearance();
     }
 
     private void AddProfileMetrics(Panel panel, ProfileData data)
@@ -230,6 +242,7 @@ public sealed partial class ControllerWindow
             text.Children.Add(caption);
             var card = new Border { Child = text, Padding = new Thickness(18, 14, 18, 14), Margin = new Thickness(0, 0, 12, 12), CornerRadius = new CornerRadius(8) };
             card.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(card, UsesModernConsolePresentation);
             metrics.Children.Add(card);
         }
         panel.Children.Add(metrics);
@@ -294,6 +307,12 @@ public sealed partial class ControllerWindow
                 labels.Children.Add(name);
                 labels.Children.Add(played);
                 row.Children.Add(labels);
+                if (UsesModernConsolePresentation)
+                {
+                    var divider = new Border { Height = 1, Margin = new Thickness(0, 8, 0, 0) };
+                    divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+                    section.Children.Add(divider);
+                }
                 section.Children.Add(row);
             }
         }
@@ -320,6 +339,12 @@ public sealed partial class ControllerWindow
                 game.Margin = new Thickness(0, 0, 0, 10);
                 section.Children.Add(title);
                 section.Children.Add(game);
+                if (UsesModernConsolePresentation)
+                {
+                    var divider = new Border { Height = 1, Margin = new Thickness(0, 0, 0, 8) };
+                    divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+                    section.Children.Add(divider);
+                }
             }
         }
         AddSectionCard(panel, section);
@@ -331,6 +356,7 @@ public sealed partial class ControllerWindow
         card.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
         card.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
         card.BorderThickness = new Thickness(1);
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(card, UsesModernConsolePresentation);
         panel.Children.Add(card);
     }
 
@@ -340,6 +366,7 @@ public sealed partial class ControllerWindow
         text.Margin = new Thickness(0);
         var card = new Border { Child = text, Padding = new Thickness(18), Margin = new Thickness(0, 0, 0, 14), CornerRadius = new CornerRadius(8) };
         card.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(card, UsesModernConsolePresentation);
         return card;
     }
 

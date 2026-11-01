@@ -165,7 +165,11 @@ public sealed partial class ControllerWindow
         {
             var button = StoreButton(CategoryLabel(category), () => SetControllerStoreCategory(category));
             button.Tag = "store:category:" + category;
-            button.SetResourceReference(StyleProperty, category == _storeQuery.Category ? "PrimaryButton" : "NavigationButton");
+            if (UsesModernConsolePresentation && category == _storeQuery.Category)
+                LauncherLess.Desktop.Presentation.ConsoleComponents.StylePrimaryButton(button, true);
+            else if (UsesModernConsolePresentation)
+                LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(button, true);
+            else button.SetResourceReference(StyleProperty, category == _storeQuery.Category ? "PrimaryButton" : "NavigationButton");
             button.MinWidth = _storeRoot.ActualWidth >= 1000 ? 174 : 148;
             _storeMenuButtons.Add(button); _storeMenu.Children.Add(button);
         }
@@ -197,13 +201,14 @@ public sealed partial class ControllerWindow
         {
             _storeSelectedItem = featured.FirstOrDefault(item => item.Offer.StableKey == _storeReturnFocusKey) ?? featured[0];
         var hero = StoreButton("Ver detalles", () => OpenControllerStoreDetail(_storeSelectedItem));
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleCardButton(hero, UsesModernConsolePresentation);
             hero.Tag = _storeSelectedItem.OfferKey; hero.HorizontalContentAlignment = HorizontalAlignment.Stretch; hero.Padding = new Thickness(0);
             var heroGrid = new Grid { Height = Math.Clamp(_storeRoot.ActualHeight * .42, 205, 350), ClipToBounds = true };
             var heroSource = _storeSelectedItem.Offer.HeroImageUrl ?? _storeSelectedItem.Offer.ImageUrl;
             var heroImage = new Image { Stretch = Stretch.UniformToFill };
             _storeHeroImage = heroImage;
             heroImage.Source = heroSource is null ? null : _images.Convert(heroSource, typeof(ImageSource), 1280, System.Globalization.CultureInfo.CurrentCulture) as ImageSource;
-            heroGrid.Children.Add(new Border { CornerRadius = new CornerRadius(5), ClipToBounds = true, MinHeight = 190, Child = heroImage });
+            heroGrid.Children.Add(new Border { CornerRadius = new CornerRadius(0), ClipToBounds = true, MinHeight = 190, Child = heroImage });
             var overlay = new Border { VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(25), Background = new LinearGradientBrush(Color.FromArgb(240, 8, 14, 24), Color.FromArgb(12, 8, 14, 24), 90) };
             var copy = new StackPanel();
             var heroTitle = new TextBlock { Text = _storeSelectedItem.Offer.Title, FontSize = 30, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
@@ -272,6 +277,7 @@ public sealed partial class ControllerWindow
         var button = RawStoreButton(item.Offer.Title + " · " + StoreDiscountText(item.Offer) + " · " + item.Offer.CardPriceLabel,
             () => OpenControllerStoreDetail(item));
         button.Tag = item.OfferKey; button.Width = width; button.Margin = new Thickness(5, 4, 5, 6);
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleCardButton(button, UsesModernConsolePresentation);
         button.HorizontalContentAlignment = HorizontalAlignment.Stretch; button.VerticalContentAlignment = VerticalAlignment.Stretch;
         var stack = new StackPanel();
         var art = new Grid { Height = Math.Clamp(_storeRoot.ActualHeight * .30, 115, 200), ClipToBounds = true };
@@ -300,7 +306,8 @@ public sealed partial class ControllerWindow
         var artwork = new Grid { Background = Brushes.Black };
         artwork.Children.Add(StorePlaceholder(item.Offer.Title, 48));
         artwork.Children.Add(StoreImage(item.Offer.ImageUrl, 720, Stretch.Uniform));
-        var art = new Border { Background = Brushes.Black, Child = artwork };
+        var art = new Border { Background = Brushes.Black, Child = artwork, BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(0) };
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(art, UsesModernConsolePresentation);
         Grid.SetColumn(art, 0); grid.Children.Add(art);
         var info = new StackPanel { Margin = new Thickness(30, 0, 15, 12) };
         info.Children.Add(RawText(item.Offer.Title, 34));
@@ -336,7 +343,10 @@ public sealed partial class ControllerWindow
         }));
         _storeItemButtons.Add(back);
         foreach (var action in actions.Children.OfType<Button>()) _storeItemButtons.Add(action);
-        info.Children.Add(actions); Grid.SetColumn(info, 1); grid.Children.Add(info); _storeContent.Children.Add(grid);
+        info.Children.Add(actions);
+        var infoSurface = new Border { Child = info, Padding = new Thickness(22) };
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(infoSurface, UsesModernConsolePresentation);
+        Grid.SetColumn(infoSurface, 1); grid.Children.Add(infoSurface); _storeContent.Children.Add(grid);
     }
 
     private void OpenControllerOfferUrl(ControllerStoreItem item)
@@ -430,14 +440,17 @@ public sealed partial class ControllerWindow
             new LocalizedOption("Green Man Gaming", "Green Man Gaming")
         };
         var store = new ComboBox { ItemsSource = stores, DisplayMemberPath = nameof(LocalizedOption.Label), SelectedValuePath = nameof(LocalizedOption.Id), SelectedValue = _storeQuery.Store ?? "", MinHeight = 52, FontSize = 18 };
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleComboBox(store, UsesModernConsolePresentation);
         panel.Children.Add(Text("Tienda", 17)); panel.Children.Add(store);
         var support = new ComboBox { ItemsSource = new[] { "Todos los juegos", "Compatible con mando", "Solo soporte completo" }.Select(LocalizationService.Translate).ToArray(), SelectedIndex = (int)_storeQuery.Support, MinHeight = 52, FontSize = 18 };
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleComboBox(support, UsesModernConsolePresentation);
         panel.Children.Add(Text("Compatibilidad", 17)); panel.Children.Add(support);
         var current = _storeSnapshot is null ? [] : ControllerStoreCatalogService.Query(_storeSnapshot, _storeQuery);
         var mixedCurrencies = current.Where(item => item.Offer.CurrentPrice is not null).Select(item => item.Offer.CurrentPrice!.Currency).Distinct(StringComparer.OrdinalIgnoreCase).Skip(1).Any();
         var sortValues = mixedCurrencies ? new[] { ControllerStoreSort.Recommended, ControllerStoreSort.DiscountDescending, ControllerStoreSort.Title } : Enum.GetValues<ControllerStoreSort>();
         var sortLabels = sortValues.Select(value => LocalizationService.Translate(value switch { ControllerStoreSort.Recommended => "Recomendados", ControllerStoreSort.DiscountDescending => "Mayor descuento", ControllerStoreSort.Title => "Título", _ => "Precio ascendente" })).ToArray();
         var sort = new ComboBox { ItemsSource = sortLabels, SelectedIndex = Math.Max(0, Array.IndexOf(sortValues, _storeQuery.Sort)), MinHeight = 52, FontSize = 18 };
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleComboBox(sort, UsesModernConsolePresentation);
         panel.Children.Add(Text("Ordenar por", 17)); panel.Children.Add(sort);
         panel.Children.Add(StoreButton("Aplicar filtros", () =>
         {

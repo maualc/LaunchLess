@@ -3,6 +3,7 @@ using LauncherLess.Desktop.Models.Achievements;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
 using System.Globalization;
+using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -132,34 +133,35 @@ public sealed partial class ControllerWindow
         fullDescription.Visibility = Visibility.Collapsed;
         information.Children.Add(fullDescription);
         if (_partial) information.Children.Add(Text("Esta copia puede requerir teclado o ratón.", 18));
-        Grid.SetColumn(information, 0); layout.Children.Add(information);
+        var informationSurface = new Border { Child = information, Padding = new Thickness(20), Margin = new Thickness(0, 0, 0, 12) };
+        informationSurface.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+        informationSurface.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        informationSurface.BorderThickness = new Thickness(1);
+        Grid.SetColumn(informationSurface, 0); layout.Children.Add(informationSurface);
 
         var actions = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var selectedCopy = game.Copies.FirstOrDefault(copy => copy.Id == _detailPlayCopyId);
         if (game.Copies.Count > 1)
         {
-            actions.Children.Add(Text("Copia", 17));
-            var copies = new ComboBox
+            var copyOptions = game.Copies.Select(copy => (copy.Id.ToString(CultureInfo.InvariantCulture), copy.DisplayLabel)).ToArray();
+            var selector = CreateConsoleValueSelector("detail-copy", "Copia", "Elige qué copia usar al iniciar este juego.", "Biblioteca",
+                selectedCopy?.Id.ToString(CultureInfo.InvariantCulture) ?? copyOptions[0].Item1, copyOptions, value =>
             {
-                ItemsSource = game.Copies, DisplayMemberPath = "DisplayLabel", MinHeight = 56,
-                FontSize = 22, Margin = new Thickness(0, 0, 0, 18),
-                SelectedItem = game.Copies.FirstOrDefault(copy => copy.Id == _detailPlayCopyId)
-            };
-            copies.SelectionChanged += (_, _) =>
-            {
-                if (copies.SelectedItem is not GameCopy selected) return;
+                var selected = game.Copies.FirstOrDefault(copy => copy.Id.ToString(CultureInfo.InvariantCulture) == value);
+                if (selected is null) return;
                 _detailPlayCopyId = selected.Id;
                 _ = RefreshDetailActionAsync(game, selected, generation);
-            };
-            actions.Children.Add(copies);
+            });
+            selector.Row.Margin = new Thickness(0, 0, 0, 18);
+            actions.Children.Add(selector.Row);
         }
 
         var actionRow = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-        var selectedCopy = game.Copies.FirstOrDefault(copy => copy.Id == _detailPlayCopyId);
         if (selectedCopy is not null)
         {
             _detailPrimaryButton = AsyncButton(InitialActionLabel(selectedCopy), () => RunDetailPrimaryActionAsync(game, generation));
             _detailPrimaryButton.Tag = "console-play";
-            _detailPrimaryButton.SetResourceReference(StyleProperty, "PrimaryButton");
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StylePrimaryButton(_detailPrimaryButton, UsesModernConsolePresentation);
             _detailPrimaryButton.SetResourceReference(ForegroundProperty, "AccentTextBrush");
             _detailPrimaryButton.FontSize = 25;
             _detailPrimaryButton.MinWidth = 220;
@@ -172,13 +174,20 @@ public sealed partial class ControllerWindow
         actionRow.Children.Add(more);
         actions.Children.Add(actionRow);
 
-        var favorite = AsyncButton(game.IsFavorite ? "Quitar de favoritos" : "Añadir a favoritos", () => ToggleDetailFavoriteAsync(game, generation));
-        favorite.MinHeight = 58; favorite.HorizontalAlignment = HorizontalAlignment.Left;
-        favorite.SetResourceReference(StyleProperty, "SecondaryButton");
+        var favorite = new CheckBox { Content = LocalizationService.Translate("Favorito"), IsChecked = game.IsFavorite,
+            MinHeight = 64, Padding = new Thickness(12, 8, 12, 8), HorizontalAlignment = HorizontalAlignment.Stretch };
+        AutomationProperties.SetName(favorite, LocalizationService.Translate("Favorito"));
+        AutomationProperties.SetHelpText(favorite, LocalizationService.Translate("Añade o quita este juego de tus favoritos."));
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleFilterCheckBox(favorite, UsesModernConsolePresentation);
+        favorite.Click += (_, _) => _ = Safe(() => ToggleDetailFavoriteAsync(game, generation));
         actions.Children.Add(favorite);
         var achievementSummary = CreateAchievementSummary(game, false);
         actions.Children.Add(achievementSummary);
-        Grid.SetColumn(actions, 2); layout.Children.Add(actions);
+        var actionsSurface = new Border { Child = actions, Padding = new Thickness(20), Margin = new Thickness(0, 0, 0, 12) };
+        actionsSurface.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+        actionsSurface.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        actionsSurface.BorderThickness = new Thickness(1);
+        Grid.SetColumn(actionsSurface, 2); layout.Children.Add(actionsSurface);
         _body.Children.Add(layout);
 
         _ = LoadGameDescriptionAsync(game.Id, description, fullDescription, generation);
@@ -307,6 +316,7 @@ public sealed partial class ControllerWindow
             ItemsSource = achievementCopies, DisplayMemberPath = "DisplayLabel", FontSize = 19,
             MinHeight = 48, Margin = new Thickness(0, 0, 0, 8), Visibility = achievementCopies.Length > 1 ? Visibility.Visible : Visibility.Collapsed
         };
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleComboBox(selector, UsesModernConsolePresentation && !fromHome);
         panel.Children.Add(selector);
 
         var card = Button(achievementCopies.Length == 0 ? "Este origen no ofrece logros" : "Cargando logros…", () =>
@@ -317,7 +327,7 @@ public sealed partial class ControllerWindow
         card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         card.MinHeight = fromHome ? 100 : 128;
         card.Padding = new Thickness(14);
-        card.SetResourceReference(StyleProperty, "NavigationButton");
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(card, UsesModernConsolePresentation && !fromHome);
         panel.Children.Add(card);
         if (achievementCopies.Length == 0)
         {
@@ -484,34 +494,49 @@ public sealed partial class ControllerWindow
         panel.Children.Add(Button(_achievementFromHome ? "Volver a Inicio" : "Volver al juego", Back));
         panel.Children.Add(RawText(game.Title + " · " + LocalizationService.Translate("Logros"), 32));
         AddTrophySummary(panel);
-        var controls = new WrapPanel();
+        var controls = new StackPanel();
         panel.Children.Add(controls);
         if (available.Length > 1)
         {
-            var copySelector = new ComboBox
+            var options = available.Select(copy => (copy.Id.ToString(CultureInfo.InvariantCulture), copy.DisplayLabel)).ToArray();
+            var copySelector = CreateConsoleValueSelector("achievement-copy", "Copia de logros",
+                "Elige la tienda de la que se muestran los logros.", "Logros",
+                chosen?.Id.ToString(CultureInfo.InvariantCulture) ?? options[0].Item1, options, value =>
             {
-                ItemsSource = available, DisplayMemberPath = "DisplayLabel", SelectedItem = chosen,
-                Width = 300, MinHeight = 56, FontSize = 24, Margin = new Thickness(0, 0, 12, 12)
-            };
-            copySelector.SelectionChanged += async (_, _) =>
-            {
-                if (copySelector.SelectedItem is not GameCopy selected) return;
+                if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var copyId)) return;
+                var selected = available.FirstOrDefault(copy => copy.Id == copyId);
+                if (selected is null) return;
                 _achievementCopyId = selected.Id;
                 _vm.SelectedGameCopy = selected;
-                await Safe(() => _store.SetPreferenceAsync(AchievementCopyPreference(game.Id), selected.Id.ToString(CultureInfo.InvariantCulture)));
-            };
-            controls.Children.Add(copySelector);
+                _ = Safe(() => _store.SetPreferenceAsync(AchievementCopyPreference(game.Id), selected.Id.ToString(CultureInfo.InvariantCulture)));
+            });
+            copySelector.Row.Margin = new Thickness(0, 0, 0, 10);
+            controls.Children.Add(copySelector.Row);
         }
+        var filterOptions = _vm.AchievementFilters.Select(option => (option.Id, option.Label)).ToArray();
+        var filter = CreateConsoleValueSelector("achievement-filter", "Filtrar logros", "Elige qué logros se muestran.", "Filtros",
+            _vm.SelectedAchievementFilter, filterOptions, value => _vm.SelectedAchievementFilter = value);
+        filter.Row.Margin = new Thickness(0, 0, 0, 10);
+        controls.Children.Add(filter.Row);
+        var orderOptions = _vm.AchievementSortOptions.Select(option => (option.Id, option.Label)).ToArray();
+        var order = CreateConsoleValueSelector("achievement-sort", "Ordenar logros", "Elige cómo se ordena la lista.", "Biblioteca",
+            _vm.SelectedAchievementSort, orderOptions, value => _vm.SelectedAchievementSort = value);
+        order.Row.Margin = new Thickness(0, 0, 0, 10);
+        controls.Children.Add(order.Row);
+        var actions = new WrapPanel();
         var sync = AsyncButton("Sincronizar logros", () => _vm.SyncAchievementsCommand.ExecuteAsync());
-        sync.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding("CanSyncSelectedCopy")); controls.Children.Add(sync);
-        var filter = new ComboBox { ItemsSource = _vm.AchievementFilters, DisplayMemberPath = nameof(LocalizedOption.Label), SelectedValuePath = nameof(LocalizedOption.Id), Width = 190, MinHeight = 56, FontSize = 24, Margin = new Thickness(0, 0, 12, 12) };
-        filter.SetBinding(ComboBox.SelectedValueProperty, new System.Windows.Data.Binding("SelectedAchievementFilter") { Mode = System.Windows.Data.BindingMode.TwoWay }); controls.Children.Add(filter);
-        var order = new ComboBox { ItemsSource = _vm.AchievementSortOptions, DisplayMemberPath = nameof(LocalizedOption.Label), SelectedValuePath = nameof(LocalizedOption.Id), Width = 230, FontSize = 24, MinHeight = 56, Margin = new Thickness(0, 0, 12, 12) };
-        order.SetBinding(ComboBox.SelectedValueProperty, new System.Windows.Data.Binding("SelectedAchievementSort") { Mode = System.Windows.Data.BindingMode.TwoWay }); controls.Children.Add(order);
-        controls.Children.Add(Button("Buscar logros", () => Keyboard("Buscar logros", _vm.SelectedAchievementSearchText, value => { _vm.SelectedAchievementSearchText = value; RenderGameAchievements(); })));
+        sync.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding("CanSyncSelectedCopy")); actions.Children.Add(sync);
+        actions.Children.Add(Button("Buscar logros", () => Keyboard("Buscar logros", _vm.SelectedAchievementSearchText, value => { _vm.SelectedAchievementSearchText = value; RenderGameAchievements(); })));
+        controls.Children.Add(actions);
         var list = new ListBox { MaxHeight = Math.Max(200, Height * .48), FontSize = 22, ItemsSource = _vm.VisibleAchievements, ItemTemplate = AchievementRowTemplate() };
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleAchievementList(list, UsesModernConsolePresentation);
+        AutomationProperties.SetName(list, LocalizationService.Translate("Lista de logros"));
+        NotifyCollectionChangedEventHandler visibleChanged = (_, _) => ScheduleAccessibilityAppearance();
+        _vm.VisibleAchievements.CollectionChanged += visibleChanged;
+        _unwire.Add(() => _vm.VisibleAchievements.CollectionChanged -= visibleChanged);
         panel.Children.Add(list);
         _body.Children.Add(panel);
         FocusFirst(panel);
+        ScheduleAccessibilityAppearance();
     }
 }

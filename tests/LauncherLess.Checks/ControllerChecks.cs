@@ -95,6 +95,11 @@ internal static partial class Program
         var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { }); window.Show();
         await Task.Delay(500);
         var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var usesModernPresentation = typeof(ControllerWindow).GetProperty("UsesModernConsolePresentation", flags)!;
+        Check(!(bool)usesModernPresentation.GetValue(window)!, "Inicio mantiene la presentación anterior de consola");
+        Check(window.TryFindResource("ConsoleCardButton") is Style
+            && Application.Current?.TryFindResource("ConsoleCardButton") is null,
+            "Los recursos renovados quedan limitados a la ventana de consola");
         var navButtons = ((System.Collections.IDictionary)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!).Values
             .Cast<System.Windows.Controls.Button>().ToArray();
         var navCenters = navButtons.Select(button => button.TransformToAncestor(window).Transform(new Point(button.ActualWidth / 2, 0)).X).ToArray();
@@ -133,6 +138,18 @@ internal static partial class Program
         go.Invoke(window, ["Biblioteca"]); await WaitUntilAsync(() => Task.FromResult(((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!).Count == 14), TimeSpan.FromSeconds(15));
         var covers = (System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!;
         Check(covers.Count == 14, "Biblioteca Full HD muestra catorce portadas en dos filas de siete");
+        Check((bool)usesModernPresentation.GetValue(window)!, "Biblioteca activa la presentación renovada");
+        var firstLibraryCard = (System.Windows.Controls.Button)covers[0]!;
+        Check(ReferenceEquals(firstLibraryCard.Style, window.TryFindResource("ConsoleCardButton")),
+            "Las carátulas de Biblioteca usan la tarjeta compartida");
+        firstLibraryCard.Focus(); await Task.Delay(160);
+        var libraryCardScale = ((TransformGroup)firstLibraryCard.RenderTransform).Children.OfType<ScaleTransform>().Single();
+        Check(Math.Abs(libraryCardScale.ScaleX - 1) < .001 && Math.Abs(libraryCardScale.ScaleY - 1) < .001,
+            "En Biblioteca el foco no amplía las carátulas");
+        var headerButtons = (Dictionary<string, System.Windows.Controls.Button>)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!;
+        Check(headerButtons["Biblioteca"].Background is SolidColorBrush activeBrush
+            && headerButtons["Inicio"].Background is SolidColorBrush inactiveBrush && activeBrush.Color != inactiveBrush.Color,
+            "La sección activa se distingue del foco movido a otra sección");
         var controllerInput = typeof(ControllerWindow).GetMethod("Input", flags)!;
         var utilityPanel = (System.Windows.Controls.Panel)typeof(ControllerWindow).GetField("_utilities", flags)!.GetValue(window)!;
         navButtons.Last().Focus(); controllerInput.Invoke(window, [ControllerAction.Right]);
@@ -295,7 +312,20 @@ internal static partial class Program
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(Path.Combine(output, name + ".png")); encoder.Save(file);
         }
         var inputAction = typeof(ControllerWindow).GetMethod("Input", flags)!;
-        go.Invoke(window, ["Perfil"]); await Task.Delay(150); CaptureInteraction("profile-controller");
+        foreach (var size in new[] { (1280d, 720d), (1920d, 1080d) })
+        {
+            window.WindowState = WindowState.Normal; window.Width = size.Item1; window.Height = size.Item2;
+            go.Invoke(window, ["Perfil"]); await Task.Delay(220); window.UpdateLayout();
+            var profileLayout = ((System.Windows.Controls.StackPanel)typeof(ControllerWindow).GetField("_body", flags)!.GetValue(window)!).Children
+                .OfType<System.Windows.Controls.Grid>().Single(grid => grid.Children.Count == 2);
+            Check(profileLayout.ColumnDefinitions.Count == (size.Item1 == 1280 ? 1 : 2),
+                $"El perfil usa {(size.Item1 == 1280 ? "una" : "dos")} columna(s) a {size.Item1:0}×{size.Item2:0}");
+            var chooseAvatarButton = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
+                .Single(button => AutomationProperties.GetName(button) == LocalizationService.Translate("Elige una imagen desde este PC"));
+            Check(chooseAvatarButton.Content is System.Windows.Controls.TextBlock { TextWrapping: TextWrapping.Wrap },
+                "La acción de elegir avatar admite dos líneas y conserva su nombre accesible");
+            CaptureInteraction($"profile-controller-{size.Item1:0}");
+        }
         var avatar = new System.Windows.Controls.Image();
         var initials = new System.Windows.Controls.TextBlock();
         var removeAvatar = new System.Windows.Controls.Button();
@@ -319,11 +349,18 @@ internal static partial class Program
             "Aceptar abre la categoría de accesibilidad desde la raíz de ajustes");
         var textScaleRow = SettingsControl("text-scale"); textScaleRow.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(120);
         var scaleOptions = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
-            .Where(button => button.Tag is string tag && tag.StartsWith("settings-option-", StringComparison.Ordinal)).ToArray();
+            .Where(button => button.Tag is string tag && tag.StartsWith("selector-option-", StringComparison.Ordinal)).ToArray();
         Check(scaleOptions.Length == 3 && System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button selectedScale
-                && Equals(selectedScale.Tag, "settings-option-" + originalTextScale),
+                && Equals(selectedScale.Tag, "selector-option-" + originalTextScale),
             "El selector de texto presenta sus tres tamaños y enfoca la opción actual");
-        var largerText = scaleOptions.Single(button => Equals(button.Tag, "settings-option-125"));
+        typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null); await Task.Delay(100);
+        Check((await library.Store.GetPreferenceAsync("controller.textScale") ?? "100") == originalTextScale
+                && Equals(System.Windows.Input.Keyboard.FocusedElement is FrameworkElement cancelledFocus ? cancelledFocus.Tag : null, "text-scale"),
+            "Cancelar el selector de texto conserva el valor y devuelve el foco a la fila");
+        SettingsControl("text-scale").Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(100);
+        scaleOptions = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
+            .Where(button => button.Tag is string tag && tag.StartsWith("selector-option-", StringComparison.Ordinal)).ToArray();
+        var largerText = scaleOptions.Single(button => Equals(button.Tag, "selector-option-125"));
         largerText.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(250); window.UpdateLayout();
         Check(await library.Store.GetPreferenceAsync("controller.textScale") == "125"
                 && Equals(typeof(ControllerWindow).GetField("_settingsCategory", flags)!.GetValue(window), "accessibility")
@@ -333,7 +370,7 @@ internal static partial class Program
         {
             SettingsControl("text-scale").Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(100);
             var restoreScale = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
-                .Single(button => Equals(button.Tag, "settings-option-" + originalTextScale));
+                .Single(button => Equals(button.Tag, "selector-option-" + originalTextScale));
             restoreScale.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(200);
             Check(await library.Store.GetPreferenceAsync("controller.textScale") == originalTextScale,
                 "La prueba restaura el tamaño de texto guardado antes de ejecutarse");
@@ -380,7 +417,7 @@ internal static partial class Program
         var filterModal = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
         Check(filterModal.IsKeyboardFocusWithin, "La navegación del filtro mantiene el foco dentro del panel");
         var modalFrame = (System.Windows.Controls.Border)typeof(ControllerWindow).GetField("_consoleFocus", flags)!.GetValue(window)!;
-        var focusedOption = (FrameworkElement)System.Windows.Input.Keyboard.FocusedElement;
+        var focusedOption = (FrameworkElement)System.Windows.Input.Keyboard.FocusedElement!;
         await Task.Delay(200);
         Check(modalFrame.Visibility == Visibility.Visible && modalFrame.ActualHeight < filterModal.ActualHeight
             && System.Windows.Controls.Panel.GetZIndex((UIElement)VisualTreeHelper.GetParent(modalFrame)) > System.Windows.Controls.Panel.GetZIndex(filterModal),
@@ -391,7 +428,10 @@ internal static partial class Program
         typeof(ControllerWindow).GetMethod("QuickMenu", flags)!.Invoke(window, null); await Task.Delay(50);
         CaptureInteraction("menu-controller"); typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
         go.Invoke(window, ["Inicio"]); await Task.Delay(220);
+        Check(!(bool)usesModernPresentation.GetValue(window)!, "Volver a Inicio restaura su presentación original");
         var homeCards = ((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!).Cast<System.Windows.Controls.Button>().ToArray();
+        Check(homeCards.Length > 0 && ReferenceEquals(homeCards[0].Style, window.TryFindResource("NavigationButton")),
+            "Inicio conserva el estilo anterior de sus carátulas");
         ScaleTransform HomeCardScale(System.Windows.Controls.Button card) => ((TransformGroup)card.RenderTransform).Children.OfType<ScaleTransform>().Single();
         Rect HomeCardSlot(System.Windows.Controls.Button card)
         {
@@ -402,6 +442,7 @@ internal static partial class Program
         homeCards[0].Focus(); await Task.Delay(200);
         Check(HomeCardScale(homeCards[0]).ScaleX == 1.25,
             "La portada seleccionada en Inicio aumenta de tamaño de forma visible");
+        CaptureInteraction("home-first-1920");
         void CheckHomeSpacing(string position)
         {
             var gaps = homeCards.Zip(homeCards.Skip(1), (left, right) =>
@@ -435,10 +476,65 @@ internal static partial class Program
         Check(Math.Abs(lastBounds.Top - lastSlot.Top) < .1 && Math.Abs(lastBounds.Right - lastSlot.Right) < .1
             && lastBounds.Left < lastSlot.Left && lastBounds.Bottom > lastSlot.Bottom,
             "La última portada crece abajo y a la izquierda sin desplazar el borde superior ni el derecho");
+        CaptureInteraction("home-last-1920");
+        var selectedHomeId = (long?)typeof(ControllerWindow).GetField("_focusedGame", flags)!.GetValue(window);
+        var renderCurrentScreen = typeof(ControllerWindow).GetMethods(flags)
+            .Single(method => method.Name == "Render" && method.GetParameters().Length == 0);
+        window.WindowState = WindowState.Normal; window.Width = 1280; window.Height = 720;
+        renderCurrentScreen.Invoke(window, null); await Task.Delay(180); window.UpdateLayout();
+        var compactHomeCards = ((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!).Cast<System.Windows.Controls.Button>().ToArray();
+        Check(compactHomeCards.Length > 0, "Inicio conserva sus carátulas a 1280×720");
+        compactHomeCards[0].Focus(); await Task.Delay(180); CaptureInteraction("home-first-1280");
+        compactHomeCards[compactHomeCards.Length / 2].Focus(); await Task.Delay(180); CaptureInteraction("home-middle-1280");
+        compactHomeCards[^1].Focus(); await Task.Delay(180); CaptureInteraction("home-last-1280");
+        window.Width = 1920; window.Height = 1080; renderCurrentScreen.Invoke(window, null); await Task.Delay(180); window.UpdateLayout();
+        var restoredHomeCards = ((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!).Cast<System.Windows.Controls.Button>().ToArray();
+        var restoredHomeCard = restoredHomeCards.FirstOrDefault(card => Equals(card.Tag, selectedHomeId)) ?? restoredHomeCards.FirstOrDefault();
+        restoredHomeCard?.Focus(); await Task.Delay(180);
+        Check(!(bool)usesModernPresentation.GetValue(window)!
+            && Equals(typeof(ControllerWindow).GetField("_focusedGame", flags)!.GetValue(window), selectedHomeId),
+            "Redimensionar Inicio conserva la sección y el juego seleccionado");
+        typeof(ControllerWindow).GetMethod("QuickMenu", flags)!.Invoke(window, null); await Task.Delay(60);
+        CaptureInteraction("home-quick-menu");
+        Check(!(bool)usesModernPresentation.GetValue(window)!, "El menú rápido abierto en Inicio conserva la presentación anterior");
+        typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
+        typeof(ControllerWindow).GetMethod("Search", flags)!.Invoke(window, null); await Task.Delay(220);
+        CaptureInteraction("home-search");
+        Check(!(bool)usesModernPresentation.GetValue(window)!, "La búsqueda abierta en Inicio conserva la presentación anterior");
+        controllerInput.Invoke(window, [ControllerAction.Back]);
         var hints = (System.Windows.Controls.WrapPanel)typeof(ControllerWindow).GetField("_hints", flags)!.GetValue(window)!;
         Check(!ControllerDescendants(hints).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text.Contains("Esc") || text.Text.Contains("F11")),
             "El pie de consola omite los atajos exclusivos del teclado");
+        var homeFocusId = (long?)typeof(ControllerWindow).GetField("_focusedGame", flags)!.GetValue(window);
+        var homeGame = ((System.Collections.IList)typeof(ControllerWindow).GetField("_games", flags)!.GetValue(window)!).Cast<Game>()
+            .First(game => game.Id == homeFocusId);
+        typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(window, homeGame);
+        typeof(ControllerWindow).GetMethods(flags).Single(method => method.Name == "Render" && method.GetParameters().Length == 0).Invoke(window, null); await Task.Delay(120);
+        Check((bool)usesModernPresentation.GetValue(window)!, "Una ficha abierta desde Inicio usa la presentación renovada");
+        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null); await Task.Delay(150);
+        Check(!(bool)usesModernPresentation.GetValue(window)!
+            && (long?)typeof(ControllerWindow).GetField("_focusedGame", flags)!.GetValue(window) == homeFocusId
+            && System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button returnedHomeCard
+            && Equals(returnedHomeCard.Tag, homeFocusId),
+            "Cerrar una ficha devuelve a Inicio sin perder el juego enfocado");
         Check(window.IsVisible, "Perfil y ajustes se abren en la ventana WPF real");
+        var downloadCopy = eligibleGame.Copies.First();
+        var downloadJob = new DownloadJob("controller-focus-fixture", eligibleGame.Id, downloadCopy.Id, "Epic", "fixture",
+            "Trabajo de descarga de prueba", "C:\\fixture", "C:\\fixture\\game", "es", state: "Paused");
+        vm.DownloadJobs.Add(downloadJob);
+        go.Invoke(window, ["Descargas"]); await Task.Delay(120); window.UpdateLayout();
+        var resumeDownload = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
+            .Single(button => Equals(button.Tag, $"download:{downloadJob.Id}:resume"));
+        resumeDownload.Focus();
+        typeof(DownloadJob).GetProperty(nameof(DownloadJob.State))!.SetValue(downloadJob, "Downloading");
+        typeof(ControllerWindow).GetMethod("DownloadQueue_JobChanged", flags)!.Invoke(window, [downloadJob]);
+        await Task.Delay(150);
+        Check(System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button updatedDownloadAction
+            && Equals(updatedDownloadAction.Tag, $"download:{downloadJob.Id}:pause"),
+            "La actualización de una descarga mueve el foco a una acción válida del mismo trabajo");
+        CaptureInteraction("downloads-controller");
+        go.Invoke(window, ["Perfil"]); await Task.Delay(100);
+        vm.DownloadJobs.Remove(downloadJob);
         var trophyGenerationBefore = (int)typeof(ControllerWindow).GetField("_trophyRenderGeneration", flags)!.GetValue(window)!;
         go.Invoke(window, ["Logros"]); await Task.Delay(350);
         Check((int)typeof(ControllerWindow).GetField("_trophyRenderGeneration", flags)!.GetValue(window)! == trophyGenerationBefore + 1,
@@ -459,6 +555,16 @@ internal static partial class Program
         Check(achievementTemplate.LoadContent() is System.Windows.Controls.Grid, "Las filas de logros cargan el icono vectorial de reserva y el conversor de imágenes");
         var trophyImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); trophyImage.Render(window);
         var trophyEncoder = new PngBitmapEncoder(); trophyEncoder.Frames.Add(BitmapFrame.Create(trophyImage)); using (var trophyFile = File.Create(Path.Combine(output, "trophies.png"))) trophyEncoder.Save(trophyFile);
+        var trophyGameButton = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
+            .First(button => button.Tag is long && button.IsVisible);
+        var trophyGameId = (long)trophyGameButton.Tag;
+        trophyGameButton.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(120);
+        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null); await Task.Delay(350); window.UpdateLayout();
+        Check(Equals(typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window), "Logros")
+            && typeof(ControllerWindow).GetField("_detail", flags)!.GetValue(window) is null
+            && System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button returnedTrophyGame
+            && Equals(returnedTrophyGame.Tag, trophyGameId),
+            "Volver desde los logros recupera el juego seleccionado en la biblioteca de trofeos");
         typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(window, eligibleGame);
         vm.SelectLibraryGameCommand.Execute(eligibleGame); await Task.Delay(250);
         typeof(ControllerWindow).GetMethod("Achievements", flags)!.Invoke(window, null);
@@ -520,7 +626,7 @@ internal static partial class Program
         var pointerLayer = (System.Windows.Controls.Canvas)typeof(ControllerWindow).GetField("_browserPointerLayer", flags)!.GetValue(window)!;
         Check(pointerLayer.IsVisible, "El puntero es visible también con el teclado abierto y sin WebView inicializado");
         var selector = (System.Windows.Controls.Button)browserTabs[0]!.GetType().GetProperty("Selector")!.GetValue(browserTabs[0])!;
-        Check(selector.BorderThickness.Left == 2, "La pestaña tiene contorno visible");
+        Check(selector.BorderThickness.Left >= 1, "La pestaña activa tiene contorno visible");
         Check(browserRoot.Visibility == Visibility.Visible && browserTabs.Count == 1 && browserKeys.Count >= 35
                 && browserKeys.Cast<System.Windows.Controls.Button>().All(button => !button.Focusable),
             "El teclado en pantalla usa botones no enfocables y deja el foco de escritura en la página");

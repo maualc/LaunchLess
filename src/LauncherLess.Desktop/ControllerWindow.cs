@@ -42,6 +42,8 @@ public sealed partial class ControllerWindow : Window
     private readonly StackPanel _homeInfo = new();
     private readonly WrapPanel _hints = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _notice = new() { FontSize = 19, TextWrapping = TextWrapping.Wrap };
+    private readonly Border _headerSeparator = new() { Height = 1, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
+    private readonly Border _footerSeparator = new() { Height = 1, Margin = new Thickness(0, 0, 0, 10), Visibility = Visibility.Collapsed };
     private readonly Image _background = new() { Stretch = Stretch.UniformToFill };
     private readonly Canvas _ambientBackground = new() { IsHitTestVisible = false, ClipToBounds = true, Visibility = Visibility.Collapsed };
     private readonly Border _scrim = new() { IsHitTestVisible = false, Background = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(190, 8, 14, 24), 0), new(Color.FromArgb(100, 8, 14, 24), .5), new(Color.FromArgb(15, 8, 14, 24), 1) }, new Point(0, 1), new Point(1, 0)) };
@@ -63,7 +65,9 @@ public sealed partial class ControllerWindow : Window
     private string _settingsCategory = "";
     private string _settingsFocusId = "category-accessibility";
     private readonly Dictionary<string, double> _settingsScrollOffsets = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, double> _viewScrollOffsets = new(StringComparer.Ordinal);
     private bool _accessibilityApplyQueued;
+    private string? _downloadFocusTag;
     private string _labels = "automatic";
     private FrameworkElement? _modal;
     private IInputElement? _returnFocus;
@@ -76,6 +80,8 @@ public sealed partial class ControllerWindow : Window
         _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store);
         _gameInstall = new(downloads: vm.Downloads);
         ApplyConsolePalette();
+        Resources.MergedDictionaries.Add(new ResourceDictionary
+        { Source = new Uri("/LauncherLess;component/Presentation/ConsoleStyles.xaml", UriKind.Relative) });
         Title = LocalizationService.Translate("LauncherLess · Modo consola"); WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.Manual; FontSize = 24;
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
@@ -87,7 +93,8 @@ public sealed partial class ControllerWindow : Window
         _root.Children.Add(_background); _root.Children.Add(_ambientBackground); _root.Children.Add(_scrim); _root.Children.Add(_shell);
         InitializeAmbientBackground();
         InitializeConsolePresentation();
-        var footer = new StackPanel(); footer.Children.Add(_notice); footer.Children.Add(_hints);
+        _footerSeparator.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+        var footer = new StackPanel(); footer.Children.Add(_footerSeparator); footer.Children.Add(_notice); footer.Children.Add(_hints);
         DockPanel.SetDock(footer, Dock.Bottom); _shell.Children.Add(footer);
         DockPanel.SetDock(_libraryPager, Dock.Bottom); _shell.Children.Add(_libraryPager);
         var header = new Grid { Margin = new Thickness(0, 0, 0, 14) };
@@ -126,13 +133,26 @@ public sealed partial class ControllerWindow : Window
         DockPanel.SetDock(_utilities, Dock.Right); headerLayout.Children.Add(_utilities);
         headerLayout.Children.Add(navigationBar);
         header.Children.Add(headerLayout);
+        _headerSeparator.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+        header.Children.Add(_headerSeparator);
         _headerOverlayHost = header;
         InitializeInlineSearch();
         Panel.SetZIndex(_searchExpansion, 10);
         header.Children.Add(_searchExpansion);
         DockPanel.SetDock(header, Dock.Top); _shell.Children.Add(header); _clock.Text = DateTime.Now.ToString("HH:mm");
-        _bodyScroll.Content = _body; _contentHost.Children.Add(_bodyScroll); InitializeControllerStoreSurface(); InitializeControllerBrowserSurface(); _contentHost.Children.Add(_browserRoot); _shell.Children.Add(_contentHost);
-        if (_storefrontView is not null) { _storefrontRoot.Children.Add(_storefrontView); _storefrontView.FocusNavigation += FocusStorefrontNavigation; }
+        _bodyScroll.Content = _body;
+        _bodyScroll.ScrollChanged += (_, args) =>
+        {
+            if (_modal is null && _bodyScroll.Visibility == Visibility.Visible && _screen != "Ajustes")
+                _viewScrollOffsets[CurrentScrollKey] = args.VerticalOffset;
+        };
+        _contentHost.Children.Add(_bodyScroll); InitializeControllerStoreSurface(); InitializeControllerBrowserSurface(); _contentHost.Children.Add(_browserRoot); _shell.Children.Add(_contentHost);
+        if (_storefrontView is not null)
+        {
+            _storefrontRoot.Children.Add(_storefrontView);
+            _storefrontView.FocusNavigation += FocusStorefrontNavigation;
+            _storefrontView.ControllerContentChanged += ScheduleAccessibilityAppearance;
+        }
         _contentHost.Children.Add(_storefrontRoot);
         _input = new(new SdlGamepadBackend()) { OwnsFocus = () => IsActive && IsVisible && !_launching };
         _notice.Foreground = Brushes.White;
@@ -184,7 +204,12 @@ public sealed partial class ControllerWindow : Window
         Closed += (_, _) =>
         {
             _input.Sampled -= StorefrontSampled;
-            if (_storefrontView is not null) { _storefrontView.FocusNavigation -= FocusStorefrontNavigation; _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView); }
+            if (_storefrontView is not null)
+            {
+                _storefrontView.FocusNavigation -= FocusStorefrontNavigation;
+                _storefrontView.ControllerContentChanged -= ScheduleAccessibilityAppearance;
+                _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
+            }
             _closed = true; ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
@@ -232,6 +257,52 @@ public sealed partial class ControllerWindow : Window
         }
     }
 
+    private bool UsesModernConsolePresentation => _screen != "Inicio" || _detail is not null || _achievementPage;
+
+    private void ApplyConsoleShellPresentation()
+    {
+        var modern = UsesModernConsolePresentation;
+        foreach (var button in _navButtons.Values)
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(button, modern);
+        foreach (var button in _utilities.Children.OfType<Button>())
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(button, modern);
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTextBox(_inlineSearch, modern);
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTextBox(_browserAddress, modern);
+        foreach (var button in _browserControls.Children.OfType<Button>())
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleButton(button, modern);
+        if (_browserNewTabButton is not null)
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(_browserNewTabButton, modern);
+        foreach (var tab in _browserTabs)
+        {
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(tab.Selector, modern);
+            foreach (var close in Descendants(tab.Selector).OfType<Button>())
+                LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(close, modern);
+        }
+        foreach (var button in _browserKeys)
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleButton(button, modern);
+        if (_browserRetryButton is not null)
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleButton(_browserRetryButton, modern);
+        if (modern)
+        {
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(_browserStatusCard, true);
+            _browserKeyboard.CornerRadius = new CornerRadius(0);
+            _browserKeyboard.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
+            _browserKeyboard.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+            _browserKeyboard.BorderThickness = new Thickness(1);
+        }
+        else
+        {
+            _browserStatusCard.ClearValue(FrameworkElement.StyleProperty);
+            _browserStatusCard.CornerRadius = new CornerRadius(10);
+            _browserKeyboard.ClearValue(FrameworkElement.StyleProperty);
+            _browserKeyboard.CornerRadius = new CornerRadius(10);
+            _browserKeyboard.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+            _browserKeyboard.BorderThickness = new Thickness(2);
+        }
+        _headerSeparator.Visibility = modern ? Visibility.Visible : Visibility.Collapsed;
+        _footerSeparator.Visibility = modern ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private static Border NavigationShoulderHint(string label)
     {
         var text = new TextBlock { Text = label, FontSize = 11, FontWeight = FontWeights.SemiBold,
@@ -259,7 +330,7 @@ public sealed partial class ControllerWindow : Window
     {
         var displayedLabel = translate ? LocalizationService.Translate(label) : label;
         var button = new Button { Content = displayedLabel, FontSize = 22, MinHeight = 56, Padding = new Thickness(16, 10, 16, 10), Margin = new Thickness(0, 0, 12, 12) };
-        button.SetResourceReference(StyleProperty, "SecondaryButton");
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleButton(button, UsesModernConsolePresentation);
         button.FocusVisualStyle = null;
         ToolTipService.SetIsEnabled(button, false);
         button.SetResourceReference(ForegroundProperty, "TextBrush");
@@ -274,10 +345,77 @@ public sealed partial class ControllerWindow : Window
     private Button IconButton(string name, Action action)
     {
         var button = Button(name, action); button.Content = ControllerIcons.Create(name);
-        button.SetResourceReference(StyleProperty, "NavigationButton");
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(button, UsesModernConsolePresentation);
         button.LostKeyboardFocus += (_, _) => button.BorderBrush = Brushes.Transparent;
         button.Width = 52; button.MinHeight = 48; button.Padding = new Thickness(12); button.Margin = new Thickness(0, 0, 10, 8); return button;
     }
+
+    private (Button Row, Action<string> UpdateValue) CreateConsoleValueSelector(string id, string title, string description,
+        string icon, string selectedId, IReadOnlyList<(string Id, string Label)> options, Action<string> selected)
+    {
+        var currentId = selectedId;
+        var value = new TextBlock { Text = LocalizationService.Translate(options.FirstOrDefault(option => option.Id == selectedId).Label), FontSize = 21,
+            TextAlignment = TextAlignment.Right, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 360 };
+        value.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        var arrow = Text("›", 34); arrow.VerticalAlignment = VerticalAlignment.Center;
+        arrow.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); arrow.Margin = new Thickness(8, 0, 0, 0);
+        var trailing = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        trailing.Children.Add(value); trailing.Children.Add(arrow);
+
+        var iconElement = ControllerIcons.Create(icon, 27);
+        iconElement.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var heading = Text(title, 26); heading.Margin = new Thickness(0, 0, 12, 3); text.Children.Add(heading);
+        var help = Text(description, 18); help.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); help.Margin = new Thickness(0); text.Children.Add(help);
+
+        Button row = null!;
+        row = Button(title, OpenOptions);
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleActionRow(row, UsesModernConsolePresentation);
+        row.Content = LauncherLess.Desktop.Presentation.ConsoleComponents.CreateRowContent(iconElement, text, trailing);
+        row.Tag = id;
+        AutomationProperties.SetName(row, LocalizationService.Translate(title));
+        AutomationProperties.SetHelpText(row, LocalizationService.Translate(description));
+        AutomationProperties.SetItemStatus(row, LocalizationService.Translate(value.Text));
+        return (row, UpdateValue);
+
+        void UpdateValue(string optionId)
+        {
+            currentId = optionId;
+            value.Text = LocalizationService.Translate(options.FirstOrDefault(option => option.Id == optionId).Label);
+            AutomationProperties.SetItemStatus(row, LocalizationService.Translate(value.Text));
+        }
+
+        void OpenOptions()
+        {
+            var panel = new StackPanel();
+            panel.Children.Add(Text(title, 30));
+            panel.Children.Add(Text(description, 20));
+            Button? selectedOption = null;
+            foreach (var option in options)
+            {
+                var isSelected = string.Equals(option.Id, currentId, StringComparison.OrdinalIgnoreCase);
+                var label = LocalizationService.Translate(option.Label);
+                var optionButton = Button(label + (isSelected ? "  ✓" : ""), () =>
+                {
+                    Dismiss();
+                    UpdateValue(option.Id);
+                    selected(option.Id);
+                }, translate: false);
+                optionButton.MinHeight = 64;
+                optionButton.Tag = "selector-option-" + option.Id;
+                AutomationProperties.SetName(optionButton, label);
+                if (isSelected) selectedOption = optionButton;
+                panel.Children.Add(optionButton);
+            }
+            ShowModal(panel);
+            if (selectedOption is not null)
+                Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
+                {
+                    if (_modal is not null && IsInside(selectedOption, _modal)) selectedOption.Focus();
+                }));
+        }
+    }
+
     private TextBlock Text(string value, int size = 24) => new() { Text = LocalizationService.Translate(value), FontSize = size, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 15) };
     private TextBlock RawText(string value, int size = 24) => new() { Text = value, FontSize = size, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 15) };
     private void BoundText(Panel panel, string path, int size = 24)
@@ -301,7 +439,9 @@ public sealed partial class ControllerWindow : Window
         ++_generation; _refreshing = false;
         if (screen == "Ofertas") _storeExpiry.Start(); else _storeExpiry.Stop();
         if (screen == "Ofertas") _notice.Text = "";
-        _trophyPagingFocus = 0; _achievementPage = false; _achievementFromHome = false; _screen = screen; _detail = null; _page = 0;
+        _trophyPagingFocus = 0; _achievementPage = false; _achievementFromHome = false; _achievementFromTrophyLibrary = false;
+        if (screen != "Logros") { _focusedTrophyGame = null; _restoreTrophyFocus = false; }
+        _screen = screen; _detail = null; _page = 0;
         if (screen == "Tiendas") { Render(); _storefrontView?.ActivatePresentation(); if (_storefrontView is not null) await Safe(() => _storefrontView.OpenAsync(_storefrontView.SelectedProvider)); return; }
         if (screen == "Navegador") { Mouse.OverrideCursor = Cursors.None; Render(); ActivateControllerBrowser(); return; }
         Render();
@@ -368,7 +508,21 @@ public sealed partial class ControllerWindow : Window
     {
         RenderCore();
         ApplyAccessibilityAppearance();
+        RestoreBodyScrollPosition();
     }
+
+    private void RestoreBodyScrollPosition()
+    {
+        var key = CurrentScrollKey;
+        if (_screen == "Ajustes" || !_viewScrollOffsets.TryGetValue(key, out var offset)) return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (!_closed && _modal is null && CurrentScrollKey == key && _bodyScroll.Visibility == Visibility.Visible)
+                _bodyScroll.ScrollToVerticalOffset(offset);
+        }));
+    }
+
+    private string CurrentScrollKey => _achievementPage ? $"{_screen}:achievements:{_detail?.Id}" : _detail is not null ? $"{_screen}:detail:{_detail.Id}" : _screen;
 
     private void ScheduleAccessibilityAppearance()
     {
@@ -383,6 +537,7 @@ public sealed partial class ControllerWindow : Window
     private void RenderCore()
     {
         _achievementSummaryCancellation?.Cancel();
+        ApplyConsoleShellPresentation();
         ClearBindings(); _body.Children.Clear(); _covers.Clear();
         _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
         _utilities.Visibility = _screen == "Ofertas" ? Visibility.Collapsed : Visibility.Visible;
@@ -397,8 +552,19 @@ public sealed partial class ControllerWindow : Window
         foreach (var (name, button) in _navButtons)
         {
             if (_screen == "Inicio" && _detail is null) button.Foreground = Brushes.White; else button.SetResourceReference(ForegroundProperty, "TextBrush");
-            button.BorderThickness = new Thickness(0);
-            button.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+            var modern = UsesModernConsolePresentation;
+            var isActive = string.Equals(name, _screen, StringComparison.OrdinalIgnoreCase);
+            button.BorderThickness = modern && isActive ? new Thickness(1) : new Thickness(0);
+            if (modern && isActive)
+            {
+                button.SetResourceReference(BackgroundProperty, "SelectedBrush");
+                button.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+            }
+            else
+            {
+                button.Background = Brushes.Transparent;
+                button.BorderBrush = Brushes.Transparent;
+            }
             if (name == _screen) foreach (var icon in Descendants(button).OfType<System.Windows.Shapes.Path>()) icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
         }
         if (_screen == "Tiendas") { _background.Opacity = .12; _scrim.Opacity = 0; UpdateAmbientBackground(); _utilities.Visibility = Visibility.Collapsed; UpdateControllerHints(browser: true); return; }
@@ -435,19 +601,34 @@ public sealed partial class ControllerWindow : Window
         foreach (var game in games.Skip(_page * pageSize).Take(pageSize))
         {
             var card = RawButton(game.Title, () => { _detail = game; _vm.SelectLibraryGameCommand.Execute(game); Render(); });
-            card.SetResourceReference(StyleProperty, "NavigationButton"); card.Padding = new Thickness(8); card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleCardButton(card, !home && UsesModernConsolePresentation);
+            card.Padding = new Thickness(home ? 5 : 4); card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             card.Tag = game.Id;
-            if (home) { card.Width = homeCoverBase; card.Padding = new Thickness(5); }
+            if (home) card.Width = homeCoverBase;
             var stack = new StackPanel(); var art = new Grid { Height = home ? homeCoverBase - 11 : Math.Clamp((Height - 300) / LibraryRows - 110, 80, 250), ClipToBounds = true };
             art.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
             var initials = RawText(game.Initials, 40); initials.HorizontalAlignment = HorizontalAlignment.Center; initials.VerticalAlignment = VerticalAlignment.Center; art.Children.Add(initials);
             art.Children.Add(new Image { Source = _images.Convert(game.ArtworkSource!, typeof(ImageSource), 320, System.Globalization.CultureInfo.CurrentCulture) as ImageSource, Stretch = Stretch.UniformToFill });
-            stack.Children.Add(art); if (!home) stack.Children.Add(new TextBlock { Text = game.Title, FontSize = 21, Height = 56, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 8, 0, 0) }); card.Content = stack;
+            stack.Children.Add(art);
+            if (!home)
+            {
+                var title = new TextBlock { Text = game.Title, FontSize = 21, MinHeight = 32, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 8, 4, 2) };
+                stack.Children.Add(title);
+                var metadata = new TextBlock { Text = game.CopiesLabel + " · " + game.PlaytimeLabel, FontSize = 15, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 0, 4, 6) };
+                metadata.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                stack.Children.Add(metadata);
+            }
+            card.Content = stack;
             card.GotKeyboardFocus += (_, _) => Preview(game);
             var column = home ? _covers.Count : _covers.Count % LibraryColumns;
             var columns = home ? Math.Min(pageSize, games.Count) : LibraryColumns;
             card.RenderTransformOrigin = new Point(column == 0 ? 0 : column == columns - 1 ? 1 : .5, 0);
-            card.GotKeyboardFocus += (_, _) => { Panel.SetZIndex(card, 1); if (home) AnimateHomeCoverSelection(card); else AnimateCover(card, _accessibilitySettings.FocusCoverZoom ? 1.025 : 1); };
+            card.GotKeyboardFocus += (_, _) =>
+            {
+                Panel.SetZIndex(card, 1);
+                if (home) AnimateHomeCoverSelection(card);
+                else AnimateCover(card, 1);
+            };
             card.LostKeyboardFocus += (_, e) =>
             {
                 Panel.SetZIndex(card, 0);
@@ -551,6 +732,7 @@ public sealed partial class ControllerWindow : Window
     {
         var panel = new StackPanel(); panel.Children.Add(Text(title, 32));
         var input = new TextBox { Text = value, FontSize = 26, MinHeight = 56 }; panel.Children.Add(input);
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTextBox(input, UsesModernConsolePresentation);
         var keys = new UniformGrid { Columns = 10, Margin = new Thickness(0, 15, 0, 10) };
         var keyboardCharacters = LocalizationService.CurrentCode == "es-ES" ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ÁÉÍÓÚÑ" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
         foreach (var key in keyboardCharacters) { var ch = key; keys.Children.Add(Button(ch.ToString(), () => input.Text += ch)); }
@@ -579,11 +761,16 @@ public sealed partial class ControllerWindow : Window
                 DisplayMemberPath = nameof(LocalizedOption.Label), SelectedValuePath = nameof(LocalizedOption.Id),
                 SelectedValue = current.Provider, MinHeight = 56, FontSize = 24
             };
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleComboBox(providers, UsesModernConsolePresentation);
             panel.Children.Add(Text("Tienda (vacío: todas)", 20)); panel.Children.Add(providers);
             var categoryItems = new[] { new SidebarCollection(0, LocalizationService.Translate("Todas las colecciones"), new HashSet<long>()) }.Concat(collections).ToArray();
             var category = new ComboBox { ItemsSource = categoryItems, DisplayMemberPath = "Name", SelectedItem = categoryItems.FirstOrDefault(c => c.Id == current.CollectionId) ?? categoryItems[0], MinHeight = 56, FontSize = 24 };
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleComboBox(category, UsesModernConsolePresentation);
             panel.Children.Add(category);
             var fav = new CheckBox { Content = LocalizationService.Translate("Favoritos"), IsChecked = current.Favorites, MinHeight = 56 }; var installed = new CheckBox { Content = LocalizationService.Translate("Solo instalados"), IsChecked = current.Installed, MinHeight = 56 }; var hidden = new CheckBox { Content = LocalizationService.Translate("Ver ocultos"), IsChecked = current.Hidden, MinHeight = 56 };
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleFilterCheckBox(fav, UsesModernConsolePresentation);
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleFilterCheckBox(installed, UsesModernConsolePresentation);
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleFilterCheckBox(hidden, UsesModernConsolePresentation);
             panel.Children.Add(fav); panel.Children.Add(installed); panel.Children.Add(hidden);
             var sort = new ComboBox
             {
@@ -596,6 +783,7 @@ public sealed partial class ControllerWindow : Window
                 DisplayMemberPath = nameof(LocalizedOption.Label), SelectedValuePath = nameof(LocalizedOption.Id),
                 SelectedValue = current.Sort, MinHeight = 56, FontSize = 24
             }; panel.Children.Add(sort);
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleComboBox(sort, UsesModernConsolePresentation);
             ControllerFilter Read() => current with { Provider = providers.SelectedValue as string ?? "", CollectionId = category.SelectedItem is SidebarCollection { Id: > 0 } c ? c.Id : null, Favorites = fav.IsChecked == true, Installed = installed.IsChecked == true, Hidden = hidden.IsChecked == true, Sort = sort.SelectedValue as string ?? "Title" };
             panel.Children.Add(Button("Aplicar", () => { _filter = Read(); Dismiss(); Go("Biblioteca"); }));
             panel.Children.Add(Button("Guardar como…", () => { var preset = Read(); Dismiss(); Keyboard("Nombre del filtro", preset.Name, name => _ = Safe(async () => { if (name.Length is < 1 or > 80) throw new InvalidOperationException("El nombre debe tener entre 1 y 80 caracteres."); var saved = preset with { Id = Guid.NewGuid().ToString("N"), Name = name }; presets.Add(saved); await _library.SavePresetsAsync(presets); _filter = saved; await _store.SetPreferenceAsync("controller.lastPreset", saved.Id); Go("Biblioteca"); })); }));
@@ -649,12 +837,46 @@ public sealed partial class ControllerWindow : Window
         var dock = new DockPanel(); var close = Button("Volver", Dismiss); DockPanel.SetDock(close, Dock.Bottom); dock.Children.Add(close);
         dock.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         var border = new Border { Padding = new Thickness(32), Margin = new Thickness(Math.Max(20, Width * .12), 25, Math.Max(20, Width * .12), 25), Child = dock };
-        border.SetResourceReference(Border.BackgroundProperty, "CanvasBrush"); border.SetResourceReference(Border.BorderBrushProperty, "AccentBrush"); border.BorderThickness = new Thickness(2);
+        if (UsesModernConsolePresentation)
+        {
+            border.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
+            border.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+        }
+        else
+        {
+            border.SetResourceReference(Border.BackgroundProperty, "CanvasBrush"); border.SetResourceReference(Border.BorderBrushProperty, "AccentBrush"); border.BorderThickness = new Thickness(2);
+        }
         _modal = border; _root.Children.Add(border); _shell.IsEnabled = false;
         KeyboardNavigation.SetTabNavigation(border, KeyboardNavigationMode.Cycle);
         KeyboardNavigation.SetDirectionalNavigation(border, KeyboardNavigationMode.Cycle); FocusFirst(content);
+        ScheduleAccessibilityAppearance();
     }
-    private void Dismiss() { CloseInlineSearch(); if (_modal is null) return; _root.Children.Remove(_modal); _modal = null; _shell.IsEnabled = true; _returnFocus?.Focus(); }
+    private void Dismiss()
+    {
+        CloseInlineSearch();
+        if (_modal is null) return;
+        _root.Children.Remove(_modal); _modal = null; _shell.IsEnabled = true;
+        var target = _returnFocus as FrameworkElement;
+        _returnFocus = null;
+        if (target is { IsVisible: true, IsEnabled: true } && target.IsDescendantOf(_root) && target.Focus()) return;
+        RestoreScreenFocusFallback();
+    }
+
+    private void RestoreScreenFocusFallback()
+    {
+        if (_screen == "Navegador")
+        {
+            if (_browserToolbarMode && _browserAddress.IsVisible) _browserAddress.Focus();
+            else FocusCurrentSection();
+            return;
+        }
+        if (_screen == "Tiendas" && _storefrontRoot.IsVisible) { FocusFirst(_storefrontRoot); return; }
+        if (_screen == "Ofertas" && _storeRoot.IsVisible) { FocusFirst(_storeRoot); return; }
+        if (_detailPrimaryButton is { IsVisible: true, IsEnabled: true }) { _detailPrimaryButton.Focus(); return; }
+        var selectedCard = _covers.FirstOrDefault(card => card.Tag is long id && id == _focusedGame && card.IsEnabled && card.IsVisible);
+        if (selectedCard is not null) { selectedCard.Focus(); return; }
+        FocusFirst(_body);
+    }
     private void Back()
     {
         if (_modal is not null) { Dismiss(); return; }
@@ -664,8 +886,9 @@ public sealed partial class ControllerWindow : Window
         {
             _achievementPage = false;
             if (_achievementFromHome) { _detail = null; _restoreHomeAchievementFocus = true; }
+            else if (_achievementFromTrophyLibrary) { _detail = null; _restoreTrophyFocus = true; }
             else _restoreDetailAchievementFocus = true;
-            _achievementFromHome = false;
+            _achievementFromHome = false; _achievementFromTrophyLibrary = false;
             Render();
             return;
         }
@@ -814,20 +1037,26 @@ public sealed partial class ControllerWindow : Window
     { if (e.PropertyName == nameof(MainViewModel.StatusMessage)) _notice.Text = _vm.StatusMessage.Contains("automática está lista", StringComparison.OrdinalIgnoreCase) ? "" : _vm.StatusMessage; }
 
     private void DownloadJobs_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
-    { if (!_closed && _screen == "Descargas" && _modal is null) Render(); }
+    { if (!_closed && _screen == "Descargas" && _modal is null) { RememberDownloadFocus(); Render(); } }
 
     private void DownloadQueue_JobChanged(Models.DownloadJob job)
-    { if (!_closed && _screen == "Descargas") _ = Dispatcher.BeginInvoke(new Action(() => { if (!_closed && _screen == "Descargas" && _modal is null) Render(); })); }
+    { if (!_closed && _screen == "Descargas") _ = Dispatcher.BeginInvoke(new Action(() => { if (!_closed && _screen == "Descargas" && _modal is null) { RememberDownloadFocus(); Render(); } })); }
+
+    private void RememberDownloadFocus()
+    {
+        if (System.Windows.Input.Keyboard.FocusedElement is FrameworkElement focused && focused.Tag is string tag && tag.StartsWith("download:", StringComparison.Ordinal))
+            _downloadFocusTag = tag;
+    }
 
     private void RenderDownloads()
     {
         _body.Children.Add(Text("Descargas", 34));
         BoundText(_body, nameof(MainViewModel.DownloadStatus), 19);
-        var actions = new WrapPanel();
-        actions.Children.Add(Button(_vm.IsGogDownloadConnected ? "Cambiar cuenta GOG" : "Conectar cuenta GOG", () => _vm.ConnectGogDownloadCommand.Execute(null)));
-        actions.Children.Add(Button("Descargar o actualizar juego", () => _vm.QueueSelectedDownloadCommand.Execute(null)));
-        actions.Children.Add(Button("Reparar juego", () => _vm.RepairSelectedDownloadCommand.Execute(null)));
-        _body.Children.Add(actions);
+        var queueActions = new WrapPanel();
+        queueActions.Children.Add(Button(_vm.IsGogDownloadConnected ? "Cambiar cuenta GOG" : "Conectar cuenta GOG", () => _vm.ConnectGogDownloadCommand.Execute(null)));
+        queueActions.Children.Add(Button("Descargar o actualizar juego", () => _vm.QueueSelectedDownloadCommand.Execute(null)));
+        queueActions.Children.Add(Button("Reparar juego", () => _vm.RepairSelectedDownloadCommand.Execute(null)));
+        _body.Children.Add(queueActions);
         if (_vm.DownloadJobs.Count == 0)
         {
             _body.Children.Add(Text("La cola está vacía. Selecciona una copia de Epic o GOG en tu biblioteca para empezar.", 20));
@@ -835,18 +1064,71 @@ public sealed partial class ControllerWindow : Window
         }
         foreach (var job in _vm.DownloadJobs.ToArray())
         {
-            var row = new StackPanel { Margin = new Thickness(0, 8, 0, 12) };
-            row.Children.Add(new Border { Height = 1, Margin = new Thickness(0, 0, 0, 8), Background = new SolidColorBrush(Color.FromRgb(65, 79, 96)) });
-            row.Children.Add(RawText(job.Title, 25));
-            row.Children.Add(Text(job.Store + " · " + job.OperationLabel + " · " + job.StateLabel + " · " + job.ProgressLabel + (string.IsNullOrWhiteSpace(job.SpeedLabel) ? "" : " · " + job.SpeedLabel), 19));
-            if (!string.IsNullOrWhiteSpace(job.LocalizedErrorMessage)) row.Children.Add(Text(job.LocalizedErrorMessage, 17));
-            if (job.CanPause) { row.Children.Add(Button("Pausar", () => _vm.PauseDownloadCommand.Execute(job.Id))); row.Children.Add(Button("Cancelar", () => _vm.CancelDownloadCommand.Execute(job.Id))); }
-            if (job.CanResume) row.Children.Add(Button("Reanudar", () => _vm.ResumeDownloadCommand.Execute(job.Id)));
-            if (job.CanRetry) row.Children.Add(Button("Reintentar", () => _vm.RetryDownloadCommand.Execute(job.Id)));
-            if (job.CanDeletePartial) row.Children.Add(Button("Eliminar archivos parciales", () => _vm.RemoveDownloadFilesCommand.Execute(job.Id)));
-            row.Children.Add(Button("Quitar", () => _vm.RemoveDownloadCommand.Execute(job.Id)));
+            var content = new StackPanel();
+            content.Children.Add(RawText(job.Title, 25));
+            var operation = RawText(job.Store + " · " + job.OperationLabel, 17);
+            operation.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            content.Children.Add(operation);
+            var state = RawText(job.StateLabel, 19);
+            state.SetResourceReference(TextBlock.ForegroundProperty, job.State == "Failed" ? "ErrorBrush" : "TextBrush");
+            content.Children.Add(state);
+            var progressLabel = RawText(job.ProgressLabel + (string.IsNullOrWhiteSpace(job.SpeedLabel) ? "" : " · " + job.SpeedLabel)
+                + (string.IsNullOrWhiteSpace(job.EtaLabel) ? "" : " · " + job.EtaLabel), 17);
+            progressLabel.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            content.Children.Add(progressLabel);
+            var progress = new ProgressBar { Minimum = 0, Maximum = 100, Value = job.ProgressPercent, Height = 12, Margin = new Thickness(0, 0, 0, 12) };
+            progress.SetResourceReference(ProgressBar.ForegroundProperty, "AccentBrush");
+            progress.SetResourceReference(ProgressBar.BackgroundProperty, "RaisedBrush");
+            content.Children.Add(progress);
+            if (!string.IsNullOrWhiteSpace(job.LocalizedErrorMessage)) content.Children.Add(Text(job.LocalizedErrorMessage, 17));
+            var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+            void AddAction(string key, string label, Action action)
+            {
+                var button = Button(label, action);
+                button.Tag = $"download:{job.Id}:{key}";
+                button.GotKeyboardFocus += (_, _) => _downloadFocusTag = button.Tag as string;
+                actions.Children.Add(button);
+            }
+            if (job.CanPause) { AddAction("pause", "Pausar", () => _vm.PauseDownloadCommand.Execute(job.Id)); AddAction("cancel", "Cancelar", () => _vm.CancelDownloadCommand.Execute(job.Id)); }
+            if (job.CanResume) AddAction("resume", "Reanudar", () => _vm.ResumeDownloadCommand.Execute(job.Id));
+            if (job.CanRetry) AddAction("retry", "Reintentar", () => _vm.RetryDownloadCommand.Execute(job.Id));
+            if (job.CanDeletePartial) AddAction("remove-files", "Eliminar archivos parciales", () => _vm.RemoveDownloadFilesCommand.Execute(job.Id));
+            if (job.CanRemoveHistory) AddAction("remove", "Quitar", () => _vm.RemoveDownloadCommand.Execute(job.Id));
+            content.Children.Add(actions);
+            var row = new Border { Child = content, Margin = new Thickness(0, 0, 0, 12), Padding = new Thickness(20, 14, 20, 12) };
+            row.Tag = $"download-job:{job.Id}";
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(row, UsesModernConsolePresentation);
             _body.Children.Add(row);
         }
-        FocusFirst(_body);
+        var restoreTag = _downloadFocusTag;
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (_closed || _screen != "Descargas" || _modal is not null) return;
+            var target = restoreTag is null ? null : Descendants(_body).OfType<Control>().FirstOrDefault(control => Equals(control.Tag, restoreTag) && control.IsEnabled && control.IsVisible);
+            if (target is not null && target.Focus()) return;
+            if (restoreTag is not null && TryGetDownloadFocusJobId(restoreTag) is { } jobId)
+            {
+                var jobs = Descendants(_body).OfType<Border>().Where(border => border.Tag is string tag && tag.StartsWith("download-job:", StringComparison.Ordinal)).ToArray();
+                var currentIndex = Array.FindIndex(jobs, border => Equals(border.Tag, "download-job:" + jobId));
+                var sameJobAction = currentIndex >= 0 ? Descendants(jobs[currentIndex]).OfType<Button>().FirstOrDefault(button => button.IsEnabled && button.IsVisible) : null;
+                if (sameJobAction is not null && sameJobAction.Focus()) { _downloadFocusTag = sameJobAction.Tag as string; return; }
+                for (var index = Math.Max(0, currentIndex + 1); index < jobs.Length; index++)
+                {
+                    var nextAction = Descendants(jobs[index]).OfType<Button>().FirstOrDefault(button => button.IsEnabled && button.IsVisible);
+                    if (nextAction is null || !nextAction.Focus()) continue;
+                    _downloadFocusTag = nextAction.Tag as string;
+                    return;
+                }
+            }
+            var first = Descendants(_body).OfType<Control>().FirstOrDefault(control => control.Focusable && control.IsEnabled && control.IsVisible);
+            first?.Focus();
+            if (first is not null) _downloadFocusTag = first.Tag as string;
+        }));
+    }
+
+    private static string? TryGetDownloadFocusJobId(string tag)
+    {
+        var parts = tag.Split(':');
+        return parts.Length >= 3 && parts[0] == "download" && !string.IsNullOrWhiteSpace(parts[1]) ? parts[1] : null;
     }
 }

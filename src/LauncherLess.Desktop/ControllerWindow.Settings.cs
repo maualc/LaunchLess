@@ -102,7 +102,7 @@ public sealed partial class ControllerWindow
                 if (saved) { _reducedMotion = value; UpdateAmbientBackground(); ApplyAccessibilityAppearance(); }
                 return saved;
             }, icon: "Accesibilidad");
-        AddSettingsToggle(page, "cover-zoom", "Ampliar carátulas al enfocarlas", "Destaca la carátula seleccionada en Inicio y Biblioteca.",
+        AddSettingsToggle(page, "cover-zoom", "Ampliar carátulas al enfocarlas", "Destaca la carátula seleccionada en Inicio.",
             _accessibilitySettings.FocusCoverZoom, ConsoleAccessibilitySettings.FocusCoverZoomKey,
             settings => settings with { FocusCoverZoom = !settings.FocusCoverZoom }, icon: "Accesibilidad");
     }
@@ -237,38 +237,36 @@ public sealed partial class ControllerWindow
     private void AddSettingsChoice(Panel page, string id, string title, string description, string current,
         string icon, IReadOnlyList<(string Id, string Label)> values, Func<string, Task<bool>> selected, string? selectedId = null)
     {
-        AddSettingsRow(page, id, title, description, icon, current, null, () =>
+        var initialId = selectedId ?? values.FirstOrDefault(option =>
+            string.Equals(LocalizationService.Translate(option.Label), current, StringComparison.OrdinalIgnoreCase)).Id;
+        if (string.IsNullOrWhiteSpace(initialId)) initialId = values.FirstOrDefault().Id;
+        var savedId = initialId;
+        Action<string> updateSelectorValue = _ => { };
+        var selector = CreateConsoleValueSelector(id, title, description, icon, initialId, values, value =>
         {
-            var panel = new StackPanel();
-            panel.Children.Add(Text(title, 30));
-            panel.Children.Add(Text(description, 20));
-            Button? selectedOption = null;
-            foreach (var (value, label) in values)
+            _ = Safe(async () =>
             {
-                var isSelected = string.Equals(value, selectedId ?? current, StringComparison.OrdinalIgnoreCase);
-                var optionLabel = LocalizationService.Translate(label) + (isSelected ? "  ✓" : "");
-                var option = Button(optionLabel,
-                    () => _ = Safe(async () =>
-                    {
-                        if (!await selected(value)) return;
-                        StoreSettingsPagePosition();
-                        Dismiss();
-                        _settingsFocusId = id;
-                        Render();
-                        FocusSettingsElement(id);
-                    }), translate: false);
-                option.MinHeight = 64;
-                option.Tag = "settings-option-" + value;
-                if (isSelected) selectedOption = option;
-                panel.Children.Add(option);
-            }
-            ShowModal(panel);
-            if (selectedOption is not null)
-                Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
+                try
                 {
-                    if (_modal is not null && IsInside(selectedOption, _modal)) selectedOption.Focus();
-                }));
+                    if (!await selected(value)) { updateSelectorValue(savedId); return; }
+                    savedId = value;
+                }
+                catch
+                {
+                    updateSelectorValue(savedId);
+                    throw;
+                }
+                StoreSettingsPagePosition();
+                _settingsFocusId = id;
+                Render();
+                FocusSettingsElement(id);
+            });
         });
+        updateSelectorValue = selector.UpdateValue;
+        page.Children.Add(selector.Row);
+        var divider = new Border { Height = 1, Margin = new Thickness(48, 0, 0, 0) };
+        divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+        page.Children.Add(divider);
     }
 
     private void AddSettingsRow(Panel page, string id, string title, string description, string icon,
@@ -282,10 +280,16 @@ public sealed partial class ControllerWindow
             toggle.Click += (_, _) => action();
             row = toggle;
         }
+        else if (!focusable)
+        {
+            var information = new ContentControl();
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleInfoRow(information, UsesModernConsolePresentation);
+            row = information;
+        }
         else
         {
             var button = Button(title, action);
-            button.SetResourceReference(StyleProperty, "NavigationButton");
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleActionRow(button, UsesModernConsolePresentation);
             row = button;
         }
         row.Tag = id;
@@ -306,15 +310,8 @@ public sealed partial class ControllerWindow
         else if (!string.IsNullOrWhiteSpace(value))
             AutomationProperties.SetItemStatus(row, LocalizationService.Translate(value));
 
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var path = ControllerIcons.Create(icon, 27);
-        path.VerticalAlignment = VerticalAlignment.Center;
-        path.HorizontalAlignment = HorizontalAlignment.Left;
         path.SetResourceReference(Shape.StrokeProperty, "TextBrush");
-        Grid.SetColumn(path, 0); grid.Children.Add(path);
 
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var name = Text(title, 26); name.Margin = new Thickness(0, 0, 12, string.IsNullOrWhiteSpace(description) ? 0 : 3);
@@ -326,8 +323,6 @@ public sealed partial class ControllerWindow
             help.Margin = new Thickness(0);
             text.Children.Add(help);
         }
-        Grid.SetColumn(text, 1); grid.Children.Add(text);
-
         FrameworkElement trailing;
         if (isChecked.HasValue)
         {
@@ -364,8 +359,7 @@ public sealed partial class ControllerWindow
             }
             trailing = right;
         }
-        trailing.Margin = new Thickness(12, 0, 2, 0);
-        Grid.SetColumn(trailing, 2); grid.Children.Add(trailing);
+        var grid = LauncherLess.Desktop.Presentation.ConsoleComponents.CreateRowContent(path, text, trailing);
         row.Content = grid;
         page.Children.Add(row);
         var divider = new Border { Height = 1, Margin = new Thickness(48, 0, 0, 0) };

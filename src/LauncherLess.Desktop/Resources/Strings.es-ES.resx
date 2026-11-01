@@ -3309,7 +3309,7 @@ Etiquetas: {4} · {5}</value>
     <value>Ampliar carátulas al enfocarlas</value>
   </data>
   <data name="T_ef839eafcb5b1610b7f2" xml:space="preserve">
-    <value>Destaca la carátula seleccionada en Inicio y Biblioteca.</value>
+    <value>Destaca la carátula seleccionada en Inicio.</value>
   </data>
   <data name="T_f47c78ca84751bb816b4" xml:space="preserve">
     <value>Elige en qué monitor se muestra el modo consola.</value>
@@ -3380,4 +3380,16 @@ Etiquetas: {4} · {5}</value>
   <data name="T_7cca17e57ab1c5147fa9" xml:space="preserve">
     <value>Se eliminarán los filtros personalizados y se mostrará la biblioteca completa.</value>
   </data>
+  <data name="T_35de8928fb2286dba687" xml:space="preserve"><value>Añade o quita este juego de tus favoritos.</value></data>
+  <data name="T_a835f94b4804be5b83c0" xml:space="preserve"><value>Alcance de estadísticas</value></data>
+  <data name="T_c46f1241e234b12558a2" xml:space="preserve"><value>Elige qué juegos se incluyen en el resumen.</value></data>
+  <data name="T_20bb2a4718901ba6f327" xml:space="preserve"><value>Elige qué copia usar al iniciar este juego.</value></data>
+  <data name="T_aa81adf37413c36e7f1f" xml:space="preserve"><value>Copia de logros</value></data>
+  <data name="T_bcb990e0dfdaa8e475f7" xml:space="preserve"><value>Elige la tienda de la que se muestran los logros.</value></data>
+  <data name="T_74ef0b82c968e9d014d0" xml:space="preserve"><value>Filtrar logros</value></data>
+  <data name="T_4fc0dfc8905319b759c9" xml:space="preserve"><value>Elige qué logros se muestran.</value></data>
+  <data name="T_f6566f0185b2898ca626" xml:space="preserve"><value>Ordenar logros</value></data>
+  <data name="T_0f349b62f72f5485129c" xml:space="preserve"><value>Elige cómo se ordena la lista.</value></data>
+  <data name="T_7e832a4f3e8c243ee4c5" xml:space="preserve"><value>Lista de logros</value></data>
+  <data name="T_8f2e3c06ceef9b2ecacb" xml:space="preserve"><value>Destaca la carátula seleccionada en Inicio.</value></data>
 </root>
