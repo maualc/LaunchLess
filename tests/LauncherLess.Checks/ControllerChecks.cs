@@ -507,11 +507,11 @@ internal static partial class Program
             "Redimensionar Inicio conserva la sección y el juego seleccionado");
         typeof(ControllerWindow).GetMethod("QuickMenu", flags)!.Invoke(window, null); await Task.Delay(60);
         CaptureInteraction("home-quick-menu");
-        Check(!(bool)usesModernPresentation.GetValue(window)!, "El menú rápido abierto en Inicio conserva la presentación anterior");
+        Check(!(bool)usesModernPresentation.GetValue(window)!, "El menú renovado no altera la presentación de fondo de Inicio");
         typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
         typeof(ControllerWindow).GetMethod("Search", flags)!.Invoke(window, null); await Task.Delay(220);
         CaptureInteraction("home-search");
-        Check(!(bool)usesModernPresentation.GetValue(window)!, "La búsqueda abierta en Inicio conserva la presentación anterior");
+        Check(!(bool)usesModernPresentation.GetValue(window)!, "La búsqueda renovada no altera la presentación de fondo de Inicio");
         controllerInput.Invoke(window, [ControllerAction.Back]);
         var hints = (System.Windows.Controls.WrapPanel)typeof(ControllerWindow).GetField("_hints", flags)!.GetValue(window)!;
         Check(!ControllerDescendants(hints).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text.Contains("Esc") || text.Text.Contains("F11")),

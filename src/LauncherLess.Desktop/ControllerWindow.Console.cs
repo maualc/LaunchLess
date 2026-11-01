@@ -99,6 +99,7 @@ public sealed partial class ControllerWindow
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
         if (target.RenderSize.Width <= 0 || target.RenderSize.Height <= 0)
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
+        _consoleFocus.CornerRadius = UsesModernConsoleFocusPresentation ? new CornerRadius(0) : new CornerRadius(6);
         var rect = target.TransformToAncestor(_root).TransformBounds(new Rect(target.RenderSize));
         rect.Inflate(3, 3);
         var visibleRect = GetVisibleFocusOutlineBounds(target, rect);

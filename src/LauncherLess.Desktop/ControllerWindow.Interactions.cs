@@ -57,6 +57,7 @@ public sealed partial class ControllerWindow
         var origin = anchor.TransformToAncestor(_root).Transform(new Point(0, anchor.ActualHeight));
         var anchorTop = origin.Y - anchor.ActualHeight;
         Dismiss(); _returnFocus = anchor;
+        ApplyConsoleOverlayStyles(content);
         var menuWidth = Math.Min(440, Math.Max(240, ActualWidth - 48));
         var availableBelow = ActualHeight - origin.Y - 32;
         var availableAbove = anchorTop - 32;
@@ -64,10 +65,10 @@ public sealed partial class ControllerWindow
         var scroll = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         var menu = new Border { Tag = "console-actions", Width = menuWidth, MaxHeight = Math.Max(100, openAbove ? availableAbove : availableBelow), Padding = new Thickness(16), BorderThickness = new Thickness(1), Child = scroll,
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
-        menu.SetResourceReference(Border.BackgroundProperty, "CanvasBrush"); menu.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(menu, UsesModernConsolePresentation);
+        menu.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
+        menu.BorderThickness = new Thickness(1);
         foreach (var button in content.Children.OfType<Button>())
-        { button.FontSize = 19; button.Margin = new Thickness(0, 0, 0, 8); button.HorizontalContentAlignment = HorizontalAlignment.Left; }
+        { button.FontSize = 21; button.Margin = new Thickness(0, 0, 0, 6); button.HorizontalContentAlignment = HorizontalAlignment.Left; }
         menu.Measure(new Size(menuWidth, menu.MaxHeight));
         var left = Math.Clamp(origin.X, 24, Math.Max(24, ActualWidth - menuWidth - 24));
         var top = openAbove ? anchorTop - menu.DesiredSize.Height - 8 : origin.Y + 8;
@@ -93,7 +94,7 @@ public sealed partial class ControllerWindow
         };
         _root.PreviewMouseDown += (_, e) =>
         {
-            if (_modal?.Tag is not ("console-actions" or "console-keyboard") || _modal.IsMouseOver || _searchOpen && _searchExpansion.IsMouseOver) return;
+            if (_modal?.Tag is not ("console-actions" or "console-keyboard" or "console-quick-menu") || _modal.IsMouseOver || _searchOpen && _searchExpansion.IsMouseOver) return;
             Dismiss(); e.Handled = true;
         };
     }
@@ -127,7 +128,7 @@ public sealed partial class ControllerWindow
         _searchExpansion.Visibility = Visibility.Visible;
         _searchExpansion.Margin = new Thickness(0, top, Math.Max(0, headerWidth - right), 0);
         _searchExpansion.Height = Math.Max(56, bottom - top);
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTextBox(_inlineSearch, UsesModernConsolePresentation);
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTextBox(_inlineSearch, modern: true);
         var openingWidth = Math.Min(searchButtonVisible && !offers ? searchBounds.Width : rightShoulderBounds.Width, width);
         _searchExpansion.Width = width;
         if (MotionEnabled) _searchExpansion.BeginAnimation(WidthProperty, new DoubleAnimation(openingWidth, width, TimeSpan.FromMilliseconds(220))
@@ -139,8 +140,7 @@ public sealed partial class ControllerWindow
         RenderSearchKeyboard(panel);
         var keyboard = new Border { Tag = "console-keyboard", Child = panel, Padding = new Thickness(20), BorderThickness = new Thickness(1), Width = Math.Min(900, Math.Max(320, ActualWidth - 80)),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 58) };
-        keyboard.SetResourceReference(Border.BackgroundProperty, "CanvasBrush"); keyboard.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(keyboard, UsesModernConsolePresentation);
+        keyboard.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
         _modal = keyboard; _root.Children.Add(keyboard);
         KeyboardNavigation.SetTabNavigation(keyboard, KeyboardNavigationMode.Cycle);
         KeyboardNavigation.SetDirectionalNavigation(keyboard, KeyboardNavigationMode.Contained);
@@ -184,6 +184,7 @@ public sealed partial class ControllerWindow
         Key("Limpiar", () => _inlineSearch.Clear(), 5, 0, 2, icon: true);
         Key("Espacio", () => InsertSearchText(" "), 5, 2, 11, icon: true);
         Key("Volver", Dismiss, 5, 13, 2, icon: true);
+        ApplyConsoleOverlayStyles(panel);
     }
 
     private void InsertSearchText(string text)

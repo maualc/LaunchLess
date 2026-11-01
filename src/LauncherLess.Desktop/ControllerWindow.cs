@@ -258,6 +258,7 @@ public sealed partial class ControllerWindow : Window
     }
 
     private bool UsesModernConsolePresentation => _screen != "Inicio" || _detail is not null || _achievementPage;
+    private bool UsesModernConsoleFocusPresentation => UsesModernConsolePresentation || _modal is not null;
 
     private void ApplyConsoleShellPresentation()
     {
@@ -790,14 +791,147 @@ public sealed partial class ControllerWindow : Window
             panel.Children.Add(Button("Limpiar filtros", () => { _filter = new("current", "Biblioteca"); Dismiss(); Go("Biblioteca"); })); ShowModal(panel);
         });
     }
+    private Button CreateConsoleBackRow(Action action)
+    {
+        var button = Button("Volver", action);
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleActionRow(button, modern: true);
+        button.MinHeight = 64;
+        button.Margin = new Thickness(0, 8, 0, 0);
+        button.Padding = new Thickness(16, 8, 16, 8);
+        var icon = ControllerIcons.Create("Página anterior", 27);
+        icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
+        var title = Text("Volver", 24);
+        title.Margin = new Thickness(0);
+        button.Content = LauncherLess.Desktop.Presentation.ConsoleComponents.CreateRowContent(icon, title, null);
+        return button;
+    }
+
     private void QuickMenu()
     {
-        var panel = new StackPanel(); panel.Children.Add(Text("LauncherLess", 32));
-        foreach (var screen in new[] { "Inicio", "Biblioteca", "Ofertas", "Tiendas", "Descargas", "Perfil", "Ajustes" }) panel.Children.Add(Button(screen, () => { Dismiss(); Go(screen); }));
-        panel.Children.Add(AsyncButton("Actualizar biblioteca", async () => { await _vm.RefreshAsync(); Dismiss(); await ReloadAsync(); }));
-        panel.Children.Add(Button("Conexiones y sincronización", () => _desktop(3)));
-        panel.Children.Add(Button("Volver al escritorio", Close)); ShowModal(panel);
+        Dismiss();
+        _returnFocus = System.Windows.Input.Keyboard.FocusedElement;
+
+        var rows = new StackPanel();
+        void AddRow(string label, string icon, Action action)
+        {
+            var button = Button(label, action);
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleActionRow(button, modern: true);
+            button.Tag = "quick-menu:" + label;
+            button.MinHeight = 72;
+            button.Margin = new Thickness(0);
+            button.Padding = new Thickness(16, 9, 12, 9);
+
+            var leading = ControllerIcons.Create(icon, 27);
+            leading.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
+            var title = Text(label, 26);
+            title.Margin = new Thickness(0);
+            title.TextWrapping = TextWrapping.Wrap;
+            var main = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            main.Children.Add(title);
+            var trailing = Text("›", 34);
+            trailing.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            trailing.Margin = new Thickness(8, 0, 0, 0);
+            button.Content = LauncherLess.Desktop.Presentation.ConsoleComponents.CreateRowContent(leading, main, trailing);
+            AutomationProperties.SetName(button, LocalizationService.Translate(label));
+            rows.Children.Add(button);
+
+            var divider = new Border { Height = 1, Margin = new Thickness(48, 0, 0, 0) };
+            divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+            rows.Children.Add(divider);
+        }
+
+        foreach (var screen in new[] { "Inicio", "Biblioteca", "Ofertas", "Tiendas", "Descargas", "Perfil", "Ajustes" })
+            AddRow(screen, screen, () => { Dismiss(); Go(screen); });
+        AddRow("Actualizar biblioteca", "Actualizar", () => _ = Safe(async () => { await _vm.RefreshAsync(); Dismiss(); await ReloadAsync(); }));
+        AddRow("Conexiones y sincronización", "Conexiones", () => _desktop(3));
+        AddRow("Volver al escritorio", "Pantalla", Close);
+
+        var heading = new StackPanel();
+        var title = Text("LauncherLess", 36);
+        title.Margin = new Thickness(16, 0, 0, 14);
+        heading.Children.Add(title);
+        var headingRule = new Border { Height = 1, Margin = new Thickness(0, 0, 0, 8) };
+        headingRule.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+        heading.Children.Add(headingRule);
+
+        var back = CreateConsoleBackRow(Dismiss);
+        back.Tag = "quick-menu:back";
+
+        var dock = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(heading, Dock.Top); dock.Children.Add(heading);
+        DockPanel.SetDock(back, Dock.Bottom); dock.Children.Add(back);
+        dock.Children.Add(new ScrollViewer
+        {
+            Content = rows,
+            Focusable = false,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        });
+
+        var rightMargin = Math.Clamp(ActualWidth * .085, 32, 164);
+        var panelWidth = Math.Min(Math.Clamp(ActualWidth * .18, 320, 380), Math.Max(260, ActualWidth - rightMargin - 32));
+        var panel = new Border
+        {
+            Tag = "console-quick-menu",
+            Width = panelWidth,
+            MaxHeight = Math.Max(320, ActualHeight - 64),
+            Padding = new Thickness(18, 16, 18, 12),
+            Margin = new Thickness(0, Math.Max(32, ActualHeight * .04), rightMargin, 24),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Child = dock
+        };
+        panel.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
+        AutomationProperties.SetName(panel, LocalizationService.Translate("Menú"));
+        _modal = panel;
+        _root.Children.Add(panel);
+        _shell.IsEnabled = false;
+        KeyboardNavigation.SetTabNavigation(panel, KeyboardNavigationMode.Cycle);
+        KeyboardNavigation.SetDirectionalNavigation(panel, KeyboardNavigationMode.Cycle);
+        FocusFirst(rows);
+        ScheduleAccessibilityAppearance();
     }
+
+    private void ApplyConsoleOverlayStyles(Panel content)
+    {
+        foreach (var control in Descendants(content).OfType<Control>())
+        {
+            switch (control)
+            {
+                case Button button:
+                    if (VisualTreeHelper.GetParent(button) is StackPanel { Orientation: Orientation.Vertical })
+                    {
+                        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleActionRow(button, modern: true);
+                        button.Margin = new Thickness(0, 0, 0, 6);
+                        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                    }
+                    else LauncherLess.Desktop.Presentation.ConsoleComponents.StyleButton(button, modern: true);
+                    break;
+                case CheckBox checkBox:
+                    LauncherLess.Desktop.Presentation.ConsoleComponents.StyleFilterCheckBox(checkBox, modern: true);
+                    break;
+                case ComboBox comboBox:
+                    LauncherLess.Desktop.Presentation.ConsoleComponents.StyleComboBox(comboBox, modern: true);
+                    break;
+                case TextBox textBox:
+                    LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTextBox(textBox, modern: true);
+                    break;
+            }
+        }
+
+        foreach (var list in Descendants(content).OfType<StackPanel>().Where(panel => panel.Orientation == Orientation.Vertical).ToArray())
+        {
+            for (var index = list.Children.Count - 2; index >= 0; index--)
+            {
+                if (list.Children[index] is not System.Windows.Controls.Button
+                    || list.Children[index + 1] is not System.Windows.Controls.Button) continue;
+                var divider = new Border { Height = 1, Margin = new Thickness(48, 0, 0, 0) };
+                divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+                list.Children.Insert(index + 1, divider);
+            }
+        }
+    }
+
     private void Context(Game game, FrameworkElement? anchor = null)
     {
         _vm.SelectLibraryGameCommand.Execute(game);
@@ -827,18 +961,11 @@ public sealed partial class ControllerWindow : Window
     private void ShowModal(Panel content)
     {
         Dismiss(); _returnFocus = System.Windows.Input.Keyboard.FocusedElement;
-        var dock = new DockPanel(); var close = Button("Volver", Dismiss); DockPanel.SetDock(close, Dock.Bottom); dock.Children.Add(close);
+        ApplyConsoleOverlayStyles(content);
+        var dock = new DockPanel(); var close = CreateConsoleBackRow(Dismiss); DockPanel.SetDock(close, Dock.Bottom); dock.Children.Add(close);
         dock.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         var border = new Border { Padding = new Thickness(32), Margin = new Thickness(Math.Max(20, Width * .12), 25, Math.Max(20, Width * .12), 25), Child = dock };
-        if (UsesModernConsolePresentation)
-        {
-            border.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
-            border.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
-        }
-        else
-        {
-            border.SetResourceReference(Border.BackgroundProperty, "CanvasBrush"); border.SetResourceReference(Border.BorderBrushProperty, "AccentBrush"); border.BorderThickness = new Thickness(2);
-        }
+        border.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
         _modal = border; _root.Children.Add(border); _shell.IsEnabled = false;
         KeyboardNavigation.SetTabNavigation(border, KeyboardNavigationMode.Cycle);
         KeyboardNavigation.SetDirectionalNavigation(border, KeyboardNavigationMode.Cycle); FocusFirst(content);
@@ -968,6 +1095,8 @@ public sealed partial class ControllerWindow : Window
         if (_modal is not null && action is ControllerAction.Up or ControllerAction.Down)
         {
             var controls = Descendants(_modal).OfType<Control>().Where(c => c.Focusable && c.IsEnabled && c.IsVisible && c is ButtonBase or ComboBox or TextBox or Slider or ListBox).ToList();
+            if (Equals(_modal.Tag, "console-quick-menu"))
+                controls = controls.OrderBy(control => Equals(control.Tag, "quick-menu:back") ? 1 : 0).ToList();
             var index = controls.FindIndex(c => c == focused);
             if (controls.Count > 0) { var target = controls[(index + (action == ControllerAction.Down ? 1 : controls.Count - 1)) % controls.Count]; target.Focus(); target.BringIntoView(); }
             return;

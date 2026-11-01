@@ -540,7 +540,7 @@ public sealed partial class ControllerWindow
         ApplyConsoleContrastPalette(_accessibilitySettings.HighContrast);
         ConsoleFontScaling.Apply(this, _accessibilitySettings.TextScale / 100d, _accessibilitySettings.BoldText);
         _consoleFocus.BorderThickness = _accessibilitySettings.StrongFocus ? new Thickness(4) : new Thickness(2);
-        _consoleFocus.CornerRadius = UsesModernConsolePresentation ? new CornerRadius(0) : new CornerRadius(6);
+        _consoleFocus.CornerRadius = UsesModernConsoleFocusPresentation ? new CornerRadius(0) : new CornerRadius(6);
         if (_accessibilitySettings.HighContrast)
         {
             _background.Opacity = 0;
