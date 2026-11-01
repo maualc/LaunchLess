@@ -308,6 +308,17 @@ public sealed partial class LibraryStore(string databasePath)
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    public async Task RecordEpicLaunchAsync(long gameId, long gameCopyId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE GameCopies SET LastPlayedAtUtc=$started WHERE Id=$copy AND GameId=$game AND Store='Epic';";
+        command.Parameters.AddWithValue("$game", gameId);
+        command.Parameters.AddWithValue("$copy", gameCopyId);
+        command.Parameters.AddWithValue("$started", UtcNow());
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
     public async Task<long> StartSessionAsync(long gameId, long gameCopyId, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);

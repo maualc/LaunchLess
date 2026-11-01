@@ -75,6 +75,13 @@ public sealed class GameLaunchService(LibraryStore store)
                 UseShellExecute = true
             });
             launcherProcess?.Dispose();
+            if (copy.Store == "Epic" && copy.IsInstalled)
+            {
+                // Epic's imported hours have no last-played date. Remember the launch
+                // without adding a local session on top of the provider's playtime.
+                await store.RecordEpicLaunchAsync(game.Id, copy.Id, cancellationToken);
+                SessionChanged?.Invoke();
+            }
             return;
         }
 
