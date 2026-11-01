@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private bool _sessionsStopped;
     private bool _allowExit;
     private bool _loadingSettings;
+    private bool _profileIconReady;
     public Task Initialization { get; private set; } = Task.CompletedTask;
     private readonly CancellationTokenSource _exitCancellation = new();
     private readonly Forms.NotifyIcon _trayIcon;
@@ -180,6 +181,8 @@ public partial class MainWindow : Window
         var ct = _exitCancellation.Token;
         _viewModel.SetIsThereAnyDealApiKeyConfigured(_offersCredentials.IsConfigured);
         await _viewModel.LoadAsync();
+        _profileIconReady = true;
+        await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
         ct.ThrowIfCancellationRequested();
         await _viewModel.InitializeDownloadsAsync(ct);
         ct.ThrowIfCancellationRequested();
@@ -312,7 +315,11 @@ public partial class MainWindow : Window
         }));
     }
 
-    private void Window_Activated(object? sender, EventArgs e) => UpdateOfferCarouselTimer();
+    private async void Window_Activated(object? sender, EventArgs e)
+    {
+        UpdateOfferCarouselTimer();
+        if (_profileIconReady) await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
+    }
 
     private void Window_Deactivated(object? sender, EventArgs e) => UpdateOfferCarouselTimer();
 

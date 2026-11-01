@@ -1,0 +1,50 @@
+﻿using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using LauncherLess.Desktop.Infrastructure;
+
+namespace LauncherLess.Desktop.Presentation;
+
+internal static class ProfileAvatarIcon
+{
+    public static void SetImage(Grid host, ImageSource? source)
+    {
+        host.Children.Clear();
+        if (source is null)
+        {
+            var icon = ControllerIcons.Create("Perfil", host.Width);
+            icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
+            host.Children.Add(icon);
+            return;
+        }
+        host.Children.Add(new Image
+        {
+            Source = source, Stretch = Stretch.UniformToFill,
+            Clip = new EllipseGeometry(new Rect(0, 0, host.Width, host.Height))
+        });
+    }
+
+    public static async Task RefreshAsync(Grid host, LibraryStore store)
+    {
+        ImageSource? source = null;
+        try
+        {
+            if (await store.GetPreferenceAsync("profile.avatarPath") == "profile/avatar.png")
+            {
+                var path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(store.DatabasePath))!, "profile", "avatar.png");
+                using var input = File.OpenRead(path);
+                var bitmap = new BitmapImage();
+                bitmap.BeginInit(); bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.DecodePixelWidth = 96; bitmap.StreamSource = input; bitmap.EndInit(); bitmap.Freeze();
+                source = bitmap;
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        catch (NotSupportedException) { }
+        catch (System.IO.FileFormatException) { }
+        SetImage(host, source);
+    }
+}

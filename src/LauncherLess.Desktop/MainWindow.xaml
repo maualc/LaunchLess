@@ -415,7 +415,7 @@
             <Button x:Name="DesktopProfileButton" Style="{StaticResource NavProfile}" Command="{Binding NavigateCommand}" CommandParameter="1"
                     Width="42" Height="42" Padding="10" Margin="0,0,6,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                     ToolTip="{loc:Loc Key=T_03663ee1c485a0ce5e75}" AutomationProperties.Name="{loc:Loc Key=T_03663ee1c485a0ce5e75}">
-              <Path Data="{x:Static converters:ControllerIcons.ProfileGeometry}" Width="21" Height="21" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+              <Grid x:Name="DesktopProfileIcon" Width="23" Height="23"><Path Data="{x:Static converters:ControllerIcons.ProfileGeometry}" Width="21" Height="21" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /></Grid>
             </Button>
             <Button x:Name="DesktopSettingsButton" Style="{StaticResource NavSettings}" Command="{Binding NavigateCommand}" CommandParameter="2"
                     Width="42" Height="42" Padding="10" Margin="0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"

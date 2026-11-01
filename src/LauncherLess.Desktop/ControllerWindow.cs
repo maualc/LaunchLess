@@ -95,7 +95,7 @@ public sealed partial class ControllerWindow : Window
         {
             var button = IconButton(name, () => Go(name));
             var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            var icon = ControllerIcons.Create(name, 23); icon.HorizontalAlignment = HorizontalAlignment.Center;
+            FrameworkElement icon = name == "Perfil" ? _profileNavigationIcon : ControllerIcons.Create(name, 23); icon.HorizontalAlignment = HorizontalAlignment.Center;
             content.Children.Add(icon); content.Children.Add(new TextBlock { Text = name, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) });
             button.Content = content;
             button.Width = 78; button.MinHeight = 70; button.Padding = new Thickness(3);
@@ -150,6 +150,7 @@ public sealed partial class ControllerWindow : Window
         {
             try
             {
+                await RefreshProfileNavigationAsync();
                 _partial = await _store.GetPreferenceAsync("controller.partial") != "false";
                 _swap = await _store.GetPreferenceAsync("controller.swap") == "true";
                 _reducedMotion = await _store.GetPreferenceAsync("controller.reducedMotion") == "true";
@@ -242,6 +243,8 @@ public sealed partial class ControllerWindow : Window
     private async void Go(string screen)
     {
         if (_searchOpen) Dismiss();
+        if (!_keepAcceptedSearch) _filter = _filter with { Search = "" };
+        _keepAcceptedSearch = false;
         if (_screen == "Navegador" && screen != "Navegador") DeactivateControllerBrowser();
         if (_screen == "Tiendas" && screen != "Tiendas") _storefrontView?.Deactivate();
         _achievementSummaryCancellation?.Cancel();
@@ -590,7 +593,7 @@ public sealed partial class ControllerWindow : Window
     private void Context(Game game, FrameworkElement? anchor = null)
     {
         _vm.SelectLibraryGameCommand.Execute(game);
-        var panel = new StackPanel(); panel.Children.Add(RawText(game.Title, 32));
+        var panel = new StackPanel();
         panel.Children.Add(Button("Ver ficha y copias", () => { Dismiss(); _detail = game; Render(); }));
         panel.Children.Add(AsyncButton(game.IsFavorite ? "Quitar favorito" : "Añadir favorito", async () => { _vm.SelectedGame = game; await _vm.ToggleFavoriteCommand.ExecuteAsync(); Dismiss(); await ReloadAsync(); }));
         panel.Children.Add(AsyncButton(game.IsHidden ? "Mostrar" : "Ocultar", async () => { _vm.SelectedGame = game; await _vm.ToggleHiddenCommand.ExecuteAsync(); Dismiss(); await ReloadAsync(); }));
@@ -632,6 +635,7 @@ public sealed partial class ControllerWindow : Window
             return;
         }
         if (_detail is not null) { _detail = null; Render(); return; }
+        if (!string.IsNullOrWhiteSpace(_filter.Search)) { Go("Biblioteca"); return; }
         if (_screen != "Inicio") Go("Inicio"); else QuickMenu();
     }
     private void KeyInput(object sender, KeyEventArgs e)

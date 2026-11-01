@@ -298,7 +298,6 @@ public sealed partial class ControllerWindow
     private StackPanel CreateAchievementSummary(Game game, bool fromHome)
     {
         var panel = new StackPanel { Margin = new Thickness(0, 18, 0, 4), MaxWidth = fromHome ? 620 : double.PositiveInfinity };
-        panel.Children.Add(Text("Logros del juego", 18));
         var achievementCopies = game.Copies.Where(copy => copy.Store is "Steam" or "Epic").ToArray();
         var selector = new ComboBox
         {

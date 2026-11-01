@@ -224,7 +224,7 @@ internal static partial class Program
             && searchKeyboard.TransformToAncestor(window).Transform(new Point()).Y > window.ActualHeight / 2,
             "Buscar despliega un campo en la cabecera y solo el teclado en la zona inferior");
         controllerInput.Invoke(window, [ControllerAction.Confirm]);
-        Check(searchInput.Text == "A", "El mando escribe desde el teclado en el campo de la cabecera");
+        Check(searchInput.Text == "º", "El mando escribe desde el teclado en el campo de la cabecera");
         window.UpdateLayout();
         var searchImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); searchImage.Render(window);
         var searchEncoder = new PngBitmapEncoder(); searchEncoder.Frames.Add(BitmapFrame.Create(searchImage));
@@ -232,6 +232,24 @@ internal static partial class Program
         controllerInput.Invoke(window, [ControllerAction.Back]);
         Check(!searchInput.IsVisible && typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window) is null,
             "Volver cierra el teclado y restaura la navegación");
+        var filterField = typeof(ControllerWindow).GetField("_filter", flags)!;
+        var fullLibraryCount = ((System.Collections.IList)typeof(ControllerWindow).GetField("_games", flags)!.GetValue(window)!).Count;
+        typeof(ControllerWindow).GetMethod("Search", flags)!.Invoke(window, null); await Task.Delay(50);
+        searchInput.Text = "no matching game fixture";
+        typeof(ControllerWindow).GetMethod("AcceptInlineSearch", flags)!.Invoke(window, null); await Task.Delay(300);
+        Check(((ControllerFilter)filterField.GetValue(window)!).Search == "no matching game fixture"
+            && ((System.Collections.IList)typeof(ControllerWindow).GetField("_games", flags)!.GetValue(window)!).Count == 0,
+            "Aceptar aplica la búsqueda a la biblioteca");
+        controllerInput.Invoke(window, [ControllerAction.Back]); await Task.Delay(300);
+        Check(((ControllerFilter)filterField.GetValue(window)!).Search == ""
+            && ((System.Collections.IList)typeof(ControllerWindow).GetField("_games", flags)!.GetValue(window)!).Count == fullLibraryCount,
+            "Volver desde los resultados restaura todos los juegos");
+        typeof(ControllerWindow).GetMethod("Search", flags)!.Invoke(window, null); await Task.Delay(50);
+        searchInput.Text = "no matching game fixture";
+        typeof(ControllerWindow).GetMethod("AcceptInlineSearch", flags)!.Invoke(window, null); await Task.Delay(300);
+        go.Invoke(window, ["Inicio"]); await Task.Delay(300);
+        Check(((ControllerFilter)filterField.GetValue(window)!).Search == "", "Cambiar de sección elimina el filtro de búsqueda");
+        go.Invoke(window, ["Biblioteca"]); await Task.Delay(300);
         typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(window, eligibleGame);
         typeof(ControllerWindow).GetMethod("Details", flags)!.Invoke(window, [eligibleGame]);
         await Task.Delay(250); window.UpdateLayout();
@@ -250,6 +268,8 @@ internal static partial class Program
             button.IsVisible && System.Windows.Automation.AutomationProperties.GetName(button) == "Más acciones");
         moreActions.Focus(); controllerInput.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(120);
         var actionMenu = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
+        Check(!ControllerDescendants(actionMenu).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == eligibleGame.Title),
+            "El menú de acciones omite el nombre del juego");
         var anchorBounds = moreActions.TransformToAncestor(window).TransformBounds(new Rect(moreActions.RenderSize));
         var menuBounds = actionMenu.TransformToAncestor(window).TransformBounds(new Rect(actionMenu.RenderSize));
         Check(actionMenu.ActualWidth <= 440 && Math.Abs(menuBounds.Left - anchorBounds.Left) < 100
@@ -270,6 +290,24 @@ internal static partial class Program
         }
         var inputAction = typeof(ControllerWindow).GetMethod("Input", flags)!;
         go.Invoke(window, ["Perfil"]); await Task.Delay(150); CaptureInteraction("profile-controller");
+        var avatar = new System.Windows.Controls.Image();
+        var initials = new System.Windows.Controls.TextBlock();
+        var removeAvatar = new System.Windows.Controls.Button();
+        var avatarSource = BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgra32, null,
+            new byte[] { 255, 90, 30, 255, 255, 90, 30, 255, 255, 90, 30, 255, 255, 90, 30, 255 }, 8);
+        await (Task)typeof(ControllerWindow).GetMethod("SaveProfileAvatarAsync", flags)!.Invoke(window,
+            [avatarSource, (Func<Rect>)(() => new Rect(0, 0, 420, 420)), avatar, initials, removeAvatar])!;
+        var profileNavigationIcon = (System.Windows.Controls.Grid)typeof(ControllerWindow).GetField("_profileNavigationIcon", flags)!.GetValue(window)!;
+        Check(profileNavigationIcon.Children.OfType<System.Windows.Controls.Image>().Single().Source == avatar.Source,
+            "Guardar la foto actualiza inmediatamente el icono de perfil en la navegación");
+        await (Task)typeof(ControllerWindow).GetMethod("RefreshProfileNavigationAsync", flags)!.Invoke(window, null)!;
+        Check(profileNavigationIcon.Children.OfType<System.Windows.Controls.Image>().Single().Source is not null,
+            "La navegación recupera la foto guardada desde el perfil local");
+        CaptureInteraction("profile-avatar");
+        await (Task)typeof(ControllerWindow).GetMethod("RemoveProfileAvatarAsync", flags)!.Invoke(window,
+            [avatar, initials, new System.Windows.Controls.TextBlock { Text = "Jugador" }, removeAvatar])!;
+        Check(!profileNavigationIcon.Children.OfType<System.Windows.Controls.Image>().Any() && avatar.Source is null,
+            "Quitar la foto restaura el icono de perfil en la navegación");
         go.Invoke(window, ["Ajustes"]); await Task.Delay(150);
         var settingCombo = ControllerDescendants(window).OfType<System.Windows.Controls.ComboBox>().First(combo => combo.IsVisible);
         settingCombo.Focus(); var oldSetting = settingCombo.SelectedIndex;

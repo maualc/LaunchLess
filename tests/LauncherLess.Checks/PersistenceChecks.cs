@@ -46,6 +46,13 @@ internal static partial class Program
         var hidden = await library.Store.GetGamesAsync("", "hidden", "Todas las colecciones");
         Check(hidden.Single().Title == "Legacy Epic" && hidden[0].IsFavorite && hidden[0].Collections == "Mi colección" && hidden[0].Tags == "conservar", "Organización y título personalizado conservados");
         Check((await library.Store.GetProfileAsync()).GamesTotal == 3, "Perfil compatible tras migrar");
+        for (var scopePass = 0; scopePass < 3; scopePass++)
+        {
+            var scopedProfile = await library.Store.GetProfileForGamesAsync([2]);
+            Check(scopedProfile.GamesTotal == 1 && scopedProfile.MostPlayed.All(game => game.Id == 2), "El perfil limita los juegos y la actividad al alcance actual");
+            Check((await library.Store.GetProfileForGamesAsync([])).GamesTotal == 0, "Un alcance vacío no conserva los juegos de la consulta anterior");
+            Check((await library.Store.GetProfileAsync()).GamesTotal == 3, "Volver a biblioteca completa restaura los totales sin error SQLite");
+        }
         var only = (await library.Store.GetGamesAsync("Epic Only", "all", "Todas las colecciones")).Single().Copies.Single();
         Check(!only.IsInstalled && only.OwnershipStatus == "CurrentAccount", "Adquirido no instalado");
         await RejectAsync(() => library.Store.ApplyEpicSnapshotAsync(snapshot with { AllItems = [], Games = [] }), EpicFailure.Protocol);

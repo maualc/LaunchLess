@@ -361,7 +361,7 @@ public sealed partial class LibraryStore(string databasePath)
         await using var connection = await OpenAsync(cancellationToken);
         await using (var createScope = connection.CreateCommand())
         {
-            createScope.CommandText = "CREATE TEMP TABLE ProfileScope (Id INTEGER PRIMARY KEY) WITHOUT ROWID;";
+            createScope.CommandText = "CREATE TEMP TABLE IF NOT EXISTS ProfileScope (Id INTEGER PRIMARY KEY) WITHOUT ROWID; DELETE FROM temp.ProfileScope;";
             await createScope.ExecuteNonQueryAsync(cancellationToken);
         }
         if (gameIds is not null)

@@ -18,6 +18,8 @@ public sealed partial class ControllerWindow
     private const int AvatarInputLimitBytes = 20 * 1024 * 1024;
     private const double AvatarCropViewport = 420;
     private int _profileSummaryGeneration;
+    private readonly Grid _profileNavigationIcon = new() { Width = 23, Height = 23 };
+    private Task RefreshProfileNavigationAsync() => LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(_profileNavigationIcon, _store);
 
     private void RenderConsoleProfile()
     {
@@ -350,6 +352,7 @@ public sealed partial class ControllerWindow
         try { if (File.Exists(ProfileAvatarPath)) File.Delete(ProfileAvatarPath); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
+        LauncherLess.Desktop.Presentation.ProfileAvatarIcon.SetImage(_profileNavigationIcon, null);
         avatar.Source = null;
         avatar.Visibility = Visibility.Collapsed;
         initials.Text = GetProfileInitials(name.Text);
@@ -484,6 +487,7 @@ public sealed partial class ControllerWindow
             if (hadPrevious) File.Copy(target, previous, overwrite: true);
             File.Move(temp, target, overwrite: true);
             await _store.SetPreferenceAsync(ProfileAvatarKey, ProfileAvatarRelativePath);
+            LauncherLess.Desktop.Presentation.ProfileAvatarIcon.SetImage(_profileNavigationIcon, avatarSource);
             avatar.Source = avatarSource;
             avatar.Visibility = Visibility.Visible;
             initials.Visibility = Visibility.Collapsed;

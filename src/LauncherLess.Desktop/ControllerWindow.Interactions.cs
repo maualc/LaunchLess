@@ -26,6 +26,8 @@ public sealed partial class ControllerWindow
     private readonly Border _searchExpansion = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, ClipToBounds = true };
     private bool _searchOpen;
     private bool _searchingOffers;
+    private bool _keepAcceptedSearch;
+    private bool _searchShift;
 
     private void ChangeLibraryPage(int delta)
     {
@@ -127,17 +129,9 @@ public sealed partial class ControllerWindow
         { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
 
-        var panel = new StackPanel();
-        var keys = new UniformGrid { Columns = 10 };
-        foreach (var character in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ÁÉÍÓÚÑ")
-        { var key = character; keys.Children.Add(Button(key.ToString(), () => InsertSearchText(key.ToString()))); }
-        panel.Children.Add(keys);
-        var actions = new WrapPanel();
-        actions.Children.Add(Button("Espacio", () => InsertSearchText(" ")));
-        actions.Children.Add(Button("Borrar", DeleteSearchCharacter));
-        actions.Children.Add(Button("Limpiar", () => _inlineSearch.Clear()));
-        actions.Children.Add(Button("Aceptar", AcceptInlineSearch));
-        actions.Children.Add(Button("Volver", Dismiss)); panel.Children.Add(actions);
+        _searchShift = false;
+        var panel = new Grid();
+        RenderSearchKeyboard(panel);
         var keyboard = new Border { Tag = "console-keyboard", Child = panel, Padding = new Thickness(20), BorderThickness = new Thickness(1), Width = Math.Min(900, Math.Max(320, ActualWidth - 80)),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 58) };
         keyboard.SetResourceReference(Border.BackgroundProperty, "CanvasBrush"); keyboard.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
@@ -145,6 +139,43 @@ public sealed partial class ControllerWindow
         KeyboardNavigation.SetTabNavigation(keyboard, KeyboardNavigationMode.Cycle);
         KeyboardNavigation.SetDirectionalNavigation(keyboard, KeyboardNavigationMode.Contained);
         FocusFirst(panel);
+    }
+
+    private void RenderSearchKeyboard(Grid panel)
+    {
+        panel.Children.Clear(); panel.ColumnDefinitions.Clear(); panel.RowDefinitions.Clear();
+        for (var i = 0; i < 15; i++) panel.ColumnDefinitions.Add(new ColumnDefinition());
+        for (var i = 0; i < 6; i++) panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        void Key(string label, Action action, int row, int column, int span = 1, int rows = 1, bool icon = false)
+        {
+            var button = Button(label, action);
+            button.MinHeight = 42; button.FontSize = 20; button.Padding = new Thickness(4); button.Margin = new Thickness(2);
+            if (icon) button.Content = LauncherLess.Desktop.Presentation.ControllerIcons.Create(label, 23);
+            Grid.SetRow(button, row); Grid.SetColumn(button, column); Grid.SetColumnSpan(button, span); Grid.SetRowSpan(button, rows);
+            panel.Children.Add(button);
+        }
+        void Characters(string characters, int row, int column)
+        {
+            foreach (var character in characters)
+            {
+                var text = character.ToString(); Key(text, () => InsertSearchText(text), row, column++);
+            }
+        }
+        void Shift() { _searchShift = !_searchShift; RenderSearchKeyboard(panel); FocusFirst(panel); }
+        Characters("º1234567890", 0, 0);
+        Key("Borrar", DeleteSearchCharacter, 0, 11, 4, icon: true);
+        Key("Tabulación", () => _inlineSearch.Focus(), 1, 0, 2, icon: true);
+        Characters(_searchShift ? "QWERTYUIOP" : "qwertyuiop", 1, 2);
+        Key("Aceptar", AcceptInlineSearch, 1, 12, 3, 2, icon: true);
+        Key("Mayús", Shift, 2, 0, 2, icon: true);
+        Characters(_searchShift ? "ASDFGHJKLÑ" : "asdfghjklñ", 2, 2);
+        Key("Mayús", Shift, 3, 0, 2, icon: true);
+        Characters(_searchShift ? "<ZXCVBNM,.-" : "<zxcvbnm,.-", 3, 2);
+        Key("Mayús", Shift, 3, 13, 2, icon: true);
+        Characters(_searchShift ? "ÁÉÍÓÚ@_/:?!&=+" : "áéíóú@_/:?!&=+", 4, 1);
+        Key("Limpiar", () => _inlineSearch.Clear(), 5, 0, 2, icon: true);
+        Key("Espacio", () => InsertSearchText(" "), 5, 2, 11, icon: true);
+        Key("Volver", Dismiss, 5, 13, 2, icon: true);
     }
 
     private void InsertSearchText(string text)
@@ -165,12 +196,23 @@ public sealed partial class ControllerWindow
         var query = _inlineSearch.Text.Trim(); Dismiss();
         if (_searchingOffers)
         { _storeQuery = _storeQuery with { Search = query }; _storePage = 0; RenderControllerStore(); return; }
-        _filter = _filter with { Search = query }; Go("Biblioteca");
+        _filter = _filter with { Search = query }; _keepAcceptedSearch = true; Go("Biblioteca");
     }
 
     private void CloseInlineSearch()
     {
         if (!_searchOpen) return;
+        _inlineSearch.Clear();
+        if (_searchingOffers) _storeQuery = _storeQuery with { Search = "" };
+        else _filter = _filter with { Search = "" };
+        var generation = _generation;
+        var offers = _searchingOffers;
+        Dispatcher.BeginInvoke(new Action(async () =>
+        {
+            if (_closed || _searchOpen || _modal is not null || generation != _generation) return;
+            if (offers && string.IsNullOrEmpty(_storeQuery.Search)) RenderControllerStore();
+            else if (!offers && string.IsNullOrEmpty(_filter.Search)) await Safe(ReloadAsync);
+        }));
         _searchOpen = false; _searchExpansion.BeginAnimation(WidthProperty, null);
         _searchExpansion.Visibility = Visibility.Collapsed;
         _navigationItems.Visibility = Visibility.Visible;
