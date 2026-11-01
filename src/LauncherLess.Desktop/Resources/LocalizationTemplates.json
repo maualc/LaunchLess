@@ -41,6 +41,7 @@
   "La valoración debe estar entre 0 y {0}.",
   "Las copias de «{0}» corresponden a varios grupos existentes. Se canceló la combinación para evitar unirlos incorrectamente.",
   "Leyendo biblioteca de Epic · página {0}…",
+  "Leyendo biblioteca de Epic · página {0}… (0%)",
   "Logros de {0} actualizados: {1} desbloqueados de {2}.",
   "No hay ofertas activas en {0}.",
   "No se encontró el recurso de popularidad {0}.",

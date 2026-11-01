@@ -177,7 +177,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
             var clientId = await _service.GetProviderClientIdAsync();
             var configured = await _service.HasProviderCredentialsAsync();
             ProviderStatus = configured
-                ? $"IGDB configurado para este usuario · Client ID {MaskClientId(clientId)}."
+                ? LocalizationService.Format("IGDB configurado para este usuario · Client ID {0}.", MaskClientId(clientId))
                 : "Búsqueda opcional · añade tu Client ID y Client Secret de IGDB. El secreto queda protegido con DPAPI en este equipo.";
             if (!string.IsNullOrWhiteSpace(clientId)) ClientIdBox.Text = clientId;
         }
@@ -218,7 +218,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         }
         else if (SelectedGameIds.Length > 1)
         {
-            StatusText = $"Edición en lote preparada para {SelectedGameIds.Length} juegos. Cada campo empieza en Conservar.";
+            StatusText = LocalizationService.Format("Edición en lote preparada para {0} juegos. Cada campo empieza en Conservar.", SelectedGameIds.Length);
             foreach (var editor in FieldEditors) { editor.Value = string.Empty; editor.CurrentLabel = "Se conservará en cada juego"; editor.SelectedAction = MetadataActionChoice.Keep; }
             foreach (var editor in ImageEditors) { editor.LocalPath = string.Empty; editor.CurrentLabel = "Se conservará en cada juego"; editor.SelectedAction = MetadataActionChoice.Keep; }
         }
@@ -504,7 +504,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
             var unchanged = report.Items.Count(item => item.State == MetadataApplyState.Unchanged);
             StatusText = LocalizationService.Format("Aplicados: {0} · sin cambios: {1} · conflictos: {2} · fallidos: {3} · pendientes: {4}.", report.Applied, unchanged, report.Conflicts, report.Failed, report.Pending);
             foreach (var result in report.Items.Where(item => item.State is MetadataApplyState.Conflict or MetadataApplyState.Failed))
-                StatusText += LocalizationService.Format("\n{0}: {1}", result.GameTitle, LocalizationService.Translate(result.Message));
+                StatusText += LocalizationService.Format("\n{0}: {1}", result.GameTitle, LocalizationService.Translate(result.Message ?? string.Empty));
             await LoadRowsAsync();
             await RefreshSelectionSnapshotsAsync();
         }
@@ -566,13 +566,13 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         if (dialog.ShowDialog(this) != true) return;
         editor.LocalPath = dialog.FileName;
         editor.SelectedAction = MetadataActionChoice.Set;
-        StatusText = $"Imagen seleccionada para {editor.Label}. Se validará antes de guardarse.";
+        StatusText = LocalizationService.Format("Imagen seleccionada para {0}. Se validará antes de guardarse.", editor.Label);
     }
 
     private void CandidateList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         ClearCandidateReview();
-        if (SelectedCandidate is { } candidate) CandidateDetailLabel = $"{candidate.Title} · selecciona Cargar detalles para revisar los campos completos.";
+        if (SelectedCandidate is { } candidate) CandidateDetailLabel = LocalizationService.Format("{0} · selecciona Cargar detalles para revisar los campos completos.", candidate.Title);
     }
 
     private void SelectionList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)

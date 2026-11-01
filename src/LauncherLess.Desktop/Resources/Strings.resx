@@ -2544,8 +2544,8 @@ Tags: {4} · {5}</value>
   <data name="T_9a5e35d9cc58a2e33845" xml:space="preserve">
     <value>There is already a connection from this store in progress.</value>
   </data>
-  <data name="T_f8ebc0865f0a812cd94f" xml:space="preserve"><value>Offers</value></data>
-  <data name="T_5d8d4f8ebea4df39288f" xml:space="preserve"><value>Connections</value></data>
+  <data name="T_f8ebc0865f0a812cd94f" xml:space="preserve"><value>OFFERS</value></data>
+  <data name="T_5d8d4f8ebea4df39288f" xml:space="preserve"><value>CONNECTIONS</value></data>
   <data name="T_cec46f2d41a960b5a7fb" xml:space="preserve"><value>Settings</value></data>
   <data name="T_a5a787f1e8a01c74c600" xml:space="preserve"><value>Playtime</value></data>
   <data name="T_b669c0a23fa5eb5aa5df" xml:space="preserve"><value>Sync Steam</value></data>
@@ -3198,4 +3198,48 @@ Tags: {4} · {5}</value>
   <data name="T_034b6f7cb5bf01bf5c6d" xml:space="preserve"><value>Continue in your browser with Google or another provider. When finished, copy Epic’s authorizationCode value and paste it here to connect your library.</value></data>
   <data name="T_7d5457363765a744910b" xml:space="preserve"><value>Google requires an external browser. To import GOG in this window, use the official GOG email and password sign-in.</value></data>
   <data name="T_35290e9f86f338403067" xml:space="preserve"><value>The provider tried to open an unsupported address. Try signing in again or use the manual code.</value></data>
+  <data name="T_58fcc9468fe1f60716a7" xml:space="preserve"><value>Home</value></data>
+  <data name="T_c9169c12cba9cf64fb4d" xml:space="preserve"><value>Library</value></data>
+  <data name="T_40ddd75194c58b7e8bc0" xml:space="preserve"><value>Stores</value></data>
+  <data name="T_00d551e63dd540fcd243" xml:space="preserve"><value>Profile</value></data>
+  <data name="T_bf4705377b420a24c602" xml:space="preserve"><value>PLAY</value></data>
+  <data name="T_2be65a61dccad3b30b5c" xml:space="preserve"><value>INSTALL ON STEAM</value></data>
+  <data name="T_96b9164d0ad9209227b6" xml:space="preserve"><value>preparing the profile and session</value></data>
+  <data name="T_a8a278be5458849ff6ee" xml:space="preserve"><value>initializing the active tab</value></data>
+  <data name="T_e7c7f7f1d7502a4caab1" xml:space="preserve"><value>restoring saved tabs</value></data>
+  <data name="T_4b7f43ff897f32f886ba" xml:space="preserve"><value>This copy no longer has confirmed controller support.</value></data>
+  <data name="T_70f73c9f6e9e41eaa96f" xml:space="preserve"><value>The copy has changed. Refresh the library.</value></data>
+  <data name="T_80765658fb7dde282cf0" xml:space="preserve"><value>Include games with partial controller support</value></data>
+  <data name="T_d422a823a8d74544ebfe" xml:space="preserve"><value>Remove from favorites</value></data>
+  <data name="T_2679f0a36447d8647936" xml:space="preserve"><value>LT/RT · stores</value></data>
+  <data name="T_0e5c155e4b4f08e493d4" xml:space="preserve"><value>Open GOG</value></data>
+  <data name="T_28c7f6d7fb27c73d87f7" xml:space="preserve"><value>Loading achievements…</value></data>
+  <data name="T_672d158bf28c4dd034ea" xml:space="preserve"><value>Select an available copy of this game.</value></data>
+  <data name="T_9fb95d2d1c5ad32dc356" xml:space="preserve"><value>Back to Home</value></data>
+  <data name="T_d5960995b0f11a7bc33b" xml:space="preserve"><value>Back to Game</value></data>
+  <data name="T_0590bfdb064a07c6816a" xml:space="preserve"><value>Showing saved offers · check the price in the store.</value></data>
+  <data name="T_280e552094517070379f" xml:space="preserve"><value>There are no active offers in this watchlist.</value></data>
+  <data name="T_052e41c4f940206ce760" xml:space="preserve"><value>Claim at the store</value></data>
+  <data name="T_20cbd667b3d157fcf716" xml:space="preserve"><value>View offer at the store</value></data>
+  <data name="T_03dc8297d3d6c83bf083" xml:space="preserve"><value>No data</value></data>
+  <data name="T_cc05465c0e79f2e10545" xml:space="preserve"><value>Unverified</value></data>
+  <data name="T_b50c244d8408ca252c57" xml:space="preserve"><value>Unsupported</value></data>
+  <data name="T_42cd708fb46a297e7333" xml:space="preserve"><value>{0} has closed. Playtime was saved.</value></data>
+  <data name="T_86ed2bbd5cf6b25d36ef" xml:space="preserve"><value>This offer has no verifiable price.</value></data>
+  <data name="T_ce56c6b5da1d63967ba7" xml:space="preserve"><value>Apply to the library</value></data>
+  <data name="T_64ecf7a8a571422c87f8" xml:space="preserve"><value>Select a game and search for matches.</value></data>
+  <data name="T_f422ba3a240070533e51" xml:space="preserve"><value>Select a match to review its values.</value></data>
+  <data name="T_d1ae1e08114a15e0cf7d" xml:space="preserve"><value>Enter an IGDB Client ID and Client Secret to configure the provider.</value></data>
+  <data name="T_bbd89fda80c842f04ed7" xml:space="preserve"><value>Could not remove the local credentials.</value></data>
+  <data name="T_546c16b167c032b6ff76" xml:space="preserve"><value>Will be kept for each game.</value></data>
+  <data name="T_a176335f6c17bc35ff80" xml:space="preserve"><value>Local credentials removed.</value></data>
+  <data name="T_e5470602f251c68d3a3b" xml:space="preserve"><value>No tags</value></data>
+  <data name="T_c13ede48ca74135c0aae" xml:space="preserve"><value>Open externally</value></data>
+  <data name="T_2c105c446df9311ebb0e" xml:space="preserve"><value>This source does not provide achievements</value></data>
+  <data name="T_bb5c2a50e4ed5c8ce4db" xml:space="preserve"><value>The browser process has closed.</value></data>
+  <data name="T_31b614ced2574c81fd5c" xml:space="preserve"><value>Release date</value></data>
+  <data name="T_25ea99aec05ca3f0fd36" xml:space="preserve"><value>IGDB credentials were saved to this Windows profile using DPAPI.</value></data>
+  <data name="T_bdcafdc3f860d872bc5e" xml:space="preserve"><value>WebView2 does not support the virtual pointer.</value></data>
+  <data name="T_daae872afeef385bb1b1" xml:space="preserve"><value>Unsupported provider</value></data>
+  <data name="T_c952dbbf2fd5b5294947" xml:space="preserve"><value>Reading Epic library · page {0}… (0%)</value></data>
 </root>

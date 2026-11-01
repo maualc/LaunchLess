@@ -824,7 +824,7 @@ public partial class MainWindow : Window
             await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
             if (await _viewModel.SyncEpicAsync(_exitCancellation.Token) is { } imported) await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", imported);
         }
-        catch (Exception error) { _viewModel.SetStatusMessage($"No se pudo sincronizar Epic: {error.Message}"); }
+        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo sincronizar Epic: {0}", LocalizationService.Translate(error.Message))); }
     }
     private void CancelEpic_Click(object sender, RoutedEventArgs e) => _viewModel.CancelEpicSync();
     private void CancelAchievementQueue_Click(object sender, RoutedEventArgs e) => _viewModel.CancelAchievementQueue();

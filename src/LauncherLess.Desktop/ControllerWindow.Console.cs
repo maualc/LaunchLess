@@ -125,7 +125,7 @@ public sealed partial class ControllerWindow
 
     private void UpdateAmbientBackground()
     {
-        var primaryScreens = _screen is "Inicio" or "Biblioteca" or "Ofertas";
+        var primaryScreens = _screen is "Inicio" or "Biblioteca";
         var hasSelectedGame = _detail is not null || _focusedGame.HasValue;
         var showAmbient = !primaryScreens || !hasSelectedGame;
         _ambientBackground.Visibility = showAmbient ? Visibility.Visible : Visibility.Collapsed;

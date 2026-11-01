@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Models.Epic;
+using LauncherLess.Desktop.Services;
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
@@ -95,7 +96,7 @@ public sealed partial class EpicApiClient : IDisposable
         for (var page = 1; page <= 1000; page++)
         {
             ct.ThrowIfCancellationRequested();
-            progress?.Report($"Leyendo biblioteca de Epic · página {page}… (0%)");
+            progress?.Report(LocalizationService.Format("Leyendo biblioteca de Epic · página {0}… (0%)", page));
             var path = "library/api/public/items?includeMetadata=true&platform=Windows" + (cursor is null ? "" : "&cursor=" + Uri.EscapeDataString(cursor));
             using var request = Authorized(new Uri(_options.LibraryService, path), session);
             using var json = await SendJsonAsync(request, ct);

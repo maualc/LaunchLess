@@ -183,6 +183,6 @@ public partial class MainWindow
             return;
         }
         try { if (Services.Storefronts.StorefrontNavigationService.Resolve(uri) is { } storefront) await OpenStorefrontAsync(storefront.Id, uri); else Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
-        catch (Exception error) { _viewModel.SetStatusMessage($"No se pudo abrir la oferta: {error.Message}"); }
+        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo abrir la oferta: {0}", LocalizationService.Translate(error.Message))); }
     }
 }

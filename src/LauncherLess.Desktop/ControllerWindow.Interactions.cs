@@ -163,17 +163,18 @@ public sealed partial class ControllerWindow
             }
         }
         void Shift() { _searchShift = !_searchShift; RenderSearchKeyboard(panel); FocusFirst(panel); }
-        Characters("º1234567890", 0, 0);
+        var spanishKeyboard = LocalizationService.CurrentCode == "es-ES";
+        Characters(spanishKeyboard ? "º1234567890" : "~1234567890", 0, 0);
         Key("Borrar", DeleteSearchCharacter, 0, 11, 4, icon: true);
         Key("Tabulación", () => _inlineSearch.Focus(), 1, 0, 2, icon: true);
         Characters(_searchShift ? "QWERTYUIOP" : "qwertyuiop", 1, 2);
         Key("Aceptar", AcceptInlineSearch, 1, 12, 3, 2, icon: true);
         Key("Mayús", Shift, 2, 0, 2, icon: true);
-        Characters(_searchShift ? "ASDFGHJKLÑ" : "asdfghjklñ", 2, 2);
+        Characters(spanishKeyboard ? (_searchShift ? "ASDFGHJKLÑ" : "asdfghjklñ") : (_searchShift ? "ASDFGHJKL" : "asdfghjkl"), 2, 2);
         Key("Mayús", Shift, 3, 0, 2, icon: true);
         Characters(_searchShift ? "<ZXCVBNM,.-" : "<zxcvbnm,.-", 3, 2);
         Key("Mayús", Shift, 3, 13, 2, icon: true);
-        Characters(_searchShift ? "ÁÉÍÓÚ@_/:?!&=+" : "áéíóú@_/:?!&=+", 4, 1);
+        Characters(spanishKeyboard ? (_searchShift ? "ÁÉÍÓÚ@_/:?!&=+" : "áéíóú@_/:?!&=+") : "@_/:?!&=+", 4, 1);
         Key("Limpiar", () => _inlineSearch.Clear(), 5, 0, 2, icon: true);
         Key("Espacio", () => InsertSearchText(" "), 5, 2, 11, icon: true);
         Key("Volver", Dismiss, 5, 13, 2, icon: true);

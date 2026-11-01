@@ -98,7 +98,7 @@ public sealed partial class ControllerWindow : Window
             var button = IconButton(name, () => Go(name));
             var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             FrameworkElement icon = ControllerIcons.Create(name, 23); icon.HorizontalAlignment = HorizontalAlignment.Center;
-            content.Children.Add(icon); content.Children.Add(new TextBlock { Text = name, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) });
+            content.Children.Add(icon); content.Children.Add(new TextBlock { Text = LocalizationService.Translate(name), FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) });
             button.Content = content;
             button.Width = 78; button.MinHeight = 70; button.Padding = new Thickness(3);
             button.Margin = new Thickness(5, 0, 5, 8);
@@ -526,7 +526,8 @@ public sealed partial class ControllerWindow : Window
         var panel = new StackPanel(); panel.Children.Add(Text(title, 32));
         var input = new TextBox { Text = value, FontSize = 26, MinHeight = 56 }; panel.Children.Add(input);
         var keys = new UniformGrid { Columns = 10, Margin = new Thickness(0, 15, 0, 10) };
-        foreach (var key in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ÁÉÍÓÚÑ") { var ch = key; keys.Children.Add(Button(ch.ToString(), () => input.Text += ch)); }
+        var keyboardCharacters = LocalizationService.CurrentCode == "es-ES" ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ÁÉÍÓÚÑ" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        foreach (var key in keyboardCharacters) { var ch = key; keys.Children.Add(Button(ch.ToString(), () => input.Text += ch)); }
         panel.Children.Add(keys);
         var actions = new WrapPanel(); actions.Children.Add(Button("Espacio", () => input.Text += " ")); actions.Children.Add(Button("Borrar", () => { if (input.Text.Length > 0) input.Text = input.Text[..^1]; })); actions.Children.Add(Button("Limpiar", () => input.Clear()));
         actions.Children.Add(Button("Aceptar", () => { Dismiss(); accept(input.Text.Trim()); })); panel.Children.Add(actions); ShowModal(panel);

@@ -149,7 +149,7 @@ public sealed class SteamAuthenticationWindow : Window
                     _status.Text = LocalizationService.Translate("Steam no devolvió una identidad compatible. No se guardó ninguna sesión.");
                     return;
                 case SteamWebSessionParseState.LoggedInWithToken when result.Candidate is { } candidate:
-                    _status.Text = $"Comprobando la biblioteca de {SafeDisplayName(candidate.DisplayName)}…";
+                    _status.Text = LocalizationService.Format("Comprobando la biblioteca de {0}…", SafeDisplayName(candidate.DisplayName));
                     var verified = await new SteamWebSessionService(_api).VerifyAsync(candidate, _cancellation.Token);
                     if (_closed || _cancellation.IsCancellationRequested || attemptId != _attemptId) return;
                     _pendingLibrarySession = verified;
@@ -222,7 +222,7 @@ public sealed class SteamAuthenticationWindow : Window
         _verifiedSession = librarySession.WithCandidate(authenticatedCandidate);
         _pendingLibrarySession = null;
         _pendingCommunityCandidate = null;
-        _status.Text = $"Cuenta verificada: {SafeDisplayName(candidate.DisplayName)} · {_verifiedSession.GameCount} juegos · logros habilitados.";
+        _status.Text = LocalizationService.Format("Cuenta verificada: {0} · {1} juegos · logros habilitados.", SafeDisplayName(candidate.DisplayName), _verifiedSession.GameCount);
         _connect.IsEnabled = true;
     }
 

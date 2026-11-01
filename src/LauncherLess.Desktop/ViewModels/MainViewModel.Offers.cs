@@ -413,7 +413,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception error)
         {
-            OffersStatus = $"No se pudieron actualizar las ofertas: {error.Message}";
+            OffersStatus = LocalizationService.Format("No se pudieron actualizar las ofertas: {0}", LocalizationService.Translate(error.Message));
         }
         finally { IsRefreshingOffers = false; }
     }
@@ -611,7 +611,7 @@ public sealed partial class MainViewModel
             await _store.SetPreferenceAsync("offers.filters", JsonSerializer.Serialize(filters), cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
-        catch (Exception error) { OffersStatus = $"No se pudieron guardar los filtros de ofertas: {error.Message}"; }
+        catch (Exception error) { OffersStatus = LocalizationService.Format("No se pudieron guardar los filtros de ofertas: {0}", LocalizationService.Translate(error.Message)); }
     }
 
     private HashSet<string> SelectedOfferStores()

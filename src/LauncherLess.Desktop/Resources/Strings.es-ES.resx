@@ -3198,4 +3198,48 @@ Etiquetas: {4} · {5}</value>
   <data name="T_034b6f7cb5bf01bf5c6d" xml:space="preserve"><value>Continúa en tu navegador con Google u otro proveedor. Al terminar, copia el valor authorizationCode de Epic y pégalo aquí para conectar la biblioteca.</value></data>
   <data name="T_7d5457363765a744910b" xml:space="preserve"><value>Google requiere un navegador externo. Para importar GOG en esta ventana, utiliza el acceso oficial de GOG con correo y contraseña.</value></data>
   <data name="T_35290e9f86f338403067" xml:space="preserve"><value>El proveedor intentó abrir una dirección no compatible. Reintenta el acceso o usa el código manual.</value></data>
+  <data name="T_00d551e63dd540fcd243" xml:space="preserve"><value>Perfil</value></data>
+  <data name="T_03dc8297d3d6c83bf083" xml:space="preserve"><value>Sin datos</value></data>
+  <data name="T_052e41c4f940206ce760" xml:space="preserve"><value>Reclamar en la tienda</value></data>
+  <data name="T_0590bfdb064a07c6816a" xml:space="preserve"><value>Mostrando ofertas guardadas · comprueba el precio en la tienda.</value></data>
+  <data name="T_0e5c155e4b4f08e493d4" xml:space="preserve"><value>Abrir GOG</value></data>
+  <data name="T_20cbd667b3d157fcf716" xml:space="preserve"><value>Ver oferta en la tienda</value></data>
+  <data name="T_25ea99aec05ca3f0fd36" xml:space="preserve"><value>Credenciales de IGDB guardadas en este perfil de Windows con DPAPI.</value></data>
+  <data name="T_2679f0a36447d8647936" xml:space="preserve"><value>LT/RT · tiendas</value></data>
+  <data name="T_280e552094517070379f" xml:space="preserve"><value>No hay ofertas vigentes en esta lista de seguimiento.</value></data>
+  <data name="T_28c7f6d7fb27c73d87f7" xml:space="preserve"><value>Cargando logros…</value></data>
+  <data name="T_2be65a61dccad3b30b5c" xml:space="preserve"><value>INSTALAR EN STEAM</value></data>
+  <data name="T_2c105c446df9311ebb0e" xml:space="preserve"><value>Este origen no ofrece logros</value></data>
+  <data name="T_31b614ced2574c81fd5c" xml:space="preserve"><value>Fecha de lanzamiento</value></data>
+  <data name="T_40ddd75194c58b7e8bc0" xml:space="preserve"><value>Tiendas</value></data>
+  <data name="T_42cd708fb46a297e7333" xml:space="preserve"><value>Se ha cerrado {0}. He guardado el tiempo de juego.</value></data>
+  <data name="T_4b7f43ff897f32f886ba" xml:space="preserve"><value>Esta copia ya no tiene compatibilidad confirmada.</value></data>
+  <data name="T_546c16b167c032b6ff76" xml:space="preserve"><value>Se conservará en cada juego.</value></data>
+  <data name="T_58fcc9468fe1f60716a7" xml:space="preserve"><value>Inicio</value></data>
+  <data name="T_64ecf7a8a571422c87f8" xml:space="preserve"><value>Selecciona un juego y busca coincidencias.</value></data>
+  <data name="T_672d158bf28c4dd034ea" xml:space="preserve"><value>Selecciona una copia disponible para este juego.</value></data>
+  <data name="T_70f73c9f6e9e41eaa96f" xml:space="preserve"><value>La copia ha cambiado. Actualiza la biblioteca.</value></data>
+  <data name="T_80765658fb7dde282cf0" xml:space="preserve"><value>Incluir juegos con soporte parcial</value></data>
+  <data name="T_86ed2bbd5cf6b25d36ef" xml:space="preserve"><value>Esta oferta no tiene un precio verificable.</value></data>
+  <data name="T_96b9164d0ad9209227b6" xml:space="preserve"><value>preparar perfil y sesión</value></data>
+  <data name="T_9fb95d2d1c5ad32dc356" xml:space="preserve"><value>Volver a Inicio</value></data>
+  <data name="T_a176335f6c17bc35ff80" xml:space="preserve"><value>Credenciales locales eliminadas.</value></data>
+  <data name="T_a8a278be5458849ff6ee" xml:space="preserve"><value>inicializar la pestaña activa</value></data>
+  <data name="T_b50c244d8408ca252c57" xml:space="preserve"><value>Sin soporte</value></data>
+  <data name="T_bb5c2a50e4ed5c8ce4db" xml:space="preserve"><value>El proceso del navegador se ha cerrado.</value></data>
+  <data name="T_bbd89fda80c842f04ed7" xml:space="preserve"><value>No se pudieron eliminar las credenciales locales.</value></data>
+  <data name="T_bdcafdc3f860d872bc5e" xml:space="preserve"><value>WebView2 no admite el puntero virtual.</value></data>
+  <data name="T_bf4705377b420a24c602" xml:space="preserve"><value>JUGAR</value></data>
+  <data name="T_c13ede48ca74135c0aae" xml:space="preserve"><value>Abrir fuera</value></data>
+  <data name="T_c9169c12cba9cf64fb4d" xml:space="preserve"><value>Biblioteca</value></data>
+  <data name="T_cc05465c0e79f2e10545" xml:space="preserve"><value>Sin verificar</value></data>
+  <data name="T_ce56c6b5da1d63967ba7" xml:space="preserve"><value>Aplicar a la biblioteca</value></data>
+  <data name="T_d1ae1e08114a15e0cf7d" xml:space="preserve"><value>Escribe Client ID y Client Secret para configurar IGDB.</value></data>
+  <data name="T_d422a823a8d74544ebfe" xml:space="preserve"><value>Quitar favorito</value></data>
+  <data name="T_d5960995b0f11a7bc33b" xml:space="preserve"><value>Volver al juego</value></data>
+  <data name="T_daae872afeef385bb1b1" xml:space="preserve"><value>Proveedor no compatible</value></data>
+  <data name="T_e5470602f251c68d3a3b" xml:space="preserve"><value>Sin etiquetas</value></data>
+  <data name="T_e7c7f7f1d7502a4caab1" xml:space="preserve"><value>restaurar pestañas guardadas</value></data>
+  <data name="T_f422ba3a240070533e51" xml:space="preserve"><value>Selecciona una coincidencia para revisar sus valores.</value></data>
+  <data name="T_c952dbbf2fd5b5294947" xml:space="preserve"><value>Leyendo biblioteca de Epic · página {0}… (0%)</value></data>
 </root>

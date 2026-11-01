@@ -349,7 +349,7 @@ public sealed partial class ControllerWindow
             var request = ++selectionGeneration;
             card.Content = content;
             card.IsEnabled = true;
-            count.Text = LocalizationService.Translate($"Cargando logros de {copy.Store}…");
+            count.Text = LocalizationService.Format("Cargando logros de {0}…", copy.DisplayLabel);
             count.Visibility = Visibility.Visible;
             AutomationProperties.SetName(card, LocalizationService.Format("Abrir logros de {0}: {1}", game.Title, count.Text));
             progress.Visibility = Visibility.Collapsed;
@@ -434,7 +434,7 @@ public sealed partial class ControllerWindow
             .Select(group => $"{LocalizationService.Translate(TranslateAward(group.Key))} × {group.Count()}").ToArray();
         var extras = new List<string>();
         if (tierRows.Count > 0) extras.AddRange(tierRows);
-        if (awards.Length > 0) extras.Add(LocalizationService.Translate($"Premios oficiales de Epic: {string.Join(", ", awards)}"));
+        if (awards.Length > 0) extras.Add(LocalizationService.Format("Premios oficiales de Epic: {0}", string.Join(", ", awards)));
         tiers.Text = string.Join(" · ", extras);
         var timestamp = view.LastSyncedAtUtc is { } synced ? " · " + LocalizationService.Translate("Actualizado ") + synced.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture) : "";
         AutomationProperties.SetName(card, LocalizationService.Format("Abrir logros de {0}: {1}{2}{3}", game.Title, count.Text,

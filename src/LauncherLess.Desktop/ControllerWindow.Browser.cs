@@ -568,7 +568,7 @@ public sealed partial class ControllerWindow
         tab.Selector.SetResourceReference(BackgroundProperty, _activeBrowserTab == tab ? "RaisedBrush" : "CanvasBrush");
         var title = tab.Title.Length > 18 ? tab.Title[..17] + "…" : tab.Title;
         tab.Label.Text = title;
-        AutomationProperties.SetName(tab.Selector, LocalizationService.Translate($"Pestaña: {tab.Title}"));
+        AutomationProperties.SetName(tab.Selector, LocalizationService.Format("Pestaña: {0}", tab.Title));
     }
 
     private void CloseActiveBrowserTab()
@@ -947,7 +947,9 @@ public sealed partial class ControllerWindow
         Grid.SetColumn(closeButton, 1); header.Children.Add(closeButton);
         Grid.SetRow(header, 0); Grid.SetColumnSpan(header, 15); panel.Children.Add(header);
 
-        PlaceKeyboardKey(panel, new("º", "º"), 1, 0);
+        var spanishKeyboard = LocalizationService.CurrentCode == "es-ES";
+        var firstNumberKey = spanishKeyboard ? "º" : "~";
+        PlaceKeyboardKey(panel, new(firstNumberKey, firstNumberKey), 1, 0);
         for (var index = 0; index < 10; index++) PlaceKeyboardKey(panel, new("1234567890"[index].ToString(), "1234567890"[index].ToString()), 1, index + 1);
         PlaceKeyboardKey(panel, new("⌫", Action: "Backspace"), 1, 11, 4);
 
@@ -959,21 +961,24 @@ public sealed partial class ControllerWindow
         }
         PlaceKeyboardKey(panel, new("Enter", Action: "Enter"), 2, 12, 3, 2);
 
-        PlaceKeyboardKey(panel, new("Bloq Mayús", Action: "Shift"), 3, 0, 2);
-        for (var index = 0; index < 10; index++)
+        PlaceKeyboardKey(panel, new(LocalizationService.Translate("Bloq Mayús"), Action: "Shift"), 3, 0, 2);
+        var homeRow = _browserShift
+            ? spanishKeyboard ? "ASDFGHJKLÑ" : "ASDFGHJKL"
+            : spanishKeyboard ? "asdfghjklñ" : "asdfghjkl";
+        for (var index = 0; index < homeRow.Length; index++)
         {
-            var character = (_browserShift ? "ASDFGHJKLÑ" : "asdfghjklñ")[index];
+            var character = homeRow[index];
             PlaceKeyboardKey(panel, new(character.ToString(), character.ToString()), 3, index + 2);
         }
 
-        PlaceKeyboardKey(panel, new("Mayús", Action: "Shift"), 4, 0, 2);
+        PlaceKeyboardKey(panel, new(LocalizationService.Translate("Mayús"), Action: "Shift"), 4, 0, 2);
         PlaceKeyboardKey(panel, new("<", "<"), 4, 2);
         foreach (var (character, column) in (_browserShift ? "ZXCVBNM" : "zxcvbnm").Select((character, index) => (character, index + 3)))
             PlaceKeyboardKey(panel, new(character.ToString(), character.ToString()), 4, column);
         PlaceKeyboardKey(panel, new(",", ","), 4, 10);
         PlaceKeyboardKey(panel, new(".", "."), 4, 11);
         PlaceKeyboardKey(panel, new("-", "-"), 4, 12);
-        PlaceKeyboardKey(panel, new("Mayús", Action: "Shift"), 4, 13, 2);
+        PlaceKeyboardKey(panel, new(LocalizationService.Translate("Mayús"), Action: "Shift"), 4, 13, 2);
 
         foreach (var (label, value, column) in new[] { ("@", "@", 3), ("_", "_", 4), ("/", "/", 5), (":", ":", 6), ("?", "?", 7), ("!", "!", 8), ("&", "&", 9), ("=", "=", 10), ("+", "+", 11) })
             PlaceKeyboardKey(panel, new(label, value), 5, column);

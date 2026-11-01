@@ -248,7 +248,7 @@ public sealed partial class ControllerWindow
         _storeColumns = Math.Clamp((int)(availableWidth / 216), 2, 6);
         _storeContent.Children.Add(Text(CategoryLabel(_storeQuery.Category), 27));
         if (!string.IsNullOrWhiteSpace(_storeQuery.Search))
-            _storeContent.Children.Add(RawText(LocalizationService.Translate($"Resultados para «{_storeQuery.Search}»"), 18));
+            _storeContent.Children.Add(RawText(LocalizationService.Format("Resultados para «{0}»", _storeQuery.Search), 18));
         if (results.Count == 0)
         {
             var empty = _storeQuery.Category == ControllerStoreCategory.Tracked ? "No hay ofertas vigentes en esta lista de seguimiento." : "No hay ofertas que coincidan con estos filtros.";

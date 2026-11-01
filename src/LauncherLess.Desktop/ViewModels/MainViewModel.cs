@@ -199,6 +199,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 IsLibraryHome = false;
             }
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedGameSourcesLabel));
+            OnPropertyChanged(nameof(SelectedGamePlaytimeLabel));
+            OnPropertyChanged(nameof(SelectedGameLastPlayedLabel));
+            OnPropertyChanged(nameof(SelectedGameTagsLabel));
             OnPropertyChanged(nameof(HasSelection));
             OnPropertyChanged(nameof(HasSteamCopy));
             (EditGameCommand as RelayCommand)?.NotifyCanExecuteChanged();
@@ -245,6 +249,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     }
 
     public string SelectedCopyStatus => LocalizationService.Translate(SelectedGameCopy?.StatusLabel ?? "Sin una copia disponible");
+    public string SelectedGameSourcesLabel => SelectedGame?.SourcesLabel ?? "";
+    public string SelectedGamePlaytimeLabel => SelectedGame?.PlaytimeLabel ?? "";
+    public string SelectedGameLastPlayedLabel => SelectedGame?.LastPlayedLabel ?? "";
+    public string SelectedGameTagsLabel => string.IsNullOrWhiteSpace(SelectedGame?.Tags) ? LocalizationService.Translate("Sin etiquetas") : SelectedGame.Tags;
     public bool HasSteamCopy => SelectedGame?.HasSteamCopy == true;
     public bool CanSyncSelectedCopy => SelectedGameCopy?.Store switch
     {
@@ -566,11 +574,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
             StatusMessage = Profile.GamesTotal == 0
                 ? "Añade un juego para empezar a construir tu biblioteca."
-                : $"{Profile.GamesTotal} juegos guardados en este equipo.";
+                : LocalizationService.Format("{0} juegos guardados en este equipo.", Profile.GamesTotal);
         }
         catch (Exception exception)
         {
-            StatusMessage = $"No se pudo abrir la biblioteca: {exception.Message}";
+            StatusMessage = LocalizationService.Format("No se pudo abrir la biblioteca: {0}", LocalizationService.Translate(exception.Message));
         }
         finally
         {
@@ -632,7 +640,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception exception)
         {
-            if (!_disposed && generation == _refreshGeneration) StatusMessage = $"No se pudo actualizar la biblioteca: {exception.Message}";
+            if (!_disposed && generation == _refreshGeneration) StatusMessage = LocalizationService.Format("No se pudo actualizar la biblioteca: {0}", LocalizationService.Translate(exception.Message));
             return false;
         }
         finally { if (!_disposed && generation == _refreshGeneration) IsLoading = false; }
@@ -680,7 +688,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         if (filtered.Length == 0) IsLibraryHome = true;
         OnPropertyChanged(nameof(HasGames));
         OnPropertyChanged(nameof(HasSelection));
-        StatusMessage = filtered.Length == 0 ? "No hay juegos que coincidan. Prueba otros filtros." : $"{filtered.Length} juegos · los cambios se guardan en este equipo.";
+        StatusMessage = filtered.Length == 0 ? "No hay juegos que coincidan. Prueba otros filtros." : LocalizationService.Format("{0} juegos · los cambios se guardan en este equipo.", filtered.Length);
     }
 
     private void UpdateGallery()
@@ -709,6 +717,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         AchievementSortOptions = Options(("status", "Por estado"), ("recent", "Fecha reciente"), ("name", "Nombre"));
 
         OnPropertyChanged(string.Empty);
+        OnPropertyChanged(nameof(SelectedGameSourcesLabel));
+        OnPropertyChanged(nameof(SelectedGamePlaytimeLabel));
+        OnPropertyChanged(nameof(SelectedGameLastPlayedLabel));
+        OnPropertyChanged(nameof(SelectedGameTagsLabel));
+        OnPropertyChanged(nameof(SelectedLaunchLabel));
+        OnPropertyChanged(nameof(SelectedCopyStatus));
+        OnPropertyChanged(nameof(SelectedCopyPlaytimeStatus));
+        OnPropertyChanged(nameof(SelectedMetadataDescription));
+        OnPropertyChanged(nameof(SelectedMetadataGenres));
+        OnPropertyChanged(nameof(SelectedMetadataRelease));
+        OnPropertyChanged(nameof(SelectedMetadataCompanies));
+        OnPropertyChanged(nameof(SelectedMetadataRatings));
         var collectionLabels = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [LibraryStore.AllCollectionsId] = "Todas las colecciones",
@@ -894,7 +914,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public async Task<int> SyncAchievementsInBackgroundAsync(string provider, bool full, CancellationToken ct = default)
     {
         if (provider == "Steam" && !IsSteamConnected || provider == "Epic" && !IsEpicConnected)
-            throw new InvalidOperationException($"Vuelve a conectar {provider} para sincronizar los logros.");
+            throw new InvalidOperationException(LocalizationService.Format("Vuelve a conectar {0} para sincronizar los logros.", provider));
         var candidates = await _store.GetAchievementSyncCandidatesAsync(ct);
         if (!full)
         {
@@ -938,7 +958,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception exception)
         {
-            StatusMessage = $"No se pudieron importar las instalaciones: {exception.Message}";
+            StatusMessage = LocalizationService.Format("No se pudieron importar las instalaciones: {0}", LocalizationService.Translate(exception.Message));
         }
         finally
         {
@@ -1119,7 +1139,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _selectedAchievementAccountLabel = "";
         OnPropertyChanged(nameof(SelectedAchievementAccountLabel));
         NotifyAchievementSummary();
-        if (gameCopy is not null) SelectedAchievementStatus = $"Cargando logros de {gameCopy.Store}…";
+        if (gameCopy is not null) SelectedAchievementStatus = LocalizationService.Format("Cargando logros de {0}…", gameCopy.DisplayLabel);
         try
         {
             if (gameCopy is null)
@@ -1160,7 +1180,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _selectedAchievementAwards = [];
             NotifyAchievementSummary();
             SelectedAchievementStatus = "No se pudieron cargar los logros guardados.";
-            StatusMessage = $"No se pudieron cargar los logros: {exception.Message}";
+            StatusMessage = LocalizationService.Format("No se pudieron cargar los logros: {0}", LocalizationService.Translate(exception.Message));
         }
     }
 
@@ -1220,7 +1240,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (SelectedGameCopy.InstallBackend is "Legendary" or "Gogdl")
             {
                 await LaunchManagedCopyAsync(SelectedGame, SelectedGameCopy);
-                StatusMessage = $"Se ha cerrado {title}. He guardado el tiempo de juego.";
+                StatusMessage = LocalizationService.Format("Se ha cerrado {0}. He guardado el tiempo de juego.", title);
                 return;
             }
             if (SelectedGameCopy.Store is "Epic" or "GOG" && !SelectedGameCopy.IsInstalled
@@ -1296,7 +1316,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception exception)
         {
-            StatusMessage = $"No se pudo guardar la apariencia: {exception.Message}";
+            StatusMessage = LocalizationService.Format("No se pudo guardar la apariencia: {0}", LocalizationService.Translate(exception.Message));
         }
     }
 
