@@ -15,6 +15,11 @@ internal static class ConsoleComponents
         button.SetResourceReference(FrameworkElement.StyleProperty, modern ? "ConsoleNavigationButton" : "NavigationButton");
     }
 
+    public static void StyleTopNavigationButton(Button button, bool modern)
+    {
+        button.SetResourceReference(FrameworkElement.StyleProperty, modern ? "ConsoleTopNavigationButton" : "NavigationButton");
+    }
+
     public static void StyleActionRow(Button button, bool modern)
     {
         button.SetResourceReference(FrameworkElement.StyleProperty, modern ? "ConsoleActionRow" : "NavigationButton");

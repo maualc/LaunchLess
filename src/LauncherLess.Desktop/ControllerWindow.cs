@@ -263,7 +263,7 @@ public sealed partial class ControllerWindow : Window
     {
         var modern = UsesModernConsolePresentation;
         foreach (var button in _navButtons.Values)
-            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(button, modern);
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTopNavigationButton(button, modern);
         foreach (var button in _utilities.Children.OfType<Button>())
             LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(button, modern);
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTextBox(_inlineSearch, modern);
@@ -553,8 +553,6 @@ public sealed partial class ControllerWindow : Window
             if (_screen == "Inicio" && _detail is null) path.Stroke = Brushes.White; else path.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
         foreach (var (name, button) in _navButtons)
         {
-            if (_screen == "Inicio" && _detail is null) button.Foreground = Brushes.White; else button.SetResourceReference(ForegroundProperty, "TextBrush");
-            var modern = UsesModernConsolePresentation;
             var isActive = string.Equals(name, _screen, StringComparison.OrdinalIgnoreCase);
             button.BorderThickness = new Thickness(0);
             button.Background = Brushes.Transparent;

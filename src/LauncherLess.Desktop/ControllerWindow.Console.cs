@@ -50,6 +50,7 @@ public sealed partial class ControllerWindow
             }
             _focusTarget = null; _consoleFocus.Visibility = Visibility.Collapsed;
         }), true);
+        _root.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => UpdateConsoleFocus(animateTransition: false)), true);
         _root.LayoutUpdated += (_, _) => UpdateConsoleFocus();
     }
 
@@ -87,19 +88,27 @@ public sealed partial class ControllerWindow
     private void MoveConsoleFocus(FrameworkElement button)
     {
         _focusTarget = button;
-        Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(UpdateConsoleFocus));
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() => UpdateConsoleFocus()));
     }
 
-    private void UpdateConsoleFocus()
+    private void UpdateConsoleFocus(bool animateTransition = true)
     {
         if (_focusTarget is not { IsKeyboardFocusWithin: true, IsVisible: true } target || !target.IsDescendantOf(_root))
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
         if (target is ListBox || ReferenceEquals(target, _inlineSearch))
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
+        if (target.RenderSize.Width <= 0 || target.RenderSize.Height <= 0)
+        { _consoleFocus.Visibility = Visibility.Collapsed; return; }
         var rect = target.TransformToAncestor(_root).TransformBounds(new Rect(target.RenderSize));
         rect.Inflate(3, 3);
+        var visibleRect = GetVisibleFocusOutlineBounds(target, rect);
+        if (visibleRect.IsEmpty)
+        { _consoleFocus.Visibility = Visibility.Collapsed; return; }
+        _consoleFocus.Clip = visibleRect == rect
+            ? null
+            : new RectangleGeometry(new Rect(visibleRect.Left - rect.Left, visibleRect.Top - rect.Top, visibleRect.Width, visibleRect.Height));
         if (rect.Width <= 0 || rect.Height <= 0 || rect == _focusRect && _consoleFocus.Visibility == Visibility.Visible) return;
-        var animate = MotionEnabled && _consoleFocus.Visibility == Visibility.Visible;
+        var animate = animateTransition && MotionEnabled && _consoleFocus.Visibility == Visibility.Visible;
         _focusRect = rect; _consoleFocus.Visibility = Visibility.Visible;
         Move(Canvas.LeftProperty, rect.Left); Move(Canvas.TopProperty, rect.Top);
         Move(WidthProperty, rect.Width); Move(HeightProperty, rect.Height);
@@ -110,6 +119,28 @@ public sealed partial class ControllerWindow
             if (animate && double.IsFinite(current))
                 _consoleFocus.BeginAnimation(property, new DoubleAnimation(current, value, TimeSpan.FromMilliseconds(170)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
         }
+    }
+
+    private Rect GetVisibleFocusOutlineBounds(FrameworkElement target, Rect outline)
+    {
+        var visibleBounds = outline;
+        for (DependencyObject? ancestor = VisualTreeHelper.GetParent(target);
+             ancestor is not null && ancestor != _root;
+             ancestor = VisualTreeHelper.GetParent(ancestor))
+        {
+            if (ancestor is not ScrollViewer scrollViewer) continue;
+
+            var viewport = scrollViewer.Template?.FindName("PART_ScrollContentPresenter", scrollViewer) as ScrollContentPresenter
+                ?? Descendants(scrollViewer).OfType<ScrollContentPresenter>().FirstOrDefault();
+            if (viewport is null || !viewport.IsVisible || !viewport.IsDescendantOf(_root)) return Rect.Empty;
+
+            var viewportBounds = viewport.TransformToAncestor(_root).TransformBounds(new Rect(viewport.RenderSize));
+            if (viewportBounds.IsEmpty) return Rect.Empty;
+            visibleBounds.Intersect(viewportBounds);
+            if (visibleBounds.IsEmpty) return Rect.Empty;
+        }
+
+        return visibleBounds;
     }
 
     private void AnimateHomeCoverSelection(Button? selected)
