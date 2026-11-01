@@ -95,7 +95,7 @@ public sealed partial class ControllerWindow : Window
         {
             var button = IconButton(name, () => Go(name));
             var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            FrameworkElement icon = name == "Perfil" ? _profileNavigationIcon : ControllerIcons.Create(name, 23); icon.HorizontalAlignment = HorizontalAlignment.Center;
+            FrameworkElement icon = ControllerIcons.Create(name, 23); icon.HorizontalAlignment = HorizontalAlignment.Center;
             content.Children.Add(icon); content.Children.Add(new TextBlock { Text = name, FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) });
             button.Content = content;
             button.Width = 78; button.MinHeight = 70; button.Padding = new Thickness(3);
@@ -150,7 +150,6 @@ public sealed partial class ControllerWindow : Window
         {
             try
             {
-                await RefreshProfileNavigationAsync();
                 _partial = await _store.GetPreferenceAsync("controller.partial") != "false";
                 _swap = await _store.GetPreferenceAsync("controller.swap") == "true";
                 _reducedMotion = await _store.GetPreferenceAsync("controller.reducedMotion") == "true";
