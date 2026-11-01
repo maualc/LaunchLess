@@ -63,6 +63,7 @@ public sealed partial class ControllerWindow
         public required Button Selector { get; set; }
         public TextBlock Label { get; } = new();
         public string Title { get; set; } = LocalizationService.Translate("Nueva pestaña");
+        public bool UsesDefaultTitle { get; set; } = true;
         public bool IsInitialized { get; set; }
         public bool IsInitializing { get; set; }
         public bool IsLoading { get; set; }
@@ -146,6 +147,36 @@ public sealed partial class ControllerWindow
     {
         var button = Button(label, action); button.MinWidth = 34; button.MinHeight = 32; button.FontSize = 16; button.Padding = new Thickness(6, 3, 6, 3); button.Margin = new Thickness(0, 0, 6, 0); button.Focusable = true;
         AutomationProperties.SetName(button, LocalizationService.Translate(accessibleName)); return button;
+    }
+
+    private void RefreshControllerBrowserLocalization()
+    {
+        _browserAddressPlaceholder.Text = LocalizationService.Translate("Dirección web o búsqueda en Google");
+        AutomationProperties.SetName(_browserAddress, LocalizationService.Translate("Dirección o búsqueda web"));
+
+        var toolbarNames = new[] { "Atrás", "Adelante", "Recargar" };
+        foreach (var (button, name) in _browserControls.Children.OfType<Button>().Zip(toolbarNames))
+            AutomationProperties.SetName(button, LocalizationService.Translate(name));
+        if (_browserNewTabButton is not null)
+            AutomationProperties.SetName(_browserNewTabButton, LocalizationService.Translate("Abrir nueva pestaña en Google"));
+        if (_browserRetryButton is not null)
+        {
+            var label = LocalizationService.Translate("Reintentar");
+            _browserRetryButton.Content = label;
+            AutomationProperties.SetName(_browserRetryButton, label);
+        }
+
+        foreach (var tab in _browserTabs)
+        {
+            if (tab.UsesDefaultTitle) tab.Title = LocalizationService.Translate("Nueva pestaña");
+            UpdateBrowserTabLabel(tab);
+            AutomationProperties.SetName(tab.Selector, tab.Title);
+            foreach (var closeButton in Descendants(tab.Selector).OfType<Button>().Where(button => Equals(button.Content, LocalizationService.Translate("×"))))
+                AutomationProperties.SetName(closeButton, LocalizationService.Translate("Cerrar pestaña"));
+        }
+
+        if (_browserKeyboard.Visibility == Visibility.Visible) RenderBrowserKeyboard();
+        if (_browserStatusCard.Visibility == Visibility.Visible) UpdateBrowserStatus();
     }
 
     private async void ActivateControllerBrowser()
@@ -456,7 +487,13 @@ public sealed partial class ControllerWindow
             if (TryNormalizeBrowserUri(core.Source, out var uri)) tab.Url = uri.AbsoluteUri;
             SaveBrowserSession();
         };
-        core.DocumentTitleChanged += (_, _) => { if (!IsBrowserTabLive(tab)) return; tab.Title = string.IsNullOrWhiteSpace(core.DocumentTitle) ? LocalizationService.Translate("Nueva pestaña") : core.DocumentTitle; UpdateBrowserTabLabel(tab); };
+        core.DocumentTitleChanged += (_, _) =>
+        {
+            if (!IsBrowserTabLive(tab)) return;
+            tab.UsesDefaultTitle = string.IsNullOrWhiteSpace(core.DocumentTitle);
+            tab.Title = tab.UsesDefaultTitle ? LocalizationService.Translate("Nueva pestaña") : core.DocumentTitle;
+            UpdateBrowserTabLabel(tab);
+        };
         core.NavigationCompleted += (_, args) =>
         {
             if (!IsBrowserTabLive(tab) || args.NavigationId != tab.NavigationId) return;

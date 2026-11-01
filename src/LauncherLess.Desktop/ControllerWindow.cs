@@ -68,6 +68,7 @@ public sealed partial class ControllerWindow : Window
         _storefrontView = storefronts;
         _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store);
         _gameInstall = new(downloads: vm.Downloads);
+        ApplyConsolePalette();
         Title = LocalizationService.Translate("LauncherLess · Modo consola"); WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.Manual; FontSize = 24;
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
@@ -145,6 +146,7 @@ public sealed partial class ControllerWindow : Window
             else await ReloadAsync();
         });
         _vm.PropertyChanged += VmChanged;
+        LocalizationService.LanguageChanged += LocalizationService_LanguageChanged;
         _vm.DownloadJobs.CollectionChanged += DownloadJobs_CollectionChanged;
         _vm.Downloads.JobChanged += DownloadQueue_JobChanged;
         _refresh.Tick += async (_, _) => { _clock.Text = DateTime.Now.ToString("HH:mm"); if (IsActive && _modal is null && _detail is null && _screen is "Inicio" or "Biblioteca") await Safe(ReloadAsync); };
@@ -176,6 +178,7 @@ public sealed partial class ControllerWindow : Window
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplayChanged;
+            LocalizationService.LanguageChanged -= LocalizationService_LanguageChanged;
             ClearBindings(); Mouse.OverrideCursor = null;
         };
     }
@@ -189,6 +192,32 @@ public sealed partial class ControllerWindow : Window
         Left = p.X; Top = p.Y; Width = size.X; Height = size.Y;
     }
     private void Fail(Exception error) => _notice.Text = LocalizationService.Translate(error.Message);
+    private void ApplyConsolePalette()
+    {
+        var palette = new Dictionary<string, string>
+        {
+            ["CanvasBrush"] = "#1B2838",
+            ["SidebarBrush"] = "#171D25",
+            ["SurfaceBrush"] = "#202B3B",
+            ["RaisedBrush"] = "#2A3749",
+            ["LineBrush"] = "#3C4B5F",
+            ["TextBrush"] = "#E7ECF2",
+            ["MutedBrush"] = "#ADBACA",
+            ["PlayBrush"] = "#4C8018",
+            ["PlayTextBrush"] = "#FFFFFF",
+            ["ErrorBrush"] = "#F28B82",
+            ["HoverBrush"] = "#35465C",
+            ["SelectedBrush"] = "#324D69"
+        };
+
+        foreach (var (key, color) in palette)
+        {
+            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+            brush.Freeze();
+            Resources[key] = brush;
+        }
+    }
+
     private static Border NavigationShoulderHint(string label)
     {
         var text = new TextBlock { Text = label, FontSize = 11, FontWeight = FontWeights.SemiBold,
@@ -499,43 +528,73 @@ public sealed partial class ControllerWindow : Window
         monitor.SelectedItem = Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
         monitor.SelectionChanged += async (_, _) => await Safe(async () => { if (monitor.SelectedItem is Forms.Screen s) { SetMonitor(s); await _store.SetPreferenceAsync("controller.monitor", s.DeviceName); } });
         _body.Children.Add(Text("Pantalla")); _body.Children.Add(monitor);
-        var theme = new ComboBox { ItemsSource = _vm.ThemeOptions, DisplayMemberPath = nameof(LocalizedOption.Label), SelectedValuePath = nameof(LocalizedOption.Id), SelectedValue = _vm.ThemePreference, MinHeight = 56, FontSize = 24 };
-        theme.SelectionChanged += (_, _) => { if (theme.SelectedValue is string selectedTheme) _vm.ThemePreference = selectedTheme; }; _body.Children.Add(Text("Tema")); _body.Children.Add(theme);
         var language = new ComboBox
         {
             ItemsSource = LocalizationService.Languages,
             DisplayMemberPath = nameof(LanguageOption.NativeName),
             SelectedValuePath = nameof(LanguageOption.Code),
             SelectedValue = LocalizationService.CurrentCode,
+            Tag = "application-language",
             MinHeight = 56,
             FontSize = 24
         };
-        var restoringLanguageSelection = true;
+        AutomationProperties.SetName(language, LocalizationService.Translate("Idioma de la aplicación"));
         language.SelectionChanged += async (_, _) =>
         {
-            if (restoringLanguageSelection || language.SelectedValue is not string code) return;
+            if (language.SelectedValue is not string code || string.Equals(code, LocalizationService.CurrentCode, StringComparison.OrdinalIgnoreCase)) return;
+            var previousCode = LocalizationService.CurrentCode;
+            LocalizationService.SetLanguage(code);
             await Safe(async () =>
             {
-                await _store.SetPreferenceAsync(LocalizationService.PreferenceKey, code);
-                _notice.Text = LocalizationService.Translate("El cambio se aplicará al próximo inicio de LauncherLess.");
+                try { await _store.SetPreferenceAsync(LocalizationService.PreferenceKey, LocalizationService.CurrentCode); }
+                catch
+                {
+                    LocalizationService.SetLanguage(previousCode);
+                    throw;
+                }
             });
         };
         _body.Children.Add(Text("Idioma de la aplicación")); _body.Children.Add(language);
-        _body.Children.Add(Text("El cambio se aplicará al próximo inicio de LauncherLess.", 16));
-        _ = RestoreLanguageSelectionAsync();
-
-        async Task RestoreLanguageSelectionAsync()
-        {
-            try
-            {
-                var requestedCode = LocalizationService.NormalizeCode(await _store.GetPreferenceAsync(LocalizationService.PreferenceKey));
-                restoringLanguageSelection = true;
-                language.SelectedValue = requestedCode;
-            }
-            catch (Exception error) { Fail(error); }
-            finally { restoringLanguageSelection = false; }
-        }
         _body.Children.Add(Button("Ajustes avanzados en escritorio", () => _desktop(2))); FocusFirst(_body);
+    }
+
+    private void LocalizationService_LanguageChanged(object? sender, EventArgs e)
+    {
+        if (_closed) return;
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => LocalizationService_LanguageChanged(sender, e)));
+            return;
+        }
+
+        var restoreLanguageFocus = _screen == "Ajustes"
+            && System.Windows.Input.Keyboard.FocusedElement is ComboBox { Tag: "application-language" };
+        RefreshControllerStaticLocalization();
+        RefreshControllerBrowserLocalization();
+        _notice.Text = "";
+        if (_modal is null) Render();
+        else UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
+
+        if (restoreLanguageFocus)
+            Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
+                Descendants(_body).OfType<ComboBox>().FirstOrDefault(combo => Equals(combo.Tag, "application-language"))?.Focus()));
+    }
+
+    private void RefreshControllerStaticLocalization()
+    {
+        foreach (var (name, button) in _navButtons)
+        {
+            if (button.Content is not StackPanel content) continue;
+            var label = content.Children.OfType<TextBlock>().LastOrDefault();
+            if (label is not null) label.Text = LocalizationService.Translate(name);
+            AutomationProperties.SetName(button, LocalizationService.Translate(name));
+        }
+
+        var utilityNames = new[] { "Buscar", "Actualizar", "Menú" };
+        foreach (var (button, name) in _utilities.Children.OfType<Button>().Zip(utilityNames))
+            AutomationProperties.SetName(button, LocalizationService.Translate(name));
+        AutomationProperties.SetName(_leftNavigationShoulder, LocalizationService.Translate("L1 / R1 · Cambiar pantalla"));
+        AutomationProperties.SetName(_rightNavigationShoulder, LocalizationService.Translate("L1 / R1 · Cambiar pantalla"));
     }
     private static string NormalizeControllerLabels(string? value) => value?.Trim() switch
     {
@@ -791,23 +850,12 @@ public sealed partial class ControllerWindow : Window
         const int confirmButton = 0;
         const int cancelButton = 1;
         _hints.Children.Clear();
-        if (!_searchOpen) AddHintText("L1 / R1 · Cambiar pantalla");
-        if (browser)
-        {
-            AddHintText("Joystick izq. · puntero"); AddHintText("Joystick der. · desplazar");
-        }
         AddActionHint(confirmButton, playStation, browser ? (keyboardVisible ? "Escribir" : "Clic") : "Aceptar");
         AddActionHint(cancelButton, playStation, browser ? "Atrás" : "Volver");
         if (browser)
         {
             AddActionHint(2, playStation, keyboardVisible ? "Borrar" : "Controles"); AddActionHint(3, playStation, keyboardVisible ? "Mayúsculas" : "Buscar/teclado");
-            AddHintText(keyboardVisible ? "Menú · intro" : _screen == "Tiendas" ? "Menú · cuenta" : "Menú en pestaña · cerrar");
-            AddHintText(_screen == "Tiendas" ? "LT/RT · tiendas" : "LT/RT · pestañas");
         }
-    }
-    private void AddHintText(string text)
-    {
-        _hints.Children.Add(new TextBlock { Text = LocalizationService.Translate(text), FontSize = 15, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 5) });
     }
     private void AddActionHint(int button, bool playStation, string action)
     {

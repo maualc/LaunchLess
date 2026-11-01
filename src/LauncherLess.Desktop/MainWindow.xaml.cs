@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private bool _sessionsStopped;
     private bool _allowExit;
     private bool _loadingSettings;
+    private bool _synchronizingLanguageSelection;
     private bool _profileIconReady;
     public Task Initialization { get; private set; } = Task.CompletedTask;
     private readonly CancellationTokenSource _exitCancellation = new();
@@ -80,6 +81,7 @@ public partial class MainWindow : Window
         _offerPriceWatch = new OfferPriceWatchService(store, _offersCache, _offersCredentials, new IsThereAnyDealOffersProvider());
         _viewModel = new MainViewModel(store, new GameLaunchService(store), steam, steamCredentials, databasePath, offersService);
         InitializeStorefronts();
+        LocalizationService.LanguageChanged += LocalizationService_LanguageChanged;
         _viewModel.OffersFeedUpdated += feed => _ = Dispatcher.BeginInvoke(new Action(() => _viewModel.ApplyOffersFeed(feed)));
         _viewModel.OfferEditorialViewAllRequested += OfferEditorialViewAllRequested;
         _viewModel.AddGameRequested += AddGameRequested;
@@ -149,6 +151,7 @@ public partial class MainWindow : Window
             _offerCarouselTimer.Stop();
             _offerCarouselElapsed.Stop();
             _syncCoordinator.StatusChanged -= SyncCoordinator_StatusChanged;
+            LocalizationService.LanguageChanged -= LocalizationService_LanguageChanged;
             _viewModel.OfferEditorialViewAllRequested -= OfferEditorialViewAllRequested;
             _viewModel.DownloadSetupRequested -= ViewModel_DownloadSetupRequested;
             _viewModel.GogAuthenticationRequested -= ViewModel_GogAuthenticationRequested;
@@ -548,10 +551,35 @@ public partial class MainWindow : Window
 
     private async void LanguageCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
-        if (!IsLoaded || _loadingSettings || LanguageCombo.SelectedValue is not string code) return;
+        if (!IsLoaded || _loadingSettings || _synchronizingLanguageSelection || LanguageCombo.SelectedValue is not string code) return;
+        var previousCode = LocalizationService.CurrentCode;
         LocalizationService.SetLanguage(code);
+        try
+        {
+            await _store.SetPreferenceAsync(LocalizationService.PreferenceKey, LocalizationService.CurrentCode);
+        }
+        catch (Exception error)
+        {
+            LocalizationService.SetLanguage(previousCode);
+            MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudo guardar el idioma"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void LocalizationService_LanguageChanged(object? sender, EventArgs e)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => LocalizationService_LanguageChanged(sender, e)));
+            return;
+        }
+
         _viewModel.RefreshLocalizedPresentation();
-        await _store.SetPreferenceAsync(LocalizationService.PreferenceKey, LocalizationService.CurrentCode);
+        _storefrontView.RefreshLocalization();
+        if (LanguageCombo.SelectedValue as string == LocalizationService.CurrentCode) return;
+
+        _synchronizingLanguageSelection = true;
+        try { LanguageCombo.SelectedValue = LocalizationService.CurrentCode; }
+        finally { _synchronizingLanguageSelection = false; }
     }
 
     private async void StartWithWindowsToggle_Changed(object sender, RoutedEventArgs e)

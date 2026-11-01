@@ -115,6 +115,23 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         return button;
     }
 
+    public void RefreshLocalization()
+    {
+        AutomationProperties.SetName(_address, LocalizationService.Translate("Dirección de la tienda"));
+        foreach (var (button, _) in _navigationButtons)
+        {
+            var label = button.Tag as string;
+            if (string.IsNullOrEmpty(label)) continue;
+            var localizedLabel = LocalizationService.Translate(label);
+            AutomationProperties.SetName(button, localizedLabel);
+            button.ToolTip = _controller ? null : localizedLabel;
+        }
+
+        if (_keyboard.Visibility == Visibility.Visible) RenderKeyboard();
+        if (_current?.Loading == true) _notice.Text = LocalizationService.Translate("Cargando página…");
+        else _notice.Text = "";
+    }
+
     public void SetControllerMode(bool controller)
     {
         Deactivate(); _controller = controller; TextElement.SetFontSize(this, controller ? 15 : 14);

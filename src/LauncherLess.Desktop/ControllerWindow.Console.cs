@@ -69,9 +69,8 @@ public sealed partial class ControllerWindow
     private void UpdateAmbientBackground()
     {
         if (_closed) return;
-        var primaryScreens = _screen is "Inicio" or "Biblioteca";
         var hasSelectedGame = _detail is not null || _focusedGame.HasValue;
-        var showAmbient = !primaryScreens || !hasSelectedGame;
+        var showAmbient = _screen != "Inicio" || !hasSelectedGame;
         _ambientBackground.Visibility = showAmbient ? Visibility.Visible : Visibility.Collapsed;
         _ambientVisual.SetPlaybackEnabled(showAmbient && MotionEnabled && IsActive && WindowState != WindowState.Minimized);
     }
@@ -263,14 +262,19 @@ public sealed partial class ControllerWindow
             if (games.Length == 0) gamesPanel.Children.Add(Text("Importa juegos para consultar sus logros guardados.", 22));
             if (games.Length > 12)
             {
-                var paging = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
-                var previous = Button("←", () => { _page--; _trophyPagingFocus = -1; Render(); });
-                System.Windows.Automation.AutomationProperties.SetName(previous, LocalizationService.Translate("Página anterior")); previous.IsEnabled = _page > 0; paging.Children.Add(previous);
-                paging.Children.Add(Text($"{_page + 1} / {(games.Length + 11) / 12}", 22));
-                var next = Button("→", () => { _page++; _trophyPagingFocus = 1; Render(); });
-                System.Windows.Automation.AutomationProperties.SetName(next, LocalizationService.Translate("Página siguiente")); next.IsEnabled = (_page + 1) * 12 < games.Length; paging.Children.Add(next); _libraryPager.Children.Add(paging); _libraryPager.Visibility = Visibility.Visible;
+                var paging = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                var previous = IconButton("Página anterior", () => { _page--; _trophyPagingFocus = -1; Render(); });
+                previous.IsEnabled = _page > 0;
+                paging.Children.Add(previous);
+                var pageLabel = Text($"{_page + 1} / {(games.Length + 11) / 12}", 19);
+                pageLabel.VerticalAlignment = VerticalAlignment.Center; pageLabel.Margin = new Thickness(8, 0, 18, 8);
+                paging.Children.Add(pageLabel);
+                var next = IconButton("Página siguiente", () => { _page++; _trophyPagingFocus = 1; Render(); });
+                next.IsEnabled = (_page + 1) * 12 < games.Length;
+                paging.Children.Add(next);
+                _libraryPager.Children.Add(paging); _libraryPager.Visibility = Visibility.Visible;
             }
-            if (_trophyPagingFocus != 0 && _libraryPager.Children.OfType<WrapPanel>().LastOrDefault() is { } pager)
+            if (_trophyPagingFocus != 0 && _libraryPager.Children.OfType<StackPanel>().LastOrDefault() is { } pager)
             { var buttons = pager.Children.OfType<Button>().Where(b => b.IsEnabled).ToArray(); var target = _trophyPagingFocus < 0 ? buttons.FirstOrDefault() : buttons.LastOrDefault();
               _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => { if (generation == _trophyRenderGeneration && _screen == "Logros") { target?.Focus(); target?.BringIntoView(); } })); }
             else FocusFirst(gamesPanel);
