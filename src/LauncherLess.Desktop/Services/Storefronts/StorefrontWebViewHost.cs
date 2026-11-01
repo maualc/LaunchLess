@@ -17,6 +17,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
     private CoreWebView2Environment? _environment;
     private bool _disposed;
     private Task? _initialization;
+    private CoreWebView2? _readyCore;
     private readonly IDisposable _profileLease;
     public StorefrontDefinition Store { get; }
     public string ProfileId { get; }
@@ -29,7 +30,33 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
     public event Action<bool>? EditableChanged;
     public bool Failed { get; private set; }
     public bool Loading { get; private set; }
-    public bool IsBrowserInitialized => _initialization?.IsCompletedSuccessfully == true;
+    public bool IsDisposed => _disposed;
+    public bool IsBrowserInitialized => Core is not null;
+    public CoreWebView2? Core
+    {
+        get
+        {
+            if (_disposed || _readyCore is null) return null;
+            try { if (View.CoreWebView2 == _readyCore) return _readyCore; }
+            catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+            _readyCore = null; Failed = true; Loading = false;
+            _sessions.InvalidateEnvironment(Store.Id, ProfileId);
+            return null;
+        }
+    }
+    public CoreWebView2? ActiveCore
+    {
+        get
+        {
+            if (_disposed) return null;
+            var active = ActiveView;
+            if (active == View) return Core;
+            try { return active.CoreWebView2; }
+            catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException) { return null; }
+        }
+    }
+    public CoreWebView2 RequireCore() => Core
+        ?? throw new InvalidOperationException("El navegador de la tienda no está disponible. Pulsa Recargar para volver a abrirlo.");
 
     public StorefrontWebViewHost(StorefrontSessionManager sessions, string provider, string profile)
     {
@@ -46,19 +73,37 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
         try
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            // A selected tab may not have been attached to its native window yet.
+            await WaitForLoadedAsync(View, linked.Token);
             _environment = await _sessions.EnvironmentAsync(Store.Id, ProfileId).WaitAsync(TimeSpan.FromSeconds(20), linked.Token);
             await View.EnsureCoreWebView2Async(_environment).WaitAsync(TimeSpan.FromSeconds(20), linked.Token);
             linked.Token.ThrowIfCancellationRequested();
             await ConfigureAsync(View);
             linked.Token.ThrowIfCancellationRequested();
-            View.CoreWebView2.Navigate(initial.AbsoluteUri);
+            _readyCore = View.CoreWebView2 ?? throw new InvalidOperationException("WebView2 no ha creado el navegador de la tienda.");
+            _readyCore.Navigate(initial.AbsoluteUri);
         }
-        catch { Failed = true; Loading = false; throw; }
+        catch { _readyCore = null; Failed = true; Loading = false; throw; }
+    }
+
+    private static async Task WaitForLoadedAsync(FrameworkElement element, CancellationToken ct)
+    {
+        if (element.IsLoaded) return;
+        var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        RoutedEventHandler handler = (_, _) => loaded.TrySetResult();
+        element.Loaded += handler;
+        try
+        {
+            if (element.IsLoaded) return;
+            await loaded.Task.WaitAsync(TimeSpan.FromSeconds(20), ct);
+        }
+        finally { element.Loaded -= handler; }
     }
 
     private async Task ConfigureAsync(WebView2CompositionControl view)
     {
-        var core = view.CoreWebView2;
+        var core = view.CoreWebView2 ?? throw new InvalidOperationException("WebView2 no ha creado el navegador de la tienda.");
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.AreDefaultContextMenusEnabled = false;
         core.Settings.IsWebMessageEnabled = true;
@@ -90,7 +135,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
         core.ProcessFailed += (_, _) =>
         {
             if (_disposed) return;
-            Failed = true; Loading = false;
+            _readyCore = null; Failed = true; Loading = false;
             _sessions.InvalidateEnvironment(Store.Id, ProfileId);
             Notice?.Invoke("El navegador dejó de responder. Vuelve a la portada para recuperarlo; no se reenviará ningún formulario.");
             Changed?.Invoke();
@@ -213,7 +258,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
     public void Dispose()
     {
         if (_disposed) return;
-        _disposed = true; _lifetime.Cancel();
+        _disposed = true; _readyCore = null; _lifetime.Cancel();
         foreach (var popup in _popups) { popup.Window.Close(); popup.View.Dispose(); }
         _popups.Clear(); View.Dispose(); Children.Clear(); _profileLease.Dispose(); _lifetime.Dispose();
         Changed = null; Notice = null; PageCompleted = null; EditableChanged = null;

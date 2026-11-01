@@ -330,7 +330,11 @@ public partial class MainWindow : Window
         if (!IsInitialized || _viewModel is null || _offerCarouselTimer is null) return;
         if (!ReferenceEquals(e.OriginalSource, MainPages)) return;
         if (OffersTab.IsSelected) _viewModel.RefreshOfferExpiry();
-        if (StorefrontsTab.IsSelected && _storefrontView is not null) _storefrontView.ActivatePresentation();
+        if (StorefrontsTab.IsSelected && _storefrontView is not null)
+        {
+            _storefrontView.ActivatePresentation();
+            _ = _storefrontView.EnsureInitialPageAsync();
+        }
         UpdateOfferCarouselTimer();
     }
 

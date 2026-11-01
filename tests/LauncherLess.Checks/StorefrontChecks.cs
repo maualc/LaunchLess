@@ -101,7 +101,6 @@ internal static partial class Program
             host = (StorefrontWebViewHost)typeof(StorefrontBrowserView).GetMethod("CreateHost", flags)!.Invoke(view, ["Steam", profile])!;
             var pages = (Dictionary<string, StorefrontWebViewHost>)typeof(StorefrontBrowserView).GetField("_pages", flags)!.GetValue(view)!;
             pages["Steam"] = host;
-            typeof(StorefrontBrowserView).GetMethod("Select", flags)!.Invoke(view, [host]);
             var environment = await sessions.EnvironmentAsync("Steam", profile);
             void InstallFixture(CoreWebView2 target, CoreWebView2Environment env)
             {
@@ -123,7 +122,7 @@ internal static partial class Program
             };
             var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             host.PageCompleted += () => loaded.TrySetResult();
-            await view.OpenAsync("Steam");
+            await view.EnsureInitialPageAsync();
             var core = host.View.CoreWebView2;
             await loaded.Task.WaitAsync(TimeSpan.FromSeconds(20));
             Check(core.Source == "https://store.steampowered.com/", "La vista común carga la tienda con perfil aislado");
@@ -182,6 +181,32 @@ internal static partial class Program
             Check(window.IsVisible, "El cierre OAuth conserva visible la ventana de la aplicación");
             Check(host.ActiveView == host.View, "El cierre OAuth devuelve el control a la tienda original");
             Check(core.Source == sourceBeforeOAuth, "El cierre OAuth conserva la dirección de la tienda original");
+            var delayedProfile = "checks-" + Guid.NewGuid().ToString("N");
+            await sessions.SelectProfileAsync("Epic", delayedProfile, default);
+            var delayedHost = (StorefrontWebViewHost)typeof(StorefrontBrowserView).GetMethod("CreateHost", flags)!.Invoke(view, ["Epic", delayedProfile])!;
+            pages["Epic"] = delayedHost;
+            var epicEnvironment = await sessions.EnvironmentAsync("Epic", delayedProfile);
+            var environments = (Dictionary<string, Task<CoreWebView2Environment>>)typeof(StorefrontSessionManager).GetField("_environments", flags)!.GetValue(sessions)!;
+            var gate = new TaskCompletionSource<CoreWebView2Environment>(TaskCreationOptions.RunContinuationsAsynchronously);
+            environments[StorefrontSessionManager.ProfilePath("Epic", delayedProfile)] = gate.Task;
+            delayedHost.View.CoreWebView2InitializationCompleted += (_, initialized) =>
+            {
+                if (initialized.IsSuccess) InstallFixture(delayedHost.View.CoreWebView2, epicEnvironment);
+            };
+            try
+            {
+                var olderOpen = view.OpenAsync("Epic");
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+                Check(!olderOpen.IsCompleted, "La prueba mantiene pendiente la creación de otro navegador");
+                await view.OpenAsync("Steam");
+                gate.TrySetResult(epicEnvironment);
+                await olderOpen.WaitAsync(TimeSpan.FromSeconds(20));
+                Check(view.SelectedProvider == "Steam" && host.IsBrowserInitialized,
+                    "Una carga anterior que termina tarde no sustituye a la tienda seleccionada");
+                await view.EnsureInitialPageAsync();
+                Check(view.SelectedProvider == "Steam", "La apertura automática no interfiere con una selección explícita");
+            }
+            finally { gate.TrySetResult(epicEnvironment); WebProfileLifetime.Retire("Epic", delayedProfile); }
             var dialogProfile = "checks-" + Guid.NewGuid().ToString("N");
             using (var dialogHost = new LauncherLess.Desktop.Services.Authentication.StoreWebViewHost("Steam", dialogProfile))
             {
@@ -226,6 +251,23 @@ internal static partial class Program
             Check(view.KeyboardVisible, "El mando abre el teclado de la página");
             view.HandleAction(ControllerAction.Back);
             Check(!view.KeyboardVisible, "Volver cierra primero el teclado");
+            var nativeControllerWindow = new Window { Width = 1280, Height = 720 };
+            controller.Children.Remove(view);
+            nativeControllerWindow.Content = view;
+            nativeControllerWindow.Show(); window.Hide();
+            try
+            {
+                await view.OpenAsync("Steam");
+                await host.View.CoreWebView2.ExecuteScriptAsync("document.body.setAttribute('data-rehosted','yes');");
+                Check(await host.View.CoreWebView2.ExecuteScriptAsync("document.body.getAttribute('data-rehosted')") == "\"yes\"",
+                    "Steam sigue operativo al mover Tiendas a otra ventana nativa");
+            }
+            finally
+            {
+                nativeControllerWindow.Content = null;
+                controller.Children.Add(view);
+                window.Show(); nativeControllerWindow.Close();
+            }
             var output = Path.Combine("artifacts", "storefront-ui"); Directory.CreateDirectory(output);
             foreach (var (width, height, controllerMode, name) in new[] { (1280d, 800d, false, "desktop-dark"), (1280d, 720d, true, "controller-dark"), (1280d, 800d, false, "desktop-light") })
             {
@@ -240,6 +282,30 @@ internal static partial class Program
             var pageBefore = core.Source;
             await core.ExecuteScriptAsync("location.href='file:///C:/Windows/win.ini';"); await Task.Delay(100);
             Check(core.Source == pageBefore, "La navegación de archivos locales está bloqueada");
+            var browserExited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            core.ProcessFailed += (_, failure) =>
+            {
+                if (failure.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) browserExited.TrySetResult();
+            };
+            // This process belongs solely to the generated checks-* UDF above.
+            using (var browserProcess = System.Diagnostics.Process.GetProcessById((int)core.BrowserProcessId)) browserProcess.Kill();
+            await browserExited.Task.WaitAsync(TimeSpan.FromSeconds(20));
+            Check(host.Failed && !host.IsBrowserInitialized, "Un proceso WebView2 terminado deja de considerarse listo");
+            var previousHost = host;
+            var reload = navigation.Children.OfType<Button>().Single(button => Equals(button.Tag, "Recargar / detener"));
+            reload.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            host = pages["Steam"];
+            Check(!ReferenceEquals(previousHost, host) && previousHost.IsDisposed, "Recargar sustituye el navegador perdido antes de usarlo");
+            host.View.CoreWebView2InitializationCompleted += (_, initialized) =>
+            {
+                if (initialized.IsSuccess) InstallFixture(host.View.CoreWebView2, host.View.CoreWebView2.Environment);
+            };
+            await WaitStorefrontAsync(() => host.IsBrowserInitialized && !host.Loading);
+            core = host.RequireCore();
+            Check(core.Source == host.Store.Home.AbsoluteUri && host.ProfileId == profile,
+                "La recuperación vuelve a Steam con el mismo perfil aislado");
+            Check((await core.ExecuteScriptAsync("document.querySelector('h1')?.textContent")) == "\"Tienda de prueba\"",
+                "El navegador recuperado carga y ejecuta contenido en vez de quedar vacío");
             await core.Profile.ClearBrowsingDataAsync();
         }
         finally { window.Close(); view.Dispose(); WebProfileLifetime.Retire("Steam", profile); }

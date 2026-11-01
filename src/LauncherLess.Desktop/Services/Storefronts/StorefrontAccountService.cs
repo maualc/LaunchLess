@@ -28,7 +28,7 @@ public sealed class StorefrontAccountService(SteamWebApiClient steam, EpicApiCli
 
     public async Task<StorefrontValidation> ValidateAsync(StorefrontWebViewHost host, bool begin, CancellationToken ct)
     {
-        var core = host.View.CoreWebView2;
+        var core = host.RequireCore();
         switch (host.Store.Id)
         {
             case "Steam":
