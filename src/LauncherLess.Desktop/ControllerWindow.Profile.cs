@@ -208,7 +208,7 @@ public sealed partial class ControllerWindow
             return await _store.GetProfileForGamesAsync(gameIds);
         });
         if (!IsCurrentProfile(generation) || request != _profileSummaryGeneration) return;
-        while (content.Children.Count > 3) content.Children.RemoveAt(3);
+        while (content.Children.Count > 2) content.Children.RemoveAt(2);
         AddProfileMetrics(content, data);
         AddProfileActivity(content, data);
         AddProfileGames(content, LocalizationService.Translate("Más jugados"), data.MostPlayed);

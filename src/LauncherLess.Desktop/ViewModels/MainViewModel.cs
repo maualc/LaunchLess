@@ -405,12 +405,24 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             }
 
             _selectedFilter = id;
+            OnPropertyChanged(nameof(SelectedFilterOption));
             IsLibraryHome = true;
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedFilterLabel));
             ScheduleSearch();
         }
     }
+    public LocalizedOption? SelectedFilterOption
+    {
+        get => Filters.FirstOrDefault(option => option.Id == _selectedFilter) ?? Filters.FirstOrDefault();
+        set { if (value is not null) SelectedFilter = value.Id; }
+    }
+    public LocalizedOption? SelectedCollectionOption
+    {
+        get => CollectionFilters.FirstOrDefault(option => option.Id == _selectedCollection) ?? CollectionFilters.FirstOrDefault();
+        set { if (value is not null) SelectedCollection = value.Id; }
+    }
+
     public string SelectedFilterLabel => OptionLabel(Filters, _selectedFilter, "Todos");
 
     public string SelectedCollection
@@ -426,6 +438,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             }
 
             _selectedCollection = id;
+            OnPropertyChanged(nameof(SelectedCollectionOption));
             IsLibraryHome = true;
             OnPropertyChanged();
             ScheduleSearch();
@@ -625,6 +638,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 if (!collections.Any(option => string.Equals(option.Id, SelectedCollection, StringComparison.Ordinal))) _selectedCollection = LibraryStore.AllCollectionsId;
                 Replace(CollectionFilters, collections);
                 OnPropertyChanged(nameof(SelectedCollection));
+                OnPropertyChanged(nameof(SelectedCollectionOption));
             }
             finally { _applyingLibrary = false; }
             Replace(RecentlyPlayed, Profile.RecentlyPlayed);
@@ -739,6 +753,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             resettable.ReplaceWith(CollectionFilters.Select(option => collectionLabels.TryGetValue(option.Id, out var source)
                 ? new LocalizedOption(option.Id, LocalizationService.Translate(source)) : option));
 
+        OnPropertyChanged(nameof(SelectedFilterOption));
+        OnPropertyChanged(nameof(SelectedCollectionOption));
         if (Games is ResettableObservableCollection<Game> games) games.Refresh();
         if (GalleryGames is ResettableObservableCollection<Game> gallery) gallery.Refresh();
         if (RecentlyPlayed is ResettableObservableCollection<Game> recentlyPlayed) recentlyPlayed.Refresh();
@@ -1346,8 +1362,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _selectedCollection = LibraryStore.AllCollectionsId;
         OnPropertyChanged(nameof(SearchText));
         OnPropertyChanged(nameof(SelectedFilter));
+        OnPropertyChanged(nameof(SelectedFilterOption));
         OnPropertyChanged(nameof(SelectedFilterLabel));
         OnPropertyChanged(nameof(SelectedCollection));
+        OnPropertyChanged(nameof(SelectedCollectionOption));
     }
 
     private async Task SearchAfterDelayAsync(CancellationToken cancellationToken)

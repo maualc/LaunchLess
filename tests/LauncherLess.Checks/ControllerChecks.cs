@@ -147,9 +147,10 @@ internal static partial class Program
         Check(Math.Abs(libraryCardScale.ScaleX - 1) < .001 && Math.Abs(libraryCardScale.ScaleY - 1) < .001,
             "En Biblioteca el foco no amplía las carátulas");
         var headerButtons = (Dictionary<string, System.Windows.Controls.Button>)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!;
-        Check(headerButtons["Biblioteca"].Background is SolidColorBrush activeBrush
-            && headerButtons["Inicio"].Background is SolidColorBrush inactiveBrush && activeBrush.Color != inactiveBrush.Color,
-            "La sección activa se distingue del foco movido a otra sección");
+        Check(headerButtons["Biblioteca"].Background is SolidColorBrush { Color.A: 0 }
+            && headerButtons["Biblioteca"].Foreground is SolidColorBrush activeBrush
+            && headerButtons["Inicio"].Foreground is SolidColorBrush inactiveBrush && activeBrush.Color != inactiveBrush.Color,
+            "La sección activa usa acento sin fondo azul");
         var controllerInput = typeof(ControllerWindow).GetMethod("Input", flags)!;
         var utilityPanel = (System.Windows.Controls.Panel)typeof(ControllerWindow).GetField("_utilities", flags)!.GetValue(window)!;
         navButtons.Last().Focus(); controllerInput.Invoke(window, [ControllerAction.Right]);
@@ -325,6 +326,16 @@ internal static partial class Program
             Check(chooseAvatarButton.Content is System.Windows.Controls.TextBlock { TextWrapping: TextWrapping.Wrap },
                 "La acción de elegir avatar admite dos líneas y conserva su nombre accesible");
             CaptureInteraction($"profile-controller-{size.Item1:0}");
+        }
+        foreach (var scopeId in new[] { "controller", "all", "controller" })
+        {
+            var scopeRow = ControllerDescendants(window).OfType<System.Windows.Controls.Button>().Single(button => Equals(button.Tag, "profile-scope"));
+            var summaryPanel = (System.Windows.Controls.StackPanel)scopeRow.Parent;
+            scopeRow.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent)); await Task.Delay(100);
+            var scopeOption = ControllerDescendants(window).OfType<System.Windows.Controls.Button>().Single(button => Equals(button.Tag, "selector-option-" + scopeId));
+            scopeOption.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent)); await Task.Delay(350);
+            Check(summaryPanel.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().Count() == 1,
+                "Cambiar el alcance reemplaza las estadísticas sin duplicar bloques");
         }
         var avatar = new System.Windows.Controls.Image();
         var initials = new System.Windows.Controls.TextBlock();
@@ -549,7 +560,10 @@ internal static partial class Program
             "Cambiar página de logros conserva el foco en las flechas");
         var trophyPager = (FrameworkElement)typeof(ControllerWindow).GetField("_libraryPager", flags)!.GetValue(window)!;
         Check(trophyPager.IsVisible && !trophyPager.IsDescendantOf((FrameworkElement)typeof(ControllerWindow).GetField("_bodyScroll", flags)!.GetValue(window)!), "La paginación de logros queda fuera del contenido desplazable");
-        Check(trophyPager.HorizontalAlignment == HorizontalAlignment.Right, "Las flechas de logros se anclan a la derecha");
+        Check(trophyPager.HorizontalAlignment == HorizontalAlignment.Left, "Los filtros y flechas de logros se anclan a la izquierda");
+        var trophyGrid = ControllerDescendants(window).OfType<System.Windows.Controls.Primitives.UniformGrid>().Single(grid => grid.Rows == 4 && grid.Columns == 3);
+        Check(trophyGrid.Children.Count == 12 && ((System.Windows.Controls.ScrollViewer)typeof(ControllerWindow).GetField("_bodyScroll", flags)!.GetValue(window)!).VerticalScrollBarVisibility == System.Windows.Controls.ScrollBarVisibility.Disabled,
+            "Logros muestra doce tarjetas sin barra de desplazamiento");
         CaptureInteraction("trophy-paging");
         var achievementTemplate = (System.Windows.DataTemplate)typeof(ControllerWindow).GetMethod("AchievementRowTemplate", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.Invoke(null, null)!;
         Check(achievementTemplate.LoadContent() is System.Windows.Controls.Grid, "Las filas de logros cargan el icono vectorial de reserva y el conversor de imágenes");

@@ -59,6 +59,7 @@ public partial class MainWindow : Window
     internal MainWindow(string databasePath, LibraryStore initializedStore)
     {
         InitializeComponent();
+        InitializeDesktopWindowBounds();
         var store = _store = initializedStore;
         _backupService = new LibraryBackupService(store);
         _steamApi = new SteamWebApiClient();

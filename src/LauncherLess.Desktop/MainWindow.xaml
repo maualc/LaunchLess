@@ -446,8 +446,8 @@
                   <TextBox x:Name="LibrarySearchInput" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Height="36" Padding="10,0" AutomationProperties.Name="{loc:Loc Key=T_a9d415c860d53ec00784}" ToolTip="{loc:Loc Key=T_82847d47597a6e9c85bc}" />
                   <TextBlock Text="{loc:Loc Key=T_a9d415c860d53ec00784}" Margin="13,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
                 </Grid>
-                <ComboBox ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedFilter}" AutomationProperties.Name="{loc:Loc Key=T_3ce08b10bc90fd83562f}" Margin="0,0,0,8" />
-                <ComboBox ItemsSource="{Binding CollectionFilters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedCollection}" AutomationProperties.Name="{loc:Loc Key=T_759f9c3d8d29b9cbe4eb}" Margin="0,0,0,14">
+                <ComboBox ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedItem="{Binding SelectedFilterOption, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_3ce08b10bc90fd83562f}" Margin="0,0,0,8" />
+                <ComboBox ItemsSource="{Binding CollectionFilters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedItem="{Binding SelectedCollectionOption, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_759f9c3d8d29b9cbe4eb}" Margin="0,0,0,14">
                 </ComboBox>
                 <DockPanel Margin="6,0,4,8"><TextBlock Text="{loc:Loc Key=T_29b2b88100263156e38a}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Games.Count}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" FontSize="11" /></DockPanel>
               </StackPanel>

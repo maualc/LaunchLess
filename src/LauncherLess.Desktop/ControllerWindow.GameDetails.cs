@@ -466,6 +466,9 @@ public sealed partial class ControllerWindow
         _achievementCopyId = copy.Id;
         _achievementFromHome = fromHome;
         _achievementPage = true;
+        _bodyScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+        _libraryPager.Visibility = Visibility.Collapsed;
+        ApplyConsoleShellPresentation();
         _vm.SelectLibraryGameCommand.Execute(game);
         _vm.SelectedGameCopy = copy;
         Render();

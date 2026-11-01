@@ -163,7 +163,7 @@ public sealed partial class ControllerWindow : Window
         _input.Sampled += StorefrontSampled;
         PreviewKeyDown += KeyInput;
         PreviewMouseMove += (_, _) => Mouse.OverrideCursor = null;
-        SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas" or "Perfil"))) Render(); };
+        SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas" or "Perfil" or "Ajustes"))) Render(); };
         Activated += async (_, _) => await Safe(async () =>
         {
             if (_detail is { } previous)
@@ -537,6 +537,8 @@ public sealed partial class ControllerWindow : Window
     private void RenderCore()
     {
         _achievementSummaryCancellation?.Cancel();
+        _libraryPager.HorizontalAlignment = HorizontalAlignment.Right;
+        _bodyScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         ApplyConsoleShellPresentation();
         ClearBindings(); _body.Children.Clear(); _covers.Clear();
         _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
@@ -554,17 +556,10 @@ public sealed partial class ControllerWindow : Window
             if (_screen == "Inicio" && _detail is null) button.Foreground = Brushes.White; else button.SetResourceReference(ForegroundProperty, "TextBrush");
             var modern = UsesModernConsolePresentation;
             var isActive = string.Equals(name, _screen, StringComparison.OrdinalIgnoreCase);
-            button.BorderThickness = modern && isActive ? new Thickness(1) : new Thickness(0);
-            if (modern && isActive)
-            {
-                button.SetResourceReference(BackgroundProperty, "SelectedBrush");
-                button.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
-            }
-            else
-            {
-                button.Background = Brushes.Transparent;
-                button.BorderBrush = Brushes.Transparent;
-            }
+            button.BorderThickness = new Thickness(0);
+            button.Background = Brushes.Transparent;
+            button.BorderBrush = Brushes.Transparent;
+            button.SetResourceReference(ForegroundProperty, isActive ? "AccentBrush" : "TextBrush");
             if (name == _screen) foreach (var icon in Descendants(button).OfType<System.Windows.Shapes.Path>()) icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
         }
         if (_screen == "Tiendas") { _background.Opacity = .12; _scrim.Opacity = 0; UpdateAmbientBackground(); _utilities.Visibility = Visibility.Collapsed; UpdateControllerHints(browser: true); return; }

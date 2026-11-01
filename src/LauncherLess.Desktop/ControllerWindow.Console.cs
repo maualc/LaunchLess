@@ -45,7 +45,7 @@ public sealed partial class ControllerWindow
             while (target is not null && target != _root)
             {
                 if (target is Control control && control is ButtonBase or ComboBox or TextBoxBase or PasswordBox or Slider or ListBox)
-                { MoveConsoleFocus(control); return; }
+                { control.FocusVisualStyle = null; MoveConsoleFocus(control); return; }
                 target = VisualTreeHelper.GetParent(target);
             }
             _focusTarget = null; _consoleFocus.Visibility = Visibility.Collapsed;
@@ -93,6 +93,8 @@ public sealed partial class ControllerWindow
     private void UpdateConsoleFocus()
     {
         if (_focusTarget is not { IsKeyboardFocusWithin: true, IsVisible: true } target || !target.IsDescendantOf(_root))
+        { _consoleFocus.Visibility = Visibility.Collapsed; return; }
+        if (target is ListBox || ReferenceEquals(target, _inlineSearch))
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
         var rect = target.TransformToAncestor(_root).TransformBounds(new Rect(target.RenderSize));
         rect.Inflate(3, 3);
@@ -240,23 +242,69 @@ public sealed partial class ControllerWindow
     private long? _focusedTrophyGame;
     private bool _achievementFromTrophyLibrary;
     private bool _restoreTrophyFocus;
+    private string _trophySort = "percent";
+    private sealed class TrophyGridHeightConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
+            => Math.Max(160, (value is double height ? height : 440) - 200);
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => Binding.DoNothing;
+    }
+
+    private void ShowTrophySort()
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(Text("Ordenar logros", 30));
+        foreach (var option in new[] { ("percent", "Porcentaje completado"), ("title", "Orden alfabético"), ("store", "Tienda") })
+        {
+            var button = Button(option.Item2, () => { _trophySort = option.Item1; _page = 0; Dismiss(); Render(); });
+            button.Tag = "trophy-order-" + option.Item1;
+            if (_trophySort == option.Item1) button.Content = LocalizationService.Translate(option.Item2) + " ✓";
+            panel.Children.Add(button);
+        }
+        ShowModal(panel);
+    }
+
     private async void TrophyLibrary()
     {
         var generation = ++_trophyRenderGeneration;
         _body.Children.Add(Text("Tus trofeos", 36));
         BoundText(_body, "Profile.AchievementCountLabel", 24);
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 20) };
-        var trophy = ControllerIcons.Create("Logros", 38); trophy.Stroke = Brushes.LightSkyBlue; trophy.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(trophy);
-        var count = new TextBlock { FontSize = 30, Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
-        count.SetBinding(TextBlock.TextProperty, new Binding("Profile.PlatinumGames")); row.Children.Add(count);
-        row.Children.Add(new TextBlock { Text = LocalizationService.Translate("juegos completados al 100 %"), FontSize = 22, VerticalAlignment = VerticalAlignment.Center }); _body.Children.Add(row);
         var gamesPanel = new StackPanel(); _body.Children.Add(gamesPanel);
         try
         {
-            var games = await Task.Run(async () => (await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId)).OrderBy(g => g.Title).ToArray());
+            var progressByGame = new Dictionary<long, (int Unlocked, int Total, double Percent)>();
+            var games = await Task.Run(async () =>
+            {
+                var library = (await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId)).Where(game => !game.IsHidden).ToArray();
+                foreach (var game in library)
+                {
+                    var best = (Unlocked: 0, Total: 0, Percent: -1d);
+                    foreach (var copy in game.Copies.Where(copy => copy.Store is "Steam" or "Epic"))
+                    {
+                        var view = await _store.GetAchievementViewAsync(copy.Id);
+                        var verified = view.Achievements.Where(item => item.IsVerified).ToArray();
+                        var unlocked = verified.Count(item => item.IsUnlocked);
+                        var complete = view.CatalogComplete && view.ProgressComplete && verified.Length > 0
+                            && verified.Length == view.Achievements.Count && verified.All(item => item.State != LauncherLess.Desktop.Models.Achievements.AchievementState.Unknown);
+                        var percent = complete ? 100d * unlocked / verified.Length : -1d;
+                        if (percent > best.Percent || best.Total == 0) best = (unlocked, verified.Length, percent);
+                    }
+                    progressByGame[game.Id] = best;
+                }
+                return library;
+            });
+            games = (_trophySort switch
+            {
+                "title" => games.OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
+                "store" => games.OrderBy(game => string.Join(" · ", game.Copies.Select(copy => copy.Store).Distinct().OrderBy(store => store)), StringComparer.CurrentCultureIgnoreCase).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
+                _ => games.OrderByDescending(game => progressByGame[game.Id].Percent).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase)
+            }).ToArray();
             if (_closed || _screen != "Logros" || generation != _trophyRenderGeneration) return;
             _page = Math.Clamp(_page, 0, Math.Max(0, (games.Length - 1) / 12));
-            var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = Width >= 1400 ? 3 : 2 };
+            _bodyScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3, Rows = 4,
+                Height = Math.Max(240, _contentHost.ActualHeight - 200), Margin = new Thickness(0, 0, 0, 6) };
+            grid.SetBinding(HeightProperty, new Binding(nameof(ActualHeight)) { Source = _contentHost, Converter = new TrophyGridHeightConverter() });
             gamesPanel.Children.Add(grid);
             foreach (var game in games.Skip(_page * 12).Take(12))
             {
@@ -272,34 +320,48 @@ public sealed partial class ControllerWindow
                 button.Tag = game.Id;
                 button.GotKeyboardFocus += (_, _) => { _trophyPagingFocus = 0; _focusedTrophyGame = game.Id; };
                 button.Padding = new Thickness(8);
-                var content = new StackPanel();
-                var art = new Grid { Width = 110, Height = 145, HorizontalAlignment = HorizontalAlignment.Center, ClipToBounds = true };
+                button.BorderThickness = new Thickness(1);
+                button.SetResourceReference(BorderBrushProperty, "LineBrush");
+                button.ClipToBounds = true;
+                var content = new Grid();
+                content.RowDefinitions.Add(new RowDefinition());
+                content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var heading = new DockPanel();
+                var art = new Grid { Width = Width >= 1400 ? 70 : 48, Margin = new Thickness(0, 0, 10, 0), ClipToBounds = true };
+                DockPanel.SetDock(art, Dock.Left); heading.Children.Add(art);
                 art.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
                 var initials = RawText(game.Initials, 30);
                 initials.HorizontalAlignment = HorizontalAlignment.Center; initials.VerticalAlignment = VerticalAlignment.Center;
                 art.Children.Add(initials);
                 if (game.ArtworkSource is { } artwork)
                     art.Children.Add(new Image { Source = _images.Convert(artwork, typeof(ImageSource), 240, System.Globalization.CultureInfo.CurrentCulture) as ImageSource, Stretch = Stretch.UniformToFill });
-                content.Children.Add(art);
-                content.Children.Add(new TextBlock { Text = game.Title, FontSize = 20, MinHeight = 30, Margin = new Thickness(4, 8, 4, 2), TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis });
-                var action = new TextBlock { Text = LocalizationService.Translate("Ver logros"), FontSize = 16, Margin = new Thickness(4, 0, 4, 6) };
-                action.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-                content.Children.Add(action);
+                heading.Children.Add(new TextBlock { Text = game.Title, FontSize = Width >= 1400 ? 21 : 17,
+                    VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis });
+                content.Children.Add(heading);
+                var stats = progressByGame[game.Id];
+                var footer = new StackPanel { Margin = new Thickness(0, 5, 0, 0) };
+                var progress = new ProgressBar { Minimum = 0, Maximum = 100, Value = Math.Max(0, stats.Percent), Height = 4 };
+                progress.SetResourceReference(ForegroundProperty, "AccentBrush"); footer.Children.Add(progress);
+                footer.Children.Add(new TextBlock { Text = stats.Percent >= 0
+                    ? $"{stats.Unlocked} / {stats.Total} · {stats.Percent:0}%"
+                    : $"{stats.Unlocked} / {stats.Total} · " + LocalizationService.Translate("Progreso incompleto"), FontSize = 15 });
+                Grid.SetRow(footer, 1); content.Children.Add(footer);
                 button.Content = content; button.HorizontalContentAlignment = HorizontalAlignment.Stretch; grid.Children.Add(button);
             }
             if (games.Length == 0) gamesPanel.Children.Add(Text("Importa juegos para consultar sus logros guardados.", 22));
-            if (games.Length > 12)
             {
                 var paging = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                var sort = IconButton("Filtros", ShowTrophySort); sort.Tag = "trophy-sort"; paging.Children.Add(sort);
                 var previous = IconButton("Página anterior", () => { _page--; _trophyPagingFocus = -1; Render(); });
                 previous.IsEnabled = _page > 0;
                 paging.Children.Add(previous);
-                var pageLabel = Text($"{_page + 1} / {(games.Length + 11) / 12}", 19);
+                var pageLabel = Text($"{_page + 1} / {Math.Max(1, (games.Length + 11) / 12)}", 19);
                 pageLabel.VerticalAlignment = VerticalAlignment.Center; pageLabel.Margin = new Thickness(8, 0, 18, 8);
                 paging.Children.Add(pageLabel);
                 var next = IconButton("Página siguiente", () => { _page++; _trophyPagingFocus = 1; Render(); });
                 next.IsEnabled = (_page + 1) * 12 < games.Length;
                 paging.Children.Add(next);
+                _libraryPager.HorizontalAlignment = HorizontalAlignment.Left;
                 _libraryPager.Children.Add(paging); _libraryPager.Visibility = Visibility.Visible;
             }
             if (_restoreTrophyFocus)
@@ -313,7 +375,7 @@ public sealed partial class ControllerWindow
                 }));
             }
             else if (_trophyPagingFocus != 0 && _libraryPager.Children.OfType<StackPanel>().LastOrDefault() is { } pager)
-            { var buttons = pager.Children.OfType<Button>().Where(b => b.IsEnabled).ToArray(); var target = _trophyPagingFocus < 0 ? buttons.FirstOrDefault() : buttons.LastOrDefault();
+            { var buttons = pager.Children.OfType<Button>().Where(b => b.IsEnabled && !Equals(b.Tag, "trophy-sort")).ToArray(); var target = _trophyPagingFocus < 0 ? buttons.FirstOrDefault() : buttons.LastOrDefault();
               _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => { if (generation == _trophyRenderGeneration && _screen == "Logros") { target?.Focus(); target?.BringIntoView(); } })); }
             else FocusFirst(gamesPanel);
             ScheduleAccessibilityAppearance();

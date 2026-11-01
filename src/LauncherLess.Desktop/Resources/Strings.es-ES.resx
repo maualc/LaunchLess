@@ -3392,4 +3392,6 @@ Etiquetas: {4} · {5}</value>
   <data name="T_0f349b62f72f5485129c" xml:space="preserve"><value>Elige cómo se ordena la lista.</value></data>
   <data name="T_7e832a4f3e8c243ee4c5" xml:space="preserve"><value>Lista de logros</value></data>
   <data name="T_8f2e3c06ceef9b2ecacb" xml:space="preserve"><value>Destaca la carátula seleccionada en Inicio.</value></data>
+  <data name="T_d60a6978173ee02ca40e" xml:space="preserve"><value>Elige cómo se ordenan los juegos.</value></data>
+  <data name="T_2a3ee7c58bd915a1377f" xml:space="preserve"><value>Porcentaje completado</value></data>
 </root>

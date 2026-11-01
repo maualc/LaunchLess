@@ -103,6 +103,7 @@ public sealed partial class ControllerWindow
         if (_searchOpen) { _inlineSearch.Focus(); return; }
         Dismiss(); _returnFocus = offers ? System.Windows.Input.Keyboard.FocusedElement : _searchButton;
         _searchOpen = true; _searchingOffers = offers;
+        _inlineSearch.BorderThickness = new Thickness(0);
         _inlineSearch.Text = offers ? _storeQuery.Search : _filter.Search; _inlineSearch.Select(_inlineSearch.Text.Length, 0);
         AutomationProperties.SetName(_inlineSearch, LocalizationService.Translate(offers ? "Buscar ofertas" : "Buscar juego"));
         var searchBounds = _searchButton.TransformToAncestor(_headerOverlayHost).TransformBounds(new Rect(_searchButton.RenderSize));
