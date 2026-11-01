@@ -24,17 +24,8 @@ public sealed partial class ControllerWindow
     private Rect _focusRect;
     private bool _achievementPage;
     private bool MotionEnabled => !_reducedMotion && SystemParameters.ClientAreaAnimation;
-    private readonly Random _ambientRandom = new(73421);
-    private readonly List<Ellipse> _ambientStars = [];
-    private readonly System.Windows.Shapes.Path _shootingStar = new()
-    {
-        Data = Geometry.Parse("M 0,0 L 190,0"),
-        StrokeThickness = 1.5,
-        Opacity = 0,
-        IsHitTestVisible = false,
-        RenderTransform = new RotateTransform(25)
-    };
-    private DispatcherTimer? _shootingStarTimer;
+    private readonly ConsoleAmbientBackground _ambientVisual = new();
+    private string _ambientStyle = ConsoleAmbientBackground.DefaultStyle;
 
     private static ListBox? ParentList(DependencyObject? element)
     {
@@ -64,131 +55,28 @@ public sealed partial class ControllerWindow
 
     private void InitializeAmbientBackground()
     {
-        _ambientBackground.Background = new RadialGradientBrush
+        _ambientBackground.Children.Add(_ambientVisual);
+        _ambientBackground.SizeChanged += (_, _) =>
         {
-            Center = new Point(.5, .48),
-            GradientOrigin = new Point(.47, .43),
-            RadiusX = .88,
-            RadiusY = .92,
-            MappingMode = BrushMappingMode.RelativeToBoundingBox,
-            GradientStops = new GradientStopCollection
-            {
-                new(Color.FromRgb(20, 24, 33), 0),
-                new(Color.FromRgb(10, 12, 17), .57),
-                new(Color.FromRgb(3, 4, 7), 1)
-            }
+            _ambientVisual.Width = _ambientBackground.ActualWidth;
+            _ambientVisual.Height = _ambientBackground.ActualHeight;
         };
-        var random = new Random(3187);
-        for (var index = 0; index < 74; index++)
-        {
-            var radius = random.Next(1, 4) * .45;
-            var star = new Ellipse
-            {
-                Width = radius,
-                Height = radius,
-                Fill = new SolidColorBrush(Color.FromRgb(206, 218, 239)),
-                Opacity = .16 + random.NextDouble() * .32,
-                IsHitTestVisible = false,
-                Tag = new Point(random.NextDouble(), random.NextDouble())
-            };
-            _ambientStars.Add(star);
-            _ambientBackground.Children.Add(star);
-        }
-        _shootingStar.Stroke = new LinearGradientBrush(new GradientStopCollection
-        {
-            new(Color.FromArgb(0, 210, 225, 255), 0),
-            new(Color.FromArgb(205, 218, 231, 255), .72),
-            new(Color.FromArgb(0, 255, 255, 255), 1)
-        }, new Point(0, 0), new Point(1, 0));
-        _ambientBackground.Children.Add(_shootingStar);
-        _ambientBackground.SizeChanged += (_, _) => PositionAmbientStars();
-        _shootingStarTimer = new DispatcherTimer(DispatcherPriority.Background)
-        {
-            Interval = TimeSpan.FromSeconds(5 + _ambientRandom.Next(5))
-        };
-        _shootingStarTimer.Tick += (_, _) => ShowShootingStar();
-        PositionAmbientStars();
-    }
-
-    private void PositionAmbientStars()
-    {
-        var width = _ambientBackground.ActualWidth;
-        var height = _ambientBackground.ActualHeight;
-        if (width <= 0 || height <= 0) return;
-        foreach (var star in _ambientStars)
-        {
-            var position = (Point)star.Tag;
-            Canvas.SetLeft(star, position.X * width);
-            Canvas.SetTop(star, position.Y * height);
-        }
+        Activated += (_, _) => UpdateAmbientBackground();
+        Deactivated += (_, _) => UpdateAmbientBackground();
+        StateChanged += (_, _) => UpdateAmbientBackground();
     }
 
     private void UpdateAmbientBackground()
     {
+        if (_closed) return;
         var primaryScreens = _screen is "Inicio" or "Biblioteca";
         var hasSelectedGame = _detail is not null || _focusedGame.HasValue;
         var showAmbient = !primaryScreens || !hasSelectedGame;
         _ambientBackground.Visibility = showAmbient ? Visibility.Visible : Visibility.Collapsed;
-        if (showAmbient && MotionEnabled)
-        {
-            if (_shootingStarTimer is { IsEnabled: false } timer) timer.Start();
-        }
-        else StopShootingStarTimer();
+        _ambientVisual.SetPlaybackEnabled(showAmbient && MotionEnabled && IsActive && WindowState != WindowState.Minimized);
     }
 
-    private void ShowShootingStar()
-    {
-        if (_closed || _ambientBackground.Visibility != Visibility.Visible || !MotionEnabled) return;
-        _shootingStarTimer?.Stop();
-        _shootingStarTimer!.Interval = TimeSpan.FromSeconds(12 + _ambientRandom.Next(13));
-        var width = _ambientBackground.ActualWidth;
-        var height = _ambientBackground.ActualHeight;
-        if (width < 1 || height < 1) { _shootingStarTimer.Start(); return; }
-        var left = width * (.47 + _ambientRandom.NextDouble() * .48);
-        var top = height * (.04 + _ambientRandom.NextDouble() * .32);
-        Canvas.SetLeft(_shootingStar, left);
-        Canvas.SetTop(_shootingStar, top);
-        _shootingStar.BeginAnimation(OpacityProperty, null);
-        _shootingStar.BeginAnimation(Canvas.LeftProperty, null);
-        _shootingStar.BeginAnimation(Canvas.TopProperty, null);
-        _shootingStar.Opacity = 0;
-        var fade = new DoubleAnimationUsingKeyFrames
-        {
-            Duration = TimeSpan.FromSeconds(1.35),
-            KeyFrames = new DoubleKeyFrameCollection
-            {
-                new LinearDoubleKeyFrame(.68, KeyTime.FromPercent(.22)),
-                new LinearDoubleKeyFrame(0, KeyTime.FromPercent(1))
-            }
-        };
-        fade.Completed += (_, _) =>
-        {
-            _shootingStar.BeginAnimation(OpacityProperty, null);
-            _shootingStar.BeginAnimation(Canvas.LeftProperty, null);
-            _shootingStar.BeginAnimation(Canvas.TopProperty, null);
-            _shootingStar.Opacity = 0;
-            if (!_closed && _ambientBackground.Visibility == Visibility.Visible && MotionEnabled) _shootingStarTimer?.Start();
-        };
-        _shootingStar.BeginAnimation(OpacityProperty, fade);
-        var travel = TimeSpan.FromSeconds(1.35);
-        _shootingStar.BeginAnimation(Canvas.LeftProperty, new DoubleAnimation(left, left - width * .24, travel) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } });
-        _shootingStar.BeginAnimation(Canvas.TopProperty, new DoubleAnimation(top, top + height * .18, travel) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } });
-    }
-
-    private void StopShootingStarTimer()
-    {
-        _shootingStarTimer?.Stop();
-        _shootingStar.BeginAnimation(OpacityProperty, null);
-        _shootingStar.BeginAnimation(Canvas.LeftProperty, null);
-        _shootingStar.BeginAnimation(Canvas.TopProperty, null);
-        _shootingStar.Opacity = 0;
-    }
-
-    private void StopAmbientBackground()
-    {
-        _shootingStarTimer?.Stop();
-        _shootingStarTimer = null;
-    }
+    private void StopAmbientBackground() => _ambientVisual.Dispose();
 
     private void MoveConsoleFocus(FrameworkElement button)
     {

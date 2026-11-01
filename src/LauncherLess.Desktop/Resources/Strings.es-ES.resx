@@ -3242,4 +3242,8 @@ Etiquetas: {4} · {5}</value>
   <data name="T_e7c7f7f1d7502a4caab1" xml:space="preserve"><value>restaurar pestañas guardadas</value></data>
   <data name="T_f422ba3a240070533e51" xml:space="preserve"><value>Selecciona una coincidencia para revisar sus valores.</value></data>
   <data name="T_c952dbbf2fd5b5294947" xml:space="preserve"><value>Leyendo biblioteca de Epic · página {0}… (0%)</value></data>
+  <data name="T_60f4f8d0512d4c8a4c59" xml:space="preserve"><value>Fondo de consola</value></data>
+  <data name="T_aa886df4b4b0d828041b" xml:space="preserve"><value>Ondas negras</value></data>
+  <data name="T_351efc2a1b742a39aaf0" xml:space="preserve"><value>Ondas azules</value></data>
+  <data name="T_b1d1d7b85c62548c9f8e" xml:space="preserve"><value>Negro estelar</value></data>
 </root>

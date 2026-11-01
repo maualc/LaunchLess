@@ -154,6 +154,8 @@ public sealed partial class ControllerWindow : Window
             {
                 _partial = await _store.GetPreferenceAsync("controller.partial") != "false";
                 _reducedMotion = await _store.GetPreferenceAsync("controller.reducedMotion") == "true";
+                _ambientStyle = ConsoleAmbientBackground.NormalizeStyle(await _store.GetPreferenceAsync(ConsoleAmbientBackground.PreferenceKey));
+                _ambientVisual.StyleId = _ambientStyle;
                 _labels = NormalizeControllerLabels(await _store.GetPreferenceAsync("controller.labels"));
                 var last = await _store.GetPreferenceAsync("controller.lastPreset");
                 _filter = (await _library.PresetsAsync()).FirstOrDefault(p => p.Id == last) ?? _filter;
@@ -438,6 +440,40 @@ public sealed partial class ControllerWindow : Window
         Toggle(_body, "Iniciar en modo consola", "controller.startup");
         Toggle(_body, "Incluir juegos con soporte parcial", "controller.partial", value => _partial = value, defaultValue: true);
         Toggle(_body, "Movimiento reducido", "controller.reducedMotion", value => { _reducedMotion = value; UpdateAmbientBackground(); });
+        var background = new ComboBox
+        {
+            ItemsSource = new[]
+            {
+                new LocalizedOption("black-waves", LocalizationService.Translate("Ondas negras")),
+                new LocalizedOption("blue-waves", LocalizationService.Translate("Ondas azules")),
+                new LocalizedOption("black-stars", LocalizationService.Translate("Negro estelar"))
+            },
+            DisplayMemberPath = nameof(LocalizedOption.Label), SelectedValuePath = nameof(LocalizedOption.Id),
+            SelectedValue = _ambientStyle, MinHeight = 56, FontSize = 24
+        };
+        AutomationProperties.SetName(background, LocalizationService.Translate("Fondo de consola"));
+        var backgroundSave = new SemaphoreSlim(1, 1);
+        var restoringBackground = false;
+        background.SelectionChanged += async (_, _) =>
+        {
+            if (restoringBackground || background.SelectedValue is not string selected) return;
+            await backgroundSave.WaitAsync();
+            try
+            {
+                await _store.SetPreferenceAsync(ConsoleAmbientBackground.PreferenceKey, selected);
+                _ambientStyle = ConsoleAmbientBackground.NormalizeStyle(selected);
+                _ambientVisual.StyleId = _ambientStyle;
+                UpdateAmbientBackground();
+            }
+            catch (Exception error)
+            {
+                restoringBackground = true;
+                if (background.SelectedValue as string == selected) background.SelectedValue = _ambientStyle;
+                Fail(error);
+            }
+            finally { restoringBackground = false; backgroundSave.Release(); }
+        };
+        _body.Children.Add(Text("Fondo de consola")); _body.Children.Add(background);
         var labels = new ComboBox
         {
             ItemsSource = new[]

@@ -3242,4 +3242,8 @@ Tags: {4} · {5}</value>
   <data name="T_bdcafdc3f860d872bc5e" xml:space="preserve"><value>WebView2 does not support the virtual pointer.</value></data>
   <data name="T_daae872afeef385bb1b1" xml:space="preserve"><value>Unsupported provider</value></data>
   <data name="T_c952dbbf2fd5b5294947" xml:space="preserve"><value>Reading Epic library · page {0}… (0%)</value></data>
+  <data name="T_60f4f8d0512d4c8a4c59" xml:space="preserve"><value>Console background</value></data>
+  <data name="T_aa886df4b4b0d828041b" xml:space="preserve"><value>Black waves</value></data>
+  <data name="T_351efc2a1b742a39aaf0" xml:space="preserve"><value>Blue waves</value></data>
+  <data name="T_b1d1d7b85c62548c9f8e" xml:space="preserve"><value>Starry black</value></data>
 </root>
