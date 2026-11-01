@@ -79,7 +79,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         Children.Add(_selectors);
         _controls.Children.Add(MakeNavigationButton("Atrás", "M19,12 H5 M12,5 L5,12 L12,19", Back));
         _controls.Children.Add(MakeNavigationButton("Adelante", "M5,12 H19 M12,5 L19,12 L12,19", () => { if (Core is { CanGoForward: true } c) c.GoForward(); }));
-        _controls.Children.Add(MakeNavigationButton("Recargar / detener", "M20,7 A9,9 0 1 0 21,15 M15,7 H21 V1", () => { if (Core is { } c) { if (_current?.Loading == true) c.Stop(); else if (_current?.Failed == true) Run(RecoverAsync); else c.Reload(); } }));
+        _controls.Children.Add(MakeNavigationButton("Recargar / detener", "M20,7 A9,9 0 1 0 21,15 M15,7 H21 V1", () => { if (_current?.Failed == true || Core is null) Run(RecoverAsync); else if (Core is { } c) { if (_current?.Loading == true) c.Stop(); else c.Reload(); } }));
         _controls.Children.Add(MakeNavigationButton("Inicio", "M2,11 L12,2 L22,11 M5,9 V22 H10 V15 H14 V22 H19 V9", () => Run(RecoverAsync)));
         _controls.Children.Add(MakeNavigationButton("Abrir fuera", "M10,4 H4 V20 H20 V14 M14,2 H22 V10 M22,2 L11,13", OpenExternal));
         var navigation = new DockPanel { LastChildFill = true };
@@ -159,6 +159,14 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
 
     public async Task OpenAsync(string provider, Uri? destination = null, bool signIn = false)
     {
+        try { await OpenCoreAsync(provider, destination, signIn); }
+        catch (OperationCanceledException) when (_disposed) { }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        { if (!_disposed) _notice.Text = StorefrontDiagnostics.Report(provider, "open", error); }
+    }
+
+    private async Task OpenCoreAsync(string provider, Uri? destination, bool signIn)
+    {
         if (_disposed) return;
         provider = StorefrontDefinition.Get(provider).Id;
         if (destination is not null && StorefrontNavigationService.Resolve(destination)?.Id != provider) throw new ArgumentException("La dirección no pertenece a esta tienda.");
@@ -170,7 +178,8 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
             host = CreateHost(provider, session.ProfileId); _pages[provider] = host;
             Select(host); _notice.Text = LocalizationService.Translate("Abriendo ") + host.Store.Name + "…";
             try { await host.InitializeAsync(destination ?? (signIn ? host.Store.Login : host.Store.Home), _lifetime.Token); }
-            catch { if (!_disposed) _notice.Text = LocalizationService.Translate("No se pudo abrir la tienda. Comprueba WebView2 y pulsa Inicio para reintentar."); return; }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            { if (!_disposed) _notice.Text = StorefrontDiagnostics.Report(provider, "initialize", error); return; }
         }
         else
         {
@@ -420,6 +429,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         var candidate = _candidates.GetValueOrDefault(provider) == host;
         if (candidate) _candidates.Remove(provider); else _pages.Remove(provider);
         RemoveHost(host);
+        _sessions.InvalidateEnvironment(provider, profile);
         var replacement = CreateHost(provider, profile);
         if (candidate) _candidates[provider] = replacement; else _pages[provider] = replacement;
         Select(replacement);
@@ -464,7 +474,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         try { await action(); }
         catch (OperationCanceledException) when (_disposed) { }
         catch (Exception error) when (error is not OutOfMemoryException)
-        { if (!_disposed) _notice.Text = error is InvalidOperationException ? error.Message : "No se pudo completar la operación. Vuelve a intentarlo."; }
+        { if (!_disposed) _notice.Text = StorefrontDiagnostics.Report(_current?.Store.Id ?? SelectedProvider, "operation", error); }
     }
     private static string SafeName(string name) => new(name.Where(c => !char.IsControl(c)).Take(100).ToArray());
     private void RemoveHost(StorefrontWebViewHost host) { if (_current == host) ReleaseMouse(); _viewport.Children.Remove(host); host.Dispose(); }

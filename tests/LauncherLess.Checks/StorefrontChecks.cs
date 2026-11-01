@@ -103,8 +103,6 @@ internal static partial class Program
             pages["Steam"] = host;
             typeof(StorefrontBrowserView).GetMethod("Select", flags)!.Invoke(view, [host]);
             var environment = await sessions.EnvironmentAsync("Steam", profile);
-            await host.View.EnsureCoreWebView2Async(environment).WaitAsync(TimeSpan.FromSeconds(20));
-            var core = host.View.CoreWebView2;
             void InstallFixture(CoreWebView2 target, CoreWebView2Environment env)
             {
                 target.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
@@ -119,10 +117,14 @@ internal static partial class Program
                     e.Response = env.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(html)), 200, "OK", "Content-Type: text/html; charset=utf-8");
                 };
             }
-            InstallFixture(core, environment);
+            host.View.CoreWebView2InitializationCompleted += (_, initialized) =>
+            {
+                if (initialized.IsSuccess) InstallFixture(host.View.CoreWebView2, environment);
+            };
             var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             host.PageCompleted += () => loaded.TrySetResult();
             await view.OpenAsync("Steam");
+            var core = host.View.CoreWebView2;
             await loaded.Task.WaitAsync(TimeSpan.FromSeconds(20));
             Check(core.Source == "https://store.steampowered.com/", "La vista común carga la tienda con perfil aislado");
             Check(host.IsBrowserInitialized, "Reabrir una vista Steam vacía completa su inicialización y asigna la portada");
