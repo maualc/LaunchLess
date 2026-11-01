@@ -39,7 +39,7 @@ public sealed partial class MainViewModel
     public RelayCommand<string> RemoveDownloadFilesCommand { get; private set; } = null!;
     public bool IsGogDownloadConnected { get => _isGogDownloadConnected; private set { if (_isGogDownloadConnected == value) return; _isGogDownloadConnected = value; OnPropertyChanged(); OnPropertyChanged(nameof(GogDownloadButtonLabel)); } }
     public string GogDownloadButtonLabel => LocalizationService.Translate(IsGogDownloadConnected ? "Cambiar cuenta GOG" : "Conectar cuenta GOG");
-    public string DownloadStatus { get => _downloadStatus; private set { _downloadStatus = LocalizationService.Translate(value); OnPropertyChanged(); } }
+    public string DownloadStatus { get => LocalizationService.Translate(_downloadStatus); private set { _downloadStatus = value; OnPropertyChanged(); } }
     public event EventHandler<DownloadSetupRequestedEventArgs>? DownloadSetupRequested;
     public event EventHandler? GogAuthenticationRequested;
 

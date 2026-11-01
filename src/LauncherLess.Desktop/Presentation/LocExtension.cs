@@ -1,3 +1,7 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Resources;
+using System.Windows.Data;
 using System.Windows.Markup;
 using LauncherLess.Desktop.Services;
 
@@ -9,14 +13,20 @@ public sealed class LocExtension : MarkupExtension
     public string Key { get; set; } = "";
 
     public override object ProvideValue(IServiceProvider serviceProvider) =>
-        LocalizationResources.Get(Key);
+        new Binding($"[{Key}]") { Source = LocalizedStrings.Instance, Mode = BindingMode.OneWay }
+            .ProvideValue(serviceProvider);
 
-    private static class LocalizationResources
+    private sealed class LocalizedStrings : INotifyPropertyChanged
     {
-        private static readonly System.Resources.ResourceManager ResourceManager =
+        private static readonly ResourceManager ResourceManager =
             new("LauncherLess.Desktop.Resources.Strings", typeof(LocExtension).Assembly);
 
-        internal static string Get(string key) =>
-            ResourceManager.GetString(key, System.Globalization.CultureInfo.CurrentUICulture) ?? key;
+        public static LocalizedStrings Instance { get; } = new();
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        private LocalizedStrings() => LocalizationService.LanguageChanged += (_, _) =>
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+
+        public string this[string key] => ResourceManager.GetString(key, CultureInfo.CurrentUICulture) ?? key;
     }
 }

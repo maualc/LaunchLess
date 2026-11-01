@@ -30,6 +30,8 @@ public static class LocalizationService
         .Select(pair => new LanguageOption(pair.Key, pair.Value))
         .ToArray();
 
+    public static event EventHandler? LanguageChanged;
+
     public static IReadOnlyList<LanguageOption> Languages => Supported;
     public static string CurrentCode { get; private set; } = "en-US";
     public static CultureInfo ProviderCulture { get; private set; } = CultureInfo.CurrentUICulture;
@@ -39,10 +41,14 @@ public static class LocalizationService
     public static string SetLanguage(string? code, CultureInfo? providerCulture = null)
     {
         ProviderCulture = providerCulture ?? ProviderCulture;
+        var previous = CurrentCode;
         CurrentCode = NormalizeCode(code);
         var culture = CultureInfo.GetCultureInfo(CurrentCode);
+        CultureInfo.CurrentCulture = culture;
         CultureInfo.CurrentUICulture = culture;
+        CultureInfo.DefaultThreadCurrentCulture = culture;
         CultureInfo.DefaultThreadCurrentUICulture = culture;
+        if (!string.Equals(previous, CurrentCode, StringComparison.OrdinalIgnoreCase)) LanguageChanged?.Invoke(null, EventArgs.Empty);
         return CurrentCode;
     }
 

@@ -95,7 +95,7 @@ public sealed partial class MainViewModel
     public IReadOnlyList<Game> OfferLinkCandidates => _libraryGames.Where(game => !game.IsHidden).OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
     public string CurrentOfferCountry => SelectedOfferCountry;
     public IReadOnlySet<string> CurrentOfferStoreIds => SelectedOfferStores();
-    public IReadOnlyList<LocalizedOption> OfferKindFilters { get; } =
+    public IReadOnlyList<LocalizedOption> OfferKindFilters { get; private set; } =
     [
         new("all", LocalizationService.Translate("Todas")),
         new("free", LocalizationService.Translate("Gratis")),
@@ -103,7 +103,7 @@ public sealed partial class MainViewModel
         new("discounts", LocalizationService.Translate("Descuentos")),
         new("following", LocalizationService.Translate("Seguimiento"))
     ];
-    public IReadOnlyList<LocalizedOption> OfferStoreFilters { get; } =
+    public IReadOnlyList<LocalizedOption> OfferStoreFilters { get; private set; } =
     [
         new("all", LocalizationService.Translate("Todas las tiendas")),
         new("steam", "Steam"),
@@ -136,7 +136,7 @@ public sealed partial class MainViewModel
     public IReadOnlyList<OfferListing> ControllerOfferListings => OfferListings.ToArray();
     public bool ControllerOfferFeedIsPartial => _lastOfferFeed?.IsPartial == true;
     public bool ControllerOfferFeedIsStale => _lastOfferFeed?.IsStale == true;
-    public string ControllerOfferFeedStatus => _lastOfferFeed?.StatusMessage ?? "";
+    public string ControllerOfferFeedStatus => LocalizationService.Translate(_lastOfferFeed?.StatusMessage ?? "");
     public IReadOnlyDictionary<string, DateTimeOffset> ControllerOfferSourceFetchedAtUtc =>
         _lastOfferFeed?.SourceFetchedAtUtc ?? new Dictionary<string, DateTimeOffset>();
 
@@ -160,8 +160,26 @@ public sealed partial class MainViewModel
 
     public string OffersStatus
     {
-        get => _offersStatus;
-        private set { value = LocalizationService.Translate(value); if (_offersStatus == value) return; _offersStatus = value; OnPropertyChanged(); }
+        get => LocalizationService.Translate(_offersStatus);
+        private set { if (_offersStatus == value) return; _offersStatus = value; OnPropertyChanged(); }
+    }
+
+    private void RefreshOfferLocalization()
+    {
+        OfferKindFilters =
+        [
+            new("all", LocalizationService.Translate("Todas")), new("free", LocalizationService.Translate("Gratis")),
+            new("upcoming", LocalizationService.Translate("Gratis próximamente")), new("discounts", LocalizationService.Translate("Descuentos")),
+            new("following", LocalizationService.Translate("Seguimiento"))
+        ];
+        OfferStoreFilters =
+        [
+            new("all", LocalizationService.Translate("Todas las tiendas")), new("steam", "Steam"),
+            new("epic", "Epic Games Store"), new("gog", "GOG"), new("humble", "Humble"), new("gmg", "GMG")
+        ];
+        foreach (var listing in OfferListings) listing.RefreshLocalization();
+        foreach (var listing in FeaturedOfferListings) listing.RefreshLocalization();
+        foreach (var listing in VisibleOfferListings) listing.RefreshLocalization();
     }
 
     public string SelectedOfferCountry
@@ -769,6 +787,8 @@ public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGa
     }
     public string ExpirationLabel => LocalizationService.Translate(Offer.EndsAtUtc is { } expiry ? $"Termina {expiry.ToLocalTime():g}" : "Sin fecha de fin indicada");
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    internal void RefreshLocalization() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
 }
 
 public sealed class OfferEditorialShelf : INotifyPropertyChanged
@@ -777,10 +797,11 @@ public sealed class OfferEditorialShelf : INotifyPropertyChanged
     private readonly Action _viewAll;
     private readonly List<OfferListing> _allItems = [];
     private int _pageIndex;
+    private readonly string _titleSource;
 
     public OfferEditorialShelf(string title, string kind, Action viewAll, int itemsPerPage = 10)
     {
-        Title = LocalizationService.Translate(title);
+        _titleSource = title;
         Kind = kind;
         _viewAll = viewAll;
         _itemsPerPage = Math.Clamp(itemsPerPage, 6, 10);
@@ -789,10 +810,16 @@ public sealed class OfferEditorialShelf : INotifyPropertyChanged
         ViewAllCommand = new RelayCommand(() => _viewAll());
     }
 
-    public string Title { get; }
+    public string Title => LocalizationService.Translate(_titleSource);
     public string Kind { get; }
     public ResettableObservableCollection<OfferListing> Items { get; } = [];
     public int Columns => _itemsPerPage / 2;
+    internal void RefreshLocalization()
+    {
+        OnPropertyChanged(nameof(Title));
+        foreach (var item in Items) item.RefreshLocalization();
+        Items.Refresh();
+    }
     private int PageSize => _itemsPerPage + 1;
     public OfferListing? SpotlightOffer => _allItems.Skip(_pageIndex * PageSize).FirstOrDefault();
     public RelayCommand PreviousPageCommand { get; }

@@ -544,7 +544,9 @@ public partial class MainWindow : Window
     private async void LanguageCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings || LanguageCombo.SelectedValue is not string code) return;
-        await _store.SetPreferenceAsync(LocalizationService.PreferenceKey, code);
+        LocalizationService.SetLanguage(code);
+        _viewModel.RefreshLocalizedPresentation();
+        await _store.SetPreferenceAsync(LocalizationService.PreferenceKey, LocalizationService.CurrentCode);
     }
 
     private async void StartWithWindowsToggle_Changed(object sender, RoutedEventArgs e)

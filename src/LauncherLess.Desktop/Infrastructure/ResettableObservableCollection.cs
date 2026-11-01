@@ -6,6 +6,13 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public sealed class ResettableObservableCollection<T> : ObservableCollection<T>
 {
+    public void Refresh()
+    {
+        CheckReentrancy();
+        OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+        OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+    }
+
     public void ReplaceWith(IEnumerable<T> values)
     {
         var snapshot = values.ToArray();

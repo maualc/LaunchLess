@@ -5,7 +5,7 @@ namespace LauncherLess.Desktop.ViewModels;
 public sealed partial class MainViewModel
 {
     private string _gogConnectionStatus = "Ninguna biblioteca de cuenta importada";
-    public string GogConnectionStatus { get => _gogConnectionStatus; private set { _gogConnectionStatus = LocalizationService.Translate(value); OnPropertyChanged(); } }
+    public string GogConnectionStatus { get => LocalizationService.Translate(_gogConnectionStatus); private set { _gogConnectionStatus = value; OnPropertyChanged(); } }
 
     private async Task LoadAccountLibrariesAsync(CancellationToken ct = default)
     {

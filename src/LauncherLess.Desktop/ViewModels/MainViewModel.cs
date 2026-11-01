@@ -155,15 +155,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         new(LibraryStore.AllCollectionsId, LocalizationService.Translate("Todas las colecciones"))
     };
-    public IReadOnlyList<LocalizedOption> Filters { get; } = Options(("all", "Todos"), ("favorites", "Favoritos"), ("hidden", "Ocultos"));
-    public IReadOnlyList<LocalizedOption> SortOptions { get; } = Options(("alphabetical", "Orden alfabético"), ("recent", "Jugados recientemente"), ("playtime", "Tiempo jugado"));
-    public IReadOnlyList<LocalizedOption> ThemeOptions { get; } = Options(("dark", "Oscuro"), ("light", "Claro"), ("system", "Sistema"));
-    public IReadOnlyList<LocalizedOption> AccentOptions { get; } = Options(("steam", "Steam"), ("green", "Verde"), ("violet", "Violeta"), ("amber", "Ámbar"), ("custom", "Personalizado"));
-    public IReadOnlyList<LocalizedOption> CoverSizeOptions { get; } = Options(("small", "Pequeño"), ("medium", "Mediano"), ("large", "Grande"));
-    public IReadOnlyList<LocalizedOption> DensityOptions { get; } = Options(("compact", "Compacta"), ("comfortable", "Cómoda"));
+    public IReadOnlyList<LocalizedOption> Filters { get; private set; } = Options(("all", "Todos"), ("favorites", "Favoritos"), ("hidden", "Ocultos"));
+    public IReadOnlyList<LocalizedOption> SortOptions { get; private set; } = Options(("alphabetical", "Orden alfabético"), ("recent", "Jugados recientemente"), ("playtime", "Tiempo jugado"));
+    public IReadOnlyList<LocalizedOption> ThemeOptions { get; private set; } = Options(("dark", "Oscuro"), ("light", "Claro"), ("system", "Sistema"));
+    public IReadOnlyList<LocalizedOption> AccentOptions { get; private set; } = Options(("steam", "Steam"), ("green", "Verde"), ("violet", "Violeta"), ("amber", "Ámbar"), ("custom", "Personalizado"));
+    public IReadOnlyList<LocalizedOption> CoverSizeOptions { get; private set; } = Options(("small", "Pequeño"), ("medium", "Mediano"), ("large", "Grande"));
+    public IReadOnlyList<LocalizedOption> DensityOptions { get; private set; } = Options(("compact", "Compacta"), ("comfortable", "Cómoda"));
     public IReadOnlyList<string> SyncIntervalOptions { get; } = ["1", "4", "12", "24"];
-    public IReadOnlyList<LocalizedOption> AchievementFilters { get; } = Options(("all", "Todos"), ("unlocked", "Conseguidos"), ("pending", "Pendientes"), ("secret", "Secretos"));
-    public IReadOnlyList<LocalizedOption> AchievementSortOptions { get; } = Options(("status", "Por estado"), ("recent", "Fecha reciente"), ("name", "Nombre"));
+    public IReadOnlyList<LocalizedOption> AchievementFilters { get; private set; } = Options(("all", "Todos"), ("unlocked", "Conseguidos"), ("pending", "Pendientes"), ("secret", "Secretos"));
+    public IReadOnlyList<LocalizedOption> AchievementSortOptions { get; private set; } = Options(("status", "Por estado"), ("recent", "Fecha reciente"), ("name", "Nombre"));
     public string DatabaseLocation { get; }
     public string ApplicationVersion => "v" + (System.Reflection.Assembly.GetExecutingAssembly()
         .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
@@ -259,11 +259,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     };
     public string SelectedAchievementStatus
     {
-        get => _selectedAchievementStatus;
+        get => LocalizationService.Translate(_selectedAchievementStatus);
         private set
         {
             if (_selectedAchievementStatus == value) return;
-            _selectedAchievementStatus = LocalizationService.Translate(value); OnPropertyChanged(); OnPropertyChanged(nameof(SelectedAchievementCountLabel));
+            _selectedAchievementStatus = value; OnPropertyChanged(); OnPropertyChanged(nameof(SelectedAchievementCountLabel));
         }
     }
     public string SelectedAchievementAccountLabel => string.IsNullOrWhiteSpace(_selectedAchievementAccountLabel)
@@ -321,8 +321,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public string SteamConnectionStatus
     {
-        get => _steamConnectionStatus;
-        private set { value = LocalizationService.Translate(value); if (_steamConnectionStatus == value) return; _steamConnectionStatus = value; OnPropertyChanged(); }
+        get => LocalizationService.Translate(_steamConnectionStatus);
+        private set { if (_steamConnectionStatus == value) return; _steamConnectionStatus = value; OnPropertyChanged(); }
     }
 
     public int SelectedAchievementsUnlocked => SelectedAchievements.Count(achievement => achievement.IsVerified && achievement.IsUnlocked);
@@ -450,10 +450,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public string StatusMessage
     {
-        get => _statusMessage;
+        get => LocalizationService.Translate(_statusMessage);
         private set
         {
-            _statusMessage = LocalizationService.Translate(value);
+            if (_statusMessage == value) return;
+            _statusMessage = value;
             OnPropertyChanged();
         }
     }
@@ -521,8 +522,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public bool CanSyncAllAchievements => IsSteamConnected && ProviderSessionCanSynchronize("Steam") || IsEpicConnected && ProviderSessionCanSynchronize("Epic");
     public string AchievementQueueStatus
     {
-        get => _achievementQueueStatus;
-        private set { value = LocalizationService.Translate(value); if (_achievementQueueStatus == value) return; _achievementQueueStatus = value; OnPropertyChanged(); }
+        get => LocalizationService.Translate(_achievementQueueStatus);
+        private set { if (_achievementQueueStatus == value) return; _achievementQueueStatus = value; OnPropertyChanged(); }
     }
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
@@ -697,6 +698,58 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private void EnsureProviderSession(string provider)
     {
         if (!ProviderSessionCanSynchronize(provider)) throw new InvalidOperationException($"Valida la sesión web de {provider} en Tiendas antes de sincronizar.");
+    }
+
+    public void RefreshLocalizedPresentation()
+    {
+        Filters = Options(("all", "Todos"), ("favorites", "Favoritos"), ("hidden", "Ocultos"));
+        SortOptions = Options(("alphabetical", "Orden alfabético"), ("recent", "Jugados recientemente"), ("playtime", "Tiempo jugado"));
+        ThemeOptions = Options(("dark", "Oscuro"), ("light", "Claro"), ("system", "Sistema"));
+        AccentOptions = Options(("steam", "Steam"), ("green", "Verde"), ("violet", "Violeta"), ("amber", "Ámbar"), ("custom", "Personalizado"));
+        CoverSizeOptions = Options(("small", "Pequeño"), ("medium", "Mediano"), ("large", "Grande"));
+        DensityOptions = Options(("compact", "Compacta"), ("comfortable", "Cómoda"));
+        AchievementFilters = Options(("all", "Todos"), ("unlocked", "Conseguidos"), ("pending", "Pendientes"), ("secret", "Secretos"));
+        AchievementSortOptions = Options(("status", "Por estado"), ("recent", "Fecha reciente"), ("name", "Nombre"));
+
+        OnPropertyChanged(string.Empty);
+        var collectionLabels = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [LibraryStore.AllCollectionsId] = "Todas las colecciones",
+            [SteamSourceFilter] = "Origen: Steam", [EpicSourceFilter] = "Origen: Epic Games",
+            [GogSourceFilter] = "Origen: GOG", [RockstarSourceFilter] = "Origen: Rockstar"
+        };
+        if (CollectionFilters is ResettableObservableCollection<LocalizedOption> resettable)
+            resettable.ReplaceWith(CollectionFilters.Select(option => collectionLabels.TryGetValue(option.Id, out var source)
+                ? new LocalizedOption(option.Id, LocalizationService.Translate(source)) : option));
+
+        if (Games is ResettableObservableCollection<Game> games) games.Refresh();
+        if (GalleryGames is ResettableObservableCollection<Game> gallery) gallery.Refresh();
+        if (RecentlyPlayed is ResettableObservableCollection<Game> recentlyPlayed) recentlyPlayed.Refresh();
+        if (LibraryRecentlyPlayed is ResettableObservableCollection<Game> libraryRecentlyPlayed) libraryRecentlyPlayed.Refresh();
+        if (MostPlayed is ResettableObservableCollection<Game> mostPlayed) mostPlayed.Refresh();
+        if (ActivityWeeks is ResettableObservableCollection<ActivityBar> activity) activity.Refresh();
+        if (SelectedAchievements is ResettableObservableCollection<GameAchievement> achievements) achievements.Refresh();
+        if (VisibleAchievements is ResettableObservableCollection<GameAchievement> visibleAchievements) visibleAchievements.Refresh();
+        CollectionViewSource.GetDefaultView(RecentlyPlayed).Refresh();
+        CollectionViewSource.GetDefaultView(LibraryRecentlyPlayed).Refresh();
+        CollectionViewSource.GetDefaultView(MostPlayed).Refresh();
+        CollectionViewSource.GetDefaultView(ActivityWeeks).Refresh();
+        CollectionViewSource.GetDefaultView(DownloadJobs).Refresh();
+        if (OfferListings is ResettableObservableCollection<OfferListing> offerListings) offerListings.Refresh();
+        if (FeaturedOfferListings is ResettableObservableCollection<OfferListing> featuredOffers) featuredOffers.Refresh();
+        PopularOfferShelf?.RefreshLocalization(); HighDiscountOfferShelf?.RefreshLocalization(); FreeOfferShelf?.RefreshLocalization();
+        RefreshOfferLocalization();
+        foreach (var job in DownloadJobs) job.RefreshLocalization();
+        if (SelectedGame is not null) { OnPropertyChanged(nameof(SelectedGame)); OnPropertyChanged(nameof(SelectedGameCopy)); }
+        OnPropertyChanged(nameof(Profile));
+        OnPropertyChanged(nameof(OfferKindFilters)); OnPropertyChanged(nameof(OfferStoreFilters));
+        OnPropertyChanged(nameof(OfferCatalogHeading)); OnPropertyChanged(nameof(OfferEmptyState));
+        OnPropertyChanged(nameof(OffersStatus)); OnPropertyChanged(nameof(DownloadStatus));
+        OnPropertyChanged(nameof(EpicStateLabel)); OnPropertyChanged(nameof(EpicStatus)); OnPropertyChanged(nameof(EpicLastSyncLabel));
+        OnPropertyChanged(nameof(GogConnectionStatus)); OnPropertyChanged(nameof(ControllerOfferFeedStatus));
+        OnPropertyChanged(nameof(SteamConnectionStatus)); OnPropertyChanged(nameof(StatusMessage));
+        OnPropertyChanged(nameof(SelectedAchievementStatus)); OnPropertyChanged(nameof(AchievementQueueStatus));
+        (SidebarGames as ICollectionView)?.Refresh();
     }
 
     public void SetStatusMessage(string message) => StatusMessage = message;

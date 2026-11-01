@@ -65,6 +65,7 @@ public sealed class DownloadJob : INotifyPropertyChanged
     public bool CanRemoveHistory => State is not ("Queued" or "Downloading" or "SetupPending");
     public event PropertyChangedEventHandler? PropertyChanged;
     internal void NotifyAll() { OnPropertyChanged(string.Empty); }
+    public void RefreshLocalization() => OnPropertyChanged(string.Empty);
     private bool Set<T>(ref T field, T value, [CallerMemberName] string? property = null)
     {
         if (EqualityComparer<T>.Default.Equals(field, value)) return false;

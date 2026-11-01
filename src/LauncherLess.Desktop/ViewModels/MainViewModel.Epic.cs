@@ -16,14 +16,14 @@ public sealed partial class MainViewModel
     private string _epicStatus = "Conecta tu cuenta para importar también juegos no instalados.";
     private string _epicLastSync = "Biblioteca de cuenta pendiente de sincronizar";
     private string _epicState = "Sin conexión";
-    public string EpicStateLabel { get=>_epicState; private set{_epicState=LocalizationService.Translate(value);OnPropertyChanged();} }
+    public string EpicStateLabel { get=>LocalizationService.Translate(_epicState); private set{_epicState=value;OnPropertyChanged();} }
 
     public bool IsEpicBusy { get => _isEpicBusy; private set { _isEpicBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsEpicIdle)); } }
     public bool IsEpicIdle => !IsEpicBusy;
     public bool IsEpicConnected { get => _isEpicConnected; private set { _isEpicConnected = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanSyncAllAchievements)); OnPropertyChanged(nameof(CanSyncSelectedCopy)); (SyncAllAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged(); (SyncAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged(); } }
     public string EpicDisplayName { get => _epicDisplayName; private set { _epicDisplayName = value; OnPropertyChanged(); } }
-    public string EpicStatus { get => _epicStatus; private set { _epicStatus = LocalizationService.Translate(value); OnPropertyChanged(); } }
-    public string EpicLastSyncLabel { get => _epicLastSync; private set { _epicLastSync = LocalizationService.Translate(value); OnPropertyChanged(); } }
+    public string EpicStatus { get => LocalizationService.Translate(_epicStatus); private set { _epicStatus = value; OnPropertyChanged(); } }
+    public string EpicLastSyncLabel { get => LocalizationService.Translate(_epicLastSync); private set { _epicLastSync = value; OnPropertyChanged(); } }
     public bool IsEpicInstallAction => SelectedGameCopy?.Store == "Epic" && !SelectedGameCopy.IsInstalled;
     public bool IsSteamInstallAction => SelectedGameCopy is { Store: "Steam", IsInstalled: false };
     public bool IsLauncherOpenAction => IsSteamInstallAction || IsEpicInstallAction
