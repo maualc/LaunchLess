@@ -1,6 +1,7 @@
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Metadata;
 using System.Windows;
 using System.Windows.Controls;
 using Button = System.Windows.Controls.Button;
@@ -13,6 +14,7 @@ namespace LauncherLess.Desktop;
 public sealed class GameGroupManagerWindow : Window
 {
     private readonly LibraryStore _store;
+    private readonly LibraryOperationGate? _operationGate;
     private readonly ListBox _suggestions = new() { DisplayMemberPath = nameof(DuplicateSuggestion.Preview), MinHeight = 180 };
     private readonly TextBlock _suggestionDetails = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 10) };
     private readonly ComboBox _first = GameCombo();
@@ -20,15 +22,20 @@ public sealed class GameGroupManagerWindow : Window
     private readonly ComboBox _canonical = GameCombo();
     private readonly ComboBox _splitGame = GameCombo();
     private readonly ListBox _copies = new() { SelectionMode = SelectionMode.Extended, DisplayMemberPath = nameof(GameCopy.DisplayLabel), MinHeight = 130 };
+    private readonly ComboBox _manageGame = GameCombo();
+    private readonly ListBox _manageCopies = new() { DisplayMemberPath = nameof(GameCopy.DisplayLabel), MinHeight = 150 };
+    private readonly ListBox _collections = new() { DisplayMemberPath = nameof(SidebarCollection.Name), MinHeight = 150 };
+    private readonly TextBox _collectionName = new() { MinWidth = 260, Margin = new Thickness(0, 8, 8, 0) };
     private readonly TextBox _splitTitle = new() { MinWidth = 260, Margin = new Thickness(0, 8, 8, 0) };
     private List<Game> _games = [];
     private IReadOnlyList<DuplicateSuggestion> _duplicateSuggestions = [];
 
     private readonly long? _initialGameId;
 
-    public GameGroupManagerWindow(LibraryStore store, long? initialGameId = null)
+    public GameGroupManagerWindow(LibraryStore store, long? initialGameId = null, LibraryOperationGate? operationGate = null)
     {
         _store = store;
+        _operationGate = operationGate;
         _initialGameId = initialGameId;
         Title = LocalizationService.Translate("Organizar juegos"); Width = 760; Height = 620; MinWidth = 640; MinHeight = 500;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false;
@@ -41,10 +48,14 @@ public sealed class GameGroupManagerWindow : Window
         DockPanel.SetDock(heading, Dock.Top); root.Children.Add(heading);
         var tabs = new TabControl(); root.Children.Add(tabs);
         tabs.Items.Add(BuildSuggestionsTab()); tabs.Items.Add(BuildMergeTab()); tabs.Items.Add(BuildSplitTab());
+        tabs.Items.Add(BuildCopyManagerTab()); tabs.Items.Add(BuildCollectionsTab());
         Content = root;
         Loaded += async (_, _) => await ReloadAsync();
         _suggestions.SelectionChanged += (_, _) => UpdateSuggestionPreview();
         _splitGame.SelectionChanged += (_, _) => UpdateSplitCopies();
+        _manageGame.SelectionChanged += (_, _) => UpdateManagedCopies();
+        _manageCopies.SelectionChanged += (_, _) => UpdateCopyManagementAction();
+        _collections.SelectionChanged += (_, _) => UpdateCollectionName();
     }
 
     private TabItem BuildSuggestionsTab()
@@ -87,22 +98,61 @@ public sealed class GameGroupManagerWindow : Window
         return new TabItem { Header = LocalizationService.Translate("Separar copias"), Content = panel };
     }
 
+    private TabItem BuildCopyManagerTab()
+    {
+        var panel = new StackPanel { Margin = new Thickness(14) };
+        panel.Children.Add(new TextBlock
+        {
+            Text = LocalizationService.Translate("Retirar una copia la oculta de uso y de nuevas importaciones; conserva sesiones, historial y archivos. No desinstala el juego."),
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10)
+        });
+        panel.Children.Add(Labelled("Juego", _manageGame));
+        panel.Children.Add(_manageCopies);
+        var action = Button("Retirar copia", ToggleManagedCopyAsync);
+        action.IsEnabled = false;
+        _manageCopies.Tag = action;
+        panel.Children.Add(action);
+        return new TabItem { Header = LocalizationService.Translate("Copias"), Content = panel };
+    }
+
+    private TabItem BuildCollectionsTab()
+    {
+        var panel = new StackPanel { Margin = new Thickness(14) };
+        panel.Children.Add(new TextBlock
+        {
+            Text = LocalizationService.Translate("Renombrar conserva la selección y las membresías. Borrar una colección solo borra sus membresías; los juegos y filtros guardados se conservan."),
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10)
+        });
+        panel.Children.Add(_collections);
+        panel.Children.Add(_collectionName);
+        var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        buttons.Children.Add(Button("Renombrar colección", RenameCollectionAsync));
+        buttons.Children.Add(Button("Borrar colección", DeleteCollectionAsync));
+        panel.Children.Add(buttons);
+        return new TabItem { Header = LocalizationService.Translate("Colecciones"), Content = panel };
+    }
+
     private async Task ReloadAsync()
     {
         try
         {
+            var selectedCollectionId = (_collections.SelectedItem as SidebarCollection)?.Id;
             _games = (await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId))
                 .Concat(await _store.GetGamesAsync("", "hidden", LibraryStore.AllCollectionsId))
                 .GroupBy(game => game.Id).Select(group => group.First()).OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
             _duplicateSuggestions = await _store.GetDuplicateSuggestionsAsync();
             _suggestions.ItemsSource = _duplicateSuggestions;
-            foreach (var combo in new[] { _first, _second, _canonical, _splitGame }) combo.ItemsSource = _games;
+            foreach (var combo in new[] { _first, _second, _canonical, _splitGame, _manageGame }) combo.ItemsSource = _games;
             if (_games.Count > 0)
             {
                 _first.SelectedItem = _games.FirstOrDefault(game => game.Id == OwnerSelectedGameId()) ?? _games[0]; _second.SelectedItem = _games.FirstOrDefault(game => game.Id != ((Game)_first.SelectedItem).Id) ?? _games[0]; _canonical.SelectedItem = _first.SelectedItem;
                 _splitGame.SelectedItem = _games.FirstOrDefault(game => game.Id == OwnerSelectedGameId()) ?? _games[0];
+                _manageGame.SelectedItem = _games.FirstOrDefault(game => game.Id == OwnerSelectedGameId()) ?? _games[0];
             }
-            UpdateSplitCopies(); UpdateSuggestionPreview();
+            var collections = await _store.GetSidebarCollectionsAsync();
+            _collections.ItemsSource = collections;
+            _collections.SelectedItem = collections.FirstOrDefault(collection => collection.Id == selectedCollectionId);
+            UpdateSplitCopies(); UpdateManagedCopies(); UpdateCollectionName(); UpdateSuggestionPreview();
         }
         catch (Exception error) { MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudo cargar la biblioteca"), MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
@@ -121,6 +171,52 @@ public sealed class GameGroupManagerWindow : Window
         if (_splitGame.SelectedItem is not Game game) { _copies.ItemsSource = null; return; }
         _copies.ItemsSource = game.Copies;
         _splitTitle.Text = game.Copies.FirstOrDefault(copy => !string.IsNullOrWhiteSpace(copy.SourceTitle))?.SourceTitle ?? game.Title;
+    }
+
+    private void UpdateManagedCopies()
+    {
+        if (_manageGame.SelectedItem is not Game game) { _manageCopies.ItemsSource = null; UpdateCopyManagementAction(); return; }
+        _manageCopies.ItemsSource = game.Copies;
+        _manageCopies.SelectedItem = game.Copies.FirstOrDefault(copy => copy.IsRetired) ?? game.Copies.FirstOrDefault();
+        UpdateCopyManagementAction();
+    }
+
+    private void UpdateCopyManagementAction()
+    {
+        if (_manageCopies.Tag is not Button button) return;
+        var selected = _manageCopies.SelectedItem as GameCopy;
+        button.IsEnabled = selected is not null;
+        button.Content = LocalizationService.Translate(selected?.IsRetired == true ? "Restaurar copia" : "Retirar copia");
+    }
+
+    private async Task ToggleManagedCopyAsync()
+    {
+        if (_manageCopies.SelectedItem is not GameCopy copy) return;
+        var title = _manageGame.SelectedItem is Game game ? game.Title : copy.DisplayLabel;
+        var preview = copy.IsRetired
+            ? LocalizationService.Format("Restaurar «{0}» de {1}?", title, copy.DisplayLabel)
+            : LocalizationService.Format("Retirar «{0}» de {1}?\n\nSe conservarán los archivos, las sesiones y el historial. La operación se bloqueará si hay una partida o un trabajo activo.", title, copy.DisplayLabel);
+        if (MessageBox.Show(this, preview, LocalizationService.Translate("Confirmar cambio de copia"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        await ExecuteAsync(() => _store.SetGameCopyRetiredAsync(copy.Id, !copy.IsRetired));
+        _manageGame.SelectedItem = _games.FirstOrDefault(candidate => candidate.Id == copy.GameId);
+        _manageCopies.SelectedItem = (_manageGame.SelectedItem as Game)?.Copies.FirstOrDefault(candidate => candidate.StableId == copy.StableId);
+        UpdateCopyManagementAction();
+    }
+
+    private void UpdateCollectionName() => _collectionName.Text = (_collections.SelectedItem as SidebarCollection)?.Name ?? "";
+
+    private async Task RenameCollectionAsync()
+    {
+        if (_collections.SelectedItem is not SidebarCollection collection) { MessageBox.Show(this, LocalizationService.Translate("Selecciona una colección.")); return; }
+        await ExecuteAsync(() => _store.RenameCollectionAsync(collection.Id, _collectionName.Text));
+    }
+
+    private async Task DeleteCollectionAsync()
+    {
+        if (_collections.SelectedItem is not SidebarCollection collection) { MessageBox.Show(this, LocalizationService.Translate("Selecciona una colección.")); return; }
+        var preview = LocalizationService.Format("Borrar «{0}»?\n\nSe quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.", collection.Name, collection.GameIds.Count);
+        if (MessageBox.Show(this, preview, LocalizationService.Translate("Confirmar borrado de colección"), MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+        await ExecuteAsync(() => _store.DeleteCollectionAsync(collection.Id));
     }
 
     private async Task MergeSuggestedAsync()
@@ -153,8 +249,33 @@ public sealed class GameGroupManagerWindow : Window
 
     private async Task ExecuteAsync(Func<Task> action)
     {
-        try { await action(); await ReloadAsync(); }
+        try
+        {
+            if (_operationGate is null)
+            {
+                await action();
+                await CollectMetadataImagesAsync();
+            }
+            else
+            {
+                await using var lease = await _operationGate.EnterAsync();
+                await action();
+                await CollectMetadataImagesAsync();
+            }
+            await ReloadAsync();
+        }
         catch (Exception error) { MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudo cambiar el grupo"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+
+    private async Task CollectMetadataImagesAsync()
+    {
+        try
+        {
+            var dataRoot = Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!;
+            using var images = new MetadataImageStore(dataRoot);
+            await images.CollectUnreferencedAsync(_store);
+        }
+        catch (Exception error) { System.Diagnostics.Trace.TraceWarning("Group management deferred metadata image cleanup: {0}", error.Message); }
     }
 
     private async Task ExecuteAsync(Func<Task<long>> action) => await ExecuteAsync(async () => { _ = await action(); });

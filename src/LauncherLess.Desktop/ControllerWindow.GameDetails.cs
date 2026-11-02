@@ -54,6 +54,9 @@ public sealed partial class ControllerWindow
         if (playCopy is not null)
         {
             var play = AsyncButton(InitialActionLabel(playCopy), () => RunPrimaryActionAsync(game, playCopy));
+            var playCapability = _gameInstall.GetActionCapability(playCopy);
+            play.IsEnabled = playCapability.Available;
+            play.ToolTip = LocalizationService.Translate(playCapability.Reason);
             play.Tag = "console-play";
             play.SetResourceReference(StyleProperty, "PrimaryButton");
             play.SetResourceReference(ForegroundProperty, "AccentTextBrush");
@@ -160,6 +163,9 @@ public sealed partial class ControllerWindow
         if (selectedCopy is not null)
         {
             _detailPrimaryButton = AsyncButton(InitialActionLabel(selectedCopy), () => RunDetailPrimaryActionAsync(game, generation));
+            var actionCapability = _gameInstall.GetActionCapability(selectedCopy);
+            _detailPrimaryButton.IsEnabled = actionCapability.Available;
+            _detailPrimaryButton.ToolTip = LocalizationService.Translate(actionCapability.Reason);
             _detailPrimaryButton.Tag = "console-play";
             LauncherLess.Desktop.Presentation.ConsoleComponents.StylePrimaryButton(_detailPrimaryButton, UsesModernConsolePresentation);
             _detailPrimaryButton.SetResourceReference(ForegroundProperty, UsesModernConsolePresentation ? "AccentBrush" : "AccentTextBrush");
@@ -228,18 +234,22 @@ public sealed partial class ControllerWindow
 
     private async Task RefreshDetailActionAsync(Game game, GameCopy copy, int generation)
     {
-        var capability = await _gameInstall.GetCapabilityAsync(copy);
+        var capability = _gameInstall.GetActionCapability(copy);
         if (_closed || _detail?.Id != game.Id || generation != _detailsRenderGeneration
             || _detailPlayCopyId != copy.Id || _detailPrimaryButton is null) return;
         _detailPrimaryButton.Content = LocalizationService.Translate(capability.Label);
+        _detailPrimaryButton.IsEnabled = capability.Available;
+        _detailPrimaryButton.ToolTip = LocalizationService.Translate(capability.Reason);
         AutomationProperties.SetName(_detailPrimaryButton, LocalizationService.Translate(capability.Label));
     }
 
     private async Task RefreshHomeActionAsync(Game game, GameCopy copy, Button button)
     {
-        var capability = await _gameInstall.GetCapabilityAsync(copy);
+        var capability = _gameInstall.GetActionCapability(copy);
         if (_closed || _screen != "Inicio" || _detail is not null || _focusedGame != game.Id || !button.IsVisible) return;
         button.Content = LocalizationService.Translate(capability.Label);
+        button.IsEnabled = capability.Available;
+        button.ToolTip = LocalizationService.Translate(capability.Reason);
         AutomationProperties.SetName(button, LocalizationService.Translate(capability.Label));
     }
 
@@ -256,47 +266,31 @@ public sealed partial class ControllerWindow
         ?? game.Copies.FirstOrDefault(copy => copy.Store == "Epic")
         ?? game.Copies.FirstOrDefault();
 
-    private static string InitialActionLabel(GameCopy copy)
-    {
-        if (copy.IsInstalled) return "Jugar";
-        if ((copy.Store == "Epic" && copy.OwnershipStatus != "CurrentAccount")
-            || (copy.Store == "Steam" && (copy.OwnershipStatus is "Missing" or "OtherAccount" or "Disconnected"))) return "Abrir tienda";
-        return copy.Store switch
-        {
-            "Steam" => "Instalar en Steam",
-            "Epic" => "Instalar en Epic",
-            "GOG" => "Abrir GOG",
-            _ => "Jugar"
-        };
-    }
+    private string InitialActionLabel(GameCopy copy) => _gameInstall.GetActionCapability(copy).Label;
 
     private async Task RunPrimaryActionAsync(Game game, GameCopy copy)
     {
-        var fallbackReason = "";
-        if (!copy.IsInstalled && (copy.Store is "Steam" or "Epic" or "GOG"))
+        var capability = _gameInstall.GetActionCapability(copy);
+        if (!capability.Available) throw new InvalidOperationException(capability.Reason);
+        if (capability.ActionId == "install.managed")
         {
-            var capability = await _gameInstall.GetCapabilityAsync(copy);
-            if (!capability.Available) throw new InvalidOperationException(capability.Reason);
-            if (capability.IsInstallRequest)
-            {
-                if (copy.Store is "Epic" or "GOG")
-                    _vm.RequestDownload(game, copy, "Install");
-                else
-                    await _gameInstall.RequestInstallAsync(copy);
-                if (copy.Store is "Epic" or "GOG") return;
-                _notice.Text = LocalizationService.Format("Instalación solicitada en {0}. Vuelve a LauncherLess al terminar para actualizar el estado.", copy.Store);
-                return;
-            }
-            if (capability.OpensStorePage)
-            {
-                await _gameInstall.OpenStorePageAsync(copy);
-                _notice.Text = LocalizationService.Translate(capability.Reason);
-                return;
-            }
-            fallbackReason = LocalizationService.Translate(capability.Reason);
+            _vm.RequestDownload(game, copy, "Install");
+            _notice.Text = LocalizationService.Format("Se ha añadido {0} a la preparación de descarga.", game.Title);
+            return;
+        }
+        if (capability.ActionId == "install.client")
+        {
+            await _gameInstall.RequestInstallAsync(copy);
+            _notice.Text = LocalizationService.Format("Instalación solicitada en {0}. Vuelve a LauncherLess al terminar para actualizar el estado.", copy.Store);
+            return;
+        }
+        if (capability.ActionId == "open.store")
+        {
+            await _gameInstall.OpenStorePageAsync(copy);
+            _notice.Text = LocalizationService.Translate("Se ha abierto la tienda para revisar esta copia.");
+            return;
         }
         await LaunchAsync(game, copy);
-        if (fallbackReason.Length > 0) _notice.Text = fallbackReason + " " + _vm.StatusMessage;
     }
 
     private async Task RunDetailPrimaryActionAsync(Game game, int generation)

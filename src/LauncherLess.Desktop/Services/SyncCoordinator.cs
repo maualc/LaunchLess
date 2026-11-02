@@ -405,30 +405,25 @@ public sealed class SyncCoordinator : IAsyncDisposable
         }
         catch (Exception error)
         {
-            var needsReconnect = error is EpicApiException { Failure: EpicFailure.Authentication }
-                || error.Message.Contains("Conecta", StringComparison.OrdinalIgnoreCase)
-                || error.Message.Contains("vuelve a conectar", StringComparison.OrdinalIgnoreCase)
-                || error.Message.Contains("clave Web API", StringComparison.OrdinalIgnoreCase)
-                || error.Message.Contains("Steam rechazó el acceso", StringComparison.OrdinalIgnoreCase);
-            var providerPolicyError = error is EpicApiException
-            {
-                Failure: EpicFailure.Authentication or EpicFailure.Permission or EpicFailure.RateLimited or EpicFailure.Protocol or EpicFailure.Storage
-            } || needsReconnect;
+            var failureCategory = IsNetworkUnavailable() && error is (HttpRequestException or IOException)
+                ? SyncFailureCategory.Offline : SyncFailureClassifier.Classify(error);
+            var needsReconnect = failureCategory == SyncFailureCategory.Authentication;
+            var providerPolicyError = failureCategory is SyncFailureCategory.Authentication or SyncFailureCategory.Permission
+                or SyncFailureCategory.RateLimited or SyncFailureCategory.Protocol or SyncFailureCategory.Storage;
             if (ct.IsCancellationRequested && !providerPolicyError)
             {
                 var interruption = IsNetworkInterruption(networkToken, callerToken) ? "offline" : "cancelled";
                 if (runStarted) await SaveInterruptedAsync(runId, kind, provider, job?.LastRunAtUtc, attempts + (callStarted ? 1 : 0), cadence, interruption).ConfigureAwait(false);
                 throw new OperationCanceledException("La sincronización se interrumpió antes de guardar el resultado.", error, ct);
             }
-            var transportFailure = error is HttpRequestException or IOException or OperationCanceledException
-                || error is EpicApiException { Failure: EpicFailure.Service };
+            var transportFailure = failureCategory is SyncFailureCategory.Service or SyncFailureCategory.Timeout or SyncFailureCategory.Offline;
             if (IsNetworkUnavailable() && transportFailure && !providerPolicyError)
             {
                 if (runStarted) await SaveInterruptedAsync(runId, kind, provider, job?.LastRunAtUtc, attempts + (callStarted ? 1 : 0), cadence, "offline").ConfigureAwait(false);
                 throw new OperationCanceledException("La conexión de red no está disponible.", error, networkToken);
             }
 
-            var category = error is EpicApiException epic ? epic.Failure.ToString() : error.GetType().Name;
+            var category = failureCategory.ToString();
             await _store.SaveSyncJobAsync(kind, provider, "", startedAt, needsReconnect ? "NeedsReconnect" : "Failed", attempts + (callStarted ? 1 : 0), category, cadence, CancellationToken.None).ConfigureAwait(false);
             if (runStarted) await _store.FinishSyncRunAsync(runId, needsReconnect ? "NeedsReconnect" : "Failed", 0, category, CancellationToken.None).ConfigureAwait(false);
             if (needsReconnect && job?.State != "NeedsReconnect") RaiseReconnectRequired(provider);

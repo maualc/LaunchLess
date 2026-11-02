@@ -5,49 +5,81 @@ using System.Runtime.InteropServices;
 
 namespace LauncherLess.Desktop.Services;
 
-// Tool Help snapshots observe descendants without changing the game's job or privileges.
-internal sealed class LocalProcessTree(Process root, string directory)
+// Observes descendants by PID plus process creation time so PID reuse cannot extend a session.
+internal sealed class LocalProcessTree
 {
+    private readonly Process _root;
+    private readonly string _directory;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private readonly HashSet<uint> _known = [(uint)root.Id];
-    private long _rootExitTicks;
+    private readonly Dictionary<uint, long> _known = [];
+    private readonly uint _rootId;
+    private readonly long _rootCreationTicks;
+    private long _observationStartedTicks;
     private long _observedTicks;
-    public long ElapsedSeconds => Math.Max(_observedTicks, Interlocked.Read(ref _rootExitTicks)) / TimeSpan.TicksPerSecond;
 
-    public async Task ObserveAsync(Func<long, Task> checkpoint, CancellationToken ct)
+    public LocalProcessTree(Process root, string directory)
+    {
+        _root = root;
+        _directory = Path.GetFullPath(directory);
+        _rootId = checked((uint)root.Id);
+        _rootCreationTicks = root.StartTime.ToUniversalTime().Ticks;
+        _known[_rootId] = _rootCreationTicks;
+        try { CaptureDescendants(Snapshot()); }
+        catch (Win32Exception) { }
+    }
+
+    public long ElapsedSeconds => Math.Max(0, Interlocked.Read(ref _observedTicks) - Interlocked.Read(ref _observationStartedTicks))
+        / TimeSpan.TicksPerSecond;
+
+    public async Task ObserveAsync(Func<long, Task> checkpoint, CancellationToken ct,
+        Func<Task>? observed = null, bool waitForGameDescendant = false, TimeSpan? startupTimeout = null)
     {
         using var observerCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var rootExit = ObserveRootExitAsync(observerCancellation.Token);
-        var lastCheckpoint = TimeSpan.Zero;
+        var startedAt = _clock.Elapsed;
+        var lastCheckpointTicks = 0L;
         TimeSpan? emptySince = null;
+        var hasObservedGame = false;
         try
         {
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
-                var entries = Snapshot();
-                var added = true;
-                while (added)
+                CaptureDescendants(Snapshot());
+                var rootAlive = IsSameProcess(_rootId, _rootCreationTicks);
+                var descendantAlive = _known.Any(pair => pair.Key != _rootId && IsGameProcess(pair.Key, pair.Value));
+                var isObserved = waitForGameDescendant ? descendantAlive : rootAlive || descendantAlive;
+                if (isObserved)
                 {
-                    added = false;
-                    foreach (var entry in entries)
-                        if (_known.Contains(entry.ParentProcessId) && _known.Add(entry.ProcessId)) added = true;
-                }
-                var alive = !root.HasExited || entries.Any(entry => entry.ProcessId != (uint)root.Id && _known.Contains(entry.ProcessId) && IsGameDescendant(entry.ProcessId));
-                if (alive)
-                {
-                    _observedTicks = _clock.Elapsed.Ticks;
+                    if (!hasObservedGame)
+                    {
+                        hasObservedGame = true;
+                        Interlocked.Exchange(ref _observationStartedTicks, _clock.Elapsed.Ticks);
+                        if (observed is not null) await observed();
+                    }
+                    Interlocked.Exchange(ref _observedTicks, _clock.Elapsed.Ticks);
                     emptySince = null;
                 }
-                else
+                else if (hasObservedGame)
                 {
                     emptySince ??= _clock.Elapsed;
                     if (_clock.Elapsed - emptySince >= TimeSpan.FromSeconds(1)) return;
                 }
-                if (_clock.Elapsed - lastCheckpoint >= TimeSpan.FromSeconds(5))
+                else if (waitForGameDescendant)
+                {
+                    if (startupTimeout is { } limit && _clock.Elapsed - startedAt >= limit) return;
+                }
+                else if (!rootAlive)
+                {
+                    emptySince ??= _clock.Elapsed;
+                    if (_clock.Elapsed - emptySince >= TimeSpan.FromSeconds(1)) return;
+                }
+
+                var observedTicks = Math.Max(0, _clock.Elapsed.Ticks - Interlocked.Read(ref _observationStartedTicks));
+                if (hasObservedGame && observedTicks - lastCheckpointTicks >= TimeSpan.FromSeconds(5).Ticks)
                 {
                     await checkpoint(ElapsedSeconds);
-                    lastCheckpoint = _clock.Elapsed;
+                    lastCheckpointTicks = observedTicks;
                 }
                 await Task.Delay(TimeSpan.FromMilliseconds(500), ct);
             }
@@ -59,24 +91,59 @@ internal sealed class LocalProcessTree(Process root, string directory)
         }
     }
 
-    private bool IsGameDescendant(uint id)
+    private void CaptureDescendants(IReadOnlyList<ProcessEntry> entries)
+    {
+        var added = true;
+        while (added)
+        {
+            added = false;
+            foreach (var entry in entries)
+            {
+                if (!_known.TryGetValue(entry.ParentProcessId, out var parentCreationTicks)
+                    || !IsSameProcess(entry.ParentProcessId, parentCreationTicks)) continue;
+                var creationTicks = GetCreationTicks(entry.ProcessId);
+                if (creationTicks is null) continue;
+                if (_known.TryGetValue(entry.ProcessId, out var existing) && existing == creationTicks.Value) continue;
+                _known[entry.ProcessId] = creationTicks.Value;
+                added = true;
+            }
+        }
+    }
+
+    private bool IsGameProcess(uint id, long creationTicks)
     {
         try
         {
-            using var process = Process.GetProcessById((int)id);
+            using var process = Process.GetProcessById(checked((int)id));
+            if (process.HasExited || process.StartTime.ToUniversalTime().Ticks != creationTicks) return false;
             var file = process.MainModule?.FileName;
-            if (file is null || process.HasExited) return false;
-            var relative = Path.GetRelativePath(directory, file);
-            return !Path.IsPathRooted(relative) && relative != ".." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+            if (file is null) return false;
+            var relative = Path.GetRelativePath(_directory, file);
+            return !Path.IsPathRooted(relative) && relative != ".."
+                && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
         }
-        catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception) { return false; }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
+        {
+            return false;
+        }
     }
 
-    private async Task ObserveRootExitAsync(CancellationToken ct)
+    private static bool IsSameProcess(uint id, long creationTicks) => GetCreationTicks(id) is { } actual && actual == creationTicks;
+
+    private static long? GetCreationTicks(uint id)
     {
-        await root.WaitForExitAsync(ct);
-        Interlocked.Exchange(ref _rootExitTicks, _clock.Elapsed.Ticks);
+        try
+        {
+            using var process = Process.GetProcessById(checked((int)id));
+            return process.HasExited ? null : process.StartTime.ToUniversalTime().Ticks;
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
+        {
+            return null;
+        }
     }
+
+    private async Task ObserveRootExitAsync(CancellationToken ct) => await _root.WaitForExitAsync(ct);
 
     private static IReadOnlyList<ProcessEntry> Snapshot()
     {

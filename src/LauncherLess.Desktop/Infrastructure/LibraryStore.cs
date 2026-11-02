@@ -319,19 +319,54 @@ public sealed partial class LibraryStore(string databasePath)
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    public async Task<long> StartSessionAsync(long gameId, long gameCopyId, CancellationToken cancellationToken = default)
+    public Task<long> StartSessionAsync(long gameId, long gameCopyId, CancellationToken cancellationToken = default) =>
+        StartSessionAsync(gameId, gameCopyId, null, null, cancellationToken);
+
+    public async Task<long> StartSessionAsync(long gameId, long gameCopyId, string? expectedAccountExternalId,
+        string? expectedLibraryIdentity, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = """
-            INSERT INTO PlaySessions (GameId, GameCopyId, StartedAtUtc, State)
-            VALUES ($game, $copy, $started, 'Running');
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        string provider; string? activeAccount; bool present; string libraryIdentity;
+        await using (var current = connection.CreateCommand())
+        {
+            current.Transaction = (SqliteTransaction)transaction;
+            current.CommandText = """
+                SELECT c.Store,a.ExternalAccountId,COALESCE(o.IsPresent,0),
+                       COALESCE((SELECT Value FROM Preferences WHERE Key='metadata.libraryIdentity'),'')
+                FROM GameCopies c
+                LEFT JOIN ProviderAccounts a ON a.Provider=c.Store AND a.IsActive=1
+                LEFT JOIN GameCopyOwnership o ON o.AccountId=a.Id AND o.GameCopyId=c.Id
+                WHERE c.Id=$copy AND c.GameId=$game;
+                """;
+            current.Parameters.AddWithValue("$copy", gameCopyId); current.Parameters.AddWithValue("$game", gameId);
+            await using var reader = await current.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken)) throw new InvalidOperationException("La copia cambió antes de empezar la sesión.");
+            provider = reader.GetString(0); activeAccount = reader.IsDBNull(1) ? null : reader.GetString(1);
+            present = reader.GetInt64(2) != 0; libraryIdentity = reader.GetString(3);
+        }
+        if (!string.IsNullOrWhiteSpace(expectedLibraryIdentity)
+            && !string.Equals(expectedLibraryIdentity, libraryIdentity, StringComparison.Ordinal))
+            throw new DownloadJobValidationException("NeedsReview", "The game copy or library changed. Review this job before continuing.");
+        if (!string.IsNullOrWhiteSpace(expectedAccountExternalId)
+            && (!string.Equals(expectedAccountExternalId, activeAccount, StringComparison.Ordinal) || !present))
+            throw new DownloadJobValidationException("NeedsAccount", "The job belongs to a different store account. Reconnect the original account to resume it.");
+        var capturedAccount = present ? activeAccount : null;
+        await using var insert = connection.CreateCommand();
+        insert.Transaction = (SqliteTransaction)transaction;
+        insert.CommandText = """
+            INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,State,Provider,ProviderAccountExternalId,LibraryIdentity)
+            VALUES($game,$copy,$started,'Running',$provider,$account,$library);
             SELECT last_insert_rowid();
             """;
-        command.Parameters.AddWithValue("$game", gameId);
-        command.Parameters.AddWithValue("$copy", gameCopyId);
-        command.Parameters.AddWithValue("$started", UtcNow());
-        return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+        insert.Parameters.AddWithValue("$game", gameId); insert.Parameters.AddWithValue("$copy", gameCopyId);
+        insert.Parameters.AddWithValue("$started", UtcNow());
+        insert.Parameters.AddWithValue("$provider", capturedAccount is null ? DBNull.Value : provider);
+        insert.Parameters.AddWithValue("$account", (object?)capturedAccount ?? DBNull.Value);
+        insert.Parameters.AddWithValue("$library", libraryIdentity);
+        var session = Convert.ToInt64(await insert.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+        await transaction.CommitAsync(cancellationToken);
+        return session;
     }
 
     public async Task CheckpointSessionAsync(long sessionId, long durationSeconds, CancellationToken cancellationToken = default)
@@ -984,7 +1019,8 @@ public sealed partial class LibraryStore(string databasePath)
                          WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1) THEN 'Missing'
                          WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o WHERE o.GameCopyId=c.Id) THEN
                            CASE WHEN EXISTS(SELECT 1 FROM ProviderAccounts a WHERE a.Provider=c.Store AND a.IsActive=1) THEN 'OtherAccount' ELSE 'Disconnected' END
-                         ELSE 'Local' END,c.ManagedBy,c.CoverUrl,c.BackgroundUrl,c.CoverCachePath,c.BackgroundCachePath,c.PlaytimeState,c.SourceTitle,c.LastSyncedAtUtc,g.AddedAtUtc,c.InstallBackend
+                         ELSE 'Local' END,c.ManagedBy,c.CoverUrl,c.BackgroundUrl,c.CoverCachePath,c.BackgroundCachePath,c.PlaytimeState,c.SourceTitle,c.LastSyncedAtUtc,g.AddedAtUtc,c.InstallBackend,
+                       c.StableId,(SELECT Value FROM Preferences WHERE Key='metadata.libraryIdentity'),c.IsRetired
                 FROM GameCopies c JOIN Games g ON g.Id=c.GameId WHERE c.GameId IN ({string.Join(",", parameters)})
                 ORDER BY CASE Store WHEN 'Equipo' THEN 0 ELSE 1 END, Store COLLATE NOCASE;
                 """;
@@ -1013,7 +1049,10 @@ public sealed partial class LibraryStore(string databasePath)
                     copiesReader.IsDBNull(18) ? null : copiesReader.GetString(18), copiesReader.IsDBNull(19) ? null : copiesReader.GetString(19), copiesReader.GetString(20), copiesReader.GetString(21),
                     copiesReader.IsDBNull(22) ? null : DateTimeOffset.Parse(copiesReader.GetString(22), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
                     DateTimeOffset.Parse(copiesReader.GetString(23), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
-                    copiesReader.IsDBNull(24) ? null : copiesReader.GetString(24)));
+                    copiesReader.IsDBNull(24) ? null : copiesReader.GetString(24),
+                    copiesReader.IsDBNull(25) ? null : copiesReader.GetString(25),
+                    copiesReader.IsDBNull(26) ? null : copiesReader.GetString(26),
+                    copiesReader.GetInt64(27) == 1));
             }
         }
         var metadataImages = games.ToDictionary(game => game.Id, _ => new Dictionary<MetadataImageRole, string>());

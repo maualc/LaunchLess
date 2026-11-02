@@ -32,6 +32,7 @@ public sealed class GameUninstallService(LibraryStore store, IUninstallEnvironme
         ct.ThrowIfCancellationRequested();
         var location = copy.WorkingDirectory;
         UninstallCapability Unavailable(string reason) => new(false, reason, location ?? "");
+        if (copy.IsRetired) return Unavailable("Restaura la copia antes de desinstalarla.");
         if (copy.Store == "Emulador") return Unavailable("Las ROM y los emuladores no tienen desinstalación automática.");
         if (copy.InstallBackend is "Legendary" or "Gogdl")
         {
@@ -83,7 +84,9 @@ public sealed class GameUninstallService(LibraryStore store, IUninstallEnvironme
             await downloads.UninstallAsync(copy, ct);
             return new(true, 0);
         }
-        return await _runner.RunAsync(capability, ct);
+        var result = await _runner.RunAsync(capability, ct);
+        if (copy.Store == "Steam") SteamInstallationScanner.InvalidateCache();
+        return result;
     }
     private static bool SameDirectory(string left, string right)
     {

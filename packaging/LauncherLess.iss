@@ -1,10 +1,17 @@
 #define AppName "LauncherLess"
 #ifndef AppVersion
-#define AppVersion "0.11.7"
+#error "Run build-installer.ps1 to provide the current project version."
 #endif
 #define AppExeName "LauncherLess.exe"
-#define PublishDir AddBackslash(SourcePath) + "..\artifacts\publish\win-x64"
-#define InstallerDir AddBackslash(SourcePath) + "..\artifacts\installer"
+#ifndef PublishDir
+#error "Run build-installer.ps1 to provide the isolated publish directory."
+#endif
+#ifndef InstallerDir
+#error "Run build-installer.ps1 to provide the isolated installer directory."
+#endif
+#ifndef AppVersionNumeric
+#error "Run build-installer.ps1 to provide the numeric file version."
+#endif
 
 [Setup]
 AppId={{9841D004-8E6A-42B8-BDEC-16654FC2E70A}
@@ -25,8 +32,8 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName={#AppName} {#AppVersion}
 UninstallDisplayIcon={app}\{#AppExeName}
-VersionInfoVersion=0.11.7.0
-VersionInfoProductVersion=0.11.7.0
+VersionInfoVersion={#AppVersionNumeric}
+VersionInfoProductVersion={#AppVersionNumeric}
 CloseApplications=yes
 RestartApplications=no
 

@@ -6,7 +6,8 @@ using LauncherLess.Desktop.Services.Downloads;
 
 namespace LauncherLess.Desktop.Services;
 
-public sealed record GameInstallCapability(bool Available, string Label, string Reason, Uri? Target, bool IsInstallRequest, bool OpensStorePage = false);
+public sealed record GameInstallCapability(bool Available, string Label, string Reason, Uri? Target, bool IsInstallRequest,
+    bool OpensStorePage = false, string ActionId = "unavailable", string Destination = "none", string? RequiredFile = null);
 
 public interface IGameInstallEnvironment
 {
@@ -23,9 +24,68 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
     private readonly IGameInstallEnvironment _environment = environment ?? new WindowsGameInstallEnvironment();
     private readonly IGameInstallRunner _runner = runner ?? new WindowsGameInstallRunner();
 
+    public GameInstallCapability GetActionCapability(GameCopy copy)
+    {
+        if (copy.IsRetired) return Unavailable("Copia retirada", "Restaura esta copia desde Organizar juegos para volver a usarla.");
+        if (copy.IsInstalled)
+        {
+            if (copy.InstallBackend is "Legendary" or "Gogdl")
+                return new(true, "Jugar", "", null, false, ActionId: "launch.managed", Destination: "LauncherLess");
+            if (copy.Store == "Steam")
+            {
+                if (!uint.TryParse(copy.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) || appId == 0)
+                    return Unavailable("Jugar", "El identificador de Steam no es válido. Actualiza la biblioteca.");
+                return _environment.IsProtocolAvailable("steam")
+                    ? new(true, "Jugar", "", new Uri($"steam://rungameid/{appId}"), false, ActionId: "launch.client", Destination: "Steam")
+                    : Unavailable("Jugar", "Instala o abre el cliente oficial de Steam para iniciar este juego.");
+            }
+            if (copy.Store == "Epic")
+            {
+                if (!Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var epicUri) || epicUri.Scheme != "com.epicgames.launcher")
+                    return Unavailable("Jugar", "La dirección de inicio de Epic no es válida. Actualiza la biblioteca.");
+                return _environment.IsProtocolAvailable("com.epicgames.launcher")
+                    ? new(true, "Jugar", "", epicUri, false, ActionId: "launch.client", Destination: "Epic Games")
+                    : Unavailable("Jugar", "Instala o abre el cliente oficial de Epic Games para iniciar este juego.");
+            }
+            if (copy.Store == "GOG" && File.Exists(copy.LaunchTarget))
+                return new(true, "Jugar", "", null, false, ActionId: "launch.local", Destination: "GOG", RequiredFile: copy.LaunchTarget);
+            if (copy.Store == "GOG" && Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var gogUri)
+                && gogUri.Scheme == "goggalaxy" && _environment.IsProtocolAvailable("goggalaxy"))
+                return new(true, "Abrir GOG", "", gogUri, false, ActionId: "open.client", Destination: "GOG Galaxy");
+            if (copy.Store == "Emulador")
+            {
+                if (!File.Exists(copy.ExternalId)) return Unavailable("Jugar", "No encuentro la ROM. Edita el juego para seleccionar su ubicación actual.", copy.ExternalId);
+                if (!File.Exists(copy.LaunchTarget)) return Unavailable("Jugar", "No encuentro el emulador. Edita el juego para actualizar su ruta.", copy.LaunchTarget);
+            }
+            else if (!File.Exists(copy.LaunchTarget))
+                return Unavailable("Jugar", "No encuentro el ejecutable. Edita el juego para actualizar su ruta.", copy.LaunchTarget);
+            return new(true, "Jugar", "", null, false, ActionId: "launch.local", Destination: "Windows", RequiredFile: copy.LaunchTarget);
+        }
+
+        if (copy.Store == "GOG" && (downloads is null || copy.OwnershipStatus != "CurrentAccount"))
+            return new(true, "Abrir tienda", "", new Uri("https://www.gog.com/"), false, true, "open.store", "Web");
+
+        var install = GetCapabilityAsync(copy).GetAwaiter().GetResult();
+        if (install.OpensStorePage)
+            return install with { ActionId = "open.store", Destination = "Web" };
+        if (install.IsInstallRequest)
+        {
+            var managedInstall = install.Target is null && copy.Store is ("Epic" or "GOG");
+            return install with
+            {
+                ActionId = managedInstall ? "install.managed" : "install.client",
+                Destination = managedInstall ? "LauncherLess" : copy.Store
+            };
+        }
+        if (install.Available)
+            return install with { ActionId = "open.client", Destination = copy.Store };
+        return install with { ActionId = "unavailable", Destination = "none" };
+    }
+
     public Task<GameInstallCapability> GetCapabilityAsync(GameCopy copy, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (copy.IsRetired) return Task.FromResult(Unavailable("Instalar", "Restaura esta copia desde Organizar juegos para volver a usarla."));
         if (copy.IsInstalled) return Task.FromResult(new GameInstallCapability(true, "Jugar", "", null, false));
 
         if (copy.Store == "Steam")
@@ -85,11 +145,14 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
 
     public async Task OpenStorePageAsync(GameCopy copy, CancellationToken cancellationToken = default)
     {
-        var capability = await GetCapabilityAsync(copy, cancellationToken);
-        if (!capability.Available || !capability.OpensStorePage || capability.Target is null)
+        var capability = GetActionCapability(copy);
+        if (!capability.Available || capability.ActionId != "open.store" || capability.Target is null)
             throw new InvalidOperationException(capability.Reason.Length > 0 ? capability.Reason : "Esta copia no tiene una página de tienda disponible.");
         await _runner.OpenAsync(capability.Target, cancellationToken);
     }
+
+    private static GameInstallCapability Unavailable(string label, string reason, string? requiredFile = null) =>
+        new(false, label, reason, null, false, ActionId: "unavailable", Destination: "none", RequiredFile: requiredFile);
 
     private static bool OwnershipCannotBeInstalled(string status) => status is "Missing" or "OtherAccount" or "Disconnected";
 }

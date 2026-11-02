@@ -1,5 +1,7 @@
 # Guía de transferencia para continuar LauncherLess
 
+> **Fotografía histórica, no fuente actual.** Este documento conserva el estado del commit indicado debajo. Para la arquitectura y el estado de código actuales consulta [`ARCHITECTURE.md`](../ARCHITECTURE.md), [`README.md`](../README.md) y el [plan de la auditoría 0.11.7](PLAN_CORRECCION_AUDITORIA_0.11.7.md). Los números de versión, esquema y pruebas de las secciones siguientes describen aquella revisión.
+
 | Dato | Valor |
 |---|---|
 | Fecha de referencia | 30 de octubre de 2026 |

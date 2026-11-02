@@ -1,6 +1,8 @@
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Infrastructure;
 using System.Net;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Windows.Media.Imaging;
 
 namespace LauncherLess.Desktop.Services.Metadata;
@@ -11,13 +13,17 @@ public sealed class MetadataImageStore : IDisposable
     private const int MaximumDimension = 16_384;
     private const long MaximumPixels = 80_000_000;
     private readonly string _root;
+    private readonly string _dataRoot;
+    private readonly string _mediaRoot;
     private readonly string _stagingRoot;
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
 
     public MetadataImageStore(string dataRoot, HttpClient? httpClient = null)
     {
-        _root = Path.GetFullPath(Path.Combine(dataRoot, "Media", "Metadata"));
+        _dataRoot = Path.GetFullPath(dataRoot);
+        _mediaRoot = Path.GetFullPath(Path.Combine(_dataRoot, "Media"));
+        _root = Path.Combine(_mediaRoot, "Metadata");
         _stagingRoot = Path.Combine(_root, "Staging");
         _http = httpClient ?? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
         _ownsHttp = httpClient is null;
@@ -32,7 +38,7 @@ public sealed class MetadataImageStore : IDisposable
         if (hasLocalPath == hasProviderUrl) throw new InvalidDataException("Elige exactamente un archivo local o una imagen del proveedor.");
         if ((edit.Source == MetadataFieldSource.Manual && hasProviderUrl) || (edit.Source == MetadataFieldSource.Igdb && hasLocalPath))
             throw new InvalidDataException("La procedencia de la imagen no coincide con el origen elegido.");
-        Directory.CreateDirectory(_stagingRoot);
+        EnsureDirectoryLayout();
         string stagingPath = Path.Combine(_stagingRoot, Guid.NewGuid().ToString("N") + ".part");
         try
         {
@@ -45,8 +51,11 @@ public sealed class MetadataImageStore : IDisposable
 
             var format = await ValidateImageAsync(stagingPath, cancellationToken);
             var extension = format switch { "png" => ".png", "jpeg" => ".jpg", "bmp" => ".bmp", "gif" => ".gif", _ => throw new InvalidDataException("El formato de imagen no está permitido.") };
-            var finalPath = Path.Combine(_root, Guid.NewGuid().ToString("N") + extension);
-            File.Move(stagingPath, finalPath, overwrite: false);
+            await using var staged = new FileStream(stagingPath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            var contentHash = Convert.ToHexString(await SHA256.HashDataAsync(staged, cancellationToken)).ToLowerInvariant();
+            var finalPath = Path.Combine(_root, contentHash + extension);
+            if (File.Exists(finalPath)) TryDelete(stagingPath);
+            else File.Move(stagingPath, finalPath, overwrite: false);
             return new PreparedMetadataImage(role, finalPath, edit.Source, edit.ProviderUrl, edit.Source == MetadataFieldSource.Manual);
         }
         finally
@@ -57,7 +66,7 @@ public sealed class MetadataImageStore : IDisposable
 
     public async Task<BitmapSource> LoadPreviewAsync(string url, CancellationToken cancellationToken = default)
     {
-        Directory.CreateDirectory(_stagingRoot);
+        EnsureDirectoryLayout();
         var stagingPath = Path.Combine(_stagingRoot, Guid.NewGuid().ToString("N") + ".preview");
         try
         {
@@ -80,8 +89,61 @@ public sealed class MetadataImageStore : IDisposable
     {
         if (image is null) return;
         var candidate = Path.GetFullPath(image.LocalPath);
-        if (!IsWithin(_root, candidate)) return;
+        // Published files are content-addressed and may already be referenced by another game.
+        // Leave those to the mark/sweep collector; only per-operation staging files are disposable.
+        if (!IsWithin(_stagingRoot, candidate) || !IsSafeDirectory(_dataRoot) || !IsSafeDirectory(_mediaRoot)
+            || !IsSafeDirectory(_root) || !IsSafeDirectory(_stagingRoot)) return;
         TryDelete(candidate);
+    }
+
+    public async Task CollectUnreferencedAsync(LibraryStore store, CancellationToken cancellationToken = default)
+    {
+        var references = await store.GetManagedMetadataImageReferencesAsync(cancellationToken);
+        var normalizedReferences = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var reference in references)
+        {
+            if (string.IsNullOrWhiteSpace(reference) || !Path.IsPathFullyQualified(reference)) continue;
+            var fullPath = Path.GetFullPath(reference);
+            if (IsWithin(_root, fullPath)) normalizedReferences.Add(fullPath);
+        }
+
+        if (!IsSafeDirectory(_dataRoot) || !IsSafeDirectory(_mediaRoot) || !IsSafeDirectory(_root)) return;
+        var expiry = DateTime.UtcNow.AddDays(-30);
+        foreach (var path in Directory.EnumerateFiles(_root, "*", SearchOption.TopDirectoryOnly))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var name = Path.GetFileName(path);
+            if (!IsManagedImageName(name) || normalizedReferences.Contains(Path.GetFullPath(path))) continue;
+            try
+            {
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0 || File.GetLastWriteTimeUtc(path) > expiry) continue;
+                File.Delete(path);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                System.Diagnostics.Trace.TraceWarning("Could not collect an unreferenced metadata image: {0}", error.Message);
+            }
+        }
+
+        // Download/preview staging has no database references. A one-day grace period avoids
+        // racing an active preview while still cleaning debris left by a process crash.
+        if (!IsSafeDirectory(_stagingRoot)) return;
+        var stagingExpiry = DateTime.UtcNow.AddDays(-1);
+        foreach (var path in Directory.EnumerateFiles(_stagingRoot, "*", SearchOption.TopDirectoryOnly))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0
+                    || Path.GetExtension(path) is not (".part" or ".preview")
+                    || File.GetLastWriteTimeUtc(path) > stagingExpiry) continue;
+                File.Delete(path);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                System.Diagnostics.Trace.TraceWarning("Could not collect abandoned metadata image staging file: {0}", error.Message);
+            }
+        }
     }
 
     public bool IsManagedMetadataPath(string path)
@@ -173,6 +235,31 @@ public sealed class MetadataImageStore : IDisposable
         var relative = Path.GetRelativePath(root, candidate);
         return relative != "." && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
             && !Path.IsPathRooted(relative);
+    }
+
+    private void EnsureDirectoryLayout()
+    {
+        if (!IsSafeDirectory(_dataRoot)) throw new InvalidDataException("La carpeta de datos no puede ser un enlace de sistema de archivos.");
+        Directory.CreateDirectory(_mediaRoot);
+        if (!IsSafeDirectory(_mediaRoot)) throw new InvalidDataException("La carpeta de medios no puede ser un enlace de sistema de archivos.");
+        Directory.CreateDirectory(_root);
+        if (!IsSafeDirectory(_root)) throw new InvalidDataException("La carpeta de metadatos no puede ser un enlace de sistema de archivos.");
+        Directory.CreateDirectory(_stagingRoot);
+        if (!IsSafeDirectory(_stagingRoot)) throw new InvalidDataException("La carpeta temporal de imágenes no puede ser un enlace de sistema de archivos.");
+    }
+
+    private static bool IsSafeDirectory(string path)
+    {
+        try { return Directory.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return false; }
+    }
+
+    private static bool IsManagedImageName(string name)
+    {
+        var extension = Path.GetExtension(name);
+        if (extension is not (".png" or ".jpg" or ".bmp" or ".gif")) return false;
+        var stem = Path.GetFileNameWithoutExtension(name);
+        return (stem.Length is 32 or 64) && stem.All(Uri.IsHexDigit);
     }
 
     private static void TryDelete(string path)

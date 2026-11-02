@@ -1,6 +1,7 @@
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
+using System.Diagnostics;
 using System.Windows.Media.Imaging;
 
 namespace LauncherLess.Desktop.Services.Metadata;
@@ -138,6 +139,20 @@ public sealed class GameMetadataService(
             {
                 foreach (var image in prepared.Values) imageStore.DeletePrepared(image);
                 results.Add(new MetadataApplyItemResult(item.GameId, item.GameTitle, MetadataApplyState.Failed, SafeError(exception)));
+            }
+        }
+
+        if (!applyToken.IsCancellationRequested && results.Any(result => result.State == MetadataApplyState.Applied))
+        {
+            try
+            {
+                await using var lease = await operationGate.EnterAsync(applyToken);
+                await imageStore.CollectUnreferencedAsync(store, applyToken);
+            }
+            catch (OperationCanceledException) when (applyToken.IsCancellationRequested) { }
+            catch (Exception error)
+            {
+                Trace.TraceWarning("Metadata image cleanup was deferred: {0}", error.Message);
             }
         }
         return new MetadataApplyReport(results);

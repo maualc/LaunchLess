@@ -8,7 +8,6 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace LauncherLess.Desktop.Services.Downloads;
 
@@ -16,6 +15,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
 {
     private readonly LibraryStore _store;
     private readonly EpicSessionManager _epicSessions;
+    private readonly GameLaunchService? _launcher;
     private readonly DownloadEngineProfileHost _profiles;
     private readonly DownloadEngineProcessRunner _runner = new();
     private readonly SemaphoreSlim _signal = new(0);
@@ -30,10 +30,11 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     private bool _disposed;
     public event Action<DownloadJob>? JobChanged;
 
-    public DownloadQueueManager(LibraryStore store, EpicSessionManager epicSessions)
+    public DownloadQueueManager(LibraryStore store, EpicSessionManager epicSessions, GameLaunchService? launcher = null)
     {
         _store = store;
         _epicSessions = epicSessions;
+        _launcher = launcher;
         _profiles = new DownloadEngineProfileHost(store);
     }
 
@@ -84,49 +85,96 @@ public sealed class DownloadQueueManager : IAsyncDisposable
 
     public async Task<bool> HasGogCredentialsAsync(CancellationToken ct = default)
     {
-        try { return await _profiles.HasGogCredentialsAsync(ct); }
+        try
+        {
+            var expectedAccount = await _store.GetActiveProviderAccountExternalIdAsync("GOG", ct);
+            if (string.IsNullOrWhiteSpace(expectedAccount)) return false;
+            var storedAccount = await _store.GetDownloadEngineProfileAccountIdAsync("Gogdl", ct);
+            var actualAccount = await _profiles.WithProfileAsync("Gogdl", directory =>
+                Task.FromResult(GogAuthorization.ReadAccountId(Path.Combine(directory, "auth.json"))), ct);
+            return string.Equals(actualAccount, expectedAccount, StringComparison.Ordinal)
+                && (string.IsNullOrWhiteSpace(storedAccount) || string.Equals(storedAccount, actualAccount, StringComparison.Ordinal));
+        }
         catch (CryptographicException)
         {
-            await _store.RemoveDownloadEngineProfileAsync("Gogdl", CancellationToken.None);
+            await _profiles.RemoveProfileAsync("Gogdl", CancellationToken.None);
             return false;
         }
     }
 
-    public async Task<long?> EstimateDownloadSizeAsync(GameCopy copy, string language, CancellationToken ct = default)
+    public async Task<DownloadSizeEstimate> EstimateDownloadSizeAsync(GameCopy copy, string language, CancellationToken ct = default)
     {
-        if (copy.Store is not ("Epic" or "GOG")) return null;
-        var engine = copy.Store == "Epic" ? "Legendary" : "Gogdl";
-        if (engine == "Gogdl" && !await HasGogCredentialsAsync(ct)) return null;
+        return await EstimateDownloadSizeAsync(copy.Store, copy.ExternalId, language, ct);
+    }
+
+    private async Task<DownloadSizeEstimate> EstimateDownloadSizeAsync(string store, string externalId, string language, CancellationToken ct)
+    {
+        if (store is not ("Epic" or "GOG")) return DownloadSizeEstimate.Unknown();
+        var engine = store == "Epic" ? "Legendary" : "Gogdl";
+        if (engine == "Legendary") return DownloadSizeEstimate.Unknown("Legendary does not expose a reliable estimate for the current component selection.");
+        if (!await HasGogCredentialsAsync(ct)) return DownloadSizeEstimate.Unknown("Connect the owning GOG account to calculate an estimate.");
+        var contentLanguage = DownloadContentLanguage.RequireSupported(language);
         return await _profiles.WithProfileAsync(engine, async directory =>
         {
-            IReadOnlyList<string> arguments;
-            if (engine == "Legendary")
-            {
-                await SeedLegendarySessionAsync(directory, ct);
-                arguments = ["info", copy.ExternalId, "--json"];
-            }
-            else arguments = ["info", copy.ExternalId, "--platform", "windows", "--lang", language, "--skip-dlcs"];
+            IReadOnlyList<string> arguments = ["info", externalId, "--platform", "windows", "--lang", contentLanguage, "--skip-dlcs"];
             var output = new StringBuilder();
-            try { await _runner.RunAsync(engine, arguments, directory, ct: ct, standardOutput: output); }
-            finally { if (engine == "Legendary") await SyncLegendarySessionAsync(directory, CancellationToken.None); }
-            return ParseEstimatedSize(output.ToString());
+            var exitCode = await _runner.RunAsync(engine, arguments, directory, ct: ct, standardOutput: output);
+            return exitCode == 0
+                ? ParseGogEstimate(output.ToString(), externalId, contentLanguage)
+                : DownloadSizeEstimate.Unknown("gogdl could not estimate this game's content.");
         }, ct);
     }
 
     public async Task ConnectGogAsync(string authorizationCode, CancellationToken ct = default)
     {
-        _ = await HasGogCredentialsAsync(ct);
+        var accountId = await _store.GetActiveProviderAccountExternalIdAsync("GOG", ct);
+        if (string.IsNullOrWhiteSpace(accountId))
+            throw new InvalidOperationException("Sincroniza primero la biblioteca de GOG para comprobar a qué cuenta pertenece la autorización de descargas.");
         await _profiles.WithProfileAsync("Gogdl", async directory =>
         {
-            await GogAuthorization.SaveCodeAsync(authorizationCode, Path.Combine(directory, "auth.json"), ct);
+            await GogAuthorization.SaveCodeAsync(authorizationCode, Path.Combine(directory, "auth.json"), ct, accountId);
             return true;
         }, ct);
     }
 
+    public async Task DisconnectGogAsync(CancellationToken ct = default)
+    {
+        await _jobsGate.WaitAsync(ct);
+        try
+        {
+            foreach (var job in _jobs.Values.Where(item => item.Store == "GOG"
+                && item.State is "Queued" or "Downloading" or "Paused" or "SetupPending" or "Failed" or "Canceled").ToArray())
+            {
+                if (_activeJobId == job.Id && job.State == "Downloading")
+                {
+                    _stopReasons[job.Id] = "NeedsAccount";
+                    _activeCancellation?.Cancel();
+                    continue;
+                }
+                job.State = "NeedsAccount";
+                job.ErrorMessage = "The job belongs to a different store account. Reconnect the original account to resume it.";
+                job.SpeedBytesPerSecond = 0; job.UpdatedAtUtc = DateTimeOffset.UtcNow;
+                await PersistAsync(job, CancellationToken.None); Publish(job);
+            }
+        }
+        finally { _jobsGate.Release(); }
+
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            await _jobsGate.WaitAsync(ct);
+            try { if (_activeJobId is null || _jobs.GetValueOrDefault(_activeJobId)?.Store != "GOG") break; }
+            finally { _jobsGate.Release(); }
+            await Task.Delay(100, ct);
+        }
+        await _profiles.RemoveProfileAsync("Gogdl", ct);
+    }
+
     public async Task<DownloadJob> EnqueueAsync(GameCopy copy, string title, string installRoot, string language,
-        string operation = "Install", long? estimatedSizeBytes = null, CancellationToken ct = default)
+        string operation = "Install", DownloadSizeEstimate? estimate = null, CancellationToken ct = default)
     {
         ThrowIfDisposed();
+        if (copy.IsRetired) throw new InvalidOperationException("Restaura esta copia desde Organizar juegos antes de instalarla.");
         if (copy.Store is not ("Epic" or "GOG")) throw new InvalidOperationException("Las descargas integradas están disponibles para Epic y GOG.");
         if (string.IsNullOrWhiteSpace(copy.ExternalId) || string.IsNullOrWhiteSpace(title)) throw new InvalidOperationException("Faltan identificadores para descargar esta copia.");
         if (copy.Store == "Epic")
@@ -144,6 +192,10 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         }
 
         operation = operation switch { "Update" => "Update", "Repair" => "Repair", _ => "Install" };
+        if (copy.Store == "GOG" && estimate?.IsContentLanguageSupported == false)
+            throw new InvalidOperationException(estimate.Note ?? "This game does not offer the selected content language according to the GOG manifest.");
+        if (copy.Store == "GOG") language = DownloadContentLanguage.RequireSupported(language);
+        else language = "engine-default";
         if (copy.IsInstalled && copy.InstallBackend != BackendFor(copy.Store))
             throw new InvalidOperationException("Esta instalación no la gestiona LauncherLess; usa el cliente que la instaló.");
         if (!copy.IsInstalled && operation is "Update" or "Repair") throw new InvalidOperationException("Instala el juego antes de actualizarlo o repararlo.");
@@ -171,22 +223,23 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         if (string.IsNullOrWhiteSpace(volume) || !DriveInfo.GetDrives().Any(drive => drive.IsReady && string.Equals(drive.RootDirectory.FullName, volume, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("No se encuentra la unidad de destino.");
         var freeSpace = new DriveInfo(volume).AvailableFreeSpace;
-        if (freeSpace < 512L * 1024 * 1024) throw new InvalidOperationException("Quedan menos de 512 MB libres en la unidad de destino.");
-        if (estimatedSizeBytes is > 0 && freeSpace < estimatedSizeBytes.Value)
-            throw new InvalidOperationException("No hay espacio libre suficiente para el tamaño estimado de esta descarga.");
+        if (estimate?.RequiredFreeBytes is > 0 && freeSpace < estimate.RequiredFreeBytes.Value)
+            throw new InvalidOperationException("No hay espacio libre suficiente para el espacio requerido estimado.");
 
         var job = new DownloadJob(Guid.NewGuid().ToString("N"), copy.GameId, copy.Id, copy.Store, copy.ExternalId, title,
-            root, path, LocalizationService.NormalizeCode(language), operation, totalBytes: estimatedSizeBytes ?? 0);
+            root, path, copy.Store == "GOG" ? DownloadContentLanguage.RequireSupported(language) : "engine-default",
+            operation, totalBytes: estimate?.IsExact == true ? estimate.DownloadBytes ?? 0 : 0,
+            providerNamespace: copy.ProviderNamespace, catalogItemId: copy.CatalogItemId, artifactId: copy.ArtifactId);
         await _jobsGate.WaitAsync(ct);
         try
         {
             if (_jobs.Values.Any(existing => SamePath(existing.InstallPath, job.InstallPath)
                 && existing.State is "Queued" or "Downloading"))
                 throw new InvalidOperationException("Ya hay una descarga activa en esa carpeta.");
+            await _store.CreateDownloadJobAsync(job, ct);
             if (!_jobs.TryAdd(job.Id, job)) throw new InvalidOperationException("No se pudo añadir la tarea a la cola.");
-            await PersistAsync(job, ct);
         }
-        catch { _jobs.TryRemove(job.Id, out _); throw; }
+        catch { _jobs.TryRemove(job.Id, out _); await _store.RemoveDownloadJobAsync(job.Id, CancellationToken.None); throw; }
         finally { _jobsGate.Release(); }
         Publish(job); SignalWorker(); return job;
     }
@@ -210,7 +263,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         try
         {
             var job = RequireJob(id);
-            if (job.State is not ("Paused" or "Queued")) return;
+            if (job.State is not ("Paused" or "Queued" or "NeedsAccount")) return;
             job.State = "Queued"; job.ErrorMessage = null; job.SpeedBytesPerSecond = 0;
             await PersistAsync(job, ct); Publish(job);
         }
@@ -271,21 +324,25 @@ public sealed class DownloadQueueManager : IAsyncDisposable
 
     public async Task UninstallAsync(GameCopy copy, CancellationToken ct = default)
     {
+        if (copy.IsRetired) throw new InvalidOperationException("Restaura la copia antes de desinstalarla.");
         if (copy.InstallBackend != BackendFor(copy.Store) || !copy.IsInstalled)
             throw new InvalidOperationException("LauncherLess no gestiona esta instalación.");
         if (_jobs.Values.Any(item => item.GameCopyId == copy.Id && item.State is "Queued" or "Downloading"))
             throw new InvalidOperationException("Espera a que termine la descarga antes de desinstalar el juego.");
-        var jobs = await _store.GetDownloadJobsAsync(ct);
-        var job = jobs.Where(item => item.GameCopyId == copy.Id && item.State == "Completed")
-            .OrderByDescending(item => item.CreatedAtUtc).FirstOrDefault();
-        var installRoot = job?.InstallRoot ?? Path.GetDirectoryName(Path.GetFullPath(copy.WorkingDirectory))
-            ?? throw new InvalidOperationException("La ruta de instalación no es válida.");
-        if (job is not null && !SamePath(job.InstallPath, copy.WorkingDirectory)) throw new InvalidOperationException("La ruta instalada no coincide con el registro de descarga.");
+        var receipt = await _store.GetManagedInstallReceiptAsync(copy.Id, ct)
+            ?? throw new InvalidOperationException("No hay un recibo verificable de esta instalación. Se conservarán los archivos.");
+        if (!await _store.ValidateManagedInstallReceiptAsync(copy.Id, receipt.ReceiptId, ct)
+            || receipt.Store != copy.Store || receipt.ExternalId != copy.ExternalId
+            || receipt.Backend != copy.InstallBackend || !SamePath(receipt.InstallPath, copy.WorkingDirectory))
+            throw new InvalidOperationException("El recibo ya no coincide con la instalación detectada. Se conservarán los archivos.");
         if (copy.Store == "Epic")
         {
+            var activeAccount = await _store.GetActiveProviderAccountExternalIdAsync("Epic", ct);
+            if (!string.Equals(activeAccount, receipt.AccountExternalId, StringComparison.Ordinal))
+                throw new InvalidOperationException("Reconecta la cuenta Epic que instaló este juego antes de retirarlo del catálogo. Se conservarán los archivos.");
             await _profiles.WithProfileAsync("Legendary", async directory =>
             {
-                await SeedLegendarySessionAsync(directory, ct);
+                await SeedLegendarySessionAsync(directory, ct, receipt.AccountExternalId);
                 var exit = 0;
                 try { exit = await _runner.RunAsync("Legendary", ["-y", "uninstall", copy.ExternalId, "--keep-files"], directory, ct: ct); }
                 finally { await SyncLegendarySessionAsync(directory, CancellationToken.None); }
@@ -293,8 +350,10 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                 return true;
             }, ct);
         }
-        DeleteGameFolderSafely(installRoot, copy.WorkingDirectory);
-        await _store.ClearManagedInstallationAsync(copy.Id, ct);
+        if (!await _store.ValidateManagedInstallReceiptAsync(copy.Id, receipt.ReceiptId, ct))
+            throw new InvalidOperationException("La instalación cambió durante la operación. Se conservarán los archivos.");
+        DeleteGameFolderSafely(receipt.InstallRoot, receipt.InstallPath);
+        await _store.ClearManagedInstallationAsync(copy.Id, receipt.ReceiptId, ct);
         foreach (var pending in _jobs.Values.Where(item => item.GameCopyId == copy.Id && item.State == "SetupPending").ToArray())
         {
             await _store.RemoveDownloadJobAsync(pending.Id, ct);
@@ -303,61 +362,70 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         }
     }
 
-    public async Task LaunchAsync(Game game, GameCopy copy, CancellationToken ct = default)
+    public async Task LaunchAsync(Game game, GameCopy copy, CancellationToken ct = default, string? launchReservationId = null)
     {
         if (copy.InstallBackend != BackendFor(copy.Store) || !copy.IsInstalled)
             throw new InvalidOperationException("LauncherLess no gestiona esta instalación.");
-        var session = await _store.StartSessionAsync(game.Id, copy.Id, ct);
-        var timer = Stopwatch.StartNew();
-        var state = "Finished";
-        try
+        var receipt = await _store.GetManagedInstallReceiptAsync(copy.Id, ct)
+            ?? throw new InvalidOperationException("No hay un recibo verificable para iniciar esta instalación gestionada.");
+        if (!await _store.ValidateManagedInstallReceiptAsync(copy.Id, receipt.ReceiptId, ct))
+            throw new DownloadJobValidationException("NeedsReview", "The game copy or library changed. Review this job before continuing.");
+        var activeAccount = await _store.GetActiveProviderAccountExternalIdAsync(copy.Store, ct);
+        if (!string.Equals(activeAccount, receipt.AccountExternalId, StringComparison.Ordinal))
+            throw new DownloadJobValidationException("NeedsAccount", "The job belongs to a different store account. Reconnect the original account to resume it.");
+        var engine = copy.Store == "Epic" ? "Legendary" : "Gogdl";
+        if (engine == "Gogdl" && !await HasGogCredentialsAsync(ct))
+            throw new DownloadJobValidationException("NeedsAccount", "The job belongs to a different store account. Reconnect the original account to resume it.");
+        await _profiles.WithProfileAsync(engine, async directory =>
         {
-            var engine = copy.Store == "Epic" ? "Legendary" : "Gogdl";
-            if (engine == "Gogdl" && !await HasGogCredentialsAsync(ct))
-                throw new InvalidOperationException("Conecta de nuevo tu cuenta GOG para iniciar el juego.");
-            await _profiles.WithProfileAsync(engine, async directory =>
+            if (!await _store.ValidateManagedInstallReceiptAsync(copy.Id, receipt.ReceiptId, ct))
+                throw new DownloadJobValidationException("NeedsReview", "The game copy or library changed. Review this job before continuing.");
+            var latestAccount = await _store.GetActiveProviderAccountExternalIdAsync(copy.Store, ct);
+            if (!string.Equals(latestAccount, receipt.AccountExternalId, StringComparison.Ordinal))
+                throw new DownloadJobValidationException("NeedsAccount", "The job belongs to a different store account. Reconnect the original account to resume it.");
+
+            IReadOnlyList<string> arguments;
+            if (engine == "Legendary")
             {
-                IReadOnlyList<string> arguments;
-                if (engine == "Legendary")
+                await SeedLegendarySessionAsync(directory, ct, receipt.AccountExternalId);
+                arguments = ["launch", copy.ExternalId];
+            }
+            else
+            {
+                var profileAccount = GogAuthorization.ReadAccountId(Path.Combine(directory, "auth.json"));
+                if (!string.Equals(profileAccount, receipt.AccountExternalId, StringComparison.Ordinal))
+                    throw new DownloadJobValidationException("NeedsAccount", "The job belongs to a different store account. Reconnect the original account to resume it.");
+                var pendingSetup = _jobs.Values.Where(item => item.GameCopyId == copy.Id && item.State == "SetupPending")
+                    .OrderByDescending(item => item.CreatedAtUtc).FirstOrDefault();
+                if (pendingSetup is not null)
                 {
-                    await SeedLegendarySessionAsync(directory, ct);
-                    arguments = ["launch", copy.ExternalId];
-                }
-                else
-                {
-                    var pendingSetup = _jobs.Values.Where(item => item.GameCopyId == copy.Id && item.State == "SetupPending")
-                        .OrderByDescending(item => item.CreatedAtUtc).FirstOrDefault();
-                    if (pendingSetup is not null)
+                    try
                     {
-                        try
-                        {
-                            await CompleteGogSetupAsync(pendingSetup, directory, ct);
-                            pendingSetup.State = "Completed"; pendingSetup.ErrorMessage = null; pendingSetup.ProgressPercent = 100;
-                            await SaveAndPublishAsync(pendingSetup);
-                        }
-                        catch (GogSetupPendingException error)
-                        {
-                            pendingSetup.ErrorMessage = "No se pudieron instalar las dependencias de GOG. Reintenta la preparación.";
-                            await SaveAndPublishAsync(pendingSetup);
-                            throw new InvalidOperationException(pendingSetup.ErrorMessage, error);
-                        }
+                        await CompleteGogSetupAsync(pendingSetup, directory, ct);
+                        pendingSetup.State = "Completed"; pendingSetup.ErrorMessage = null; pendingSetup.ProgressPercent = 100;
+                        await SaveAndPublishAsync(pendingSetup);
                     }
-                    arguments = ["launch", copy.WorkingDirectory, copy.ExternalId, "--platform", "windows"];
+                    catch (GogSetupPendingException error)
+                    {
+                        pendingSetup.ErrorMessage = "No se pudieron instalar las dependencias de GOG. Reintenta la preparación.";
+                        await SaveAndPublishAsync(pendingSetup);
+                        throw new InvalidOperationException(pendingSetup.ErrorMessage, error);
+                    }
                 }
-                var exit = 0;
-                try { exit = await _runner.RunAsync(engine, arguments, directory, ct: ct); }
-                finally { if (engine == "Legendary") await SyncLegendarySessionAsync(directory, CancellationToken.None); }
-                if (exit != 0) throw new InvalidOperationException("El motor no pudo iniciar el juego.");
-                return true;
-            }, ct);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { state = "Interrupted"; throw; }
-        catch { state = "Failed"; throw; }
-        finally
-        {
-            timer.Stop();
-            await _store.FinishSessionAsync(session, (long)timer.Elapsed.TotalSeconds, state, CancellationToken.None);
-        }
+                arguments = ["launch", copy.WorkingDirectory, copy.ExternalId, "--platform", "windows"];
+            }
+            var exit = 0;
+            try
+            {
+                exit = await _runner.RunAsync(engine, arguments, directory, ct: ct,
+                    processStarted: _launcher is null ? null : process =>
+                        _launcher.ObserveManagedLaunch(game, copy, process, receipt.AccountExternalId, receipt.LibraryIdentity,
+                            launchReservationId ?? string.Empty));
+            }
+            finally { if (engine == "Legendary") await SyncLegendarySessionAsync(directory, CancellationToken.None); }
+            if (exit != 0) throw new InvalidOperationException("El motor no pudo iniciar el juego.");
+            return true;
+        }, ct);
     }
 
     private async Task WorkerAsync()
@@ -373,8 +441,17 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                     await _jobsGate.WaitAsync(_shutdown.Token);
                     try
                     {
-                        job = _jobs.Values.Where(candidate => candidate.State == "Queued").OrderBy(candidate => candidate.CreatedAtUtc).FirstOrDefault();
-                        if (job is null) break;
+                        var candidate = _jobs.Values.Where(item => item.State == "Queued").OrderBy(item => item.CreatedAtUtc).FirstOrDefault();
+                        if (candidate is null) break;
+                        var validation = await _store.ValidateDownloadJobAsync(candidate, _shutdown.Token);
+                        if (!validation.IsReady)
+                        {
+                            candidate.State = validation.Readiness.ToString(); candidate.ErrorMessage = validation.Message;
+                            candidate.SpeedBytesPerSecond = 0; candidate.UpdatedAtUtc = DateTimeOffset.UtcNow;
+                            await PersistAsync(candidate, CancellationToken.None); Publish(candidate);
+                            continue;
+                        }
+                        job = candidate;
                         _activeJobId = job.Id; _activeCancellation = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
                         job.State = "Downloading"; job.ErrorMessage = null; job.SpeedBytesPerSecond = 0; await PersistAsync(job, CancellationToken.None); Publish(job);
                     }
@@ -400,17 +477,35 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     {
         try
         {
+            var readiness = await _store.ValidateDownloadJobAsync(job, ct);
+            if (!readiness.IsReady)
+            {
+                job.State = readiness.Readiness.ToString(); job.ErrorMessage = readiness.Message;
+                job.SpeedBytesPerSecond = 0; job.UpdatedAtUtc = DateTimeOffset.UtcNow;
+                await SaveAndPublishAsync(job);
+                return;
+            }
             var engine = job.Store == "Epic" ? "Legendary" : "Gogdl";
             if (engine == "Gogdl" && !await HasGogCredentialsAsync(ct))
                 throw new InvalidOperationException("Conecta de nuevo tu cuenta GOG antes de descargar.");
+            if (engine == "Gogdl")
+            {
+                var languageEstimate = await EstimateDownloadSizeAsync(job.Store, job.ExternalId, job.Language, ct);
+                if (languageEstimate.IsContentLanguageSupported != true)
+                    throw new DownloadJobValidationException("NeedsReview", languageEstimate.Note
+                        ?? "Could not verify that the saved content language is offered. Review the job and retry.");
+            }
             var lastSaved = DateTimeOffset.MinValue;
             using var progressGate = new SemaphoreSlim(1, 1);
             var exitCode = await _profiles.WithProfileAsync(engine, async directory =>
             {
+                var currentIdentity = await _store.ValidateDownloadJobAsync(job, ct);
+                if (!currentIdentity.IsReady)
+                    throw new DownloadJobValidationException(currentIdentity.Readiness.ToString(), currentIdentity.Message ?? "The game copy or library changed. Review this job before continuing.");
                 IReadOnlyList<string> arguments;
                 if (engine == "Legendary")
                 {
-                    await SeedLegendarySessionAsync(directory, ct);
+                    await SeedLegendarySessionAsync(directory, ct, job.AccountExternalId);
                     var command = "install";
                     arguments = ["-y", command, job.ExternalId, "--base-path", job.InstallRoot, "--game-folder", Path.GetFileName(job.InstallPath), "--platform", "Windows", "--skip-dlcs", "--skip-sdl"];
                     if (job.Operation == "Update") arguments = [.. arguments, "--update-only"];
@@ -418,6 +513,9 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                 }
                 else
                 {
+                    var profileAccount = GogAuthorization.ReadAccountId(Path.Combine(directory, "auth.json"));
+                    if (!string.Equals(profileAccount, job.AccountExternalId, StringComparison.Ordinal))
+                        throw new DownloadJobValidationException("NeedsAccount", "The job belongs to a different store account. Reconnect the original account to resume it.");
                     var command = job.Operation switch
                     {
                         "Install" => "download",
@@ -428,6 +526,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                     arguments = [command, job.ExternalId, "--platform", "windows", "--path", job.InstallPath,
                         "--support", Path.Combine(job.InstallPath, "__support"), "--skip-dlcs", "--lang", job.Language];
                 }
+                EnsureTargetVolumeAvailable(job.InstallPath);
                 var code = 0;
                 try { code = await _runner.RunAsync(engine, arguments, directory, async report =>
                 {
@@ -455,8 +554,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             if (exitCode != 0) throw new InvalidOperationException($"{(job.Store == "Epic" ? "Legendary" : "gogdl")} terminó con el código {exitCode}. Comprueba la cuenta y vuelve a intentarlo.");
             ct.ThrowIfCancellationRequested();
             if (!Directory.Exists(job.InstallPath)) throw new InvalidOperationException("El motor terminó sin crear la carpeta de instalación.");
-            if (job.Operation != "Repair")
-                await _store.SetManagedInstallationAsync(job.GameCopyId, BackendFor(job.Store), job.InstallPath, "", CancellationToken.None);
+            await _store.SetManagedInstallationAsync(job, "", CancellationToken.None);
             if (engine == "Gogdl")
                 await _profiles.WithProfileAsync(engine, directory => CompleteGogSetupAsync(job, directory, ct), ct);
             ct.ThrowIfCancellationRequested();
@@ -467,6 +565,12 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         {
             job.State = "SetupPending"; job.SpeedBytesPerSecond = 0;
             job.ErrorMessage = "No se pudieron instalar las dependencias de GOG. Reintenta la preparación.";
+            job.UpdatedAtUtc = DateTimeOffset.UtcNow;
+            await SaveAndPublishAsync(job);
+        }
+        catch (DownloadJobValidationException error)
+        {
+            job.State = error.State; job.SpeedBytesPerSecond = 0; job.ErrorMessage = error.Message;
             job.UpdatedAtUtc = DateTimeOffset.UtcNow;
             await SaveAndPublishAsync(job);
         }
@@ -610,9 +714,12 @@ public sealed class DownloadQueueManager : IAsyncDisposable
 
     private sealed class GogSetupPendingException(string message, Exception? inner = null) : Exception(message, inner);
 
-    private async Task SeedLegendarySessionAsync(string profileDirectory, CancellationToken ct)
+    private async Task SeedLegendarySessionAsync(string profileDirectory, CancellationToken ct, string? expectedAccountId = null)
     {
         var session = await _epicSessions.GetValidAsync(ct: ct);
+        if (!string.IsNullOrWhiteSpace(expectedAccountId)
+            && !string.Equals(session.AccountId, expectedAccountId, StringComparison.Ordinal))
+            throw new DownloadJobValidationException("NeedsAccount", "The job belongs to a different store account. Reconnect the original account to resume it.");
         var directory = Path.Combine(profileDirectory, "legendary"); Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, "userdata.json");
         var hasMatchingSession = false;
@@ -669,37 +776,79 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     private void PublishRemoved(string id) => JobChanged?.Invoke(new DownloadJob(id, 0, 0, "", "", "", "", "", "en-US", state: "Removed"));
     private void SignalWorker() { if (!_disposed) try { _signal.Release(); } catch (SemaphoreFullException) { } }
     private static string BackendFor(string store) => store == "Epic" ? "Legendary" : "Gogdl";
-    private static long? ParseEstimatedSize(string output)
+    private static DownloadSizeEstimate ParseGogEstimate(string output, string externalId, string language)
     {
         try
         {
             using var json = JsonDocument.Parse(output);
-            var candidates = new[] { "download_size", "install_size", "disk_size", "size" };
-            foreach (var key in candidates)
+            var root = json.RootElement;
+            if (!root.TryGetProperty("size", out var size))
+                return DownloadSizeEstimate.Unknown("gogdl did not return the expected size schema.");
+
+            var supportedLanguages = root.TryGetProperty("languages", out var languages)
+                && languages.ValueKind == JsonValueKind.Array
+                ? languages.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String)
+                    .Select(item => item.GetString()!).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (supportedLanguages.Count == 0 || !supportedLanguages.Contains(language))
+                return new(null, null, null, null, null, false, false,
+                    "This game does not offer the selected content language according to the GOG manifest.");
+
+            var productSizes = size;
+            if (size.ValueKind == JsonValueKind.Object
+                && size.TryGetProperty(externalId, out var selectedProductSizes))
+                productSizes = selectedProductSizes;
+            if (productSizes.ValueKind != JsonValueKind.Object)
+                return DownloadSizeEstimate.Unknown("gogdl returned an unrecognized size format.");
+
+            if (TryReadSizePair(productSizes, out var directDownload, out var directInstalled))
+                return new(directDownload, directInstalled, null, null, null, false, true,
+                    "gogdl reports manifest sizes; exact temporary space depends on files already present.");
+
+            long downloadBytes = 0;
+            long installedBytes = 0;
+            var found = false;
+            foreach (var component in new[] { "*", language }.Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                var value = FindJsonNumber(json.RootElement, key);
-                if (value is > 0) return value;
+                if (!productSizes.TryGetProperty(component, out var componentSize)
+                    || !TryReadSizePair(componentSize, out var componentDownload, out var componentInstalled))
+                    continue;
+                downloadBytes = checked(downloadBytes + componentDownload);
+                installedBytes = checked(installedBytes + componentInstalled);
+                found = true;
             }
+
+            return found
+                ? new(downloadBytes, installedBytes, null, null, null, false, true,
+                    "This includes neutral content and the selected language; exact temporary space depends on files already present.")
+                : DownloadSizeEstimate.Unknown("gogdl did not find sizes for the selected language.");
         }
-        catch (JsonException) { }
-        var match = Regex.Match(output, @"(?:download|install|disk|total)\s+(?:size|space)[^\r\n]{0,32}?([0-9]+(?:\.[0-9]+)?)\s*(B|KB|KiB|MB|MiB|GB|GiB|TB|TiB)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        if (!match.Success || !double.TryParse(match.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var amount)) return null;
-        var unit = match.Groups[2].Value.ToUpperInvariant();
-        var power = unit.StartsWith('T') ? 4 : unit.StartsWith('G') ? 3 : unit.StartsWith('M') ? 2 : unit.StartsWith('K') ? 1 : 0;
-        var factor = unit.Contains('I') ? 1024d : 1000d;
-        return (long)(amount * Math.Pow(factor, power));
+        catch (JsonException)
+        {
+            return DownloadSizeEstimate.Unknown("gogdl returned an unreadable estimate response.");
+        }
+        catch (OverflowException)
+        {
+            return DownloadSizeEstimate.Unknown("The size reported by gogdl exceeds the supported limit.");
+        }
     }
-    private static long? FindJsonNumber(JsonElement element, string wanted)
+
+    private static bool TryReadSizePair(JsonElement element, out long downloadBytes, out long installedBytes)
     {
-        if (element.ValueKind == JsonValueKind.Object)
-            foreach (var property in element.EnumerateObject())
-            {
-                if (property.Name.Equals(wanted, StringComparison.OrdinalIgnoreCase) && property.Value.ValueKind == JsonValueKind.Number && property.Value.TryGetInt64(out var value)) return value;
-                if (FindJsonNumber(property.Value, wanted) is { } nested) return nested;
-            }
-        else if (element.ValueKind == JsonValueKind.Array)
-            foreach (var item in element.EnumerateArray()) if (FindJsonNumber(item, wanted) is { } nested) return nested;
-        return null;
+        downloadBytes = 0;
+        installedBytes = 0;
+        return element.ValueKind == JsonValueKind.Object
+            && TryReadNonNegativeInt64(element, "download_size", out downloadBytes)
+            && TryReadNonNegativeInt64(element, "disk_size", out installedBytes);
+    }
+
+    private static bool TryReadNonNegativeInt64(JsonElement element, string propertyName, out long value)
+    {
+        value = 0;
+        return element.TryGetProperty(propertyName, out var property)
+            && property.ValueKind == JsonValueKind.Number
+            && property.TryGetInt64(out value)
+            && value >= 0;
     }
     private static string SafeFolderName(string title)
     {
@@ -708,6 +857,19 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         if (name.Length > 72) name = name[..72].TrimEnd();
         if (string.IsNullOrWhiteSpace(name) || name is "." or "..") throw new InvalidOperationException("El nombre del juego no produce una carpeta de instalación válida.");
         return name;
+    }
+    private static void EnsureTargetVolumeAvailable(string installPath)
+    {
+        var fullPath = Path.GetFullPath(installPath);
+        var root = Path.GetPathRoot(fullPath);
+        if (string.IsNullOrWhiteSpace(root)) throw new InvalidOperationException("La unidad de destino no está disponible.");
+        var drive = DriveInfo.GetDrives().FirstOrDefault(item => item.IsReady
+            && string.Equals(item.RootDirectory.FullName, root, StringComparison.OrdinalIgnoreCase));
+        if (drive is null) throw new InvalidOperationException("La unidad de destino no está disponible.");
+        // The bundled engines calculate the real required disk delta from their manifests
+        // immediately before writing. This check only verifies that the selected volume
+        // still exists; a transfer estimate is never used as a free-space requirement.
+        _ = drive.AvailableFreeSpace;
     }
     private static bool SamePath(string left, string right)
     {

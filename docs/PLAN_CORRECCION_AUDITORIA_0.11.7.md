@@ -1,6 +1,6 @@
 # Plan de corrección y prevención de la auditoría LauncherLess 0.11.7
 
-Fecha: 2 de noviembre de 2026. Estado: **plan pendiente de implementación**.
+Fecha: 2 de noviembre de 2026. Estado: **implementación parcial; consultar la sección 12**.
 
 ## 1. Propósito, alcance y fuentes
 
@@ -662,3 +662,36 @@ Se implementaron los diez P1 solicitados en el código. «Implementado» indica 
 | LL-10 | Migración 13 guarda última partida por cuenta; combinar respaldos aplica el conjunto de horas solo para la cuenta activa equivalente y si la observación entrante es más reciente. | Compila; falta validar combinación con respaldos antiguos y nuevos. |
 
 **Verificación de implementación:** `dotnet build LauncherLess.slnx --configuration Release --no-restore --nologo` terminó correctamente con 0 errores y 0 advertencias; `git diff --check` terminó sin errores. No se ejecutó la suite de pruebas durante esta implementación, por lo que la puerta de aceptación de P1 sigue abierta hasta completar las regresiones indicadas arriba.
+
+### Implementación del resto — 2 de noviembre de 2026
+
+La siguiente tabla registra cambios de código, no aceptación completa de auditoría. El build de solución compila la app; los flujos de cuenta, archivos, Windows y motor externo siguen pendientes de regresión aislada o aceptación real cuando proceda.
+
+| Hallazgo | Cambio aplicado | Estado / pendiente |
+|---|---|---|
+| LL-11 | El lanzamiento gestionado reserva identidad antes de delegar y solo crea sesión al observar el proceso real de la copia. | Compila; falta una ejecución de juego real y prueba de procesos descendientes. |
+| LL-12 | Los trabajos fijan cuenta, copia y biblioteca; las identidades se revalidan antes del motor y al registrar una instalación. | Compila; falta validar cambio de cuenta/restauración sobre bases desechables. |
+| LL-13 | Idioma de contenido independiente del UI, lista limitada al contrato de gogdl y revalidación contra manifiesto; Epic explica la limitación del motor. | Compila; no se verificó cada manifiesto real de idioma. |
+| LL-14 | Estimación separa transferencia, instalación y espacio; no se usa el tamaño comprimido como requisito de disco y el worker vuelve a revisar el volumen. | Compila; falta probar volúmenes y respuestas de motor en fixture. |
+| LL-15 | La autorización GOG se asocia a la identidad importada y los trabajos existentes quedan en revisión/reconexión al cambiar la cuenta. | Compila; falta aceptación real con dos cuentas. |
+| LL-16 | Una política de capacidades de copia alimenta desktop y Console para etiquetas, destinos, disponibilidad y motivos. | Compila; falta recorrer ambas interfaces con todas las capacidades. |
+| LL-17 | Reserva de lanzamiento antes de la llamada al cliente, con ID único para relacionar callback administrado, expiración y liberación. | Compila; falta prueba de doble entrada con procesos reales. |
+| LL-18 | El puente async-void de comandos captura errores; el awaitable conserva propagación y favoritos/ocultos aplican tras commit. | Compila; falta inyectar fallos de escritura y refresco. |
+| LL-19 | Retirar/restaurar copia conserva fila, archivos e historial; se bloquea por sesión o trabajo sin resolver. Se añaden renombrar/borrar colección y saneo de filtros huérfanos. | Compila; falta verificar sincronización, cambios de cuenta, merge/split y persistencia tras reinicio. |
+| LL-20 | Sin cambio en el runner de pruebas. | Pendiente: el código de pruebas no se modificó ni ejecutó durante esta continuación. |
+| LL-21 | Sin cambio en el contrato del teclado. | Pendiente: requiere regresiones de input; no se modificó ni ejecutó código de pruebas. |
+| LL-22 | Sin cambio en script/CI de Checks. | Pendiente: requiere definir y ejecutar el runner Windows, fuera de la compilación de la app. |
+| LL-23 | El timer de caducidad visible ya existía: una instancia se activa al entrar en Ofertas y se detiene al salir/cerrar. | Inspeccionado en el código; falta el avance de reloj automatizado y recorrido repetido de pantalla. |
+| LL-24 | UI culture separada de cultura/región proveedor; periodo de actividad mantiene ID enum y etiqueta traducible. | Compila; falta cambiar en→es→en sobre sistema regional ES. |
+| LL-25 | Caché breve de instalaciones Steam, invalidación tras desinstalar y lectura SQL por solapamiento de sesión. | Compila; falta benchmark 1k/10k y plan de consulta medido. |
+| LL-26 | Sugerencias usan snapshot con firma, bloques por plataforma/edición, trigramas, distancia acotada, cancelación y tope de 200 pares exactos. | Compila; falta corpus etiquetado, medición 1k/10k y comparación de recall. |
+| LL-27 | Imágenes gestionadas por hash; barrido con gracia, referencias de biblioteca y respaldos, protección de compartidas y staging huérfano. Corre después de apply/organización bajo gate. | Compila; falta carga de cien reemplazos y fallo/restore/split con archivo compartido. |
+| LL-28 | Iconos rechazan más de 2048×2048/4 Mi píxeles leyendo cabecera antes de decodificar; límites de bytes y concurrencia se conservan. | Compila; falta fixture de cabecera y medición de memoria/formatos. |
+| LL-29 | Las reglas de acciones, idioma/tamaño, identidad de trabajo y proceso se extrajeron a modelos/servicios con autoridad única; los parciales existentes siguen agrupando UI. | Parcial: queda extraer estado de navegación/foco de ControllerWindow y evaluar fronteras de reloj/HTTP/persistencia. |
+| LL-30 | Estado de descarga tipado con normalización legacy, estados desconocidos a NeedsReview y transiciones inválidas a revisión; categorización de Sync usa tipos/categorías, no frases. | Compila; falta comprobar tabla de transiciones con persistencia y errores por idioma. |
+| LL-31 | Se retiraron handlers, DTOs y método privado/publicado sin referencias; tablas de ledger y contratos activos se conservaron. | Compila; queda repetir búsqueda de referencias tras merge y cargar XAML en Windows interactivo. |
+| LL-32 | Arquitectura describe esquema 16 y servicios actuales; handoff viejo se marca histórico; versión de ensamblado, About y User-Agent derivan de `Version`; README explica paquete y manifiesto. | Compila; la especificación funcional del usuario se dejó intacta. |
+| LL-33 | Instalador usa staging por ejecución, valida ejecutables/licencias/fuentes requeridos y excluye enlaces, logs, bases de datos, credenciales y símbolos; Inno recibe las rutas exactas y el manifiesto incluye tamaños y SHA-256. | Compilado con Inno Setup 6.7.3 en salida temporal: 14 archivos de payload; SHA-256 del instalador coincide con el manifiesto. No se instaló el paquete. |
+| LL-34 | OfferHttp incluye cuerpo en timeout por intento, limita reintentos/backoff a 3/30 s y aplica presupuesto total de 60 s/8 MiB; la respuesta se libera antes de esperar. | Compila; falta simular cuerpo bloqueado, Retry-After largo, 503 y cancelación. |
+
+**Verificación de esta continuación:** `dotnet build LauncherLess.slnx --configuration Debug --nologo` terminó con 0 advertencias y 0 errores. `build-installer.ps1` pasó el parser de PowerShell y generó con Inno Setup 6.7.3 un instalador de validación y su manifiesto; los 14 archivos publicados incluyen los motores, fuentes y licencias requeridos, y el hash SHA-256 del instalador coincide. La salida está en `artifacts/installer-validation-75aa63b927ed4303877b12ad8566d5f6/`; el instalador preexistente no se sobrescribió. No se añadieron ni ejecutaron pruebas. LL-20/21/22 siguen pendientes de los cambios al runner; LL-29 queda parcial, y las demás evidencias marcadas como pendientes siguen abiertas. No se creó un commit.

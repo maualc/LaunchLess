@@ -729,7 +729,7 @@ public sealed partial class MainViewModel
     };
     private static string GetDefaultOfferCountry()
     {
-        try { return IsThereAnyDealOffersProvider.NormalizeCountry(RegionInfo.CurrentRegion.TwoLetterISORegionName); }
+        try { return IsThereAnyDealOffersProvider.NormalizeCountry(LocalizationService.ProviderRegion.TwoLetterISORegionName); }
         catch { return "ES"; }
     }
 }

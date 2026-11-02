@@ -119,7 +119,7 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
     public async Task<SteamStoreMetadata?> GetStoreMetadataAsync(uint appId, CancellationToken cancellationToken = default)
     {
         if (appId == 0) throw new ArgumentOutOfRangeException(nameof(appId));
-        var country = RegionInfo.CurrentRegion.TwoLetterISORegionName;
+        var country = LocalizationService.ProviderRegion.TwoLetterISORegionName;
         var language = StoreLanguage(LocalizationService.ProviderCulture.TwoLetterISOLanguageName);
         var uri = new Uri($"https://store.steampowered.com/api/appdetails?appids={appId.ToString(CultureInfo.InvariantCulture)}&cc={Uri.EscapeDataString(country)}&l={Uri.EscapeDataString(language)}");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

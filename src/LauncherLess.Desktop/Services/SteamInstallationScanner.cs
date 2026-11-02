@@ -5,16 +5,52 @@ namespace LauncherLess.Desktop.Services;
 
 public static class SteamInstallationScanner
 {
+    private static readonly object CacheGate = new();
+    private static IReadOnlyDictionary<string, string> _snapshot = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    private static string? _snapshotRoot;
+    private static DateTimeOffset _snapshotAtUtc = DateTimeOffset.MinValue;
+    private static readonly TimeSpan SnapshotLifetime = TimeSpan.FromSeconds(20);
+
     public static IReadOnlyDictionary<string, string> Scan(string? steamRoot = null)
+    {
+        if (steamRoot is not null) return ScanCore(steamRoot);
+        var root = ResolveSteamRoot();
+        var normalizedRoot = string.IsNullOrWhiteSpace(root) ? "" : Path.GetFullPath(root);
+        lock (CacheGate)
+        {
+            if (string.Equals(normalizedRoot, _snapshotRoot, StringComparison.OrdinalIgnoreCase)
+                && DateTimeOffset.UtcNow - _snapshotAtUtc < SnapshotLifetime)
+                return _snapshot.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+            _snapshot = ScanCore(root);
+            _snapshotRoot = normalizedRoot;
+            _snapshotAtUtc = DateTimeOffset.UtcNow;
+            return _snapshot.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    public static void InvalidateCache()
+    {
+        lock (CacheGate) _snapshotAtUtc = DateTimeOffset.MinValue;
+    }
+
+    private static string? ResolveSteamRoot()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
+            return key?.GetValue("SteamPath") as string;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        { return null; }
+    }
+
+    private static IReadOnlyDictionary<string, string> ScanCore(string? steamRoot)
     {
         var installed = new Dictionary<string, string>();
         try
         {
             if (steamRoot is null)
-            {
-                using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
-                steamRoot = key?.GetValue("SteamPath") as string;
-            }
+                steamRoot = ResolveSteamRoot();
             if (string.IsNullOrWhiteSpace(steamRoot)) return installed;
             var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.GetFullPath(steamRoot) };
             var libraries = Path.Combine(steamRoot, "steamapps", "libraryfolders.vdf");

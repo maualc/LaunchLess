@@ -1,5 +1,7 @@
 # GOG and Rockstar — 0.8.0-dev.1
 
+> Historical capability and validation snapshot. The account import result below is dated 28 October 2026; later source changes, including the 0.11.7 audit work, are not covered. See [`../ARCHITECTURE.md`](../ARCHITECTURE.md) for current code boundaries.
+
 | Provider | Account library | Playtime | Artwork | Launch | Achievements |
 | --- | --- | --- | --- | --- | --- |
 | GOG | Paginated acquired PC games | Account stats when exposed | Product cover | Local executable or Galaxy game view | Pending |

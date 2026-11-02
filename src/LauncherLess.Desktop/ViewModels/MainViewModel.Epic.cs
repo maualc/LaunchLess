@@ -25,15 +25,15 @@ public sealed partial class MainViewModel
     public string EpicDisplayName { get => _epicDisplayName; private set { _epicDisplayName = value; OnPropertyChanged(); } }
     public string EpicStatus { get => LocalizationService.Translate(_epicStatus); private set { _epicStatus = value; OnPropertyChanged(); } }
     public string EpicLastSyncLabel { get => LocalizationService.Translate(_epicLastSync); private set { _epicLastSync = value; OnPropertyChanged(); } }
-    public bool IsEpicInstallAction => SelectedGameCopy?.Store == "Epic" && !SelectedGameCopy.IsInstalled;
-    public bool IsSteamInstallAction => SelectedGameCopy is { Store: "Steam", IsInstalled: false };
-    public bool IsLauncherOpenAction => IsSteamInstallAction || IsEpicInstallAction
-        || SelectedGameCopy is { Store: "GOG" } gog && !File.Exists(gog.LaunchTarget);
-    public string SelectedLaunchLabel => LocalizationService.Translate(IsSteamInstallAction ? "INSTALAR EN STEAM"
-        : IsEpicInstallAction && SelectedGameCopy?.OwnershipStatus == "CurrentAccount" && string.IsNullOrWhiteSpace(SelectedGameCopy.ManagedBy) ? "DESCARGAR CON LAUNCHERLESS"
-        : SelectedGameCopy is { Store: "GOG", IsInstalled: false, OwnershipStatus: "CurrentAccount" } ? "DESCARGAR CON LAUNCHERLESS"
-        : IsLauncherOpenAction ? SelectedGameCopy?.Store switch { "GOG" => "ABRIR GOG", _ => "ABRIR EPIC" }
-        : "JUGAR");
+    public bool IsEpicInstallAction => SelectedGameCopy is { Store: "Epic" } epic
+        && GetCopyActionCapability(epic).ActionId is "install.managed" or "install.client";
+    public bool IsSteamInstallAction => SelectedGameCopy is { Store: "Steam" } steam
+        && GetCopyActionCapability(steam).ActionId == "install.client";
+    public bool IsLauncherOpenAction => SelectedGameCopy is { } copy
+        && GetCopyActionCapability(copy).ActionId is "install.managed" or "install.client" or "open.client" or "open.store";
+    public string SelectedLaunchLabel => SelectedGameCopy is { } copy
+        ? LocalizationService.Translate(GetCopyActionCapability(copy).Label)
+        : LocalizationService.Translate("No available copy");
     public string? SelectedHeroArtwork => SelectedGame?.CoverPath ?? SelectedGame?.MetadataBackgroundPath ?? (SelectedGameCopy is { } copy ? Services.GameArtworkResolver.EpicBackground(copy) : null) ?? SelectedGame?.HeroArtworkSource;
     public string SelectedCopyPlaytimeStatus => SelectedGameCopy?.PlaytimeStatusLabel ?? "";
     public bool EpicOnlyInstalled

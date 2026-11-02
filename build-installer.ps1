@@ -1,20 +1,86 @@
+[CmdletBinding()]
+param(
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]*$')]
+    [string]$OutputDirectoryName = 'installer'
+)
+
 $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = $PSScriptRoot
 $projectPath = Join-Path $repositoryRoot 'src\LauncherLess.Desktop\LauncherLess.Desktop.csproj'
 $installerScript = Join-Path $repositoryRoot 'packaging\LauncherLess.iss'
-$publishDirectory = Join-Path $repositoryRoot 'artifacts\publish\win-x64'
 $dotnetLocal = Join-Path $repositoryRoot '.tools\dotnet\dotnet.exe'
+$artifactsRoot = [IO.Path]::GetFullPath((Join-Path $repositoryRoot 'artifacts'))
+$stagingBase = [IO.Path]::GetFullPath((Join-Path $artifactsRoot 'staging'))
+$runId = [Guid]::NewGuid().ToString('N')
+$stagingRoot = [IO.Path]::GetFullPath((Join-Path $stagingBase "launcherless-$runId"))
+$publishDirectory = Join-Path $stagingRoot 'publish'
+$stagedInstallerDirectory = Join-Path $stagingRoot 'installer'
+$finalInstallerDirectory = Join-Path $artifactsRoot $OutputDirectoryName
+
+function Assert-PlainDirectory([string]$PathToCheck) {
+    $directory = Get-Item -LiteralPath $PathToCheck -Force -ErrorAction Stop
+    if (-not $directory.PSIsContainer -or ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Se esperaba una carpeta normal, no un enlace: $PathToCheck"
+    }
+}
+
+function Assert-PlainFileOrMissing([string]$PathToCheck) {
+    if (-not (Test-Path -LiteralPath $PathToCheck)) { return }
+    $file = Get-Item -LiteralPath $PathToCheck -Force -ErrorAction Stop
+    if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Se esperaba un archivo normal, no un enlace o carpeta: $PathToCheck"
+    }
+}
+
+function Assert-PublishPayload([string]$PublishPath) {
+    $requiredFiles = @(
+        'LauncherLess.exe',
+        'SDL3.dll',
+        'SDL3-LICENSE.txt',
+        'HtmlAgilityPack-LICENSE.txt',
+        'engines/gogdl.exe',
+        'engines/legendary.exe',
+        'engines/GOGDL-GPL-3.0.txt',
+        'engines/LEGENDARY-GPL-3.0.txt',
+        'engines/THIRD_PARTY.md'
+    )
+    foreach ($relativePath in $requiredFiles) {
+        $candidate = Join-Path $PublishPath ($relativePath.Replace('/', [IO.Path]::DirectorySeparatorChar))
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+            throw "Falta un archivo requerido en el payload publicado: $relativePath"
+        }
+        Assert-PlainFileOrMissing $candidate
+        if ((Get-Item -LiteralPath $candidate).Length -le 0) {
+            throw "El archivo requerido está vacío: $relativePath"
+        }
+    }
+
+    $sourceDirectory = Join-Path $PublishPath 'engines/sources'
+    $sourceArchives = @(Get-ChildItem -LiteralPath $sourceDirectory -Filter '*.zip' -File -ErrorAction SilentlyContinue)
+    if ($sourceArchives.Count -lt 2) {
+        throw "Se esperaban los archivos de fuentes de gogdl y Legendary en: $sourceDirectory"
+    }
+    foreach ($archive in $sourceArchives) {
+        Assert-PlainFileOrMissing $archive.FullName
+        if ($archive.Length -le 0) { throw "El archivo de fuentes está vacío: $($archive.Name)" }
+    }
+
+    $entries = @(Get-ChildItem -LiteralPath $PublishPath -Force -Recurse)
+    $linkedEntry = $entries | Where-Object { ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 } | Select-Object -First 1
+    if ($linkedEntry) { throw "El payload no puede incluir enlaces: $($linkedEntry.FullName)" }
+
+    $forbiddenPattern = '(?i)(^|[\\/])(logs?|secrets?)([\\/]|$)|\.(pdb|db|db-shm|db-wal|log|user|suo)$|(^|[\\/])(pending-session|refresh-token|access-token)(\.[^\\/]*)?$'
+    $forbidden = $entries | Where-Object { -not $_.PSIsContainer -and $_.FullName -match $forbiddenPattern } | Select-Object -First 1
+    if ($forbidden) { throw "El payload contiene un archivo excluido: $($forbidden.FullName)" }
+}
 
 [xml]$project = Get-Content -LiteralPath $projectPath -Raw
-$version = $project.Project.PropertyGroup.Version
-if ([string]::IsNullOrWhiteSpace($version)) {
-    throw 'No se encontró la versión en el proyecto de escritorio.'
+$version = [string]$project.Project.PropertyGroup.Version
+if ($version -notmatch '^(?<numeric>\d+\.\d+\.\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$') {
+    throw "La versión '$version' debe ser SemVer con al menos major.minor.patch."
 }
-$installerVersion = $project.Project.PropertyGroup.InstallerVersion
-if ([string]::IsNullOrWhiteSpace($installerVersion)) {
-    $installerVersion = $version
-}
+$numericVersion = "$($Matches.numeric).0"
 
 $dotnet = if (Test-Path -LiteralPath $dotnetLocal) {
     $dotnetLocal
@@ -35,25 +101,86 @@ if (-not $iscc) {
     throw 'Falta Inno Setup 6. Instálalo con: winget install --id JRSoftware.InnoSetup -e --scope user'
 }
 
-New-Item -ItemType Directory -Path $publishDirectory -Force | Out-Null
-& $dotnet publish $projectPath --configuration Release --runtime win-x64 --self-contained true --output $publishDirectory -p:DebugSymbols=false -p:DebugType=None
-if ($LASTEXITCODE -ne 0) {
-    throw "La publicación de LauncherLess terminó con el código $LASTEXITCODE."
-}
-Remove-Item -LiteralPath (Join-Path $publishDirectory 'LauncherLess.pdb') -Force -ErrorAction SilentlyContinue
-
-& $iscc "/DAppVersion=$installerVersion" $installerScript
-if ($LASTEXITCODE -ne 0) {
-    throw "La creación del instalador terminó con el código $LASTEXITCODE."
+$resolvedStageBase = [IO.Path]::GetFullPath($stagingBase).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+$resolvedStageRoot = [IO.Path]::GetFullPath($stagingRoot).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+if (-not $resolvedStageRoot.StartsWith($resolvedStageBase + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+    throw "La ruta temporal queda fuera del staging autorizado: $resolvedStageRoot"
 }
 
-$installerPath = Join-Path $repositoryRoot "artifacts\installer\LauncherLess-Setup-$installerVersion.exe"
-if (-not (Test-Path -LiteralPath $installerPath)) {
-    throw "No se encontró el instalador esperado: $installerPath"
-}
+try {
+    New-Item -ItemType Directory -Path $artifactsRoot -Force | Out-Null
+    Assert-PlainDirectory $artifactsRoot
+    New-Item -ItemType Directory -Path $stagingBase -Force | Out-Null
+    Assert-PlainDirectory $stagingBase
+    if (Test-Path -LiteralPath $stagingRoot) { throw "La ruta temporal ya existe y no se reutilizará: $stagingRoot" }
+    New-Item -ItemType Directory -Path $stagingRoot | Out-Null
+    Assert-PlainDirectory $stagingRoot
+    New-Item -ItemType Directory -Path $publishDirectory | Out-Null
+    Assert-PlainDirectory $publishDirectory
+    New-Item -ItemType Directory -Path $stagedInstallerDirectory | Out-Null
+    Assert-PlainDirectory $stagedInstallerDirectory
+    if (Test-Path -LiteralPath $finalInstallerDirectory) {
+        Assert-PlainDirectory $finalInstallerDirectory
+    } else {
+        New-Item -ItemType Directory -Path $finalInstallerDirectory | Out-Null
+        Assert-PlainDirectory $finalInstallerDirectory
+    }
 
-$installer = Get-Item -LiteralPath $installerPath
-$hash = Get-FileHash -LiteralPath $installerPath -Algorithm SHA256
-Write-Host "Instalador: $($installer.FullName)"
-Write-Host "Tamaño: $([Math]::Round($installer.Length / 1MB, 2)) MB"
-Write-Host "SHA-256: $($hash.Hash)"
+    & $dotnet publish $projectPath --configuration Release --runtime win-x64 --self-contained true --output $publishDirectory `
+        -p:DebugSymbols=false -p:DebugType=None "-p:Version=$version"
+    if ($LASTEXITCODE -ne 0) {
+        throw "La publicación de LauncherLess terminó con el código $LASTEXITCODE."
+    }
+    Remove-Item -LiteralPath (Join-Path $publishDirectory 'LauncherLess.pdb') -Force -ErrorAction SilentlyContinue
+    Assert-PublishPayload $publishDirectory
+
+    & $iscc "/DAppVersion=$version" "/DAppVersionNumeric=$numericVersion" "/DPublishDir=$publishDirectory" "/DInstallerDir=$stagedInstallerDirectory" $installerScript
+    if ($LASTEXITCODE -ne 0) {
+        throw "La creación del instalador terminó con el código $LASTEXITCODE."
+    }
+
+    $stagedInstaller = Join-Path $stagedInstallerDirectory "LauncherLess-Setup-$version.exe"
+    if (-not (Test-Path -LiteralPath $stagedInstaller -PathType Leaf)) {
+        throw "No se encontró el instalador esperado en el staging: $stagedInstaller"
+    }
+    $installerPath = Join-Path $finalInstallerDirectory "LauncherLess-Setup-$version.exe"
+    Assert-PlainFileOrMissing $installerPath
+    Copy-Item -LiteralPath $stagedInstaller -Destination $installerPath -Force
+    Assert-PlainFileOrMissing $installerPath
+
+    $payloadFiles = @(Get-ChildItem -LiteralPath $publishDirectory -File -Recurse | Sort-Object FullName | ForEach-Object {
+        [pscustomobject]@{
+            Path = $_.FullName.Substring(([IO.Path]::GetFullPath($publishDirectory).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar).Length).Replace('\', '/')
+            Bytes = $_.Length
+            SHA256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+        }
+    })
+    $installer = Get-Item -LiteralPath $installerPath
+    $installerHash = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash
+    $manifest = [pscustomobject]@{
+        Version = $version
+        CreatedAtUtc = [DateTime]::UtcNow.ToString('O')
+        Installer = [pscustomobject]@{ Path = $installer.Name; Bytes = $installer.Length; SHA256 = $installerHash }
+        PublishedFiles = $payloadFiles
+    }
+    $manifestPath = Join-Path $finalInstallerDirectory "LauncherLess-Setup-$version.manifest.json"
+    Assert-PlainFileOrMissing $manifestPath
+    $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+
+    Write-Host "Instalador: $($installer.FullName)"
+    Write-Host "Tamaño: $([Math]::Round($installer.Length / 1MB, 2)) MB"
+    Write-Host "SHA-256: $installerHash"
+    Write-Host "Manifiesto: $manifestPath"
+}
+finally {
+    if (Test-Path -LiteralPath $stagingRoot -PathType Container) {
+        $cleanupPath = [IO.Path]::GetFullPath($stagingRoot).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+        if ($cleanupPath.StartsWith($resolvedStageBase + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+            Assert-PlainDirectory $resolvedStageBase
+            Assert-PlainDirectory $cleanupPath
+            Remove-Item -LiteralPath $cleanupPath -Recurse -Force
+        } else {
+            throw "No se limpiará la ruta temporal porque sale del staging autorizado: $cleanupPath"
+        }
+    }
+}

@@ -10,6 +10,8 @@ namespace LauncherLess.Desktop.Services.Achievements;
 public sealed class AchievementIconCache : IDisposable
 {
     private const int MaximumImageBytes = 3 * 1024 * 1024;
+    private const int MaximumSourceDimension = 2048;
+    private const long MaximumSourcePixels = 4_194_304;
     private readonly string _root;
     private readonly SemaphoreSlim _downloads = new(3, 3);
     private readonly HttpClient _http = new(new HttpClientHandler { AllowAutoRedirect = false })
@@ -42,7 +44,7 @@ public sealed class AchievementIconCache : IDisposable
         {
             if (GetCachedPath(url) is not null) return;
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-            request.Headers.UserAgent.ParseAdd("LauncherLess/0.7 achievement-image-cache");
+            request.Headers.UserAgent.ParseAdd(LauncherLess.Desktop.Services.ProductIdentity.UserAgent("achievement-image-cache"));
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             if (response.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.PartialContent)
                 || response.Content.Headers.ContentLength is > MaximumImageBytes) return;
@@ -59,11 +61,23 @@ public sealed class AchievementIconCache : IDisposable
             if (!IsImage(bytes)) return;
             try
             {
+                // Read container metadata without materializing the pixel buffer, then decode only
+                // after the dimensions are known to fit the achievement-icon budget.
+                using (var headerStream = new MemoryStream(bytes, writable: false))
+                {
+                    var header = BitmapDecoder.Create(headerStream,
+                        BitmapCreateOptions.DelayCreation | BitmapCreateOptions.PreservePixelFormat,
+                        BitmapCacheOption.None);
+                    var frame = header.Frames.FirstOrDefault();
+                    if (frame is null || frame.PixelWidth <= 0 || frame.PixelHeight <= 0
+                        || frame.PixelWidth > MaximumSourceDimension || frame.PixelHeight > MaximumSourceDimension
+                        || (long)frame.PixelWidth * frame.PixelHeight > MaximumSourcePixels) return;
+                }
                 using var imageStream = new MemoryStream(bytes, writable: false);
-                var decoder = BitmapDecoder.Create(imageStream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                if (decoder.Frames.Count == 0 || decoder.Frames[0].PixelWidth <= 0 || decoder.Frames[0].PixelHeight <= 0
-                    || decoder.Frames[0].PixelWidth > 30000 || decoder.Frames[0].PixelHeight > 30000
-                    || (long)decoder.Frames[0].PixelWidth * decoder.Frames[0].PixelHeight > 120_000_000) return;
+                var decoded = BitmapDecoder.Create(imageStream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                if (decoded.Frames.Count == 0 || decoded.Frames[0].PixelWidth > MaximumSourceDimension
+                    || decoded.Frames[0].PixelHeight > MaximumSourceDimension
+                    || (long)decoded.Frames[0].PixelWidth * decoded.Frames[0].PixelHeight > MaximumSourcePixels) return;
             }
             catch (Exception exception) when (exception is NotSupportedException or InvalidOperationException or System.IO.IOException)
             {

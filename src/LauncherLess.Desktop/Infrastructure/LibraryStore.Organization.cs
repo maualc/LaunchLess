@@ -1,6 +1,7 @@
 using LauncherLess.Desktop.Models;
 using Microsoft.Data.Sqlite;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -8,6 +9,11 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public sealed partial class LibraryStore
 {
+    private readonly object _duplicateSuggestionsCacheGate = new();
+    private string? _duplicateSuggestionsCacheKey;
+    private IReadOnlyList<DuplicateSuggestionPair> _duplicateSuggestionsCache = [];
+    private sealed record DuplicateSuggestionPair(long FirstGameId, long SecondGameId, double Similarity);
+
     private static readonly HashSet<string> EditionMarkers = new(StringComparer.OrdinalIgnoreCase)
     {
         "goty", "game", "year", "deluxe", "ultimate", "collector", "collectors", "complete",
@@ -19,27 +25,137 @@ public sealed partial class LibraryStore
         var games = (await GetGamesAsync("", "all", AllCollectionsId, ct))
             .Concat(await GetGamesAsync("", "hidden", AllCollectionsId, ct))
             .GroupBy(game => game.Id).Select(group => group.First()).ToArray();
-        return await Task.Run<IReadOnlyList<DuplicateSuggestion>>(() =>
+        var signature = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', games
+            .OrderBy(game => game.Id).Select(game => $"{game.Id}\0{game.Platform}\0{game.Title}")))));
+        IReadOnlyList<DuplicateSuggestionPair>? cached;
+        lock (_duplicateSuggestionsCacheGate)
+            cached = string.Equals(signature, _duplicateSuggestionsCacheKey, StringComparison.Ordinal) ? _duplicateSuggestionsCache : null;
+        if (cached is null)
         {
-            var normalized = games.Select(game =>
+            cached = await Task.Run<IReadOnlyList<DuplicateSuggestionPair>>(() => FindDuplicateSuggestions(games, ct), ct);
+            lock (_duplicateSuggestionsCacheGate)
             {
-                var title = NormalizeTitle(game.Title);
-                return (Game: game, Markers: EditionMarkersIn(title), Base: string.Join(' ', title.Split(' ').Where(token => !EditionMarkers.Contains(token))));
-            }).ToArray();
-            var suggestions = new List<DuplicateSuggestion>();
-            for (var i = 0; i < normalized.Length; i++)
+                _duplicateSuggestionsCacheKey = signature;
+                _duplicateSuggestionsCache = cached;
+            }
+        }
+        var current = games.ToDictionary(game => game.Id);
+        return cached.Where(pair => current.ContainsKey(pair.FirstGameId) && current.ContainsKey(pair.SecondGameId))
+            .Select(pair => new DuplicateSuggestion(current[pair.FirstGameId], current[pair.SecondGameId], pair.Similarity)).ToArray();
+    }
+
+    private static IReadOnlyList<DuplicateSuggestionPair> FindDuplicateSuggestions(IReadOnlyList<Game> games, CancellationToken ct)
+    {
+        var normalized = games.Select(game =>
+        {
+            var title = NormalizeTitle(game.Title);
+            var markers = EditionMarkersIn(title);
+            var baseTitle = string.Join(' ', title.Split(' ').Where(token => !EditionMarkers.Contains(token)));
+            return new DuplicateCandidate(game.Id, NormalizeTitle(game.Platform),
+                string.Join('|', markers.Order(StringComparer.Ordinal)), baseTitle, CreateTrigrams(baseTitle));
+        }).Where(candidate => candidate.BaseTitle.Length is >= 4 and <= 512).ToArray();
+
+        var groups = normalized.GroupBy(candidate => (candidate.Platform, candidate.EditionKey));
+        var results = new List<DuplicateSuggestionPair>();
+        foreach (var group in groups)
+        {
+            ct.ThrowIfCancellationRequested();
+            var candidates = group.OrderBy(candidate => candidate.GameId).ToArray();
+            var postings = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+            var exact = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+            for (var index = 0; index < candidates.Length; index++)
             {
-                ct.ThrowIfCancellationRequested();
-                for (var j = i + 1; j < normalized.Length; j++)
+                if (!exact.TryGetValue(candidates[index].BaseTitle, out var equal)) exact[candidates[index].BaseTitle] = equal = [];
+                equal.Add(index);
+                foreach (var gram in candidates[index].Trigrams)
                 {
-                    var left = normalized[i]; var right = normalized[j];
-                    if (!left.Markers.SetEquals(right.Markers) || left.Base.Length < 4 || right.Base.Length < 4) continue;
-                    var similarity = Similarity(left.Base, right.Base);
-                    if (similarity >= 0.84) suggestions.Add(new DuplicateSuggestion(left.Game, right.Game, similarity));
+                    if (!postings.TryGetValue(gram, out var members)) postings[gram] = members = [];
+                    members.Add(index);
                 }
             }
-            return suggestions.OrderByDescending(item => item.Similarity).ThenBy(item => item.First.Title, StringComparer.OrdinalIgnoreCase).Take(200).ToArray();
-        }, ct);
+
+            var exactPairBudget = 200;
+            foreach (var duplicates in exact.Values)
+            {
+                for (var left = 0; left < duplicates.Count; left++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    for (var right = left + 1; right < duplicates.Count && exactPairBudget > 0; right++)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        results.Add(new DuplicateSuggestionPair(candidates[duplicates[left]].GameId, candidates[duplicates[right]].GameId, 1d));
+                        exactPairBudget--;
+                    }
+                    if (exactPairBudget == 0) break;
+                }
+            }
+
+            var distanceLeft = new int[513];
+            var distanceRight = new int[513];
+            for (var i = 0; i < candidates.Length; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var neighboring = new HashSet<int>();
+                foreach (var gram in candidates[i].Trigrams)
+                {
+                    if (!postings.TryGetValue(gram, out var members) || members.Count > 96) continue;
+                    foreach (var j in members)
+                        if (j > i) neighboring.Add(j);
+                }
+                foreach (var j in neighboring)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var left = candidates[i]; var right = candidates[j];
+                    if (left.BaseTitle == right.BaseTitle) continue;
+                    var maximumLength = Math.Max(left.BaseTitle.Length, right.BaseTitle.Length);
+                    var maximumEdits = (int)Math.Floor(maximumLength * 0.16d);
+                    if (Math.Abs(left.BaseTitle.Length - right.BaseTitle.Length) > maximumEdits) continue;
+                    var distance = BoundedLevenshtein(left.BaseTitle, right.BaseTitle, maximumEdits, distanceLeft, distanceRight);
+                    if (distance > maximumEdits) continue;
+                    var similarity = 1d - (double)distance / maximumLength;
+                    results.Add(new DuplicateSuggestionPair(left.GameId, right.GameId, similarity));
+                }
+                if (results.Count >= 400)
+                    results = results.OrderByDescending(item => item.Similarity).ThenBy(item => item.FirstGameId).ThenBy(item => item.SecondGameId).Take(200).ToList();
+            }
+        }
+        return results.OrderByDescending(item => item.Similarity).ThenBy(item => item.FirstGameId).ThenBy(item => item.SecondGameId).Take(200).ToArray();
+    }
+
+    private sealed record DuplicateCandidate(long GameId, string Platform, string EditionKey,
+        string BaseTitle, string[] Trigrams);
+
+    private static string[] CreateTrigrams(string value)
+    {
+        var grams = new HashSet<string>(StringComparer.Ordinal);
+        for (var index = 0; index <= value.Length - 3; index++) grams.Add(value.Substring(index, 3));
+        return grams.ToArray();
+    }
+
+    private static int BoundedLevenshtein(string left, string right, int maximumEdits, int[] previous, int[] current)
+    {
+        if (left == right) return 0;
+        var m = right.Length;
+        var infinity = maximumEdits + 1;
+        Array.Fill(previous, infinity, 0, m + 1);
+        for (var column = 0; column <= Math.Min(m, maximumEdits); column++) previous[column] = column;
+        for (var row = 1; row <= left.Length; row++)
+        {
+            Array.Fill(current, infinity, 0, m + 1);
+            if (row <= maximumEdits) current[0] = row;
+            var start = Math.Max(1, row - maximumEdits);
+            var end = Math.Min(m, row + maximumEdits);
+            var rowMinimum = infinity;
+            for (var column = start; column <= end; column++)
+            {
+                current[column] = Math.Min(Math.Min(current[column - 1] + 1, previous[column] + 1),
+                    previous[column - 1] + (left[row - 1] == right[column - 1] ? 0 : 1));
+                rowMinimum = Math.Min(rowMinimum, current[column]);
+            }
+            if (rowMinimum > maximumEdits) return infinity;
+            (previous, current) = (current, previous);
+        }
+        return previous[m];
     }
 
     public async Task MergeGamesAsync(long keepGameId, long mergeGameId, CancellationToken ct = default)
@@ -263,16 +379,4 @@ public sealed partial class LibraryStore
     private static IEnumerable<string> ParseTags(string value) => value.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(tag => tag.Length > 0);
     private static string NormalizeTitle(string value) => Regex.Replace(value.Normalize(NormalizationForm.FormKC).ToLowerInvariant(), "[^\\p{L}\\p{N}]+", " ").Trim();
     private static HashSet<string> EditionMarkersIn(string value) => value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(EditionMarkers.Contains).ToHashSet(StringComparer.OrdinalIgnoreCase);
-    private static double Similarity(string left, string right)
-    {
-        if (left == right) return 1;
-        var previous = Enumerable.Range(0, right.Length + 1).ToArray();
-        for (var i = 1; i <= left.Length; i++)
-        {
-            var current = new int[right.Length + 1]; current[0] = i;
-            for (var j = 1; j <= right.Length; j++) current[j] = Math.Min(Math.Min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + (left[i - 1] == right[j - 1] ? 0 : 1));
-            previous = current;
-        }
-        return 1d - (double)previous[right.Length] / Math.Max(left.Length, right.Length);
-    }
 }

@@ -3412,4 +3412,62 @@ Etiquetas: {4} · {5}</value>
   <data name="T_35cdcd81f030d5a46935" xml:space="preserve"><value>Clic</value></data>
   <data name="T_80b26f920e37575b73b8" xml:space="preserve"><value>Controles</value></data>
   <data name="T_f8bef79bf7affd8f0c29" xml:space="preserve"><value>Buscar/teclado</value></data>
+  <data name="T_0754a588cceed9d12738" xml:space="preserve"><value>Necesita la cuenta original</value></data>
+  <data name="T_f0742e3a82fe8b57c37b" xml:space="preserve"><value>Requiere revisión</value></data>
+  <data name="T_169c07394203fc5458ac" xml:space="preserve"><value>La tarea pertenece a otra cuenta de tienda. Reconecta la cuenta original para reanudarla.</value></data>
+  <data name="T_d22fb4aba9831577bb56" xml:space="preserve"><value>El juego o la biblioteca han cambiado. Revisa esta tarea antes de continuar.</value></data>
+  <data name="T_9d3e75f8132394d45907" xml:space="preserve"><value>Desconectar acceso de descarga</value></data>
+  <data name="T_0b8a99b2d154de689877" xml:space="preserve"><value>GOG no devolvió una identidad de cuenta verificable. Vuelve a autorizar la cuenta.</value></data>
+  <data name="T_26327767dfbd9abdf5b0" xml:space="preserve"><value>La autorización GOG pertenece a otra cuenta que la biblioteca conectada. Se conservaron las credenciales anteriores.</value></data>
+  <data name="T_300294f82f80b3193f26" xml:space="preserve"><value>Sincroniza primero la biblioteca de GOG para comprobar a qué cuenta pertenece la autorización de descargas.</value></data>
+  <data name="T_8cb4992df5010e70a36a" xml:space="preserve"><value>Se desconectó la autorización de descargas GOG; la biblioteca y las compras siguen conectadas.</value></data>
+  <data name="T_9dd6860b179d2d3b74bc" xml:space="preserve"><value>El idioma del contenido es independiente del idioma de la interfaz. La estimación se actualizará al cambiarlo.</value></data>
+  <data name="T_4f65cd63b24c81f1a15a" xml:space="preserve"><value>Legendary no expone una selección verificable de idiomas o componentes; se usarán los ajustes predeterminados del juego.</value></data>
+  <data name="T_639888c2d1f23a337a27" xml:space="preserve"><value>Transferencia estimada</value></data>
+  <data name="T_00bd3d79a4de24d48311" xml:space="preserve"><value>Tamaño instalado estimado</value></data>
+  <data name="T_29b32aa4d71edee0063a" xml:space="preserve"><value>El tamaño de transferencia no equivale al espacio libre necesario; el motor comprobará el disco antes de instalar.</value></data>
+  <data name="T_8a3d2fe387b631a416cf" xml:space="preserve"><value>El motor comprobará el espacio en disco antes de instalar; no hay una estimación disponible.</value></data>
+  <data name="T_aa82d062d499d3181611" xml:space="preserve"><value>gogdl informa de los tamaños del manifiesto; el espacio temporal exacto depende de los archivos existentes.</value></data>
+  <data name="T_f8992929922c44657b3a" xml:space="preserve"><value>Incluye el contenido neutro y el idioma seleccionado; el espacio temporal exacto depende de los archivos existentes.</value></data>
+  <data name="T_071de33bc53b1c45bde8" xml:space="preserve"><value>Según el manifiesto de GOG, este juego no ofrece el idioma de contenido seleccionado.</value></data>
+  <data name="T_a7cb40aa5df32b220bde" xml:space="preserve"><value>gogdl no devolvió el esquema de tamaños esperado.</value></data>
+  <data name="T_af26c95793d83f386e5a" xml:space="preserve"><value>gogdl devolvió un formato de tamaño no reconocido.</value></data>
+  <data name="T_d9ff5dffd92ed2fa2cab" xml:space="preserve"><value>gogdl no encontró tamaños para el idioma seleccionado.</value></data>
+  <data name="T_65a4c8bdf3deca58831d" xml:space="preserve"><value>gogdl no pudo estimar el contenido de este juego.</value></data>
+  <data name="T_d68410702fd3f46ef402" xml:space="preserve"><value>Conecta la cuenta GOG propietaria para calcular una estimación.</value></data>
+  <data name="T_980177e68e824cc1a437" xml:space="preserve"><value>gogdl devolvió una respuesta de estimación ilegible.</value></data>
+  <data name="T_7b8d3de7fff3e3ee56b6" xml:space="preserve"><value>El tamaño informado por gogdl supera el límite admitido.</value></data>
+  <data name="T_9b55b7bd3865dae56a4a" xml:space="preserve"><value>No se pudo guardar el cambio: {0}</value></data>
+  <data name="T_690604f97fd36b76b25b" xml:space="preserve"><value>No se pudo completar la acción: {0}</value></data>
+  <data name="T_6f300d850887794ff52c" xml:space="preserve"><value>Se guardaron los favoritos, pero no se pudo actualizar la biblioteca. Actualízala para ver los datos recientes.</value></data>
+  <data name="T_e8c655a97b8f0b84d1ca" xml:space="preserve"><value>Se guardó el estado oculto, pero no se pudo actualizar la biblioteca. Actualízala para ver los datos recientes.</value></data>
+  <data name="T_2ac9b850867fe94893bf" xml:space="preserve"><value>Copia retirada de la biblioteca</value></data>
+  <data name="T_ff09483495a3d533df61" xml:space="preserve"><value>Retirada</value></data>
+  <data name="T_8b4617b5dbc1fcbeb7f5" xml:space="preserve"><value>Restaura esta copia desde Organizar juegos para volver a usarla.</value></data>
+  <data name="T_4e7830017816976bdf6a" xml:space="preserve"><value>Retirar una copia la oculta de uso y de nuevas importaciones; conserva sesiones, historial y archivos. No desinstala el juego.</value></data>
+  <data name="T_ad621c93f8ab9cdd5dce" xml:space="preserve"><value>Retirar copia</value></data>
+  <data name="T_2c57c1d6c71a26c53e83" xml:space="preserve"><value>Restaurar copia</value></data>
+  <data name="T_64cc93eba23d8188d2cb" xml:space="preserve"><value>Confirmar cambio de copia</value></data>
+  <data name="T_5a90aa6aa9e4aaa6880c" xml:space="preserve"><value>Retirar «{0}» de {1}?
+
+Se conservarán los archivos, las sesiones y el historial. La operación se bloqueará si hay una partida o un trabajo activo.</value></data>
+  <data name="T_68cef33235b17a79c95f" xml:space="preserve"><value>Restaurar «{0}» de {1}?</value></data>
+  <data name="T_84df4eff593a0ff8605b" xml:space="preserve"><value>Selecciona una colección.</value></data>
+  <data name="T_c1840d30f9d219bec962" xml:space="preserve"><value>Renombrar colección</value></data>
+  <data name="T_a6fb39389e04192d9383" xml:space="preserve"><value>Borrar colección</value></data>
+  <data name="T_ed5202bb8a6592af50d2" xml:space="preserve"><value>Confirmar borrado de colección</value></data>
+  <data name="T_2e0f4edabfcb8c88a23d" xml:space="preserve"><value>Borrar «{0}»?
+
+Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.</value></data>
+  <data name="T_012ccc7225af838c7ef0" xml:space="preserve"><value>Copias</value></data>
+  <data name="T_b54e3c905e30a74001b2" xml:space="preserve"><value>Renombrar conserva la selección y las membresías. Borrar una colección solo borra sus membresías; los juegos y filtros guardados se conservan.</value></data>
+  <data name="T_ff1b73d47a2ad02b6d9c" xml:space="preserve"><value>El nombre debe tener entre 1 y 80 caracteres.</value></data>
+  <data name="T_89821a12058bcba0ea86" xml:space="preserve"><value>La colección no existe o ya hay otra con ese nombre.</value></data>
+  <data name="T_4156177bdf895a21f209" xml:space="preserve"><value>La colección ya no existe.</value></data>
+  <data name="T_1ebba8c3e3a5bad88708" xml:space="preserve"><value>Cierra el juego antes de retirar esta copia.</value></data>
+  <data name="T_1341c7b7a9fae262097c" xml:space="preserve"><value>Resuelve o cancela el trabajo de descarga antes de retirar esta copia. Sus archivos parciales se conservarán.</value></data>
+  <data name="T_3fee6d5098ac88839a6f" xml:space="preserve"><value>Esta copia se ha retirado. Restáurala antes de iniciarla.</value></data>
+  <data name="T_7a6be2310ee45fd5404d" xml:space="preserve"><value>Copia retirada</value></data>
+  <data name="T_7ff359cddfd18948087b" xml:space="preserve"><value>Restaura la copia antes de desinstalarla.</value></data>
+  <data name="T_dea7c94ee6bd45d7f38e" xml:space="preserve"><value>Restaura esta copia desde Organizar juegos antes de instalarla.</value></data>
 </root>

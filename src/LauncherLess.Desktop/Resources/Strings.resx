@@ -3412,4 +3412,62 @@ Tags: {4} · {5}</value>
   <data name="T_35cdcd81f030d5a46935" xml:space="preserve"><value>Click</value></data>
   <data name="T_80b26f920e37575b73b8" xml:space="preserve"><value>Controls</value></data>
   <data name="T_f8bef79bf7affd8f0c29" xml:space="preserve"><value>Search / keyboard</value></data>
+  <data name="T_0754a588cceed9d12738" xml:space="preserve"><value>Needs original account</value></data>
+  <data name="T_f0742e3a82fe8b57c37b" xml:space="preserve"><value>Review required</value></data>
+  <data name="T_169c07394203fc5458ac" xml:space="preserve"><value>The job belongs to a different store account. Reconnect the original account to resume it.</value></data>
+  <data name="T_d22fb4aba9831577bb56" xml:space="preserve"><value>The game copy or library changed. Review this job before continuing.</value></data>
+  <data name="T_9d3e75f8132394d45907" xml:space="preserve"><value>Disconnect download access</value></data>
+  <data name="T_0b8a99b2d154de689877" xml:space="preserve"><value>GOG did not provide a verifiable account identity. Authorize the account again.</value></data>
+  <data name="T_26327767dfbd9abdf5b0" xml:space="preserve"><value>This GOG authorization belongs to a different account than the connected library. The previous credentials were kept.</value></data>
+  <data name="T_300294f82f80b3193f26" xml:space="preserve"><value>Sync your GOG library first so the download authorization can be matched to an account.</value></data>
+  <data name="T_8cb4992df5010e70a36a" xml:space="preserve"><value>GOG download authorization was disconnected. The library and purchases remain connected.</value></data>
+  <data name="T_9dd6860b179d2d3b74bc" xml:space="preserve"><value>Content language is independent of interface language. The estimate updates when you change it.</value></data>
+  <data name="T_4f65cd63b24c81f1a15a" xml:space="preserve"><value>Legendary does not expose verified language or component selection; the game's default settings will be used.</value></data>
+  <data name="T_639888c2d1f23a337a27" xml:space="preserve"><value>Estimated transfer</value></data>
+  <data name="T_00bd3d79a4de24d48311" xml:space="preserve"><value>Estimated installed size</value></data>
+  <data name="T_29b32aa4d71edee0063a" xml:space="preserve"><value>Transfer size is not the required free space; the engine checks disk space before installing.</value></data>
+  <data name="T_8a3d2fe387b631a416cf" xml:space="preserve"><value>The engine checks disk space before installing; an estimate is not available.</value></data>
+  <data name="T_aa82d062d499d3181611" xml:space="preserve"><value>gogdl reports manifest sizes; exact temporary space depends on files already present.</value></data>
+  <data name="T_f8992929922c44657b3a" xml:space="preserve"><value>This includes neutral content and the selected language; exact temporary space depends on files already present.</value></data>
+  <data name="T_071de33bc53b1c45bde8" xml:space="preserve"><value>This game does not offer the selected content language according to the GOG manifest.</value></data>
+  <data name="T_a7cb40aa5df32b220bde" xml:space="preserve"><value>gogdl did not return the expected size schema.</value></data>
+  <data name="T_af26c95793d83f386e5a" xml:space="preserve"><value>gogdl returned an unrecognized size format.</value></data>
+  <data name="T_d9ff5dffd92ed2fa2cab" xml:space="preserve"><value>gogdl did not find sizes for the selected language.</value></data>
+  <data name="T_65a4c8bdf3deca58831d" xml:space="preserve"><value>gogdl could not estimate this game's content.</value></data>
+  <data name="T_d68410702fd3f46ef402" xml:space="preserve"><value>Connect the owning GOG account to calculate an estimate.</value></data>
+  <data name="T_980177e68e824cc1a437" xml:space="preserve"><value>gogdl returned an unreadable estimate response.</value></data>
+  <data name="T_7b8d3de7fff3e3ee56b6" xml:space="preserve"><value>The size reported by gogdl exceeds the supported limit.</value></data>
+  <data name="T_9b55b7bd3865dae56a4a" xml:space="preserve"><value>Could not save this change: {0}</value></data>
+  <data name="T_690604f97fd36b76b25b" xml:space="preserve"><value>Could not complete this action: {0}</value></data>
+  <data name="T_6f300d850887794ff52c" xml:space="preserve"><value>The favorite was saved, but the library view could not refresh. Refresh the library to see the latest data.</value></data>
+  <data name="T_e8c655a97b8f0b84d1ca" xml:space="preserve"><value>The hidden status was saved, but the library view could not refresh. Refresh the library to see the latest data.</value></data>
+  <data name="T_2ac9b850867fe94893bf" xml:space="preserve"><value>Retired copy in the library</value></data>
+  <data name="T_ff09483495a3d533df61" xml:space="preserve"><value>Retired</value></data>
+  <data name="T_8b4617b5dbc1fcbeb7f5" xml:space="preserve"><value>Restore this copy from Organize games to use it again.</value></data>
+  <data name="T_4e7830017816976bdf6a" xml:space="preserve"><value>Retiring a copy removes it from use and new imports; play sessions, history and files are kept. This does not uninstall the game.</value></data>
+  <data name="T_ad621c93f8ab9cdd5dce" xml:space="preserve"><value>Retire copy</value></data>
+  <data name="T_2c57c1d6c71a26c53e83" xml:space="preserve"><value>Restore copy</value></data>
+  <data name="T_64cc93eba23d8188d2cb" xml:space="preserve"><value>Confirm copy change</value></data>
+  <data name="T_5a90aa6aa9e4aaa6880c" xml:space="preserve"><value>Retire “{0}” from {1}?
+
+Files, play sessions and history will be kept. The action is blocked while the game or a download job is active.</value></data>
+  <data name="T_68cef33235b17a79c95f" xml:space="preserve"><value>Restore “{0}” from {1}?</value></data>
+  <data name="T_84df4eff593a0ff8605b" xml:space="preserve"><value>Select a collection.</value></data>
+  <data name="T_c1840d30f9d219bec962" xml:space="preserve"><value>Rename collection</value></data>
+  <data name="T_a6fb39389e04192d9383" xml:space="preserve"><value>Delete collection</value></data>
+  <data name="T_ed5202bb8a6592af50d2" xml:space="preserve"><value>Confirm collection deletion</value></data>
+  <data name="T_2e0f4edabfcb8c88a23d" xml:space="preserve"><value>Delete “{0}”?
+
+It will be removed from {1} game(s). Games and saved content will be kept.</value></data>
+  <data name="T_012ccc7225af838c7ef0" xml:space="preserve"><value>Copies</value></data>
+  <data name="T_b54e3c905e30a74001b2" xml:space="preserve"><value>Renaming keeps the selection and memberships. Deleting a collection removes only its memberships; games and saved filters are kept.</value></data>
+  <data name="T_ff1b73d47a2ad02b6d9c" xml:space="preserve"><value>The name must contain between 1 and 80 characters.</value></data>
+  <data name="T_89821a12058bcba0ea86" xml:space="preserve"><value>The collection does not exist or another collection already uses that name.</value></data>
+  <data name="T_4156177bdf895a21f209" xml:space="preserve"><value>The collection no longer exists.</value></data>
+  <data name="T_1ebba8c3e3a5bad88708" xml:space="preserve"><value>Close the game before retiring this copy.</value></data>
+  <data name="T_1341c7b7a9fae262097c" xml:space="preserve"><value>Resolve or cancel the download job before retiring this copy. Partial files will be kept.</value></data>
+  <data name="T_3fee6d5098ac88839a6f" xml:space="preserve"><value>This copy is retired. Restore it before launching.</value></data>
+  <data name="T_7a6be2310ee45fd5404d" xml:space="preserve"><value>Retired copy</value></data>
+  <data name="T_7ff359cddfd18948087b" xml:space="preserve"><value>Restore the copy before uninstalling it.</value></data>
+  <data name="T_dea7c94ee6bd45d7f38e" xml:space="preserve"><value>Restore this copy from Organize games before installing it.</value></data>
 </root>

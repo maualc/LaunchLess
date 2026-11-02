@@ -18,16 +18,19 @@ public partial class DownloadSetupWindow : Window
         new("ru-RU", "Русский"),
         new("de-DE", "Deutsch"),
         new("it-IT", "Italiano"),
-        new("zh-CN", "简体中文"),
+        new("zh-Hans", "简体中文"),
         new("ja-JP", "日本語")
     ];
 
     private readonly GameCopy _copy;
     private readonly string _initialOperation;
-    public long? EstimatedSizeBytes { get; private set; }
+    public DownloadSizeEstimate? Estimate { get; private set; }
     public string InstallLocation => PathInput.Text.Trim();
-    public string SelectedLanguage => LanguageInput.SelectedValue?.ToString() ?? "en-US";
+    public string SelectedLanguage => LanguageInput.IsEnabled
+        ? LanguageInput.SelectedValue?.ToString() ?? DownloadContentLanguage.DefaultCode
+        : "engine-default";
     public string SelectedOperation => OperationInput.SelectedValue?.ToString() ?? _initialOperation;
+    public event EventHandler? ContentLanguageChanged;
 
     public DownloadSetupWindow(Game game, GameCopy copy, string defaultLocation, string language, string operation)
     {
@@ -40,7 +43,12 @@ public partial class DownloadSetupWindow : Window
         PathInput.Text = copy.IsInstalled ? copy.WorkingDirectory : defaultLocation;
         LanguageInput.ItemsSource = DownloadLanguages;
         LanguageInput.SelectedValue = DownloadLanguages.FirstOrDefault(option =>
-            string.Equals(option.Code, language, StringComparison.OrdinalIgnoreCase))?.Code ?? "en-US";
+            string.Equals(option.Code, language, StringComparison.OrdinalIgnoreCase))?.Code ?? DownloadContentLanguage.DefaultCode;
+        LanguageInput.IsEnabled = copy.Store == "GOG";
+        LanguageHelpText.Text = copy.Store == "GOG"
+            ? LocalizationService.Translate("Content language is independent of interface language. The estimate updates when you change it.")
+            : LocalizationService.Translate("Legendary does not expose verified language or component selection; the game's default settings will be used.");
+        LanguageInput.SelectionChanged += (_, _) => ContentLanguageChanged?.Invoke(this, EventArgs.Empty);
         var operations = copy.IsInstalled
             ? new[] { new OperationOption("Update", LocalizationService.Translate("Actualizar")), new OperationOption("Repair", LocalizationService.Translate("Reparar")) }
             : new[] { new OperationOption("Install", LocalizationService.Translate("Instalar")) };
@@ -51,12 +59,22 @@ public partial class DownloadSetupWindow : Window
         UpdateSpace();
     }
 
-    public void SetEstimatedSize(long? bytes)
+    public void SetEstimatedSize(DownloadSizeEstimate? estimate)
     {
-        EstimatedSizeBytes = bytes;
-        EstimateText.Text = bytes is > 0
-            ? LocalizationService.Translate("Tamaño de descarga estimado") + ": " + FormatBytes(bytes.Value)
-            : LocalizationService.Translate("No se pudo calcular el tamaño. Comprueba el espacio libre antes de continuar.");
+        Estimate = estimate;
+        if (estimate?.DownloadBytes is > 0)
+        {
+            var detail = "≈ " + LocalizationService.Translate("Estimated transfer") + ": " + FormatBytes(estimate.DownloadBytes.Value);
+            if (estimate.InstalledBytes is > 0)
+                detail += " · ≈ " + LocalizationService.Translate("Estimated installed size") + ": " + FormatBytes(estimate.InstalledBytes.Value);
+            EstimateText.Text = detail + Environment.NewLine + LocalizationService.Translate(estimate.Note
+                ?? "gogdl reports manifest sizes; exact temporary space depends on files already present.")
+                + Environment.NewLine + LocalizationService.Translate("Transfer size is not the required free space; the engine checks disk space before installing.");
+            return;
+        }
+
+        EstimateText.Text = LocalizationService.Translate(estimate?.Note
+            ?? "The engine checks disk space before installing; an estimate is not available.");
     }
 
     private void PathInput_TextChanged(object sender, TextChangedEventArgs e) => UpdateSpace();
@@ -100,10 +118,9 @@ public partial class DownloadSetupWindow : Window
             var root = Path.GetPathRoot(path);
             if (string.IsNullOrWhiteSpace(root) || !DriveInfo.GetDrives().Any(drive => drive.IsReady && string.Equals(drive.RootDirectory.FullName, root, StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidOperationException("La unidad seleccionada no está disponible.");
-            if (new DriveInfo(root).AvailableFreeSpace < 512L * 1024 * 1024)
-                throw new InvalidOperationException("Quedan menos de 512 MB libres en la unidad de destino.");
-            if (EstimatedSizeBytes is > 0 && new DriveInfo(root).AvailableFreeSpace < EstimatedSizeBytes.Value)
-                throw new InvalidOperationException("No hay espacio libre suficiente para el tamaño estimado de esta descarga.");
+            var freeSpace = new DriveInfo(root).AvailableFreeSpace;
+            if (Estimate?.RequiredFreeBytes is > 0 && freeSpace < Estimate.RequiredFreeBytes.Value)
+                throw new InvalidOperationException("No hay espacio libre suficiente para el espacio requerido estimado.");
             DialogResult = true;
         }
         catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)

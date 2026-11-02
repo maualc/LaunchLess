@@ -1,4 +1,5 @@
 using System.Windows.Input;
+using System.Diagnostics;
 
 namespace LauncherLess.Desktop.ViewModels;
 
@@ -31,14 +32,38 @@ public sealed class RelayCommand<T>(Action<T> execute, Func<bool>? canExecute = 
     public void NotifyCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
 }
 
-public sealed class AsyncRelayCommand(Func<Task> execute, Func<bool>? canExecute = null) : ICommand
+public sealed class AsyncCommandFailureEventArgs(Exception exception) : EventArgs
+{
+    public Exception Exception { get; } = exception;
+}
+
+public sealed class AsyncRelayCommand(Func<Task> execute, Func<bool>? canExecute = null, Action<Exception>? onError = null) : ICommand
 {
     private bool _isRunning;
     public event EventHandler? CanExecuteChanged;
+    public event EventHandler<AsyncCommandFailureEventArgs>? ExecutionFailed;
 
     public bool CanExecute(object? parameter) => !_isRunning && (canExecute?.Invoke() ?? true);
 
-    public async void Execute(object? parameter) => await ExecuteAsync();
+    public async void Execute(object? parameter)
+    {
+        try { await ExecuteAsync(); }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            try
+            {
+                onError?.Invoke(error);
+                ExecutionFailed?.Invoke(this, new AsyncCommandFailureEventArgs(error));
+            }
+            catch (Exception reportingError)
+            {
+                Trace.TraceError("Async command error handler failed: {0}; original failure: {1}", reportingError, error);
+            }
+            if (onError is null && ExecutionFailed is null)
+                Trace.TraceError("Async command execution failed: {0}", error);
+        }
+    }
 
     public async Task ExecuteAsync()
     {

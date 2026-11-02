@@ -10,6 +10,110 @@ public sealed record GameDetailsUpdate(long GameId, string Title, string Platfor
 
 public sealed partial class LibraryStore
 {
+    public async Task SetGameCopyRetiredAsync(long copyId, bool retired, CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        var now = UtcNow();
+        string stableId;
+        string store;
+        string externalId;
+        string? providerNamespace;
+        string? catalogItemId;
+        string? artifactId;
+        string? accountExternalId;
+        bool wasRetired;
+        await using (var read = connection.CreateCommand())
+        {
+            read.Transaction = (SqliteTransaction)transaction;
+            read.CommandText = """
+                SELECT c.StableId,c.Store,c.ExternalId,c.ProviderNamespace,c.CatalogItemId,c.ArtifactId,c.IsRetired,
+                    (SELECT a.ExternalAccountId FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId
+                     WHERE o.GameCopyId=c.Id AND a.IsActive=1 AND o.IsPresent=1 ORDER BY a.Id LIMIT 1)
+                FROM GameCopies c WHERE c.Id=$copy;
+                """;
+            read.Parameters.AddWithValue("$copy", copyId);
+            await using var reader = await read.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct)) throw new InvalidOperationException("La copia ya no existe.");
+            stableId = reader.GetString(0); store = reader.GetString(1); externalId = reader.GetString(2);
+            providerNamespace = reader.IsDBNull(3) ? null : reader.GetString(3);
+            catalogItemId = reader.IsDBNull(4) ? null : reader.GetString(4);
+            artifactId = reader.IsDBNull(5) ? null : reader.GetString(5);
+            wasRetired = reader.GetInt64(6) != 0;
+            accountExternalId = reader.IsDBNull(7) ? null : reader.GetString(7);
+        }
+        if (wasRetired == retired) return;
+        if (retired)
+        {
+            await using var activeSession = connection.CreateCommand();
+            activeSession.Transaction = (SqliteTransaction)transaction;
+            activeSession.CommandText = "SELECT EXISTS(SELECT 1 FROM PlaySessions WHERE GameCopyId=$copy AND State='Running');";
+            activeSession.Parameters.AddWithValue("$copy", copyId);
+            if (Convert.ToInt64(await activeSession.ExecuteScalarAsync(ct)) != 0)
+                throw new InvalidOperationException("Cierra el juego antes de retirar esta copia.");
+
+            await using var activeJob = connection.CreateCommand();
+            activeJob.Transaction = (SqliteTransaction)transaction;
+            activeJob.CommandText = "SELECT State FROM DownloadJobs WHERE GameCopyId=$copy AND State NOT IN ('Completed','Failed','Cancelled') LIMIT 1;";
+            activeJob.Parameters.AddWithValue("$copy", copyId);
+            var jobState = await activeJob.ExecuteScalarAsync(ct) as string;
+            if (jobState is not null)
+                throw new InvalidOperationException("Resuelve o cancela el trabajo de descarga antes de retirar esta copia. Sus archivos parciales se conservarán.");
+
+            await using var update = connection.CreateCommand();
+            update.Transaction = (SqliteTransaction)transaction;
+            update.CommandText = "UPDATE GameCopies SET IsRetired=1,RetiredAtUtc=$now WHERE Id=$copy;";
+            update.Parameters.AddWithValue("$now", now); update.Parameters.AddWithValue("$copy", copyId);
+            await update.ExecuteNonQueryAsync(ct);
+            await using var saveIdentity = connection.CreateCommand();
+            saveIdentity.Transaction = (SqliteTransaction)transaction;
+            saveIdentity.CommandText = """
+                INSERT INTO RetiredCopies(CopyStableId,Store,ExternalId,ProviderNamespace,CatalogItemId,ArtifactId,AccountExternalId,RetiredAtUtc)
+                VALUES($stable,$store,$external,$namespace,$catalog,$artifact,$account,$now)
+                ON CONFLICT(CopyStableId) DO UPDATE SET Store=excluded.Store,ExternalId=excluded.ExternalId,
+                    ProviderNamespace=excluded.ProviderNamespace,CatalogItemId=excluded.CatalogItemId,
+                    ArtifactId=excluded.ArtifactId,AccountExternalId=excluded.AccountExternalId,RetiredAtUtc=excluded.RetiredAtUtc;
+                """;
+            saveIdentity.Parameters.AddWithValue("$stable", stableId); saveIdentity.Parameters.AddWithValue("$store", store);
+            saveIdentity.Parameters.AddWithValue("$external", externalId); saveIdentity.Parameters.AddWithValue("$namespace", providerNamespace ?? "");
+            saveIdentity.Parameters.AddWithValue("$catalog", catalogItemId ?? ""); saveIdentity.Parameters.AddWithValue("$artifact", artifactId ?? "");
+            saveIdentity.Parameters.AddWithValue("$account", (object?)accountExternalId ?? DBNull.Value); saveIdentity.Parameters.AddWithValue("$now", now);
+            await saveIdentity.ExecuteNonQueryAsync(ct);
+        }
+        else
+        {
+            await using var restore = connection.CreateCommand();
+            restore.Transaction = (SqliteTransaction)transaction;
+            restore.CommandText = "UPDATE GameCopies SET IsRetired=0,RetiredAtUtc=NULL WHERE Id=$copy; DELETE FROM RetiredCopies WHERE CopyStableId=$stable;";
+            restore.Parameters.AddWithValue("$copy", copyId); restore.Parameters.AddWithValue("$stable", stableId);
+            await restore.ExecuteNonQueryAsync(ct);
+        }
+        await transaction.CommitAsync(ct);
+    }
+
+    public async Task RenameCollectionAsync(long collectionId, string name, CancellationToken ct = default)
+    {
+        var normalized = name.Trim();
+        if (normalized.Length is < 1 or > 80 || normalized is AllCollectionsId or "__hidden__")
+            throw new ArgumentException("El nombre debe tener entre 1 y 80 caracteres.", nameof(name));
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Collections SET Name=$name WHERE Id=$id AND NOT EXISTS(SELECT 1 FROM Collections WHERE Name=$name COLLATE NOCASE AND Id<>$id);";
+        command.Parameters.AddWithValue("$name", normalized); command.Parameters.AddWithValue("$id", collectionId);
+        if (await command.ExecuteNonQueryAsync(ct) != 1)
+            throw new InvalidOperationException("La colección no existe o ya hay otra con ese nombre.");
+    }
+
+    public async Task DeleteCollectionAsync(long collectionId, CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await using var delete = connection.CreateCommand(); delete.Transaction = (SqliteTransaction)transaction;
+        delete.CommandText = "DELETE FROM Collections WHERE Id=$id;"; delete.Parameters.AddWithValue("$id", collectionId);
+        if (await delete.ExecuteNonQueryAsync(ct) != 1) throw new InvalidOperationException("La colección ya no existe.");
+        await transaction.CommitAsync(ct);
+    }
+
     public async Task<IReadOnlyList<SidebarCollection>> GetSidebarCollectionsAsync(CancellationToken ct = default)
     {
         await using var connection = await OpenAsync(ct);

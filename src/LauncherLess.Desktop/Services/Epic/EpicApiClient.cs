@@ -133,7 +133,7 @@ public sealed partial class EpicApiClient : IDisposable
         {
             ct.ThrowIfCancellationRequested();
             using var outgoing = request.Method == HttpMethod.Get ? CloneGet(request) : request;
-            outgoing.Headers.UserAgent.ParseAdd("LauncherLess/0.6 EpicLibrary");
+            outgoing.Headers.UserAgent.ParseAdd(ProductIdentity.UserAgent("EpicLibrary"));
             try
             {
                 using var response = await _http.SendAsync(outgoing, HttpCompletionOption.ResponseHeadersRead, ct);

@@ -19,6 +19,7 @@
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal">
         <Button Content="{Binding GogDownloadButtonLabel}" Command="{Binding ConnectGogDownloadCommand}" Style="{StaticResource SecondaryButton}" Padding="12,7" Margin="0,0,8,0" />
+        <Button Content="{Binding GogDisconnectButtonLabel}" Command="{Binding DisconnectGogDownloadCommand}" Style="{StaticResource SecondaryButton}" Padding="12,7" Margin="0,0,8,0" />
         <Button Content="{loc:Loc Key=T_e707bb63440ffe8127c2}" Command="{Binding QueueSelectedDownloadCommand}" Style="{StaticResource PrimaryButton}" Padding="13,7" />
         <Button Content="{loc:Loc Key=T_c9145f93eb79434faaa6}" Command="{Binding RepairSelectedDownloadCommand}" Style="{StaticResource SecondaryButton}" Padding="13,7" Margin="8,0,0,0" />
       </StackPanel>

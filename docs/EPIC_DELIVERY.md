@@ -1,5 +1,7 @@
 # Entrega del conector Epic
 
+> Historical delivery record from 27 October 2026. Its schema numbers, checks, and package version describe that delivery and do not validate the current tree. See [`../ARCHITECTURE.md`](../ARCHITECTURE.md) for the current architecture.
+
 Versión: **0.6.0-beta.1**, 27 de octubre de 2026. Implementación autorizada en cuatro fases, con un commit por fase. Para trabajos posteriores siguen vigentes las instrucciones de AGENTS.md.
 
 | Fase | Versión | Código y comprobaciones |

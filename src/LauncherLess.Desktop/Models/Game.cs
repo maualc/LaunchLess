@@ -108,7 +108,10 @@ public sealed record GameCopy(
     string SourceTitle = "",
     DateTimeOffset? LastSyncedAtUtc = null,
     DateTimeOffset? GameAddedAtUtc = null,
-    string? InstallBackend = null)
+    string? InstallBackend = null,
+    string? StableId = null,
+    string? LibraryIdentity = null,
+    bool IsRetired = false)
 {
     public string PlaytimeLabel => Store == "Epic" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? LocalizationService.Translate("Horas sin datos")
         : Store == "GOG" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? LocalizationService.Translate("Horas sin datos") : Game.FormatDuration(PlaytimeSeconds);
@@ -118,7 +121,7 @@ public sealed record GameCopy(
         { "Available" => LocalizationService.Format("Horas importadas de {0}", DisplayLabel), "Stale" => LocalizationService.Translate("Horas guardadas · actualización pendiente"), _ => LocalizationService.Format("{0} aún no ha proporcionado las horas", DisplayLabel) }
         : "";
 
-    public string DisplayLabel => LocalizationService.Translate(Store switch
+    public string DisplayLabel => (LocalizationService.Translate(Store switch
     {
         "Equipo" => "Este equipo",
         "Steam" => "Steam",
@@ -126,9 +129,9 @@ public sealed record GameCopy(
         "Rockstar" => "Rockstar Games",
         "Emulador" => "Emulador",
         _ => Store
-    });
+    })) + (IsRetired ? " · " + LocalizationService.Translate("Retirada") : "");
 
-    public string StatusLabel => LocalizationService.Translate(Store switch
+    public string StatusLabel => IsRetired ? LocalizationService.Translate("Copia retirada de la biblioteca") : LocalizationService.Translate(Store switch
     {
         "Steam" => IsInstalled ? "Instalado en Steam" : "Disponible en la biblioteca de Steam · no instalado",
         "GOG" => OwnershipStatus switch
@@ -159,14 +162,14 @@ public sealed record GameCopy(
         _ => LaunchTarget
     });
 
-    public bool IsInstalled => Store switch
+    public bool IsInstalled => !IsRetired && (Store switch
     {
         "Epic" => InstallState != "NotInstalled" && Directory.Exists(WorkingDirectory),
         "GOG" when InstallBackend == "Gogdl" => InstallState == "Installed" && Directory.Exists(WorkingDirectory),
         "Emulador" => File.Exists(LaunchTarget) && File.Exists(ExternalId),
         "Steam" => InstallState == "Installed" && Directory.Exists(WorkingDirectory),
         _ => File.Exists(LaunchTarget)
-    };
+    });
 }
 
 public sealed record GameAchievement(

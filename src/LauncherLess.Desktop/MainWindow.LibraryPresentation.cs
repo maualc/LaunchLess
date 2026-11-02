@@ -83,7 +83,14 @@ public partial class MainWindow
             var launch = new MenuItem { Header = LocalizationService.Translate("Iniciar o instalar") };
             foreach (var copy in game.Copies)
             {
-                var item = new MenuItem { Header = copy.DisplayLabel + " · " + CopyActionLabel(copy) };
+                var capability = _viewModel.GetCopyActionCapability(copy);
+                var item = new MenuItem
+                {
+                    Header = copy.DisplayLabel + " · " + CopyActionLabel(copy),
+                    IsEnabled = capability.Available,
+                    ToolTip = LocalizationService.Translate(capability.Reason)
+                };
+                ToolTipService.SetShowOnDisabled(item, true);
                 item.Click += async (_, _) =>
                 {
                     var current = _viewModel.Games.FirstOrDefault(candidate => candidate.Id == game.Id);
@@ -96,7 +103,28 @@ public partial class MainWindow
             }
             menu.Items.Add(launch);
         }
-        else Action(game.Copies.Count == 0 ? "Iniciar" : CopyActionLabel(game.Copies[0]), _ => _viewModel.LaunchGameCommand.ExecuteAsync());
+        else if (game.Copies.Count == 1)
+        {
+            var copy = game.Copies[0];
+            var capability = _viewModel.GetCopyActionCapability(copy);
+            var item = new MenuItem
+            {
+                Header = CopyActionLabel(copy),
+                IsEnabled = capability.Available,
+                ToolTip = LocalizationService.Translate(capability.Reason)
+            };
+            ToolTipService.SetShowOnDisabled(item, true);
+            item.Click += async (_, _) =>
+            {
+                var current = _viewModel.Games.FirstOrDefault(candidate => candidate.Id == game.Id);
+                var selectedCopy = current?.Copies.FirstOrDefault(candidate => candidate.Id == copy.Id);
+                if (current is null || selectedCopy is null) { _viewModel.SetStatusMessage(LocalizationService.Translate("La copia ya no está disponible.")); return; }
+                _viewModel.SelectedGame = current; _viewModel.SelectedGameCopy = selectedCopy;
+                await _viewModel.LaunchGameCommand.ExecuteAsync();
+            };
+            menu.Items.Add(item);
+        }
+        else Action("Iniciar", _ => _viewModel.LaunchGameCommand.ExecuteAsync());
         Action("Editar", _ => { _viewModel.EditGameCommand.Execute(null); return Task.CompletedTask; });
         Action(game.IsFavorite ? "Quitar de favoritos" : "Añadir a favoritos", _ => _viewModel.ToggleFavoriteCommand.ExecuteAsync());
         Action(game.IsHidden ? "Mostrar en biblioteca" : "Ocultar", _ => _viewModel.ToggleHiddenCommand.ExecuteAsync());
@@ -130,13 +158,8 @@ public partial class MainWindow
         return menu;
     }
 
-    private static string CopyActionLabel(GameCopy copy) => copy.Store switch
-    {
-        "Steam" when !copy.IsInstalled => LocalizationService.Translate("Instalar en Steam"),
-        "Epic" when !copy.IsInstalled => LocalizationService.Translate("Abrir Epic Games"),
-        "GOG" when !File.Exists(copy.LaunchTarget) => LocalizationService.Translate("Abrir GOG Galaxy"),
-        _ => LocalizationService.Translate("Iniciar")
-    };
+    private string CopyActionLabel(GameCopy copy) =>
+        LocalizationService.Translate(_viewModel.GetCopyActionCapability(copy).Label);
     private async Task UninstallCopyAsync(Game game, GameCopy copy, UninstallCapability capability)
     {
         if (!_uninstalling.Add(copy.Id)) return;

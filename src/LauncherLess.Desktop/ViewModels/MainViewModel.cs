@@ -111,9 +111,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         EditGameCommand = new RelayCommand(
             () => EditGameRequested?.Invoke(this, EventArgs.Empty),
             () => SelectedGame is not null);
-        LaunchGameCommand = new AsyncRelayCommand(LaunchSelectedAsync, () => SelectedGame is not null);
-        ToggleFavoriteCommand = new AsyncRelayCommand(ToggleFavoriteAsync, () => SelectedGame is not null);
-        ToggleHiddenCommand = new AsyncRelayCommand(ToggleHiddenAsync, () => SelectedGame is not null);
+        LaunchGameCommand = new AsyncRelayCommand(LaunchSelectedAsync, CanLaunchSelectedAction, ReportAsyncCommandFailure);
+        ToggleFavoriteCommand = new AsyncRelayCommand(ToggleFavoriteAsync, () => SelectedGame is not null, ReportAsyncCommandFailure);
+        ToggleHiddenCommand = new AsyncRelayCommand(ToggleHiddenAsync, () => SelectedGame is not null, ReportAsyncCommandFailure);
         RefreshCommand = new AsyncRelayCommand(() => RefreshAsync(), () => !IsLoading);
         SyncAchievementsCommand = new AsyncRelayCommand(SyncSelectedAchievementsAsync, () => CanSyncSelectedCopy);
         SyncAllAchievementsCommand = new AsyncRelayCommand(SyncAllAchievementsAsync, () => CanSyncAllAchievements && !IsAchievementQueueBusy);
@@ -166,9 +166,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public IReadOnlyList<LocalizedOption> AchievementFilters { get; private set; } = Options(("all", "Todos"), ("unlocked", "Conseguidos"), ("pending", "Pendientes"), ("secret", "Secretos"));
     public IReadOnlyList<LocalizedOption> AchievementSortOptions { get; private set; } = Options(("status", "Por estado"), ("recent", "Fecha reciente"), ("name", "Nombre"));
     public string DatabaseLocation { get; }
-    public string ApplicationVersion => "v" + (System.Reflection.Assembly.GetExecutingAssembly()
-        .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
-        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.10.3");
+    public string ApplicationVersion => "v" + LauncherLess.Desktop.Services.ProductIdentity.VersionLabel;
 
     public ProfileData Profile
     {
@@ -244,6 +242,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             (SyncAchievementsCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
             QueueSelectedDownloadCommand.NotifyCanExecuteChanged();
             RepairSelectedDownloadCommand.NotifyCanExecuteChanged();
+            (LaunchGameCommand as AsyncRelayCommand)?.NotifyCanExecuteChanged();
             if (!IsLibraryHome && previousCopyId != value?.Id) _ = LoadSelectedAchievementsAsync();
         }
     }
@@ -736,6 +735,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedGameLastPlayedLabel));
         OnPropertyChanged(nameof(SelectedGameTagsLabel));
         OnPropertyChanged(nameof(SelectedLaunchLabel));
+        OnPropertyChanged(nameof(ActivityPeriodOptions));
+        OnPropertyChanged(nameof(SelectedActivityPeriod));
         OnPropertyChanged(nameof(SelectedCopyStatus));
         OnPropertyChanged(nameof(SelectedCopyPlaytimeStatus));
         OnPropertyChanged(nameof(SelectedMetadataDescription));
@@ -903,7 +904,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             {
                 webSession ??= await _steamWebSessions.GetAsync(ct);
                 if (webSession is null)
-                    throw new InvalidOperationException("La sesión web de Steam necesita reconexión. Vuelve a conectar Steam.");
+                    throw new ProviderConnectionRequiredException("La sesión web de Steam necesita reconexión. Vuelve a conectar Steam.");
                 var webReport = await _steam.SyncLibraryWithAccessTokenAsync(webSession.AuthorizationToken, webSession.AccountId, ct, SteamSyncProgress());
                 await RefreshAsync(ct);
                 return webReport.TotalGames;
@@ -912,14 +913,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             var apiKey = await _steamCredentials.GetApiKeyAsync(ct);
             var steamId = await _steamCredentials.GetSteamIdAsync(ct);
             if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(steamId))
-                throw new InvalidOperationException("Vuelve a conectar Steam para actualizar la biblioteca.");
+                throw new ProviderConnectionRequiredException("Vuelve a conectar Steam para actualizar la biblioteca.");
             SteamIntegrationService.ValidateCredentials(apiKey, steamId);
             var report = await _steam.SyncLibraryAsync(apiKey, steamId, ct, SteamSyncProgress());
             await RefreshAsync(ct);
             return report.TotalGames;
         }
-        catch (InvalidOperationException exception) when (exception.Message.Contains("vuelve a conectar", StringComparison.OrdinalIgnoreCase)
-            || exception.Message.Contains("necesita reconexión", StringComparison.OrdinalIgnoreCase))
+        catch (ProviderConnectionRequiredException)
         {
             IsSteamLibraryConnected = false;
             SteamConnectionStatus = "La sesión de Steam necesita reconexión. La biblioteca guardada se conserva.";
@@ -1238,43 +1238,56 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private async Task LaunchSelectedAsync()
     {
-        if (SelectedGame is null)
-        {
-            return;
-        }
-
         try
         {
-            if (SelectedGameCopy is null)
+            if (SelectedGame is not { } game || SelectedGameCopy is not { } copy)
             {
-                StatusMessage = "No hay una copia disponible para iniciar este juego.";
+                StatusMessage = LocalizationService.Translate("No available copy");
                 return;
             }
 
-            var title = SelectedGame.Title;
-            var store = SelectedGameCopy.Store;
-            if (SelectedGameCopy.InstallBackend is "Legendary" or "Gogdl")
+            var capability = _gameActions.GetActionCapability(copy);
+            if (!capability.Available)
             {
-                await LaunchManagedCopyAsync(SelectedGame, SelectedGameCopy);
-                StatusMessage = LocalizationService.Format("Se ha cerrado {0}. He guardado el tiempo de juego.", title);
+                StatusMessage = LocalizationService.Translate(capability.Reason);
                 return;
             }
-            if (SelectedGameCopy.Store is "Epic" or "GOG" && !SelectedGameCopy.IsInstalled
-                && SelectedGameCopy.OwnershipStatus == "CurrentAccount" && string.IsNullOrWhiteSpace(SelectedGameCopy.ManagedBy))
+
+            switch (capability.ActionId)
             {
-                RequestDownloadSelected();
-                return;
+                case "install.managed":
+                    RequestDownload(game, copy, copy.IsInstalled ? "Update" : "Install");
+                    StatusMessage = LocalizationService.Format("Se ha añadido {0} a la preparación de descarga.", game.Title);
+                    return;
+                case "install.client":
+                    await _gameActions.RequestInstallAsync(copy);
+                    StatusMessage = LocalizationService.Format("Se ha enviado {0} a {1}.", game.Title, copy.DisplayLabel);
+                    return;
+                case "open.store":
+                    await _gameActions.OpenStorePageAsync(copy);
+                    StatusMessage = LocalizationService.Translate("Se ha abierto la tienda para revisar esta copia.");
+                    return;
+                case "launch.managed":
+                    await LaunchManagedCopyAsync(game, copy);
+                    StatusMessage = LocalizationService.Format("Se ha solicitado el inicio de {0}. La sesión se registrará al detectar el juego.", game.Title);
+                    return;
+                case "launch.local":
+                case "launch.client":
+                case "open.client":
+                    await _launcher.LaunchAsync(game, copy);
+                    StatusMessage = copy.Store switch
+                    {
+                        "Steam" => LocalizationService.Format("Se ha enviado {0} a Steam. Sus horas se actualizarán al sincronizar la biblioteca.", game.Title),
+                        "Epic" => LocalizationService.Format("Se ha enviado {0} a Epic Games. Sus horas se actualizan al sincronizar Epic.", game.Title),
+                        "Rockstar" => LocalizationService.Format("Se ha enviado {0} al launcher de Rockstar Games.", game.Title),
+                        "GOG" when capability.ActionId == "open.client" => LocalizationService.Translate("Se ha abierto GOG Galaxy para revisar este juego."),
+                        _ => LocalizationService.Format("Se ha iniciado {0}. Registraré la sesión mientras siga abierto.", game.Title)
+                    };
+                    return;
+                default:
+                    StatusMessage = LocalizationService.Translate(capability.Reason.Length > 0 ? capability.Reason : "This action is not available.");
+                    return;
             }
-            await _launcher.LaunchAsync(SelectedGame, SelectedGameCopy);
-            StatusMessage = store switch
-            {
-                "Steam" when !SelectedGameCopy.IsInstalled => LocalizationService.Format("Se ha abierto la instalación de {0} en Steam.", title),
-                "Steam" => LocalizationService.Format("Se ha enviado {0} a Steam. Sus horas se actualizarán al sincronizar la biblioteca.", title),
-                "Epic" => SelectedGameCopy.IsInstalled ? LocalizationService.Format("Se ha enviado {0} a Epic Games. Sus horas se actualizan al sincronizar Epic.", title) : "Se ha abierto la biblioteca de Epic. Instala el juego en el cliente y después actualiza las instalaciones en LauncherLess.",
-                "GOG" when !File.Exists(SelectedGameCopy.LaunchTarget) => "Se ha abierto la ficha de GOG Galaxy. Instala el juego en el cliente y busca las instalaciones en LauncherLess.",
-                "Rockstar" => LocalizationService.Format("Se ha enviado {0} al launcher de Rockstar Games.", title),
-                _ => LocalizationService.Format("Se ha iniciado {0}. Registraré la sesión mientras siga abierto.", title)
-            };
         }
         catch (Exception exception)
         {
@@ -1284,26 +1297,62 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private async Task ToggleFavoriteAsync()
     {
-        if (SelectedGame is null)
+        var selected = SelectedGame;
+        if (selected is null) return;
+        var isFavorite = !selected.IsFavorite;
+        try { await _store.SetFavoriteAsync(selected.Id, isFavorite); }
+        catch (Exception error)
         {
+            StatusMessage = LocalizationService.Format("Could not save this change: {0}", LocalizationService.Translate(error.Message));
             return;
         }
 
-        await _store.SetFavoriteAsync(SelectedGame.Id, !SelectedGame.IsFavorite);
-        await RefreshAsync();
+        ApplyCommittedGameUpdate(selected with { IsFavorite = isFavorite });
+        try
+        {
+            if (!await RefreshAsync())
+                StatusMessage = LocalizationService.Translate("The favorite was saved, but the library view could not refresh. Refresh the library to see the latest data.");
+        }
+        catch (Exception)
+        {
+            StatusMessage = LocalizationService.Translate("The favorite was saved, but the library view could not refresh. Refresh the library to see the latest data.");
+        }
     }
 
     private async Task ToggleHiddenAsync()
     {
-        if (SelectedGame is null)
+        var selected = SelectedGame;
+        if (selected is null) return;
+        var isHidden = !selected.IsHidden;
+        try { await _store.SetHiddenAsync(selected.Id, isHidden); }
+        catch (Exception error)
         {
+            StatusMessage = LocalizationService.Format("Could not save this change: {0}", LocalizationService.Translate(error.Message));
             return;
         }
 
-        await _store.SetHiddenAsync(SelectedGame.Id, !SelectedGame.IsHidden);
-        await RefreshAsync();
-        IsLibraryHome = true;
+        ApplyCommittedGameUpdate(selected with { IsHidden = isHidden });
+        try
+        {
+            if (!await RefreshAsync())
+                StatusMessage = LocalizationService.Translate("The hidden status was saved, but the library view could not refresh. Refresh the library to see the latest data.");
+            IsLibraryHome = true;
+        }
+        catch (Exception)
+        {
+            StatusMessage = LocalizationService.Translate("The hidden status was saved, but the library view could not refresh. Refresh the library to see the latest data.");
+        }
     }
+
+    private void ApplyCommittedGameUpdate(Game updated)
+    {
+        var index = Games.ToList().FindIndex(game => game.Id == updated.Id);
+        if (index >= 0) Games[index] = updated;
+        if (SelectedGame?.Id == updated.Id) SelectedGame = updated;
+    }
+
+    private void ReportAsyncCommandFailure(Exception error) =>
+        StatusMessage = LocalizationService.Format("Could not complete this action: {0}", LocalizationService.Translate(error.Message));
 
     private void LauncherSessionChanged()
     {

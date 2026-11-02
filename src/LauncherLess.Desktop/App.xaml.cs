@@ -39,7 +39,7 @@ public partial class App : Application
         _activateRegistration = ThreadPool.RegisterWaitForSingleObject(_activateEvent,
             (_, _) => Dispatcher.BeginInvoke(new Action(ActivateMainWindow)), null, Timeout.Infinite, false);
         base.OnStartup(e);
-        var providerCulture = System.Globalization.CultureInfo.CurrentUICulture;
+        var providerCulture = System.Globalization.CultureInfo.CurrentCulture;
         var databasePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "library.db");
         var store = new LibraryStore(databasePath);
         var language = await Task.Run(async () =>

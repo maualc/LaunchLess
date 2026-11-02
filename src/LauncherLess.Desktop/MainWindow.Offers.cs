@@ -64,13 +64,6 @@ public partial class MainWindow
         catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo abrir la oferta", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
-    private void ResetOfferFilters_Click(object sender, RoutedEventArgs e)
-    {
-        _viewModel.OfferSearchText = string.Empty;
-        _viewModel.SelectedOfferKind = "all";
-        _viewModel.SelectedOfferStore = "all";
-    }
-
     private async Task RecordManualOfferRefreshAsync(int items)
     {
         try

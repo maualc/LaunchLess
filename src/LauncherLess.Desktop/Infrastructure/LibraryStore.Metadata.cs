@@ -37,6 +37,57 @@ public sealed partial class LibraryStore
         return snapshots.TryGetValue(gameId, out var snapshot) ? snapshot : GameMetadataSnapshot.Empty(gameId);
     }
 
+    public async Task<IReadOnlySet<string>> GetManagedMetadataImageReferencesAsync(CancellationToken cancellationToken = default)
+    {
+        var references = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using (var connection = await OpenAsync(cancellationToken))
+            await ReadMetadataImageReferencesAsync(connection, references, cancellationToken);
+
+        var backupRoot = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(DatabasePath))!, "Backups");
+        if (!Directory.Exists(backupRoot)) return references;
+        foreach (var backupPath in Directory.EnumerateFiles(backupRoot, "*.db", SearchOption.TopDirectoryOnly))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await using var backup = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = backupPath,
+                Mode = SqliteOpenMode.ReadOnly,
+                Pooling = false
+            }.ToString());
+            await backup.OpenAsync(cancellationToken);
+            await ReadMetadataImageReferencesAsync(backup, references, cancellationToken);
+        }
+        return references;
+    }
+
+    private static async Task ReadMetadataImageReferencesAsync(SqliteConnection connection, HashSet<string> references, CancellationToken ct)
+    {
+        var hasMedia = await TableExistsAsync(connection, "GameMetadataMedia", ct);
+        var hasGames = await TableExistsAsync(connection, "Games", ct);
+        if (hasMedia)
+        {
+            await using var media = connection.CreateCommand();
+            media.CommandText = "SELECT LocalPath FROM GameMetadataMedia WHERE LocalPath IS NOT NULL AND LocalPath<>'';";
+            await using var reader = await media.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) references.Add(reader.GetString(0));
+        }
+        if (hasGames)
+        {
+            await using var covers = connection.CreateCommand();
+            covers.CommandText = "SELECT CoverPath FROM Games WHERE CoverPath IS NOT NULL AND CoverPath<>'';";
+            await using var reader = await covers.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) references.Add(reader.GetString(0));
+        }
+    }
+
+    private static async Task<bool> TableExistsAsync(SqliteConnection connection, string table, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=$table);";
+        command.Parameters.AddWithValue("$table", table);
+        return Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) != 0;
+    }
+
     public async Task<IReadOnlyDictionary<long, GameMetadataSnapshot>> GetMetadataSnapshotsAsync(IEnumerable<long> gameIds, CancellationToken cancellationToken = default)
     {
         var ids = gameIds.Where(id => id > 0).Distinct().ToArray();

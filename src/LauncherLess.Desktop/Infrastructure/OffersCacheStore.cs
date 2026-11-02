@@ -259,17 +259,6 @@ public sealed class OffersCacheStore(string databasePath)
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<bool> TryRecordNotificationAsync(long ruleId, string dedupeKey, DateTimeOffset seenAtUtc, CancellationToken cancellationToken = default)
-    {
-        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = connection.CreateCommand();
-        command.CommandText = "INSERT OR IGNORE INTO OfferNotificationLedger(RuleId,DedupeKey,SeenAtUtc) VALUES($rule,$key,$seen); SELECT changes();";
-        command.Parameters.AddWithValue("$rule", ruleId);
-        command.Parameters.AddWithValue("$key", dedupeKey);
-        command.Parameters.AddWithValue("$seen", seenAtUtc.ToString("O", CultureInfo.InvariantCulture));
-        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)) == 1;
-    }
-
     public async Task<bool> ObservePriceAndQueueNotificationAsync(
         long ruleId,
         OfferMoney currentPrice,

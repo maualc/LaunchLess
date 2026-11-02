@@ -22,8 +22,9 @@ public sealed class ControllerLibraryService(LibraryStore store)
     private async Task<IReadOnlyList<Game>> LoadCoreAsync(bool partial, ControllerFilter filter)
     {
         var games = await store.GetGamesAsync("", filter.Hidden ? "hidden" : "all", LibraryStore.AllCollectionsId);
-        var collection = filter.CollectionId is { } id ? (await store.GetSidebarCollectionsAsync()).FirstOrDefault(c => c.Id == id) : null;
-        if (filter.CollectionId.HasValue && collection is null) throw new InvalidOperationException("La colección de este filtro se ha eliminado. Edita o elimina el filtro.");
+        var availableCollections = filter.CollectionId.HasValue
+            ? await store.GetSidebarCollectionsAsync() : Array.Empty<SidebarCollection>();
+        var collection = filter.CollectionId is { } id ? availableCollections.FirstOrDefault(c => c.Id == id) : null;
         var result = new List<Game>();
         var preferences = await store.GetControllerPreferencesAsync();
         foreach (var game in games)
@@ -31,6 +32,7 @@ public sealed class ControllerLibraryService(LibraryStore store)
             var copies = new List<GameCopy>();
             foreach (var copy in game.Copies)
             {
+                if (copy.IsRetired) continue;
                 var support = VerifiedControllerCatalog.Resolve(copy, preferences);
                 if (Eligible(support, partial) && (filter.Provider.Length == 0 || filter.Provider == copy.Store) && (!filter.Installed || copy.IsInstalled)) copies.Add(copy);
             }
@@ -42,7 +44,16 @@ public sealed class ControllerLibraryService(LibraryStore store)
     }
     public async Task<List<ControllerFilter>> PresetsAsync()
     {
-        try { return (JsonSerializer.Deserialize<List<ControllerFilter>>(await store.GetPreferenceAsync("library.controllerPresets") ?? "[]") ?? []).Where(p => p.Version == 1 && p.Id.Length <= 64 && p.Name.Length is > 0 and <= 80).Take(100).ToList(); }
+        try
+        {
+            var presets = (JsonSerializer.Deserialize<List<ControllerFilter>>(await store.GetPreferenceAsync("library.controllerPresets") ?? "[]") ?? [])
+                .Where(p => p.Version == 1 && p.Id.Length <= 64 && p.Name.Length is > 0 and <= 80).Take(100).ToList();
+            var collectionIds = (await store.GetSidebarCollectionsAsync()).Select(collection => collection.Id).ToHashSet();
+            var repaired = presets.Select(preset => preset.CollectionId is { } id && !collectionIds.Contains(id)
+                ? preset with { CollectionId = null } : preset).ToList();
+            if (!presets.SequenceEqual(repaired)) await SavePresetsAsync(repaired);
+            return repaired;
+        }
         catch (JsonException) { throw new InvalidOperationException("Los filtros guardados no se pueden leer. Restáuralos desde una copia de seguridad."); }
     }
     public Task SavePresetsAsync(List<ControllerFilter> presets) => store.SetPreferenceAsync("library.controllerPresets", JsonSerializer.Serialize(presets.Take(100)));

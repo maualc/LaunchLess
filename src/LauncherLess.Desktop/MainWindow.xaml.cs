@@ -211,18 +211,50 @@ public partial class MainWindow : Window
             if (e.Copy.Store == "GOG" && !_viewModel.IsGogDownloadConnected && !await ConnectGogDownloadsInteractivelyAsync()) return;
             var root = e.Copy.IsInstalled ? e.Copy.WorkingDirectory
                 : await _store.GetPreferenceAsync("downloads.installRoot") ?? Services.Downloads.DownloadQueueManager.DefaultInstallRoot;
-            var language = await _store.GetPreferenceAsync("downloads.language") ?? LocalizationService.CurrentCode;
+            var language = await _store.GetPreferenceAsync("downloads.language") ?? DownloadContentLanguage.DefaultCode;
             var setup = new DownloadSetupWindow(e.Game, e.Copy, root, language, e.Operation) { Owner = this };
+            CancellationTokenSource? estimateCancellation = null;
+            var estimateRevision = 0;
+            async Task RefreshEstimateAsync()
+            {
+                var revision = ++estimateRevision;
+                var currentLanguage = setup.SelectedLanguage;
+                var next = CancellationTokenSource.CreateLinkedTokenSource(_exitCancellation.Token);
+                var previous = estimateCancellation;
+                estimateCancellation = next;
+                previous?.Cancel();
+                setup.SetEstimatedSize(null);
+                try
+                {
+                    var estimate = await _viewModel.EstimateDownloadSizeAsync(e.Copy, currentLanguage, next.Token);
+                    if (revision == estimateRevision && string.Equals(currentLanguage, setup.SelectedLanguage, StringComparison.OrdinalIgnoreCase))
+                        setup.SetEstimatedSize(estimate);
+                }
+                catch (OperationCanceledException) when (next.IsCancellationRequested) { }
+                catch (Exception) when (!_exitCancellation.IsCancellationRequested)
+                {
+                    if (revision == estimateRevision) setup.SetEstimatedSize(null);
+                }
+                finally
+                {
+                    if (ReferenceEquals(estimateCancellation, next)) estimateCancellation = null;
+                    next.Dispose();
+                }
+            }
+            setup.ContentLanguageChanged += async (_, _) => await RefreshEstimateAsync();
             setup.Loaded += async (_, _) =>
             {
-                try { setup.SetEstimatedSize(await _viewModel.EstimateDownloadSizeAsync(e.Copy, language, _exitCancellation.Token)); }
-                catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-                catch (Exception) { setup.SetEstimatedSize(null); }
+                if (e.Copy.Store == "GOG") await RefreshEstimateAsync();
             };
-            if (setup.ShowDialog() != true) return;
-            await _store.SetPreferenceAsync("downloads.installRoot", e.Copy.IsInstalled ? root : setup.InstallLocation);
-            await _store.SetPreferenceAsync("downloads.language", setup.SelectedLanguage);
-            await _viewModel.EnqueueDownloadAsync(e.Copy, e.Game.Title, setup.InstallLocation, setup.SelectedLanguage, setup.SelectedOperation, setup.EstimatedSizeBytes, _exitCancellation.Token);
+            try
+            {
+                if (setup.ShowDialog() != true) return;
+                await _store.SetPreferenceAsync("downloads.installRoot", e.Copy.IsInstalled ? root : setup.InstallLocation);
+                if (e.Copy.Store == "GOG") await _store.SetPreferenceAsync("downloads.language", setup.SelectedLanguage);
+                await _viewModel.EnqueueDownloadAsync(e.Copy, e.Game.Title, setup.InstallLocation, setup.SelectedLanguage,
+                    setup.SelectedOperation, setup.Estimate, _exitCancellation.Token);
+            }
+            finally { estimateCancellation?.Cancel(); }
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception error)
@@ -749,7 +781,7 @@ public partial class MainWindow : Window
         await _viewModel.RefreshAsync(preserveGallery: true);
         if (dialog.OrganizeCopiesRequested)
         {
-            new GameGroupManagerWindow(_store, editedId) { Owner = this }.ShowDialog();
+            new GameGroupManagerWindow(_store, editedId, _libraryOperationGate) { Owner = this }.ShowDialog();
             await _viewModel.ReloadDownloadQueueAsync(_exitCancellation.Token);
             await _viewModel.RefreshAfterGroupChangeAsync();
         }
@@ -757,7 +789,7 @@ public partial class MainWindow : Window
 
     private async void ManageGroupsRequested(object? sender, EventArgs e)
     {
-        var dialog = new GameGroupManagerWindow(_store) { Owner = this };
+        var dialog = new GameGroupManagerWindow(_store, operationGate: _libraryOperationGate) { Owner = this };
         dialog.ShowDialog();
         await _viewModel.ReloadDownloadQueueAsync(_exitCancellation.Token);
         await _viewModel.RefreshAfterGroupChangeAsync();
@@ -775,13 +807,6 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(this, LocalizationService.Translate(exception.Message), LocalizationService.Translate("No se pudo guardar el juego"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
-    }
-
-    private void ComingSoon_Click(object sender, RoutedEventArgs e)
-    {
-        var section = (sender as FrameworkElement)?.Tag?.ToString();
-        var release = section == "Emuladores" ? "0.5.0-beta.1" : "0.3.0-alpha.1";
-        _viewModel.SetStatusMessage(LocalizationService.Format("{0} se incorporará progresivamente. Primera versión prevista: {1}.", section, release));
     }
 
     private async void SyncSteam_Click(object sender, RoutedEventArgs e)

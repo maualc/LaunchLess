@@ -8,16 +8,19 @@ namespace LauncherLess.Desktop.ViewModels;
 public sealed partial class MainViewModel
 {
     private DownloadQueueManager _downloads = null!;
+    private GameInstallService _gameActions = null!;
     private bool _isGogDownloadConnected;
     private string _downloadStatus = "La cola está lista para instalar juegos de Epic y GOG.";
 
     private void InitializeDownloadCommands()
     {
-        _downloads = new DownloadQueueManager(_store, _epicSessions);
+        _downloads = new DownloadQueueManager(_store, _epicSessions, _launcher);
         _downloads.JobChanged += Downloads_JobChanged;
+        _gameActions = new GameInstallService(downloads: _downloads);
         QueueSelectedDownloadCommand = new RelayCommand(() => RequestDownloadSelected(), CanQueueSelectedDownload);
         RepairSelectedDownloadCommand = new RelayCommand(() => RequestDownloadSelected("Repair"), CanRepairSelectedDownload);
         ConnectGogDownloadCommand = new RelayCommand(() => GogAuthenticationRequested?.Invoke(this, EventArgs.Empty));
+        DisconnectGogDownloadCommand = new RelayCommand(() => _ = RunDownloadActionAsync(DisconnectGogDownloadsAsync));
         PauseDownloadCommand = new RelayCommand<string>(id => _ = RunDownloadActionAsync(() => _downloads.PauseAsync(id)));
         ResumeDownloadCommand = new RelayCommand<string>(id => _ = RunDownloadActionAsync(() => _downloads.ResumeAsync(id)));
         CancelDownloadCommand = new RelayCommand<string>(id => _ = RunDownloadActionAsync(() => _downloads.CancelAsync(id)));
@@ -27,10 +30,14 @@ public sealed partial class MainViewModel
     }
 
     public DownloadQueueManager Downloads => _downloads;
+    public GameInstallCapability GetCopyActionCapability(GameCopy copy) => _gameActions.GetActionCapability(copy);
+    private bool CanLaunchSelectedAction() => SelectedGame is not null && SelectedGameCopy is { } copy
+        && _gameActions.GetActionCapability(copy).Available;
     public ObservableCollection<DownloadJob> DownloadJobs { get; } = [];
     public RelayCommand QueueSelectedDownloadCommand { get; private set; } = null!;
     public RelayCommand RepairSelectedDownloadCommand { get; private set; } = null!;
     public RelayCommand ConnectGogDownloadCommand { get; private set; } = null!;
+    public RelayCommand DisconnectGogDownloadCommand { get; private set; } = null!;
     public RelayCommand<string> PauseDownloadCommand { get; private set; } = null!;
     public RelayCommand<string> ResumeDownloadCommand { get; private set; } = null!;
     public RelayCommand<string> CancelDownloadCommand { get; private set; } = null!;
@@ -39,6 +46,7 @@ public sealed partial class MainViewModel
     public RelayCommand<string> RemoveDownloadFilesCommand { get; private set; } = null!;
     public bool IsGogDownloadConnected { get => _isGogDownloadConnected; private set { if (_isGogDownloadConnected == value) return; _isGogDownloadConnected = value; OnPropertyChanged(); OnPropertyChanged(nameof(GogDownloadButtonLabel)); } }
     public string GogDownloadButtonLabel => LocalizationService.Translate(IsGogDownloadConnected ? "Cambiar cuenta GOG" : "Conectar cuenta GOG");
+    public string GogDisconnectButtonLabel => LocalizationService.Translate("Disconnect download access");
     public string DownloadStatus { get => LocalizationService.Translate(_downloadStatus); private set { _downloadStatus = value; OnPropertyChanged(); } }
     public event EventHandler<DownloadSetupRequestedEventArgs>? DownloadSetupRequested;
     public event EventHandler? GogAuthenticationRequested;
@@ -59,8 +67,9 @@ public sealed partial class MainViewModel
 
     public async Task RestartDownloadsAfterLibraryMaintenanceAsync(CancellationToken ct = default)
     {
-        _downloads = new DownloadQueueManager(_store, _epicSessions);
+        _downloads = new DownloadQueueManager(_store, _epicSessions, _launcher);
         _downloads.JobChanged += Downloads_JobChanged;
+        _gameActions = new GameInstallService(downloads: _downloads);
         await InitializeDownloadsAsync(ct);
     }
 
@@ -74,7 +83,7 @@ public sealed partial class MainViewModel
 
     public Task InvalidateEpicSessionAfterLibraryReplaceAsync(CancellationToken ct = default) => _epicSessions.InvalidateAsync(ct);
 
-    public async Task EnqueueDownloadAsync(GameCopy copy, string title, string root, string language, string operation, long? estimate = null, CancellationToken ct = default)
+    public async Task EnqueueDownloadAsync(GameCopy copy, string title, string root, string language, string operation, DownloadSizeEstimate? estimate = null, CancellationToken ct = default)
     {
         var job = await _downloads.EnqueueAsync(copy, title, root, language, operation, estimate, ct);
         SelectedPageIndex = 6;
@@ -89,7 +98,14 @@ public sealed partial class MainViewModel
         DownloadStatus = "La cuenta GOG está lista para descargar.";
     }
 
-    public Task<long?> EstimateDownloadSizeAsync(GameCopy copy, string language, CancellationToken ct = default) =>
+    private async Task DisconnectGogDownloadsAsync()
+    {
+        await _downloads.DisconnectGogAsync();
+        IsGogDownloadConnected = false;
+        DownloadStatus = "Se desconectó la autorización de descargas GOG; la biblioteca y las compras siguen conectadas.";
+    }
+
+    public Task<DownloadSizeEstimate> EstimateDownloadSizeAsync(GameCopy copy, string language, CancellationToken ct = default) =>
         _downloads.EstimateDownloadSizeAsync(copy, language, ct);
 
     public void RequestDownload(Game game, GameCopy copy, string operation = "Install") =>
@@ -97,7 +113,7 @@ public sealed partial class MainViewModel
 
     public async Task LaunchManagedCopyAsync(Game game, GameCopy copy, CancellationToken ct = default)
     {
-        await _downloads.LaunchAsync(game, copy, ct);
+        await _launcher.LaunchManagedAsync(copy, reservationId => _downloads.LaunchAsync(game, copy, ct, reservationId));
         await RefreshAsync(ct);
     }
 

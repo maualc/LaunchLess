@@ -9,6 +9,8 @@ internal static class OfferHttp
 {
     public const int MaxResponseBytes = 8 * 1024 * 1024;
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan TotalTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan MaximumRetryDelay = TimeSpan.FromSeconds(30);
 
     public static HttpClient CreateClient(string userAgent)
     {
@@ -19,24 +21,32 @@ internal static class OfferHttp
     }
 
     public static async Task<(HttpStatusCode Status, byte[] Body)> GetBytesAsync(
-        HttpClient http, Uri uri, string? apiKey, CancellationToken cancellationToken)
-        => await SendBytesAsync(http, HttpMethod.Get, uri, null, apiKey, cancellationToken).ConfigureAwait(false);
+        HttpClient http, Uri uri, string? apiKey, CancellationToken cancellationToken,
+        TimeProvider? timeProvider = null, Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
+        => await SendBytesAsync(http, HttpMethod.Get, uri, null, apiKey, cancellationToken, timeProvider, delayAsync).ConfigureAwait(false);
 
     public static async Task<(HttpStatusCode Status, byte[] Body)> PostJsonBytesAsync(
-        HttpClient http, Uri uri, string json, string? apiKey, CancellationToken cancellationToken)
-        => await SendBytesAsync(http, HttpMethod.Post, uri, json, apiKey, cancellationToken).ConfigureAwait(false);
+        HttpClient http, Uri uri, string json, string? apiKey, CancellationToken cancellationToken,
+        TimeProvider? timeProvider = null, Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
+        => await SendBytesAsync(http, HttpMethod.Post, uri, json, apiKey, cancellationToken, timeProvider, delayAsync).ConfigureAwait(false);
 
     private static async Task<(HttpStatusCode Status, byte[] Body)> SendBytesAsync(
-        HttpClient http, HttpMethod method, Uri uri, string? json, string? apiKey, CancellationToken cancellationToken)
+        HttpClient http, HttpMethod method, Uri uri, string? json, string? apiKey, CancellationToken cancellationToken,
+        TimeProvider? timeProvider, Func<TimeSpan, CancellationToken, Task>? delayAsync)
     {
+        timeProvider ??= TimeProvider.System;
+        delayAsync ??= static (duration, token) => Task.Delay(duration, token);
+        using var totalDeadline = new CancellationTokenSource(TotalTimeout, timeProvider);
+        using var totalTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, totalDeadline.Token);
         for (var attempt = 0; attempt < 3; attempt++)
         {
+            totalTimeout.Token.ThrowIfCancellationRequested();
             using var request = new HttpRequestMessage(method, uri);
             if (json is not null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
             if (!string.IsNullOrWhiteSpace(apiKey)) request.Headers.TryAddWithoutValidation("ITAD-API-Key", apiKey);
 
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(RequestTimeout);
+            using var attemptDeadline = new CancellationTokenSource(RequestTimeout, timeProvider);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(totalTimeout.Token, attemptDeadline.Token);
             HttpResponseMessage response;
             try
             {
@@ -44,37 +54,73 @@ internal static class OfferHttp
             }
             catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
             {
+                if (totalTimeout.IsCancellationRequested)
+                    throw new OfferApiException(OfferApiFailure.Service, "La consulta de ofertas superó el límite total de 60 segundos.", error);
                 if (attempt == 2) throw new OfferApiException(OfferApiFailure.Service, "El proveedor de ofertas tardó demasiado en responder.", error);
-                await Task.Delay(RetryDelay(attempt, null), cancellationToken).ConfigureAwait(false);
+                await DelayBeforeRetryAsync(RetryDelay(attempt, null, timeProvider.GetUtcNow()), totalTimeout.Token, cancellationToken, delayAsync).ConfigureAwait(false);
                 continue;
             }
             catch (HttpRequestException error)
             {
                 if (attempt == 2) throw new OfferApiException(OfferApiFailure.Service, "No se pudo conectar con el proveedor de ofertas.", error);
-                await Task.Delay(RetryDelay(attempt, null), cancellationToken).ConfigureAwait(false);
+                await DelayBeforeRetryAsync(RetryDelay(attempt, null, timeProvider.GetUtcNow()), totalTimeout.Token, cancellationToken, delayAsync).ConfigureAwait(false);
                 continue;
             }
 
+            TimeSpan? retryDelay = null;
+            var retryFailure = OfferApiFailure.Service;
             using (response)
             {
                 if ((response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500) && attempt < 2)
                 {
-                    var delay = RetryDelay(attempt, response.Headers.RetryAfter);
-                    if (response.StatusCode == HttpStatusCode.TooManyRequests && delay > TimeSpan.FromSeconds(30))
-                        throw new OfferApiException(OfferApiFailure.RateLimited, "El proveedor ha limitado las consultas. Se reintentará en la próxima actualización.");
-                    await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
-                    continue;
+                    var delay = RetryDelay(attempt, response.Headers.RetryAfter, timeProvider.GetUtcNow());
+                    if (delay > MaximumRetryDelay)
+                        throw new OfferApiException(response.StatusCode == HttpStatusCode.TooManyRequests ? OfferApiFailure.RateLimited : OfferApiFailure.Service,
+                            "El proveedor solicita esperar más de 30 segundos. Se volverá a consultar en la próxima actualización.");
+                    retryDelay = delay;
+                    retryFailure = response.StatusCode == HttpStatusCode.TooManyRequests ? OfferApiFailure.RateLimited : OfferApiFailure.Service;
                 }
-
-                if (response.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.Created))
+                else if (response.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.Created))
                     throw Classify(response.StatusCode);
-
-                var body = await ReadBoundedAsync(response.Content, timeout.Token).ConfigureAwait(false);
-                return (response.StatusCode, body);
+                else
+                {
+                    try
+                    {
+                        var body = await ReadBoundedAsync(response.Content, timeout.Token).ConfigureAwait(false);
+                        return (response.StatusCode, body);
+                    }
+                    catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        if (totalTimeout.IsCancellationRequested)
+                            throw new OfferApiException(OfferApiFailure.Service, "La consulta de ofertas superó el límite total de 60 segundos.", error);
+                        throw new OfferApiException(OfferApiFailure.Service, "La respuesta del proveedor tardó demasiado en descargarse.", error);
+                    }
+                    catch (Exception error) when (error is HttpRequestException or IOException)
+                    {
+                        throw new OfferApiException(OfferApiFailure.Service, "No se pudo descargar la respuesta del proveedor de ofertas.", error);
+                    }
+                }
             }
+
+            // Dispose the response before waiting, so pooled connections are not held during backoff.
+            if (attempt == 2)
+                throw new OfferApiException(retryFailure, "El proveedor de ofertas no respondió tras varios intentos.");
+            await DelayBeforeRetryAsync(retryDelay ?? TimeSpan.Zero, totalTimeout.Token, cancellationToken, delayAsync).ConfigureAwait(false);
         }
 
         throw new OfferApiException(OfferApiFailure.Service, "El proveedor de ofertas no respondió tras varios intentos.");
+    }
+
+    private static async Task DelayBeforeRetryAsync(TimeSpan delay, CancellationToken totalToken, CancellationToken callerToken,
+        Func<TimeSpan, CancellationToken, Task> delayAsync)
+    {
+        if (delay > MaximumRetryDelay) throw new OfferApiException(OfferApiFailure.Service, "El proveedor solicita un periodo de espera mayor al permitido.");
+        if (delay >= TotalTimeout) throw new OfferApiException(OfferApiFailure.Service, "La consulta de ofertas agotó su presupuesto total.");
+        try { await delayAsync(delay, totalToken).ConfigureAwait(false); }
+        catch (OperationCanceledException error) when (!callerToken.IsCancellationRequested)
+        {
+            throw new OfferApiException(OfferApiFailure.Service, "La consulta de ofertas superó el límite total de 60 segundos.", error);
+        }
     }
 
     public static Uri WithQuery(string baseUrl, IEnumerable<KeyValuePair<string, string>> parameters)
@@ -101,12 +147,12 @@ internal static class OfferHttp
         return output.ToArray();
     }
 
-    private static TimeSpan RetryDelay(int attempt, System.Net.Http.Headers.RetryConditionHeaderValue? retryAfter)
+    private static TimeSpan RetryDelay(int attempt, System.Net.Http.Headers.RetryConditionHeaderValue? retryAfter, DateTimeOffset now)
     {
         if (retryAfter?.Delta is { } delta) return delta < TimeSpan.Zero ? TimeSpan.Zero : delta;
         if (retryAfter?.Date is { } date)
         {
-            var until = date - DateTimeOffset.UtcNow;
+            var until = date - now;
             return until < TimeSpan.Zero ? TimeSpan.Zero : until;
         }
         return TimeSpan.FromSeconds(attempt == 0 ? 1 : 3) + TimeSpan.FromMilliseconds(Random.Shared.Next(50, 251));

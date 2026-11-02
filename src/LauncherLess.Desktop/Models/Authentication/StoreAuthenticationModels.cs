@@ -31,8 +31,6 @@ public sealed record StoreCapabilities(
 
 public sealed record StoreAccountIdentity(string Provider, string AccountId, string DisplayName);
 
-public sealed record StoreConnectionSummary(StoreAccountIdentity Account, string Method, StoreCapabilities Capabilities);
-
 public enum StoreNavigationDecision
 {
     AllowOfficialPage,

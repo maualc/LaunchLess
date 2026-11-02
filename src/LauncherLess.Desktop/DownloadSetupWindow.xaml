@@ -18,7 +18,10 @@
       <Button Grid.Column="1" x:Name="BrowseButton" Content="{loc:Loc Key=T_4ebca1adcaed8fb7a382}" MinWidth="110" Margin="8,0,0,0" Padding="12,7" Style="{StaticResource SecondaryButton}" Click="Browse_Click" />
     </Grid>
     <TextBlock Grid.Row="3" Text="{loc:Loc Key=T_b0623970bc7bae1d847b}" FontWeight="SemiBold" Margin="0,0,0,7" />
-    <ComboBox Grid.Row="4" x:Name="LanguageInput" Height="38" Margin="0,0,0,16" DisplayMemberPath="NativeName" SelectedValuePath="Code" />
+    <StackPanel Grid.Row="4" Margin="0,0,0,12">
+      <ComboBox x:Name="LanguageInput" Height="38" DisplayMemberPath="NativeName" SelectedValuePath="Code" />
+      <TextBlock x:Name="LanguageHelpText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+    </StackPanel>
     <Grid Grid.Row="5">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <TextBlock Text="{loc:Loc Key=T_1bf216d1df2388b7bec3}" FontWeight="SemiBold" Margin="0,0,0,7" />

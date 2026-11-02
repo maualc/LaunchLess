@@ -12,7 +12,8 @@ internal sealed partial class DownloadEngineProcessRunner
     private readonly string _engineDirectory = Path.Combine(AppContext.BaseDirectory, "engines");
 
     public async Task<int> RunAsync(string engine, IReadOnlyList<string> arguments, string profileDirectory,
-        Func<EngineProgress, Task>? progress = null, CancellationToken ct = default, StringBuilder? standardOutput = null)
+        Func<EngineProgress, Task>? progress = null, CancellationToken ct = default, StringBuilder? standardOutput = null,
+        Action<Process>? processStarted = null)
     {
         var executable = Path.Combine(_engineDirectory, engine == "Legendary" ? "legendary.exe" : "gogdl.exe");
         if (!File.Exists(executable)) throw new FileNotFoundException("Falta el motor de descarga incluido con LauncherLess.", executable);
@@ -40,6 +41,16 @@ internal sealed partial class DownloadEngineProcessRunner
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var process = new Process { StartInfo = start, EnableRaisingEvents = true };
         if (!process.Start()) throw new InvalidOperationException("Windows no pudo iniciar el motor de descarga.");
+        if (processStarted is not null)
+        {
+            try
+            {
+                var observer = Process.GetProcessById(process.Id);
+                try { processStarted(observer); }
+                catch { observer.Dispose(); }
+            }
+            catch (Exception error) when (error is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        }
         var reporter = new ProgressParser(progress);
         var stdout = PumpAsync(process.StandardOutput, reporter, ct, standardOutput);
         var stderr = PumpAsync(process.StandardError, reporter, ct);

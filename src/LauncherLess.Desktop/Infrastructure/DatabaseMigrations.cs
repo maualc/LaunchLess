@@ -5,7 +5,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 13;
+    public const int CurrentVersion = 16;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -588,6 +588,96 @@ public static class DatabaseMigrations
                 await using var accountObservations = Command(connection, transaction);
                 accountObservations.CommandText = "ALTER TABLE GameCopyOwnership ADD COLUMN LastPlayedAtUtc TEXT; PRAGMA user_version=13;";
                 await accountObservations.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 14)
+            {
+                await using var downloadIdentity = Command(connection, transaction);
+                downloadIdentity.CommandText = """
+                    ALTER TABLE PlaySessions ADD COLUMN ProviderAccountExternalId TEXT;
+                    ALTER TABLE PlaySessions ADD COLUMN Provider TEXT;
+                    ALTER TABLE PlaySessions ADD COLUMN LibraryIdentity TEXT;
+                    ALTER TABLE DownloadJobs RENAME TO DownloadJobs_legacy;
+                    CREATE TABLE DownloadJobs (
+                        Id TEXT PRIMARY KEY,
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        GameCopyId INTEGER NOT NULL REFERENCES GameCopies(Id) ON DELETE CASCADE,
+                        Store TEXT NOT NULL CHECK(Store IN ('Epic','GOG')),
+                        ExternalId TEXT NOT NULL,
+                        Title TEXT NOT NULL,
+                        InstallRoot TEXT NOT NULL,
+                        InstallPath TEXT NOT NULL,
+                        Language TEXT NOT NULL DEFAULT 'en-US',
+                        Operation TEXT NOT NULL DEFAULT 'Install' CHECK(Operation IN ('Install','Update','Repair')),
+                        State TEXT NOT NULL CHECK(State IN ('Queued','Downloading','Paused','SetupPending','Completed','Failed','Canceled','NeedsAccount','NeedsReview')),
+                        ProgressPercent REAL NOT NULL DEFAULT 0,
+                        BytesDownloaded INTEGER NOT NULL DEFAULT 0,
+                        TotalBytes INTEGER NOT NULL DEFAULT 0,
+                        SpeedBytesPerSecond INTEGER NOT NULL DEFAULT 0,
+                        ErrorMessage TEXT,
+                        CreatedAtUtc TEXT NOT NULL,
+                        UpdatedAtUtc TEXT NOT NULL,
+                        AccountExternalId TEXT,
+                        CopyStableId TEXT,
+                        LibraryIdentity TEXT,
+                        ProviderNamespace TEXT,
+                        CatalogItemId TEXT,
+                        ArtifactId TEXT);
+                    INSERT INTO DownloadJobs(Id,GameId,GameCopyId,Store,ExternalId,Title,InstallRoot,InstallPath,Language,Operation,State,
+                        ProgressPercent,BytesDownloaded,TotalBytes,SpeedBytesPerSecond,ErrorMessage,CreatedAtUtc,UpdatedAtUtc)
+                    SELECT Id,GameId,GameCopyId,Store,ExternalId,Title,InstallRoot,InstallPath,Language,Operation,
+                        CASE WHEN State='Completed' THEN 'Completed' ELSE 'NeedsReview' END,
+                        ProgressPercent,BytesDownloaded,TotalBytes,0,
+                        CASE WHEN State='Completed' THEN ErrorMessage ELSE 'Review this legacy job before starting it again.' END,
+                        CreatedAtUtc,UpdatedAtUtc FROM DownloadJobs_legacy;
+                    DROP TABLE DownloadJobs_legacy;
+                    CREATE INDEX IX_DownloadJobs_Queue ON DownloadJobs(State,CreatedAtUtc);
+                    CREATE TABLE ManagedInstallReceipts (
+                        CopyStableId TEXT PRIMARY KEY,
+                        ReceiptId TEXT NOT NULL UNIQUE,
+                        Store TEXT NOT NULL CHECK(Store IN ('Epic','GOG')),
+                        ExternalId TEXT NOT NULL,
+                        ProviderNamespace TEXT,
+                        CatalogItemId TEXT,
+                        ArtifactId TEXT,
+                        Backend TEXT NOT NULL CHECK(Backend IN ('Legendary','Gogdl')),
+                        AccountExternalId TEXT NOT NULL,
+                        LibraryIdentity TEXT NOT NULL,
+                        InstallRoot TEXT NOT NULL,
+                        InstallPath TEXT NOT NULL,
+                        EvidenceVersion INTEGER NOT NULL,
+                        CreatedAtUtc TEXT NOT NULL,
+                        UpdatedAtUtc TEXT NOT NULL);
+                    INSERT OR IGNORE INTO Preferences(Key,Value) VALUES('metadata.libraryIdentity',lower(hex(randomblob(16))));
+                    PRAGMA user_version=14;
+                    """;
+                await downloadIdentity.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 15)
+            {
+                await using var profileIdentity = Command(connection, transaction);
+                profileIdentity.CommandText = "ALTER TABLE DownloadEngineProfiles ADD COLUMN AccountExternalId TEXT; PRAGMA user_version=15;";
+                await profileIdentity.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 16)
+            {
+                await using var copyRetirement = Command(connection, transaction);
+                copyRetirement.CommandText = """
+                    ALTER TABLE GameCopies ADD COLUMN IsRetired INTEGER NOT NULL DEFAULT 0;
+                    ALTER TABLE GameCopies ADD COLUMN RetiredAtUtc TEXT;
+                    CREATE TABLE RetiredCopies (
+                        CopyStableId TEXT PRIMARY KEY,
+                        Store TEXT NOT NULL,
+                        ExternalId TEXT NOT NULL,
+                        ProviderNamespace TEXT NOT NULL DEFAULT '',
+                        CatalogItemId TEXT NOT NULL DEFAULT '',
+                        ArtifactId TEXT NOT NULL DEFAULT '',
+                        AccountExternalId TEXT,
+                        RetiredAtUtc TEXT NOT NULL
+                    );
+                    CREATE INDEX IX_RetiredCopies_ProviderIdentity ON RetiredCopies(Store,ExternalId,ProviderNamespace,CatalogItemId,ArtifactId,AccountExternalId);
+                    PRAGMA user_version=16;
+                    """;
+                await copyRetirement.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

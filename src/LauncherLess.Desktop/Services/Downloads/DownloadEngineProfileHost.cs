@@ -42,7 +42,7 @@ internal sealed class DownloadEngineProfileHost(LibraryStore store)
                     try
                     {
                         var protectedPayload = ProtectedData.Protect(archive, Entropy, DataProtectionScope.CurrentUser);
-                        await store.SaveDownloadEngineProfileAsync(engine, protectedPayload, CancellationToken.None);
+                        await store.SaveDownloadEngineProfileAsync(engine, protectedPayload, ReadProfileAccountId(engine, directory), CancellationToken.None);
                         CryptographicOperations.ZeroMemory(protectedPayload);
                     }
                     finally { CryptographicOperations.ZeroMemory(archive); }
@@ -64,11 +64,21 @@ internal sealed class DownloadEngineProfileHost(LibraryStore store)
         {
             using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(path));
             return Task.FromResult(json.RootElement.TryGetProperty(GogAuthorization.ClientId, out var credentials)
+                && credentials.TryGetProperty("user_id", out var userId) && userId.ValueKind == System.Text.Json.JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(userId.GetString())
                 && credentials.TryGetProperty("refresh_token", out var refresh)
                 && refresh.ValueKind == System.Text.Json.JsonValueKind.String && !string.IsNullOrWhiteSpace(refresh.GetString()));
         }
         catch (System.Text.Json.JsonException) { return Task.FromResult(false); }
     }, ct);
+
+    public async Task RemoveProfileAsync(string engine, CancellationToken ct = default)
+    {
+        var gate = GetGate(engine);
+        await gate.WaitAsync(ct);
+        try { await store.RemoveDownloadEngineProfileAsync(engine, ct); }
+        finally { gate.Release(); }
+    }
 
     public static async Task ClearStaleSessionsAsync(CancellationToken ct = default)
     {
@@ -101,6 +111,19 @@ internal sealed class DownloadEngineProfileHost(LibraryStore store)
             if (!_locks.TryGetValue(engine, out var gate)) _locks[engine] = gate = new SemaphoreSlim(1, 1);
             return gate;
         }
+    }
+
+    private static string? ReadProfileAccountId(string engine, string directory)
+    {
+        if (engine == "Gogdl") return GogAuthorization.ReadAccountId(Path.Combine(directory, "auth.json"));
+        var path = Path.Combine(directory, "legendary", "userdata.json");
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(path));
+            return json.RootElement.TryGetProperty("account_id", out var account) && account.ValueKind == System.Text.Json.JsonValueKind.String
+                ? account.GetString() : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return null; }
     }
 
     private static void RestrictDirectory(string path)

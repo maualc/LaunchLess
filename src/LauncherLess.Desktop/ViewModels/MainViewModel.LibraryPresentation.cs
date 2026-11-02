@@ -17,24 +17,25 @@ public sealed partial class MainViewModel
     public int SelectedGameTabIndex { get => _selectedGameTabIndex; set { if (_selectedGameTabIndex == value) return; _selectedGameTabIndex = value; OnPropertyChanged(); } }
     public ObservableCollection<SidebarCategory> SidebarCategories { get; } = new ResettableObservableCollection<SidebarCategory>();
     public ObservableCollection<object> SidebarEntries { get; } = new ResettableObservableCollection<object>();
-    public IReadOnlyList<string> ActivityPeriodOptions { get; } =
-    [
-        LocalizationService.Translate("Últimas 52 semanas"),
-        LocalizationService.Translate("Últimas 2 semanas"),
-        LocalizationService.Translate("Últimos 7 días")
-    ];
+    public IReadOnlyList<string> ActivityPeriodOptions => Enum.GetValues<ActivityPeriod>().Select(ActivityPeriodLabel).ToArray();
     public string SelectedActivityPeriod
     {
-        get => ActivityPeriodOptions[(int)_activityPeriod];
+        get => ActivityPeriodLabel(_activityPeriod);
         set
         {
             var index = ActivityPeriodOptions.ToList().IndexOf(value);
             if (index < 0 || (int)_activityPeriod == index) return;
-            _activityPeriod = (ActivityPeriod)index; OnPropertyChanged();
+            _activityPeriod = Enum.GetValues<ActivityPeriod>()[index]; OnPropertyChanged();
             _ = SaveSettingAsync("profile.activityPeriod", _activityPeriod.ToString());
             _ = RefreshActivitySafelyAsync();
         }
     }
+    private static string ActivityPeriodLabel(ActivityPeriod period) => LocalizationService.Translate(period switch
+    {
+        ActivityPeriod.Fortnight => "Últimas 2 semanas",
+        ActivityPeriod.Week => "Últimos 7 días",
+        _ => "Últimas 52 semanas"
+    });
     private void LoadActivityPeriod(string? value)
     {
         if (Enum.TryParse<ActivityPeriod>(value, out var parsed) && Enum.IsDefined(parsed)) _activityPeriod = parsed;

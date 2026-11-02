@@ -29,25 +29,32 @@ public static class LocalizationService
     private static readonly IReadOnlyList<LanguageOption> Supported = Cultures
         .Select(pair => new LanguageOption(pair.Key, pair.Value))
         .ToArray();
+    private static CultureInfo _providerCulture = CultureInfo.CurrentCulture;
+    private static RegionInfo _providerRegion = ResolveRegion(CultureInfo.CurrentCulture);
 
     public static event EventHandler? LanguageChanged;
 
     public static IReadOnlyList<LanguageOption> Languages => Supported;
     public static string CurrentCode { get; private set; } = "en-US";
-    public static CultureInfo ProviderCulture { get; private set; } = CultureInfo.CurrentUICulture;
+    public static CultureInfo ProviderCulture => _providerCulture;
+    public static RegionInfo ProviderRegion => _providerRegion;
 
     public static string NormalizeCode(string? code) => Cultures.ContainsKey(code ?? "") ? code! : "en-US";
 
     public static string SetLanguage(string? code, CultureInfo? providerCulture = null)
     {
-        ProviderCulture = providerCulture ?? ProviderCulture;
+        if (providerCulture is not null)
+        {
+            _providerCulture = providerCulture;
+            _providerRegion = ResolveRegion(providerCulture);
+        }
         var previous = CurrentCode;
         CurrentCode = NormalizeCode(code);
-        var culture = CultureInfo.GetCultureInfo(CurrentCode);
-        CultureInfo.CurrentCulture = culture;
-        CultureInfo.CurrentUICulture = culture;
-        CultureInfo.DefaultThreadCurrentCulture = culture;
-        CultureInfo.DefaultThreadCurrentUICulture = culture;
+        var uiCulture = CultureInfo.GetCultureInfo(CurrentCode);
+        CultureInfo.CurrentCulture = ProviderCulture;
+        CultureInfo.CurrentUICulture = uiCulture;
+        CultureInfo.DefaultThreadCurrentCulture = ProviderCulture;
+        CultureInfo.DefaultThreadCurrentUICulture = uiCulture;
         if (!string.Equals(previous, CurrentCode, StringComparison.OrdinalIgnoreCase)) LanguageChanged?.Invoke(null, EventArgs.Empty);
         return CurrentCode;
     }
@@ -92,6 +99,12 @@ public static class LocalizationService
 
     public static string ResourceKey(string source) =>
         "T_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source))).ToLowerInvariant()[..20];
+
+    private static RegionInfo ResolveRegion(CultureInfo culture)
+    {
+        try { return new RegionInfo(culture.Name); }
+        catch (ArgumentException) { return RegionInfo.CurrentRegion; }
+    }
 
     private static IReadOnlyList<CompiledTemplate> LoadTemplates()
     {

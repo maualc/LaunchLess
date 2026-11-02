@@ -32,7 +32,7 @@ internal static class GogAuthorization
         return false;
     }
 
-    public static async Task SaveCodeAsync(string code, string authConfigPath, CancellationToken ct)
+    public static async Task<string> SaveCodeAsync(string code, string authConfigPath, CancellationToken ct, string? expectedAccountId = null)
     {
         if (string.IsNullOrWhiteSpace(code) || code.Length > 2048) throw new InvalidOperationException("GOG no devolvió un código de autorización válido.");
         var uri = new Uri("https://auth.gog.com/token?client_id=" + ClientId
@@ -50,10 +50,15 @@ internal static class GogAuthorization
             || !token.TryGetProperty("refresh_token", out var refresh) || refresh.ValueKind != JsonValueKind.String
             || !token.TryGetProperty("expires_in", out var expires) || !expires.TryGetInt64(out var lifetime) || lifetime <= 0)
             throw new InvalidOperationException("GOG devolvió una sesión incompleta. Vuelve a conectar la cuenta.");
+        var accountId = ReadAccountId(token);
+        if (!string.IsNullOrWhiteSpace(expectedAccountId)
+            && !string.Equals(accountId, expectedAccountId, StringComparison.Ordinal))
+            throw new InvalidOperationException("La autorización GOG pertenece a otra cuenta que la biblioteca conectada. Se conservaron las credenciales anteriores.");
         var config = new Dictionary<string, object?>
         {
             [ClientId] = new
             {
+                user_id = accountId,
                 access_token = access.GetString(), refresh_token = refresh.GetString(), expires_in = lifetime,
                 token_type = token.TryGetProperty("token_type", out var type) ? type.GetString() : "bearer",
                 scope = token.TryGetProperty("scope", out var scope) ? scope.GetString() : "",
@@ -61,5 +66,32 @@ internal static class GogAuthorization
             }
         };
         await File.WriteAllBytesAsync(authConfigPath, JsonSerializer.SerializeToUtf8Bytes(config), ct);
+        return accountId;
+    }
+
+    public static string? ReadAccountId(string authConfigPath)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllBytes(authConfigPath));
+            if (!document.RootElement.TryGetProperty(ClientId, out var credentials) || credentials.ValueKind != JsonValueKind.Object) return null;
+            return ReadAccountId(credentials);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
+    private static string ReadAccountId(JsonElement token)
+    {
+        if (!token.TryGetProperty("user_id", out var value))
+            throw new InvalidOperationException("GOG no devolvió una identidad de cuenta verificable. Vuelve a autorizar la cuenta.");
+        var id = value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString(),
+            JsonValueKind.Number when value.TryGetInt64(out var number) && number > 0 => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            _ => null
+        };
+        if (string.IsNullOrWhiteSpace(id) || id.Length > 32 || id.Any(character => !char.IsAsciiDigit(character)) || id.All(character => character == '0'))
+            throw new InvalidOperationException("GOG no devolvió una identidad de cuenta verificable. Vuelve a autorizar la cuenta.");
+        return id;
     }
 }
