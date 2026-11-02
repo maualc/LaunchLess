@@ -47,6 +47,20 @@ internal static partial class Program
                     $"El catálogo {code} resuelve una etiqueta");
                 if (code != "es-ES") Check(result != "Consulta el estado de sincronización en Conexiones.", $"La etiqueta está traducida a {code}");
 
+                if (code == "en-US")
+                {
+                    var actualUiCulture = CultureInfo.CurrentUICulture;
+                    CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("es-ES");
+                    Check(LocalizationService.Translate("Iniciar en modo consola") == "Start in console mode"
+                        && LocalizationService.Translate("Perfil") == "Profile"
+                        && LocalizationService.Translate("Tus trofeos") == "Your trophies"
+                        && LocalizationService.Translate("Resumen del jugador") == "Player overview"
+                        && LocalizationService.Translate("La cola está vacía. Selecciona una copia de Epic o GOG en tu biblioteca para empezar.")
+                            == "The queue is empty. Select an Epic or GOG copy in your library to get started.",
+                        "Las pantallas de consola conservan el inglés aunque una continuación mantenga cultura española");
+                    CultureInfo.CurrentUICulture = actualUiCulture;
+                }
+
                 var dynamic = LocalizationService.Translate("Resultados para «Portal 2»");
                 Check(dynamic.Contains("Portal 2", StringComparison.Ordinal), $"La plantilla dinámica conserva el valor en {code}");
             }

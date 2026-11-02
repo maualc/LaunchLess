@@ -277,7 +277,7 @@ public sealed partial class ControllerWindow
     private void AddProfileGames(Panel panel, string title, IReadOnlyList<Game> games)
     {
         var section = new StackPanel();
-        section.Children.Add(RawText(title, 24));
+        section.Children.Add(Text(title, 24));
         if (games.Count == 0)
         {
             section.Children.Add(Text("Todavía no hay actividad de juego.", 17));

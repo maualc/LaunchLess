@@ -8,3 +8,5 @@ obj/
 *.db-shm
 *.db-wal
 artifacts/
+.codex-remote-attachments/
+.impeccable/

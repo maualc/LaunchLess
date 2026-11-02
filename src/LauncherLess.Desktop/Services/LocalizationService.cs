@@ -55,7 +55,9 @@ public static class LocalizationService
     public static string Translate(string source)
     {
         if (string.IsNullOrEmpty(source)) return source;
-        var culture = CultureInfo.CurrentUICulture;
+        // Async work can resume under a culture captured before the user changed
+        // languages. CurrentCode is the authoritative UI selection.
+        var culture = CultureInfo.GetCultureInfo(CurrentCode);
         var cacheKey = (culture.Name, source);
         if (TranslationCache.TryGetValue(cacheKey, out var cached)) return cached;
         var translated = TranslateCore(source, culture);
@@ -85,7 +87,7 @@ public static class LocalizationService
     public static string Format(string sourceTemplate, params object?[] arguments)
     {
         var translated = Translate(sourceTemplate);
-        return string.Format(CultureInfo.CurrentUICulture, translated, arguments);
+        return string.Format(CultureInfo.GetCultureInfo(CurrentCode), translated, arguments);
     }
 
     public static string ResourceKey(string source) =>

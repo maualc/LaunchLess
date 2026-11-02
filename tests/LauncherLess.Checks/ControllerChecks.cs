@@ -750,6 +750,7 @@ internal static partial class Program
     {
         try
         {
+            LocalizationService.SetLanguage("es-ES");
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
             var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;

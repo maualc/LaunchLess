@@ -27,6 +27,6 @@ public sealed class LocExtension : MarkupExtension
         private LocalizedStrings() => LocalizationService.LanguageChanged += (_, _) =>
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
 
-        public string this[string key] => ResourceManager.GetString(key, CultureInfo.CurrentUICulture) ?? key;
+        public string this[string key] => ResourceManager.GetString(key, CultureInfo.GetCultureInfo(LocalizationService.CurrentCode)) ?? key;
     }
 }
