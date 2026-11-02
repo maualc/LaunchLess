@@ -258,13 +258,9 @@
               <ContentPresenter />
             </Border>
             <Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource LineBrush}" IsHitTestVisible="False" />
-            <Border x:Name="FocusFrame" BorderBrush="Transparent" BorderThickness="1" IsHitTestVisible="False" />
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsSelected" Value="True"><Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource SelectedBrush}" /></Trigger>
-            <Trigger Property="IsKeyboardFocusWithin" Value="True">
-              <Setter TargetName="FocusFrame" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-            </Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ItemSurface" Property="Opacity" Value="0.45" /></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

@@ -142,7 +142,7 @@ public sealed partial class ControllerWindow
 
     private Button BrowserToolbarButton(string accessibleName, Action action)
     {
-        var button = Button(accessibleName, action); button.Width = 48; button.MinHeight = 48; button.FontSize = 16; button.Padding = new Thickness(12); button.Margin = new Thickness(0, 0, 6, 0); button.Focusable = true;
+        var button = Button(accessibleName, action); button.Width = 52; button.MinHeight = 48; button.FontSize = 16; button.Padding = new Thickness(12); button.Margin = new Thickness(0, 0, 6, 0); button.Focusable = true;
         var iconName = accessibleName switch
         {
             "Abrir nueva pestaña en Google" => "Nueva pestaña",
@@ -150,7 +150,7 @@ public sealed partial class ControllerWindow
             "Adelante" => "Página siguiente",
             _ => "Actualizar"
         };
-        var icon = ControllerIcons.Create(iconName, 20);
+        var icon = ControllerIcons.Create(iconName, 24);
         icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(System.Windows.Controls.Button.Foreground)) { Source = button });
         button.Content = icon;
         AutomationProperties.SetName(button, LocalizationService.Translate(accessibleName)); return button;

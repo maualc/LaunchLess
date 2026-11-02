@@ -93,8 +93,31 @@ public sealed partial class ControllerWindow
             _accessibilitySettings.BoldText, ConsoleAccessibilitySettings.BoldTextKey, settings => settings with { BoldText = !settings.BoldText }, icon: "Accesibilidad");
         AddSettingsToggle(page, "high-contrast", "Contraste alto", "Usa superficies opacas y resalta claramente texto, selección y foco.",
             _accessibilitySettings.HighContrast, ConsoleAccessibilitySettings.HighContrastKey, settings => settings with { HighContrast = !settings.HighContrast }, icon: "Accesibilidad");
-        AddSettingsToggle(page, "strong-focus", "Foco reforzado", "Aumenta el grosor del marco que señala el control activo.",
-            _accessibilitySettings.StrongFocus, ConsoleAccessibilitySettings.StrongFocusKey, settings => settings with { StrongFocus = !settings.StrongFocus }, icon: "Accesibilidad");
+        AddSettingsChoice(page, "focus-style", "Estilo de selección",
+            "Elige entre marco y fondo; solo se usa uno a la vez.",
+            LocalizationService.Translate(_accessibilitySettings.FocusStyle == ConsoleFocusStyle.Background ? "Fondo" : "Marco"),
+            "Accesibilidad", [("frame", "Marco"), ("background", "Fondo")], async value =>
+            {
+                var style = ConsoleAccessibilitySettings.ParseFocusStyle(value);
+                return await SaveControllerPreferenceAsync(ConsoleAccessibilitySettings.FocusStyleKey, value,
+                    settings => settings with { FocusStyle = style });
+            }, selectedId: ConsoleAccessibilitySettings.FocusStyleValue(_accessibilitySettings.FocusStyle));
+        AddSettingsChoice(page, "focus-color", "Color del indicador",
+            "Elige azul, blanco o gris para el indicador de selección.",
+            LocalizationService.Translate(_accessibilitySettings.FocusColor switch
+            {
+                ConsoleFocusColor.White => "Blanco",
+                ConsoleFocusColor.Gray => "Gris",
+                _ => "Azul"
+            }), "Accesibilidad", [("blue", "Azul"), ("white", "Blanco"), ("gray", "Gris")], async value =>
+            {
+                var color = ConsoleAccessibilitySettings.ParseFocusColor(value);
+                return await SaveControllerPreferenceAsync(ConsoleAccessibilitySettings.FocusColorKey, value,
+                    settings => settings with { FocusColor = color });
+            }, selectedId: ConsoleAccessibilitySettings.FocusColorValue(_accessibilitySettings.FocusColor));
+        if (_accessibilitySettings.FocusStyle == ConsoleFocusStyle.Frame)
+            AddSettingsToggle(page, "strong-focus", "Foco reforzado", "Aumenta el grosor del marco que señala el control activo.",
+                _accessibilitySettings.StrongFocus, ConsoleAccessibilitySettings.StrongFocusKey, settings => settings with { StrongFocus = !settings.StrongFocus }, icon: "Accesibilidad");
         AddSettingsToggle(page, "reduced-motion", "Movimiento reducido", "Desactiva transiciones y movimiento del fondo. También respeta los ajustes de Windows.",
             _reducedMotion, "controller.reducedMotion", settings => settings, async value =>
             {
@@ -542,7 +565,7 @@ public sealed partial class ControllerWindow
         if (_closed) return;
         ApplyConsoleContrastPalette(_accessibilitySettings.HighContrast);
         ConsoleFontScaling.Apply(this, _accessibilitySettings.TextScale / 100d, _accessibilitySettings.BoldText);
-        _consoleFocus.BorderThickness = _accessibilitySettings.StrongFocus ? new Thickness(4) : new Thickness(2);
+        ApplyConsoleFocusAppearance();
         _consoleFocus.CornerRadius = UsesModernConsoleFocusPresentation ? new CornerRadius(0) : new CornerRadius(6);
         if (_accessibilitySettings.HighContrast)
         {

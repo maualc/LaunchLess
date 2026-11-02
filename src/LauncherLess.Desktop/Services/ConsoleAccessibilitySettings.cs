@@ -10,6 +10,19 @@ public enum ControllerNavigationRepeat
     Fast
 }
 
+public enum ConsoleFocusStyle
+{
+    Frame,
+    Background
+}
+
+public enum ConsoleFocusColor
+{
+    Blue,
+    White,
+    Gray
+}
+
 /// <summary>Controller-mode presentation and accessibility preferences stored in the existing local preferences table.</summary>
 public sealed record ConsoleAccessibilitySettings(
     int TextScale = 100,
@@ -18,7 +31,9 @@ public sealed record ConsoleAccessibilitySettings(
     bool StrongFocus = false,
     bool FocusCoverZoom = true,
     bool AnimateBackground = true,
-    ControllerNavigationRepeat NavigationRepeat = ControllerNavigationRepeat.Normal)
+    ControllerNavigationRepeat NavigationRepeat = ControllerNavigationRepeat.Normal,
+    ConsoleFocusStyle FocusStyle = ConsoleFocusStyle.Frame,
+    ConsoleFocusColor FocusColor = ConsoleFocusColor.Blue)
 {
     public const string TextScaleKey = "controller.textScale";
     public const string BoldTextKey = "controller.boldText";
@@ -27,11 +42,15 @@ public sealed record ConsoleAccessibilitySettings(
     public const string FocusCoverZoomKey = "controller.focusCoverZoom";
     public const string AnimateBackgroundKey = "controller.animateBackground";
     public const string NavigationRepeatKey = "controller.navigationRepeat";
+    public const string FocusStyleKey = "controller.focusStyle";
+    public const string FocusColorKey = "controller.focusColor";
 
     public static async Task<ConsoleAccessibilitySettings> LoadAsync(LibraryStore store)
     {
         var textScale = await store.GetPreferenceAsync(TextScaleKey);
         var repeat = await store.GetPreferenceAsync(NavigationRepeatKey);
+        var focusStyle = await store.GetPreferenceAsync(FocusStyleKey);
+        var focusColor = await store.GetPreferenceAsync(FocusColorKey);
         return new(
             ParseTextScale(textScale),
             await ReadBooleanAsync(store, BoldTextKey, false),
@@ -39,7 +58,9 @@ public sealed record ConsoleAccessibilitySettings(
             await ReadBooleanAsync(store, StrongFocusKey, false),
             await ReadBooleanAsync(store, FocusCoverZoomKey, true),
             await ReadBooleanAsync(store, AnimateBackgroundKey, true),
-            ParseRepeat(repeat));
+            ParseRepeat(repeat),
+            ParseFocusStyle(focusStyle),
+            ParseFocusColor(focusColor));
     }
 
     public static int ParseTextScale(string? value) => value switch
@@ -63,6 +84,32 @@ public sealed record ConsoleAccessibilitySettings(
         ControllerNavigationRepeat.Slow => "slow",
         ControllerNavigationRepeat.Fast => "fast",
         _ => "normal"
+    };
+
+    public static ConsoleFocusStyle ParseFocusStyle(string? value) => value switch
+    {
+        "background" => ConsoleFocusStyle.Background,
+        _ => ConsoleFocusStyle.Frame
+    };
+
+    public static string FocusStyleValue(ConsoleFocusStyle value) => value switch
+    {
+        ConsoleFocusStyle.Background => "background",
+        _ => "frame"
+    };
+
+    public static ConsoleFocusColor ParseFocusColor(string? value) => value switch
+    {
+        "white" => ConsoleFocusColor.White,
+        "gray" => ConsoleFocusColor.Gray,
+        _ => ConsoleFocusColor.Blue
+    };
+
+    public static string FocusColorValue(ConsoleFocusColor value) => value switch
+    {
+        ConsoleFocusColor.White => "white",
+        ConsoleFocusColor.Gray => "gray",
+        _ => "blue"
     };
 
     private static async Task<bool> ReadBooleanAsync(LibraryStore store, string key, bool defaultValue)

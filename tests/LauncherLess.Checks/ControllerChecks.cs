@@ -339,7 +339,15 @@ internal static partial class Program
         {
             var scopeRow = ControllerDescendants(window).OfType<System.Windows.Controls.Button>().Single(button => Equals(button.Tag, "profile-scope"));
             var summaryPanel = (System.Windows.Controls.StackPanel)scopeRow.Parent;
+            scopeRow.Focus();
             scopeRow.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent)); await Task.Delay(100);
+            if (scopeId == "controller")
+            {
+                var currentProfileFocus = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
+                Check(currentProfileFocus is System.Windows.Controls.Button initialScopeOption
+                    && Equals(initialScopeOption.Tag, "selector-option-all"),
+                    $"El selector de perfil abre con el valor actual enfocado (foco: {currentProfileFocus?.Tag ?? currentProfileFocus?.GetType().Name ?? "ninguno"})");
+            }
             var scopeOption = ControllerDescendants(window).OfType<System.Windows.Controls.Button>().Single(button => Equals(button.Tag, "selector-option-" + scopeId));
             scopeOption.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent)); await Task.Delay(350);
             Check(summaryPanel.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().Count() == 1,
@@ -374,16 +382,76 @@ internal static partial class Program
         accessibilityCategory.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(180); window.UpdateLayout();
         Check(Equals(typeof(ControllerWindow).GetField("_settingsCategory", flags)!.GetValue(window), "accessibility"),
             "Aceptar abre la categoría de accesibilidad desde la raíz de ajustes");
-        var textScaleRow = SettingsControl("text-scale"); textScaleRow.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(120);
+        var textScaleRow = SettingsControl("text-scale");
+        var contrastToggle = SettingsControl("high-contrast");
+        Check(Math.Abs(textScaleRow.ActualWidth - contrastToggle.ActualWidth) < 1,
+            "Las filas selectoras ocupan el mismo ancho que las filas de ajustes vecinas");
+        textScaleRow.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(50); window.UpdateLayout();
         var scaleOptions = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
             .Where(button => button.Tag is string tag && tag.StartsWith("selector-option-", StringComparison.Ordinal)).ToArray();
+        var selectorFocusFrame = (System.Windows.Controls.Border)typeof(ControllerWindow).GetField("_consoleFocus", flags)!.GetValue(window)!;
+        var selectorFocusWidth = System.Windows.DependencyPropertyHelper.GetValueSource(selectorFocusFrame, FrameworkElement.WidthProperty);
+        var selectorFocusHeight = System.Windows.DependencyPropertyHelper.GetValueSource(selectorFocusFrame, FrameworkElement.HeightProperty);
+        Check(!selectorFocusWidth.IsAnimated && !selectorFocusHeight.IsAnimated,
+            "Abrir un selector actualiza el tamaño del indicador sin animarlo");
+        await Task.Delay(70);
         Check(scaleOptions.Length == 3 && System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button selectedScale
                 && Equals(selectedScale.Tag, "selector-option-" + originalTextScale),
             "El selector de texto presenta sus tres tamaños y enfoca la opción actual");
-        typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null); await Task.Delay(100);
+        typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null); await Task.Delay(50); window.UpdateLayout();
+        selectorFocusWidth = System.Windows.DependencyPropertyHelper.GetValueSource(selectorFocusFrame, FrameworkElement.WidthProperty);
+        selectorFocusHeight = System.Windows.DependencyPropertyHelper.GetValueSource(selectorFocusFrame, FrameworkElement.HeightProperty);
         Check((await library.Store.GetPreferenceAsync("controller.textScale") ?? "100") == originalTextScale
-                && Equals(System.Windows.Input.Keyboard.FocusedElement is FrameworkElement cancelledFocus ? cancelledFocus.Tag : null, "text-scale"),
-            "Cancelar el selector de texto conserva el valor y devuelve el foco a la fila");
+                && Equals(System.Windows.Input.Keyboard.FocusedElement is FrameworkElement cancelledFocus ? cancelledFocus.Tag : null, "text-scale")
+                && !selectorFocusWidth.IsAnimated && !selectorFocusHeight.IsAnimated,
+            "Cancelar el selector conserva el valor, devuelve el foco a la fila y ajusta el indicador sin animarlo");
+        var focusSettingsField = typeof(ControllerWindow).GetField("_accessibilitySettings", flags)!;
+        var originalFocusSettings = (ConsoleAccessibilitySettings)focusSettingsField.GetValue(window)!;
+        var applyFocusAppearance = typeof(ControllerWindow).GetMethod("ApplyConsoleFocusAppearance", flags)!;
+        var focusColors = new (ConsoleFocusColor Color, Color Value)[]
+        {
+            (ConsoleFocusColor.Blue, Color.FromRgb(0x66, 0xC0, 0xF4)),
+            (ConsoleFocusColor.White, Colors.White),
+            (ConsoleFocusColor.Gray, Color.FromRgb(0xAD, 0xBA, 0xCA))
+        };
+        foreach (var style in Enum.GetValues<ConsoleFocusStyle>())
+        foreach (var focusColor in focusColors)
+        {
+            focusSettingsField.SetValue(window, originalFocusSettings with { FocusStyle = style, FocusColor = focusColor.Color });
+            applyFocusAppearance.Invoke(window, null);
+            if (style == ConsoleFocusStyle.Frame)
+                Check(selectorFocusFrame.BorderBrush is SolidColorBrush frameBrush && frameBrush.Color == focusColor.Value
+                    && selectorFocusFrame.Background is SolidColorBrush frameBackground && frameBackground.Color.A == 0,
+                    $"El marco aplica el color configurado: {focusColor.Color}");
+            else
+                Check(selectorFocusFrame.Background is SolidColorBrush backgroundBrush
+                    && backgroundBrush.Color == Color.FromArgb(88, focusColor.Value.R, focusColor.Value.G, focusColor.Value.B)
+                    && selectorFocusFrame.BorderThickness == new Thickness(0)
+                    && selectorFocusFrame.BorderBrush is SolidColorBrush backgroundBorder && backgroundBorder.Color.A == 0,
+                    $"El fondo aplica el color configurado sin marco: {focusColor.Color}");
+        }
+        focusSettingsField.SetValue(window, originalFocusSettings);
+        applyFocusAppearance.Invoke(window, null);
+        var reducedMotionField = typeof(ControllerWindow).GetField("_reducedMotion", flags)!;
+        var originalReducedMotion = (bool)reducedMotionField.GetValue(window)!;
+        foreach (var reducedMotion in new[] { false, true })
+        {
+            reducedMotionField.SetValue(window, reducedMotion);
+            SettingsControl("text-scale").Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(50); window.UpdateLayout();
+            selectorFocusWidth = System.Windows.DependencyPropertyHelper.GetValueSource(selectorFocusFrame, FrameworkElement.WidthProperty);
+            selectorFocusHeight = System.Windows.DependencyPropertyHelper.GetValueSource(selectorFocusFrame, FrameworkElement.HeightProperty);
+            Check(System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button motionOption
+                    && Equals(motionOption.Tag, "selector-option-" + originalTextScale)
+                    && !selectorFocusWidth.IsAnimated && !selectorFocusHeight.IsAnimated,
+                $"El selector mantiene el foco y ajusta el tamaño sin animación con movimiento reducido={reducedMotion}");
+            typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null); await Task.Delay(50); window.UpdateLayout();
+            selectorFocusWidth = System.Windows.DependencyPropertyHelper.GetValueSource(selectorFocusFrame, FrameworkElement.WidthProperty);
+            selectorFocusHeight = System.Windows.DependencyPropertyHelper.GetValueSource(selectorFocusFrame, FrameworkElement.HeightProperty);
+            Check(Equals(System.Windows.Input.Keyboard.FocusedElement is FrameworkElement motionReturn ? motionReturn.Tag : null, "text-scale")
+                    && !selectorFocusWidth.IsAnimated && !selectorFocusHeight.IsAnimated,
+                $"Cerrar el selector restaura su fila sin animar el tamaño con movimiento reducido={reducedMotion}");
+        }
+        reducedMotionField.SetValue(window, originalReducedMotion);
         SettingsControl("text-scale").Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(100);
         scaleOptions = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
             .Where(button => button.Tag is string tag && tag.StartsWith("selector-option-", StringComparison.Ordinal)).ToArray();
@@ -466,9 +534,20 @@ internal static partial class Program
             return parent.TransformToAncestor(window).TransformBounds(new Rect((Point)VisualTreeHelper.GetOffset(card), card.RenderSize));
         }
         Rect HomeCardBounds(System.Windows.Controls.Button card) => card.TransformToAncestor(window).TransformBounds(new Rect(card.RenderSize));
+        var focusRoot = (FrameworkElement)typeof(ControllerWindow).GetField("_root", flags)!.GetValue(window)!;
+        var focusRectField = typeof(ControllerWindow).GetField("_focusRect", flags)!;
+        void CheckHomeFocusAlignment(System.Windows.Controls.Button card, string position)
+        {
+            var expected = card.TransformToAncestor(focusRoot).TransformBounds(new Rect(card.RenderSize)); expected.Inflate(3, 3);
+            var actual = (Rect)focusRectField.GetValue(window)!;
+            Check(Math.Abs(actual.Left - expected.Left) < .5 && Math.Abs(actual.Top - expected.Top) < .5
+                    && Math.Abs(actual.Width - expected.Width) < .5 && Math.Abs(actual.Height - expected.Height) < .5,
+                "El indicador del índice queda alineado con la portada " + position);
+        }
         homeCards[0].Focus(); await Task.Delay(200);
         Check(HomeCardScale(homeCards[0]).ScaleX == 1.25,
             "La portada seleccionada en Inicio aumenta de tamaño de forma visible");
+        CheckHomeFocusAlignment(homeCards[0], "inicial");
         CaptureInteraction("home-first-1920");
         void CheckHomeSpacing(string position)
         {
@@ -488,6 +567,7 @@ internal static partial class Program
         if (SystemParameters.ClientAreaAnimation)
             Check(HomeCardScale(homeCards[1]).HasAnimatedProperties, "El cambio de selección inicia una animación de escala");
         await Task.Delay(150);
+        CheckHomeFocusAlignment(homeCards[1], "central");
         Check(Math.Abs(HomeCardScale(homeCards[0]).ScaleX - 1) < .01
             && HomeCardScale(homeCards[1]).ScaleX == 1.25,
             "Al mover el foco solo aumenta el juego seleccionado");
@@ -498,6 +578,7 @@ internal static partial class Program
             && middleBounds.Right > middleSlot.Right && middleBounds.Bottom > middleSlot.Bottom,
             "Una portada central crece abajo y a ambos lados manteniendo fijo el borde superior");
         homeCards[^1].Focus(); await Task.Delay(150);
+        CheckHomeFocusAlignment(homeCards[^1], "final");
         CheckHomeSpacing("el último juego");
         var lastSlot = HomeCardSlot(homeCards[^1]); var lastBounds = HomeCardBounds(homeCards[^1]);
         Check(Math.Abs(lastBounds.Top - lastSlot.Top) < .1 && Math.Abs(lastBounds.Right - lastSlot.Right) < .1
@@ -589,6 +670,21 @@ internal static partial class Program
         var trophyPager = (FrameworkElement)typeof(ControllerWindow).GetField("_libraryPager", flags)!.GetValue(window)!;
         Check(trophyPager.IsVisible && !trophyPager.IsDescendantOf((FrameworkElement)typeof(ControllerWindow).GetField("_bodyScroll", flags)!.GetValue(window)!), "La paginación de logros queda fuera del contenido desplazable");
         Check(trophyPager.HorizontalAlignment == HorizontalAlignment.Left, "Los filtros y flechas de logros se anclan a la izquierda");
+        var trophySort = ControllerDescendants(window).OfType<System.Windows.Controls.Button>().Single(button => Equals(button.Tag, "trophy-sort"));
+        trophySort.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent)); await Task.Delay(50); window.UpdateLayout();
+        Check(typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window) is FrameworkElement { Tag: "console-selector" }
+                && System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button focusedTrophySort
+                && Equals(focusedTrophySort.Tag, "trophy-order-percent"),
+            "El orden de trofeos abre alineado con la opción seleccionada");
+        var trophyFocusFrame = (System.Windows.Controls.Border)typeof(ControllerWindow).GetField("_consoleFocus", flags)!.GetValue(window)!;
+        Check(!System.Windows.DependencyPropertyHelper.GetValueSource(trophyFocusFrame, FrameworkElement.WidthProperty).IsAnimated
+                && !System.Windows.DependencyPropertyHelper.GetValueSource(trophyFocusFrame, FrameworkElement.HeightProperty).IsAnimated,
+            "El indicador cambia al selector de trofeos sin animar ancho ni alto");
+        typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null); await Task.Delay(50); window.UpdateLayout();
+        Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, trophySort)
+                && !System.Windows.DependencyPropertyHelper.GetValueSource(trophyFocusFrame, FrameworkElement.WidthProperty).IsAnimated
+                && !System.Windows.DependencyPropertyHelper.GetValueSource(trophyFocusFrame, FrameworkElement.HeightProperty).IsAnimated,
+            "Cerrar el orden de trofeos devuelve el foco al botón sin animar el tamaño");
         var trophyGrid = ControllerDescendants(window).OfType<System.Windows.Controls.Primitives.UniformGrid>().Single(grid => grid.Rows == 4 && grid.Columns == 3);
         Check(trophyGrid.Children.Count == 12 && ((System.Windows.Controls.ScrollViewer)typeof(ControllerWindow).GetField("_bodyScroll", flags)!.GetValue(window)!).VerticalScrollBarVisibility == System.Windows.Controls.ScrollBarVisibility.Disabled,
             "Logros muestra doce tarjetas sin barra de desplazamiento");

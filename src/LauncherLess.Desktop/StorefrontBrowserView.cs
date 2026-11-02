@@ -48,7 +48,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     {
         _sessions = sessions;
         SetResourceReference(BackgroundProperty, "CanvasBrush");
-        RowDefinitions.Add(new() { Height = GridLength.Auto }); RowDefinitions.Add(new() { Height = GridLength.Auto });
+        RowDefinitions.Add(new() { Height = GridLength.Auto });
         RowDefinitions.Add(new()); RowDefinitions.Add(new() { Height = GridLength.Auto });
         Margin = new Thickness(16, 8, 16, 8);
         foreach (var storeDefinition in StorefrontDefinition.All)
@@ -56,19 +56,20 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
             var selector = MakeButton(storeDefinition.Name, () => Run(() => OpenAsync(storeDefinition.Id)));
             selector.Tag = storeDefinition.Id; _selectors.Children.Add(selector);
         }
-        Children.Add(_selectors);
         _controls.Children.Add(MakeNavigationButton("Atrás", "M19,12 H5 M12,5 L5,12 L12,19", Back));
         _controls.Children.Add(MakeNavigationButton("Adelante", "M5,12 H19 M12,5 L19,12 L12,19", () => { if (Core is { CanGoForward: true } c) c.GoForward(); }));
         _controls.Children.Add(MakeNavigationButton("Recargar / detener", "M20,7 A9,9 0 1 0 21,15 M15,7 H21 V1", () => { if (_current?.Failed == true || Core is null) Run(RecoverAsync); else if (Core is { } c) { if (_current?.Loading == true) c.Stop(); else c.Reload(); } }));
         _controls.Children.Add(MakeNavigationButton("Inicio", "M2,11 L12,2 L22,11 M5,9 V22 H10 V15 H14 V22 H19 V9", () => Run(RecoverAsync)));
         _controls.Children.Add(MakeNavigationButton("Abrir fuera", "M10,4 H4 V20 H20 V14 M14,2 H22 V10 M22,2 L11,13", OpenExternal));
         var navigation = new DockPanel { LastChildFill = true };
-        DockPanel.SetDock(_controls, Dock.Left); navigation.Children.Add(_controls); navigation.Children.Add(_address);
-        SetRow(navigation, 1); Children.Add(navigation);
+        DockPanel.SetDock(_controls, Dock.Left); navigation.Children.Add(_controls);
+        DockPanel.SetDock(_selectors, Dock.Right); navigation.Children.Add(_selectors);
+        navigation.Children.Add(_address);
+        SetRow(navigation, 0); Children.Add(navigation);
         AutomationProperties.SetName(_address, LocalizationService.Translate("Dirección de la tienda"));
         _address.KeyDown += (_, e) => { if (e.Key == Key.Enter) { NavigateAddress(); e.Handled = true; } };
-        SetRow(_viewport, 2); Children.Add(_viewport);
-        _pointerLayer.Children.Add(_pointerShape); SetRowSpan(_pointerLayer, 4); SetZIndex(_pointerLayer, 50); Children.Add(_pointerLayer);
+        SetRow(_viewport, 1); Children.Add(_viewport);
+        _pointerLayer.Children.Add(_pointerShape); SetRowSpan(_pointerLayer, 3); SetZIndex(_pointerLayer, 50); Children.Add(_pointerLayer);
         _keyboard.SetResourceReference(BackgroundProperty, "SurfaceBrush"); _keyboard.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
         _keyboard.TextEntered += SendText;
         _keyboard.BackspaceRequested += () => SendKey(0x08);
@@ -82,7 +83,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         var noticeStyle = new Style(typeof(TextBlock));
         noticeStyle.Triggers.Add(new Trigger { Property = TextBlock.TextProperty, Value = "", Setters = { new Setter(VisibilityProperty, Visibility.Collapsed) } });
         _notice.Style = noticeStyle;
-        SetRow(_notice, 3); Children.Add(_notice);
+        SetRow(_notice, 2); Children.Add(_notice);
         IsVisibleChanged += (_, _) => { if (!IsVisible) Deactivate(); };
         PreviewKeyDown += OnKey;
 

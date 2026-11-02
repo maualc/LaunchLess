@@ -12,15 +12,32 @@ using System.Windows.Threading;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Presentation;
+using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.ViewModels;
 
 namespace LauncherLess.Desktop;
 
 public sealed partial class ControllerWindow
 {
+    private static readonly IReadOnlyDictionary<ConsoleFocusColor, SolidColorBrush> ConsoleFocusBrushes = new Dictionary<ConsoleFocusColor, SolidColorBrush>
+    {
+        [ConsoleFocusColor.Blue] = FreezeBrush(Color.FromRgb(0x66, 0xC0, 0xF4)),
+        [ConsoleFocusColor.White] = FreezeBrush(Colors.White),
+        [ConsoleFocusColor.Gray] = FreezeBrush(Color.FromRgb(0xAD, 0xBA, 0xCA))
+    };
+    private SolidColorBrush CurrentConsoleFocusBrush => ConsoleFocusBrushes[_accessibilitySettings.FocusColor];
+
+    private static SolidColorBrush FreezeBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
     private readonly Border _consoleFocus = new() { BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(6), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     private readonly Canvas _focusLayer = new() { IsHitTestVisible = false, ClipToBounds = true };
     private FrameworkElement? _focusTarget;
+    private FrameworkElement? _focusSizeSnapTarget;
     private Rect _focusRect;
     private Rect _focusClipRect = Rect.Empty;
     private bool _achievementPage;
@@ -45,7 +62,7 @@ public sealed partial class ControllerWindow
             var target = e.NewFocus as DependencyObject;
             while (target is not null && target != _root)
             {
-                if (target is Control control && control is ButtonBase or ComboBox or TextBoxBase or PasswordBox or Slider or ListBox)
+                if (target is Control control && control is ListBoxItem or ButtonBase or ComboBox or TextBoxBase or PasswordBox or Slider or ListBox)
                 { control.FocusVisualStyle = null; MoveConsoleFocus(control); return; }
                 target = VisualTreeHelper.GetParent(target);
             }
@@ -89,7 +106,41 @@ public sealed partial class ControllerWindow
     private void MoveConsoleFocus(FrameworkElement button)
     {
         _focusTarget = button;
+        if (IsSelectorPopupFocus(button)) _focusSizeSnapTarget = button;
+        else if (!ReferenceEquals(button, _focusSizeSnapTarget)) _focusSizeSnapTarget = null;
         Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() => UpdateConsoleFocus()));
+    }
+
+    private bool IsSelectorPopupFocus(FrameworkElement target)
+    {
+        var modal = _modal;
+        return modal is not null
+            && string.Equals(modal.Tag as string, "console-selector", StringComparison.Ordinal)
+            && IsInside(target, modal);
+    }
+
+    private void ApplyConsoleFocusAppearance()
+    {
+        var color = CurrentConsoleFocusBrush.Color;
+
+        if (_accessibilitySettings.FocusStyle == ConsoleFocusStyle.Background)
+        {
+            _consoleFocus.Background = FreezeBrush(Color.FromArgb(88, color.R, color.G, color.B));
+            _consoleFocus.BorderBrush = Brushes.Transparent;
+            _consoleFocus.BorderThickness = new Thickness(0);
+            return;
+        }
+
+        _consoleFocus.Background = Brushes.Transparent;
+        _consoleFocus.BorderBrush = CurrentConsoleFocusBrush;
+        _consoleFocus.BorderThickness = _accessibilitySettings.StrongFocus ? new Thickness(4) : new Thickness(2);
+    }
+
+    private Rect GetConsoleFocusBounds(FrameworkElement target)
+    {
+        var rect = target.TransformToAncestor(_root).TransformBounds(new Rect(target.RenderSize));
+        rect.Inflate(3, 3);
+        return rect;
     }
 
     private void UpdateConsoleFocus(bool animateTransition = true)
@@ -100,9 +151,10 @@ public sealed partial class ControllerWindow
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
         if (target.RenderSize.Width <= 0 || target.RenderSize.Height <= 0)
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
+        var snapFocusSize = IsSelectorPopupFocus(target) || ReferenceEquals(target, _focusSizeSnapTarget);
+        if (ReferenceEquals(target, _focusSizeSnapTarget)) _focusSizeSnapTarget = null;
         _consoleFocus.CornerRadius = UsesModernConsoleFocusPresentation ? new CornerRadius(0) : new CornerRadius(6);
-        var rect = target.TransformToAncestor(_root).TransformBounds(new Rect(target.RenderSize));
-        rect.Inflate(3, 3);
+        var rect = GetConsoleFocusBounds(target);
         var visibleRect = GetVisibleFocusOutlineBounds(target, rect);
         if (visibleRect.IsEmpty)
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
@@ -121,12 +173,12 @@ public sealed partial class ControllerWindow
         var animate = animateTransition && MotionEnabled && _consoleFocus.Visibility == Visibility.Visible;
         _focusRect = rect; _consoleFocus.Visibility = Visibility.Visible;
         Move(Canvas.LeftProperty, rect.Left); Move(Canvas.TopProperty, rect.Top);
-        Move(WidthProperty, rect.Width); Move(HeightProperty, rect.Height);
-        void Move(DependencyProperty property, double value)
+        Move(WidthProperty, rect.Width, !snapFocusSize); Move(HeightProperty, rect.Height, !snapFocusSize);
+        void Move(DependencyProperty property, double value, bool animateSize = true)
         {
             var current = (double)_consoleFocus.GetValue(property);
             _consoleFocus.BeginAnimation(property, null); _consoleFocus.SetValue(property, value);
-            if (animate && double.IsFinite(current))
+            if (animate && animateSize && double.IsFinite(current))
                 _consoleFocus.BeginAnimation(property, new DoubleAnimation(current, value, TimeSpan.FromMilliseconds(170)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
         }
     }
@@ -183,7 +235,16 @@ public sealed partial class ControllerWindow
         void Animate(Animatable transform, DependencyProperty property, double value)
         {
             var previous = (double)transform.GetValue(property); transform.BeginAnimation(property, null); transform.SetValue(property, value);
-            if (MotionEnabled) transform.BeginAnimation(property, new DoubleAnimation(previous, value, TimeSpan.FromMilliseconds(100)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
+            if (!MotionEnabled) return;
+            var animation = new DoubleAnimation(previous, value, TimeSpan.FromMilliseconds(100))
+            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
+            if (property == ScaleTransform.ScaleYProperty)
+                animation.Completed += (_, _) =>
+                {
+                    if (_screen == "Inicio" && _covers.Contains(card) && ReferenceEquals(_focusTarget, card))
+                        UpdateConsoleFocus(animateTransition: false);
+                };
+            transform.BeginAnimation(property, animation);
         }
     }
 
@@ -304,18 +365,21 @@ public sealed partial class ControllerWindow
         public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => Binding.DoNothing;
     }
 
-    private void ShowTrophySort()
+    private void ShowTrophySort(FrameworkElement? anchor = null)
     {
         var panel = new StackPanel();
         panel.Children.Add(Text("Ordenar logros", 30));
+        Button? selectedOption = null;
         foreach (var option in new[] { ("percent", "Porcentaje completado"), ("title", "Orden alfabético"), ("store", "Tienda") })
         {
             var button = Button(option.Item2, () => { _trophySort = option.Item1; _page = 0; Dismiss(); Render(); });
             button.Tag = "trophy-order-" + option.Item1;
             if (_trophySort == option.Item1) button.Content = LocalizationService.Translate(option.Item2) + " ✓";
+            if (_trophySort == option.Item1) selectedOption = button;
             panel.Children.Add(button);
         }
-        ShowModal(panel);
+        anchor ??= Descendants(_body).OfType<Button>().FirstOrDefault(button => Equals(button.Tag, "trophy-sort"));
+        ShowSelectorPopup(panel, anchor, selectedOption);
     }
 
     private async void TrophyLibrary()
@@ -410,7 +474,8 @@ public sealed partial class ControllerWindow
             if (games.Length == 0) gamesPanel.Children.Add(Text("Importa juegos para consultar sus logros guardados.", 22));
             {
                 var paging = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                var sort = IconButton("Filtros", ShowTrophySort); sort.Tag = "trophy-sort"; paging.Children.Add(sort);
+                Button? sort = null;
+                sort = IconButton("Filtros", () => ShowTrophySort(sort)); sort.Tag = "trophy-sort"; paging.Children.Add(sort);
                 var previous = IconButton("Página anterior", () => { _page--; _trophyPagingFocus = -1; Render(); });
                 previous.IsEnabled = _page > 0;
                 paging.Children.Add(previous);

@@ -3399,4 +3399,17 @@ Tags: {4} · {5}</value>
   <data name="T_c4b2d461410b773bf7f8" xml:space="preserve"><value>Type on this page</value></data>
   <data name="T_ff3f3b81ab27e0738aaa" xml:space="preserve"><value>Keyboard language</value></data>
   <data name="T_f780b2947a5f24535e56" xml:space="preserve"><value>Keyboard shortcuts appear on each virtual key.</value></data>
+  <data name="T_68e1b46c69e8e7a22698" xml:space="preserve"><value>Focus style</value></data>
+  <data name="T_89326a1d0947e18ee126" xml:space="preserve"><value>Choose an outline or a background; only one is used at a time.</value></data>
+  <data name="T_c3166c67bd4e7cff1043" xml:space="preserve"><value>Indicator color</value></data>
+  <data name="T_9bc6ac0a3c697f990379" xml:space="preserve"><value>Choose blue, white, or gray for the selection indicator.</value></data>
+  <data name="T_669017e1461557903e78" xml:space="preserve"><value>Outline</value></data>
+  <data name="T_8c069b2a2ba075d6de6d" xml:space="preserve"><value>Background</value></data>
+  <data name="T_b0bf526b23af19619a57" xml:space="preserve"><value>Blue</value></data>
+  <data name="T_7913a179fb2894740240" xml:space="preserve"><value>White</value></data>
+  <data name="T_e8650efbfda55fe8f665" xml:space="preserve"><value>Gray</value></data>
+  <data name="T_f42650e67ff8a08ca850" xml:space="preserve"><value>Type</value></data>
+  <data name="T_35cdcd81f030d5a46935" xml:space="preserve"><value>Click</value></data>
+  <data name="T_80b26f920e37575b73b8" xml:space="preserve"><value>Controls</value></data>
+  <data name="T_f8bef79bf7affd8f0c29" xml:space="preserve"><value>Search / keyboard</value></data>
 </root>

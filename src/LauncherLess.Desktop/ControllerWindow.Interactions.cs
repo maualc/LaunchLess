@@ -94,7 +94,7 @@ public sealed partial class ControllerWindow
         };
         _root.PreviewMouseDown += (_, e) =>
         {
-            if (_modal?.Tag is not ("console-actions" or "console-keyboard" or "console-quick-menu") || _modal.IsMouseOver || _searchOpen && _searchExpansion.IsMouseOver) return;
+            if (_modal?.Tag is not ("console-actions" or "console-keyboard" or "console-quick-menu" or "console-selector") || _modal.IsMouseOver || _searchOpen && _searchExpansion.IsMouseOver) return;
             Dismiss(); e.Handled = true;
         };
     }

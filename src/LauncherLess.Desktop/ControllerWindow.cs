@@ -399,6 +399,7 @@ public sealed partial class ControllerWindow : Window
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleActionRow(row, UsesModernConsolePresentation);
         row.Content = LauncherLess.Desktop.Presentation.ConsoleComponents.CreateRowContent(iconElement, text, trailing);
         row.Tag = id;
+        row.Margin = new Thickness(0);
         AutomationProperties.SetName(row, LocalizationService.Translate(title));
         AutomationProperties.SetHelpText(row, LocalizationService.Translate(description));
         AutomationProperties.SetItemStatus(row, LocalizationService.Translate(value.Text));
@@ -433,12 +434,7 @@ public sealed partial class ControllerWindow : Window
                 if (isSelected) selectedOption = optionButton;
                 panel.Children.Add(optionButton);
             }
-            ShowModal(panel);
-            if (selectedOption is not null)
-                Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
-                {
-                    if (_modal is not null && IsInside(selectedOption, _modal)) selectedOption.Focus();
-                }));
+            ShowSelectorPopup(panel, row, selectedOption);
         }
     }
 
@@ -582,7 +578,8 @@ public sealed partial class ControllerWindow : Window
             button.BorderThickness = new Thickness(0);
             button.Background = Brushes.Transparent;
             button.BorderBrush = Brushes.Transparent;
-            button.SetResourceReference(ForegroundProperty, isActive ? "AccentBrush" : "TextBrush");
+            if (isActive) button.Foreground = CurrentConsoleFocusBrush;
+            else button.SetResourceReference(ForegroundProperty, "TextBrush");
         }
         if (_screen == "Tiendas") { _background.Opacity = .12; _scrim.Opacity = 0; UpdateAmbientBackground(); _utilities.Visibility = Visibility.Collapsed; UpdateControllerHints(browser: true); return; }
         if (_screen == "Navegador")
@@ -997,12 +994,90 @@ public sealed partial class ControllerWindow : Window
         KeyboardNavigation.SetDirectionalNavigation(border, KeyboardNavigationMode.Cycle); FocusFirst(content);
         ScheduleAccessibilityAppearance();
     }
+
+    private void ShowSelectorPopup(Panel content, FrameworkElement? anchor, FrameworkElement? initialFocus = null)
+    {
+        if (anchor is null || !anchor.IsDescendantOf(_root) || _root.ActualWidth <= 0 || _root.ActualHeight <= 0)
+        {
+            ShowModal(content);
+            return;
+        }
+
+        Dismiss(); _returnFocus = anchor;
+        ApplyConsoleOverlayStyles(content);
+
+        const double edgeMargin = 24;
+        const double anchorGap = 8;
+        var viewportWidth = _root.ActualWidth;
+        var viewportHeight = _root.ActualHeight;
+        var focusBounds = GetConsoleFocusBounds(anchor);
+        var popupWidth = Math.Min(440, Math.Max(240, viewportWidth - edgeMargin * 2));
+        var popupMaxHeight = Math.Max(120, viewportHeight - edgeMargin * 2);
+        var popup = new Border
+        {
+            Tag = "console-selector",
+            Width = popupWidth,
+            MaxHeight = popupMaxHeight,
+            Padding = new Thickness(16),
+            BorderThickness = new Thickness(1),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Child = new ScrollViewer
+            {
+                Content = content,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                MaxHeight = popupMaxHeight
+            }
+        };
+        popup.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
+        popup.Measure(new Size(popupWidth, popupMaxHeight));
+        var popupHeight = Math.Min(popupMaxHeight, popup.DesiredSize.Height);
+
+        var spaceRight = viewportWidth - edgeMargin - focusBounds.Right;
+        var spaceLeft = focusBounds.Left - edgeMargin;
+        var left = spaceRight >= popupWidth + anchorGap
+            ? focusBounds.Right + anchorGap
+            : spaceLeft >= popupWidth + anchorGap
+                ? focusBounds.Left - popupWidth - anchorGap
+                : focusBounds.Right >= viewportWidth / 2
+                    ? focusBounds.Right - popupWidth
+                    : focusBounds.Left;
+        left = Math.Clamp(left, edgeMargin, Math.Max(edgeMargin, viewportWidth - popupWidth - edgeMargin));
+
+        var spaceBelow = viewportHeight - edgeMargin - focusBounds.Top;
+        var spaceAbove = focusBounds.Bottom - edgeMargin;
+        var top = popupHeight <= spaceBelow || spaceBelow >= spaceAbove
+            ? focusBounds.Top
+            : focusBounds.Bottom - popupHeight;
+        top = Math.Clamp(top, edgeMargin, Math.Max(edgeMargin, viewportHeight - popupHeight - edgeMargin));
+        popup.Margin = new Thickness(left, top, 0, 0);
+
+        _modal = popup; _root.Children.Add(popup); _shell.IsEnabled = false;
+        KeyboardNavigation.SetTabNavigation(popup, KeyboardNavigationMode.Cycle);
+        KeyboardNavigation.SetDirectionalNavigation(popup, KeyboardNavigationMode.Cycle);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (_closed || !ReferenceEquals(_modal, popup)) return;
+            var target = initialFocus is { Focusable: true, IsEnabled: true, IsVisible: true } selectedOption
+                && IsInside(selectedOption, popup)
+                ? selectedOption
+                : Descendants(content).OfType<Control>().FirstOrDefault(control => control.Focusable
+                    && control.IsEnabled && control.IsVisible
+                    && (control is ButtonBase or ComboBox or TextBoxBase or PasswordBox or Slider or ListBox));
+            target?.Focus();
+        }));
+        ScheduleAccessibilityAppearance();
+    }
+
     private void Dismiss()
     {
         CloseInlineSearch();
         if (_modal is null) return;
+        var returningFromSelector = string.Equals(_modal.Tag as string, "console-selector", StringComparison.Ordinal);
         _root.Children.Remove(_modal); _modal = null; _shell.IsEnabled = true;
         var target = _returnFocus as FrameworkElement;
+        if (returningFromSelector && target is not null) _focusSizeSnapTarget = target;
         _returnFocus = null;
         if (target is { IsVisible: true, IsEnabled: true } && target.IsDescendantOf(_root) && target.Focus()) return;
         RestoreScreenFocusFallback();
