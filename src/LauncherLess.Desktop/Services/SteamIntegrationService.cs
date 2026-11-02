@@ -47,7 +47,7 @@ public sealed class SteamIntegrationService(LibraryStore store, SteamWebApiClien
         CancellationToken cancellationToken = default)
     {
         ValidateSteamId(steamId);
-        var report = await store.UpsertSteamGamesAsync(games, cancellationToken);
+        var report = await store.UpsertSteamGamesAsync(games, steamId, cancellationToken);
         await store.EnsureAchievementAccountAsync(new AchievementAccount("Steam", steamId, steamId), cancellationToken);
         return report;
     }

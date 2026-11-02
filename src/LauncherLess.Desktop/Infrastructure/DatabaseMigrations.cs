@@ -5,7 +5,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 12;
+    public const int CurrentVersion = 13;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -582,6 +582,12 @@ public static class DatabaseMigrations
                     PRAGMA user_version=12;
                     """;
                 await downloads.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 13)
+            {
+                await using var accountObservations = Command(connection, transaction);
+                accountObservations.CommandText = "ALTER TABLE GameCopyOwnership ADD COLUMN LastPlayedAtUtc TEXT; PRAGMA user_version=13;";
+                await accountObservations.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

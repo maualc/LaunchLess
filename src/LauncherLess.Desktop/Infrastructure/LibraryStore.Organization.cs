@@ -58,6 +58,7 @@ public sealed partial class LibraryStore
         }
         if (games.Count != 2) throw new InvalidOperationException("Uno de los juegos seleccionados ya no está en la biblioteca.");
         await EnsureNoActiveSessionsAsync(connection, (SqliteTransaction)transaction, [keepGameId, mergeGameId], ct);
+        await EnsureNoActiveDownloadJobsAsync(connection, (SqliteTransaction)transaction, [keepGameId, mergeGameId], ct);
         var keep = games[keepGameId]; var merge = games[mergeGameId];
         var tags = string.Join(", ", ParseTags(keep.Tags).Concat(ParseTags(merge.Tags)).Distinct(StringComparer.OrdinalIgnoreCase));
         await using (var update = connection.CreateCommand())
@@ -79,7 +80,7 @@ public sealed partial class LibraryStore
         await using (var move = connection.CreateCommand())
         {
             move.Transaction = (SqliteTransaction)transaction;
-            move.CommandText = "UPDATE GameCopies SET GameId=$keep WHERE GameId=$merge; UPDATE PlaySessions SET GameId=$keep WHERE GameId=$merge; DELETE FROM Games WHERE Id=$merge;";
+            move.CommandText = "UPDATE GameCopies SET GameId=$keep WHERE GameId=$merge; UPDATE PlaySessions SET GameId=$keep WHERE GameId=$merge; UPDATE DownloadJobs SET GameId=$keep WHERE GameId=$merge; DELETE FROM Games WHERE Id=$merge;";
             move.Parameters.AddWithValue("$keep", keepGameId); move.Parameters.AddWithValue("$merge", mergeGameId);
             await move.ExecuteNonQueryAsync(ct);
         }
@@ -107,6 +108,7 @@ public sealed partial class LibraryStore
         var copyCount = Convert.ToInt32(await ScalarAsync(connection, (SqliteTransaction)transaction,
             "SELECT COUNT(*) FROM GameCopies WHERE GameId=$game;", ct, ("$game", gameId)), CultureInfo.InvariantCulture);
         if (selected.Length >= copyCount) throw new InvalidOperationException("Deja al menos una copia en el juego original.");
+        await EnsureNoActiveDownloadJobsAsync(connection, (SqliteTransaction)transaction, [gameId], ct, selected);
         foreach (var copyId in selected)
         {
             var belongs = Convert.ToInt32(await ScalarAsync(connection, (SqliteTransaction)transaction,
@@ -152,9 +154,9 @@ public sealed partial class LibraryStore
         await using (var move = connection.CreateCommand())
         {
             move.Transaction = (SqliteTransaction)transaction;
-            move.CommandText = $"UPDATE GameCopies SET GameId=$new WHERE GameId=$old AND Id IN ({string.Join(',', selected.Select((_, i) => "$copy" + i))}); UPDATE PlaySessions SET GameId=$new WHERE GameCopyId IN ({string.Join(',', selected.Select((_, i) => "$session" + i))});";
+            move.CommandText = $"UPDATE GameCopies SET GameId=$new WHERE GameId=$old AND Id IN ({string.Join(',', selected.Select((_, i) => "$copy" + i))}); UPDATE PlaySessions SET GameId=$new WHERE GameCopyId IN ({string.Join(',', selected.Select((_, i) => "$session" + i))}); UPDATE DownloadJobs SET GameId=$new WHERE GameCopyId IN ({string.Join(',', selected.Select((_, i) => "$job" + i))});";
             move.Parameters.AddWithValue("$new", newGameId); move.Parameters.AddWithValue("$old", gameId);
-            for (var i = 0; i < selected.Length; i++) { move.Parameters.AddWithValue("$copy" + i, selected[i]); move.Parameters.AddWithValue("$session" + i, selected[i]); }
+            for (var i = 0; i < selected.Length; i++) { move.Parameters.AddWithValue("$copy" + i, selected[i]); move.Parameters.AddWithValue("$session" + i, selected[i]); move.Parameters.AddWithValue("$job" + i, selected[i]); }
             await move.ExecuteNonQueryAsync(ct);
         }
         await transaction.CommitAsync(ct);
@@ -230,6 +232,25 @@ public sealed partial class LibraryStore
         for (var i = 0; i < gameIds.Length; i++) command.Parameters.AddWithValue("$game" + i, gameIds[i]);
         if (Convert.ToInt32(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) != 0)
             throw new InvalidOperationException("Cierra el juego antes de cambiar su agrupación.");
+    }
+
+    private static async Task EnsureNoActiveDownloadJobsAsync(SqliteConnection connection, SqliteTransaction transaction,
+        long[] gameIds, CancellationToken ct, long[]? selectedCopyIds = null)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        var gameParameters = string.Join(',', gameIds.Select((_, index) => "$game" + index));
+        var copyClause = "";
+        if (selectedCopyIds is { Length: > 0 })
+        {
+            var copyParameters = string.Join(',', selectedCopyIds.Select((_, index) => "$copy" + index));
+            copyClause = $" OR GameCopyId IN ({copyParameters})";
+            for (var index = 0; index < selectedCopyIds.Length; index++) command.Parameters.AddWithValue("$copy" + index, selectedCopyIds[index]);
+        }
+        command.CommandText = $"SELECT COUNT(*) FROM DownloadJobs WHERE State IN ('Queued','Downloading') AND (GameId IN ({gameParameters}){copyClause});";
+        for (var index = 0; index < gameIds.Length; index++) command.Parameters.AddWithValue("$game" + index, gameIds[index]);
+        if (Convert.ToInt32(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) != 0)
+            throw new InvalidOperationException("Pausa o cancela las descargas activas antes de cambiar las copias de grupo.");
     }
 
     private static async Task<object?> ScalarAsync(SqliteConnection connection, SqliteTransaction transaction, string sql, CancellationToken ct, params (string Name, object Value)[] parameters)

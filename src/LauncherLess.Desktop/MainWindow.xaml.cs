@@ -670,14 +670,23 @@ public partial class MainWindow : Window
                     merge.MetadataConflicts.ToString("N0", CultureInfo.CurrentCulture), merge.NewSessions.ToString("N0", CultureInfo.CurrentCulture), conflictExamples);
                 if (MessageBox.Show(this, mergeDetails, LocalizationService.Translate("Vista previa de la combinación"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             }
-            await using var maintenance = await EnterBackupMaintenanceAsync(_exitCancellation.Token);
-            if (choice == MessageBoxResult.Yes) await _backupService.RestoreReplaceAsync(dialog.FileName);
-            else await _backupService.RestoreMergeAsync(dialog.FileName);
-            await _viewModel.LoadAsync();
-            await LoadSettingsControlsAsync();
-            _viewModel.SetStatusMessage(choice == MessageBoxResult.Yes
-                ? "Biblioteca restaurada. Las cuentas están desconectadas; vuelve a conectarlas y verifica las rutas instaladas. Se creó una copia automática anterior a la restauración."
-                : "Biblioteca combinada. Se conservaron tus cuentas y agrupaciones actuales; se creó una copia automática anterior al cambio.");
+            await _viewModel.StopDownloadsForLibraryMaintenanceAsync();
+            try
+            {
+                await using var maintenance = await EnterBackupMaintenanceAsync(_exitCancellation.Token);
+                if (choice == MessageBoxResult.Yes)
+                {
+                    await _backupService.RestoreReplaceAsync(dialog.FileName);
+                    await _viewModel.InvalidateEpicSessionAfterLibraryReplaceAsync(CancellationToken.None);
+                }
+                else await _backupService.RestoreMergeAsync(dialog.FileName);
+                await _viewModel.LoadAsync();
+                await LoadSettingsControlsAsync();
+                _viewModel.SetStatusMessage(choice == MessageBoxResult.Yes
+                    ? "Biblioteca restaurada. Las cuentas están desconectadas; vuelve a conectarlas y verifica las rutas instaladas. Se creó una copia automática anterior a la restauración."
+                    : "Biblioteca combinada. Se conservaron tus cuentas y agrupaciones actuales; se creó una copia automática anterior al cambio.");
+            }
+            finally { await _viewModel.RestartDownloadsAfterLibraryMaintenanceAsync(CancellationToken.None); }
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo restaurar la copia", MessageBoxButton.OK, MessageBoxImage.Warning); }
@@ -741,6 +750,7 @@ public partial class MainWindow : Window
         if (dialog.OrganizeCopiesRequested)
         {
             new GameGroupManagerWindow(_store, editedId) { Owner = this }.ShowDialog();
+            await _viewModel.ReloadDownloadQueueAsync(_exitCancellation.Token);
             await _viewModel.RefreshAfterGroupChangeAsync();
         }
     }
@@ -749,6 +759,7 @@ public partial class MainWindow : Window
     {
         var dialog = new GameGroupManagerWindow(_store) { Owner = this };
         dialog.ShowDialog();
+        await _viewModel.ReloadDownloadQueueAsync(_exitCancellation.Token);
         await _viewModel.RefreshAfterGroupChangeAsync();
     }
 

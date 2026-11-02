@@ -121,20 +121,11 @@ public sealed partial class LibraryStore
                 if (owned is null) continue;
                 installedByApp.TryGetValue(item.AppName, out var installed);
                 if (snapshot.OnlyInstalled && installed is null) { excluded++; continue; }
-                var matching = new List<long>();
-                await using (var match = EpicCommand(connection, transaction, "SELECT Id FROM Games WHERE Title=$title COLLATE NOCASE AND Platform IN('Windows','Steam','Epic','GOG','Rockstar','Equipo') LIMIT 2;", ("$title", owned.Title)))
-                {
-                    await using var reader = await match.ExecuteReaderAsync(ct);
-                    while (await reader.ReadAsync(ct)) matching.Add(reader.GetInt64(0));
-                }
                 long gameId;
-                if (matching.Count == 1) { gameId = matching[0]; linked++; }
-                else
-                {
-                    await using var insert = EpicCommand(connection, transaction, "INSERT INTO Games(Title,Platform,ExecutablePath,AddedAtUtc) VALUES($title,'Windows',$launch,$now); SELECT last_insert_rowid();",
-                        ("$title", owned.Title), ("$launch", EpicLaunchUri(item)), ("$now", now));
-                    gameId = Convert.ToInt64(await insert.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture); added++;
-                }
+                await using (var insert = EpicCommand(connection, transaction, "INSERT INTO Games(Title,Platform,ExecutablePath,AddedAtUtc) VALUES($title,'Windows',$launch,$now); SELECT last_insert_rowid();",
+                    ("$title", owned.Title), ("$launch", EpicLaunchUri(item)), ("$now", now)))
+                    gameId = Convert.ToInt64(await insert.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+                added++;
                 await using var copy = EpicCommand(connection, transaction, """
                     INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,WorkingDirectory,ProviderNamespace,CatalogItemId,ArtifactId,ProviderTitle,ManagedBy,InstallState,LastSyncedAtUtc,SourceTitle)
                     VALUES($game,'Epic',$app,$launch,$working,$namespace,$catalog,$app,$title,$managed,$state,$now,$title); SELECT last_insert_rowid();

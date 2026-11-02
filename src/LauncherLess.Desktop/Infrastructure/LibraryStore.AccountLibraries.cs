@@ -49,18 +49,12 @@ public sealed partial class LibraryStore
             }
             if (copyId == 0)
             {
-                var matches = new List<long>();
-                await using (var matching = EpicCommand(connection, transaction, "SELECT Id FROM Games WHERE Title=$title COLLATE NOCASE AND Platform IN ('Windows','Steam','Epic','GOG','Rockstar','Equipo') LIMIT 2;", ("$title", game.Title)))
-                await using (var reader = await matching.ExecuteReaderAsync(ct)) while (await reader.ReadAsync(ct)) matches.Add(reader.GetInt64(0));
-                if (matches.Count == 1) { gameId = matches[0]; linked++; }
-                else
-                {
-                    await using var insert = EpicCommand(connection, transaction, """
-                        INSERT INTO Games(Title,Platform,ExecutablePath,Arguments,WorkingDirectory,AddedAtUtc) VALUES($title,$provider,$launch,'','',$now);
-                        SELECT last_insert_rowid();
-                        """, ("$title", game.Title), ("$provider", snapshot.Provider), ("$launch", game.LaunchUri), ("$now", now));
-                    gameId = Convert.ToInt64(await insert.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture); added++;
-                }
+                await using var insert = EpicCommand(connection, transaction, """
+                    INSERT INTO Games(Title,Platform,ExecutablePath,Arguments,WorkingDirectory,AddedAtUtc) VALUES($title,$provider,$launch,'','',$now);
+                    SELECT last_insert_rowid();
+                    """, ("$title", game.Title), ("$provider", snapshot.Provider), ("$launch", game.LaunchUri), ("$now", now));
+                gameId = Convert.ToInt64(await insert.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+                added++;
                 await using var insertCopy = EpicCommand(connection, transaction, """
                     INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,WorkingDirectory,SourceTitle) VALUES($game,$provider,$external,$launch,'',$title);
                     SELECT last_insert_rowid();
@@ -84,14 +78,16 @@ public sealed partial class LibraryStore
                     LaunchTarget=CASE WHEN InstallBackend='Gogdl' THEN LaunchTarget ELSE $launch END,
                     WorkingDirectory=CASE WHEN InstallBackend='Gogdl' THEN WorkingDirectory ELSE $working END,
                     InstallState=CASE WHEN InstallBackend='Gogdl' THEN InstallState ELSE $install END WHERE Id=$copy;
-                INSERT INTO GameCopyOwnership(AccountId,GameCopyId,IsPresent,LastSeenAtUtc,LastCompleteSyncId,PlaytimeSeconds,PlaytimeObservedAtUtc)
-                VALUES($account,$copy,1,$now,$run,$known,$observed)
+                INSERT INTO GameCopyOwnership(AccountId,GameCopyId,IsPresent,LastSeenAtUtc,LastCompleteSyncId,PlaytimeSeconds,PlaytimeObservedAtUtc,LastPlayedAtUtc)
+                VALUES($account,$copy,1,$now,$run,$known,$observed,$lastPlayed)
                 ON CONFLICT(AccountId,GameCopyId) DO UPDATE SET IsPresent=1,LastSeenAtUtc=excluded.LastSeenAtUtc,
                     LastCompleteSyncId=excluded.LastCompleteSyncId,PlaytimeSeconds=COALESCE(excluded.PlaytimeSeconds,GameCopyOwnership.PlaytimeSeconds),
-                    PlaytimeObservedAtUtc=COALESCE(excluded.PlaytimeObservedAtUtc,GameCopyOwnership.PlaytimeObservedAtUtc);
+                    PlaytimeObservedAtUtc=COALESCE(excluded.PlaytimeObservedAtUtc,GameCopyOwnership.PlaytimeObservedAtUtc),
+                    LastPlayedAtUtc=COALESCE(excluded.LastPlayedAtUtc,GameCopyOwnership.LastPlayedAtUtc);
                 """, ("$external", game.Id), ("$launch", launch), ("$working", working), ("$seconds", seconds ?? 0), ("$state", game.PlaytimeSeconds is not null ? "Available" : seconds is not null ? "Stale" : "Unknown"),
                 ("$last", game.LastPlayedAtUtc?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)), ("$now", now), ("$cover", game.CoverUrl),
                 ("$install", installed ? "Installed" : "NotInstalled"), ("$copy", copyId), ("$account", accountId), ("$run", run), ("$title", game.Title),
+                ("$lastPlayed", game.LastPlayedAtUtc?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)),
                 ("$known", game.PlaytimeSeconds), ("$observed", game.PlaytimeSeconds is not null ? now : null))) await save.ExecuteNonQueryAsync(ct);
         }
         await using (var finished = EpicCommand(connection, transaction, "UPDATE ProviderAccounts SET LastSuccessfulSyncUtc=$now WHERE Id=$account;", ("$now", now), ("$account", accountId))) await finished.ExecuteNonQueryAsync(ct);

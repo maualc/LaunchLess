@@ -868,10 +868,34 @@ public sealed class LibraryBackupService(LibraryStore store)
         {
             times.Transaction = tx;
             times.CommandText = """
-                UPDATE main.GameCopies AS d SET PlaytimeSeconds=(SELECT i.PlaytimeSeconds FROM incoming.GameCopies i WHERE i.StableId=d.StableId OR (i.Store=d.Store AND i.ExternalId=d.ExternalId AND i.ProviderNamespace IS d.ProviderNamespace AND i.CatalogItemId IS d.CatalogItemId) ORDER BY i.LastSyncedAtUtc DESC LIMIT 1),
-                    LastPlayedAtUtc=(SELECT i.LastPlayedAtUtc FROM incoming.GameCopies i WHERE i.StableId=d.StableId OR (i.Store=d.Store AND i.ExternalId=d.ExternalId AND i.ProviderNamespace IS d.ProviderNamespace AND i.CatalogItemId IS d.CatalogItemId) ORDER BY i.LastSyncedAtUtc DESC LIMIT 1),
-                    LastSyncedAtUtc=(SELECT i.LastSyncedAtUtc FROM incoming.GameCopies i WHERE i.StableId=d.StableId OR (i.Store=d.Store AND i.ExternalId=d.ExternalId AND i.ProviderNamespace IS d.ProviderNamespace AND i.CatalogItemId IS d.CatalogItemId) ORDER BY i.LastSyncedAtUtc DESC LIMIT 1)
-                WHERE EXISTS(SELECT 1 FROM incoming.GameCopies i WHERE (i.StableId=d.StableId OR (i.Store=d.Store AND i.ExternalId=d.ExternalId AND i.ProviderNamespace IS d.ProviderNamespace AND i.CatalogItemId IS d.CatalogItemId)) AND i.LastSyncedAtUtc IS NOT NULL AND (d.LastSyncedAtUtc IS NULL OR i.LastSyncedAtUtc>d.LastSyncedAtUtc));
+                CREATE TEMP TABLE IncomingActivePlaytime AS
+                SELECT c.StableId,c.Store,c.ExternalId,c.ProviderNamespace,c.CatalogItemId,c.PlaytimeSeconds,
+                       c.PlaytimeState,c.PlaytimeObservedAtUtc,c.LastPlayedAtUtc,c.LastSyncedAtUtc
+                FROM incoming.GameCopies c
+                JOIN incoming.GameCopyOwnership o ON o.GameCopyId=c.Id
+                JOIN incoming.ProviderAccounts ia ON ia.Id=o.AccountId
+                JOIN main.ProviderAccounts da ON da.Provider=ia.Provider AND da.ExternalAccountId=ia.ExternalAccountId AND da.IsActive=1
+                WHERE c.PlaytimeSeconds IS NOT NULL AND c.PlaytimeState IN ('Available','Stale');
+                UPDATE main.GameCopies AS d SET
+                    PlaytimeSeconds=(SELECT i.PlaytimeSeconds FROM temp.IncomingActivePlaytime i
+                        WHERE i.StableId=d.StableId OR (i.Store=d.Store AND i.ExternalId=d.ExternalId AND i.ProviderNamespace IS d.ProviderNamespace AND i.CatalogItemId IS d.CatalogItemId)
+                        ORDER BY i.PlaytimeObservedAtUtc DESC,i.LastSyncedAtUtc DESC LIMIT 1),
+                    PlaytimeState=(SELECT i.PlaytimeState FROM temp.IncomingActivePlaytime i
+                        WHERE i.StableId=d.StableId OR (i.Store=d.Store AND i.ExternalId=d.ExternalId AND i.ProviderNamespace IS d.ProviderNamespace AND i.CatalogItemId IS d.CatalogItemId)
+                        ORDER BY i.PlaytimeObservedAtUtc DESC,i.LastSyncedAtUtc DESC LIMIT 1),
+                    PlaytimeObservedAtUtc=(SELECT i.PlaytimeObservedAtUtc FROM temp.IncomingActivePlaytime i
+                        WHERE i.StableId=d.StableId OR (i.Store=d.Store AND i.ExternalId=d.ExternalId AND i.ProviderNamespace IS d.ProviderNamespace AND i.CatalogItemId IS d.CatalogItemId)
+                        ORDER BY i.PlaytimeObservedAtUtc DESC,i.LastSyncedAtUtc DESC LIMIT 1),
+                    LastPlayedAtUtc=(SELECT i.LastPlayedAtUtc FROM temp.IncomingActivePlaytime i
+                        WHERE i.StableId=d.StableId OR (i.Store=d.Store AND i.ExternalId=d.ExternalId AND i.ProviderNamespace IS d.ProviderNamespace AND i.CatalogItemId IS d.CatalogItemId)
+                        ORDER BY i.PlaytimeObservedAtUtc DESC,i.LastSyncedAtUtc DESC LIMIT 1),
+                    LastSyncedAtUtc=(SELECT i.LastSyncedAtUtc FROM temp.IncomingActivePlaytime i
+                        WHERE i.StableId=d.StableId OR (i.Store=d.Store AND i.ExternalId=d.ExternalId AND i.ProviderNamespace IS d.ProviderNamespace AND i.CatalogItemId IS d.CatalogItemId)
+                        ORDER BY i.PlaytimeObservedAtUtc DESC,i.LastSyncedAtUtc DESC LIMIT 1)
+                WHERE EXISTS(SELECT 1 FROM temp.IncomingActivePlaytime i
+                    WHERE (i.StableId=d.StableId OR (i.Store=d.Store AND i.ExternalId=d.ExternalId AND i.ProviderNamespace IS d.ProviderNamespace AND i.CatalogItemId IS d.CatalogItemId))
+                      AND (d.PlaytimeObservedAtUtc IS NULL OR i.PlaytimeObservedAtUtc>d.PlaytimeObservedAtUtc));
+                DROP TABLE temp.IncomingActivePlaytime;
                 """;
             await times.ExecuteNonQueryAsync(ct);
         }
@@ -911,13 +935,19 @@ public sealed class LibraryBackupService(LibraryStore store)
         await using (var ownership = connection.CreateCommand())
         {
             ownership.Transaction = tx;
-            ownership.CommandText = """
-                INSERT INTO main.GameCopyOwnership(AccountId,GameCopyId,IsPresent,LastSeenAtUtc,LastCompleteSyncId,PlaytimeSeconds,PlaytimeObservedAtUtc)
-                SELECT a.Id,d.Id,o.IsPresent,o.LastSeenAtUtc,o.LastCompleteSyncId,o.PlaytimeSeconds,o.PlaytimeObservedAtUtc FROM incoming.GameCopyOwnership o
+                ownership.CommandText = """
+                INSERT INTO main.GameCopyOwnership(AccountId,GameCopyId,IsPresent,LastSeenAtUtc,LastCompleteSyncId,PlaytimeSeconds,PlaytimeObservedAtUtc,LastPlayedAtUtc)
+                SELECT a.Id,d.Id,o.IsPresent,o.LastSeenAtUtc,o.LastCompleteSyncId,o.PlaytimeSeconds,o.PlaytimeObservedAtUtc,o.LastPlayedAtUtc FROM incoming.GameCopyOwnership o
                 JOIN incoming.ProviderAccounts ia ON ia.Id=o.AccountId JOIN main.ProviderAccounts a ON a.Provider=ia.Provider AND a.ExternalAccountId=ia.ExternalAccountId
                 JOIN incoming.GameCopies ic ON ic.Id=o.GameCopyId JOIN main.GameCopies d ON d.StableId=ic.StableId OR (d.Store=ic.Store AND d.ExternalId=ic.ExternalId AND d.ProviderNamespace IS ic.ProviderNamespace AND d.CatalogItemId IS ic.CatalogItemId)
                 WHERE 1=1
-                ON CONFLICT(AccountId,GameCopyId) DO UPDATE SET IsPresent=excluded.IsPresent,LastSeenAtUtc=excluded.LastSeenAtUtc,LastCompleteSyncId=excluded.LastCompleteSyncId,PlaytimeSeconds=COALESCE(excluded.PlaytimeSeconds,GameCopyOwnership.PlaytimeSeconds),PlaytimeObservedAtUtc=COALESCE(excluded.PlaytimeObservedAtUtc,GameCopyOwnership.PlaytimeObservedAtUtc) WHERE excluded.LastSeenAtUtc>GameCopyOwnership.LastSeenAtUtc;
+                ON CONFLICT(AccountId,GameCopyId) DO UPDATE SET
+                    IsPresent=CASE WHEN excluded.LastSeenAtUtc IS NOT NULL AND (GameCopyOwnership.LastSeenAtUtc IS NULL OR excluded.LastSeenAtUtc>GameCopyOwnership.LastSeenAtUtc) THEN excluded.IsPresent ELSE GameCopyOwnership.IsPresent END,
+                    LastSeenAtUtc=CASE WHEN excluded.LastSeenAtUtc IS NOT NULL AND (GameCopyOwnership.LastSeenAtUtc IS NULL OR excluded.LastSeenAtUtc>GameCopyOwnership.LastSeenAtUtc) THEN excluded.LastSeenAtUtc ELSE GameCopyOwnership.LastSeenAtUtc END,
+                    LastCompleteSyncId=CASE WHEN excluded.LastSeenAtUtc IS NOT NULL AND (GameCopyOwnership.LastSeenAtUtc IS NULL OR excluded.LastSeenAtUtc>GameCopyOwnership.LastSeenAtUtc) THEN excluded.LastCompleteSyncId ELSE GameCopyOwnership.LastCompleteSyncId END,
+                    PlaytimeSeconds=CASE WHEN excluded.PlaytimeObservedAtUtc IS NOT NULL AND (GameCopyOwnership.PlaytimeObservedAtUtc IS NULL OR excluded.PlaytimeObservedAtUtc>GameCopyOwnership.PlaytimeObservedAtUtc) THEN excluded.PlaytimeSeconds ELSE GameCopyOwnership.PlaytimeSeconds END,
+                    PlaytimeObservedAtUtc=CASE WHEN excluded.PlaytimeObservedAtUtc IS NOT NULL AND (GameCopyOwnership.PlaytimeObservedAtUtc IS NULL OR excluded.PlaytimeObservedAtUtc>GameCopyOwnership.PlaytimeObservedAtUtc) THEN excluded.PlaytimeObservedAtUtc ELSE GameCopyOwnership.PlaytimeObservedAtUtc END,
+                    LastPlayedAtUtc=CASE WHEN excluded.PlaytimeObservedAtUtc IS NOT NULL AND (GameCopyOwnership.PlaytimeObservedAtUtc IS NULL OR excluded.PlaytimeObservedAtUtc>GameCopyOwnership.PlaytimeObservedAtUtc) THEN excluded.LastPlayedAtUtc ELSE GameCopyOwnership.LastPlayedAtUtc END;
                 """;
             await ownership.ExecuteNonQueryAsync(ct);
         }

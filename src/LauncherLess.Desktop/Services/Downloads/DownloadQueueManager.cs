@@ -64,6 +64,24 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         foreach (var job in Jobs) Publish(job);
     }
 
+    public async Task ReloadPersistedJobsAsync(CancellationToken ct = default)
+    {
+        ThrowIfDisposed();
+        if (_jobs.Values.Any(job => job.State is "Queued" or "Downloading"))
+            throw new InvalidOperationException("Pausa las descargas antes de recargar la cola.");
+        var persisted = await _store.GetDownloadJobsAsync(ct);
+        await _jobsGate.WaitAsync(ct);
+        try
+        {
+            if (_jobs.Values.Any(job => job.State is "Queued" or "Downloading"))
+                throw new InvalidOperationException("La cola cambió mientras se recargaba.");
+            _jobs.Clear();
+            foreach (var job in persisted) _jobs[job.Id] = job;
+        }
+        finally { _jobsGate.Release(); }
+        foreach (var job in Jobs) Publish(job);
+    }
+
     public async Task<bool> HasGogCredentialsAsync(CancellationToken ct = default)
     {
         try { return await _profiles.HasGogCredentialsAsync(ct); }
@@ -400,7 +418,13 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                 }
                 else
                 {
-                    var command = job.Operation.ToLowerInvariant();
+                    var command = job.Operation switch
+                    {
+                        "Install" => "download",
+                        "Update" => "update",
+                        "Repair" => "repair",
+                        _ => throw new InvalidOperationException("gogdl no admite esta operación de descarga.")
+                    };
                     arguments = [command, job.ExternalId, "--platform", "windows", "--path", job.InstallPath,
                         "--support", Path.Combine(job.InstallPath, "__support"), "--skip-dlcs", "--lang", job.Language];
                 }

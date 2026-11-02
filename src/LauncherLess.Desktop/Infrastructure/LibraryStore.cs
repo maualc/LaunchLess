@@ -32,15 +32,34 @@ public sealed partial class LibraryStore(string databasePath)
             recoverSync.Parameters.AddWithValue("$now", UtcNow());
             await recoverSync.ExecuteNonQueryAsync(cancellationToken);
         }
-        await using var recover = connection.CreateCommand();
-        recover.CommandText = """
-            UPDATE PlaySessions
-            SET State = CASE WHEN DurationSeconds > 0 THEN 'Interrupted' ELSE 'Failed' END,
-                EndedAtUtc = $ended
-            WHERE State = 'Running';
-            """;
-        recover.Parameters.AddWithValue("$ended", UtcNow());
-        await recover.ExecuteNonQueryAsync(cancellationToken);
+        var interrupted = new List<(long Id, DateTimeOffset StartedAt, long Seconds)>();
+        await using (var read = connection.CreateCommand())
+        {
+            read.CommandText = "SELECT Id,StartedAtUtc,DurationSeconds FROM PlaySessions WHERE State='Running';";
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+                interrupted.Add((reader.GetInt64(0), DateTimeOffset.Parse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind), Math.Max(0, reader.GetInt64(2))));
+        }
+        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        {
+            await using var recover = connection.CreateCommand();
+            recover.Transaction = (SqliteTransaction)transaction;
+            recover.CommandText = "UPDATE PlaySessions SET State=$state,EndedAtUtc=$ended WHERE Id=$id AND State='Running';";
+            var id = recover.Parameters.Add("$id", SqliteType.Integer);
+            var state = recover.Parameters.Add("$state", SqliteType.Text);
+            var ended = recover.Parameters.Add("$ended", SqliteType.Text);
+            recover.Prepare();
+            foreach (var session in interrupted)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var observedEnd = session.StartedAt.AddSeconds(session.Seconds).ToUniversalTime();
+                id.Value = session.Id;
+                state.Value = session.Seconds > 0 ? "Interrupted" : "Failed";
+                ended.Value = observedEnd.ToString("O", CultureInfo.InvariantCulture);
+                await recover.ExecuteNonQueryAsync(cancellationToken);
+            }
+            await transaction.CommitAsync(cancellationToken);
+        }
     }
 
     public async Task<IReadOnlyList<Game>> GetGamesAsync(
@@ -55,7 +74,7 @@ public sealed partial class LibraryStore(string databasePath)
             SELECT g.Id, g.Title, g.Platform, g.ExecutablePath, g.Arguments, g.WorkingDirectory,
                    g.CoverPath, g.Tags, g.IsFavorite, g.IsHidden,
                    COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s
-                             WHERE s.GameId = g.Id AND s.State IN ('Running', 'Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.Store = 'GOG' AND remote.PlaytimeState IN ('Available','Stale'))), 0)
+                             WHERE s.GameId = g.Id AND s.State IN ('Running', 'Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.PlaytimeState IN ('Available','Stale'))), 0)
                    + COALESCE((SELECT SUM(c.PlaytimeSeconds) FROM GameCopies c WHERE c.GameId = g.Id), 0),
                    (SELECT MAX(recent.PlayedAt) FROM (
                        SELECT MAX(s.StartedAtUtc) AS PlayedAt FROM PlaySessions s
@@ -142,25 +161,6 @@ public sealed partial class LibraryStore(string databasePath)
 
         await using var connection = await OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-
-        if (gameId is null)
-        {
-            var matchingGames = new List<long>(2);
-            await using var match = connection.CreateCommand();
-            match.Transaction = (SqliteTransaction)transaction;
-            match.CommandText = "SELECT Id FROM Games WHERE Title = $title COLLATE NOCASE ORDER BY Id LIMIT 2;";
-            match.Parameters.AddWithValue("$title", title);
-            await using var reader = await match.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                matchingGames.Add(reader.GetInt64(0));
-            }
-
-            if (matchingGames.Count == 1)
-            {
-                gameId = matchingGames[0];
-            }
-        }
 
         if (gameId is null)
         {
@@ -397,7 +397,7 @@ public sealed partial class LibraryStore(string databasePath)
             SELECT (SELECT COUNT(*) FROM Games g WHERE $scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=g.Id)),
                    COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s WHERE s.State IN ('Running', 'Finished', 'Interrupted')
                        AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=s.GameId))
-                       AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.Store = 'GOG' AND remote.PlaytimeState IN ('Available','Stale'))), 0)
+                       AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.PlaytimeState IN ('Available','Stale'))), 0)
                        + COALESCE((SELECT SUM(copy.PlaytimeSeconds) FROM GameCopies copy WHERE $scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=copy.GameId)), 0),
                    (SELECT COUNT(*) FROM PlaySessions session WHERE session.State IN ('Running', 'Finished', 'Interrupted')
                        AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=session.GameId))),
@@ -535,10 +535,60 @@ public sealed partial class LibraryStore(string databasePath)
 
     public async Task<SteamSyncReport> UpsertSteamGamesAsync(
         IReadOnlyList<SteamOwnedGame> steamGames,
+        string steamId,
         CancellationToken cancellationToken = default)
     {
+        if (steamId.Length != 17 || !ulong.TryParse(steamId, NumberStyles.None, CultureInfo.InvariantCulture, out var numericSteamId) || numericSteamId == 0)
+            throw new InvalidOperationException("Steam devolvió un SteamID64 no válido. Vuelve a conectar Steam.");
+        if (steamGames.Any(game => game.AppId == 0 || string.IsNullOrWhiteSpace(game.Name) || game.PlaytimeSeconds < 0)
+            || steamGames.Select(game => game.AppId).Distinct().Count() != steamGames.Count)
+            throw new InvalidOperationException("Steam devolvió una biblioteca incompleta o duplicada. Se conservan los datos anteriores.");
         await using var connection = await OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var now = UtcNow();
+        var runId = Guid.NewGuid().ToString("N");
+        await using (var deactivate = connection.CreateCommand())
+        {
+            deactivate.Transaction = (SqliteTransaction)transaction;
+            deactivate.CommandText = "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider='Steam';";
+            await deactivate.ExecuteNonQueryAsync(cancellationToken);
+        }
+        await using (var account = connection.CreateCommand())
+        {
+            account.Transaction = (SqliteTransaction)transaction;
+            account.CommandText = "INSERT INTO ProviderAccounts(Provider,ExternalAccountId,DisplayName,IsActive) VALUES('Steam',$id,$name,1) ON CONFLICT(Provider,ExternalAccountId) DO UPDATE SET DisplayName=excluded.DisplayName,IsActive=1;";
+            account.Parameters.AddWithValue("$id", steamId); account.Parameters.AddWithValue("$name", steamId);
+            await account.ExecuteNonQueryAsync(cancellationToken);
+        }
+        long accountId;
+        await using (var findAccount = connection.CreateCommand())
+        {
+            findAccount.Transaction = (SqliteTransaction)transaction;
+            findAccount.CommandText = "SELECT Id FROM ProviderAccounts WHERE Provider='Steam' AND ExternalAccountId=$id;";
+            findAccount.Parameters.AddWithValue("$id", steamId);
+            accountId = Convert.ToInt64(await findAccount.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+        }
+        await using (var absent = connection.CreateCommand())
+        {
+            absent.Transaction = (SqliteTransaction)transaction;
+            absent.CommandText = "UPDATE GameCopyOwnership SET IsPresent=0 WHERE AccountId=$account;";
+            absent.Parameters.AddWithValue("$account", accountId);
+            await absent.ExecuteNonQueryAsync(cancellationToken);
+        }
+        await using (var projection = connection.CreateCommand())
+        {
+            projection.Transaction = (SqliteTransaction)transaction;
+            projection.CommandText = """
+                UPDATE GameCopies SET
+                    PlaytimeSeconds=COALESCE((SELECT o.PlaytimeSeconds FROM GameCopyOwnership o WHERE o.AccountId=$account AND o.GameCopyId=GameCopies.Id),0),
+                    PlaytimeObservedAtUtc=(SELECT o.PlaytimeObservedAtUtc FROM GameCopyOwnership o WHERE o.AccountId=$account AND o.GameCopyId=GameCopies.Id),
+                    PlaytimeState=CASE WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o WHERE o.AccountId=$account AND o.GameCopyId=GameCopies.Id AND o.PlaytimeSeconds IS NOT NULL) THEN 'Stale' ELSE 'Unknown' END,
+                    LastPlayedAtUtc=(SELECT o.LastPlayedAtUtc FROM GameCopyOwnership o WHERE o.AccountId=$account AND o.GameCopyId=GameCopies.Id)
+                WHERE Store='Steam';
+                """;
+            projection.Parameters.AddWithValue("$account", accountId);
+            await projection.ExecuteNonQueryAsync(cancellationToken);
+        }
         var added = 0;
         var linked = 0;
         var updated = 0;
@@ -547,13 +597,19 @@ public sealed partial class LibraryStore(string databasePath)
         {
             var appId = steamGame.AppId.ToString(CultureInfo.InvariantCulture);
             long? gameId;
+            long? copyId;
             await using (var existingCopy = connection.CreateCommand())
             {
                 existingCopy.Transaction = (SqliteTransaction)transaction;
-                existingCopy.CommandText = "SELECT GameId FROM GameCopies WHERE Store = 'Steam' AND ExternalId = $appId;";
+                existingCopy.CommandText = "SELECT Id,GameId FROM GameCopies WHERE Store = 'Steam' AND ExternalId = $appId ORDER BY Id LIMIT 2;";
                 existingCopy.Parameters.AddWithValue("$appId", appId);
-                var existingId = await existingCopy.ExecuteScalarAsync(cancellationToken);
-                gameId = existingId is null or DBNull ? null : Convert.ToInt64(existingId, CultureInfo.InvariantCulture);
+                await using var reader = await existingCopy.ExecuteReaderAsync(cancellationToken);
+                if (await reader.ReadAsync(cancellationToken))
+                {
+                    copyId = reader.GetInt64(0); gameId = reader.GetInt64(1);
+                    if (await reader.ReadAsync(cancellationToken)) throw new InvalidOperationException("Hay varias copias de un AppID de Steam. No se aplicó la biblioteca.");
+                }
+                else { copyId = null; gameId = null; }
             }
 
             if (gameId is not null)
@@ -562,84 +618,81 @@ public sealed partial class LibraryStore(string databasePath)
             }
             else
             {
-                var matchingGames = new List<long>(2);
-                await using (var match = connection.CreateCommand())
-                {
-                    match.Transaction = (SqliteTransaction)transaction;
-                    match.CommandText = "SELECT Id FROM Games WHERE Title = $title COLLATE NOCASE ORDER BY Id LIMIT 2;";
-                    match.Parameters.AddWithValue("$title", steamGame.Name);
-                    await using var reader = await match.ExecuteReaderAsync(cancellationToken);
-                    while (await reader.ReadAsync(cancellationToken))
-                    {
-                        matchingGames.Add(reader.GetInt64(0));
-                    }
-                }
-
-                if (matchingGames.Count == 1)
-                {
-                    gameId = matchingGames[0];
-                    linked++;
-                }
-                else
-                {
-                    var launchUri = $"steam://rungameid/{appId}";
-                    await using var insertGame = connection.CreateCommand();
-                    insertGame.Transaction = (SqliteTransaction)transaction;
-                    insertGame.CommandText = """
-                        INSERT INTO Games (Title, Platform, ExecutablePath, AddedAtUtc)
-                        VALUES ($title, 'Steam', $launch, $added);
-                        SELECT last_insert_rowid();
-                        """;
-                    insertGame.Parameters.AddWithValue("$title", steamGame.Name);
-                    insertGame.Parameters.AddWithValue("$launch", launchUri);
-                    insertGame.Parameters.AddWithValue("$added", UtcNow());
-                    gameId = Convert.ToInt64(await insertGame.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
-                    added++;
-                }
+                var launchUri = $"steam://rungameid/{appId}";
+                await using var insertGame = connection.CreateCommand();
+                insertGame.Transaction = (SqliteTransaction)transaction;
+                insertGame.CommandText = """
+                    INSERT INTO Games (Title, Platform, ExecutablePath, AddedAtUtc)
+                    VALUES ($title, 'Steam', $launch, $added);
+                    SELECT last_insert_rowid();
+                    """;
+                insertGame.Parameters.AddWithValue("$title", steamGame.Name);
+                insertGame.Parameters.AddWithValue("$launch", launchUri);
+                insertGame.Parameters.AddWithValue("$added", UtcNow());
+                gameId = Convert.ToInt64(await insertGame.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+                added++;
             }
 
             var launchTarget = $"steam://rungameid/{appId}";
             object lastPlayedAt = steamGame.LastPlayedAtUtc is null
                 ? DBNull.Value
                 : steamGame.LastPlayedAtUtc.Value.ToString("O", CultureInfo.InvariantCulture);
-            var syncedAt = UtcNow();
-            await using (var updateCopy = connection.CreateCommand())
+            await using (var writeCopy = connection.CreateCommand())
             {
-                updateCopy.Transaction = (SqliteTransaction)transaction;
-                updateCopy.CommandText = """
-                    UPDATE GameCopies SET GameId=$game, LaunchTarget=$launch, PlaytimeSeconds=$playtime,
-                        LastPlayedAtUtc=$lastPlayed, LastSyncedAtUtc=$synced, IconUrl=$icon
-                    WHERE Store='Steam' AND ExternalId=$appId;
+                writeCopy.Transaction = (SqliteTransaction)transaction;
+                writeCopy.CommandText = copyId is null ? """
+                    INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,PlaytimeSeconds,PlaytimeState,PlaytimeObservedAtUtc,
+                        LastPlayedAtUtc,LastSyncedAtUtc,IconUrl,SourceTitle)
+                    VALUES($game,'Steam',$appId,$launch,$playtime,'Available',$synced,$lastPlayed,$synced,$icon,$title);
+                    SELECT last_insert_rowid();
+                    """ : """
+                    UPDATE GameCopies SET LaunchTarget=$launch,PlaytimeSeconds=$playtime,PlaytimeState='Available',
+                        PlaytimeObservedAtUtc=$synced,LastPlayedAtUtc=$lastPlayed,LastSyncedAtUtc=$synced,IconUrl=$icon
+                    WHERE Id=$copy;
+                    SELECT $copy;
                     """;
-                updateCopy.Parameters.AddWithValue("$game", gameId!.Value);
-                updateCopy.Parameters.AddWithValue("$appId", appId);
-                updateCopy.Parameters.AddWithValue("$launch", launchTarget);
-                updateCopy.Parameters.AddWithValue("$playtime", Math.Max(0, steamGame.PlaytimeSeconds));
-                updateCopy.Parameters.AddWithValue("$lastPlayed", lastPlayedAt);
-                updateCopy.Parameters.AddWithValue("$synced", syncedAt);
-                updateCopy.Parameters.AddWithValue("$icon", (object?)steamGame.IconUrl ?? DBNull.Value);
-                if (await updateCopy.ExecuteNonQueryAsync(cancellationToken) > 0)
-                {
-                    continue;
-                }
+                writeCopy.Parameters.AddWithValue("$game", gameId!.Value);
+                writeCopy.Parameters.AddWithValue("$copy", copyId ?? (object)DBNull.Value);
+                writeCopy.Parameters.AddWithValue("$appId", appId);
+                writeCopy.Parameters.AddWithValue("$launch", launchTarget);
+                writeCopy.Parameters.AddWithValue("$playtime", steamGame.PlaytimeSeconds);
+                writeCopy.Parameters.AddWithValue("$lastPlayed", lastPlayedAt);
+                writeCopy.Parameters.AddWithValue("$synced", now);
+                writeCopy.Parameters.AddWithValue("$icon", (object?)steamGame.IconUrl ?? DBNull.Value);
+                writeCopy.Parameters.AddWithValue("$title", steamGame.Name);
+                copyId = Convert.ToInt64(await writeCopy.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
             }
 
-            await using var insertCopy = connection.CreateCommand();
-            insertCopy.Transaction = (SqliteTransaction)transaction;
-            insertCopy.CommandText = """
-                INSERT INTO GameCopies (
-                    GameId, Store, ExternalId, LaunchTarget, PlaytimeSeconds, LastPlayedAtUtc, LastSyncedAtUtc, IconUrl, SourceTitle)
-                VALUES ($game, 'Steam', $appId, $launch, $playtime, $lastPlayed, $synced, $icon, $title);
-                """;
-            insertCopy.Parameters.AddWithValue("$game", gameId!.Value);
-            insertCopy.Parameters.AddWithValue("$appId", appId);
-            insertCopy.Parameters.AddWithValue("$launch", launchTarget);
-            insertCopy.Parameters.AddWithValue("$playtime", Math.Max(0, steamGame.PlaytimeSeconds));
-            insertCopy.Parameters.AddWithValue("$lastPlayed", lastPlayedAt);
-            insertCopy.Parameters.AddWithValue("$synced", syncedAt);
-            insertCopy.Parameters.AddWithValue("$icon", (object?)steamGame.IconUrl ?? DBNull.Value);
-            insertCopy.Parameters.AddWithValue("$title", steamGame.Name);
-            await insertCopy.ExecuteNonQueryAsync(cancellationToken);
+            await using (var ownership = connection.CreateCommand())
+            {
+                ownership.Transaction = (SqliteTransaction)transaction;
+                ownership.CommandText = """
+                    INSERT INTO GameCopyOwnership(AccountId,GameCopyId,IsPresent,LastSeenAtUtc,LastCompleteSyncId,
+                        PlaytimeSeconds,PlaytimeObservedAtUtc,LastPlayedAtUtc)
+                    VALUES($account,$copy,1,$now,$run,$playtime,$now,$lastPlayed)
+                    ON CONFLICT(AccountId,GameCopyId) DO UPDATE SET IsPresent=1,LastSeenAtUtc=excluded.LastSeenAtUtc,
+                        LastCompleteSyncId=excluded.LastCompleteSyncId,PlaytimeSeconds=excluded.PlaytimeSeconds,
+                        PlaytimeObservedAtUtc=excluded.PlaytimeObservedAtUtc,LastPlayedAtUtc=excluded.LastPlayedAtUtc;
+                    """;
+                ownership.Parameters.AddWithValue("$account", accountId);
+                ownership.Parameters.AddWithValue("$copy", copyId.Value);
+                ownership.Parameters.AddWithValue("$now", now);
+                ownership.Parameters.AddWithValue("$run", runId);
+                ownership.Parameters.AddWithValue("$playtime", steamGame.PlaytimeSeconds);
+                ownership.Parameters.AddWithValue("$lastPlayed", lastPlayedAt);
+                await ownership.ExecuteNonQueryAsync(cancellationToken);
+            }
+        }
+
+        await using (var completed = connection.CreateCommand())
+        {
+            completed.Transaction = (SqliteTransaction)transaction;
+            completed.CommandText = "INSERT INTO ProviderSyncRuns(Id,AccountId,CompletedAtUtc,ItemsCount) VALUES($run,$account,$now,$count); UPDATE ProviderAccounts SET LastSuccessfulSyncUtc=$now WHERE Id=$account;";
+            completed.Parameters.AddWithValue("$run", runId);
+            completed.Parameters.AddWithValue("$account", accountId);
+            completed.Parameters.AddWithValue("$now", now);
+            completed.Parameters.AddWithValue("$count", steamGames.Count);
+            await completed.ExecuteNonQueryAsync(cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -686,8 +739,13 @@ public sealed partial class LibraryStore(string databasePath)
                 await using var updateCopy = connection.CreateCommand();
                 updateCopy.Transaction = (SqliteTransaction)transaction;
                 updateCopy.CommandText = """
-                    UPDATE GameCopies SET LaunchTarget=$launch, Arguments=$arguments,
-                        WorkingDirectory=$working, LastSyncedAtUtc=$synced,InstallState='Installed',InstallationObservedAtUtc=$synced,
+                    UPDATE GameCopies SET
+                        LaunchTarget=CASE WHEN InstallBackend IS NULL THEN $launch ELSE LaunchTarget END,
+                        Arguments=CASE WHEN InstallBackend IS NULL THEN $arguments ELSE Arguments END,
+                        WorkingDirectory=CASE WHEN InstallBackend IS NULL THEN $working ELSE WorkingDirectory END,
+                        LastSyncedAtUtc=$synced,
+                        InstallState=CASE WHEN InstallBackend IS NULL THEN 'Installed' ELSE InstallState END,
+                        InstallationObservedAtUtc=CASE WHEN InstallBackend IS NULL THEN $synced ELSE InstallationObservedAtUtc END,
                         ProviderNamespace=COALESCE($namespace,ProviderNamespace),CatalogItemId=COALESCE($catalog,CatalogItemId),
                         ArtifactId=COALESCE($artifact,ArtifactId)
                     WHERE Store=$store AND ExternalId=$external AND GameId=$game;
@@ -706,42 +764,21 @@ public sealed partial class LibraryStore(string databasePath)
                 continue;
             }
 
-            var matchingGames = new List<long>(2);
-            await using (var match = connection.CreateCommand())
-            {
-                match.Transaction = (SqliteTransaction)transaction;
-                match.CommandText = "SELECT Id FROM Games WHERE Title=$title COLLATE NOCASE AND Platform IN('Windows','Steam','Epic','GOG','Rockstar','Equipo') ORDER BY Id LIMIT 2;";
-                match.Parameters.AddWithValue("$title", imported.Name);
-                await using var reader = await match.ExecuteReaderAsync(cancellationToken);
-                while (await reader.ReadAsync(cancellationToken))
-                {
-                    matchingGames.Add(reader.GetInt64(0));
-                }
-            }
-
-            if (matchingGames.Count == 1)
-            {
-                gameId = matchingGames[0];
-                linked++;
-            }
-            else
-            {
-                await using var insertGame = connection.CreateCommand();
-                insertGame.Transaction = (SqliteTransaction)transaction;
-                insertGame.CommandText = """
-                    INSERT INTO Games (Title, Platform, ExecutablePath, Arguments, WorkingDirectory, AddedAtUtc)
-                    VALUES ($title, $store, $launch, $arguments, $working, $added);
-                    SELECT last_insert_rowid();
-                    """;
-                insertGame.Parameters.AddWithValue("$title", imported.Name);
-                insertGame.Parameters.AddWithValue("$store", imported.Store);
-                insertGame.Parameters.AddWithValue("$launch", imported.LaunchTarget);
-                insertGame.Parameters.AddWithValue("$arguments", imported.Arguments);
-                insertGame.Parameters.AddWithValue("$working", imported.WorkingDirectory);
-                insertGame.Parameters.AddWithValue("$added", UtcNow());
-                gameId = Convert.ToInt64(await insertGame.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
-                added++;
-            }
+            await using var insertGame = connection.CreateCommand();
+            insertGame.Transaction = (SqliteTransaction)transaction;
+            insertGame.CommandText = """
+                INSERT INTO Games (Title, Platform, ExecutablePath, Arguments, WorkingDirectory, AddedAtUtc)
+                VALUES ($title, $store, $launch, $arguments, $working, $added);
+                SELECT last_insert_rowid();
+                """;
+            insertGame.Parameters.AddWithValue("$title", imported.Name);
+            insertGame.Parameters.AddWithValue("$store", imported.Store);
+            insertGame.Parameters.AddWithValue("$launch", imported.LaunchTarget);
+            insertGame.Parameters.AddWithValue("$arguments", imported.Arguments);
+            insertGame.Parameters.AddWithValue("$working", imported.WorkingDirectory);
+            insertGame.Parameters.AddWithValue("$added", UtcNow());
+            gameId = Convert.ToInt64(await insertGame.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
+            added++;
 
             await using var insertCopy = connection.CreateCommand();
             insertCopy.Transaction = (SqliteTransaction)transaction;
@@ -883,8 +920,8 @@ public sealed partial class LibraryStore(string databasePath)
     private const string RankedQuery = """
         SELECT g.Id, g.Title, g.Platform, g.ExecutablePath, g.Arguments, g.WorkingDirectory,
                g.CoverPath, g.Tags, g.IsFavorite, g.IsHidden,
-               COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s
-                         WHERE s.GameId = g.Id AND s.State IN ('Running', 'Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.Store = 'GOG' AND remote.PlaytimeState IN ('Available','Stale'))), 0)
+                   COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s
+                             WHERE s.GameId = g.Id AND s.State IN ('Running', 'Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.PlaytimeState IN ('Available','Stale'))), 0)
                + COALESCE((SELECT SUM(c.PlaytimeSeconds) FROM GameCopies c WHERE c.GameId = g.Id), 0) AS Playtime,
                (SELECT MAX(recent.PlayedAt) FROM (
                    SELECT MAX(s.StartedAtUtc) AS PlayedAt FROM PlaySessions s
@@ -940,7 +977,7 @@ public sealed partial class LibraryStore(string databasePath)
                 SELECT c.Id, c.GameId, c.Store, c.ExternalId, c.LaunchTarget, c.Arguments, c.WorkingDirectory,
                        c.PlaytimeSeconds + COALESCE((
                            SELECT SUM(s.DurationSeconds) FROM PlaySessions s
-                           WHERE s.GameCopyId = c.Id AND s.State IN ('Running', 'Finished', 'Interrupted') AND (c.Store <> 'GOG' OR c.PlaytimeState NOT IN ('Available','Stale'))), 0),
+                       WHERE s.GameCopyId = c.Id AND s.State IN ('Running', 'Finished', 'Interrupted') AND c.PlaytimeState NOT IN ('Available','Stale')), 0),
                        c.LastPlayedAtUtc, c.IconUrl,c.ProviderNamespace,c.CatalogItemId,c.ArtifactId,c.InstallState,
                        CASE
                          WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1 AND o.IsPresent=1) THEN 'CurrentAccount'
@@ -1058,7 +1095,7 @@ public sealed partial class LibraryStore(string databasePath)
             UPDATE GameCopies
             SET ExternalId = $external, LaunchTarget = $launch, Arguments = $arguments, WorkingDirectory = $working,
                 SourceTitle=CASE WHEN SourceTitle='' THEN $title ELSE SourceTitle END
-            WHERE GameId = $game AND Store = 'Equipo';
+            WHERE GameId = $game AND Store = 'Equipo' AND ExternalId = $external;
             """;
         update.Parameters.AddWithValue("$external", executable);
         update.Parameters.AddWithValue("$launch", executable);
@@ -1103,7 +1140,7 @@ public sealed partial class LibraryStore(string databasePath)
             UPDATE GameCopies
             SET ExternalId=$rom, LaunchTarget=$emulator, Arguments=$arguments, WorkingDirectory=$working,
                 SourceTitle=CASE WHEN SourceTitle='' THEN $title ELSE SourceTitle END
-            WHERE GameId=$game AND Store='Emulador';
+            WHERE GameId=$game AND Store='Emulador' AND ExternalId=$rom;
             """;
         update.Parameters.AddWithValue("$rom", romPath);
         update.Parameters.AddWithValue("$emulator", emulatorPath);

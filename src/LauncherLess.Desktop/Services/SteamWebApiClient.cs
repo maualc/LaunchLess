@@ -32,7 +32,7 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
             ["input_json"] = input
         });
         using var document = await GetJsonAsync(uri, cancellationToken);
-        return ParseOwnedGames(document, requireCompleteResponse: false);
+        return ParseOwnedGames(document, requireCompleteResponse: true);
     }
 
     public async Task<IReadOnlyList<SteamOwnedGame>> GetOwnedGamesWithAccessTokenAsync(

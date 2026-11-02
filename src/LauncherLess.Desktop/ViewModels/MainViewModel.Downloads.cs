@@ -51,6 +51,29 @@ public sealed partial class MainViewModel
         IsGogDownloadConnected = await _downloads.HasGogCredentialsAsync(ct);
     }
 
+    public async Task StopDownloadsForLibraryMaintenanceAsync()
+    {
+        _downloads.JobChanged -= Downloads_JobChanged;
+        await _downloads.DisposeAsync();
+    }
+
+    public async Task RestartDownloadsAfterLibraryMaintenanceAsync(CancellationToken ct = default)
+    {
+        _downloads = new DownloadQueueManager(_store, _epicSessions);
+        _downloads.JobChanged += Downloads_JobChanged;
+        await InitializeDownloadsAsync(ct);
+    }
+
+    public async Task ReloadDownloadQueueAsync(CancellationToken ct = default)
+    {
+        await _downloads.ReloadPersistedJobsAsync(ct);
+        DownloadJobs.Clear();
+        foreach (var job in _downloads.Jobs) DownloadJobs.Add(job);
+        OnPropertyChanged(nameof(DownloadJobs));
+    }
+
+    public Task InvalidateEpicSessionAfterLibraryReplaceAsync(CancellationToken ct = default) => _epicSessions.InvalidateAsync(ct);
+
     public async Task EnqueueDownloadAsync(GameCopy copy, string title, string root, string language, string operation, long? estimate = null, CancellationToken ct = default)
     {
         var job = await _downloads.EnqueueAsync(copy, title, root, language, operation, estimate, ct);
