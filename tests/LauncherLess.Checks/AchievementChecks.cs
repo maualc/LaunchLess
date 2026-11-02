@@ -14,6 +14,7 @@ internal static partial class Program
             """);
         var legacy = await library.Store.GetAchievementViewAsync(1);
         Check(legacy.IsLegacy && legacy.Achievements.Single().Name == "Logro oculto", "Legado sin cuenta conserva datos y oculta secretos");
+        Check((await library.Store.GetAchievementCardSummariesAsync())[1] == (0, 0, -1d), "Tarjetas excluyen progreso legado sin verificar");
         Check((await library.Store.GetProfileAsync()).AchievementsTotal == 0, "Legado excluido de métricas verificadas");
         var now = DateTimeOffset.UtcNow;
         var catalog = new AchievementCatalogSnapshot("Steam", "100", "es-ES",
@@ -30,13 +31,16 @@ internal static partial class Program
         Check(profile.AchievementsUnlocked == 1 && profile.AchievementsTotal == 2 && profile.AchievementsHundredPercentGames == 0, "Métricas completas sin falso 100 por ciento");
         var verifiedView = await library.Store.GetAchievementViewAsync(1);
         Check(verifiedView.CatalogComplete && verifiedView.ProgressComplete, "La lectura distingue catálogo y progreso completos");
+        Check((await library.Store.GetAchievementCardSummariesAsync())[1] == (1, 2, 50d), "Resumen conjunto coincide con el detalle verificado");
         Check(profile.RecentAchievements.Count == 1, "Desbloqueos recientes usan fecha remota");
         await library.Store.SaveAchievementSnapshotAsync(snapshot with { Progress = progress with { IsComplete = false, States = [], Status = "Partial" } });
         var partialView = await library.Store.GetAchievementViewAsync(1);
+        Check((await library.Store.GetAchievementCardSummariesAsync())[1] == (1, 2, -1d), "Resumen conjunto conserva recuentos sin inventar porcentaje parcial");
         Check(partialView.Achievements.Count(item => item.IsUnlocked) == 1 && partialView.CatalogComplete && !partialView.ProgressComplete,
             "Respuesta parcial conserva desbloqueos e informa que el progreso está incompleto");
         var second = account with { ExternalAccountId = "76561198000000002", DisplayName = "Second profile" };
         await library.Store.EnsureAchievementAccountAsync(second);
+        Check((await library.Store.GetAchievementCardSummariesAsync())[1] == (0, 2, -1d), "Resumen conjunto utiliza la cuenta seleccionada");
         Check((await library.Store.GetProfileAsync()).AchievementsUnlocked == 0, "Cambio de cuenta no suma historial ajeno");
         try { await library.Store.SaveAchievementSnapshotAsync(snapshot); throw new Exception("Se aceptó cuenta anterior"); }
         catch (InvalidOperationException) { Check(true, "Resultado tardío de cuenta anterior rechazado"); }
@@ -45,6 +49,7 @@ internal static partial class Program
         await library.Store.SaveAchievementSnapshotAsync(snapshot with { Progress = completed });
         Check((await library.Store.GetProfileAsync()).AchievementsHundredPercentGames == 1 && (await library.Store.GetProfileAsync()).PlatinumGames == 1, "100 por ciento Steam concede platino independiente de la tienda");
         await library.Store.DisconnectAchievementProviderAsync("Steam");
+        Check((await library.Store.GetAchievementCardSummariesAsync())[1] == (2, 2, 100d), "Resumen conjunto conserva progreso de cuenta desconectada");
         Check(!(await library.Store.GetAchievementViewAsync(1)).IsConnected && (await library.Store.GetProfileAsync()).AchievementsUnlocked == 2, "Desconexión conserva perfil e historial");
         using var cancellation = new CancellationTokenSource(); cancellation.Cancel();
         try { await library.Store.SaveAchievementSnapshotAsync(snapshot, cancellation.Token); throw new Exception("No canceló"); }

@@ -282,8 +282,6 @@ public sealed partial class ControllerWindow : Window
             foreach (var close in Descendants(tab.Selector).OfType<Button>())
                 LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(close, modern);
         }
-        foreach (var button in _browserKeys)
-            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleButton(button, modern);
         if (_browserRetryButton is not null)
             LauncherLess.Desktop.Presentation.ConsoleComponents.StyleButton(_browserRetryButton, modern);
         if (modern)
@@ -697,7 +695,6 @@ public sealed partial class ControllerWindow : Window
     private void Details(Game game) => RenderGameDetails(game);
     private void Achievements()
     {
-        _trophyLibraryGames = null; _trophyLibraryProgress = null;
         RenderGameAchievements();
     }
     private void Profile() => RenderConsoleProfile();
@@ -1065,12 +1062,20 @@ public sealed partial class ControllerWindow : Window
         Mouse.OverrideCursor = Cursors.None;
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
         if (_searchOpen && HandleInlineSearchAction(action)) return;
+        if (_modal is null && _screen == "Navegador" && _browserKeyboard.Visibility == Visibility.Visible)
+        { HandleControllerBrowserAction(action); return; }
+        if (_modal is null && _screen == "Tiendas" && _storefrontView?.KeyboardVisible == true)
+        {
+            _storefrontView.HandleAction(action, _input.IsDown(ControllerAction.LeftTrigger), _input.IsDown(ControllerAction.Search));
+            return;
+        }
         if (action is ControllerAction.Next or ControllerAction.Previous && _modal is null)
         {
         var screens = NavigationSections; var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : screens.Length - 1)) % screens.Length]); return;
         }
         if (_screen == "Tiendas" && _modal is null && _storefrontView is not null
-            && !(IsNavigationButton(System.Windows.Input.Keyboard.FocusedElement) && _storefrontView.ControllerToolbar)) { _storefrontView.HandleAction(action); return; }
+            && !(IsNavigationButton(System.Windows.Input.Keyboard.FocusedElement) && _storefrontView.ControllerToolbar))
+        { _storefrontView.HandleAction(action, _input.IsDown(ControllerAction.LeftTrigger), _input.IsDown(ControllerAction.Search)); return; }
         if (_modal is null && (_screen != "Navegador" || _browserToolbarMode) && IsNavigationButton(System.Windows.Input.Keyboard.FocusedElement)
             && action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right)
         { MoveNavigationFocus(action); return; }
@@ -1151,18 +1156,22 @@ public sealed partial class ControllerWindow : Window
     }
     private void UpdateControllerHints(bool browser = false)
     {
-        var keyboardVisible = _screen == "Tiendas" ? _storefrontView?.KeyboardVisible == true : _browserKeyboard.Visibility == Visibility.Visible;
-        var playStation = _labels == "playstation" || _labels == "automatic" && _input.PlayStation;
+        var keyboardVisible = _searchOpen || (_screen == "Tiendas" ? _storefrontView?.KeyboardVisible == true : _browserKeyboard.Visibility == Visibility.Visible);
+        var playStation = PlayStationControllerLabels;
+        if (_searchOpen && _modal is ConsoleVirtualKeyboard searchKeyboard) searchKeyboard.PlayStation = playStation;
+        _browserKeyboard.PlayStation = playStation;
+        _storefrontView?.SetControllerLabels(playStation);
         const int confirmButton = 0;
         const int cancelButton = 1;
         _hints.Children.Clear();
-        AddActionHint(confirmButton, playStation, browser ? (keyboardVisible ? "Escribir" : "Clic") : "Aceptar");
-        AddActionHint(cancelButton, playStation, browser ? "Atrás" : "Volver");
-        if (browser)
+        AddActionHint(confirmButton, playStation, keyboardVisible ? "Escribir" : browser ? "Clic" : "Aceptar");
+        AddActionHint(cancelButton, playStation, keyboardVisible ? "Cerrar" : browser ? "Atrás" : "Volver");
+        if (browser || keyboardVisible)
         {
-            AddActionHint(2, playStation, keyboardVisible ? "Borrar" : "Controles"); AddActionHint(3, playStation, keyboardVisible ? "Mayúsculas" : "Buscar/teclado");
+            AddActionHint(2, playStation, keyboardVisible ? "Borrar" : "Controles"); AddActionHint(3, playStation, keyboardVisible ? "Espacio" : "Buscar/teclado");
         }
     }
+    private bool PlayStationControllerLabels => _labels == "playstation" || _labels == "automatic" && _input.PlayStation;
     private void AddActionHint(int button, bool playStation, string action)
     {
         var group = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 5) };

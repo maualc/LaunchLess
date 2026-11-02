@@ -832,8 +832,11 @@ public sealed partial class ControllerWindow
         if (_screen != "Navegador" || !IsVisible || _closed) { _browserPointerLayer.Visibility = Visibility.Collapsed; return; }
         if (_browserPointerLayer.Visibility != Visibility.Visible || _browserPointer is null) EnsureBrowserPointerAtCenter();
         if (!_browserReady || !IsActive || _modal is not null) { _browserTriggerLeft = _browserTriggerRight = false; ReleaseBrowserMouse(); return; }
-        if (sample.LeftTrigger > 16_000 && !_browserTriggerLeft) SwitchBrowserTab(-1);
-        if (sample.RightTrigger > 16_000 && !_browserTriggerRight) SwitchBrowserTab(1);
+        if (_browserKeyboard.Visibility != Visibility.Visible)
+        {
+            if (sample.LeftTrigger > 16_000 && !_browserTriggerLeft) SwitchBrowserTab(-1);
+            if (sample.RightTrigger > 16_000 && !_browserTriggerRight) SwitchBrowserTab(1);
+        }
         _browserTriggerLeft = sample.LeftTrigger > 16_000; _browserTriggerRight = sample.RightTrigger > 16_000;
         if (Math.Abs((int)sample.LeftX) > 6000 || Math.Abs((int)sample.LeftY) > 6000) _browserToolbarMode = false;
         if (_browserToolbarMode || _browserKeyboard.Visibility == Visibility.Visible || _browserStatusCard.Visibility == Visibility.Visible)
@@ -897,6 +900,9 @@ public sealed partial class ControllerWindow
 
     private void ProcessControllerBrowserAction(ControllerAction action)
     {
+        if (_browserKeyboard.Visibility == Visibility.Visible
+            && _browserKeyboard.HandleAction(action, _input.IsDown(ControllerAction.LeftTrigger), _input.IsDown(ControllerAction.Search)))
+        { UpdateControllerHints(browser: true); return; }
         if (action is ControllerAction.Previous or ControllerAction.Next)
         {
             var screens = new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Tiendas", "Navegador", "Perfil", "Ajustes" };
@@ -907,19 +913,6 @@ public sealed partial class ControllerWindow
             if (action == ControllerAction.Back) { Go("Inicio"); return; }
             if (_browserStartupFailed && action == ControllerAction.Confirm && _browserRetryButton is { IsEnabled: true })
                 _browserRetryButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            return;
-        }
-        if (_browserKeyboard.Visibility == Visibility.Visible)
-        {
-            if (action == ControllerAction.Back) { HideBrowserKeyboard(); return; }
-            if (action == ControllerAction.Context) { SendBrowserKey(0x08); return; }
-            if (action == ControllerAction.Search) { _browserShift = !_browserShift; RenderBrowserKeyboard(); return; }
-            if (action == ControllerAction.Confirm) { ActivateBrowserKey(_browserKeyboardIndex); return; }
-            if (action is ControllerAction.Left or ControllerAction.Right or ControllerAction.Up or ControllerAction.Down)
-            {
-                MoveBrowserKeyboardSelection(action); return;
-            }
-            if (action == ControllerAction.Menu) { ActivateBrowserKey(_browserKeys.FindIndex(button => button.Tag is BrowserKey key && key.Action == "Enter")); }
             return;
         }
         if (action == ControllerAction.Back) { BrowserBack(); return; }
@@ -947,7 +940,7 @@ public sealed partial class ControllerWindow
         panel.Children.Add(Button("Nueva pestaña", () => { Dismiss(); _ = CreateBrowserTabAsync(null, true); }));
         panel.Children.Add(Button("Cerrar esta pestaña", () => { Dismiss(); CloseActiveBrowserTab(); }));
         panel.Children.Add(Button("Borrar cookies y datos de navegación", () => { Dismiss(); _ = ClearBrowserDataAsync(); }));
-        panel.Children.Add(Text("Joystick izquierdo: puntero · joystick derecho: desplazamiento · A: clic · B: atrás · X: controles · Y: teclado · LT/RT: pestañas · Teclado: X borrar, Y mayúsculas, Menú intro · Ctrl+T nueva pestaña · Ctrl+W cerrar · Ctrl+Tab cambiar pestaña", 18));
+        panel.Children.Add(Text("Keyboard shortcuts appear on each virtual key.", 18));
         ShowModal(panel);
     }
 
@@ -974,11 +967,10 @@ public sealed partial class ControllerWindow
     {
         if (_browserKeyboard.Visibility == Visibility.Visible && _browserAddressOwnsTyping == forAddress) return;
         _browserAddressOwnsTyping = forAddress;
-        _browserKeyboardLabel.Text = LocalizationService.Translate(forAddress
-            ? "Dirección o búsqueda · X: borrar · Y: mayúsculas · Menú: intro"
-            : "Escribir en la página · X: borrar · Y: mayúsculas · Menú: intro");
         _browserStatusCard.Visibility = Visibility.Collapsed;
-        _browserKeyboard.Visibility = Visibility.Visible; _browserShift = false; _browserKeyboardIndex = 0; RenderBrowserKeyboard(); UpdateControllerHints(browser: true);
+        _browserKeyboard.Open(forAddress ? "Web address or search" : "Type on this page",
+            forAddress ? "Go" : "Enter", PlayStationControllerLabels);
+        UpdateControllerHints(browser: true);
     }
 
     private void HideBrowserKeyboard()
@@ -986,138 +978,51 @@ public sealed partial class ControllerWindow
         _browserKeyboard.Visibility = Visibility.Collapsed; UpdateBrowserStatus(); UpdateControllerHints(browser: _screen == "Navegador");
     }
 
-    private void RenderBrowserKeyboard()
+    private void SubmitBrowserKeyboard()
     {
-        if (_browserKeyboardLabel.Parent is Panel previous) previous.Children.Remove(_browserKeyboardLabel);
-        var width = _browserPages.ActualWidth > 0 ? Math.Max(360, _browserPages.ActualWidth - 48) : 920;
-        var panel = new Grid { Width = Math.Min(920, width) }; _browserKeys.Clear();
-        _browserKeyboard.MaxWidth = panel.Width + _browserKeyboard.Padding.Left + _browserKeyboard.Padding.Right + _browserKeyboard.BorderThickness.Left + _browserKeyboard.BorderThickness.Right;
-        for (var column = 0; column < 15; column++) panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        for (var row = 0; row < 7; row++) panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var header = new Grid { Margin = new Thickness(0, 0, 0, 4) };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(_browserKeyboardLabel, 0); header.Children.Add(_browserKeyboardLabel);
-        var closeButton = Button("Cerrar", HideBrowserKeyboard);
-        closeButton.Focusable = false; closeButton.MinHeight = 28; closeButton.FontSize = 13;
-        closeButton.Padding = new Thickness(9, 2, 9, 2); closeButton.Margin = new Thickness(8, 0, 0, 0);
-        closeButton.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(closeButton, 1); header.Children.Add(closeButton);
-        Grid.SetRow(header, 0); Grid.SetColumnSpan(header, 15); panel.Children.Add(header);
-
-        var spanishKeyboard = LocalizationService.CurrentCode == "es-ES";
-        var firstNumberKey = spanishKeyboard ? "º" : "~";
-        PlaceKeyboardKey(panel, new(firstNumberKey, firstNumberKey), 1, 0);
-        for (var index = 0; index < 10; index++) PlaceKeyboardKey(panel, new("1234567890"[index].ToString(), "1234567890"[index].ToString()), 1, index + 1);
-        PlaceKeyboardKey(panel, new("⌫", Action: "Backspace"), 1, 11, 4);
-
-        PlaceKeyboardKey(panel, new("Tab", Action: "Tab"), 2, 0, 2);
-        for (var index = 0; index < 10; index++)
-        {
-            var character = (_browserShift ? "QWERTYUIOP" : "qwertyuiop")[index];
-            PlaceKeyboardKey(panel, new(character.ToString(), character.ToString()), 2, index + 2);
-        }
-        PlaceKeyboardKey(panel, new("Enter", Action: "Enter"), 2, 12, 3, 2);
-
-        PlaceKeyboardKey(panel, new(LocalizationService.Translate("Bloq Mayús"), Action: "Shift"), 3, 0, 2);
-        var homeRow = _browserShift
-            ? spanishKeyboard ? "ASDFGHJKLÑ" : "ASDFGHJKL"
-            : spanishKeyboard ? "asdfghjklñ" : "asdfghjkl";
-        for (var index = 0; index < homeRow.Length; index++)
-        {
-            var character = homeRow[index];
-            PlaceKeyboardKey(panel, new(character.ToString(), character.ToString()), 3, index + 2);
-        }
-
-        PlaceKeyboardKey(panel, new(LocalizationService.Translate("Mayús"), Action: "Shift"), 4, 0, 2);
-        PlaceKeyboardKey(panel, new("<", "<"), 4, 2);
-        foreach (var (character, column) in (_browserShift ? "ZXCVBNM" : "zxcvbnm").Select((character, index) => (character, index + 3)))
-            PlaceKeyboardKey(panel, new(character.ToString(), character.ToString()), 4, column);
-        PlaceKeyboardKey(panel, new(",", ","), 4, 10);
-        PlaceKeyboardKey(panel, new(".", "."), 4, 11);
-        PlaceKeyboardKey(panel, new("-", "-"), 4, 12);
-        PlaceKeyboardKey(panel, new(LocalizationService.Translate("Mayús"), Action: "Shift"), 4, 13, 2);
-
-        foreach (var (label, value, column) in new[] { ("@", "@", 3), ("_", "_", 4), ("/", "/", 5), (":", ":", 6), ("?", "?", 7), ("!", "!", 8), ("&", "&", 9), ("=", "=", 10), ("+", "+", 11) })
-            PlaceKeyboardKey(panel, new(label, value), 5, column);
-
-        PlaceKeyboardKey(panel, new("Espacio", " "), 6, 2, 11);
-        _browserKeyboardIndex = Math.Clamp(_browserKeyboardIndex, 0, Math.Max(0, _browserKeys.Count - 1));
-        _browserKeyboard.Child = panel; UpdateBrowserKeyboardSelection(); ScheduleAccessibilityAppearance();
+        if (_browserAddressOwnsTyping) NavigateBrowserAddress();
+        else SendBrowserKey(0x0D);
     }
 
-    private void PlaceKeyboardKey(Grid grid, BrowserKey key, int row, int column, int columnSpan = 1, int rowSpan = 1)
+    private void SendBrowserText(string value)
     {
-        var button = Button(key.Label, () => { });
-        button.Focusable = false; button.MinHeight = 32; button.FontSize = 16; button.Margin = new Thickness(1); button.Padding = new Thickness(2);
-        button.Tag = key;
-        button.Click += (_, _) => ActivateBrowserKey(_browserKeys.IndexOf(button));
-        Grid.SetRow(button, row); Grid.SetColumn(button, column); Grid.SetColumnSpan(button, columnSpan); Grid.SetRowSpan(button, rowSpan);
-        grid.Children.Add(button); _browserKeys.Add(button);
+        if (_browserAddressOwnsTyping)
+        {
+            var start = _browserAddress.SelectionStart;
+            _browserAddress.SelectedText = value;
+            _browserAddress.CaretIndex = start + value.Length;
+            _browserAddress.SelectionLength = 0;
+        }
+        else WebViewInput.SendText(value);
     }
 
-    private void UpdateBrowserKeyboardSelection()
+    private void SendBrowserKeyboardKey(ushort key)
     {
-        for (var index = 0; index < _browserKeys.Count; index++)
+        if (_browserAddressOwnsTyping)
         {
-            var button = _browserKeys[index]; button.BorderThickness = new Thickness(index == _browserKeyboardIndex ? 2 : 0);
-            if (index == _browserKeyboardIndex) button.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
-            else button.BorderBrush = Brushes.Transparent;
-        }
-    }
-
-    private void MoveBrowserKeyboardSelection(ControllerAction direction)
-    {
-        if (_browserKeys.Count == 0 || _browserKeyboardIndex >= _browserKeys.Count) return;
-        var current = _browserKeys[_browserKeyboardIndex];
-        var currentRow = Grid.GetRow(current);
-        var targetRow = direction switch
-        {
-            ControllerAction.Up => currentRow - 1,
-            ControllerAction.Down => currentRow + 1,
-            _ => currentRow
-        };
-        var currentCenter = Grid.GetColumn(current) + Grid.GetColumnSpan(current) / 2d;
-        var candidates = _browserKeys.Where(button => button != current
-            && Grid.GetRow(button) <= targetRow
-            && Grid.GetRow(button) + Grid.GetRowSpan(button) > targetRow)
-            .Where(button => direction is not (ControllerAction.Left or ControllerAction.Right)
-                || Grid.GetRow(button) == currentRow)
-            .ToArray();
-        if (candidates.Length == 0) return;
-        if (direction == ControllerAction.Left)
-        {
-            var left = candidates.Where(button => Grid.GetColumn(button) + Grid.GetColumnSpan(button) / 2d < currentCenter).ToArray();
-            candidates = left.Length > 0 ? left : candidates;
-        }
-        else if (direction == ControllerAction.Right)
-        {
-            var right = candidates.Where(button => Grid.GetColumn(button) + Grid.GetColumnSpan(button) / 2d > currentCenter).ToArray();
-            candidates = right.Length > 0 ? right : candidates;
-        }
-        var closest = candidates.MinBy(button => Math.Abs(Grid.GetColumn(button) + Grid.GetColumnSpan(button) / 2d - currentCenter));
-        if (closest is not null) _browserKeyboardIndex = _browserKeys.IndexOf(closest);
-        UpdateBrowserKeyboardSelection();
-    }
-
-    private void ActivateBrowserKey(int index)
-    {
-        if (index < 0 || index >= _browserKeys.Count || _browserKeys[index].Tag is not BrowserKey key) return;
-        switch (key.Action)
-        {
-            case "Shift": _browserShift = !_browserShift; RenderBrowserKeyboard(); return;
-            case "Backspace": SendBrowserKey(0x08); return;
-            case "Tab": SendBrowserKey(0x09); return;
-            case "Enter":
-                if (_browserAddressOwnsTyping) NavigateBrowserAddress(); else SendBrowserKey(0x0D);
+            if (key == 0x0D) { NavigateBrowserAddress(); return; }
+            if (key is 0x25 or 0x27)
+            { _browserAddress.CaretIndex = Math.Clamp(_browserAddress.CaretIndex + (key == 0x25 ? -1 : 1), 0, _browserAddress.Text.Length); _browserAddress.SelectionLength = 0; return; }
+            if (key == 0x08)
+            {
+                if (_browserAddress.SelectionLength > 0) _browserAddress.SelectedText = "";
+                else if (_browserAddress.CaretIndex > 0) { var caret = _browserAddress.CaretIndex - 1; _browserAddress.Text = _browserAddress.Text.Remove(caret, 1); _browserAddress.CaretIndex = caret; }
                 return;
-            case "Close": HideBrowserKeyboard(); return;
-            default: SendBrowserText(_browserShift ? key.Text.ToUpperInvariant() : key.Text); return;
+            }
         }
+        else _activeBrowserTab?.View.Focus();
+        SendBrowserKey(key);
     }
 
-    private static void SendBrowserText(string value) => WebViewInput.SendText(value);
-    private static void SendBrowserKey(ushort key, bool shift = false) => WebViewInput.SendKey(key, shift);
+    private void ClearBrowserText()
+    {
+        if (_browserAddressOwnsTyping) { _browserAddress.Clear(); _browserAddress.CaretIndex = 0; return; }
+        _activeBrowserTab?.View.Focus();
+        SendBrowserKey(0x41, control: true);
+        SendBrowserKey(0x08);
+    }
+
+    private static void SendBrowserKey(ushort key, bool shift = false, bool control = false) => WebViewInput.SendKey(key, shift, control);
 
     private bool HandleBrowserPhysicalKey(KeyEventArgs e)
     {
@@ -1134,11 +1039,11 @@ public sealed partial class ControllerWindow
         { SwitchBrowserTab(System.Windows.Input.Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1); e.Handled = true; return true; }
         if (_browserKeyboard.Visibility == Visibility.Visible)
         {
-            if (e.Key == Key.CapsLock) { _browserShift = !_browserShift; RenderBrowserKeyboard(); e.Handled = true; return true; }
+            if (e.Key == Key.CapsLock) { _browserKeyboard.ToggleShift(); e.Handled = true; return true; }
             if (e.Key == Key.Escape) { HideBrowserKeyboard(); e.Handled = true; return true; }
             var direction = e.Key switch { Key.Left => ControllerAction.Left, Key.Right => ControllerAction.Right, Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down, _ => (ControllerAction?)null };
-            if (direction is { } action) { MoveBrowserKeyboardSelection(action); e.Handled = true; return true; }
-            if (e.Key == Key.Enter) { ActivateBrowserKey(_browserKeyboardIndex); e.Handled = true; return true; }
+            if (direction is { } action) { _browserKeyboard.HandleAction(action); e.Handled = true; return true; }
+            if (e.Key == Key.Enter) { _browserKeyboard.Submit(); e.Handled = true; return true; }
         }
         return false;
     }

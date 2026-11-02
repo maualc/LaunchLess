@@ -112,7 +112,7 @@ public sealed class ControllerInputService : IDisposable
     public void ReleaseDevice()
     {
         if (_backend is SdlGamepadBackend sdl) sdl.ReleaseDevice();
-        _armed = false; _held = [];
+        _armed = false; _held = []; _down = [];
         NotifyDeviceChanged();
     }
     public ControllerInputService(IGamepadBackend backend)

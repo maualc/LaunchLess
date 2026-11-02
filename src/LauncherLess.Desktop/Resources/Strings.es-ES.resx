@@ -3398,4 +3398,5 @@ Etiquetas: {4} · {5}</value>
   <data name="T_dc8659db6d416dc32fca" xml:space="preserve"><value>Intro</value></data>
   <data name="T_c4b2d461410b773bf7f8" xml:space="preserve"><value>Escribir en la página</value></data>
   <data name="T_ff3f3b81ab27e0738aaa" xml:space="preserve"><value>Idioma del teclado</value></data>
+  <data name="T_f780b2947a5f24535e56" xml:space="preserve"><value>Los atajos del mando aparecen en cada tecla virtual.</value></data>
 </root>

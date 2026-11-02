@@ -131,8 +131,16 @@ Repetición del mismo banco Release con 514 juegos sintéticos (`artifacts/conso
 
 La sonda de dispatcher del banco conserva 32 ms para comparar: no mide la frecuencia nueva del servicio ni la latencia física. El render de Perfil tuvo ruido (p95 8,765 ms); no se atribuye una mejora a esa pantalla con esta muestra. Se mantienen las limitaciones del banco: falta medir mando físico, carátulas reales, composición GPU y carga de WebView/proveedores. El fondo mantiene su frecuencia de 30 Hz.
 
-La biblioteca de Logros reutiliza su snapshot al paginar u ordenar. Se invalida al navegar entre secciones, abrir los logros de un juego o recibir una actualización del perfil. Una carga sustituida abandona el recorrido entre copias. La prueba funcional verifica que paginar conserva el snapshot.
+La biblioteca de Logros reutiliza su snapshot al paginar, ordenar y abrir los logros de un juego. Se invalida al navegar entre secciones o recibir una actualización del perfil. Una carga sustituida abandona el recorrido entre copias. La prueba funcional verifica que paginar conserva el snapshot.
 
 Validación Release: `dotnet run --project tests/LauncherLess.Checks --configuration Release -- --controller` finalizó con **165 comprobaciones correctas**. Incluye regresiones para el layout estable con foco, progreso de descarga sin reemplazar controles y reutilización del snapshot de Logros, además de los recorridos y preferencias existentes.
 
-Continúan como trabajo posterior la consulta SQL agregada para la primera carga de logros, la indexación del catálogo de ofertas y la decodificación asíncrona de imágenes. El instalador se regenera cuando se solicite.
+Continúan como trabajo posterior la indexación del catálogo de ofertas y la decodificación asíncrona de imágenes. El instalador se regenera cuando se solicite.
+
+### Primera carga de Logros — 2 de noviembre de 2026
+
+La primera carga ya utiliza `GetAchievementCardSummariesAsync`: una consulta agregada calcula los recuentos de todas las copias y selecciona las cuentas una vez por proveedor. Sustituye el recorrido que abría una conexión y cargaba definiciones, textos, estados y premios completos por cada copia antes de dibujar las doce tarjetas. Conserva la selección del catálogo y de la cuenta del detalle, y no muestra porcentajes completos para datos parciales o antiguos sin verificar.
+
+Abrir un detalle ya no descarta el resumen de la biblioteca. La actualización de categorías del resumen de trofeos se agrupa en el dispatcher para evitar reconstruirla por cada elemento añadido a la colección.
+
+Validación: compilación Release y 33 comprobaciones específicas correctas mediante `dotnet run --project tests/LauncherLess.Checks --configuration Release -- --achievements`. Incluyen equivalencia de totales, datos antiguos, progreso parcial, cambio de cuenta y desconexión. La suite general se detiene después de Logros en `MediaChecks` (texto sin fecha de última partida). No se han medido tiempos en la biblioteca real ni la descarga remota de imágenes; no se atribuyen mejoras numéricas a esta revisión.

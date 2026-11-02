@@ -32,6 +32,11 @@ internal static partial class Program
             try { RunLocalizationChecks(); Console.WriteLine($"PASS: {_checks} comprobaciones de localización."); return 0; }
             catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
         }
+        if (args.Contains("--achievements"))
+        {
+            try { RunAchievementChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones de logros."); return 0; }
+            catch (Exception exception) { Console.WriteLine(exception); return 1; }
+        }
         if (args.Contains("--offers"))
         {
             try { RunOfferChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones de ofertas."); return 0; }

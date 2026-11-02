@@ -430,6 +430,51 @@ public sealed partial class LibraryStore
             catalog.IsComplete, statesComplete, statesComplete ? "Current" : progressState);
     }
 
+    // Catalog cards need counts only: do not materialize every achievement in the library.
+    public async Task<Dictionary<long, (int Unlocked, int Total, double Percent)>> GetAchievementCardSummariesAsync(CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var command = AchievementCommand(connection, null, """
+            WITH Providers(Provider) AS (VALUES ('Steam'),('Epic')),
+            Accounts AS MATERIALIZED (
+                SELECT provider.Provider,(
+                    SELECT a.Id FROM ProviderAccounts a
+                    LEFT JOIN Preferences p ON p.Key='achievement.profile.' || provider.Provider
+                    WHERE a.Provider=provider.Provider
+                    ORDER BY CASE WHEN a.ExternalAccountId=p.Value THEN 0 WHEN a.IsActive=1 THEN 1 ELSE 2 END,a.Id DESC LIMIT 1
+                ) AS AccountId FROM Providers provider
+            )
+            SELECT copy.Id,COUNT(d.Id),
+                   COALESCE(SUM(s.State='Unlocked'),0),
+                   COALESCE(SUM(CASE WHEN s.State IS NULL OR s.State='Unknown' THEN 1 ELSE 0 END),0),
+                   catalog.CatalogState,sync.ProgressReadState
+            FROM GameCopies copy
+            JOIN Accounts account ON account.Provider=copy.Store
+            LEFT JOIN AchievementCatalogs catalog ON catalog.Id=(
+                SELECT c.Id FROM AchievementCatalogCopies link
+                JOIN AchievementCatalogs c ON c.Id=link.CatalogId
+                WHERE link.GameCopyId=copy.Id AND c.Provider=copy.Store
+                ORDER BY c.CatalogObservedAtUtc DESC LIMIT 1
+            )
+            LEFT JOIN AchievementDefinitions d ON d.CatalogId=catalog.Id AND d.IsActive=1
+            LEFT JOIN AchievementPlayerStates s ON s.DefinitionId=d.Id AND s.ProviderAccountId=account.AccountId
+            LEFT JOIN AchievementSyncStates sync ON sync.CatalogId=catalog.Id AND sync.ProviderAccountId=account.AccountId
+            GROUP BY copy.Id;
+            """);
+        var result = new Dictionary<long, (int Unlocked, int Total, double Percent)>();
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var total = reader.GetInt32(1);
+            var unlocked = reader.GetInt32(2);
+            var complete = total > 0 && reader.GetInt32(3) == 0
+                && !reader.IsDBNull(4) && reader.GetString(4) is "Supported" or "Unsupported"
+                && !reader.IsDBNull(5) && reader.GetString(5) == "Current";
+            result[reader.GetInt64(0)] = (unlocked, total, complete ? 100d * unlocked / total : -1d);
+        }
+        return result;
+    }
+
     public async Task<AchievementCopyView> GetAchievementViewAsync(long gameCopyId, CancellationToken ct = default)
     {
         await using var connection = await OpenAsync(ct);

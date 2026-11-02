@@ -229,9 +229,20 @@ public sealed partial class ControllerWindow
             }
         }
 
-        NotifyCollectionChangedEventHandler changed = (_, _) => Refresh();
+        var refreshQueued = false;
+        var disposed = false;
+        NotifyCollectionChangedEventHandler changed = (_, _) =>
+        {
+            if (refreshQueued || disposed) return;
+            refreshQueued = true;
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+            {
+                refreshQueued = false;
+                if (!disposed) Refresh();
+            }));
+        };
         _vm.SelectedAchievements.CollectionChanged += changed;
-        _unwire.Add(() => _vm.SelectedAchievements.CollectionChanged -= changed); Refresh();
+        _unwire.Add(() => { disposed = true; _vm.SelectedAchievements.CollectionChanged -= changed; }); Refresh();
     }
 
     private sealed class HideEmptyOrSynchronizedAchievementStatusConverter : IValueConverter
@@ -322,6 +333,7 @@ public sealed partial class ControllerWindow
                 games = await Task.Run(async () =>
                 {
                     var library = (await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId)).Where(game => !game.IsHidden).ToArray();
+                    var summaries = await _store.GetAchievementCardSummariesAsync();
                     foreach (var game in library)
                     {
                         if (_closed || generation != _trophyRenderGeneration || _screen != "Logros") return library;
@@ -329,13 +341,8 @@ public sealed partial class ControllerWindow
                         foreach (var copy in game.Copies.Where(copy => copy.Store is "Steam" or "Epic"))
                         {
                             if (_closed || generation != _trophyRenderGeneration || _screen != "Logros") return library;
-                            var view = await _store.GetAchievementViewAsync(copy.Id);
-                            var verified = view.Achievements.Where(item => item.IsVerified).ToArray();
-                            var unlocked = verified.Count(item => item.IsUnlocked);
-                            var complete = view.CatalogComplete && view.ProgressComplete && verified.Length > 0
-                                && verified.Length == view.Achievements.Count && verified.All(item => item.State != LauncherLess.Desktop.Models.Achievements.AchievementState.Unknown);
-                            var percent = complete ? 100d * unlocked / verified.Length : -1d;
-                            if (percent > best.Percent || best.Total == 0) best = (unlocked, verified.Length, percent);
+                            var summary = summaries.GetValueOrDefault(copy.Id, (Unlocked: 0, Total: 0, Percent: -1d));
+                            if (summary.Percent > best.Percent || best.Total == 0) best = summary;
                         }
                         progressByGame[game.Id] = best;
                     }

@@ -408,7 +408,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private void ShowKeyboard(bool address)
     {
         ReleaseMouse(); _addressTyping = address;
-        _keyboard.Open(address ? "Dirección de la tienda" : "Type on this page",
+        _keyboard.Open(address ? "Store address" : "Type on this page",
             address ? "Go" : "Enter", _keyboard.PlayStation);
     }
     private void HideKeyboard() { _keyboard.Visibility = Visibility.Collapsed; _addressTyping = false; }

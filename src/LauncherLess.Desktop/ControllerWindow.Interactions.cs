@@ -8,6 +8,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Presentation;
 
 namespace LauncherLess.Desktop;
 
@@ -139,7 +140,7 @@ public sealed partial class ControllerWindow
             Width = Math.Min(900, Math.Max(320, ActualWidth - 80)),
             Margin = new Thickness(0, 0, 0, 58)
         };
-        keyboard.Open(LocalizationService.Translate(offers ? "Search Offers" : "Search game"), LocalizationService.Translate("Search"), _input.PlayStation);
+        keyboard.Open(offers ? "Search Offers" : "Search game", "Search", PlayStationControllerLabels);
         keyboard.TextEntered += InsertSearchText;
         keyboard.BackspaceRequested += DeleteSearchCharacter;
         keyboard.CursorLeftRequested += () => MoveSearchCaret(-1);

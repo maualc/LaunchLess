@@ -43,7 +43,7 @@ internal sealed class ConsoleVirtualKeyboard : Border
     {
         if (!_layoutInitialized)
         {
-            _spanishLayout = LocalizationService.CurrentCode == "es-ES";
+            _spanishLayout = true;
             _layoutInitialized = true;
         }
 
@@ -178,8 +178,8 @@ internal sealed class ConsoleVirtualKeyboard : Border
         var leftBadge = _playStation ? "L1" : "LB";
         var rightBadge = _playStation ? "R1" : "RB";
         var rightTriggerBadge = _playStation ? "R2" : "RT";
-        var leftStickBadge = _playStation ? "L3" : "L3";
-        var rightStickBadge = _playStation ? "R3" : "R3";
+        const string leftStickBadge = "L3";
+        const string rightStickBadge = "R3";
 
         PlaceKey(LocalizationService.Translate("Shift"), shiftBadge, 4, 0, 2, ToggleShift);
         PlaceKey(_symbols ? "ABC" : "@#", $"{shiftBadge}+{searchBadge}", 4, 2, 2, ToggleSymbols);
@@ -191,17 +191,17 @@ internal sealed class ConsoleVirtualKeyboard : Border
         PlaceKey("↑", null, 5, 1, 1, () => MoveSelection(ControllerAction.Up));
         PlaceKey("◀", leftBadge, 5, 2, 2, () => CursorLeftRequested?.Invoke());
         PlaceKey("▶", rightBadge, 5, 4, 2, () => CursorRightRequested?.Invoke());
-        PlaceKey("…", LocalizationService.Translate("Clear"), 5, 6, 1, () => ClearRequested?.Invoke());
-        PlaceKey(_spanishLayout ? "ES" : "EN", rightStickBadge, 5, 7, 1, ToggleLayout);
+        PlaceKey("…", LocalizationService.Translate("Clear"), 5, 6, 1, () => ClearRequested?.Invoke(), automationName: "Clear");
+        PlaceKey(_spanishLayout ? "ES" : "EN", rightStickBadge, 5, 7, 1, ToggleLayout, automationName: "Keyboard language");
         PlaceKey(_submitLabel, rightTriggerBadge, 5, 8, 2, () => SubmitRequested?.Invoke(), primary: true);
 
         _selectedIndex = Math.Clamp(_selectedIndex, 0, Math.Max(0, _keys.Count - 1));
         UpdateSelection();
     }
 
-    private void PlaceKey(string label, string? badge, int row, int column, int columnSpan, Action activate, bool primary = false)
+    private void PlaceKey(string label, string? badge, int row, int column, int columnSpan, Action activate, bool primary = false, string? automationName = null)
     {
-        var button = CreateButton(label, AccessibleName(label, badge), badge, activate, primary, minHeight: row < 4 ? 42 : 50, fontSize: row < 4 ? 19 : 15);
+        var button = CreateButton(label, automationName ?? AccessibleName(label, badge), badge, activate, primary, minHeight: row < 4 ? 42 : 50, fontSize: row < 4 ? 19 : 15);
         Grid.SetRow(button, row);
         Grid.SetColumn(button, column);
         Grid.SetColumnSpan(button, columnSpan);
@@ -225,7 +225,7 @@ internal sealed class ConsoleVirtualKeyboard : Border
         button.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleKeyboardKey");
         button.SetResourceReference(Control.ForegroundProperty, primary ? "AccentTextBrush" : "TextBrush");
         if (primary) button.SetResourceReference(Control.BackgroundProperty, "AccentBrush");
-        AutomationProperties.SetName(button, automationName);
+        AutomationProperties.SetName(button, LocalizationService.Translate(automationName));
         button.Click += (_, _) => activate();
         return button;
     }
@@ -265,7 +265,7 @@ internal sealed class ConsoleVirtualKeyboard : Border
         {
             var button = _keys[index].Button;
             button.BorderThickness = index == _selectedIndex ? new Thickness(2) : new Thickness(1);
-            button.SetResourceReference(Border.BorderBrushProperty, index == _selectedIndex ? "AccentBrush" : "LineBrush");
+            button.SetResourceReference(Control.BorderBrushProperty, index == _selectedIndex ? "AccentBrush" : "LineBrush");
             if (!ReferenceEquals(button, _keys[^1].Button) || _submitLabel.Length == 0)
                 button.SetResourceReference(Control.BackgroundProperty, index == _selectedIndex ? "SelectedBrush" : "RaisedBrush");
         }
@@ -305,12 +305,6 @@ internal sealed class ConsoleVirtualKeyboard : Border
     private void ActivateSelected()
     {
         if (_selectedIndex >= 0 && _selectedIndex < _keys.Count) _keys[_selectedIndex].Activate();
-    }
-
-    private void ToggleShift()
-    {
-        _shifted = !_shifted;
-        RenderKeyboard();
     }
 
     private void ToggleSymbols()
