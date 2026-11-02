@@ -52,6 +52,8 @@ public static class ControllerIcons
             "Perfil" => ProfilePath,
             "Ajustes" => GearPath(),
             "Buscar" => "M16,9 A7,7 0 1 1 2,9 A7,7 0 1 1 16,9 M14,14 L22,22",
+            "Nueva pestaña" => "M12,1 V23 M1,12 H23",
+            "Cerrar pestaña" => "M4,4 L20,20 M20,4 L4,20",
             "Página anterior" => "M15,3 L6,12 L15,21 M6,12 H23",
             "Página siguiente" => "M9,3 L18,12 L9,21 M1,12 H18",
             "Filtros" => "M1,4 H23 M1,12 H23 M1,20 H23 M7,1 V7 M17,9 V15 M9,17 V23",

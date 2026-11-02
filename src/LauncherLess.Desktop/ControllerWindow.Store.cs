@@ -22,7 +22,8 @@ public sealed partial class ControllerWindow
     private readonly Grid _storeRoot = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 12) };
     private readonly StackPanel _storeMenu = new() { Margin = new Thickness(0, 8, 20, 8) };
     private readonly ScrollViewer _storeMenuScroller = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-    private readonly StackPanel _storeToolbar = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+    private readonly DockPanel _storeToolbar = new() { LastChildFill = true, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel _storeToolbarActions = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _storeContent = new() { Margin = new Thickness(20, 8, 4, 8) };
     private readonly ScrollViewer _storeScroller = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = true };
     private Image? _storeHeroImage;
@@ -157,7 +158,7 @@ public sealed partial class ControllerWindow
     {
         _bodyScroll.Visibility = Visibility.Collapsed; _storeRoot.Visibility = Visibility.Visible;
         _background.Source = null; _background.Opacity = .12; _scrim.Opacity = 0;
-        _storeMenu.Children.Clear(); _storeToolbar.Children.Clear(); _storeContent.Children.Clear();
+        _storeMenu.Children.Clear(); _storeToolbar.Children.Clear(); _storeToolbarActions.Children.Clear(); _storeContent.Children.Clear();
         _storeHeroImage = null; _storeHeroTitle = null; _storeHeroPrice = null;
         _storeMenuButtons.Clear(); _storeToolbarButtons.Clear(); _storeItemButtons.Clear();
         _storeMenu.Orientation = _storeRoot.ActualWidth >= 1000 ? Orientation.Vertical : Orientation.Horizontal;
@@ -165,15 +166,22 @@ public sealed partial class ControllerWindow
         {
             var button = StoreButton(CategoryLabel(category), () => SetControllerStoreCategory(category));
             button.Tag = "store:category:" + category;
-            if (UsesModernConsolePresentation && category == _storeQuery.Category)
-                LauncherLess.Desktop.Presentation.ConsoleComponents.StylePrimaryButton(button, true);
-            else if (UsesModernConsolePresentation)
+            if (UsesModernConsolePresentation)
+            {
                 LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(button, true);
+                var selected = category == _storeQuery.Category;
+                button.Background = Brushes.Transparent;
+                button.BorderThickness = new Thickness(0);
+                button.BorderBrush = Brushes.Transparent;
+                button.SetResourceReference(ForegroundProperty, selected ? "AccentBrush" : "TextBrush");
+            }
             else button.SetResourceReference(StyleProperty, category == _storeQuery.Category ? "PrimaryButton" : "NavigationButton");
             button.MinWidth = _storeRoot.ActualWidth >= 1000 ? 174 : 148;
             _storeMenuButtons.Add(button); _storeMenu.Children.Add(button);
         }
         var heading = new TextBlock { Text = LocalizationService.Translate("Ofertas"), FontSize = 28, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 0) };
+        DockPanel.SetDock(_storeToolbarActions, Dock.Right);
+        _storeToolbar.Children.Add(_storeToolbarActions);
         _storeToolbar.Children.Add(heading);
         AddStoreTool("Buscar", SearchControllerStore);
         AddStoreTool("Filtros", ShowControllerStoreFilters);
@@ -403,8 +411,16 @@ public sealed partial class ControllerWindow
 
     private void AddStoreTool(string label, Action action)
     {
-        var button = StoreButton(label, action); button.Tag = "store:tool:" + label; button.MinWidth = 112;
-        _storeToolbarButtons.Add(button); _storeToolbar.Children.Add(button);
+        var iconName = label.StartsWith("Actualizando", StringComparison.OrdinalIgnoreCase) ? "Actualizar" : label;
+        var button = IconButton(iconName, action);
+        button.Tag = "store:tool:" + iconName;
+        var localizedLabel = LocalizationService.Translate(label);
+        AutomationProperties.SetName(button, localizedLabel);
+        ToolTipService.SetIsEnabled(button, true);
+        ToolTipService.SetToolTip(button, localizedLabel);
+        button.Margin = new Thickness(0, 0, 8, 0);
+        button.MinHeight = 48;
+        _storeToolbarButtons.Add(button); _storeToolbarActions.Children.Add(button);
     }
 
     private Button StoreButton(string label, Action action)

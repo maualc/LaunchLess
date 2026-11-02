@@ -3394,4 +3394,8 @@ Tags: {4} · {5}</value>
   <data name="T_8f2e3c06ceef9b2ecacb" xml:space="preserve"><value>Highlights the selected cover on Home.</value></data>
   <data name="T_d60a6978173ee02ca40e" xml:space="preserve"><value>Choose how games are sorted.</value></data>
   <data name="T_2a3ee7c58bd915a1377f" xml:space="preserve"><value>Completion percentage</value></data>
+  <data name="T_6cc8519b91584e8bd435" xml:space="preserve"><value>Go</value></data>
+  <data name="T_dc8659db6d416dc32fca" xml:space="preserve"><value>Enter</value></data>
+  <data name="T_c4b2d461410b773bf7f8" xml:space="preserve"><value>Type on this page</value></data>
+  <data name="T_ff3f3b81ab27e0738aaa" xml:space="preserve"><value>Keyboard language</value></data>
 </root>

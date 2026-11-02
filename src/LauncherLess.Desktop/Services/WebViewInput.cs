@@ -30,11 +30,13 @@ public static class WebViewInput
         foreach (var character in value) SendUnicode(character);
     }
 
-    public static void SendKey(ushort key, bool shift = false)
+    public static void SendKey(ushort key, bool shift = false, bool control = false)
     {
+        if (control) SendVirtual(0x11, false);
         if (shift) SendVirtual(0x10, false);
         SendVirtual(key, false); SendVirtual(key, true);
         if (shift) SendVirtual(0x10, true);
+        if (control) SendVirtual(0x11, true);
     }
 
     private static void SendUnicode(char character)

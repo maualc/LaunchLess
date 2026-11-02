@@ -28,15 +28,13 @@ public sealed partial class ControllerWindow
     private readonly StackPanel _browserControls = new() { Orientation = Orientation.Horizontal };
     private readonly TextBox _browserAddress = new() { FontSize = 15, MinHeight = 32, Padding = new Thickness(8, 3, 8, 3), VerticalContentAlignment = VerticalAlignment.Center };
     private readonly TextBlock _browserAddressPlaceholder = new() { Text = LocalizationService.Translate("Dirección web o búsqueda en Google"), FontSize = 14, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Opacity = .75 };
-    private readonly Border _browserKeyboard = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12, 8, 12, 4), Padding = new Thickness(10), BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(10), MaxWidth = 940 };
+    private readonly ConsoleVirtualKeyboard _browserKeyboard = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(12, 8, 12, 4) };
     private readonly Border _browserStatusCard = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(28), CornerRadius = new CornerRadius(10), MaxWidth = 620 };
     private readonly TextBlock _browserStatusText = new() { FontSize = 22, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 18) };
     private readonly Canvas _browserPointerLayer = new() { IsHitTestVisible = false, ClipToBounds = true, Visibility = Visibility.Collapsed };
     private readonly System.Windows.Shapes.Path _browserPointerShape = new() { Width = 22, Height = 27, Stretch = Stretch.Fill, Data = Geometry.Parse("M2,1 L2,23 L8,17 L12,26 L16,24 L12,15 L21,15 Z"), StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round };
     private Button? _browserRetryButton;
-    private readonly TextBlock _browserKeyboardLabel = new() { FontSize = 16, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly List<BrowserTab> _browserTabs = [];
-    private readonly List<Button> _browserKeys = [];
     private CoreWebView2Environment? _browserEnvironment;
     private Task? _browserInitialization;
     private int _browserInitializationGeneration;
@@ -44,10 +42,9 @@ public sealed partial class ControllerWindow
     private string _browserProfilePath = "";
     private string _browserSessionPath = "";
     private BrowserTab? _activeBrowserTab;
-    private bool _browserSessionLoaded, _browserReady, _browserToolbarMode, _browserAddressOwnsTyping, _browserShift, _browserTriggerLeft, _browserTriggerRight, _browserStartupFailed;
+    private bool _browserSessionLoaded, _browserReady, _browserToolbarMode, _browserAddressOwnsTyping, _browserTriggerLeft, _browserTriggerRight, _browserStartupFailed;
     private bool _browserMouseDown;
     private float _browserScrollX, _browserScrollY;
-    private int _browserKeyboardIndex;
     private DateTime _browserLastSampleUtc;
     private Point? _browserPointer;
     private readonly TranslateTransform _browserPointerTransform = new();
@@ -76,29 +73,21 @@ public sealed partial class ControllerWindow
     }
 
     private sealed record BrowserSession(int Version, List<string> Urls, int ActiveIndex);
-    private sealed record BrowserKey(string Label, string Text = "", string Action = "Text");
-
     private void InitializeControllerBrowserSurface()
     {
         _browserRoot.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush");
         _browserRoot.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _browserRoot.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _browserRoot.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var tabsScroll = new ScrollViewer { Content = _browserTabStrip, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, MinHeight = 32 };
-        _browserNewTabButton = BrowserToolbarButton("", "Abrir nueva pestaña en Google", () => _ = CreateBrowserTabAsync(null, true));
-        _browserNewTabButton.Content = new System.Windows.Shapes.Path
-        {
-            Width = 20, Height = 20, Stretch = Stretch.Uniform, StrokeThickness = 2,
-            Data = Geometry.Parse("M10,1 V19 M1,10 H19")
-        };
-        ((System.Windows.Shapes.Path)_browserNewTabButton.Content).SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
+        var tabsScroll = new ScrollViewer { Content = _browserTabStrip, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, MinHeight = 48 };
+        _browserNewTabButton = BrowserToolbarButton("Abrir nueva pestaña en Google", () => _ = CreateBrowserTabAsync(null, true));
         _browserTabStrip.Children.Add(_browserNewTabButton);
         Grid.SetRow(tabsScroll, 0); _browserRoot.Children.Add(tabsScroll);
 
         var toolbar = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 4, 0, 8) };
-        _browserControls.Children.Add(BrowserToolbarButton("←", "Atrás", () => BrowserBack()));
-        _browserControls.Children.Add(BrowserToolbarButton("→", "Adelante", () => BrowserForward()));
-        _browserControls.Children.Add(BrowserToolbarButton("↻", "Recargar", () => BrowserReload()));
+        _browserControls.Children.Add(BrowserToolbarButton("Atrás", () => BrowserBack()));
+        _browserControls.Children.Add(BrowserToolbarButton("Adelante", () => BrowserForward()));
+        _browserControls.Children.Add(BrowserToolbarButton("Recargar", () => BrowserReload()));
         DockPanel.SetDock(_browserControls, Dock.Left); toolbar.Children.Add(_browserControls);
         _browserAddress.SetResourceReference(BackgroundProperty, "RaisedBrush"); _browserAddress.SetResourceReference(ForegroundProperty, "TextBrush");
         AutomationProperties.SetName(_browserAddress, LocalizationService.Translate("Dirección o búsqueda web"));
@@ -111,6 +100,14 @@ public sealed partial class ControllerWindow
             if (_screen == "Navegador" && _browserKeyboard.Visibility != Visibility.Visible) ShowBrowserKeyboard(true);
         };
         _browserAddress.LostKeyboardFocus += (_, _) => { _browserAddressOwnsTyping = false; UpdateBrowserAddressPlaceholder(); };
+        _browserKeyboard.TextEntered += SendBrowserText;
+        _browserKeyboard.BackspaceRequested += () => SendBrowserKeyboardKey(0x08);
+        _browserKeyboard.CursorLeftRequested += () => SendBrowserKeyboardKey(0x25);
+        _browserKeyboard.CursorRightRequested += () => SendBrowserKeyboardKey(0x27);
+        _browserKeyboard.ClearRequested += ClearBrowserText;
+        _browserKeyboard.SubmitRequested += SubmitBrowserKeyboard;
+        _browserKeyboard.DismissRequested += HideBrowserKeyboard;
+        _browserKeyboard.LayoutChanged += ScheduleAccessibilityAppearance;
         _browserAddressPlaceholder.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         var addressHost = new Grid(); addressHost.Children.Add(_browserAddress); addressHost.Children.Add(_browserAddressPlaceholder);
         toolbar.Children.Add(addressHost); Grid.SetRow(toolbar, 1); _browserRoot.Children.Add(toolbar);
@@ -125,7 +122,7 @@ public sealed partial class ControllerWindow
         {
             if (_screen != "Navegador" || _closed) return;
             EnsureBrowserPointerAtCenter();
-            if (_browserKeyboard.Visibility == Visibility.Visible) RenderBrowserKeyboard();
+            if (_browserKeyboard.Visibility == Visibility.Visible) _browserKeyboard.Refresh();
         };
         _browserStatusCard.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
         _browserStatusCard.SetResourceReference(Border.BorderBrushProperty, "AccentBrush"); _browserStatusCard.BorderThickness = new Thickness(2);
@@ -143,9 +140,19 @@ public sealed partial class ControllerWindow
         ToolTipService.SetIsEnabled(_browserRoot, false);
     }
 
-    private Button BrowserToolbarButton(string label, string accessibleName, Action action)
+    private Button BrowserToolbarButton(string accessibleName, Action action)
     {
-        var button = Button(label, action); button.MinWidth = 34; button.MinHeight = 32; button.FontSize = 16; button.Padding = new Thickness(6, 3, 6, 3); button.Margin = new Thickness(0, 0, 6, 0); button.Focusable = true;
+        var button = Button(accessibleName, action); button.Width = 48; button.MinHeight = 48; button.FontSize = 16; button.Padding = new Thickness(12); button.Margin = new Thickness(0, 0, 6, 0); button.Focusable = true;
+        var iconName = accessibleName switch
+        {
+            "Abrir nueva pestaña en Google" => "Nueva pestaña",
+            "Atrás" => "Página anterior",
+            "Adelante" => "Página siguiente",
+            _ => "Actualizar"
+        };
+        var icon = ControllerIcons.Create(iconName, 20);
+        icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(System.Windows.Controls.Button.Foreground)) { Source = button });
+        button.Content = icon;
         AutomationProperties.SetName(button, LocalizationService.Translate(accessibleName)); return button;
     }
 
@@ -175,7 +182,7 @@ public sealed partial class ControllerWindow
                 AutomationProperties.SetName(closeButton, LocalizationService.Translate("Cerrar pestaña"));
         }
 
-        if (_browserKeyboard.Visibility == Visibility.Visible) RenderBrowserKeyboard();
+        if (_browserKeyboard.Visibility == Visibility.Visible) _browserKeyboard.Refresh();
         if (_browserStatusCard.Visibility == Visibility.Visible) UpdateBrowserStatus();
     }
 
@@ -390,14 +397,17 @@ public sealed partial class ControllerWindow
         var view = new WebView2CompositionControl { Focusable = true };
         page.Children.Add(view); _browserPages.Children.Add(page);
         var tab = new BrowserTab { Id = id, Url = address?.AbsoluteUri ?? "https://www.google.com/", Page = page, View = view, Selector = null! };
-        var selector = new Button { Content = LocalizationService.Translate("Nueva pestaña"), MinHeight = 30, MinWidth = 120, FontSize = 14, Margin = new Thickness(0, 0, 5, 0), Padding = new Thickness(10, 3, 10, 3), Focusable = true, IsEnabled = _browserReady, Tag = id };
+        var selector = new Button { Content = LocalizationService.Translate("Nueva pestaña"), MinHeight = 48, MinWidth = 120, FontSize = 16, Margin = new Thickness(0, 0, 5, 0), Padding = new Thickness(12, 6, 12, 6), Focusable = true, IsEnabled = _browserReady, Tag = id };
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(selector, UsesModernConsolePresentation); selector.Click += (_, _) => SelectBrowserTab(tab);
         AutomationProperties.SetName(selector, LocalizationService.Translate("Nueva pestaña"));
         tab.Selector = selector;
         var tabContent = new DockPanel();
-        var closeTab = new Button { Content = LocalizationService.Translate("×"), Width = 26, Height = 26, Padding = new Thickness(2), Margin = new Thickness(10, 0, 0, 0) };
+        var closeTab = new Button { Width = 40, Height = 40, Padding = new Thickness(10), Margin = new Thickness(10, 0, 0, 0) };
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(closeTab, UsesModernConsolePresentation);
         closeTab.HorizontalContentAlignment = HorizontalAlignment.Center;
+        var closeIcon = ControllerIcons.Create("Cerrar pestaña", 14);
+        closeIcon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(System.Windows.Controls.Button.Foreground)) { Source = closeTab });
+        closeTab.Content = closeIcon;
         AutomationProperties.SetName(closeTab, LocalizationService.Translate("Cerrar pestaña"));
         closeTab.Click += (_, e) => { e.Handled = true; CloseBrowserTab(tab); };
         DockPanel.SetDock(closeTab, Dock.Right); tabContent.Children.Add(closeTab);
@@ -603,17 +613,10 @@ public sealed partial class ControllerWindow
         var isActive = _activeBrowserTab == tab;
         if (UsesModernConsolePresentation)
         {
-            tab.Selector.BorderThickness = isActive ? new Thickness(1) : new Thickness(0);
-            if (isActive)
-            {
-                tab.Selector.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
-                tab.Selector.SetResourceReference(BackgroundProperty, "SelectedBrush");
-            }
-            else
-            {
-                tab.Selector.BorderBrush = Brushes.Transparent;
-                tab.Selector.Background = Brushes.Transparent;
-            }
+            tab.Selector.Background = Brushes.Transparent;
+            tab.Selector.BorderThickness = new Thickness(0);
+            tab.Selector.BorderBrush = Brushes.Transparent;
+            tab.Selector.SetResourceReference(ForegroundProperty, isActive ? "AccentBrush" : "TextBrush");
         }
         else
         {

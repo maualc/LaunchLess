@@ -413,7 +413,7 @@ public sealed partial class ControllerWindow
                 var next = IconButton("Página siguiente", () => { _page++; _trophyPagingFocus = 1; Render(); });
                 next.IsEnabled = (_page + 1) * 12 < games.Length;
                 paging.Children.Add(next);
-                _libraryPager.HorizontalAlignment = HorizontalAlignment.Left;
+                _libraryPager.HorizontalAlignment = HorizontalAlignment.Right;
                 _libraryPager.Children.Add(paging); _libraryPager.Visibility = Visibility.Visible;
             }
             if (_restoreTrophyFocus)

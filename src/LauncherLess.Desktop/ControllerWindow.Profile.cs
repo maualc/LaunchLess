@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Automation;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
 
@@ -20,7 +21,7 @@ public sealed partial class ControllerWindow
     private int _profileSummaryGeneration;
     private void RenderConsoleProfile()
     {
-        var singleColumn = Width < 1500 || _accessibilitySettings.TextScale >= 150;
+        var singleColumn = Width < 1020 || _accessibilitySettings.TextScale >= 150;
         var layout = new Grid
         {
             Margin = new Thickness(0, 4, 0, 8)
@@ -33,17 +34,17 @@ public sealed partial class ControllerWindow
         }
         else
         {
-            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Clamp(Width * .245, 260, 340)) });
+            layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Clamp(Width * .13, 176, 218)) });
             layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         }
 
-        var identity = BuildProfileIdentity(out var avatar, out var initials, out var name, out var removeAvatar);
-        identity.Margin = singleColumn ? new Thickness(0, 0, 0, 18) : new Thickness(0, 0, 26, 0);
+        var identity = BuildProfileIdentity(singleColumn, out var avatar, out var initials, out var name, out var removeAvatar);
+        identity.Margin = singleColumn ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 18, 0);
         Grid.SetColumn(identity, 0);
         if (singleColumn) Grid.SetRow(identity, 0);
         layout.Children.Add(identity);
 
-        var content = new StackPanel { Margin = new Thickness(0, 0, 10, 12) };
+        var content = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
         if (singleColumn) Grid.SetRow(content, 1);
         else Grid.SetColumn(content, 1);
         layout.Children.Add(content);
@@ -64,9 +65,9 @@ public sealed partial class ControllerWindow
                     await LoadConsoleProfileSummaryAsync(generation, value, content);
                 });
             });
-        scopeSelector.Row.Margin = new Thickness(0, 10, 0, 18);
+        scopeSelector.Row.Margin = new Thickness(0, 4, 0, 10);
         scopeSelector.Row.IsEnabled = false;
-        content.Children.Add(Text("Resumen del jugador", 34));
+        content.Children.Add(Text("Resumen del jugador", 28));
         content.Children.Add(scopeSelector.Row);
 
         _ = InitializeProfileIdentityAsync(generation, avatar, initials, name, removeAvatar);
@@ -74,13 +75,14 @@ public sealed partial class ControllerWindow
         FocusFirst(layout);
     }
 
-    private Border BuildProfileIdentity(out Image avatar, out TextBlock initials, out TextBlock name, out Button removeAvatar)
+    private Border BuildProfileIdentity(bool horizontal, out Image avatar, out TextBlock initials, out TextBlock name, out Button removeAvatar)
     {
+        var avatarSize = horizontal ? 76d : 104d;
         avatar = new Image { Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed };
         initials = new TextBlock
         {
             Text = "J",
-            FontSize = 58,
+            FontSize = horizontal ? 30 : 38,
             FontWeight = FontWeights.SemiBold,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
@@ -88,73 +90,121 @@ public sealed partial class ControllerWindow
         initials.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextBrush");
         var avatarCircle = new Grid
         {
-            Width = 180,
-            Height = 180,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Clip = new EllipseGeometry(new Rect(0, 0, 180, 180)),
-            Margin = new Thickness(0, 4, 0, 18)
+            Width = avatarSize,
+            Height = avatarSize,
+            HorizontalAlignment = horizontal ? HorizontalAlignment.Left : HorizontalAlignment.Center,
+            Clip = new EllipseGeometry(new Rect(0, 0, avatarSize, avatarSize)),
+            Margin = horizontal ? new Thickness(0, 0, 14, 0) : new Thickness(0, 2, 0, 10)
         };
         avatarCircle.SetResourceReference(Panel.BackgroundProperty, "AccentBrush");
         avatarCircle.Children.Add(initials);
-        avatar.Clip = new EllipseGeometry(new Rect(0, 0, 180, 180));
+        avatar.Clip = new EllipseGeometry(new Rect(0, 0, avatarSize, avatarSize));
         avatarCircle.Children.Add(avatar);
 
         name = new TextBlock
         {
             Text = LocalizationService.Translate("Jugador"),
-            FontSize = 29,
+            FontSize = horizontal ? 23 : 21,
             FontWeight = FontWeights.SemiBold,
-            TextAlignment = TextAlignment.Center,
+            TextAlignment = horizontal ? TextAlignment.Left : TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 3)
+            Margin = new Thickness(0, 0, 0, 2)
         };
         var avatarElement = avatar;
         var initialsElement = initials;
         var nameElement = name;
         var heading = Text("Perfil de jugador", 15);
-        heading.HorizontalAlignment = HorizontalAlignment.Center;
-        heading.Margin = new Thickness(0, 0, 0, 18);
+        heading.HorizontalAlignment = horizontal ? HorizontalAlignment.Left : HorizontalAlignment.Center;
+        heading.Margin = new Thickness(0, 0, 0, horizontal ? 0 : 10);
         heading.Opacity = .72;
 
-        var actions = new StackPanel { Margin = new Thickness(0, 22, 0, 0) };
+        Panel actions = horizontal
+            ? new WrapPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right }
+            : new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
         Button? removeAvatarReference = null;
         var removeButton = Button("Quitar imagen", () => _ = Safe(() => RemoveProfileAvatarAsync(avatarElement, initialsElement, nameElement, removeAvatarReference)));
         removeAvatarReference = removeButton;
         removeButton.IsEnabled = false;
         removeAvatar = removeButton;
         var chooseAvatar = Button("Elige una imagen desde este PC", () => ChooseProfileAvatar(avatarElement, initialsElement, removeButton));
+        chooseAvatar.FontSize = 16;
+        chooseAvatar.MinHeight = 44;
+        chooseAvatar.Padding = new Thickness(9, 6, 9, 6);
+        chooseAvatar.Margin = horizontal ? new Thickness(0, 0, 8, 0) : new Thickness(0, 0, 0, 3);
+        if (horizontal) chooseAvatar.MaxWidth = 250;
+        chooseAvatar.HorizontalContentAlignment = HorizontalAlignment.Center;
         chooseAvatar.Content = new TextBlock
         {
             Text = LocalizationService.Translate("Elige una imagen desde este PC"),
-            FontSize = chooseAvatar.FontSize,
+            FontSize = 16,
             TextWrapping = TextWrapping.Wrap,
             TextAlignment = TextAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
         };
-        chooseAvatar.MinHeight = 64;
         System.Windows.Automation.AutomationProperties.SetName(chooseAvatar, LocalizationService.Translate("Elige una imagen desde este PC"));
         actions.Children.Add(chooseAvatar);
+        StyleProfileAction(removeButton, horizontal);
         actions.Children.Add(removeButton);
-        actions.Children.Add(Button("Cambiar nombre", () => Keyboard("Nombre del jugador", nameElement.Text, value => _ = Safe(async () =>
+        var renameButton = Button("Cambiar nombre", () => Keyboard("Nombre del jugador", nameElement.Text, value => _ = Safe(async () =>
         {
             var clean = value.Trim();
             if (clean.Length is < 1 or > 32) throw new InvalidOperationException("El nombre debe tener entre 1 y 32 caracteres.");
             await _store.SetPreferenceAsync(ProfileNameKey, clean);
             nameElement.Text = clean;
             initialsElement.Text = GetProfileInitials(clean);
-        }))));
+        })));
+        StyleProfileAction(renameButton, horizontal);
+        if (horizontal) renameButton.Margin = new Thickness(0);
+        actions.Children.Add(renameButton);
 
-        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
-        stack.Children.Add(avatarCircle);
-        stack.Children.Add(name);
-        stack.Children.Add(heading);
-        stack.Children.Add(actions);
-        var identity = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(24, 22, 24, 22), Child = stack };
-        identity.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+        var identityContent = new Grid { VerticalAlignment = VerticalAlignment.Top };
+        if (horizontal)
+        {
+            identityContent.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            identityContent.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            identityContent.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, MaxWidth = 320, Margin = new Thickness(0, 0, 16, 0) };
+            labels.Children.Add(name);
+            labels.Children.Add(heading);
+            Grid.SetColumn(avatarCircle, 0);
+            Grid.SetColumn(labels, 1);
+            Grid.SetColumn(actions, 2);
+            identityContent.Children.Add(avatarCircle);
+            identityContent.Children.Add(labels);
+            identityContent.Children.Add(actions);
+        }
+        else
+        {
+            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
+            stack.Children.Add(avatarCircle);
+            stack.Children.Add(name);
+            stack.Children.Add(heading);
+            stack.Children.Add(actions);
+            identityContent.Children.Add(stack);
+        }
+
+        var identity = new Border { Padding = horizontal ? new Thickness(0, 0, 0, 10) : new Thickness(0, 0, 12, 0), Child = identityContent };
+        identity.Background = Brushes.Transparent;
         identity.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-        identity.BorderThickness = new Thickness(1);
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(identity, UsesModernConsolePresentation);
+        identity.BorderThickness = horizontal ? new Thickness(0, 0, 0, 1) : new Thickness(0, 0, 1, 0);
         return identity;
+
+        static void StyleProfileAction(Button button, bool isHorizontal)
+        {
+            button.FontSize = 16;
+            button.MinHeight = 42;
+            button.Padding = new Thickness(9, 5, 9, 5);
+            if (isHorizontal)
+            {
+                button.Margin = new Thickness(0, 0, 8, 0);
+            }
+            else
+            {
+                button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                button.Margin = new Thickness(0, 0, 0, 3);
+            }
+        }
     }
 
     private async Task InitializeProfileIdentityAsync(int generation, Image avatar, TextBlock initials, TextBlock name, Button removeAvatar)
@@ -221,7 +271,12 @@ public sealed partial class ControllerWindow
 
     private void AddProfileMetrics(Panel panel, ProfileData data)
     {
-        var metrics = new UniformGrid { Columns = 2, Margin = new Thickness(0, 0, 0, 18) };
+        var metrics = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+        metrics.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        metrics.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        metrics.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        metrics.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var metricIndex = 0;
         AddMetric(LocalizationService.Translate("Tiempo jugado"), data.PlaytimeLabel);
         AddMetric(LocalizationService.Translate("Juegos en la biblioteca"), data.GamesTotal.ToString("N0", System.Globalization.CultureInfo.CurrentCulture));
         AddMetric(LocalizationService.Translate("Logros desbloqueados"), data.AchievementsTotal == 0
@@ -232,39 +287,49 @@ public sealed partial class ControllerWindow
         void AddMetric(string label, string value)
         {
             var text = new StackPanel();
-            var amount = RawText(value, 30);
+            var amount = RawText(value, 25);
             amount.FontWeight = FontWeights.SemiBold;
             amount.Margin = new Thickness(0, 0, 0, 2);
-            var caption = RawText(label, 16);
+            var caption = RawText(label, 14);
             caption.Opacity = .76;
             caption.Margin = new Thickness(0);
             text.Children.Add(amount);
             text.Children.Add(caption);
-            var card = new Border { Child = text, Padding = new Thickness(18, 14, 18, 14), Margin = new Thickness(0, 0, 12, 12), CornerRadius = new CornerRadius(8) };
-            card.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
-            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(card, UsesModernConsolePresentation);
-            metrics.Children.Add(card);
+            var row = metricIndex / 2;
+            var column = metricIndex % 2;
+            var cell = new Border
+            {
+                Child = text,
+                Padding = new Thickness(12, 9, 12, 9),
+                BorderThickness = new Thickness(column == 0 ? 0 : 1, 0, 0, row == 0 ? 1 : 0)
+            };
+            cell.Background = Brushes.Transparent;
+            cell.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+            Grid.SetRow(cell, row);
+            Grid.SetColumn(cell, column);
+            metrics.Children.Add(cell);
+            metricIndex++;
         }
-        panel.Children.Add(metrics);
+        AddSectionCard(panel, metrics, LocalizationService.Translate("Resumen del jugador"));
     }
 
     private void AddProfileActivity(Panel panel, ProfileData data)
     {
         var section = new StackPanel();
-        section.Children.Add(Text("Actividad de juego", 24));
-        section.Children.Add(Text("Sesiones registradas", 15));
-        section.Children.Add(RawText(data.SessionsTotal.ToString("N0", System.Globalization.CultureInfo.CurrentCulture), 15));
+        section.Children.Add(Text("Actividad de juego", 22));
+        section.Children.Add(Text("Sesiones registradas", 14));
+        section.Children.Add(RawText(data.SessionsTotal.ToString("N0", System.Globalization.CultureInfo.CurrentCulture), 14));
         if (data.ActivityWeeks.Count == 0)
         {
-            section.Children.Add(Text("Todavía no hay actividad de juego.", 17));
+            section.Children.Add(Text("Todavía no hay actividad de juego.", 16));
         }
         else
         {
-            var bars = new UniformGrid { Rows = 1, Columns = data.ActivityWeeks.Count, Height = 66, Margin = new Thickness(0, 4, 0, 12) };
+            var bars = new UniformGrid { Rows = 1, Columns = data.ActivityWeeks.Count, Height = 46, Margin = new Thickness(0, 4, 0, 2) };
             foreach (var activity in data.ActivityWeeks)
             {
-                var rail = new Grid { Height = 58, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(1, 0, 1, 0), ToolTip = activity.Tooltip };
-                var bar = new Border { Height = Math.Max(3, activity.Height), CornerRadius = new CornerRadius(2), VerticalAlignment = VerticalAlignment.Bottom, Opacity = activity.DurationSeconds == 0 ? .2 : .9 };
+                var rail = new Grid { Height = 42, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(1, 0, 1, 0), ToolTip = activity.Tooltip };
+                var bar = new Border { Height = Math.Clamp(activity.Height, 3, 40), VerticalAlignment = VerticalAlignment.Bottom, Opacity = activity.DurationSeconds == 0 ? .2 : .9 };
                 bar.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
                 rail.Children.Add(bar);
                 bars.Children.Add(rail);
@@ -277,17 +342,17 @@ public sealed partial class ControllerWindow
     private void AddProfileGames(Panel panel, string title, IReadOnlyList<Game> games)
     {
         var section = new StackPanel();
-        section.Children.Add(Text(title, 24));
+        section.Children.Add(Text(title, 22));
         if (games.Count == 0)
         {
-            section.Children.Add(Text("Todavía no hay actividad de juego.", 17));
+            section.Children.Add(Text("Todavía no hay actividad de juego.", 16));
         }
         else
         {
             foreach (var game in games.Take(6))
             {
-                var row = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 10), MinHeight = 66 };
-                var cover = new Grid { Width = 48, Height = 64, Margin = new Thickness(0, 0, 12, 0), ClipToBounds = true };
+                var row = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 5), MinHeight = 50 };
+                var cover = new Grid { Width = 36, Height = 48, Margin = new Thickness(0, 0, 10, 0), ClipToBounds = true };
                 cover.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush");
                 var image = new Image
                 {
@@ -297,19 +362,19 @@ public sealed partial class ControllerWindow
                 cover.Children.Add(image);
                 DockPanel.SetDock(cover, Dock.Left);
                 row.Children.Add(cover);
-                var name = RawText(game.Title, 18);
+                var name = RawText(game.Title, 16);
                 name.TextTrimming = TextTrimming.CharacterEllipsis;
-                name.Margin = new Thickness(0, 3, 12, 2);
-                var played = RawText(game.PlaytimeLabel, 14);
+                name.Margin = new Thickness(0, 1, 12, 1);
+                var played = RawText(game.PlaytimeLabel, 13);
                 played.Opacity = .72;
-                played.Margin = new Thickness(0, 0, 12, 0);
+                played.Margin = new Thickness(0, 0, 12, 1);
                 var labels = new StackPanel();
                 labels.Children.Add(name);
                 labels.Children.Add(played);
                 row.Children.Add(labels);
                 if (UsesModernConsolePresentation)
                 {
-                    var divider = new Border { Height = 1, Margin = new Thickness(0, 8, 0, 0) };
+                    var divider = new Border { Height = 1, Margin = new Thickness(0, 3, 0, 0) };
                     divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
                     section.Children.Add(divider);
                 }
@@ -322,26 +387,26 @@ public sealed partial class ControllerWindow
     private void AddProfileAchievements(Panel panel, ProfileData data)
     {
         var section = new StackPanel();
-        section.Children.Add(Text("Logros recientes", 24));
+        section.Children.Add(Text("Logros recientes", 22));
         if (data.RecentAchievements.Count == 0)
         {
-            section.Children.Add(Text("No hay logros verificados recientes.", 17));
+            section.Children.Add(Text("No hay logros verificados recientes.", 16));
         }
         else
         {
             foreach (var achievement in data.RecentAchievements.Take(6))
             {
-                var title = RawText(achievement.AchievementName, 18);
+                var title = RawText(achievement.AchievementName, 16);
                 title.FontWeight = FontWeights.SemiBold;
                 title.Margin = new Thickness(0, 2, 0, 0);
-                var game = RawText(achievement.GameTitle + " · " + achievement.DetailLabel, 14);
+                var game = RawText(achievement.GameTitle + " · " + achievement.DetailLabel, 13);
                 game.Opacity = .75;
-                game.Margin = new Thickness(0, 0, 0, 10);
+                game.Margin = new Thickness(0, 0, 0, 6);
                 section.Children.Add(title);
                 section.Children.Add(game);
                 if (UsesModernConsolePresentation)
                 {
-                    var divider = new Border { Height = 1, Margin = new Thickness(0, 0, 0, 8) };
+                    var divider = new Border { Height = 1, Margin = new Thickness(0, 0, 0, 4) };
                     divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
                     section.Children.Add(divider);
                 }
@@ -350,13 +415,29 @@ public sealed partial class ControllerWindow
         AddSectionCard(panel, section);
     }
 
-    private void AddSectionCard(Panel panel, Panel content)
+    private void AddSectionCard(Panel panel, Panel content, string? accessibleName = null)
     {
-        var card = new Border { Child = content, Padding = new Thickness(20, 14, 20, 12), Margin = new Thickness(0, 0, 0, 14), CornerRadius = new CornerRadius(8) };
-        card.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
-        card.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-        card.BorderThickness = new Thickness(1);
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(card, UsesModernConsolePresentation);
+        var title = accessibleName ?? (content.Children.OfType<TextBlock>().FirstOrDefault()?.Text ?? LocalizationService.Translate("Perfil"));
+        var section = new Grid();
+        section.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        section.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(content, 0);
+        section.Children.Add(content);
+        var divider = new Border { Height = 1, Margin = new Thickness(0, 5, 0, 0) };
+        divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+        Grid.SetRow(divider, 1);
+        section.Children.Add(divider);
+        var card = new Border
+        {
+            Child = section,
+            Background = Brushes.Transparent,
+            Padding = new Thickness(8, 8, 8, 7),
+            Margin = new Thickness(0, 0, 0, 5),
+            Focusable = true
+        };
+        KeyboardNavigation.SetIsTabStop(card, true);
+        AutomationProperties.SetName(card, title);
+        card.GotKeyboardFocus += (_, _) => { card.BringIntoView(); MoveConsoleFocus(card); };
         panel.Children.Add(card);
     }
 
@@ -364,9 +445,10 @@ public sealed partial class ControllerWindow
     {
         var text = Text(message, 18);
         text.Margin = new Thickness(0);
-        var card = new Border { Child = text, Padding = new Thickness(18), Margin = new Thickness(0, 0, 0, 14), CornerRadius = new CornerRadius(8) };
-        card.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(card, UsesModernConsolePresentation);
+        var card = new Border { Child = text, Padding = new Thickness(8, 10, 8, 10), Margin = new Thickness(0, 0, 0, 8) };
+        card.Background = Brushes.Transparent;
+        card.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        card.BorderThickness = new Thickness(0, 0, 0, 1);
         return card;
     }
 

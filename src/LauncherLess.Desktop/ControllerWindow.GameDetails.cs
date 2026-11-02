@@ -162,7 +162,7 @@ public sealed partial class ControllerWindow
             _detailPrimaryButton = AsyncButton(InitialActionLabel(selectedCopy), () => RunDetailPrimaryActionAsync(game, generation));
             _detailPrimaryButton.Tag = "console-play";
             LauncherLess.Desktop.Presentation.ConsoleComponents.StylePrimaryButton(_detailPrimaryButton, UsesModernConsolePresentation);
-            _detailPrimaryButton.SetResourceReference(ForegroundProperty, "AccentTextBrush");
+            _detailPrimaryButton.SetResourceReference(ForegroundProperty, UsesModernConsolePresentation ? "AccentBrush" : "AccentTextBrush");
             _detailPrimaryButton.FontSize = 25;
             _detailPrimaryButton.MinWidth = 220;
             _detailPrimaryButton.MinHeight = 64;

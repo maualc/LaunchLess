@@ -27,7 +27,6 @@ public sealed partial class ControllerWindow
     private bool _searchOpen;
     private bool _searchingOffers;
     private bool _keepAcceptedSearch;
-    private bool _searchShift;
 
     private void ChangeLibraryPage(int delta)
     {
@@ -135,56 +134,24 @@ public sealed partial class ControllerWindow
         { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
 
-        _searchShift = false;
-        var panel = new Grid();
-        RenderSearchKeyboard(panel);
-        var keyboard = new Border { Tag = "console-keyboard", Child = panel, Padding = new Thickness(20), BorderThickness = new Thickness(1), Width = Math.Min(900, Math.Max(320, ActualWidth - 80)),
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 58) };
-        keyboard.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
+        var keyboard = new ConsoleVirtualKeyboard
+        {
+            Width = Math.Min(900, Math.Max(320, ActualWidth - 80)),
+            Margin = new Thickness(0, 0, 0, 58)
+        };
+        keyboard.Open(LocalizationService.Translate(offers ? "Search Offers" : "Search game"), LocalizationService.Translate("Search"), _input.PlayStation);
+        keyboard.TextEntered += InsertSearchText;
+        keyboard.BackspaceRequested += DeleteSearchCharacter;
+        keyboard.CursorLeftRequested += () => MoveSearchCaret(-1);
+        keyboard.CursorRightRequested += () => MoveSearchCaret(1);
+        keyboard.ClearRequested += _inlineSearch.Clear;
+        keyboard.SubmitRequested += AcceptInlineSearch;
+        keyboard.DismissRequested += Dismiss;
+        keyboard.LayoutChanged += ScheduleAccessibilityAppearance;
         _modal = keyboard; _root.Children.Add(keyboard);
         KeyboardNavigation.SetTabNavigation(keyboard, KeyboardNavigationMode.Cycle);
         KeyboardNavigation.SetDirectionalNavigation(keyboard, KeyboardNavigationMode.Contained);
-        FocusFirst(panel);
         ScheduleAccessibilityAppearance();
-    }
-
-    private void RenderSearchKeyboard(Grid panel)
-    {
-        panel.Children.Clear(); panel.ColumnDefinitions.Clear(); panel.RowDefinitions.Clear();
-        for (var i = 0; i < 15; i++) panel.ColumnDefinitions.Add(new ColumnDefinition());
-        for (var i = 0; i < 6; i++) panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        void Key(string label, Action action, int row, int column, int span = 1, int rows = 1, bool icon = false)
-        {
-            var button = Button(label, action);
-            button.MinHeight = 42; button.FontSize = 20; button.Padding = new Thickness(4); button.Margin = new Thickness(2);
-            if (icon) button.Content = LauncherLess.Desktop.Presentation.ControllerIcons.Create(label, 23);
-            Grid.SetRow(button, row); Grid.SetColumn(button, column); Grid.SetColumnSpan(button, span); Grid.SetRowSpan(button, rows);
-            panel.Children.Add(button);
-        }
-        void Characters(string characters, int row, int column)
-        {
-            foreach (var character in characters)
-            {
-                var text = character.ToString(); Key(text, () => InsertSearchText(text), row, column++);
-            }
-        }
-        void Shift() { _searchShift = !_searchShift; RenderSearchKeyboard(panel); FocusFirst(panel); }
-        var spanishKeyboard = LocalizationService.CurrentCode == "es-ES";
-        Characters(spanishKeyboard ? "º1234567890" : "~1234567890", 0, 0);
-        Key("Borrar", DeleteSearchCharacter, 0, 11, 4, icon: true);
-        Key("Tabulación", () => _inlineSearch.Focus(), 1, 0, 2, icon: true);
-        Characters(_searchShift ? "QWERTYUIOP" : "qwertyuiop", 1, 2);
-        Key("Aceptar", AcceptInlineSearch, 1, 12, 3, 2, icon: true);
-        Key("Mayús", Shift, 2, 0, 2, icon: true);
-        Characters(spanishKeyboard ? (_searchShift ? "ASDFGHJKLÑ" : "asdfghjklñ") : (_searchShift ? "ASDFGHJKL" : "asdfghjkl"), 2, 2);
-        Key("Mayús", Shift, 3, 0, 2, icon: true);
-        Characters(_searchShift ? "<ZXCVBNM,.-" : "<zxcvbnm,.-", 3, 2);
-        Key("Mayús", Shift, 3, 13, 2, icon: true);
-        Characters(spanishKeyboard ? (_searchShift ? "ÁÉÍÓÚ@_/:?!&=+" : "áéíóú@_/:?!&=+") : "@_/:?!&=+", 4, 1);
-        Key("Limpiar", () => _inlineSearch.Clear(), 5, 0, 2, icon: true);
-        Key("Espacio", () => InsertSearchText(" "), 5, 2, 11, icon: true);
-        Key("Volver", Dismiss, 5, 13, 2, icon: true);
-        ApplyConsoleOverlayStyles(panel);
     }
 
     private void InsertSearchText(string text)
@@ -198,6 +165,12 @@ public sealed partial class ControllerWindow
         if (_inlineSearch.SelectionLength > 0) _inlineSearch.SelectedText = "";
         else if (_inlineSearch.SelectionStart > 0)
         { var start = _inlineSearch.SelectionStart - 1; _inlineSearch.Text = _inlineSearch.Text.Remove(start, 1); _inlineSearch.Select(start, 0); }
+    }
+
+    private void MoveSearchCaret(int delta)
+    {
+        var caret = Math.Clamp(_inlineSearch.SelectionStart + delta, 0, _inlineSearch.Text.Length);
+        _inlineSearch.Select(caret, 0);
     }
 
     private void AcceptInlineSearch()
@@ -243,27 +216,7 @@ public sealed partial class ControllerWindow
 
     private bool HandleInlineSearchAction(ControllerAction action)
     {
-        if (action == ControllerAction.Back) { Dismiss(); return true; }
-        if (action == ControllerAction.Menu) { AcceptInlineSearch(); return true; }
-        if (action == ControllerAction.Context) { DeleteSearchCharacter(); return true; }
-        if (action == ControllerAction.Search) { _inlineSearch.Focus(); return true; }
-        if (action is ControllerAction.Next or ControllerAction.Previous) return true;
-        if (_inlineSearch.IsKeyboardFocusWithin)
-        {
-            if (action is ControllerAction.Down or ControllerAction.Confirm && _modal is not null) FocusFirst(_modal);
-            else if (action is ControllerAction.Left or ControllerAction.Right)
-                _inlineSearch.Select(Math.Clamp(_inlineSearch.SelectionStart + (action == ControllerAction.Right ? 1 : -1), 0, _inlineSearch.Text.Length), 0);
-            return true;
-        }
-        if (action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right)
-        {
-            var direction = action switch { ControllerAction.Up => FocusNavigationDirection.Up, ControllerAction.Down => FocusNavigationDirection.Down, ControllerAction.Left => FocusNavigationDirection.Left, _ => FocusNavigationDirection.Right };
-            var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
-            var next = focused?.PredictFocus(direction) as FrameworkElement;
-            if (next is not null && _modal is not null && IsInside(next, _modal)) next.Focus();
-            else if (action == ControllerAction.Up) _inlineSearch.Focus();
-            return true;
-        }
-        return false;
+        return _modal is ConsoleVirtualKeyboard keyboard
+            && keyboard.HandleAction(action, _input.IsDown(ControllerAction.LeftTrigger), _input.IsDown(ControllerAction.Search));
     }
 }

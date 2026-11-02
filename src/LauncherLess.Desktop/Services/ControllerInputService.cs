@@ -3,7 +3,7 @@ using System.Windows.Threading;
 
 namespace LauncherLess.Desktop.Services;
 
-public enum ControllerAction { Up, Down, Left, Right, Confirm, Back, Context, Search, Previous, Next, Menu }
+public enum ControllerAction { Up, Down, Left, Right, Confirm, Back, Context, Search, Previous, Next, Menu, LeftTrigger, RightTrigger, LeftStickClick, RightStickClick }
 public readonly record struct ControllerSample(HashSet<ControllerAction> Actions, short LeftX, short LeftY, short RightX, short RightY, short LeftTrigger, short RightTrigger)
 {
     public static ControllerSample Empty => new([], 0, 0, 0, 0, 0, 0);
@@ -62,11 +62,13 @@ public sealed class SdlGamepadBackend : IGamepadBackend
             }
         }
         if (_pad == 0) return ControllerSample.Empty;
-        var buttons = new[] { (11, ControllerAction.Up), (12, ControllerAction.Down), (13, ControllerAction.Left), (14, ControllerAction.Right), (0, ControllerAction.Confirm), (1, ControllerAction.Back), (2, ControllerAction.Context), (3, ControllerAction.Search), (9, ControllerAction.Previous), (10, ControllerAction.Next), (6, ControllerAction.Menu) };
+        var buttons = new[] { (11, ControllerAction.Up), (12, ControllerAction.Down), (13, ControllerAction.Left), (14, ControllerAction.Right), (0, ControllerAction.Confirm), (1, ControllerAction.Back), (2, ControllerAction.Context), (3, ControllerAction.Search), (7, ControllerAction.LeftStickClick), (8, ControllerAction.RightStickClick), (9, ControllerAction.Previous), (10, ControllerAction.Next), (6, ControllerAction.Menu) };
         foreach (var (button, action) in buttons) if (SDL_GetGamepadButton(_pad, button)) actions.Add(action);
         var x = SDL_GetGamepadAxis(_pad, 0); var y = SDL_GetGamepadAxis(_pad, 1);
         var rightX = SDL_GetGamepadAxis(_pad, 2); var rightY = SDL_GetGamepadAxis(_pad, 3);
         var leftTrigger = SDL_GetGamepadAxis(_pad, 4); var rightTrigger = SDL_GetGamepadAxis(_pad, 5);
+        if (leftTrigger > 16_000) actions.Add(ControllerAction.LeftTrigger);
+        if (rightTrigger > 16_000) actions.Add(ControllerAction.RightTrigger);
         var magnitude = Math.Max(Math.Abs((int)x), Math.Abs((int)y));
         if (magnitude > 16000) _stick = Math.Abs((int)x) >= Math.Abs((int)y) ? x > 0 ? ControllerAction.Right : ControllerAction.Left : y > 0 ? ControllerAction.Down : ControllerAction.Up;
         else if (magnitude < 10000) _stick = null;
@@ -95,11 +97,13 @@ public sealed class ControllerInputService : IDisposable
     private readonly IGamepadBackend _backend;
     private readonly DispatcherTimer _timer;
     private HashSet<ControllerAction> _held = [];
+    private HashSet<ControllerAction> _down = [];
     private bool _armed;
     private DateTime _repeat;
     private string _lastDeviceName;
     public ControllerNavigationRepeat NavigationRepeat { get; set; } = ControllerNavigationRepeat.Normal;
     public Func<bool> OwnsFocus { get; set; } = () => false;
+    public bool IsDown(ControllerAction action) => _down.Contains(action);
     public event Action<ControllerAction>? Action;
     public event Action<ControllerSample>? Sampled;
     public event Action? DeviceChanged;
@@ -134,7 +138,8 @@ public sealed class ControllerInputService : IDisposable
     }
     public void Process(HashSet<ControllerAction> down, bool active, DateTime now)
     {
-        if (!active) { _armed = false; _held = []; return; }
+        if (!active) { _armed = false; _held = []; _down = []; return; }
+        _down = down;
         if (!_armed) { if (down.Count == 0) _armed = true; return; }
         var intervals = NavigationRepeat switch
         {

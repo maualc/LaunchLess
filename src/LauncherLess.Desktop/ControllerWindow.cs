@@ -357,6 +357,27 @@ public sealed partial class ControllerWindow : Window
         button.Width = 52; button.MinHeight = 48; button.Padding = new Thickness(12); button.Margin = new Thickness(0, 0, 10, 8); return button;
     }
 
+    private Button CreateConsoleActionButton(string id, string title, string iconName, Action action)
+    {
+        var button = Button(title, action);
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleActionRow(button, UsesModernConsolePresentation);
+        button.Tag = id;
+        button.Margin = new Thickness(0);
+        button.MinHeight = 72;
+        button.Padding = new Thickness(16, 9, 16, 9);
+        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+
+        var icon = ControllerIcons.Create(iconName, 27);
+        icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
+        var label = Text(title, 24);
+        label.Margin = new Thickness(0);
+        var arrow = Text("›", 34);
+        arrow.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        button.Content = LauncherLess.Desktop.Presentation.ConsoleComponents.CreateRowContent(icon, label, arrow);
+        AutomationProperties.SetName(button, LocalizationService.Translate(title));
+        return button;
+    }
+
     private (Button Row, Action<string> UpdateValue) CreateConsoleValueSelector(string id, string title, string description,
         string icon, string selectedId, IReadOnlyList<(string Id, string Label)> options, Action<string> selected)
     {
@@ -1208,10 +1229,20 @@ public sealed partial class ControllerWindow : Window
         _downloadProgressViews.Clear();
         _body.Children.Add(Text("Descargas", 34));
         BoundText(_body, nameof(MainViewModel.DownloadStatus), 19);
-        var queueActions = new WrapPanel();
-        queueActions.Children.Add(Button(_vm.IsGogDownloadConnected ? "Cambiar cuenta GOG" : "Conectar cuenta GOG", () => _vm.ConnectGogDownloadCommand.Execute(null)));
-        queueActions.Children.Add(Button("Descargar o actualizar juego", () => _vm.QueueSelectedDownloadCommand.Execute(null)));
-        queueActions.Children.Add(Button("Reparar juego", () => _vm.RepairSelectedDownloadCommand.Execute(null)));
+        var queueActions = new StackPanel { Margin = new Thickness(0, 4, 0, 12) };
+        void AddQueueAction(string id, string title, string icon, Action action)
+        {
+            queueActions.Children.Add(CreateConsoleActionButton(id, title, icon, action));
+            var divider = new Border { Height = 1, Margin = new Thickness(48, 0, 0, 0) };
+            divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+            queueActions.Children.Add(divider);
+        }
+        AddQueueAction("downloads:gog", _vm.IsGogDownloadConnected ? "Cambiar cuenta GOG" : "Conectar cuenta GOG", "Conexiones",
+            () => _vm.ConnectGogDownloadCommand.Execute(null));
+        AddQueueAction("downloads:queue", "Descargar o actualizar juego", "Descargas",
+            () => _vm.QueueSelectedDownloadCommand.Execute(null));
+        AddQueueAction("downloads:repair", "Reparar juego", "Ajustes",
+            () => _vm.RepairSelectedDownloadCommand.Execute(null));
         _body.Children.Add(queueActions);
         if (_vm.DownloadJobs.Count == 0)
         {

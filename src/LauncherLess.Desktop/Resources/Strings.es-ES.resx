@@ -3394,4 +3394,8 @@ Etiquetas: {4} · {5}</value>
   <data name="T_8f2e3c06ceef9b2ecacb" xml:space="preserve"><value>Destaca la carátula seleccionada en Inicio.</value></data>
   <data name="T_d60a6978173ee02ca40e" xml:space="preserve"><value>Elige cómo se ordenan los juegos.</value></data>
   <data name="T_2a3ee7c58bd915a1377f" xml:space="preserve"><value>Porcentaje completado</value></data>
+  <data name="T_6cc8519b91584e8bd435" xml:space="preserve"><value>Ir</value></data>
+  <data name="T_dc8659db6d416dc32fca" xml:space="preserve"><value>Intro</value></data>
+  <data name="T_c4b2d461410b773bf7f8" xml:space="preserve"><value>Escribir en la página</value></data>
+  <data name="T_ff3f3b81ab27e0738aaa" xml:space="preserve"><value>Idioma del teclado</value></data>
 </root>

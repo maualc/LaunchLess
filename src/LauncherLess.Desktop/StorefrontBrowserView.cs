@@ -27,15 +27,13 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private readonly Grid _viewport = new() { ClipToBounds = true };
     private readonly TextBox _address = new() { MinWidth = 200, Margin = new Thickness(8, 0, 8, 6), VerticalContentAlignment = VerticalAlignment.Center };
     private readonly TextBlock _notice = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 4, 8, 8) };
-    private readonly Border _keyboard = new() { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(10), Margin = new Thickness(10), BorderThickness = new Thickness(1) };
+    private readonly ConsoleVirtualKeyboard _keyboard = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(10) };
     private readonly Canvas _pointerLayer = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly System.Windows.Shapes.Path _pointerShape = new() { Width = 22, Height = 27, Stretch = Stretch.Fill, Fill = Brushes.White, Stroke = Brushes.Black, StrokeThickness = 2, Data = Geometry.Parse("M2,1 L2,23 L8,17 L12,26 L16,24 L12,15 L21,15 Z") };
-    private readonly List<Button> _keys = [];
     private StorefrontWebViewHost? _current;
-    private bool _disposed, _toolbar = true, _shift, _mouseDown, _leftTrigger, _rightTrigger;
+    private bool _disposed, _toolbar = true, _mouseDown, _leftTrigger, _rightTrigger;
     private bool _controller, _addressTyping;
     private long _selectionGeneration;
-    private int _keyIndex;
     private Point _pointer;
     private readonly VirtualPointer _chromePointer = new();
     private DateTime _sampleUtc;
@@ -72,6 +70,14 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         SetRow(_viewport, 2); Children.Add(_viewport);
         _pointerLayer.Children.Add(_pointerShape); SetRowSpan(_pointerLayer, 4); SetZIndex(_pointerLayer, 50); Children.Add(_pointerLayer);
         _keyboard.SetResourceReference(BackgroundProperty, "SurfaceBrush"); _keyboard.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+        _keyboard.TextEntered += SendText;
+        _keyboard.BackspaceRequested += () => SendKey(0x08);
+        _keyboard.CursorLeftRequested += () => SendKey(0x25);
+        _keyboard.CursorRightRequested += () => SendKey(0x27);
+        _keyboard.ClearRequested += ClearFocusedText;
+        _keyboard.SubmitRequested += SubmitKeyboardText;
+        _keyboard.DismissRequested += HideKeyboard;
+        _keyboard.LayoutChanged += () => ControllerContentChanged?.Invoke();
         _viewport.Children.Add(_keyboard);
         var noticeStyle = new Style(typeof(TextBlock));
         noticeStyle.Triggers.Add(new Trigger { Property = TextBlock.TextProperty, Value = "", Setters = { new Setter(VisibilityProperty, Visibility.Collapsed) } });
@@ -83,6 +89,8 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     }
 
     private CoreWebView2? Core => _current?.ActiveCore;
+
+    public void SetControllerLabels(bool playStation) => _keyboard.PlayStation = playStation;
     private Button MakeButton(string label, Action action)
     {
         var localizedLabel = LocalizationService.Translate(label);
@@ -128,7 +136,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
             button.ToolTip = _controller ? null : localizedLabel;
         }
 
-        if (_keyboard.Visibility == Visibility.Visible) RenderKeyboard();
+        if (_keyboard.Visibility == Visibility.Visible) _keyboard.Refresh();
         if (_current?.Loading == true) _notice.Text = LocalizationService.Translate("Cargando página…");
         else _notice.Text = "";
     }
@@ -138,8 +146,8 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         Deactivate(); _controller = controller; TextElement.SetFontSize(this, controller ? 15 : 14);
         foreach (var button in _selectors.Children.OfType<Button>().Concat(_controls.Children.OfType<Button>()))
             ConsoleComponents.StyleButton(button, controller);
+        foreach (var button in _selectors.Children.OfType<Button>()) button.MinHeight = controller ? 48 : 38;
         foreach (var button in _navigationButtons.Keys) ConsoleComponents.StyleButton(button, controller);
-        foreach (var button in _keys) ConsoleComponents.StyleButton(button, controller);
         ConsoleComponents.StyleTextBox(_address, controller);
         RefreshProviderSelection();
         if (controller)
@@ -154,16 +162,15 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         }
         foreach (var (button, icon) in _navigationButtons)
         {
-            button.Width = controller ? 34 : 38;
-            button.MinHeight = controller ? 32 : 38;
-            icon.Width = icon.Height = controller ? 17 : 18;
-            button.Padding = new Thickness(8);
-            var symbol = button.Tag switch { "Atrás" => "←", "Adelante" => "→", "Recargar / detener" => "↻", _ => null };
-            button.Content = controller && symbol is not null ? new TextBlock { Text = symbol, FontSize = 17, VerticalAlignment = VerticalAlignment.Center } : icon;
+            button.Width = controller ? 48 : 38;
+            button.MinHeight = controller ? 48 : 38;
+            icon.Width = icon.Height = controller ? 20 : 18;
+            button.Padding = new Thickness(controller ? 12 : 8);
+            button.Content = icon;
             button.ToolTip = controller ? null : AutomationProperties.GetName(button);
         }
         _address.Padding = controller ? new Thickness(8, 3, 8, 3) : new Thickness(12, 9, 12, 9);
-        _address.MinHeight = controller ? 32 : 38;
+        _address.MinHeight = controller ? 48 : 38;
         Margin = controller ? new Thickness(0) : new Thickness(16, 8, 16, 8);
         _toolbar = false; _sampleUtc = default;
     }
@@ -258,17 +265,17 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
             var selected = Equals(button.Tag, _current?.Store.Id);
             if (_controller)
             {
-                if (selected) button.SetResourceReference(BackgroundProperty, "SelectedBrush");
-                else button.Background = Brushes.Transparent;
-                button.BorderThickness = selected ? new Thickness(1) : new Thickness(0);
-                if (selected) button.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
-                else button.BorderBrush = Brushes.Transparent;
+                button.Background = Brushes.Transparent;
+                button.BorderThickness = new Thickness(0);
+                button.BorderBrush = Brushes.Transparent;
+                button.SetResourceReference(Control.ForegroundProperty, selected ? "AccentBrush" : "TextBrush");
             }
             else
             {
                 button.ClearValue(BackgroundProperty);
                 button.ClearValue(Border.BorderBrushProperty);
                 button.ClearValue(Border.BorderThicknessProperty);
+                button.ClearValue(Control.ForegroundProperty);
             }
         }
     }
@@ -340,18 +347,13 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         if (!_disposed && IsVisible && _selectionGeneration == 0) await OpenAsync(SelectedProvider);
     }
 
-    public void HandleAction(ControllerAction action)
+    public void HandleAction(ControllerAction action, bool leftTriggerHeld = false, bool searchButtonHeld = false)
     {
         if (!_controller || _disposed) return;
         if (KeyboardVisible)
         {
-            if (action == ControllerAction.Back) { HideKeyboard(); return; }
-            if (action == ControllerAction.Context) { SendKey(0x08); return; }
-            if (action == ControllerAction.Search) { _shift = !_shift; RenderKeyboard(); return; }
-            if (action == ControllerAction.Menu) { SendKey(0x0D); HideKeyboard(); return; }
-            if (action == ControllerAction.Confirm) { if (_keys.Count > 0) _keys[_keyIndex].RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); return; }
-            _keyIndex = Math.Clamp(_keyIndex + (action switch { ControllerAction.Left => -1, ControllerAction.Right => 1, ControllerAction.Up => -10, ControllerAction.Down => 10, _ => 0 }), 0, Math.Max(0, _keys.Count - 1));
-            HighlightKey(); return;
+            _keyboard.HandleAction(action, leftTriggerHeld, searchButtonHeld);
+            return;
         }
         if (action == ControllerAction.Back) { Back(); return; }
         if (action == ControllerAction.Context) { _toolbar = !_toolbar; ReleaseMouse(); if (_toolbar) _selectors.Children.OfType<Button>().First().Focus(); else _current?.ActiveView.Focus(); return; }
@@ -368,8 +370,8 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     {
         if (!_controller || !IsVisible || _disposed || Window.GetWindow(this) is not { IsActive: true } || Core is null) { ReleaseMouse(); return; }
         var now = DateTime.UtcNow; var seconds = _sampleUtc == default ? .032 : Math.Clamp((now - _sampleUtc).TotalSeconds, .001, .08); _sampleUtc = now;
-        if (sample.LeftTrigger > 16000 && !_leftTrigger) SwitchStore(-1);
-        if (sample.RightTrigger > 16000 && !_rightTrigger) SwitchStore(1);
+        if (!KeyboardVisible && sample.LeftTrigger > 16000 && !_leftTrigger) SwitchStore(-1);
+        if (!KeyboardVisible && sample.RightTrigger > 16000 && !_rightTrigger) SwitchStore(1);
         _leftTrigger = sample.LeftTrigger > 16000; _rightTrigger = sample.RightTrigger > 16000;
         if (Math.Abs((int)sample.LeftX) > 6000 || Math.Abs((int)sample.LeftY) > 6000) _toolbar = false;
         if (_toolbar || KeyboardVisible) { ReleaseMouse(); _pointerLayer.Visibility = Visibility.Collapsed; return; }
@@ -405,34 +407,24 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
 
     private void ShowKeyboard(bool address)
     {
-        ReleaseMouse(); _addressTyping = address; _keyboard.Visibility = Visibility.Visible; _keyIndex = 0; RenderKeyboard();
+        ReleaseMouse(); _addressTyping = address;
+        _keyboard.Open(address ? "Dirección de la tienda" : "Type on this page",
+            address ? "Go" : "Enter", _keyboard.PlayStation);
     }
     private void HideKeyboard() { _keyboard.Visibility = Visibility.Collapsed; _addressTyping = false; }
-    private void RenderKeyboard()
+    private void SubmitKeyboardText()
     {
-        var panel = new StackPanel();
-        var label = new TextBlock
-        {
-            Text = LocalizationService.Translate(_addressTyping
-                ? "Dirección o búsqueda · X: borrar · Y: mayúsculas · Menú: intro"
-                : "Escribir en la página · X: borrar · Y: mayúsculas · Menú: intro"),
-            Margin = new Thickness(4, 0, 4, 8)
-        };
-        panel.Children.Add(label);
-        var keys = new UniformGrid { Columns = 10 }; _keys.Clear();
-        foreach (var character in "1234567890qwertyuiopasdfghjklñzxcvbnm@.-_/:?&=+!()")
-        {
-            var text = _shift ? character.ToString().ToUpperInvariant() : character.ToString();
-            var key = MakeButton(text, () => SendText(text)); key.MinWidth = 42; _keys.Add(key); keys.Children.Add(key);
-        }
-        foreach (var entry in new (string Label, Action Action)[] { ("Espacio", () => SendText(" ")), ("Borrar", () => SendKey(0x08)), ("Mayús", () => { _shift = !_shift; RenderKeyboard(); }), ("Intro", () => { SendKey(0x0D); HideKeyboard(); }), ("Cerrar", HideKeyboard) })
-        { var key = MakeButton(entry.Label, entry.Action); _keys.Add(key); keys.Children.Add(key); }
-        panel.Children.Add(keys); _keyboard.Child = panel; HighlightKey();
-        if (_controller) ControllerContentChanged?.Invoke();
+        if (_addressTyping) NavigateAddress();
+        else { SendKey(0x0D); HideKeyboard(); }
     }
-    private void HighlightKey()
+
+    private void ClearFocusedText()
     {
-        for (var i = 0; i < _keys.Count; i++) _keys[i].SetResourceReference(Border.BorderBrushProperty, i == _keyIndex ? "AccentBrush" : "LineBrush");
+        if (Window.GetWindow(this) is not { IsActive: true }) return;
+        if (_addressTyping) { _address.Clear(); _address.CaretIndex = 0; return; }
+        _current?.ActiveView.Focus();
+        WebViewInput.SendKey(0x41, control: true);
+        WebViewInput.SendKey(0x08);
     }
     private void SendText(string text)
     {
@@ -443,7 +435,18 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private void SendKey(ushort key)
     {
         if (Window.GetWindow(this) is not { IsActive: true }) return;
-        if (_addressTyping) { if (key == 0x0D) NavigateAddress(); else if (key == 0x08 && _address.Text.Length > 0) _address.Text = _address.Text[..^1]; return; }
+        if (_addressTyping)
+        {
+            if (key == 0x0D) { NavigateAddress(); return; }
+            if (key is 0x25 or 0x27) { _address.CaretIndex = Math.Clamp(_address.CaretIndex + (key == 0x25 ? -1 : 1), 0, _address.Text.Length); _address.SelectionLength = 0; return; }
+            if (key == 0x08)
+            {
+                if (_address.SelectionLength > 0) _address.SelectedText = "";
+                else if (_address.CaretIndex > 0) { var caret = _address.CaretIndex - 1; _address.Text = _address.Text.Remove(caret, 1); _address.CaretIndex = caret; }
+                return;
+            }
+            return;
+        }
         _current?.ActiveView.Focus(); WebViewInput.SendKey(key);
     }
     private void OnKey(object sender, KeyEventArgs e)
