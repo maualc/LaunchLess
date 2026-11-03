@@ -17,7 +17,7 @@ public sealed partial class MainViewModel
     public int SelectedGameTabIndex { get => _selectedGameTabIndex; set { if (_selectedGameTabIndex == value) return; _selectedGameTabIndex = value; OnPropertyChanged(); } }
     public ObservableCollection<SidebarCategory> SidebarCategories { get; } = new ResettableObservableCollection<SidebarCategory>();
     public ObservableCollection<object> SidebarEntries { get; } = new ResettableObservableCollection<object>();
-    public IReadOnlyList<LocalizedOption> ActivityPeriodOptions => Enum.GetValues<ActivityPeriod>()
+    public IReadOnlyList<LocalizedOption> ActivityPeriodOptions { get; } = Enum.GetValues<ActivityPeriod>()
         .Select(period => new LocalizedOption(period.ToString(), ActivityPeriodLabel(period))).ToArray();
     public string SelectedActivityPeriod
     {

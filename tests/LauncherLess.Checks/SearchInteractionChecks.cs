@@ -7,6 +7,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using LauncherLess.Desktop.Models.Offers;
 using LauncherLess.Desktop.Services.Offers;
+using LauncherLess.Desktop.Services;
 
 internal static partial class Program
 {
@@ -43,6 +44,32 @@ internal static partial class Program
             var offerTab = (TabItem)window.FindName("OffersTab");
             offerTab.IsSelected = true;
             await WaitUntilAsync(() => Task.FromResult(vm.FilteredOfferCount == 5000), TimeSpan.FromSeconds(5));
+            var storeSelector = (ListBox)window.FindName("OfferStoreSelector");
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            Check(storeSelector.SelectedItem is LocalizedOption { Id: "all" },
+                "La primera visita a Ofertas selecciona Todas las tiendas");
+            var previousLanguage = LocalizationService.CurrentCode;
+            try
+            {
+                foreach (var language in new[] { "en-US", "es-ES" })
+                {
+                    vm.SelectedOfferStore = "gog";
+                    await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+                    Check(storeSelector.SelectedItem is LocalizedOption { Id: "gog" }, "El selector aplica una tienda concreta");
+                    LocalizationService.SetLanguage(language);
+                    vm.RefreshLocalizedPresentation();
+                    await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+                    Check(vm.SelectedOfferStore == "all" && storeSelector.SelectedItem is LocalizedOption { Id: "all" } option
+                        && option.Label == LocalizationService.Translate("Todas las tiendas"),
+                        "Cambiar de idioma selecciona Todas las tiendas con la etiqueta traducida");
+                }
+            }
+            finally
+            {
+                LocalizationService.SetLanguage(previousLanguage);
+                vm.RefreshLocalizedPresentation();
+                await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            }
             var featured = vm.SelectedFeaturedOffer;
             var editorialChanges = 0;
             vm.FeaturedOfferListings.CollectionChanged += (_, _) => editorialChanges++;

@@ -26,6 +26,7 @@ internal static partial class Program
             catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
         }
         if (args.Contains("--startup")) return RunStartupChecks();
+        if (args.Contains("--localized-selectors")) return RunStartupChecks(localizationOnly: true);
         if (args.Contains("--storefronts")) return RunStorefrontUiChecks();
         if (args.Contains("--performance"))
         {

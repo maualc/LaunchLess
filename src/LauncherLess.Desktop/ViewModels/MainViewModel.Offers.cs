@@ -162,17 +162,18 @@ public sealed partial class MainViewModel
     private void RefreshOfferLocalization()
     {
         foreach (var country in OfferCountries) country.RefreshLocalization();
-        OfferKindFilters =
+        RefreshOptionLabels(OfferKindFilters,
         [
             new("all", LocalizationService.Translate("Todas")), new("free", LocalizationService.Translate("Gratis")),
             new("upcoming", LocalizationService.Translate("Gratis próximamente")), new("discounts", LocalizationService.Translate("Descuentos")),
             new("following", LocalizationService.Translate("Seguimiento"))
-        ];
-        OfferStoreFilters =
+        ]);
+        RefreshOptionLabels(OfferStoreFilters,
         [
             new("all", LocalizationService.Translate("Todas las tiendas")), new("steam", "Steam"),
             new("epic", "Epic Games Store"), new("gog", "GOG"), new("humble", "Humble"), new("gmg", "GMG")
-        ];
+        ]);
+        SelectedOfferStore = "all";
         foreach (var listing in OfferListings) listing.RefreshLocalization();
         foreach (var listing in FeaturedOfferListings) listing.RefreshLocalization();
         foreach (var listing in VisibleOfferListings) listing.RefreshLocalization();
@@ -213,8 +214,19 @@ public sealed partial class MainViewModel
             if (_selectedOfferStore == normalized) return;
             _selectedOfferStore = normalized;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedOfferStoreOption));
             RefreshOfferFilters(refreshEditorial: true);
             SaveOfferFilterPreferences();
+        }
+    }
+
+    public LocalizedOption SelectedOfferStoreOption
+    {
+        get => OfferStoreFilters.First(option => option.Id == SelectedOfferStore);
+        set
+        {
+            // Replacing the localized items temporarily clears WPF's selection.
+            if (value is not null) SelectedOfferStore = value.Id;
         }
     }
 
@@ -356,6 +368,7 @@ public sealed partial class MainViewModel
                 OnPropertyChanged(nameof(OfferCatalogHeading));
                 OnPropertyChanged(nameof(SelectedOfferKind));
                 OnPropertyChanged(nameof(SelectedOfferStore));
+                OnPropertyChanged(nameof(SelectedOfferStoreOption));
                 OnPropertyChanged(nameof(OfferPageSize));
                 OnPropertyChanged(nameof(IsOfferListView));
                 OnPropertyChanged(nameof(IsOfferGridView));

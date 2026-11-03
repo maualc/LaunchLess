@@ -990,7 +990,7 @@
               <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
               <TextBlock Text="{loc:Loc Key=T_2d9219ead0cf092dce50}" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0" />
-              <ListBox Grid.Column="1" ItemsSource="{Binding OfferStoreFilters}" SelectedValuePath="Id" SelectedValue="{Binding SelectedOfferStore}" ItemContainerStyle="{StaticResource OfferStoreSegment}"
+              <ListBox x:Name="OfferStoreSelector" Grid.Column="1" ItemsSource="{Binding OfferStoreFilters}" SelectedItem="{Binding SelectedOfferStoreOption, Mode=TwoWay}" ItemContainerStyle="{StaticResource OfferStoreSegment}"
                        Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Padding="3" Height="40" MaxWidth="520" Margin="0,0,10,0"
                        ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
                        HorizontalContentAlignment="Left" VerticalContentAlignment="Center" AutomationProperties.Name="{loc:Loc Key=T_b0ff257f09c40e9ca7d1}">

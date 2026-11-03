@@ -10,7 +10,19 @@ using System.Text.RegularExpressions;
 namespace LauncherLess.Desktop.Services;
 
 public sealed record LanguageOption(string Code, string NativeName);
-public sealed record LocalizedOption(string Id, string Label);
+public sealed class LocalizedOption(string id, string label) : System.ComponentModel.INotifyPropertyChanged
+{
+    public string Id { get; } = id;
+    public string Label { get; private set; } = label;
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
+    public void RefreshLabel(string label)
+    {
+        if (Label == label) return;
+        Label = label;
+        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Label)));
+    }
+}
 
 public static class LocalizationService
 {

@@ -708,14 +708,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public void RefreshLocalizedPresentation()
     {
-        Filters = Options(("all", "Todos"), ("favorites", "Favoritos"), ("hidden", "Ocultos"));
-        SortOptions = Options(("alphabetical", "Orden alfabético"), ("recent", "Jugados recientemente"), ("playtime", "Tiempo jugado"));
-        ThemeOptions = Options(("dark", "Oscuro"), ("light", "Claro"), ("system", "Sistema"));
-        AccentOptions = Options(("steam", "Steam"), ("green", "Verde"), ("violet", "Violeta"), ("amber", "Ámbar"), ("custom", "Personalizado"));
-        CoverSizeOptions = Options(("small", "Pequeño"), ("medium", "Mediano"), ("large", "Grande"));
-        DensityOptions = Options(("compact", "Compacta"), ("comfortable", "Cómoda"));
-        AchievementFilters = Options(("all", "Todos"), ("unlocked", "Conseguidos"), ("pending", "Pendientes"), ("secret", "Secretos"));
-        AchievementSortOptions = Options(("status", "Por estado"), ("recent", "Fecha reciente"), ("name", "Nombre"));
+        RefreshOptionLabels(Filters, Options(("all", "Todos"), ("favorites", "Favoritos"), ("hidden", "Ocultos")));
+        RefreshOptionLabels(SortOptions, Options(("alphabetical", "Orden alfabético"), ("recent", "Jugados recientemente"), ("playtime", "Tiempo jugado")));
+        RefreshOptionLabels(ThemeOptions, Options(("dark", "Oscuro"), ("light", "Claro"), ("system", "Sistema")));
+        RefreshOptionLabels(AccentOptions, Options(("steam", "Steam"), ("green", "Verde"), ("violet", "Violeta"), ("amber", "Ámbar"), ("custom", "Personalizado")));
+        RefreshOptionLabels(CoverSizeOptions, Options(("small", "Pequeño"), ("medium", "Mediano"), ("large", "Grande")));
+        RefreshOptionLabels(DensityOptions, Options(("compact", "Compacta"), ("comfortable", "Cómoda")));
+        RefreshOptionLabels(AchievementFilters, Options(("all", "Todos"), ("unlocked", "Conseguidos"), ("pending", "Pendientes"), ("secret", "Secretos")));
+        RefreshOptionLabels(AchievementSortOptions, Options(("status", "Por estado"), ("recent", "Fecha reciente"), ("name", "Nombre")));
 
         OnPropertyChanged(string.Empty);
         OnPropertyChanged(nameof(Filters));
@@ -747,9 +747,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             [SteamSourceFilter] = "Origen: Steam", [EpicSourceFilter] = "Origen: Epic Games",
             [GogSourceFilter] = "Origen: GOG", [RockstarSourceFilter] = "Origen: Rockstar"
         };
-        if (CollectionFilters is ResettableObservableCollection<LocalizedOption> resettable)
-            resettable.ReplaceWith(CollectionFilters.Select(option => collectionLabels.TryGetValue(option.Id, out var source)
-                ? new LocalizedOption(option.Id, LocalizationService.Translate(source)) : option));
+        foreach (var option in CollectionFilters)
+            if (collectionLabels.TryGetValue(option.Id, out var source))
+                option.RefreshLabel(LocalizationService.Translate(source));
+        foreach (var option in ActivityPeriodOptions)
+            option.RefreshLabel(ActivityPeriodLabel(Enum.Parse<ActivityPeriod>(option.Id)));
 
         OnPropertyChanged(nameof(SelectedCollection));
         if (Games is ResettableObservableCollection<Game> games) games.Refresh();
@@ -814,6 +816,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedOfferCountry));
         OnPropertyChanged(nameof(SelectedOfferKind));
         OnPropertyChanged(nameof(SelectedOfferStore));
+        OnPropertyChanged(nameof(SelectedOfferStoreOption));
     }
 
     public async Task SaveGameAsync(GameDraft draft, long? id = null, CancellationToken cancellationToken = default)
@@ -1505,6 +1508,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+
+    private static void RefreshOptionLabels(IReadOnlyList<LocalizedOption> options, IReadOnlyList<LocalizedOption> translated)
+    {
+        foreach (var option in options)
+            option.RefreshLabel(translated.First(value => value.Id == option.Id).Label);
+    }
 
     private static IReadOnlyList<LocalizedOption> Options(params (string Id, string Source)[] values) =>
         values.Select(value => new LocalizedOption(value.Id, LocalizationService.Translate(value.Source))).ToArray();

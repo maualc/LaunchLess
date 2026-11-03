@@ -10,7 +10,7 @@ using System.Windows.Threading;
 
 internal static partial class Program
 {
-    private static int RunStartupChecks()
+    private static int RunStartupChecks(bool localizationOnly = false)
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         try
@@ -23,7 +23,7 @@ internal static partial class Program
                 "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">"
                 + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var task = CheckStartupAsync();
+            var task = CheckStartupAsync(localizationOnly);
             while (!task.IsCompleted)
             {
                 var frame = new DispatcherFrame();
@@ -38,7 +38,7 @@ internal static partial class Program
         finally { app.Shutdown(); }
     }
 
-    private static async Task CheckStartupAsync()
+    private static async Task CheckStartupAsync(bool localizationOnly)
     {
         foreach (var language in LocalizationService.Languages)
         {
@@ -60,6 +60,51 @@ internal static partial class Program
         var deadline = DateTime.UtcNow.AddSeconds(20);
         while (vm.IsLoading && DateTime.UtcNow < deadline) await Task.Delay(50);
         Check(window.IsVisible && !vm.IsLoading, "La ventana principal se muestra con una biblioteca vacía");
+        foreach (var page in new[] { 0, 1, 2, 4 })
+        {
+            vm.SelectedPageIndex = page;
+            window.UpdateLayout();
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+            var selectors = ControllerDescendants(window).OfType<System.Windows.Controls.ComboBox>()
+                .Where(combo => combo.IsVisible && combo.ItemsSource is System.Collections.Generic.IEnumerable<LocalizedOption>)
+                .ToArray();
+            Check(selectors.Length > 0, "La pantalla contiene selectores localizados");
+            foreach (var selector in selectors)
+                selector.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedIndexProperty, selector.Items.Count - 1);
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+            var selections = selectors.Select(combo => (Combo: combo, Items: combo.ItemsSource,
+                Id: ((LocalizedOption)combo.SelectedItem).Id)).ToArray();
+            foreach (var language in new[] { "es-ES", "en-US", "es-ES" })
+            {
+                LocalizationService.SetLanguage(language);
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+                window.UpdateLayout();
+                Check(vm.ThemeOptions.Single(option => option.Id == "light").Label == LocalizationService.Translate("Claro")
+                    && vm.CoverSizeOptions.Single(option => option.Id == "large").Label == LocalizationService.Translate("Grande")
+                    && vm.Filters.Single(option => option.Id == "hidden").Label == LocalizationService.Translate("Ocultos"),
+                    "Las etiquetas de apariencia y categorías se traducen al idioma activo");
+                foreach (var selection in selections)
+                {
+                    Check(ReferenceEquals(selection.Items, selection.Combo.ItemsSource)
+                        && selection.Combo.SelectedItem is LocalizedOption option && option.Id == selection.Id,
+                        "El cambio de idioma conserva la lista y la opción seleccionada");
+                    selection.Combo.IsDropDownOpen = true;
+                    Check(selection.Combo.Items.Count > 0 && selection.Combo.IsEnabled,
+                        "El selector traducido sigue disponible y puede desplegarse");
+                    selection.Combo.IsDropDownOpen = false;
+                    selection.Combo.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedIndexProperty, 0);
+                    selection.Combo.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedIndexProperty, selection.Combo.Items.Count - 1);
+                    Check(selection.Combo.SelectedItem is LocalizedOption chosen && chosen.Id == selection.Id,
+                        "Después de traducir se pueden elegir otras opciones y volver a la anterior");
+                }
+            }
+        }
+        LocalizationService.SetLanguage("en-US");
+        if (localizationOnly)
+        {
+            await vm.Downloads.DisposeAsync();
+            return;
+        }
         vm.SelectedPageIndex = 6;
         window.UpdateLayout();
         Check(window.IsVisible, "La pestaña Descargas se presenta sin errores de recursos o enlaces");
