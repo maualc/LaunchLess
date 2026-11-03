@@ -1,0 +1,114 @@
+using LauncherLess.Desktop;
+using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.ViewModels;
+using System.IO;
+using System.Net.Http;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+internal static partial class Program
+{
+    private static int RunControllerHomeFocusChecks()
+    {
+        Application? app = null;
+        try
+        {
+            app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
+            var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
+            app.Resources = (ResourceDictionary)XamlReader.Parse(
+                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">"
+                + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            var task = RunControllerHomeFocusChecksAsync();
+            while (!task.IsCompleted)
+            {
+                var frame = new DispatcherFrame();
+                Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                Dispatcher.PushFrame(frame);
+            }
+            task.GetAwaiter().GetResult();
+            Console.WriteLine($"PASS: {_checks} comprobaciones de foco de carátulas en Inicio.");
+            return 0;
+        }
+        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        finally { app?.Shutdown(); }
+    }
+
+    private static async Task RunControllerHomeFocusChecksAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.SqlAsync("""
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES
+              (1,'Focus One','Windows','','2026-01-01'),(2,'Focus Two','Windows','','2026-01-01');
+            INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) VALUES
+              (1,1,'Equipo','focus-one',''),(2,2,'Equipo','focus-two','');
+            INSERT INTO Preferences(Key,Value) VALUES
+              ('controller.override.Equipo.focus-one','Full'),('controller.override.Equipo.focus-two','Full');
+            """);
+        using var steamHttp = new HttpClient(new FakeHandler((_, _) => Json("{}")));
+        using var steam = new SteamWebApiClient(steamHttp);
+        var vm = new MainViewModel(library.Store, new GameLaunchService(library.Store),
+            new SteamIntegrationService(library.Store, steam), new SteamCredentialStore(library.Store), library.DatabasePath);
+        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { });
+        window.Show();
+        try
+        {
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var coversField = typeof(ControllerWindow).GetField("_covers", flags)!;
+            await WaitUntilAsync(() => Task.FromResult(((System.Collections.IList)coversField.GetValue(window)!).Count == 2), TimeSpan.FromSeconds(10));
+            await Task.Delay(180);
+
+            var covers = ((System.Collections.IList)coversField.GetValue(window)!).Cast<Button>().ToArray();
+            covers[0].Focus();
+            await Task.Delay(150);
+            typeof(ControllerWindow).GetMethod("Input", flags)!.Invoke(window, [ControllerAction.Right]);
+            await Task.Delay(35);
+            window.UpdateLayout();
+
+            Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, covers[1]),
+                "Mover a la derecha enfoca la portada siguiente");
+            var scale = ((TransformGroup)covers[1].RenderTransform).Children.OfType<ScaleTransform>().Single();
+            Check(scale.HasAnimatedProperties && scale.ScaleX is > 1 and < 1.25,
+                "La portada de destino se observa a mitad de la animación de selección");
+            CheckFocusFrameMatches(covers[1], window, flags, "durante la ampliación");
+
+            await Task.Delay(160);
+            window.UpdateLayout();
+            Check(Math.Abs(scale.ScaleX - 1.25) < .001, "La portada alcanza su escala seleccionada");
+            CheckFocusFrameMatches(covers[1], window, flags, "al terminar la ampliación");
+            Check(!(bool)typeof(ControllerWindow).GetField("_homeCoverFocusFollowActive", flags)!.GetValue(window)!,
+                "El seguimiento del marco termina junto con la animación de la portada");
+        }
+        finally
+        {
+            window.Close();
+            await vm.Downloads.DisposeAsync();
+        }
+    }
+
+    private static void CheckFocusFrameMatches(Button cover, ControllerWindow window,
+        System.Reflection.BindingFlags flags, string phase)
+    {
+        var root = (FrameworkElement)typeof(ControllerWindow).GetField("_root", flags)!.GetValue(window)!;
+        var expected = cover.TransformToAncestor(root).TransformBounds(new Rect(cover.RenderSize));
+        expected.Inflate(3, 3);
+        var actual = (Rect)typeof(ControllerWindow).GetField("_focusRect", flags)!.GetValue(window)!;
+        var focusTarget = typeof(ControllerWindow).GetField("_focusTarget", flags)!.GetValue(window);
+        var frame = (Border)typeof(ControllerWindow).GetField("_consoleFocus", flags)!.GetValue(window)!;
+        var rendered = new Rect(Canvas.GetLeft(frame), Canvas.GetTop(frame), frame.Width, frame.Height);
+        Check(ReferenceEquals(focusTarget, cover), "El destino del marco es la portada enfocada " + phase);
+        Check(Math.Abs(actual.Left - expected.Left) < .75 && Math.Abs(actual.Top - expected.Top) < .75
+            && Math.Abs(actual.Width - expected.Width) < .75 && Math.Abs(actual.Height - expected.Height) < .75,
+            "La geometría calculada del marco coincide con la portada " + phase);
+        Check(Math.Abs(rendered.Left - expected.Left) < .75 && Math.Abs(rendered.Top - expected.Top) < .75
+            && Math.Abs(rendered.Width - expected.Width) < .75 && Math.Abs(rendered.Height - expected.Height) < .75,
+            $"El marco visible coincide con la portada {phase}: expected {expected}, got {rendered}");
+    }
+
+}

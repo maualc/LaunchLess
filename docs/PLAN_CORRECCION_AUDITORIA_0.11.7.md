@@ -1,5 +1,13 @@
 # Plan de corrección y prevención de la auditoría LauncherLess 0.11.7
 
+### Incidencia posterior: Legendary «No saved credentials» — 2 de noviembre de 2026
+
+El intento real de descargar Rocket League reveló que la sesión se escribía en `legendary/userdata.json`, mientras que Legendary 0.21.1 lee `user.json` dentro de la ruta exacta de `LEGENDARY_CONFIG_PATH`. Además, la variable apuntaba al padre de `legendary`. La integración compilaba pero incumplía ambos contratos del motor.
+
+Se centralizan la carpeta y el archivo en `DownloadEngineProfilePaths`, utilizados por el runner, la escritura/lectura de sesión y la identificación del perfil persistido. El motor recibe ahora la carpeta `legendary` y la sesión se escribe en `legendary/user.json`. La sesión Epic existente permite regenerar ese archivo en el siguiente intento. El fallo del motor conserva además un resumen limitado y saneado de su salida para diagnóstico.
+
+Evidencia: el binario incluido ejecutó `status --offline --json` sobre un perfil ficticio sin credenciales reales. La ruta padre informó `<not logged in>`; la carpeta corregida con `user.json` informó `LauncherLessOfflineFixture`. La primera comprobación con `userdata.json` falló y permitió detectar el segundo error. No se ejecutó una descarga ni autenticación contra la cuenta del usuario. La descarga real sigue pendiente de reintento desde la app actualizada. Para futuras actualizaciones de Legendary, repetir este contrato con el ejecutable distribuido, además de compilar.
+
 Fecha: 2 de noviembre de 2026. Estado: **implementación parcial; consultar la sección 12**.
 
 ## 1. Propósito, alcance y fuentes

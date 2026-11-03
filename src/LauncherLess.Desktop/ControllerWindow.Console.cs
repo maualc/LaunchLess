@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -40,6 +41,8 @@ public sealed partial class ControllerWindow
     private FrameworkElement? _focusSizeSnapTarget;
     private Rect _focusRect;
     private Rect _focusClipRect = Rect.Empty;
+    private bool _homeCoverFocusFollowActive;
+    private long _homeCoverFocusFollowUntil;
     private bool _achievementPage;
     private bool MotionEnabled => !_reducedMotion && SystemParameters.ClientAreaAnimation;
     private readonly ConsoleAmbientBackground _ambientVisual = new();
@@ -169,8 +172,11 @@ public sealed partial class ControllerWindow
             clip?.Freeze();
             _consoleFocus.Clip = clip;
         }
-        if (rect.Width <= 0 || rect.Height <= 0 || rect == _focusRect && _consoleFocus.Visibility == Visibility.Visible) return;
-        var animate = animateTransition && MotionEnabled && _consoleFocus.Visibility == Visibility.Visible;
+        var followHomeCover = _homeCoverFocusFollowActive && _screen == "Inicio"
+            && _accessibilitySettings.FocusCoverZoom && target is Button cover && _covers.Contains(cover);
+        if (rect.Width <= 0 || rect.Height <= 0
+            || rect == _focusRect && _consoleFocus.Visibility == Visibility.Visible && !followHomeCover) return;
+        var animate = animateTransition && MotionEnabled && _consoleFocus.Visibility == Visibility.Visible && !followHomeCover;
         _focusRect = rect; _consoleFocus.Visibility = Visibility.Visible;
         Move(Canvas.LeftProperty, rect.Left); Move(Canvas.TopProperty, rect.Top);
         Move(WidthProperty, rect.Width, !snapFocusSize); Move(HeightProperty, rect.Height, !snapFocusSize);
@@ -207,6 +213,8 @@ public sealed partial class ControllerWindow
 
     private void AnimateHomeCoverSelection(Button? selected)
     {
+        if (selected is null) StopHomeCoverFocusFollow();
+        else BeginHomeCoverFocusFollow();
         var selectedIndex = selected is null ? -1 : _covers.IndexOf(selected);
         var zoomSelected = _accessibilitySettings.FocusCoverZoom ? selected : null;
         var extraWidth = zoomSelected?.ActualWidth * .25 ?? 0;
@@ -217,6 +225,42 @@ public sealed partial class ControllerWindow
                 : index < selectedIndex ? -extraWidth * anchor : extraWidth * (1 - anchor);
             AnimateCover(_covers[index], zoomSelected is not null && index == selectedIndex ? 1.25 : 1, offset);
         }
+    }
+
+    private void BeginHomeCoverFocusFollow()
+    {
+        if (!MotionEnabled || !_accessibilitySettings.FocusCoverZoom) return;
+        // Keep the shared outline attached to the rendered cover while its
+        // 100 ms zoom and neighbor-spacing animations are in flight.
+        _homeCoverFocusFollowUntil = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 140 / 1000;
+        if (_homeCoverFocusFollowActive) return;
+        _homeCoverFocusFollowActive = true;
+        CompositionTarget.Rendering += HomeCoverFocusFollow_Rendering;
+    }
+
+    private void HomeCoverFocusFollow_Rendering(object? sender, EventArgs e)
+    {
+        if (_closed)
+        {
+            StopHomeCoverFocusFollow();
+            return;
+        }
+        if (_screen != "Inicio" || _focusTarget is not Button focused || !_covers.Contains(focused))
+        {
+            StopHomeCoverFocusFollow();
+            return;
+        }
+
+        UpdateConsoleFocus(animateTransition: false);
+        if (Stopwatch.GetTimestamp() >= _homeCoverFocusFollowUntil)
+            StopHomeCoverFocusFollow();
+    }
+
+    private void StopHomeCoverFocusFollow()
+    {
+        if (!_homeCoverFocusFollowActive) return;
+        CompositionTarget.Rendering -= HomeCoverFocusFollow_Rendering;
+        _homeCoverFocusFollowActive = false;
     }
 
     private void AnimateCover(Button card, double scale, double offset = 0)

@@ -53,6 +53,7 @@ internal static partial class Program
             catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
         }
         if (args.Contains("--controller") || args.Contains("--browser-runtime")) return RunControllerUiChecks();
+        if (args.Contains("--controller-home-focus")) return RunControllerHomeFocusChecks();
         if (args.Contains("--store-auth"))
         {
             try { RunStoreAuthenticationChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones de autenticación de tiendas."); return 0; }

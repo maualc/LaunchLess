@@ -4,6 +4,8 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 ## Development status
 
+Version `0.11.8` improves Epic and GOG downloads with persistent queue controls, clearer storage estimates and recovery details. It also hardens library data handling, backup and restore, and game actions, and keeps Console home focus aligned with animated covers. See [release notes](docs/RELEASE_NOTES_0.11.8.md).
+
 Version `0.11.7` adds three continuously looping Console backgrounds, defaults to black waves, and saves the chosen background in Console settings. It also fixes missing English interface translations. See [release notes](docs/RELEASE_NOTES_0.11.7.md).
 
 Version `0.11.6` removes the horizontal scroll bar from Console home, restores game actions on the three-dot menu, fixes the Cross/Circle confirm and back controls, and aligns the top navigation across screens. See [release notes](docs/RELEASE_NOTES_0.11.6.md).
@@ -44,7 +46,7 @@ Keyboard shortcuts: **Ctrl+F** focuses library search; **F5** refreshes; **Alt+L
 
 ## Build the Windows installer
 
-Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script reads Version from the desktop project, publishes the self-contained x64 app into per-run staging, creates a JSON manifest with payload sizes and SHA-256 hashes, and writes `artifacts\installer\LauncherLess-Setup-0.11.7.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
+Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script reads Version from the desktop project, publishes the self-contained x64 app into per-run staging, creates a JSON manifest with payload sizes and SHA-256 hashes, and writes `artifacts\installer\LauncherLess-Setup-0.11.8.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
 
 The installer is not code-signed, so Windows may show an unknown-publisher notice when it is downloaded or opened.
 
