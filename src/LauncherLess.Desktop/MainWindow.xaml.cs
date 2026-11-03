@@ -733,6 +733,18 @@ public partial class MainWindow : Window
     }
     private void CloseWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
 
+    private void ClearLibrarySearch_Click(object sender, RoutedEventArgs e)
+    {
+        LibrarySearchInput.Clear();
+        LibrarySearchInput.Focus();
+    }
+
+    private void ClearOfferSearch_Click(object sender, RoutedEventArgs e)
+    {
+        OfferSearchInput.Clear();
+        OfferSearchInput.Focus();
+    }
+
     private void SearchLibrary_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         _viewModel.SelectedPageIndex = 0;

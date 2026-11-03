@@ -443,8 +443,12 @@
             <DockPanel>
               <StackPanel DockPanel.Dock="Top" Margin="12,14,12,0">
                 <Grid Margin="0,0,0,9">
-                  <TextBox x:Name="LibrarySearchInput" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Height="36" Padding="10,0" AutomationProperties.Name="{loc:Loc Key=T_a9d415c860d53ec00784}" ToolTip="{loc:Loc Key=T_82847d47597a6e9c85bc}" />
-                  <TextBlock Text="{loc:Loc Key=T_a9d415c860d53ec00784}" Margin="13,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+                  <TextBox x:Name="LibrarySearchInput" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Height="36" Padding="10,0,38,0" AutomationProperties.Name="{loc:Loc Key=T_a9d415c860d53ec00784}" ToolTip="{loc:Loc Key=T_82847d47597a6e9c85bc}" />
+                  <TextBlock Text="{loc:Loc Key=T_a9d415c860d53ec00784}" Margin="13,0,38,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+                  <Button HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" Click="ClearLibrarySearch_Click" ToolTip="{loc:Loc Key=T_08df229fa5adc7fa78db}" AutomationProperties.Name="{loc:Loc Key=T_08df229fa5adc7fa78db}">
+                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SearchClearButton}"><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                    <Path Data="M5,5 L19,19 M19,5 L5,19" Width="12" Height="12" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                  </Button>
                 </Grid>
                 <ComboBox ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedItem="{Binding SelectedFilterOption, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_3ce08b10bc90fd83562f}" Margin="0,0,0,8" />
                 <ComboBox ItemsSource="{Binding CollectionFilters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedItem="{Binding SelectedCollectionOption, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_759f9c3d8d29b9cbe4eb}" Margin="0,0,0,14">
@@ -1003,7 +1007,11 @@
                       <Ellipse Width="11" Height="11" HorizontalAlignment="Left" VerticalAlignment="Top" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5" />
                       <Path Data="M9,9 L15,15" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.5" />
                     </Grid>
-                    <TextBox Text="{Binding OfferSearchText, UpdateSourceTrigger=PropertyChanged}" Background="Transparent" BorderThickness="0" BorderBrush="Transparent" Padding="4,0" MinHeight="0" VerticalContentAlignment="Center" ToolTip="{loc:Loc Key=T_06a6266c551076b07418}" AutomationProperties.Name="{loc:Loc Key=T_2eba5d000b108c359aac}" />
+                    <Button DockPanel.Dock="Right" Click="ClearOfferSearch_Click" ToolTip="{loc:Loc Key=T_08df229fa5adc7fa78db}" AutomationProperties.Name="{loc:Loc Key=T_08df229fa5adc7fa78db}">
+                      <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SearchClearButton}"><Style.Triggers><DataTrigger Binding="{Binding OfferSearchText}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                      <Path Data="M5,5 L19,19 M19,5 L5,19" Width="12" Height="12" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                    </Button>
+                    <TextBox x:Name="OfferSearchInput" Text="{Binding OfferSearchText, UpdateSourceTrigger=PropertyChanged}" Background="Transparent" BorderThickness="0" BorderBrush="Transparent" Padding="4,0" MinHeight="0" VerticalContentAlignment="Center" ToolTip="{loc:Loc Key=T_06a6266c551076b07418}" AutomationProperties.Name="{loc:Loc Key=T_2eba5d000b108c359aac}" />
                   </DockPanel>
                 </Border>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,8,0">

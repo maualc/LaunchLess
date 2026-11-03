@@ -1,10 +1,13 @@
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 
 namespace LauncherLess.Desktop;
@@ -62,9 +65,9 @@ public partial class MainWindow
     private async Task<ContextMenu> BuildGameContextMenuAsync(Game game)
     {
         var menu = new ContextMenu();
-        void Action(string title, Func<Game, Task> action)
+        void Action(string title, string iconName, Func<Game, Task> action)
         {
-            var item = new MenuItem { Header = LocalizationService.Translate(title) };
+            var item = new MenuItem { Header = LocalizationService.Translate(title), Icon = CreateLibraryContextMenuIcon(iconName) };
             item.Click += async (_, _) =>
             {
                 try
@@ -80,13 +83,18 @@ public partial class MainWindow
         }
         if (game.Copies.Count > 1)
         {
-            var launch = new MenuItem { Header = LocalizationService.Translate("Iniciar o instalar") };
+            var launch = new MenuItem
+            {
+                Header = LocalizationService.Translate("Iniciar o instalar"),
+                Icon = CreateLibraryContextMenuIcon(game.Copies.Any(copy => !copy.IsInstalled) ? "Descargas" : "Jugar")
+            };
             foreach (var copy in game.Copies)
             {
                 var capability = _viewModel.GetCopyActionCapability(copy);
                 var item = new MenuItem
                 {
                     Header = copy.DisplayLabel + " · " + CopyActionLabel(copy),
+                    Icon = CreateLibraryContextMenuIcon(CopyActionIcon(capability.ActionId)),
                     IsEnabled = capability.Available,
                     ToolTip = LocalizationService.Translate(capability.Reason)
                 };
@@ -110,6 +118,7 @@ public partial class MainWindow
             var item = new MenuItem
             {
                 Header = CopyActionLabel(copy),
+                Icon = CreateLibraryContextMenuIcon(CopyActionIcon(capability.ActionId)),
                 IsEnabled = capability.Available,
                 ToolTip = LocalizationService.Translate(capability.Reason)
             };
@@ -124,19 +133,30 @@ public partial class MainWindow
             };
             menu.Items.Add(item);
         }
-        else Action("Iniciar", _ => _viewModel.LaunchGameCommand.ExecuteAsync());
-        Action("Editar", _ => { _viewModel.EditGameCommand.Execute(null); return Task.CompletedTask; });
-        Action(game.IsFavorite ? "Quitar de favoritos" : "Añadir a favoritos", _ => _viewModel.ToggleFavoriteCommand.ExecuteAsync());
-        Action(game.IsHidden ? "Mostrar en biblioteca" : "Ocultar", _ => _viewModel.ToggleHiddenCommand.ExecuteAsync());
-        var uninstall = new MenuItem { Header = LocalizationService.Translate("Desinstalar"), ToolTip = LocalizationService.Translate("Comprobando las instalaciones…") };
-        menu.Items.Add(new Separator()); menu.Items.Add(uninstall);
+        else Action("Iniciar", "Jugar", _ => _viewModel.LaunchGameCommand.ExecuteAsync());
+        Action("Editar", "Editar", _ => { _viewModel.EditGameCommand.Execute(null); return Task.CompletedTask; });
+        Action(game.IsFavorite ? "Quitar de favoritos" : "Añadir a favoritos", game.IsFavorite ? "Quitar favorito" : "Favorito", _ => _viewModel.ToggleFavoriteCommand.ExecuteAsync());
+        Action(game.IsHidden ? "Mostrar en biblioteca" : "Ocultar", game.IsHidden ? "Mostrar" : "Ocultar", _ => _viewModel.ToggleHiddenCommand.ExecuteAsync());
+        var uninstall = new MenuItem
+        {
+            Header = LocalizationService.Translate("Desinstalar"),
+            Icon = CreateLibraryContextMenuIcon("Limpiar"),
+            ToolTip = LocalizationService.Translate("Comprobando las instalaciones…")
+        };
+        menu.Items.Add(new Separator { Style = (Style)FindResource("ContextMenuSeparator") }); menu.Items.Add(uninstall);
         try
         {
             foreach (var copy in game.Copies)
             {
                 var capability = await Task.Run(() => _uninstaller!.GetCapabilityAsync(copy, _exitCancellation.Token));
                 var reason = LocalizationService.Translate(capability.Reason);
-                var item = new MenuItem { Header = copy.DisplayLabel + " · " + (string.IsNullOrWhiteSpace(capability.Location) ? LocalizationService.Translate("Sin instalación") : capability.Location), IsEnabled = capability.Available && !_uninstalling.Contains(copy.Id), ToolTip = reason };
+                var item = new MenuItem
+                {
+                    Header = copy.DisplayLabel + " · " + (string.IsNullOrWhiteSpace(capability.Location) ? LocalizationService.Translate("Sin instalación") : capability.Location),
+                    Icon = CreateLibraryContextMenuIcon("Limpiar"),
+                    IsEnabled = capability.Available && !_uninstalling.Contains(copy.Id),
+                    ToolTip = reason
+                };
                 ToolTipService.SetShowOnDisabled(item, true);
                 if (game.Copies.Count == 1)
                 {
@@ -160,6 +180,22 @@ public partial class MainWindow
 
     private string CopyActionLabel(GameCopy copy) =>
         LocalizationService.Translate(_viewModel.GetCopyActionCapability(copy).Label);
+    private static string CopyActionIcon(string actionId) => actionId switch
+    {
+        "launch.local" or "launch.managed" or "launch.client" => "Jugar",
+        "install.managed" or "install.client" => "Descargas",
+        "open.store" or "open.client" => "Tiendas",
+        _ => "Informacion"
+    };
+    private static FrameworkElement CreateLibraryContextMenuIcon(string name)
+    {
+        var icon = ControllerIcons.Create(name, 16);
+        BindingOperations.SetBinding(icon, Shape.StrokeProperty, new Binding(nameof(Control.Foreground))
+        {
+            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(MenuItem), 1)
+        });
+        return icon;
+    }
     private async Task UninstallCopyAsync(Game game, GameCopy copy, UninstallCapability capability)
     {
         if (!_uninstalling.Add(copy.Id)) return;
