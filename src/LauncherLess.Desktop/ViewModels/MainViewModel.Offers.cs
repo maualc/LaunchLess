@@ -197,13 +197,21 @@ public sealed partial class MainViewModel
     public string SelectedOfferKind
     {
         get => _selectedOfferKind;
-        set { if (_selectedOfferKind == value) return; _selectedOfferKind = value; OnPropertyChanged(); RefreshOfferFilters(); SaveOfferFilterPreferences(); }
+        set { if (string.IsNullOrWhiteSpace(value)) return; var normalized = NormalizeOfferKindFilter(value); if (_selectedOfferKind == normalized) return; _selectedOfferKind = normalized; OnPropertyChanged(); RefreshOfferFilters(); SaveOfferFilterPreferences(); }
     }
 
     public string SelectedOfferStore
     {
         get => _selectedOfferStore;
-        set { if (_selectedOfferStore == value) return; _selectedOfferStore = value; OnPropertyChanged(); RefreshOfferFilters(); SaveOfferFilterPreferences(); }
+        set
+        {
+            var normalized = NormalizeOfferStoreFilter(value);
+            if (_selectedOfferStore == normalized) return;
+            _selectedOfferStore = normalized;
+            OnPropertyChanged();
+            RefreshOfferFilters();
+            SaveOfferFilterPreferences();
+        }
     }
 
     public string OfferSearchText

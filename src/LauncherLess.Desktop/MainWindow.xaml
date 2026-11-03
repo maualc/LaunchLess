@@ -450,8 +450,8 @@
                     <Path Data="M5,5 L19,19 M19,5 L5,19" Width="12" Height="12" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                   </Button>
                 </Grid>
-                <ComboBox ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedItem="{Binding SelectedFilterOption, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_3ce08b10bc90fd83562f}" Margin="0,0,0,8" />
-                <ComboBox ItemsSource="{Binding CollectionFilters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedItem="{Binding SelectedCollectionOption, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_759f9c3d8d29b9cbe4eb}" Margin="0,0,0,14">
+                <ComboBox ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedFilter, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_3ce08b10bc90fd83562f}" Margin="0,0,0,8" />
+                <ComboBox ItemsSource="{Binding CollectionFilters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedCollection, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_759f9c3d8d29b9cbe4eb}" Margin="0,0,0,14">
                 </ComboBox>
                 <DockPanel Margin="6,0,4,8"><TextBlock Text="{loc:Loc Key=T_29b2b88100263156e38a}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Games.Count}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" FontSize="11" /></DockPanel>
               </StackPanel>
@@ -679,7 +679,7 @@
 
               <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18,16" Margin="0,12,0,0" Visibility="{Binding ShowStats, Converter={StaticResource BooleanToVisibility}}">
                 <StackPanel>
-                  <DockPanel><TextBlock Text="{loc:Loc Key=T_d134a8ecb32a6e6ebe5a}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" /><ComboBox ItemsSource="{Binding ActivityPeriodOptions}" SelectedItem="{Binding SelectedActivityPeriod}" AutomationProperties.Name="{loc:Loc Key=T_0b8bf7488d85fc610188}" HorizontalAlignment="Right" Width="205" /></DockPanel>
+                  <DockPanel><TextBlock Text="{loc:Loc Key=T_d134a8ecb32a6e6ebe5a}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" /><ComboBox ItemsSource="{Binding ActivityPeriodOptions}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedActivityPeriodId}" AutomationProperties.Name="{loc:Loc Key=T_0b8bf7488d85fc610188}" HorizontalAlignment="Right" Width="205" /></DockPanel>
                   <ItemsControl ItemsSource="{Binding ActivityWeeks}" Margin="0,14,0,0" Height="58">
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>

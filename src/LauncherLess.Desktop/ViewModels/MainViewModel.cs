@@ -279,7 +279,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public string SelectedAchievementFilter
     {
         get => _selectedAchievementFilter;
-        set { var id = ResolveOption(value, AchievementFilters, "all"); if (_selectedAchievementFilter == id) return; _selectedAchievementFilter = id; OnPropertyChanged(); ApplyAchievementFilters(); }
+        set { if (string.IsNullOrWhiteSpace(value)) return; var id = ResolveOption(value, AchievementFilters, "all"); if (_selectedAchievementFilter == id) return; _selectedAchievementFilter = id; OnPropertyChanged(); ApplyAchievementFilters(); }
     }
     public string SelectedAchievementSearchText
     {
@@ -289,7 +289,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public string SelectedAchievementSort
     {
         get => _selectedAchievementSort;
-        set { var id = ResolveOption(value, AchievementSortOptions, "status"); if (_selectedAchievementSort == id) return; _selectedAchievementSort = id; OnPropertyChanged(); ApplyAchievementFilters(); }
+        set { if (string.IsNullOrWhiteSpace(value)) return; var id = ResolveOption(value, AchievementSortOptions, "status"); if (_selectedAchievementSort == id) return; _selectedAchievementSort = id; OnPropertyChanged(); ApplyAchievementFilters(); }
     }
 
     public string SteamProfileId
@@ -404,24 +404,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             }
 
             _selectedFilter = id;
-            OnPropertyChanged(nameof(SelectedFilterOption));
             IsLibraryHome = true;
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedFilterLabel));
             ScheduleSearch();
         }
     }
-    public LocalizedOption? SelectedFilterOption
-    {
-        get => Filters.FirstOrDefault(option => option.Id == _selectedFilter) ?? Filters.FirstOrDefault();
-        set { if (value is not null) SelectedFilter = value.Id; }
-    }
-    public LocalizedOption? SelectedCollectionOption
-    {
-        get => CollectionFilters.FirstOrDefault(option => option.Id == _selectedCollection) ?? CollectionFilters.FirstOrDefault();
-        set { if (value is not null) SelectedCollection = value.Id; }
-    }
-
     public string SelectedFilterLabel => OptionLabel(Filters, _selectedFilter, "Todos");
 
     public string SelectedCollection
@@ -437,7 +425,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             }
 
             _selectedCollection = id;
-            OnPropertyChanged(nameof(SelectedCollectionOption));
             IsLibraryHome = true;
             OnPropertyChanged();
             ScheduleSearch();
@@ -449,6 +436,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         get => _themePreference;
         set
         {
+            if (string.IsNullOrWhiteSpace(value)) return;
             var id = ResolveOption(value, ThemeOptions, "dark");
             if (_themePreference == id)
             {
@@ -462,10 +450,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    public string AccentPreference { get => _accentPreference; set { var id = ResolveOption(value, AccentOptions, "steam"); if (_accentPreference == id) return; _accentPreference = id; OnPropertyChanged(); AccentChanged?.Invoke(id); _ = SaveSettingAsync("appearance.accent", id); } }
+    public string AccentPreference { get => _accentPreference; set { if (string.IsNullOrWhiteSpace(value)) return; var id = ResolveOption(value, AccentOptions, "steam"); if (_accentPreference == id) return; _accentPreference = id; OnPropertyChanged(); AccentChanged?.Invoke(id); _ = SaveSettingAsync("appearance.accent", id); } }
     public string CustomAccentHex { get => _customAccentHex; set { if (_customAccentHex == value) return; _customAccentHex = value; OnPropertyChanged(); if (AccentPreference == "custom") AccentChanged?.Invoke(value); _ = SaveSettingAsync("appearance.customAccent", value); } }
-    public string CoverSizePreference { get => _coverSizePreference; set { var id = ResolveOption(value, CoverSizeOptions, "medium"); if (_coverSizePreference == id) return; _coverSizePreference = id; OnPropertyChanged(); CoverSizeChanged?.Invoke(id); _ = SaveSettingAsync("library.coverSize", id); } }
-    public string DensityPreference { get => _densityPreference; set { var id = ResolveOption(value, DensityOptions, "comfortable"); if (_densityPreference == id) return; _densityPreference = id; OnPropertyChanged(); DensityChanged?.Invoke(id); _ = SaveSettingAsync("library.density", id); } }
+    public string CoverSizePreference { get => _coverSizePreference; set { if (string.IsNullOrWhiteSpace(value)) return; var id = ResolveOption(value, CoverSizeOptions, "medium"); if (_coverSizePreference == id) return; _coverSizePreference = id; OnPropertyChanged(); CoverSizeChanged?.Invoke(id); _ = SaveSettingAsync("library.coverSize", id); } }
+    public string DensityPreference { get => _densityPreference; set { if (string.IsNullOrWhiteSpace(value)) return; var id = ResolveOption(value, DensityOptions, "comfortable"); if (_densityPreference == id) return; _densityPreference = id; OnPropertyChanged(); DensityChanged?.Invoke(id); _ = SaveSettingAsync("library.density", id); } }
     public bool ShowRecent { get => _showRecent; set { if (_showRecent == value) return; _showRecent = value; OnPropertyChanged(); _ = SaveSettingAsync("library.showRecent", value ? "true" : "false"); } }
     public bool ShowShelf { get => _showShelf; set { if (_showShelf == value) return; _showShelf = value; OnPropertyChanged(); _ = SaveSettingAsync("library.showShelf", value ? "true" : "false"); } }
     public bool ShowStats { get => _showStats; set { if (_showStats == value) return; _showStats = value; OnPropertyChanged(); _ = SaveSettingAsync("library.showStats", value ? "true" : "false"); } }
@@ -637,7 +625,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 if (!collections.Any(option => string.Equals(option.Id, SelectedCollection, StringComparison.Ordinal))) _selectedCollection = LibraryStore.AllCollectionsId;
                 Replace(CollectionFilters, collections);
                 OnPropertyChanged(nameof(SelectedCollection));
-                OnPropertyChanged(nameof(SelectedCollectionOption));
             }
             finally { _applyingLibrary = false; }
             Replace(RecentlyPlayed, Profile.RecentlyPlayed);
@@ -737,6 +724,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedLaunchLabel));
         OnPropertyChanged(nameof(ActivityPeriodOptions));
         OnPropertyChanged(nameof(SelectedActivityPeriod));
+        OnPropertyChanged(nameof(SelectedActivityPeriodId));
         OnPropertyChanged(nameof(SelectedCopyStatus));
         OnPropertyChanged(nameof(SelectedCopyPlaytimeStatus));
         OnPropertyChanged(nameof(SelectedMetadataDescription));
@@ -754,8 +742,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             resettable.ReplaceWith(CollectionFilters.Select(option => collectionLabels.TryGetValue(option.Id, out var source)
                 ? new LocalizedOption(option.Id, LocalizationService.Translate(source)) : option));
 
-        OnPropertyChanged(nameof(SelectedFilterOption));
-        OnPropertyChanged(nameof(SelectedCollectionOption));
+        OnPropertyChanged(nameof(SelectedCollection));
         if (Games is ResettableObservableCollection<Game> games) games.Refresh();
         if (GalleryGames is ResettableObservableCollection<Game> gallery) gallery.Refresh();
         if (RecentlyPlayed is ResettableObservableCollection<Game> recentlyPlayed) recentlyPlayed.Refresh();
@@ -777,6 +764,19 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         if (SelectedGame is not null) { OnPropertyChanged(nameof(SelectedGame)); OnPropertyChanged(nameof(SelectedGameCopy)); }
         OnPropertyChanged(nameof(Profile));
         OnPropertyChanged(nameof(OfferKindFilters)); OnPropertyChanged(nameof(OfferStoreFilters));
+        // Reapply stable selections after WPF resets item sources with localized labels.
+        OnPropertyChanged(nameof(SelectedFilter));
+        OnPropertyChanged(nameof(SelectedOfferStore));
+        OnPropertyChanged(nameof(SelectedOfferKind));
+        OnPropertyChanged(nameof(SelectedCollection));
+        OnPropertyChanged(nameof(SelectedSort));
+        OnPropertyChanged(nameof(ThemePreference));
+        OnPropertyChanged(nameof(AccentPreference));
+        OnPropertyChanged(nameof(CoverSizePreference));
+        OnPropertyChanged(nameof(DensityPreference));
+        OnPropertyChanged(nameof(SelectedAchievementFilter));
+        OnPropertyChanged(nameof(SelectedAchievementSort));
+        OnPropertyChanged(nameof(SelectedActivityPeriodId));
         OnPropertyChanged(nameof(OfferCatalogHeading)); OnPropertyChanged(nameof(OfferEmptyState));
         OnPropertyChanged(nameof(OffersStatus)); OnPropertyChanged(nameof(DownloadStatus));
         OnPropertyChanged(nameof(EpicStateLabel)); OnPropertyChanged(nameof(EpicStatus)); OnPropertyChanged(nameof(EpicLastSyncLabel));
@@ -1411,10 +1411,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _selectedCollection = LibraryStore.AllCollectionsId;
         OnPropertyChanged(nameof(SearchText));
         OnPropertyChanged(nameof(SelectedFilter));
-        OnPropertyChanged(nameof(SelectedFilterOption));
         OnPropertyChanged(nameof(SelectedFilterLabel));
         OnPropertyChanged(nameof(SelectedCollection));
-        OnPropertyChanged(nameof(SelectedCollectionOption));
     }
 
     private async Task SearchAfterDelayAsync(CancellationToken cancellationToken)
