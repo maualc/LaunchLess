@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
-using System.Windows.Threading;
 
 namespace LauncherLess.Desktop.Presentation;
 
@@ -13,7 +12,10 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private const double Duration = 48;
     private const double Tau = Math.PI * 2;
     private readonly Stopwatch _clock = new();
-    private readonly DispatcherTimer _timer;
+    private readonly DrawingVisual _frame = new();
+    private bool _renderingSubscribed;
+    private TimeSpan _lastRenderingTime = TimeSpan.MinValue;
+    private const int RibbonSegments = 60;
     private readonly Particle[] _waveParticles = CreateParticles(146, 76139, false);
     private readonly Particle[] _stars = CreateParticles(238, 95231, true);
     private static readonly WavePalette BlackWaves = new(
@@ -43,8 +45,8 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private readonly Brush _vignette = Vignette();
     private bool _playbackEnabled, _disposed;
     private string _styleId = DefaultStyle;
-    private readonly Point[] _ribbonUpper = new Point[181];
-    private readonly Point[] _ribbonLower = new Point[181];
+    private readonly Point[] _ribbonUpper = new Point[RibbonSegments + 1];
+    private readonly Point[] _ribbonLower = new Point[RibbonSegments + 1];
 
     public string StyleId
     {
@@ -58,8 +60,7 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     {
         IsHitTestVisible = false;
         ClipToBounds = true;
-        _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(1000d / 30) };
-        _timer.Tick += Tick;
+        AddVisualChild(_frame);
         IsVisibleChanged += (_, _) => UpdatePlayback();
         Loaded += (_, _) => UpdatePlayback();
         Unloaded += (_, _) => StopPlayback();
@@ -75,18 +76,49 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private void UpdatePlayback()
     {
         if (_disposed) return;
-        if (_playbackEnabled && IsVisible && IsLoaded) { _clock.Start(); _timer.Start(); }
+        if (_playbackEnabled && IsVisible && IsLoaded)
+        {
+            _clock.Start();
+            if (!_renderingSubscribed)
+            {
+                _lastRenderingTime = TimeSpan.MinValue;
+                CompositionTarget.Rendering += RenderAnimationFrame;
+                _renderingSubscribed = true;
+            }
+        }
         else StopPlayback();
         InvalidateVisual();
     }
 
-    private void StopPlayback() { _timer.Stop(); _clock.Stop(); }
-    private void Tick(object? sender, EventArgs e) => InvalidateVisual();
+    private void StopPlayback()
+    {
+        if (_renderingSubscribed) CompositionTarget.Rendering -= RenderAnimationFrame;
+        _renderingSubscribed = false;
+        _clock.Stop();
+    }
+
+    protected override int VisualChildrenCount => 1;
+    protected override Visual GetVisualChild(int index) => index == 0 ? _frame : throw new ArgumentOutOfRangeException(nameof(index));
+
+    private void RenderAnimationFrame(object? sender, EventArgs e)
+    {
+        if (e is not RenderingEventArgs rendering || rendering.RenderingTime == _lastRenderingTime) return;
+        // Cap high-refresh displays at 60 fps, without a second UI dispatcher timer.
+        if (_lastRenderingTime != TimeSpan.MinValue && rendering.RenderingTime - _lastRenderingTime < TimeSpan.FromMilliseconds(15)) return;
+        _lastRenderingTime = rendering.RenderingTime;
+        RenderFrame();
+    }
+
+    private void RenderFrame()
+    {
+        using var dc = _frame.RenderOpen();
+        DrawFrame(dc, _clock.Elapsed.TotalSeconds);
+    }
 
     protected override void OnRender(DrawingContext drawingContext)
     {
         base.OnRender(drawingContext);
-        DrawFrame(drawingContext, _clock.Elapsed.TotalSeconds);
+        RenderFrame();
     }
 
     // A periodic phase, rather than replaying a video, avoids decoder gaps at every loop boundary.
@@ -151,9 +183,9 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         for (var band = 0; band < 5; band++)
         {
             var upper = _ribbonUpper; var lower = _ribbonLower;
-            for (var n = 0; n <= 180; n++)
+            for (var n = 0; n <= RibbonSegments; n++)
             {
-                var u = n / 180d; var phase = band * .62;
+                var u = n / (double)RibbonSegments; var phase = band * .62;
                 var y = (.29 + .34 * Math.Sin(Math.PI * u) + .047 * Math.Sin(u * Tau + t + phase) + .023 * Math.Cos(u * Math.PI * 3 - t * 2 + phase) + band * .028) * 720;
                 var thickness = (.035 + .055 * Math.Sin(Math.PI * u) + .018 * Math.Sin(t + phase + u * 3)) * 720;
                 upper[n] = new Point(u * 1280, y); lower[n] = new Point(u * 1280, y + thickness);
@@ -164,7 +196,7 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
                 context.BeginFigure(upper[0], true, true);
                 context.PolyLineTo(upper, true, false);
                 context.LineTo(lower[^1], true, false);
-                for (var n = 179; n >= 0; n--) context.LineTo(lower[n], true, false);
+                for (var n = RibbonSegments - 1; n >= 0; n--) context.LineTo(lower[n], true, false);
             }
             fill.Freeze();
             dc.DrawGeometry(palette.Ribbon, null, fill);
@@ -248,5 +280,5 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         Brush Dot, Color MeteorColor, double AtmosphereOpacity, int RibbonParticleThreshold, double RibbonParticleOpacity, bool FluidMotion);
     private readonly record struct Particle(double X, double Y, double Phase, double Radius, double Alpha, int Frequency, bool Bright);
 
-    public void Dispose() { if (_disposed) return; _disposed = true; StopPlayback(); _timer.Tick -= Tick; }
+    public void Dispose() { if (_disposed) return; _disposed = true; StopPlayback(); }
 }
