@@ -4,7 +4,7 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 ## Development status
 
-Version `0.11.8` improves Epic and GOG downloads with persistent queue controls, clearer storage estimates and recovery details. It also hardens library data handling, backup and restore, and game actions, and keeps Console home focus aligned with animated covers. See [release notes](docs/RELEASE_NOTES_0.11.8.md).
+Version `0.11.8` improves Epic and GOG downloads, Library sizing, Console backgrounds and navigation, language-aware selectors, monitor names, and the Profile and game and offer detail screens. See [release notes](docs/RELEASE_NOTES_0.11.8.md).
 
 Version `0.11.7` adds three continuously looping Console backgrounds, defaults to black waves, and saves the chosen background in Console settings. It also fixes missing English interface translations. See [release notes](docs/RELEASE_NOTES_0.11.7.md).
 

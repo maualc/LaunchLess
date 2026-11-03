@@ -98,7 +98,8 @@ public sealed partial class ControllerWindow
             return;
         }
         var hasSelectedGame = _detail is not null || _focusedGame.HasValue;
-        var showAmbient = _screen != "Inicio" || !hasSelectedGame;
+        var showingOfferArtwork = _screen == "Ofertas" && _storeRoute == ControllerStoreRoute.Detail && _background.Source is not null;
+        var showAmbient = !showingOfferArtwork && (_screen != "Inicio" || !hasSelectedGame);
         _ambientBackground.Visibility = showAmbient ? Visibility.Visible : Visibility.Collapsed;
         _ambientVisual.SetPlaybackEnabled(showAmbient && MotionEnabled && _accessibilitySettings.AnimateBackground
             && !_accessibilitySettings.HighContrast && IsActive && WindowState != WindowState.Minimized);

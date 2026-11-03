@@ -776,7 +776,7 @@ public sealed partial class ControllerWindow
         var colors = highContrast
             ? new Dictionary<string, string>
             {
-                ["CanvasBrush"] = "#000000", ["SidebarBrush"] = "#000000", ["SurfaceBrush"] = "#000000",
+                ["CanvasBrush"] = "#000000", ["SidebarBrush"] = "#000000", ["SurfaceBrush"] = "#000000", ["DetailSurfaceBrush"] = "#000000",
                 ["RaisedBrush"] = "#111111", ["LineBrush"] = "#FFFFFF", ["TextBrush"] = "#FFFFFF",
                 ["MutedBrush"] = "#FFFFFF", ["AccentBrush"] = "#FFFF00", ["AccentTextBrush"] = "#000000",
                 ["PlayBrush"] = "#000000", ["PlayTextBrush"] = "#FFFFFF", ["ErrorBrush"] = "#FF8080",
@@ -784,7 +784,7 @@ public sealed partial class ControllerWindow
             }
             : new Dictionary<string, string>
             {
-                ["CanvasBrush"] = "#1B2838", ["SidebarBrush"] = "#171D25", ["SurfaceBrush"] = "#202B3B",
+                ["CanvasBrush"] = "#1B2838", ["SidebarBrush"] = "#171D25", ["SurfaceBrush"] = "#202B3B", ["DetailSurfaceBrush"] = "#AD202B3B",
                 ["RaisedBrush"] = "#2A3749", ["LineBrush"] = "#3C4B5F", ["TextBrush"] = "#E7ECF2",
                 ["MutedBrush"] = "#ADBACA", ["AccentBrush"] = "#66C0F4", ["AccentTextBrush"] = "#10283C",
                 ["PlayBrush"] = "#4C8018", ["PlayTextBrush"] = "#FFFFFF", ["ErrorBrush"] = "#F28B82",

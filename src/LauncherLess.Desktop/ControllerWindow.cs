@@ -241,6 +241,7 @@ public sealed partial class ControllerWindow : Window
             ["CanvasBrush"] = "#1B2838",
             ["SidebarBrush"] = "#171D25",
             ["SurfaceBrush"] = "#202B3B",
+            ["DetailSurfaceBrush"] = "#AD202B3B",
             ["RaisedBrush"] = "#2A3749",
             ["LineBrush"] = "#3C4B5F",
             ["TextBrush"] = "#E7ECF2",
@@ -379,11 +380,19 @@ public sealed partial class ControllerWindow : Window
     }
 
     private (Button Row, Action<string> UpdateValue) CreateConsoleValueSelector(string id, string title, string description,
-        string icon, string selectedId, IReadOnlyList<(string Id, string Label)> options, Action<string> selected)
+        string icon, string selectedId, IReadOnlyList<(string Id, string Label)> options, Action<string> selected, bool compact = false)
     {
         var currentId = selectedId;
-        var value = new TextBlock { Text = LocalizationService.Translate(options.FirstOrDefault(option => option.Id == selectedId).Label), FontSize = 21,
-            TextAlignment = TextAlignment.Right, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 360 };
+        var value = new TextBlock
+        {
+            Text = LocalizationService.Translate(options.FirstOrDefault(option => option.Id == selectedId).Label),
+            FontSize = compact ? 18 : 21,
+            TextAlignment = compact ? TextAlignment.Left : TextAlignment.Right,
+            TextWrapping = compact ? TextWrapping.NoWrap : TextWrapping.Wrap,
+            TextTrimming = compact ? TextTrimming.CharacterEllipsis : TextTrimming.None,
+            VerticalAlignment = VerticalAlignment.Center,
+            MaxWidth = compact ? 300 : 360
+        };
         value.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         var arrow = Text("›", 34); arrow.VerticalAlignment = VerticalAlignment.Center;
         arrow.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); arrow.Margin = new Thickness(8, 0, 0, 0);
@@ -399,7 +408,18 @@ public sealed partial class ControllerWindow : Window
         Button row = null!;
         row = Button(title, OpenOptions);
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleActionRow(row, UsesModernConsolePresentation);
-        row.Content = LauncherLess.Desktop.Presentation.ConsoleComponents.CreateRowContent(iconElement, text, trailing);
+        if (compact)
+        {
+            row.Content = trailing;
+            row.Padding = new Thickness(12, 5, 8, 5);
+            row.MinWidth = 230;
+            row.MaxWidth = 360;
+            row.MinHeight = 48;
+            row.HorizontalAlignment = HorizontalAlignment.Right;
+            row.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        }
+        else
+            row.Content = LauncherLess.Desktop.Presentation.ConsoleComponents.CreateRowContent(iconElement, text, trailing);
         row.Tag = id;
         row.Margin = new Thickness(0);
         AutomationProperties.SetName(row, LocalizationService.Translate(title));
@@ -591,7 +611,14 @@ public sealed partial class ControllerWindow : Window
             UpdateBrowserStatus();
             return;
         }
-        if (_detail is not null) { _background.Opacity = .84; _scrim.Opacity = .91; UpdateAmbientBackground(); if (_achievementPage) Achievements(); else Details(_detail); return; }
+        if (_detail is not null)
+        {
+            _background.Opacity = _accessibilitySettings.HighContrast ? 0 : .84;
+            _scrim.Opacity = _accessibilitySettings.HighContrast ? 0 : .62;
+            UpdateAmbientBackground();
+            if (_achievementPage) Achievements(); else Details(_detail);
+            return;
+        }
         var home = _screen == "Inicio" && _detail is null;
         _background.Opacity = home ? 1 : .12; _scrim.Opacity = home ? 1 : 0; UpdateAmbientBackground();
         if (_screen == "Ajustes") { Settings(); return; }
@@ -1209,6 +1236,7 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Search && _modal is null) { Search(); return; }
         if (action == ControllerAction.Context && _modal is null) { if (_screen is ("Inicio" or "Biblioteca") && _focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game); return; }
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
+        if (_modal is null && _screen == "Perfil" && HandleConsoleProfileDirectionalInput(focused, action)) return;
         if (_modal is null && focused is Button { Tag: long } cover && _screen == "Biblioteca" && action is ControllerAction.Left or ControllerAction.Right)
         {
             var index = _covers.IndexOf(cover);

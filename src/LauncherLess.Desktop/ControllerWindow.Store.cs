@@ -158,6 +158,7 @@ public sealed partial class ControllerWindow
     {
         _bodyScroll.Visibility = Visibility.Collapsed; _storeRoot.Visibility = Visibility.Visible;
         _background.Source = null; _background.Opacity = .12; _scrim.Opacity = 0;
+        UpdateAmbientBackground();
         _storeMenu.Children.Clear(); _storeToolbar.Children.Clear(); _storeToolbarActions.Children.Clear(); _storeContent.Children.Clear();
         _storeHeroImage = null; _storeHeroTitle = null; _storeHeroPrice = null;
         _storeMenuButtons.Clear(); _storeToolbarButtons.Clear(); _storeItemButtons.Clear();
@@ -307,15 +308,20 @@ public sealed partial class ControllerWindow
 
     private void RenderControllerStoreDetail(ControllerStoreItem item)
     {
+        _background.Source = ResolveArtwork(item.Offer.HeroImageUrl ?? item.Offer.ImageUrl);
+        _background.Opacity = _accessibilitySettings.HighContrast ? 0 : .92;
+        _scrim.Opacity = _accessibilitySettings.HighContrast ? 0 : .62;
+        UpdateAmbientBackground();
+
         var back = StoreButton("Volver a las ofertas", BackControllerStore); back.Tag = "store:detail:back"; _storeContent.Children.Add(back);
         var grid = new Grid { Margin = new Thickness(0, 18, 0, 0) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Clamp(_storeRoot.ActualWidth * .27, 220, 430)) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var artwork = new Grid { Background = Brushes.Black };
+        var artwork = new Grid { Background = Brushes.Transparent };
         artwork.Children.Add(StorePlaceholder(item.Offer.Title, 48));
         artwork.Children.Add(StoreImage(item.Offer.ImageUrl, 720, Stretch.Uniform));
-        var art = new Border { Background = Brushes.Black, Child = artwork, BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(0) };
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(art, UsesModernConsolePresentation);
+        var art = new Border { Background = Brushes.Transparent, Child = artwork };
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(art, UsesModernConsolePresentation);
         Grid.SetColumn(art, 0); grid.Children.Add(art);
         var info = new StackPanel { Margin = new Thickness(30, 0, 15, 12) };
         info.Children.Add(RawText(item.Offer.Title, 34));
@@ -353,7 +359,7 @@ public sealed partial class ControllerWindow
         foreach (var action in actions.Children.OfType<Button>()) _storeItemButtons.Add(action);
         info.Children.Add(actions);
         var infoSurface = new Border { Child = info, Padding = new Thickness(22) };
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(infoSurface, UsesModernConsolePresentation);
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(infoSurface, UsesModernConsolePresentation);
         Grid.SetColumn(infoSurface, 1); grid.Children.Add(infoSurface); _storeContent.Children.Add(grid);
     }
 

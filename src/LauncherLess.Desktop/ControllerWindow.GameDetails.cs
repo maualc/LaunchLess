@@ -40,8 +40,8 @@ public sealed partial class ControllerWindow
         SetNextPreviewArtwork();
         var isDetail = _detail is not null;
         var home = _screen == "Inicio" && !isDetail;
-        _background.Opacity = isDetail ? .84 : home ? 1 : .12;
-        _scrim.Opacity = isDetail ? .91 : home ? 1 : 0;
+        _background.Opacity = _accessibilitySettings.HighContrast ? 0 : isDetail ? .84 : home ? 1 : .12;
+        _scrim.Opacity = _accessibilitySettings.HighContrast ? 0 : isDetail ? .62 : home ? 1 : 0;
         AnimateGamePreview();
         _notice.Text = "";
 
@@ -137,9 +137,7 @@ public sealed partial class ControllerWindow
         information.Children.Add(fullDescription);
         if (_partial) information.Children.Add(Text("Esta copia puede requerir teclado o ratón.", 18));
         var informationSurface = new Border { Child = information, Padding = new Thickness(20), Margin = new Thickness(0, 0, 0, 12) };
-        informationSurface.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
-        informationSurface.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-        informationSurface.BorderThickness = new Thickness(1);
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(informationSurface, UsesModernConsolePresentation);
         Grid.SetColumn(informationSurface, 0); layout.Children.Add(informationSurface);
 
         var actions = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -190,9 +188,7 @@ public sealed partial class ControllerWindow
         var achievementSummary = CreateAchievementSummary(game, false);
         actions.Children.Add(achievementSummary);
         var actionsSurface = new Border { Child = actions, Padding = new Thickness(20), Margin = new Thickness(0, 0, 0, 12) };
-        actionsSurface.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
-        actionsSurface.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-        actionsSurface.BorderThickness = new Thickness(1);
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(actionsSurface, UsesModernConsolePresentation);
         Grid.SetColumn(actionsSurface, 2); layout.Children.Add(actionsSurface);
         _body.Children.Add(layout);
 
@@ -230,6 +226,8 @@ public sealed partial class ControllerWindow
         panel.Children.Add(new TextBlock { Text = description, FontSize = 22, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 20) });
         panel.Children.Add(Button("Volver a la ficha", Dismiss));
         ShowModal(panel);
+        if (_modal is Border modalSurface)
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(modalSurface, UsesModernConsolePresentation);
     }
 
     private async Task RefreshDetailActionAsync(Game game, GameCopy copy, int generation)

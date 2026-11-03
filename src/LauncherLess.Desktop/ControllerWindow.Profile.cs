@@ -16,10 +16,71 @@ public sealed partial class ControllerWindow
     private const string ProfileAvatarKey = "profile.avatarPath";
     private const string ProfileScopeKey = "profile.consoleScope";
     private const string ProfileAvatarRelativePath = "profile/avatar.png";
+    private const string ProfileChooseImageTag = "profile:choose-image";
+    private const string ProfileRemoveImageTag = "profile:remove-image";
+    private const string ProfileRenameTag = "profile:rename";
+    private const string ProfileScopeTag = "profile-scope";
     private const int AvatarInputLimitBytes = 20 * 1024 * 1024;
     private const double AvatarCropViewport = 420;
     private int _profileSummaryGeneration;
+    private string _profileScopeReturnTag = ProfileChooseImageTag;
     private DateTime _profileLastSampleUtc;
+
+    private bool HandleConsoleProfileDirectionalInput(FrameworkElement? focused, ControllerAction action)
+    {
+        if (focused is not Button button || button.Tag is not string tag
+            || action is not (ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right))
+            return false;
+
+        if (tag == ProfileScopeTag)
+        {
+            if (action == ControllerAction.Right) return true;
+            if (action == ControllerAction.Left)
+            {
+                var target = FindProfileButton(_profileScopeReturnTag) ?? FindProfileButton(ProfileChooseImageTag);
+                if (target is not null) FocusProfileButton(target);
+                return true;
+            }
+            return false;
+        }
+
+        if (tag is not (ProfileChooseImageTag or ProfileRemoveImageTag or ProfileRenameTag)) return false;
+
+        if (action == ControllerAction.Right)
+        {
+            var selector = FindProfileButton(ProfileScopeTag);
+            if (selector is not null)
+            {
+                _profileScopeReturnTag = tag;
+                FocusProfileButton(selector);
+            }
+            return true;
+        }
+
+        string? targetTag = action switch
+        {
+            ControllerAction.Down when tag == ProfileChooseImageTag =>
+                FindProfileButton(ProfileRemoveImageTag) is null ? ProfileRenameTag : ProfileRemoveImageTag,
+            ControllerAction.Down when tag == ProfileRemoveImageTag => ProfileRenameTag,
+            ControllerAction.Up when tag == ProfileRenameTag =>
+                FindProfileButton(ProfileRemoveImageTag) is null ? ProfileChooseImageTag : ProfileRemoveImageTag,
+            ControllerAction.Up when tag == ProfileRemoveImageTag => ProfileChooseImageTag,
+            _ => null
+        };
+        if (targetTag is null) return false;
+        var next = FindProfileButton(targetTag);
+        if (next is not null) FocusProfileButton(next);
+        return true;
+    }
+
+    private Button? FindProfileButton(string tag) => Descendants(_body).OfType<Button>()
+        .FirstOrDefault(candidate => Equals(candidate.Tag, tag) && candidate.IsVisible && candidate.IsEnabled);
+
+    private static void FocusProfileButton(Button button)
+    {
+        button.Focus();
+        button.BringIntoView();
+    }
 
     private void ControllerProfileSampled(ControllerSample sample)
     {
@@ -85,11 +146,20 @@ public sealed partial class ControllerWindow
                     await _store.SetPreferenceAsync(ProfileScopeKey, value);
                     await LoadConsoleProfileSummaryAsync(generation, value, content, sideBySide: !singleColumn);
                 });
-            });
-        scopeSelector.Row.Margin = new Thickness(0, 4, 0, 10);
+            }, compact: true);
+        var summaryHeader = new Grid { Margin = new Thickness(0, 0, 0, 4) };
+        summaryHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        summaryHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var summaryTitle = Text("Resumen del jugador", 28);
+        summaryTitle.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(summaryTitle, 0);
+        summaryHeader.Children.Add(summaryTitle);
+        scopeSelector.Row.Margin = new Thickness(0);
         scopeSelector.Row.IsEnabled = false;
-        content.Children.Add(Text("Resumen del jugador", 28));
-        content.Children.Add(scopeSelector.Row);
+        scopeSelector.Row.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(scopeSelector.Row, 1);
+        summaryHeader.Children.Add(scopeSelector.Row);
+        content.Children.Add(summaryHeader);
 
         _ = InitializeProfileIdentityAsync(generation, avatar, initials, name, removeAvatar);
         _ = InitializeConsoleProfileSummaryAsync(generation, content, scopeSelector.Row, scopeSelector.UpdateValue, sideBySide: !singleColumn);
@@ -144,10 +214,14 @@ public sealed partial class ControllerWindow
             : new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
         Button? removeAvatarReference = null;
         var removeButton = Button("Quitar imagen", () => _ = Safe(() => RemoveProfileAvatarAsync(avatarElement, initialsElement, nameElement, removeAvatarReference)));
+        removeButton.Tag = ProfileRemoveImageTag;
+        removeButton.GotKeyboardFocus += (_, _) => _profileScopeReturnTag = ProfileRemoveImageTag;
         removeAvatarReference = removeButton;
         removeButton.IsEnabled = false;
         removeAvatar = removeButton;
         var chooseAvatar = Button("Elige una imagen desde este PC", () => ChooseProfileAvatar(avatarElement, initialsElement, removeButton));
+        chooseAvatar.Tag = ProfileChooseImageTag;
+        chooseAvatar.GotKeyboardFocus += (_, _) => _profileScopeReturnTag = ProfileChooseImageTag;
         chooseAvatar.FontSize = 16;
         chooseAvatar.MinHeight = 44;
         chooseAvatar.Padding = new Thickness(9, 6, 9, 6);
@@ -175,6 +249,8 @@ public sealed partial class ControllerWindow
             nameElement.Text = clean;
             initialsElement.Text = GetProfileInitials(clean);
         })));
+        renameButton.Tag = ProfileRenameTag;
+        renameButton.GotKeyboardFocus += (_, _) => _profileScopeReturnTag = ProfileRenameTag;
         StyleProfileAction(renameButton, horizontal);
         if (horizontal) renameButton.Margin = new Thickness(0);
         actions.Children.Add(renameButton);
@@ -280,7 +356,7 @@ public sealed partial class ControllerWindow
             return await _store.GetProfileForGamesAsync(gameIds);
         });
         if (!IsCurrentProfile(generation) || request != _profileSummaryGeneration) return;
-        while (content.Children.Count > 2) content.Children.RemoveAt(2);
+        while (content.Children.Count > 1) content.Children.RemoveAt(1);
         AddProfileMetrics(content, data);
         AddProfileActivity(content, data);
         if (sideBySide)

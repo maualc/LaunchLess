@@ -68,6 +68,13 @@ internal static class ConsoleComponents
         border.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleSectionSurface");
     }
 
+    public static void StyleDetailSurface(Border border, bool modern)
+    {
+        if (!modern) return;
+        border.CornerRadius = new CornerRadius(0);
+        border.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDetailSurface");
+    }
+
     public static Grid CreateRowContent(FrameworkElement leading, FrameworkElement main, FrameworkElement? trailing)
     {
         var grid = new Grid();

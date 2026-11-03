@@ -223,6 +223,12 @@
     <Setter Property="Padding" Value="20,16" />
   </Style>
 
+  <Style x:Key="ConsoleDetailSurface" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource DetailSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+
   <Style x:Key="ConsoleDialogSurface" TargetType="Border">
     <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
