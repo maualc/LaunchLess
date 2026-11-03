@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace LauncherLess.Desktop.Presentation;
 
@@ -15,6 +16,7 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private readonly DrawingVisual _frame = new();
     private bool _renderingSubscribed;
     private TimeSpan _lastRenderingTime = TimeSpan.MinValue;
+    private static readonly TimeSpan MinimumFrameInterval = TimeSpan.FromSeconds(1d / 40);
     private const int RibbonSegments = 60;
     private readonly Particle[] _waveParticles = CreateParticles(146, 76139, false);
     private readonly Particle[] _stars = CreateParticles(238, 95231, true);
@@ -47,6 +49,8 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private string _styleId = DefaultStyle;
     private readonly Point[] _ribbonUpper = new Point[RibbonSegments + 1];
     private readonly Point[] _ribbonLower = new Point[RibbonSegments + 1];
+    private BitmapSource? _starBackdrop;
+    private static BitmapSource[]? _starDots, _starHalos, _starFlares;
 
     public string StyleId
     {
@@ -103,8 +107,8 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private void RenderAnimationFrame(object? sender, EventArgs e)
     {
         if (e is not RenderingEventArgs rendering || rendering.RenderingTime == _lastRenderingTime) return;
-        // Cap high-refresh displays at 60 fps, without a second UI dispatcher timer.
-        if (_lastRenderingTime != TimeSpan.MinValue && rendering.RenderingTime - _lastRenderingTime < TimeSpan.FromMilliseconds(15)) return;
+        // Cap ambient redraws at 40 fps to reduce GPU work while keeping the motion smooth.
+        if (_lastRenderingTime != TimeSpan.MinValue && rendering.RenderingTime - _lastRenderingTime < MinimumFrameInterval) return;
         _lastRenderingTime = rendering.RenderingTime;
         RenderFrame();
     }
@@ -128,6 +132,11 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         seconds = ((seconds % Duration) + Duration) % Duration;
         var t = seconds / Duration * Tau;
         var stars = _styleId == "black-stars";
+        if (stars)
+        {
+            DrawStarFrame(dc, seconds, t);
+            return;
+        }
         var palette = _styleId switch
         {
             "blue-waves" => BlueWaves,
@@ -178,6 +187,95 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         dc.Pop();
     }
 
+    private void DrawStarFrame(DrawingContext dc, double seconds, double t)
+    {
+        // Rasterize only once, at the design resolution. All subsequent frames use
+        // shared textures: no radial shaders, opacity groups or ellipse tessellation.
+        if (_starBackdrop is null)
+        {
+            _starBackdrop = Rasterize(1280, 720, backdrop =>
+            {
+                backdrop.DrawRectangle(_starBase, null, new Rect(0, 0, 1280, 720));
+                DrawGlow(backdrop, BlackWaves.Glow, new Point(1280 * .35, 198), 640, 352, .012);
+                backdrop.DrawRectangle(_vignette, null, new Rect(0, 0, 1280, 720));
+            });
+        }
+        _starDots ??= AlphaTextures(Rasterize(16, 16, sprite => sprite.DrawEllipse(_whiteDot, null, new Point(8, 8), 6, 6)));
+        _starHalos ??= AlphaTextures(Rasterize(32, 32, sprite => sprite.DrawEllipse(_whiteGlow, null, new Point(16, 16), 16, 16)));
+        _starFlares ??= AlphaTextures(Rasterize(32, 32, sprite =>
+        {
+            sprite.DrawLine(_sparklePen, new Point(1, 16), new Point(31, 16));
+            sprite.DrawLine(_sparklePen, new Point(16, 3.25), new Point(16, 28.75));
+        }));
+
+        dc.PushTransform(new ScaleTransform(RenderSize.Width / 1280, RenderSize.Height / 720));
+        dc.DrawImage(_starBackdrop, new Rect(0, 0, 1280, 720));
+        foreach (var p in _stars)
+        {
+            var x = (p.X + .009 * Math.Sin(t + p.Phase)) * 1280;
+            var y = (p.Y + .012 * Math.Cos(t + p.Phase)) * 720;
+            var pulse = (1 + Math.Sin(t * p.Frequency + p.Phase)) / 2;
+            var opacity = p.Alpha * (.52 + .48 * Math.Pow(pulse, 4));
+            // The vignette is baked into the backdrop; attenuate sprites locally
+            // instead of blending another full-screen translucent gradient.
+            var attenuation = StarVignette(x, y);
+            if (p.Bright)
+            {
+                DrawTexture(dc, _starHalos, x, y, p.Radius * 6, opacity * .42 * attenuation);
+                var flare = Math.Pow(pulse, 12);
+                DrawTexture(dc, _starFlares, x, y, (2.2 + flare * 6.5) * 16 / 15,
+                    opacity * (.25 + flare * .52) * attenuation);
+            }
+            DrawTexture(dc, _starDots, x, y, p.Radius * 8 / 6,
+                (p.Bright ? Math.Min(.95, opacity * 1.7) : opacity) * attenuation);
+        }
+        DrawMeteor(dc, seconds, 10.5, .82, .14, Colors.White, true);
+        DrawMeteor(dc, seconds, 34.2, .60, .22, Colors.White, true);
+        dc.Pop();
+    }
+
+    private static double StarVignette(double x, double y)
+    {
+        var dx = (x / 1280 - .5) / .7;
+        var dy = (y / 720 - .48) / 1.24;
+        return 1 - Math.Clamp((Math.Sqrt(dx * dx + dy * dy) - .16) / .84, 0, 1) * (140d / 255);
+    }
+
+    private static void DrawTexture(DrawingContext dc, BitmapSource[] textures, double x, double y, double radius, double opacity)
+    {
+        var alpha = Math.Clamp((int)Math.Round(opacity * 255), 0, 255);
+        if (alpha != 0) dc.DrawImage(textures[alpha], new Rect(x - radius, y - radius, radius * 2, radius * 2));
+    }
+
+    private static BitmapSource Rasterize(int width, int height, Action<DrawingContext> draw)
+    {
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen()) draw(dc);
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    private static BitmapSource[] AlphaTextures(BitmapSource source)
+    {
+        // Bake alpha into premultiplied pixels, avoiding a separate WPF opacity
+        // surface for every star. The complete shared cache is under 3 MB.
+        var stride = source.PixelWidth * 4;
+        var original = new byte[stride * source.PixelHeight];
+        source.CopyPixels(original, stride, 0);
+        var pixels = new byte[original.Length];
+        var textures = new BitmapSource[256];
+        for (var alpha = 0; alpha < textures.Length; alpha++)
+        {
+            for (var i = 0; i < pixels.Length; i++) pixels[i] = (byte)((original[i] * alpha + 127) / 255);
+            var texture = BitmapSource.Create(source.PixelWidth, source.PixelHeight, 96, 96, PixelFormats.Pbgra32, null, pixels, stride);
+            texture.Freeze();
+            textures[alpha] = texture;
+        }
+        return textures;
+    }
+
     private void DrawRibbons(DrawingContext dc, double t, WavePalette palette)
     {
         for (var band = 0; band < 5; band++)
@@ -220,7 +318,7 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         var tail = new Point(head.X + 115, head.Y - 38);
         var color = meteorColor;
         var brush = new LinearGradientBrush(color, Color.FromArgb(0, color.R, color.G, color.B), head, tail) { MappingMode = BrushMappingMode.Absolute };
-        dc.PushOpacity(Math.Sin(q * Math.PI) * (stars ? .52 : .30));
+        dc.PushOpacity(Math.Sin(q * Math.PI) * (stars ? .52 * StarVignette(head.X, head.Y) : .30));
         dc.DrawLine(new Pen(brush, 1.15), head, tail);
         dc.Pop();
     }
