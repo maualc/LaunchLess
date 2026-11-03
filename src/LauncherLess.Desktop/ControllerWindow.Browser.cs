@@ -871,7 +871,7 @@ public sealed partial class ControllerWindow
         if (x != 0 || y != 0) MoveBrowserPointer(new Point(position.X + x * 1050 * elapsed, position.Y + y * 1050 * elapsed));
         if (_browserChromePointer.Update(_browserRoot, _browserPointer ?? position, down)) { ReleaseBrowserMouse(); return; }
         var scrollX = BrowserAxis(sample.RightX) * 2400 * (float)elapsed + _browserScrollX;
-        var scrollY = BrowserAxis(sample.RightY) * 2400 * (float)elapsed + _browserScrollY;
+        var scrollY = -BrowserAxis(sample.RightY) * 2400 * (float)elapsed + _browserScrollY;
         var wheelX = (int)(scrollX / 120) * 120; var wheelY = (int)(scrollY / 120) * 120;
         _browserScrollX = scrollX - wheelX; _browserScrollY = scrollY - wheelY;
         if (wheelX != 0) SendBrowserWheel(CoreWebView2MouseEventKind.HorizontalWheel, wheelX);

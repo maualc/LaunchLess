@@ -3546,4 +3546,5 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_b2ec72e801ddb9a2a127" xml:space="preserve"><value>Estimated transfer: {0}</value></data>
   <data name="T_415d11129c20600d2c89" xml:space="preserve"><value>Verifying files · {0}%</value></data>
   <data name="T_0451157dd8bd84a17cac" xml:space="preserve"><value>Enter a fully qualified destination path.</value></data>
+  <data name="T_c03d517df3a8ca612548" xml:space="preserve"><value>Scroll</value></data>
 </root>

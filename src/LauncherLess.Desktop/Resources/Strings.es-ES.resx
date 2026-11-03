@@ -3546,4 +3546,5 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_b2ec72e801ddb9a2a127" xml:space="preserve"><value>Descarga estimada: {0}</value></data>
   <data name="T_415d11129c20600d2c89" xml:space="preserve"><value>Verificando archivos · {0}%</value></data>
   <data name="T_0451157dd8bd84a17cac" xml:space="preserve"><value>Indica una ruta de destino completa.</value></data>
+  <data name="T_c03d517df3a8ca612548" xml:space="preserve"><value>Desplazarse</value></data>
 </root>

@@ -144,10 +144,19 @@ public sealed partial class ControllerWindow : Window
         header.Children.Add(_searchExpansion);
         DockPanel.SetDock(header, Dock.Top); _shell.Children.Add(header); _clock.Text = DateTime.Now.ToString("HH:mm");
         _bodyScroll.Content = _body;
+        _body.AddHandler(FrameworkElement.RequestBringIntoViewEvent,
+            new RequestBringIntoViewEventHandler((_, args) =>
+            {
+                if (_screen == "Perfil") args.Handled = true;
+            }), true);
         _bodyScroll.ScrollChanged += (_, args) =>
         {
             if (_modal is null && _bodyScroll.Visibility == Visibility.Visible && _screen != "Ajustes")
                 _viewScrollOffsets[CurrentScrollKey] = args.VerticalOffset;
+        };
+        _bodyScroll.PreviewMouseWheel += (_, args) =>
+        {
+            if (_screen == "Perfil") args.Handled = true;
         };
         _bodyScroll.SizeChanged += BodyScroll_SizeChanged;
         _contentHost.Children.Add(_bodyScroll); InitializeControllerStoreSurface(); InitializeControllerBrowserSurface(); _contentHost.Children.Add(_browserRoot); _shell.Children.Add(_contentHost);
@@ -583,7 +592,8 @@ public sealed partial class ControllerWindow : Window
     {
         _achievementSummaryCancellation?.Cancel();
         _libraryPager.HorizontalAlignment = HorizontalAlignment.Right;
-        _bodyScroll.VerticalScrollBarVisibility = _screen == "Biblioteca" ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+        _bodyScroll.VerticalScrollBarVisibility = _screen == "Biblioteca" ? ScrollBarVisibility.Disabled
+            : _screen == "Perfil" ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
         ApplyConsoleShellPresentation();
         ClearBindings(); _body.Children.Clear(); _covers.Clear();
         _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
@@ -1307,6 +1317,7 @@ public sealed partial class ControllerWindow : Window
         _hints.Children.Clear();
         AddActionHint(confirmButton, playStation, keyboardVisible ? "Escribir" : browser ? "Clic" : "Aceptar");
         AddActionHint(cancelButton, playStation, keyboardVisible ? "Cerrar" : browser ? "Atrás" : "Volver");
+        if (_screen == "Perfil") AddTextActionHint("R2", "Desplazarse");
         if (browser || keyboardVisible)
         {
             AddActionHint(2, playStation, keyboardVisible ? "Borrar" : "Controles"); AddActionHint(3, playStation, keyboardVisible ? "Espacio" : "Buscar/teclado");
@@ -1322,6 +1333,13 @@ public sealed partial class ControllerWindow : Window
         }) : null;
         if (face is not null) group.Children.Add(face);
         else group.Children.Add(new TextBlock { Text = new[] { "A", "B", "X", "Y" }[button], FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Brushes.White, Width = 23, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        group.Children.Add(new TextBlock { Text = LocalizationService.Translate(action), FontSize = 15, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) });
+        _hints.Children.Add(group);
+    }
+    private void AddTextActionHint(string control, string action)
+    {
+        var group = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 5) };
+        group.Children.Add(new TextBlock { Text = control, FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Brushes.White, MinWidth = 30, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
         group.Children.Add(new TextBlock { Text = LocalizationService.Translate(action), FontSize = 15, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) });
         _hints.Children.Add(group);
     }

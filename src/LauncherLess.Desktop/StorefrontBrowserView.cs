@@ -382,7 +382,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         {
             if (_chromePointer.Update(this, _pointer, sample.Actions.Contains(ControllerAction.Confirm))) { ReleaseMouse(); return; }
             SendMouse(CoreWebView2MouseEventKind.Move);
-            _scrollX += WebViewInput.Axis(sample.RightX) * 2400 * seconds; _scrollY += WebViewInput.Axis(sample.RightY) * 2400 * seconds;
+            _scrollX += WebViewInput.Axis(sample.RightX) * 2400 * seconds; _scrollY -= WebViewInput.Axis(sample.RightY) * 2400 * seconds;
             var x = (int)(_scrollX / 120) * 120; var y = (int)(_scrollY / 120) * 120;
             if (x != 0) { SendMouse(CoreWebView2MouseEventKind.HorizontalWheel, unchecked((uint)x)); _scrollX -= x; }
             if (y != 0) { SendMouse(CoreWebView2MouseEventKind.Wheel, unchecked((uint)y)); _scrollY -= y; }
