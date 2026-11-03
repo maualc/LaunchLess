@@ -143,8 +143,16 @@ public sealed partial class ControllerWindow
                 return true;
             });
         AddSettingsChoice(page, "background", "Fondo de consola", "Selecciona uno de los fondos disponibles.",
-            LocalizationService.Translate(_ambientStyle switch { "blue-waves" => "Ondas azules", "black-stars" => "Negro estelar", _ => "Ondas negras" }), "Pantalla", [
-                ("black-waves", "Ondas negras"), ("blue-waves", "Ondas azules"), ("black-stars", "Negro estelar")], async value =>
+            LocalizationService.Translate(_ambientStyle switch
+            {
+                "blue-waves" => "Ondas azules",
+                "pink-waves" => "Ondas rosas",
+                "red-waves" => "Ondas rojas",
+                "black-stars" => "Negro estelar",
+                _ => "Ondas negras"
+            }), "Pantalla", [
+                ("black-waves", "Ondas negras"), ("blue-waves", "Ondas azules"),
+                ("pink-waves", "Ondas rosas"), ("red-waves", "Ondas rojas"), ("black-stars", "Negro estelar")], async value =>
             {
                 if (!await SaveControllerPreferenceAsync(ConsoleAmbientBackground.PreferenceKey, value, settings => settings)) return false;
                 _ambientStyle = ConsoleAmbientBackground.NormalizeStyle(value);

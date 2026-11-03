@@ -16,21 +16,29 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private readonly DispatcherTimer _timer;
     private readonly Particle[] _waveParticles = CreateParticles(146, 76139, false);
     private readonly Particle[] _stars = CreateParticles(238, 95231, true);
-    private readonly Brush _blackBase = Linear("#121315", "#070809", "#020304");
-    private readonly Brush _blueBase = Linear("#125E95", "#092F68", "#020C2C");
+    private static readonly WavePalette BlackWaves = new(
+        Linear("#121315", "#070809", "#020304"), Glow(Color.FromRgb(215, 218, 222)),
+        Ribbon(Color.FromArgb(6, 160, 165, 174), Color.FromArgb(19, 175, 181, 190), Color.FromArgb(9, 94, 102, 115), Color.FromArgb(0, 120, 128, 140)),
+        Pen(Color.FromArgb(19, 205, 211, 222), 1), Pen(Color.FromArgb(11, 205, 211, 222), .7), Solid(Color.FromRgb(210, 215, 224)),
+        Colors.White, .15, 112, 1, false);
+    private static readonly WavePalette BlueWaves = new(
+        Linear("#125E95", "#092F68", "#020C2C"), Glow(Color.FromRgb(109, 199, 255)),
+        Ribbon(Color.FromArgb(18, 80, 183, 255), Color.FromArgb(43, 100, 205, 255), Color.FromArgb(23, 37, 115, 239), Color.FromArgb(0, 44, 95, 219)),
+        Pen(Color.FromArgb(69, 117, 218, 255), 1.1), Pen(Color.FromArgb(33, 117, 218, 255), 1.1), Solid(Color.FromRgb(109, 199, 255)),
+        Color.FromRgb(148, 222, 255), .24, 117, .35, true);
+    private static readonly WavePalette PinkWaves = new(
+        Linear("#5B194B", "#33113D", "#0D0716"), Glow(Color.FromRgb(255, 133, 211)),
+        Ribbon(Color.FromArgb(20, 255, 93, 184), Color.FromArgb(49, 255, 132, 209), Color.FromArgb(27, 222, 57, 169), Color.FromArgb(0, 152, 31, 112)),
+        Pen(Color.FromArgb(73, 255, 174, 226), 1.1), Pen(Color.FromArgb(38, 255, 139, 213), 1.1), Solid(Color.FromRgb(255, 191, 231)),
+        Color.FromRgb(255, 205, 239), .24, 117, .35, true);
+    private static readonly WavePalette RedWaves = new(
+        Linear("#561D26", "#320F18", "#10070D"), Glow(Color.FromRgb(255, 116, 124)),
+        Ribbon(Color.FromArgb(21, 255, 73, 83), Color.FromArgb(50, 255, 112, 119), Color.FromArgb(28, 224, 44, 65), Color.FromArgb(0, 156, 18, 37)),
+        Pen(Color.FromArgb(76, 255, 161, 163), 1.1), Pen(Color.FromArgb(40, 255, 116, 124), 1.1), Solid(Color.FromRgb(255, 184, 187)),
+        Color.FromRgb(255, 202, 203), .24, 117, .35, true);
     private readonly Brush _starBase = Linear("#090909", "#030303", "#000000");
-    private readonly Brush _silverGlow = Glow(Color.FromRgb(215, 218, 222));
-    private readonly Brush _blueGlow = Glow(Color.FromRgb(109, 199, 255));
     private readonly Brush _whiteGlow = Glow(Colors.White);
-    private readonly Brush _silverRibbon = Ribbon(false);
-    private readonly Brush _blueRibbon = Ribbon(true);
-    private readonly Pen _silverUpper = Pen(Color.FromArgb(19, 205, 211, 222), 1);
-    private readonly Pen _silverLower = Pen(Color.FromArgb(11, 205, 211, 222), .7);
-    private readonly Pen _blueUpper = Pen(Color.FromArgb(69, 117, 218, 255), 1.1);
-    private readonly Pen _blueLower = Pen(Color.FromArgb(33, 117, 218, 255), 1.1);
     private readonly Pen _sparklePen = Pen(Colors.White, .65);
-    private readonly Brush _silverDot = Solid(Color.FromRgb(210, 215, 224));
-    private readonly Brush _blueDot = Solid(Color.FromRgb(109, 199, 255));
     private readonly Brush _whiteDot = Solid(Color.FromRgb(242, 242, 242));
     private readonly Brush _vignette = Vignette();
     private bool _playbackEnabled, _disposed;
@@ -44,7 +52,7 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         set { var style = NormalizeStyle(value); if (_styleId == style) return; _styleId = style; InvalidateVisual(); }
     }
 
-    public static string NormalizeStyle(string? value) => value is "blue-waves" or "black-stars" ? value : DefaultStyle;
+    public static string NormalizeStyle(string? value) => value is "blue-waves" or "pink-waves" or "red-waves" or "black-stars" ? value : DefaultStyle;
 
     public ConsoleAmbientBackground()
     {
@@ -87,29 +95,35 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         if (RenderSize.Width <= 0 || RenderSize.Height <= 0) return;
         seconds = ((seconds % Duration) + Duration) % Duration;
         var t = seconds / Duration * Tau;
-        var blue = _styleId == "blue-waves";
         var stars = _styleId == "black-stars";
+        var palette = _styleId switch
+        {
+            "blue-waves" => BlueWaves,
+            "pink-waves" => PinkWaves,
+            "red-waves" => RedWaves,
+            _ => BlackWaves
+        };
         dc.PushTransform(new ScaleTransform(RenderSize.Width / 1280, RenderSize.Height / 720));
-        dc.DrawRectangle(stars ? _starBase : blue ? _blueBase : _blackBase, null, new Rect(0, 0, 1280, 720));
+        dc.DrawRectangle(stars ? _starBase : palette.Base, null, new Rect(0, 0, 1280, 720));
         if (!stars)
         {
-            DrawGlow(dc, blue ? _blueGlow : _silverGlow, new Point(1280 * (.17 + .025 * Math.Cos(t)), 47), 794, 572, blue ? .24 : .15);
-            DrawRibbons(dc, t, blue);
+            DrawGlow(dc, palette.Glow, new Point(1280 * (.17 + .025 * Math.Cos(t)), 47), 794, 572, palette.AtmosphereOpacity);
+            DrawRibbons(dc, t, palette);
         }
-        else DrawGlow(dc, _silverGlow, new Point(1280 * (.35 + .03 * Math.Cos(t)), 198), 640, 352, .012);
+        else DrawGlow(dc, BlackWaves.Glow, new Point(1280 * (.35 + .03 * Math.Cos(t)), 198), 640, 352, .012);
         var particles = stars ? _stars : _waveParticles;
         for (var i = 0; i < particles.Length; i++)
         {
             var p = particles[i];
-            var x = (p.X + (stars ? .009 : .025) * Math.Sin((blue || stars ? 1 : p.Frequency) * t + p.Phase)) * 1280;
-            var baseline = !blue && !stars && i >= 112 ? .52 + .13 * Math.Sin(p.X * 5.2 + p.Phase * .15) + (p.Y - .5) * .32 : p.Y;
+            var x = (p.X + (stars ? .009 : .025) * Math.Sin((palette.FluidMotion || stars ? 1 : p.Frequency) * t + p.Phase)) * 1280;
+            var baseline = !palette.FluidMotion && !stars && i >= 112 ? .52 + .13 * Math.Sin(p.X * 5.2 + p.Phase * .15) + (p.Y - .5) * .32 : p.Y;
             var y = (baseline + (stars ? .012 : .027) * Math.Cos(t + p.Phase)) * 720;
             var pulse = (1 + Math.Sin(t * p.Frequency + p.Phase)) / 2;
-            var opacity = stars || blue ? p.Alpha * (.52 + .48 * Math.Pow(pulse, stars ? 4 : 2)) : p.Alpha * (.68 + .32 * Math.Sin(t * p.Frequency + p.Phase));
+            var opacity = stars || palette.FluidMotion ? p.Alpha * (.52 + .48 * Math.Pow(pulse, stars ? 4 : 2)) : p.Alpha * (.68 + .32 * Math.Sin(t * p.Frequency + p.Phase));
             var center = new Point(x, y);
-            if (!stars && i >= (blue ? 117 : 112))
+            if (!stars && i >= palette.RibbonParticleThreshold)
             {
-                DrawGlow(dc, blue ? _blueGlow : _silverGlow, center, p.Radius * 3, p.Radius * 3, opacity * (blue ? .35 : 1));
+                DrawGlow(dc, palette.Glow, center, p.Radius * 3, p.Radius * 3, opacity * palette.RibbonParticleOpacity);
                 continue;
             }
             if (p.Bright)
@@ -123,16 +137,16 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
                 dc.Pop();
             }
             dc.PushOpacity(p.Bright ? Math.Min(.95, opacity * 1.7) : opacity);
-            dc.DrawEllipse(stars ? _whiteDot : blue ? _blueDot : _silverDot, null, center, p.Radius, p.Radius);
+            dc.DrawEllipse(stars ? _whiteDot : palette.Dot, null, center, p.Radius, p.Radius);
             dc.Pop();
         }
-        DrawMeteor(dc, seconds, 10.5, .82, .14, blue, stars);
-        DrawMeteor(dc, seconds, 34.2, .60, .22, blue, stars);
+        DrawMeteor(dc, seconds, 10.5, .82, .14, stars ? Colors.White : palette.MeteorColor, stars);
+        DrawMeteor(dc, seconds, 34.2, .60, .22, stars ? Colors.White : palette.MeteorColor, stars);
         dc.DrawRectangle(_vignette, null, new Rect(0, 0, 1280, 720));
         dc.Pop();
     }
 
-    private void DrawRibbons(DrawingContext dc, double t, bool blue)
+    private void DrawRibbons(DrawingContext dc, double t, WavePalette palette)
     {
         for (var band = 0; band < 5; band++)
         {
@@ -153,9 +167,9 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
                 for (var n = 179; n >= 0; n--) context.LineTo(lower[n], true, false);
             }
             fill.Freeze();
-            dc.DrawGeometry(blue ? _blueRibbon : _silverRibbon, null, fill);
-            DrawEdge(dc, upper, blue ? _blueUpper : _silverUpper);
-            DrawEdge(dc, lower, blue ? _blueLower : _silverLower);
+            dc.DrawGeometry(palette.Ribbon, null, fill);
+            DrawEdge(dc, upper, palette.UpperEdge);
+            DrawEdge(dc, lower, palette.LowerEdge);
         }
     }
 
@@ -166,13 +180,13 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         line.Freeze(); dc.DrawGeometry(null, pen, line);
     }
 
-    private void DrawMeteor(DrawingContext dc, double seconds, double start, double x0, double y0, bool blue, bool stars)
+    private void DrawMeteor(DrawingContext dc, double seconds, double start, double x0, double y0, Color meteorColor, bool stars)
     {
         var q = (seconds - start) / 1.7;
         if (q < 0 || q > 1) return;
         var head = new Point((x0 - q * .27) * 1280, (y0 + q * .16) * 720);
         var tail = new Point(head.X + 115, head.Y - 38);
-        var color = blue ? Color.FromRgb(148, 222, 255) : Colors.White;
+        var color = meteorColor;
         var brush = new LinearGradientBrush(color, Color.FromArgb(0, color.R, color.G, color.B), head, tail) { MappingMode = BrushMappingMode.Absolute };
         dc.PushOpacity(Math.Sin(q * Math.PI) * (stars ? .52 : .30));
         dc.DrawLine(new Pen(brush, 1.15), head, tail);
@@ -200,13 +214,13 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         brush.GradientStops.Add(new GradientStop(Color.FromArgb(0, color.R, color.G, color.B), 1));
         brush.Freeze(); return brush;
     }
-    private static Brush Ribbon(bool blue)
+    private static Brush Ribbon(Color first, Color middle, Color deep, Color end)
     {
         var brush = new LinearGradientBrush { StartPoint = new Point(0, 180), EndPoint = new Point(0, 648), MappingMode = BrushMappingMode.Absolute };
-        brush.GradientStops.Add(new GradientStop(blue ? Color.FromArgb(18, 80, 183, 255) : Color.FromArgb(6, 160, 165, 174), 0));
-        brush.GradientStops.Add(new GradientStop(blue ? Color.FromArgb(43, 100, 205, 255) : Color.FromArgb(19, 175, 181, 190), .43));
-        brush.GradientStops.Add(new GradientStop(blue ? Color.FromArgb(23, 37, 115, 239) : Color.FromArgb(9, 94, 102, 115), .78));
-        brush.GradientStops.Add(new GradientStop(blue ? Color.FromArgb(0, 44, 95, 219) : Color.FromArgb(0, 120, 128, 140), 1));
+        brush.GradientStops.Add(new GradientStop(first, 0));
+        brush.GradientStops.Add(new GradientStop(middle, .43));
+        brush.GradientStops.Add(new GradientStop(deep, .78));
+        brush.GradientStops.Add(new GradientStop(end, 1));
         brush.Freeze(); return brush;
     }
     private static Brush Vignette()
@@ -230,6 +244,8 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         }
         return result;
     }
+    private readonly record struct WavePalette(Brush Base, Brush Glow, Brush Ribbon, Pen UpperEdge, Pen LowerEdge,
+        Brush Dot, Color MeteorColor, double AtmosphereOpacity, int RibbonParticleThreshold, double RibbonParticleOpacity, bool FluidMotion);
     private readonly record struct Particle(double X, double Y, double Phase, double Radius, double Alpha, int Frequency, bool Bright);
 
     public void Dispose() { if (_disposed) return; _disposed = true; StopPlayback(); _timer.Tick -= Tick; }
