@@ -1,5 +1,8 @@
 using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop;
+using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Offers;
+using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Offers;
 using Microsoft.Data.Sqlite;
 using System.IO;
@@ -23,6 +26,7 @@ internal static partial class Program
             Check(OfferMoney.FromApi(document.RootElement) is null, "Precio negativo rechazado como dato de proveedor inválido");
 
         RunOfferEditorialSelectorChecks();
+        RunControllerStoreBannerSelectionChecks();
 
         var gamerJson = """
             [
@@ -382,6 +386,73 @@ internal static partial class Program
         shelf.SetOffers(shelfOffers.Take(2));
         Check(shelf.Items.Count == 1 && shelf.PageCount == 1 && !shelf.NextPageCommand.CanExecute(null),
             "Una sección incompleta muestra únicamente juegos reales y limita la paginación");
+    }
+
+    private static void RunControllerStoreBannerSelectionChecks()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var service = new ControllerStoreCatalogService(new OfferEditorialSelector(new OfferPopularityCatalog(
+        [
+            new PopularGameIdentity("Known Moderate", "100", 1, "top_reviewed_1000", [])
+        ])));
+        var moderate = EditorialDiscount("Known Moderate", 55, now, provider: "SteamStore", offerId: "app:100",
+            steamAppId: "100", store: "Steam", canonicalId: "known-moderate");
+        var highest = EditorialDiscount("Unknown Extreme", 97, now, provider: "GogCatalog", offerId: "extreme",
+            store: "GOG.com", canonicalId: "extreme");
+        var sameProductAlternateStore = EditorialDiscount("Unknown Extreme", 70, now, provider: "SteamStore", offerId: "app:200",
+            steamAppId: "200", store: "Steam", canonicalId: "extreme") with { HeroImageUrl = "wide-banner-fixture" };
+        var items = new[]
+        {
+            BannerItem(moderate, "canonical:known-moderate", ControllerSupport.Full),
+            BannerItem(highest, "canonical:extreme", ControllerSupport.Unknown),
+            BannerItem(sameProductAlternateStore, "canonical:extreme", ControllerSupport.Unknown)
+        };
+        var snapshot = service.Create(items, new Dictionary<string, DateTimeOffset>
+        {
+            ["SteamStore"] = now.AddHours(-1), ["GogCatalog"] = now.AddHours(-9)
+        }, false, false, "fixture", now);
+        Check(!snapshot.Featured.Any(item => item.OfferKey == highest.StableKey)
+            && service.SelectBestBannerDiscount(snapshot, new())?.Offer.OfferId == "extreme",
+            "El banner elige el mayor descuento de todo el catálogo aunque no sea el destacado editorial");
+        Check(service.SelectBestBannerDiscount(snapshot, new(Store: "Steam"))?.Offer.OfferId == "app:200",
+            "El banner respeta el filtro activo de tienda");
+        Check(service.SelectBestBannerDiscount(snapshot, new(Support: ControllerStoreSupportFilter.Supported))?.Offer.OfferId == "app:100",
+            "El banner respeta el filtro activo de compatibilidad");
+        Check(service.SelectBestBannerDiscount(service.Create(items.Reverse(), null, false, false, "fixture", now), new())?.Offer.OfferId == "extreme",
+            "La selección del banner permanece estable al cambiar el orden de entrada");
+
+        var resolveArtwork = typeof(ControllerWindow).GetMethod("ResolveStoreBannerArtwork",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var artwork = ((string? WideImage, string? CoverImage))resolveArtwork.Invoke(null, [snapshot, items[1]])!;
+        Check(artwork.WideImage == "wide-banner-fixture" && artwork.CoverImage == "https://cdn.test/game.jpg",
+            "El banner toma la imagen panorámica de una oferta de la misma identidad de juego y conserva la portada de respaldo");
+        var steamBanner = EditorialDiscount("Steam Banner", 60, now, provider: "SteamStore", offerId: "app:321", steamAppId: "321")
+            with { HeroImageUrl = null };
+        var steamBannerItem = BannerItem(steamBanner, "steam:321", ControllerSupport.Unknown);
+        var steamArtwork = ((string? WideImage, string? CoverImage))resolveArtwork.Invoke(null, [snapshot, steamBannerItem])!;
+        Check(steamArtwork.WideImage == "https://cdn.akamai.steamstatic.com/steam/apps/321/header.jpg",
+            "Una oferta de Steam con App ID verificado usa su cabecera panorámica");
+
+        var tiedItems = new[]
+        {
+            BannerItem(EditorialDiscount("Alpha Tie", 80, now, offerId: "alpha"), "alpha", ControllerSupport.Unknown),
+            BannerItem(EditorialDiscount("Beta Tie", 80, now, offerId: "beta"), "beta", ControllerSupport.Unknown)
+        };
+        Check(service.SelectBestBannerDiscount(service.Create(tiedItems.Reverse(), null, false, false, "fixture", now), new())?.Offer.OfferId == "alpha",
+            "Los descuentos máximos empatados se resuelven de forma estable por título");
+
+        var invalid = new[]
+        {
+            BannerItem(EditorialDiscount("Zero Price", 100, now, offerId: "zero", currentPrice: new OfferMoney(0, "EUR", 2)), "zero", ControllerSupport.Unknown),
+            BannerItem(EditorialDiscount("DLC", 100, now, offerId: "dlc", productKind: OfferProductKind.Dlc), "dlc", ControllerSupport.Unknown),
+            BannerItem(EditorialDiscount("Expired", 100, now, offerId: "expired", end: now.AddSeconds(-1)), "expired", ControllerSupport.Unknown),
+            BannerItem(EditorialGiveaway("Free Game", now, "free", end: now.AddDays(1)), "free", ControllerSupport.Unknown)
+        };
+        Check(service.SelectBestBannerDiscount(service.Create(invalid, null, false, false, "fixture", now), new()) is null,
+            "El banner no muestra regalos, contenido adicional, ofertas caducadas ni precios cero como descuentos");
+
+        static ControllerStoreItem BannerItem(GameOffer offer, string productKey, ControllerSupport support) =>
+            new(offer, offer.StableKey, productKey, false, null, support, null);
     }
 
     private static GameOffer EditorialDiscount(

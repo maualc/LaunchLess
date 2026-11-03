@@ -59,6 +59,7 @@ internal static partial class Program
             try { RunStoreAuthenticationChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones de autenticación de tiendas."); return 0; }
             catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
         }
+        if (args.Contains("--controller-store-banner")) return RunControllerStoreBannerChecks();
         if (args.Contains("--resilience"))
         {
             try { RunResilienceChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones de resiliencia."); return 0; }

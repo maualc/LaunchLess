@@ -20,6 +20,172 @@ internal static partial class Program
         public HashSet<ControllerAction> Read() => [];
         public void Dispose() { }
     }
+
+    private static int RunControllerStoreBannerChecks()
+    {
+        Application? app = null;
+        try
+        {
+            app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
+            var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
+            app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(
+                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">"
+                + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            var task = RunControllerStoreBannerChecksAsync();
+            while (!task.IsCompleted)
+            {
+                var frame = new DispatcherFrame();
+                Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                Dispatcher.PushFrame(frame);
+            }
+            task.GetAwaiter().GetResult();
+            Console.WriteLine($"PASS: {_checks} comprobaciones del banner de Ofertas en consola.");
+            return 0;
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error);
+            return 1;
+        }
+        finally { app?.Shutdown(); }
+    }
+
+    private static async Task RunControllerStoreBannerChecksAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        using var steamHttp = new System.Net.Http.HttpClient(new FakeHandler((_, _) => Json("{}")));
+        using var steamApi = new SteamWebApiClient(steamHttp);
+        var vm = new LauncherLess.Desktop.ViewModels.MainViewModel(library.Store,
+            new GameLaunchService(library.Store), new SteamIntegrationService(library.Store, steamApi),
+            new SteamCredentialStore(library.Store), library.DatabasePath);
+        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { });
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var imageDirectory = Path.Combine(Path.GetTempPath(), "launcherless-banner-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(imageDirectory);
+        var coverPath = Path.Combine(imageDirectory, "cover.png");
+        var widePath = Path.Combine(imageDirectory, "wide.png");
+        SaveImage(coverPath, 20, 80, 180);
+        SaveImage(widePath, 180, 80, 20);
+        try
+        {
+            window.Width = 1280; window.Height = 720; window.Show();
+            await Task.Delay(450);
+            window.UpdateLayout();
+
+            var now = DateTimeOffset.UtcNow;
+            var bannerOffer = EditorialDiscount("Banner Best Discount", 95, now, provider: "GogCatalog",
+                offerId: "banner-best", canonicalId: "banner-game") with { ImageUrl = coverPath, HeroImageUrl = null };
+            var bannerCompanion = EditorialDiscount("Banner Best Discount", 80, now, provider: "SteamStore",
+                offerId: "banner-companion", steamAppId: "12345", canonicalId: "banner-game") with
+            {
+                ImageUrl = null,
+                HeroImageUrl = widePath
+            };
+            var otherOffer = EditorialDiscount("Other Discount", 55, now, offerId: "other", canonicalId: "other-game")
+                with { ImageUrl = coverPath };
+            var bannerItem = StoreItem(bannerOffer, "canonical:banner-game");
+            var companionItem = StoreItem(bannerCompanion, "canonical:banner-game");
+            var otherItem = StoreItem(otherOffer, "canonical:other-game");
+            var popularity = OfferPopularityCatalog.LoadBuiltIn();
+            var catalog = new ControllerStoreCatalogService(new OfferEditorialSelector(popularity));
+            var snapshot = catalog.Create([bannerItem, companionItem, otherItem], null, false, false, "fixture", now);
+            var snapshotField = typeof(ControllerWindow).GetField("_storeSnapshot", flags)!;
+            typeof(ControllerWindow).GetField("_screen", flags)!.SetValue(window, "Ofertas");
+            typeof(ControllerWindow).GetField("_storeRoute", flags)!.SetValue(window, ControllerStoreRoute.Browse);
+            snapshotField.SetValue(window, snapshot);
+            typeof(ControllerWindow).GetMethod("RenderControllerStore", flags)!.Invoke(window, null);
+            window.UpdateLayout();
+
+            var storeItems = ((System.Collections.IEnumerable)typeof(ControllerWindow).GetField("_storeItemButtons", flags)!.GetValue(window)!)
+                .Cast<System.Windows.Controls.Button>().ToArray();
+            var bannerButton = storeItems[0];
+            var bannerTitle = ControllerDescendants(bannerButton).OfType<System.Windows.Controls.TextBlock>()
+                .Single(text => text.Text == bannerOffer.Title);
+            var bannerImage = ControllerDescendants(bannerButton).OfType<System.Windows.Controls.Image>().Single();
+            Check(Equals(bannerButton.Tag, bannerOffer.StableKey) && bannerImage.Stretch == System.Windows.Media.Stretch.UniformToFill
+                && bannerImage.Source is BitmapSource,
+                "El banner elige el mayor descuento y carga la imagen panorámica de la misma identidad de juego");
+
+            var originalBannerImage = bannerImage.Source;
+            var anotherOfferButton = storeItems.First(button => !ReferenceEquals(button, bannerButton));
+            anotherOfferButton.Focus(); await Task.Delay(30);
+            Check(bannerTitle.Text == bannerOffer.Title && ReferenceEquals(bannerImage.Source, originalBannerImage),
+                "Mover el foco por las tarjetas no cambia el juego ni la imagen del banner");
+            bannerButton.Focus();
+            typeof(ControllerWindow).GetMethod("Input", flags)!.Invoke(window, [ControllerAction.Confirm]);
+            await Task.Delay(100);
+            var storeContent = (DependencyObject)typeof(ControllerWindow).GetField("_storeContent", flags)!.GetValue(window)!;
+            Check((ControllerStoreRoute)typeof(ControllerWindow).GetField("_storeRoute", flags)!.GetValue(window)!
+                    == ControllerStoreRoute.Detail
+                && ControllerDescendants(storeContent).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == bannerOffer.Title)
+                && ControllerDescendants(storeContent).OfType<System.Windows.Controls.TextBlock>()
+                    .Any(text => text.Text == bannerOffer.StoreAndPlatformLabel),
+                "Confirmar el banner abre los detalles del juego que muestra");
+            typeof(ControllerWindow).GetMethod("BackControllerStore", flags)!.Invoke(window, null);
+
+            var coverOnly = bannerOffer with { HeroImageUrl = null };
+            var coverSnapshot = catalog.Create([StoreItem(coverOnly, "canonical:banner-game"), otherItem], null,
+                false, false, "fixture", now);
+            snapshotField.SetValue(window, coverSnapshot);
+            typeof(ControllerWindow).GetMethod("RenderControllerStore", flags)!.Invoke(window, null);
+            window.UpdateLayout();
+            storeItems = ((System.Collections.IEnumerable)typeof(ControllerWindow).GetField("_storeItemButtons", flags)!.GetValue(window)!)
+                .Cast<System.Windows.Controls.Button>().ToArray();
+            bannerImage = ControllerDescendants(storeItems[0]).OfType<System.Windows.Controls.Image>().Single();
+            Check(bannerImage.Stretch == System.Windows.Media.Stretch.Uniform && bannerImage.Source is BitmapSource,
+                "Cuando solo hay portada, el banner la muestra completa y no la amplía para recortarla");
+
+            var failedWide = coverOnly with { HeroImageUrl = Path.Combine(imageDirectory, "missing-wide.png") };
+            var failedWideSnapshot = catalog.Create([StoreItem(failedWide, "canonical:banner-game"), otherItem], null,
+                false, false, "fixture", now);
+            snapshotField.SetValue(window, failedWideSnapshot);
+            typeof(ControllerWindow).GetMethod("RenderControllerStore", flags)!.Invoke(window, null);
+            window.UpdateLayout();
+            storeItems = ((System.Collections.IEnumerable)typeof(ControllerWindow).GetField("_storeItemButtons", flags)!.GetValue(window)!)
+                .Cast<System.Windows.Controls.Button>().ToArray();
+            bannerImage = ControllerDescendants(storeItems[0]).OfType<System.Windows.Controls.Image>().Single();
+            Check(bannerImage.Stretch == System.Windows.Media.Stretch.Uniform && bannerImage.Source is BitmapSource,
+                "Si la imagen panorámica falla, el banner usa la portada como respaldo sin recortarla");
+
+            var noImages = coverOnly with { ImageUrl = null, HeroImageUrl = null };
+            var noImageSnapshot = catalog.Create([StoreItem(noImages, "canonical:banner-game"), otherItem], null,
+                false, false, "fixture", now);
+            snapshotField.SetValue(window, noImageSnapshot);
+            typeof(ControllerWindow).GetMethod("RenderControllerStore", flags)!.Invoke(window, null);
+            window.UpdateLayout();
+            storeItems = ((System.Collections.IEnumerable)typeof(ControllerWindow).GetField("_storeItemButtons", flags)!.GetValue(window)!)
+                .Cast<System.Windows.Controls.Button>().ToArray();
+            bannerImage = ControllerDescendants(storeItems[0]).OfType<System.Windows.Controls.Image>().Single();
+            Check(bannerImage.Source is null && ControllerDescendants(storeItems[0]).OfType<System.Windows.Controls.TextBlock>()
+                    .Any(text => text.Text == noImages.Title),
+                "Sin imágenes disponibles, el banner mantiene el título de la oferta sobre el fondo de consola");
+        }
+        finally
+        {
+            window.Close();
+            try { File.Delete(coverPath); } catch (IOException) { }
+            try { File.Delete(widePath); } catch (IOException) { }
+            try { Directory.Delete(imageDirectory); } catch (IOException) { }
+        }
+
+        static ControllerStoreItem StoreItem(GameOffer offer, string productKey) =>
+            new(offer, offer.StableKey, productKey, false, null, ControllerSupport.Unknown, null);
+
+        static void SaveImage(string path, byte red, byte green, byte blue)
+        {
+            const int size = 2;
+            var pixels = Enumerable.Range(0, size * size)
+                .SelectMany(_ => new[] { blue, green, red, (byte)255 })
+                .ToArray();
+            var bitmap = BitmapSource.Create(size, size, 96, 96, PixelFormats.Bgra32, null, pixels, size * 4);
+            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var file = File.Create(path); encoder.Save(file);
+        }
+    }
+
     private static async Task RunControllerChecksAsync()
     {
         await RunGameInstallChecksAsync();

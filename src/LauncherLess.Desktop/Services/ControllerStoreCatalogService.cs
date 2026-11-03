@@ -95,6 +95,21 @@ public sealed class ControllerStoreCatalogService(OfferEditorialSelector editori
         };
     }
 
+    public ControllerStoreItem? SelectBestBannerDiscount(
+        ControllerStoreSnapshot snapshot, ControllerStoreQuery query)
+    {
+        return Query(snapshot, query with { Category = ControllerStoreCategory.All, Sort = ControllerStoreSort.Recommended })
+            .Where(IsDiscount)
+            .GroupBy(item => item.ProductKey, StringComparer.OrdinalIgnoreCase)
+            .Select(ChooseBestDiscount)
+            .OrderByDescending(item => item.Offer.DiscountPercent ?? 0)
+            .ThenByDescending(item => editorial.Score(item.Offer))
+            .ThenBy(item => item.Offer.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Offer.Store, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Offer.StableKey, StringComparer.Ordinal)
+            .FirstOrDefault();
+    }
+
     private static bool IsDiscount(ControllerStoreItem item) => item.Offer.Kind == GameOfferKind.Discount
         && item.Offer.ProductKind == OfferProductKind.Game
         && item.Offer.DiscountPercent is > 0

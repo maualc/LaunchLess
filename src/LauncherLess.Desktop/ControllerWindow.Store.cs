@@ -26,9 +26,6 @@ public sealed partial class ControllerWindow
     private readonly StackPanel _storeToolbarActions = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _storeContent = new() { Margin = new Thickness(20, 8, 4, 8) };
     private readonly ScrollViewer _storeScroller = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = true };
-    private Image? _storeHeroImage;
-    private TextBlock? _storeHeroTitle;
-    private TextBlock? _storeHeroPrice;
     private readonly List<Button> _storeMenuButtons = [];
     private readonly List<Button> _storeToolbarButtons = [];
     private readonly List<Button> _storeItemButtons = [];
@@ -160,7 +157,6 @@ public sealed partial class ControllerWindow
         _background.Source = null; _background.Opacity = .12; _scrim.Opacity = 0;
         UpdateAmbientBackground();
         _storeMenu.Children.Clear(); _storeToolbar.Children.Clear(); _storeToolbarActions.Children.Clear(); _storeContent.Children.Clear();
-        _storeHeroImage = null; _storeHeroTitle = null; _storeHeroPrice = null;
         _storeMenuButtons.Clear(); _storeToolbarButtons.Clear(); _storeItemButtons.Clear();
         _storeMenu.Orientation = _storeRoot.ActualWidth >= 1000 ? Orientation.Vertical : Orientation.Horizontal;
         foreach (var category in Enum.GetValues<ControllerStoreCategory>())
@@ -206,32 +202,33 @@ public sealed partial class ControllerWindow
     private void RenderControllerStoreHome(ControllerStoreSnapshot snapshot)
     {
         var featured = ControllerStoreCatalogService.Query(snapshot, _storeQuery with { Category = ControllerStoreCategory.Featured });
-        if (featured.Count > 0)
+        var bannerOffer = _storeCatalog.SelectBestBannerDiscount(snapshot, _storeQuery);
+        if (bannerOffer is not null)
         {
-            _storeSelectedItem = featured.FirstOrDefault(item => item.Offer.StableKey == _storeReturnFocusKey) ?? featured[0];
-        var hero = StoreButton("Ver detalles", () => OpenControllerStoreDetail(_storeSelectedItem));
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleCardButton(hero, UsesModernConsolePresentation);
-            hero.Tag = _storeSelectedItem.OfferKey; hero.HorizontalContentAlignment = HorizontalAlignment.Stretch; hero.Padding = new Thickness(0);
+            var item = bannerOffer;
+            var hero = StoreButton("Ver detalles", () => OpenControllerStoreDetail(item));
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleCardButton(hero, UsesModernConsolePresentation);
+            hero.Tag = item.OfferKey; hero.HorizontalContentAlignment = HorizontalAlignment.Stretch; hero.Padding = new Thickness(0);
             var heroGrid = new Grid { Height = Math.Clamp(_storeRoot.ActualHeight * .42, 205, 350), ClipToBounds = true };
-            var heroSource = _storeSelectedItem.Offer.HeroImageUrl ?? _storeSelectedItem.Offer.ImageUrl;
-            var heroImage = new Image { Stretch = Stretch.UniformToFill };
-            _storeHeroImage = heroImage;
-            heroImage.Source = heroSource is null ? null : _images.Convert(heroSource, typeof(ImageSource), 1280, System.Globalization.CultureInfo.CurrentCulture) as ImageSource;
+            heroGrid.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
+            var artwork = ResolveStoreBannerArtwork(snapshot, item);
+            heroGrid.Children.Add(StorePlaceholder(item.Offer.Title, 48));
+            var heroImage = new Image { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+            SetStoreBannerImage(heroImage, artwork.WideImage, artwork.CoverImage);
             heroGrid.Children.Add(new Border { CornerRadius = new CornerRadius(0), ClipToBounds = true, MinHeight = 190, Child = heroImage });
             var overlay = new Border { VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(25), Background = new LinearGradientBrush(Color.FromArgb(240, 8, 14, 24), Color.FromArgb(12, 8, 14, 24), 90) };
             var copy = new StackPanel();
-            var heroTitle = new TextBlock { Text = _storeSelectedItem.Offer.Title, FontSize = 30, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
-            var heroPrice = new TextBlock { Text = $"{_storeSelectedItem.Offer.Store} · {StoreDiscountText(_storeSelectedItem.Offer)} · {_storeSelectedItem.Offer.CardPriceLabel}", FontSize = 19, TextWrapping = TextWrapping.Wrap };
-            _storeHeroTitle = heroTitle; _storeHeroPrice = heroPrice;
+            var heroTitle = new TextBlock { Text = item.Offer.Title, FontSize = 30, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+            var heroPrice = new TextBlock { Text = $"{item.Offer.Store} · {StoreDiscountText(item.Offer)} · {item.Offer.CardPriceLabel}", FontSize = 19, TextWrapping = TextWrapping.Wrap };
             copy.Children.Add(heroTitle); copy.Children.Add(heroPrice);
-            if (!string.IsNullOrWhiteSpace(_storeSelectedItem.Offer.Description)) copy.Children.Add(RawText(CleanStoreDescription(_storeSelectedItem.Offer.Description), 17));
+            if (!string.IsNullOrWhiteSpace(item.Offer.Description)) copy.Children.Add(RawText(CleanStoreDescription(item.Offer.Description), 17));
             overlay.Child = copy; heroGrid.Children.Add(overlay); hero.Content = heroGrid;
-            hero.GotKeyboardFocus += (_, _) => PreviewControllerStoreOffer(_storeSelectedItem);
             _storeContent.Children.Add(hero); _storeItemButtons.Add(hero);
             AddControllerStoreShelf("Grandes juegos en oferta", snapshot.Popular, ControllerStoreCategory.Popular);
             AddControllerStoreShelf("Descuentos destacados", snapshot.Discounts, ControllerStoreCategory.Discounts);
             AddControllerStoreShelf("Gratis por tiempo limitado", snapshot.Giveaways, ControllerStoreCategory.Giveaways);
-            if (featured.Count > 1) AddControllerStoreShelf("Más ofertas destacadas", featured.Skip(1).ToArray(), ControllerStoreCategory.Featured);
+            var otherFeatured = featured.Where(candidate => !string.Equals(candidate.ProductKey, item.ProductKey, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (otherFeatured.Length > 0) AddControllerStoreShelf("Más ofertas destacadas", otherFeatured, ControllerStoreCategory.Featured);
             return;
         }
         _storeContent.Children.Add(Text("No hay promociones destacadas disponibles ahora mismo.", 23));
@@ -302,7 +299,7 @@ public sealed partial class ControllerWindow
         if (item.OwnedGameId.HasValue) stack.Children.Add(Text("En tu biblioteca", 14));
         if (item.ControllerSupport is ControllerSupport.Full or ControllerSupport.Partial)
             stack.Children.Add(Text(item.ControllerSupport == ControllerSupport.Full ? "Compatible con mando" : "Compatible parcialmente", 14));
-        button.Content = stack; button.GotKeyboardFocus += (_, _) => { _storeReturnFocusKey = item.OfferKey; PreviewControllerStoreOffer(item); };
+        button.Content = stack; button.GotKeyboardFocus += (_, _) => _storeReturnFocusKey = item.OfferKey;
         _storeItemButtons.Add(button); return button;
     }
 
@@ -393,26 +390,65 @@ public sealed partial class ControllerWindow
         return placeholder;
     }
 
-    private void PreviewControllerStoreOffer(ControllerStoreItem? item)
+    private static (string? WideImage, string? CoverImage) ResolveStoreBannerArtwork(
+        ControllerStoreSnapshot snapshot, ControllerStoreItem item)
     {
-        if (item is null) return;
-        _storeSelectedItem = item; _storeReturnFocusKey = item.OfferKey;
-        var heroImage = _storeHeroImage;
-        if (heroImage is null || _storeHeroTitle is null || _storeHeroPrice is null) return;
-        if (_storeRoute == ControllerStoreRoute.Browse)
+        var sameProduct = snapshot.All
+            .Where(candidate => string.Equals(candidate.ProductKey, item.ProductKey, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(candidate => candidate.OfferKey, StringComparer.Ordinal)
+            .ToArray();
+        var wide = FirstImage(item.Offer.HeroImageUrl,
+            sameProduct.Select(candidate => candidate.Offer.HeroImageUrl).FirstOrDefault(IsUsableImage),
+            SteamBannerImage(item.Offer),
+            sameProduct.Select(candidate => SteamBannerImage(candidate.Offer)).FirstOrDefault(IsUsableImage));
+        var cover = FirstImage(item.Offer.ImageUrl,
+            sameProduct.Select(candidate => candidate.Offer.ImageUrl).FirstOrDefault(IsUsableImage));
+        return (wide, cover);
+
+        static string? FirstImage(params string?[] sources) => sources.FirstOrDefault(IsUsableImage);
+        static bool IsUsableImage(string? source) => !string.IsNullOrWhiteSpace(source);
+    }
+
+    private static string? SteamBannerImage(GameOffer offer) =>
+        offer.Provider.Equals("SteamStore", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(offer.StoreProductType, "app", StringComparison.OrdinalIgnoreCase)
+        && uint.TryParse(offer.StoreProductId, out var appId)
+            ? $"https://cdn.akamai.steamstatic.com/steam/apps/{appId}/header.jpg"
+            : null;
+
+    private void SetStoreBannerImage(Image image, string? wideSource, string? coverSource)
+    {
+        var hasWide = !string.IsNullOrWhiteSpace(wideSource);
+        var usableCover = !string.IsNullOrWhiteSpace(coverSource)
+            && !string.Equals(wideSource, coverSource, StringComparison.OrdinalIgnoreCase) ? coverSource : null;
+        image.Stretch = hasWide ? Stretch.UniformToFill : Stretch.Uniform;
+        var initialSource = hasWide ? wideSource : usableCover;
+        var initialImage = initialSource is null
+            ? null
+            : _images.Convert(initialSource, typeof(ImageSource), 1280, System.Globalization.CultureInfo.CurrentCulture) as ImageSource;
+        if (initialImage is null && hasWide)
         {
-            var heroSource = item.Offer.HeroImageUrl ?? item.Offer.ImageUrl;
-            heroImage.Source = heroSource is null ? null : _images.Convert(heroSource, typeof(ImageSource), 1280, System.Globalization.CultureInfo.CurrentCulture) as ImageSource;
-            _storeHeroTitle.Text = item.Offer.Title;
-            _storeHeroPrice.Text = $"{item.Offer.Store} · {StoreDiscountText(item.Offer)} · {item.Offer.CardPriceLabel}";
+            hasWide = false;
+            image.Stretch = Stretch.Uniform;
+            initialImage = usableCover is null
+                ? null
+                : _images.Convert(usableCover, typeof(ImageSource), 1280, System.Globalization.CultureInfo.CurrentCulture) as ImageSource;
         }
-        if (MotionEnabled)
+        image.Source = initialImage;
+        var fallbackUsed = !hasWide;
+        image.ImageFailed += (_, _) =>
         {
-            heroImage.BeginAnimation(OpacityProperty, null); heroImage.Opacity = .72;
-            heroImage.BeginAnimation(OpacityProperty, new DoubleAnimation(.72, 1, TimeSpan.FromMilliseconds(180))
-                { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
-        }
-        else { heroImage.BeginAnimation(OpacityProperty, null); heroImage.Opacity = 1; }
+            if (fallbackUsed)
+            {
+                image.Source = null;
+                return;
+            }
+            fallbackUsed = true;
+            image.Stretch = Stretch.Uniform;
+            image.Source = usableCover is null
+                ? null
+                : _images.Convert(usableCover, typeof(ImageSource), 1280, System.Globalization.CultureInfo.CurrentCulture) as ImageSource;
+        };
     }
 
     private void AddStoreTool(string label, Action action)
