@@ -92,6 +92,10 @@ public sealed partial class ControllerWindow
         _browserAddress.SetResourceReference(BackgroundProperty, "RaisedBrush"); _browserAddress.SetResourceReference(ForegroundProperty, "TextBrush");
         AutomationProperties.SetName(_browserAddress, LocalizationService.Translate("Dirección o búsqueda web"));
         _browserAddress.KeyDown += (_, e) => { if (e.Key == Key.Enter) { NavigateBrowserAddress(); e.Handled = true; } };
+        _browserAddress.MouseDoubleClick += (_, e) =>
+        {
+            if (e.ChangedButton == MouseButton.Left) _browserAddress.SelectAll();
+        };
         _browserAddress.TextChanged += (_, _) => UpdateBrowserAddressPlaceholder();
         _browserAddress.GotKeyboardFocus += (_, _) =>
         {
@@ -710,6 +714,13 @@ public sealed partial class ControllerWindow
 
     private void FocusBrowserAddress() { if (_browserAddress.IsVisible) { _browserAddress.Focus(); _browserAddress.SelectAll(); } }
 
+    private bool IsBrowserAddressPoint(Point point)
+    {
+        if (!_browserAddress.IsVisible || _browserAddress.ActualWidth <= 0 || _browserAddress.ActualHeight <= 0) return false;
+        var topLeft = _browserAddress.TranslatePoint(new Point(), _browserRoot);
+        return new Rect(topLeft, new Size(_browserAddress.ActualWidth, _browserAddress.ActualHeight)).Contains(point);
+    }
+
     private void UpdateBrowserAddressPlaceholder() => _browserAddressPlaceholder.Visibility = _browserAddress.Text.Length == 0
         && System.Windows.Input.Keyboard.FocusedElement != _browserAddress ? Visibility.Visible : Visibility.Collapsed;
 
@@ -829,30 +840,42 @@ public sealed partial class ControllerWindow
     {
         var now = DateTime.UtcNow; var elapsed = _browserLastSampleUtc == default ? .032 : Math.Clamp((now - _browserLastSampleUtc).TotalSeconds, .001, .08);
         _browserLastSampleUtc = now;
-        if (_screen != "Navegador" || !IsVisible || _closed) { _browserPointerLayer.Visibility = Visibility.Collapsed; return; }
+        if (_screen != "Navegador" || !IsVisible || _closed) { _browserChromePointer.Reset(); _browserPointerLayer.Visibility = Visibility.Collapsed; return; }
         if (_browserPointerLayer.Visibility != Visibility.Visible || _browserPointer is null) EnsureBrowserPointerAtCenter();
-        if (!_browserReady || !IsActive || _modal is not null) { _browserTriggerLeft = _browserTriggerRight = false; ReleaseBrowserMouse(); return; }
+        if (!_browserReady || !IsActive || _modal is not null) { _browserTriggerLeft = _browserTriggerRight = false; ReleaseBrowserMouse(); _browserChromePointer.Reset(); return; }
         if (_browserKeyboard.Visibility != Visibility.Visible)
         {
             if (sample.LeftTrigger > 16_000 && !_browserTriggerLeft) SwitchBrowserTab(-1);
             if (sample.RightTrigger > 16_000 && !_browserTriggerRight) SwitchBrowserTab(1);
         }
         _browserTriggerLeft = sample.LeftTrigger > 16_000; _browserTriggerRight = sample.RightTrigger > 16_000;
-        if (Math.Abs((int)sample.LeftX) > 6000 || Math.Abs((int)sample.LeftY) > 6000) _browserToolbarMode = false;
-        if (_browserToolbarMode || _browserKeyboard.Visibility == Visibility.Visible || _browserStatusCard.Visibility == Visibility.Visible)
-        { ReleaseBrowserMouse(); return; }
         var position = _browserPointer ?? new Point(_browserPages.ActualWidth / 2, _browserPages.ActualHeight / 2);
         var x = BrowserAxis(sample.LeftX); var y = BrowserAxis(sample.LeftY);
+        var confirm = ControllerAction.Confirm;
+        var down = sample.Actions.Contains(confirm);
+        var textSelectionActive = _browserChromePointer.IsSelectingText;
+        var addressPointerMode = _browserAddress.IsKeyboardFocusWithin && _browserKeyboard.Visibility == Visibility.Visible;
+        if (!textSelectionActive && !addressPointerMode && (Math.Abs((int)sample.LeftX) > 6000 || Math.Abs((int)sample.LeftY) > 6000))
+            _browserToolbarMode = false;
+        if (textSelectionActive || addressPointerMode)
+        {
+            if (x != 0 || y != 0) MoveBrowserPointer(new Point(position.X + x * 1050 * elapsed, position.Y + y * 1050 * elapsed));
+            var pointerPosition = _browserPointer ?? position;
+            if (textSelectionActive || IsBrowserAddressPoint(pointerPosition))
+                _browserChromePointer.Update(_browserRoot, pointerPosition, down);
+            ReleaseBrowserMouse();
+            return;
+        }
+        if (_browserToolbarMode || _browserKeyboard.Visibility == Visibility.Visible || _browserStatusCard.Visibility == Visibility.Visible)
+        { ReleaseBrowserMouse(); return; }
         if (x != 0 || y != 0) MoveBrowserPointer(new Point(position.X + x * 1050 * elapsed, position.Y + y * 1050 * elapsed));
+        if (_browserChromePointer.Update(_browserRoot, _browserPointer ?? position, down)) { ReleaseBrowserMouse(); return; }
         var scrollX = BrowserAxis(sample.RightX) * 2400 * (float)elapsed + _browserScrollX;
         var scrollY = BrowserAxis(sample.RightY) * 2400 * (float)elapsed + _browserScrollY;
         var wheelX = (int)(scrollX / 120) * 120; var wheelY = (int)(scrollY / 120) * 120;
         _browserScrollX = scrollX - wheelX; _browserScrollY = scrollY - wheelY;
         if (wheelX != 0) SendBrowserWheel(CoreWebView2MouseEventKind.HorizontalWheel, wheelX);
         if (wheelY != 0) SendBrowserWheel(CoreWebView2MouseEventKind.Wheel, wheelY);
-        var confirm = ControllerAction.Confirm;
-        if (_browserChromePointer.Update(_browserRoot, _browserPointer ?? position, sample.Actions.Contains(confirm))) { ReleaseBrowserMouse(); return; }
-        var down = sample.Actions.Contains(confirm);
         if (down != _browserMouseDown && _activeBrowserTab?.IsInitialized == true)
         {
             var kind = down ? CoreWebView2MouseEventKind.LeftButtonDown : CoreWebView2MouseEventKind.LeftButtonUp;
@@ -900,6 +923,9 @@ public sealed partial class ControllerWindow
 
     private void ProcessControllerBrowserAction(ControllerAction action)
     {
+        if (action == ControllerAction.Confirm && _browserKeyboard.Visibility == Visibility.Visible
+            && _browserAddress.IsKeyboardFocusWithin && _browserPointer is { } pointer && IsBrowserAddressPoint(pointer))
+            return;
         if (_browserKeyboard.Visibility == Visibility.Visible
             && _browserKeyboard.HandleAction(action, _input.IsDown(ControllerAction.LeftTrigger), _input.IsDown(ControllerAction.Search)))
         { UpdateControllerHints(browser: true); return; }
@@ -1050,7 +1076,7 @@ public sealed partial class ControllerWindow
 
     private void DeactivateControllerBrowser()
     {
-        HideBrowserKeyboard(); _browserToolbarMode = false; _browserAddressOwnsTyping = false; _browserTriggerLeft = _browserTriggerRight = false; ReleaseBrowserMouse(); _browserPointerLayer.Visibility = Visibility.Collapsed;
+        HideBrowserKeyboard(); _browserToolbarMode = false; _browserAddressOwnsTyping = false; _browserTriggerLeft = _browserTriggerRight = false; ReleaseBrowserMouse(); _browserChromePointer.Reset(); _browserPointerLayer.Visibility = Visibility.Collapsed;
         if (_activeBrowserTab?.IsInitialized == true) _activeBrowserTab.View.CoreWebView2.IsMuted = true;
         SaveBrowserSession();
     }
