@@ -5,9 +5,21 @@ using System.Globalization;
 
 namespace LauncherLess.Desktop.Services;
 
+public sealed record ControllerStoreFeaturedRotationState(
+    string LeaderProductKey,
+    DateTimeOffset LastAdvancedAtUtc,
+    int PairIndex);
+
+public sealed record ControllerStoreFeaturedSelection(
+    IReadOnlyList<ControllerStoreItem> Items,
+    ControllerStoreFeaturedRotationState? RotationState);
+
 /// <summary>Pure, deterministic projection of the already loaded offer feed for controller browsing.</summary>
 public sealed class ControllerStoreCatalogService(OfferEditorialSelector editorial)
 {
+    private const int FeaturedPoolSize = 6;
+    private static readonly TimeSpan FeaturedRotationInterval = TimeSpan.FromHours(48);
+
     public ControllerStoreSnapshot Create(
         IEnumerable<ControllerStoreItem> source,
         IReadOnlyDictionary<string, DateTimeOffset>? fetchedAtUtc,
@@ -108,6 +120,66 @@ public sealed class ControllerStoreCatalogService(OfferEditorialSelector editori
             .ThenBy(item => item.Offer.Store, StringComparer.OrdinalIgnoreCase)
             .ThenBy(item => item.Offer.StableKey, StringComparer.Ordinal)
             .FirstOrDefault();
+    }
+
+    public ControllerStoreFeaturedSelection SelectFeaturedOffers(
+        ControllerStoreSnapshot snapshot,
+        ControllerStoreQuery query,
+        DateTimeOffset nowUtc,
+        ControllerStoreFeaturedRotationState? rotationState)
+    {
+        var candidates = Query(snapshot, query with
+            {
+                Category = ControllerStoreCategory.All,
+                Sort = ControllerStoreSort.Recommended
+            })
+            .Where(item => IsDiscount(item)
+                && item.Offer.GetPromotionState(nowUtc) is not (OfferPromotionState.Ended or OfferPromotionState.Upcoming))
+            .GroupBy(item => item.ProductKey, StringComparer.OrdinalIgnoreCase)
+            .Select(ChooseBestDiscount)
+            .OrderByDescending(item => editorial.Score(item.Offer))
+            .ThenByDescending(item => item.Offer.DiscountPercent ?? 0)
+            .ThenBy(item => item.Offer.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Offer.Store, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.ProductKey, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Offer.StableKey, StringComparer.Ordinal)
+            .Take(FeaturedPoolSize)
+            .ToArray();
+
+        if (candidates.Length == 0)
+            return new([], rotationState);
+
+        var now = nowUtc.ToUniversalTime();
+        var leader = candidates[0].ProductKey;
+        var pairCount = (candidates.Length + 1) / 2;
+        var selectedRotation = rotationState;
+        if (selectedRotation is null
+            || !selectedRotation.LeaderProductKey.Equals(leader, StringComparison.OrdinalIgnoreCase)
+            || selectedRotation.LastAdvancedAtUtc > now
+            || selectedRotation.PairIndex < 0)
+        {
+            selectedRotation = new(leader, now, 0);
+        }
+        else
+        {
+            var pairIndex = selectedRotation.PairIndex % pairCount;
+            var elapsed = now - selectedRotation.LastAdvancedAtUtc;
+            var intervals = elapsed.Ticks / FeaturedRotationInterval.Ticks;
+            var lastAdvanced = selectedRotation.LastAdvancedAtUtc;
+            if (intervals > 0)
+            {
+                pairIndex = (int)((pairIndex + intervals % pairCount) % pairCount);
+                lastAdvanced = lastAdvanced.AddTicks(intervals * FeaturedRotationInterval.Ticks);
+            }
+            selectedRotation = selectedRotation with { LastAdvancedAtUtc = lastAdvanced, PairIndex = pairIndex };
+        }
+
+        var firstIndex = selectedRotation.PairIndex * 2;
+        var selected = candidates.Skip(firstIndex).Take(2).ToList();
+        if (selected.Count == 1 && candidates.Length > 1)
+            selected.Add(candidates[0]);
+
+        return new(selected, selectedRotation);
     }
 
     private static bool IsDiscount(ControllerStoreItem item) => item.Offer.Kind == GameOfferKind.Discount
