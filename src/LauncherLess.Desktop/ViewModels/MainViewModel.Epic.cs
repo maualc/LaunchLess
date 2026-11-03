@@ -9,6 +9,7 @@ public sealed partial class MainViewModel
     internal readonly EpicApiClient EpicApi = new();
     private EpicSessionManager _epicSessions = null!;
     private EpicLibrarySyncService _epicSync = null!;
+    private readonly SemaphoreSlim _epicRecentImport = new(1, 1);
     private CancellationTokenSource? _epicCancellation;
     private bool _isEpicBusy;
     private bool _isEpicConnected;
@@ -92,6 +93,20 @@ public sealed partial class MainViewModel
         await LoadEpicConnectionAsync(cancellationToken);
     }
 
+    public async Task<int> ImportEpicRecentGamesAsync(CancellationToken cancellationToken = default)
+    {
+        if (!await _epicRecentImport.WaitAsync(0, cancellationToken)) return 0;
+        try
+        {
+            var saved = await _store.GetEpicSessionAsync(cancellationToken);
+            if (saved is null) return 0;
+            var games = await Task.Run(() => EpicRecentGamesReader.Read(saved.Value.Account.ExternalId), cancellationToken);
+            return await _store.ApplyEpicRecentGamesAsync(saved.Value.Account.ExternalId, games, cancellationToken);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { return 0; }
+        finally { _epicRecentImport.Release(); }
+    }
+
     public async Task<int?> ConnectEpicAsync(EpicAuthenticationResult result, CancellationToken cancellationToken = default)
     {
         await ActivateEpicSessionAsync(result, cancellationToken);
@@ -113,6 +128,7 @@ public sealed partial class MainViewModel
             var progress = new Progress<string>(message => { if (acceptingProgress && IsEpicBusy && !ct.IsCancellationRequested) { EpicStatus = message; StatusMessage = message; } });
             var report = await _epicSync.SyncAsync(EpicOnlyInstalled, progress, ct, validatedLibrarySnapshot);
             acceptingProgress=false;
+            await ImportEpicRecentGamesAsync(ct);
             await LoadEpicConnectionAsync(ct);
             ResetLibraryFilters();
             if (!await RefreshAsync(ct)) { EpicStateLabel="Error al recargar";EpicStatus = "Epic se guardó, pero la vista no pudo recargarse. Pulsa Actualizar para reintentar."; return report.TotalItems; }
@@ -150,6 +166,7 @@ public sealed partial class MainViewModel
         try
         {
             var report = await _epicSync.SyncAsync(EpicOnlyInstalled, null, ct);
+            await ImportEpicRecentGamesAsync(ct);
             await LoadEpicConnectionAsync(ct);
             ResetLibraryFilters();
             await RefreshAsync(ct);

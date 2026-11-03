@@ -356,6 +356,11 @@ public partial class MainWindow : Window
     private async void Window_Activated(object? sender, EventArgs e)
     {
         UpdateOfferCarouselTimer();
+        if (_viewModel.IsEpicConnected && !_exitCancellation.IsCancellationRequested)
+        {
+            var imported = await _viewModel.ImportEpicRecentGamesAsync(_exitCancellation.Token);
+            if (imported > 0) await _viewModel.RefreshAsync(_exitCancellation.Token);
+        }
         if (_profileIconReady) await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
     }
 

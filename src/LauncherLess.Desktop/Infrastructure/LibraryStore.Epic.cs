@@ -24,6 +24,12 @@ public sealed partial class LibraryStore
             """, ("$external", session.AccountId), ("$name", session.DisplayName))) await account.ExecuteNonQueryAsync(ct);
         await using var find = EpicCommand(connection, transaction, "SELECT Id FROM ProviderAccounts WHERE Provider='Epic' AND ExternalAccountId=$external;", ("$external", session.AccountId));
         var id = Convert.ToInt64(await find.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+        await using (var projectAccountRecent = EpicCommand(connection, transaction, """
+            UPDATE GameCopies SET LastPlayedAtUtc=(
+                SELECT ownership.LastPlayedAtUtc FROM GameCopyOwnership ownership
+                WHERE ownership.AccountId=$account AND ownership.GameCopyId=GameCopies.Id)
+            WHERE Store='Epic';
+            """, ("$account", id))) await projectAccountRecent.ExecuteNonQueryAsync(ct);
         await using (var save = EpicCommand(connection, transaction, """
             INSERT INTO ProviderSessions(AccountId,ProtectedSession,UpdatedAtUtc) VALUES($id,$protected,$now)
             ON CONFLICT(AccountId) DO UPDATE SET ProtectedSession=excluded.ProtectedSession,UpdatedAtUtc=excluded.UpdatedAtUtc;
@@ -74,6 +80,8 @@ public sealed partial class LibraryStore
         }
         var runId = Guid.NewGuid().ToString("N");
         var now = UtcNow();
+        await using (var clearPreviousAccountRecent = EpicCommand(connection, transaction,
+            "UPDATE GameCopies SET LastPlayedAtUtc=NULL WHERE Store='Epic';")) await clearPreviousAccountRecent.ExecuteNonQueryAsync(ct);
         await using (var missing = EpicCommand(connection, transaction, "UPDATE GameCopyOwnership SET IsPresent=0 WHERE AccountId=$account;", ("$account", accountId))) await missing.ExecuteNonQueryAsync(ct);
         if (snapshot.Installed.IsComplete)
         {
@@ -142,6 +150,7 @@ public sealed partial class LibraryStore
                 UPDATE GameCopies SET
                   PlaytimeSeconds=COALESCE((SELECT PlaytimeSeconds FROM GameCopyOwnership WHERE AccountId=$account AND GameCopyId=$copy),0),
                   PlaytimeObservedAtUtc=(SELECT PlaytimeObservedAtUtc FROM GameCopyOwnership WHERE AccountId=$account AND GameCopyId=$copy),
+                  LastPlayedAtUtc=(SELECT LastPlayedAtUtc FROM GameCopyOwnership WHERE AccountId=$account AND GameCopyId=$copy),
                   PlaytimeState=CASE WHEN (SELECT PlaytimeSeconds FROM GameCopyOwnership WHERE AccountId=$account AND GameCopyId=$copy) IS NULL THEN 'Unknown' ELSE 'Stale' END
                 WHERE Id=$copy;
                 """, ("$account", accountId), ("$copy", copyId));

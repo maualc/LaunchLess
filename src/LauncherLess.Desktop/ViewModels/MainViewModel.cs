@@ -567,6 +567,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             await LoadSteamConnectionStateAsync(cancellationToken);
             LoadActivityPeriod(await _store.GetPreferenceAsync("profile.activityPeriod", cancellationToken));
             await LoadEpicConnectionAsync(cancellationToken);
+            if (IsEpicConnected) await ImportEpicRecentGamesAsync(cancellationToken);
             await LoadAccountLibrariesAsync(cancellationToken);
             if (!await RefreshAsync(cancellationToken))
             {
