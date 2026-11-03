@@ -43,6 +43,8 @@ public sealed partial class ControllerWindow
     private Rect _focusClipRect = Rect.Empty;
     private bool _homeCoverFocusFollowActive;
     private long _homeCoverFocusFollowUntil;
+    private bool _consoleFocusUpdateQueued;
+    private bool _consoleFocusUpdateAnimateQueued;
     private bool _achievementPage;
     private bool MotionEnabled => !_reducedMotion && SystemParameters.ClientAreaAnimation;
     private const double FocusOutlineClearance = 4;
@@ -73,8 +75,8 @@ public sealed partial class ControllerWindow
             }
             _focusTarget = null; _consoleFocus.Visibility = Visibility.Collapsed;
         }), true);
-        _root.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => UpdateConsoleFocus(animateTransition: false)), true);
-        _root.LayoutUpdated += (_, _) => UpdateConsoleFocus();
+        _root.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => ScheduleConsoleFocusUpdate()), true);
+        _root.LayoutUpdated += (_, _) => ScheduleConsoleFocusUpdate();
     }
 
     private static Border FocusOutlineViewport(UIElement content) => new()
@@ -113,9 +115,9 @@ public sealed partial class ControllerWindow
             _ambientVisual.Width = _ambientBackground.ActualWidth;
             _ambientVisual.Height = _ambientBackground.ActualHeight;
         };
-        Activated += (_, _) => UpdateAmbientBackground();
-        Deactivated += (_, _) => UpdateAmbientBackground();
-        StateChanged += (_, _) => UpdateAmbientBackground();
+        Activated += (_, _) => { UpdateAmbientBackground(); UpdateControllerBrowserActivity(); };
+        Deactivated += (_, _) => { UpdateAmbientBackground(); UpdateControllerBrowserActivity(); };
+        StateChanged += (_, _) => { UpdateAmbientBackground(); UpdateControllerBrowserActivity(); };
     }
 
     private void UpdateAmbientBackground()
@@ -129,7 +131,8 @@ public sealed partial class ControllerWindow
         }
         var hasSelectedGame = _detail is not null || _focusedGame.HasValue;
         var showingOfferArtwork = _screen == "Ofertas" && _storeRoute == ControllerStoreRoute.Detail && _background.Source is not null;
-        var showAmbient = !showingOfferArtwork && (_screen != "Inicio" || !hasSelectedGame);
+        var coveredByBrowser = _screen is "Navegador" or "Tiendas";
+        var showAmbient = !showingOfferArtwork && !coveredByBrowser && (_screen != "Inicio" || !hasSelectedGame);
         _ambientBackground.Visibility = showAmbient ? Visibility.Visible : Visibility.Collapsed;
         _ambientVisual.SetPlaybackEnabled(showAmbient && MotionEnabled && _accessibilitySettings.AnimateBackground
             && !_accessibilitySettings.HighContrast && IsActive && WindowState != WindowState.Minimized);
@@ -142,7 +145,21 @@ public sealed partial class ControllerWindow
         _focusTarget = button;
         if (IsSelectorPopupFocus(button)) _focusSizeSnapTarget = button;
         else if (!ReferenceEquals(button, _focusSizeSnapTarget)) _focusSizeSnapTarget = null;
-        Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() => UpdateConsoleFocus()));
+        ScheduleConsoleFocusUpdate(animateTransition: true);
+    }
+
+    private void ScheduleConsoleFocusUpdate(bool animateTransition = false)
+    {
+        _consoleFocusUpdateAnimateQueued |= animateTransition;
+        if (_closed || _consoleFocusUpdateQueued) return;
+        _consoleFocusUpdateQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
+        {
+            _consoleFocusUpdateQueued = false;
+            var animate = _consoleFocusUpdateAnimateQueued;
+            _consoleFocusUpdateAnimateQueued = false;
+            if (!_closed) UpdateConsoleFocus(animateTransition: animate);
+        }));
     }
 
     private bool IsSelectorPopupFocus(FrameworkElement target)

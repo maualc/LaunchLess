@@ -17,6 +17,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private CoreWebView2Environment? _environment;
     private bool _disposed;
+    private bool _presentationActive = true;
     private Task? _initialization;
     private CoreWebView2? _readyCore;
     private readonly IDisposable _profileLease;
@@ -67,6 +68,36 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
     }
 
     public Task InitializeAsync(Uri initial, CancellationToken ct) => _initialization ??= InitializeCoreAsync(initial, ct);
+
+    public Task SuspendHiddenViewsAsync()
+    {
+        if (_disposed) return Task.CompletedTask;
+        var views = _popups.Select(popup => popup.View).Prepend(View).ToArray();
+        return Task.WhenAll(views.Select(WebViewPerformance.TrySuspendWhenHiddenAsync));
+    }
+
+    public void SetPresentationActive(bool active)
+    {
+        if (_disposed || _presentationActive == active) return;
+        _presentationActive = active;
+        foreach (var popup in _popups.ToArray())
+        {
+            if (active)
+            {
+                popup.Window.ShowActivated = false;
+                if (!popup.Window.IsVisible)
+                {
+                    try { popup.Window.Show(); }
+                    catch (InvalidOperationException) { ClosePopup(popup.View); }
+                }
+            }
+            else if (popup.Window.IsVisible)
+            {
+                popup.Window.Hide();
+                _ = WebViewPerformance.TrySuspendWhenHiddenAsync(popup.View);
+            }
+        }
+    }
 
     private async Task InitializeCoreAsync(Uri initial, CancellationToken ct)
     {
@@ -170,7 +201,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
     private async void OpenPopup(WebView2CompositionControl opener, CoreWebView2NewWindowRequestedEventArgs e)
     {
         e.Handled = true;
-        if (_disposed || _popups.Count >= 4 || _environment is null ||
+        if (_disposed || !_presentationActive || _popups.Count >= 4 || _environment is null ||
             (e.Uri != "about:blank" && (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) || !StorefrontDefinition.IsWebUri(uri))))
         { Notice?.Invoke("No se pudo abrir la ventana emergente."); return; }
         var deferral = e.GetDeferral();

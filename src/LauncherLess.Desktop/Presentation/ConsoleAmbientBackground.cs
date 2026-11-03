@@ -9,15 +9,15 @@ namespace LauncherLess.Desktop.Presentation;
 internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
 {
     public const string PreferenceKey = "controller.background";
-    public const string DefaultStyle = "black-waves";
+    public const string DefaultStyle = "black-stars";
     private const double Duration = 48;
     private const double Tau = Math.PI * 2;
     private readonly Stopwatch _clock = new();
     private readonly DrawingVisual _frame = new();
     private bool _renderingSubscribed;
     private TimeSpan _lastRenderingTime = TimeSpan.MinValue;
-    private static readonly TimeSpan MinimumFrameInterval = TimeSpan.FromSeconds(1d / 40);
-    private const int RibbonSegments = 60;
+    private static readonly TimeSpan MinimumFrameInterval = TimeSpan.FromSeconds(1d / 30);
+    private const int RibbonSegments = 48;
     private readonly Particle[] _waveParticles = CreateParticles(146, 76139, false);
     private readonly Particle[] _stars = CreateParticles(238, 95231, true);
     private static readonly WavePalette BlackWaves = new(
@@ -51,6 +51,8 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private readonly Point[] _ribbonLower = new Point[RibbonSegments + 1];
     private BitmapSource? _starBackdrop;
     private static BitmapSource[]? _starDots, _starHalos, _starFlares;
+    private readonly Dictionary<string, BitmapSource> _waveBackdrops = new(StringComparer.Ordinal);
+    private BitmapSource? _waveVignette;
 
     public string StyleId
     {
@@ -107,7 +109,7 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private void RenderAnimationFrame(object? sender, EventArgs e)
     {
         if (e is not RenderingEventArgs rendering || rendering.RenderingTime == _lastRenderingTime) return;
-        // Cap ambient redraws at 40 fps to reduce GPU work while keeping the motion smooth.
+        // Cap ambient redraws at 30 fps to reduce GPU work while keeping the motion smooth.
         if (_lastRenderingTime != TimeSpan.MinValue && rendering.RenderingTime - _lastRenderingTime < MinimumFrameInterval) return;
         _lastRenderingTime = rendering.RenderingTime;
         RenderFrame();
@@ -145,7 +147,7 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
             _ => BlackWaves
         };
         dc.PushTransform(new ScaleTransform(RenderSize.Width / 1280, RenderSize.Height / 720));
-        dc.DrawRectangle(stars ? _starBase : palette.Base, null, new Rect(0, 0, 1280, 720));
+        dc.DrawImage(GetWaveBackdrop(palette), new Rect(0, 0, 1280, 720));
         if (!stars)
         {
             DrawGlow(dc, palette.Glow, new Point(1280 * (.17 + .025 * Math.Cos(t)), 47), 794, 572, palette.AtmosphereOpacity);
@@ -183,9 +185,20 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         }
         DrawMeteor(dc, seconds, 10.5, .82, .14, stars ? Colors.White : palette.MeteorColor, stars);
         DrawMeteor(dc, seconds, 34.2, .60, .22, stars ? Colors.White : palette.MeteorColor, stars);
-        dc.DrawRectangle(_vignette, null, new Rect(0, 0, 1280, 720));
+        dc.DrawImage(GetWaveVignette(), new Rect(0, 0, 1280, 720));
         dc.Pop();
     }
+
+    private BitmapSource GetWaveBackdrop(WavePalette palette)
+    {
+        if (_waveBackdrops.TryGetValue(_styleId, out var backdrop)) return backdrop;
+        backdrop = Rasterize(1280, 720, context => context.DrawRectangle(palette.Base, null, new Rect(0, 0, 1280, 720)));
+        _waveBackdrops[_styleId] = backdrop;
+        return backdrop;
+    }
+
+    private BitmapSource GetWaveVignette() => _waveVignette ??=
+        Rasterize(1280, 720, context => context.DrawRectangle(_vignette, null, new Rect(0, 0, 1280, 720)));
 
     private void DrawStarFrame(DrawingContext dc, double seconds, double t)
     {

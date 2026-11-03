@@ -540,6 +540,8 @@ public sealed partial class ControllerWindow
         if (tab.Url.Length > 0 && TryNormalizeBrowserUri(tab.Url, out var uriToRestore)) core.Navigate(uriToRestore.AbsoluteUri);
         else { tab.IsLoading = false; UpdateBrowserStatus(); }
         if (_activeBrowserTab == tab) SelectBrowserTab(tab);
+        if (!tab.Page.IsVisible || !_browserRoot.IsVisible)
+            _ = WebViewPerformance.TrySuspendWhenHiddenAsync(tab.View);
         }
         catch (Exception) when (!IsBrowserTabLive(tab) || generation != _browserInitializationGeneration) { }
         finally { tab.IsInitializing = false; }
@@ -583,6 +585,7 @@ public sealed partial class ControllerWindow
             ReleaseBrowserMouse();
             _activeBrowserTab.Page.Visibility = Visibility.Collapsed;
             if (_activeBrowserTab.IsInitialized) _activeBrowserTab.View.CoreWebView2.IsMuted = true;
+            _ = WebViewPerformance.TrySuspendWhenHiddenAsync(_activeBrowserTab.View);
         }
         _activeBrowserTab = tab; tab.Page.Visibility = Visibility.Visible;
         if (tab.IsInitialized) { tab.View.CoreWebView2.IsMuted = _screen != "Navegador" || !_browserReady; _browserAddress.Text = tab.View.CoreWebView2.Source; }
@@ -1085,9 +1088,36 @@ public sealed partial class ControllerWindow
 
     private void DeactivateControllerBrowser()
     {
+        _browserRoot.Visibility = Visibility.Collapsed;
         HideBrowserKeyboard(); _browserToolbarMode = false; _browserAddressOwnsTyping = false; _browserTriggerLeft = _browserTriggerRight = false; ReleaseBrowserMouse(); _browserChromePointer.Reset(); _browserPointerLayer.Visibility = Visibility.Collapsed;
         if (_activeBrowserTab?.IsInitialized == true) _activeBrowserTab.View.CoreWebView2.IsMuted = true;
+        foreach (var tab in _browserTabs) _ = WebViewPerformance.TrySuspendWhenHiddenAsync(tab.View);
         SaveBrowserSession();
+    }
+
+    private void UpdateControllerBrowserActivity()
+    {
+        if (_closed) return;
+        var windowActive = IsActive && WindowState != WindowState.Minimized;
+        var visible = _screen == "Navegador" && windowActive;
+        _browserRoot.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (_screen == "Tiendas")
+        {
+            var popupOwnsFocus = Application.Current.Windows.OfType<Window>()
+                .Any(window => window != this && window.Owner == this && window.IsVisible && window.IsActive);
+            if (windowActive || popupOwnsFocus) _storefrontView?.ActivatePresentation();
+            else _storefrontView?.Deactivate();
+        }
+        foreach (var tab in _browserTabs)
+        {
+            if (tab.IsInitialized)
+            {
+                try { tab.View.CoreWebView2.IsMuted = !visible || tab != _activeBrowserTab; }
+                catch (Exception error) when (error is InvalidOperationException or COMException)
+                { tab.IsInitialized = false; LogBrowserFailure("Visibility", error); }
+            }
+            if (!tab.Page.IsVisible) _ = WebViewPerformance.TrySuspendWhenHiddenAsync(tab.View);
+        }
     }
 
     private void DisposeControllerBrowser()

@@ -356,6 +356,11 @@ public partial class MainWindow : Window
     private async void Window_Activated(object? sender, EventArgs e)
     {
         UpdateOfferCarouselTimer();
+        if (StorefrontsTab.IsSelected)
+        {
+            _storefrontView.ActivatePresentation();
+            _ = _storefrontView.EnsureInitialPageAsync();
+        }
         if (_viewModel.IsEpicConnected && !_exitCancellation.IsCancellationRequested)
         {
             var imported = await _viewModel.ImportEpicRecentGamesAsync(_exitCancellation.Token);
@@ -364,7 +369,13 @@ public partial class MainWindow : Window
         if (_profileIconReady) await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
     }
 
-    private void Window_Deactivated(object? sender, EventArgs e) => UpdateOfferCarouselTimer();
+    private void Window_Deactivated(object? sender, EventArgs e)
+    {
+        UpdateOfferCarouselTimer();
+        var storefrontPopupIsActive = Application.Current.Windows.OfType<Window>()
+            .Any(window => window != this && window.Owner == this && window.IsVisible && window.IsActive);
+        if (!storefrontPopupIsActive) _storefrontView.Deactivate();
+    }
 
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateOffersHeroLayout();
 

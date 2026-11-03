@@ -178,16 +178,19 @@ public sealed partial class ControllerWindow : Window
         PreviewKeyDown += KeyInput;
         PreviewMouseMove += (_, _) => Mouse.OverrideCursor = null;
         SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas" or "Perfil" or "Ajustes"))) Render(); };
-        Activated += async (_, _) => await Safe(async () =>
+        Activated += async (_, _) =>
         {
-            if (_detail is { } previous)
+            await Safe(async () =>
             {
-                await _vm.RefreshAsync();
-                _detail = (await _library.LoadAsync(_partial, _filter)).FirstOrDefault(g => g.Id == previous.Id);
-                Render();
-            }
-            else await ReloadAsync();
-        });
+                if (_detail is { } previous)
+                {
+                    await _vm.RefreshAsync();
+                    _detail = (await _library.LoadAsync(_partial, _filter)).FirstOrDefault(g => g.Id == previous.Id);
+                    Render();
+                }
+                else await ReloadAsync();
+            });
+        };
         _vm.PropertyChanged += VmChanged;
         LocalizationService.LanguageChanged += LocalizationService_LanguageChanged;
         _vm.DownloadJobs.CollectionChanged += DownloadJobs_CollectionChanged;

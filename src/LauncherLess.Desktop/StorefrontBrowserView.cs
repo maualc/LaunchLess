@@ -31,6 +31,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private readonly Canvas _pointerLayer = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly System.Windows.Shapes.Path _pointerShape = new() { Width = 22, Height = 27, Stretch = Stretch.Fill, Fill = Brushes.White, Stroke = Brushes.Black, StrokeThickness = 2, Data = Geometry.Parse("M2,1 L2,23 L8,17 L12,26 L16,24 L12,15 L21,15 Z") };
     private StorefrontWebViewHost? _current;
+    private bool _presentationActive = true;
     private bool _disposed, _toolbar = true, _mouseDown, _leftTrigger, _rightTrigger;
     private bool _controller, _addressTyping;
     private long _selectionGeneration;
@@ -85,7 +86,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         noticeStyle.Triggers.Add(new Trigger { Property = TextBlock.TextProperty, Value = "", Setters = { new Setter(VisibilityProperty, Visibility.Collapsed) } });
         _notice.Style = noticeStyle;
         SetRow(_notice, 2); Children.Add(_notice);
-        IsVisibleChanged += (_, _) => { if (!IsVisible) Deactivate(); };
+        IsVisibleChanged += (_, _) => { if (IsVisible) ActivatePresentation(); else Deactivate(); };
         PreviewKeyDown += OnKey;
 
     }
@@ -251,10 +252,13 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         ReleaseMouse(); HideKeyboard();
         foreach (var page in _pages.Values)
         {
-            page.Visibility = page == host ? Visibility.Visible : Visibility.Collapsed;
-            if (page.Core is { } core) core.IsMuted = page != host;
+            var selected = page == host && _presentationActive;
+            page.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+            page.SetPresentationActive(selected);
+            if (page.Core is { } core) core.IsMuted = !selected;
+            if (!selected) _ = page.SuspendHiddenViewsAsync();
         }
-        _current = host; host.Visibility = Visibility.Visible;
+        _current = host; host.Visibility = _presentationActive ? Visibility.Visible : Visibility.Collapsed;
         RefreshProviderSelection();
         _toolbar = false; _pointer = new(Math.Max(0, ActualWidth / 2), Math.Max(0, ActualHeight / 2));
         UpdateAddress(); _notice.Text = "";
@@ -337,10 +341,30 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
 
     public void Deactivate()
     {
+        _presentationActive = false;
         ReleaseMouse(); HideKeyboard(); _pointerLayer.Visibility = Visibility.Collapsed; _sampleUtc = default;
-        foreach (var host in _pages.Values) if (host.Core is { } core) core.IsMuted = true;
+        foreach (var host in _pages.Values)
+        {
+            host.Visibility = Visibility.Collapsed;
+            host.SetPresentationActive(false);
+            if (host.Core is { } core) core.IsMuted = true;
+            _ = host.SuspendHiddenViewsAsync();
+        }
     }
-    public void ActivatePresentation() { if (Core is { } core) core.IsMuted = false; _toolbar = false; }
+    public void ActivatePresentation()
+    {
+        if (_disposed) return;
+        _presentationActive = true;
+        foreach (var host in _pages.Values)
+        {
+            var selected = host == _current;
+            host.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+            host.SetPresentationActive(selected);
+            if (host.Core is { } core) core.IsMuted = !selected;
+            if (!selected) _ = host.SuspendHiddenViewsAsync();
+        }
+        _toolbar = false;
+    }
 
     public async Task EnsureInitialPageAsync()
     {

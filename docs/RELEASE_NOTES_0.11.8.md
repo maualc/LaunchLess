@@ -13,6 +13,7 @@ This release improves download recovery and library reliability, and brings more
 - Preserve selected category and option values when changing languages, and show the selected values in the newly chosen language.
 - Fit Library game cards to the available screen height, display friendly monitor names in Console display settings, and keep the Profile game cards side by side.
 - Add pink and red wave backgrounds and reduce Console background rendering work; allow mouse selection of URL text in the Console browser.
+- Make Starry black the default Console background when no saved background choice exists.
 - Let the right stick scroll the Profile from anywhere on the page, and route controller focus between its image and name actions and the library-scope selector.
 - Show game and offer detail screens over the selected artwork with translucent surfaces, while keeping high-contrast presentation accessible.
 

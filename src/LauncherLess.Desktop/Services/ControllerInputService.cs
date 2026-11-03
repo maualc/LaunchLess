@@ -124,9 +124,13 @@ public sealed class ControllerInputService : IDisposable
     }
     private void Tick(object? sender, EventArgs e)
     {
+        var active = OwnsFocus();
+        // Poll at full controller rate only while this window owns input. A light
+        // background poll still detects connection changes without waking SDL 60 times a second.
+        var interval = active ? TimeSpan.FromMilliseconds(16) : TimeSpan.FromMilliseconds(100);
+        if (_timer.Interval != interval) _timer.Interval = interval;
         var sample = _backend.ReadSample();
         NotifyDeviceChanged();
-        var active = OwnsFocus();
         var wasArmed = _armed;
         Process(active ? sample.Actions : [], active, DateTime.UtcNow);
         var analogInUse = Math.Abs((int)sample.LeftX) > 6_000 || Math.Abs((int)sample.LeftY) > 6_000
