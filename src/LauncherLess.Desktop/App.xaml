@@ -252,6 +252,11 @@
         <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /></Trigger>
       </Style.Triggers>
     </Style>
+    <Style x:Key="SidebarGameContextMenuItem" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="MinHeight" Value="18" />
+    </Style>
     <Style x:Key="ContextMenuSeparator" TargetType="Separator">
       <Setter Property="Height" Value="1" />
       <Setter Property="Margin" Value="8,4" />
@@ -262,6 +267,9 @@
           </ControlTemplate>
         </Setter.Value>
       </Setter>
+    </Style>
+    <Style x:Key="SidebarGameContextMenuSeparator" TargetType="Separator" BasedOn="{StaticResource ContextMenuSeparator}">
+      <Setter Property="Margin" Value="8,0.5" />
     </Style>
     <Style TargetType="ToolTip"><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /><Setter Property="Padding" Value="10" /></Style>
     <Style x:Key="ButtonBase" TargetType="Button">

@@ -55,6 +55,7 @@ internal static partial class Program
         }
         if (args.Contains("--controller") || args.Contains("--browser-runtime")) return RunControllerUiChecks();
         if (args.Contains("--controller-focus-outline")) return RunControllerFocusOutlineChecks();
+        if (args.Contains("--sidebar-menu-density")) return RunSidebarMenuDensityChecks();
         if (args.Contains("--controller-home-focus")) return RunControllerHomeFocusChecks();
         if (args.Contains("--store-auth"))
         {

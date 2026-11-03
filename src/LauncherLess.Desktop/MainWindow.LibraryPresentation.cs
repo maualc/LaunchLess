@@ -5,7 +5,6 @@ using LauncherLess.Desktop.Services;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -64,7 +63,7 @@ public partial class MainWindow
     }
     private async Task<ContextMenu> BuildGameContextMenuAsync(Game game)
     {
-        var menu = new ContextMenu();
+        var menu = new ContextMenu { Padding = new Thickness(1) };
         void Action(string title, string iconName, Func<Game, Task> action)
         {
             var item = new MenuItem { Header = LocalizationService.Translate(title), Icon = CreateLibraryContextMenuIcon(iconName) };
@@ -143,7 +142,7 @@ public partial class MainWindow
             Icon = CreateLibraryContextMenuIcon("Limpiar"),
             ToolTip = LocalizationService.Translate("Comprobando las instalaciones…")
         };
-        menu.Items.Add(new Separator { Style = (Style)FindResource("ContextMenuSeparator") }); menu.Items.Add(uninstall);
+        menu.Items.Add(new Separator { Style = (Style)FindResource("SidebarGameContextMenuSeparator") }); menu.Items.Add(uninstall);
         try
         {
             foreach (var copy in game.Copies)
@@ -175,7 +174,20 @@ public partial class MainWindow
         }
         catch (OperationCanceledException) { menu.IsOpen = false; }
         catch (Exception error) { uninstall.IsEnabled = false; uninstall.ToolTip = error.Message; }
+
+        ApplyCompactSidebarMenuItemStyle(menu);
         return menu;
+    }
+
+    private void ApplyCompactSidebarMenuItemStyle(ItemsControl parent)
+    {
+        var itemStyle = (Style)FindResource("SidebarGameContextMenuItem");
+        foreach (var item in parent.Items)
+        {
+            if (item is not MenuItem menuItem) continue;
+            menuItem.Style = itemStyle;
+            ApplyCompactSidebarMenuItemStyle(menuItem);
+        }
     }
 
     private string CopyActionLabel(GameCopy copy) =>
@@ -190,10 +202,7 @@ public partial class MainWindow
     private static FrameworkElement CreateLibraryContextMenuIcon(string name)
     {
         var icon = ControllerIcons.Create(name, 16);
-        BindingOperations.SetBinding(icon, Shape.StrokeProperty, new Binding(nameof(Control.Foreground))
-        {
-            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(MenuItem), 1)
-        });
+        icon.SetResourceReference(Shape.StrokeProperty, "TextBrush");
         return icon;
     }
     private async Task UninstallCopyAsync(Game game, GameCopy copy, UninstallCapability capability)

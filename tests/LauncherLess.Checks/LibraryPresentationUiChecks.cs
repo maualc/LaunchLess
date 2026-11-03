@@ -14,6 +14,71 @@ using System.Windows.Threading;
 
 internal static partial class Program
 {
+    private static int RunSidebarMenuDensityChecks()
+    {
+        Application? app = null;
+        try
+        {
+            app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
+            var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
+            app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(
+                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">"
+                + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
+            System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            var task = RunSidebarMenuDensityChecksAsync();
+            while (!task.IsCompleted)
+            {
+                var frame = new DispatcherFrame();
+                Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                Dispatcher.PushFrame(frame);
+            }
+            task.GetAwaiter().GetResult();
+            Console.WriteLine($"PASS: {_checks} sidebar context menu density checks");
+            return 0;
+        }
+        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        finally { app?.Shutdown(); }
+    }
+
+    private static async Task RunSidebarMenuDensityChecksAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.Store.SetPreferenceAsync("sync.enabled", "false");
+        await library.Store.SetPreferenceAsync("offers.autoRefresh", "false");
+        await library.SqlAsync("""
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Compact menu fixture','Windows','','2026-01-01');
+            INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) VALUES
+              (1,1,'Steam','compact-steam',''),(2,1,'Epic','compact-epic','');
+            """);
+        var window = new MainWindow(library.DatabasePath) { ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000 };
+        window.Show();
+        try
+        {
+            await window.Initialization.WaitAsync(TimeSpan.FromSeconds(20));
+            var vm = (MainViewModel)window.DataContext;
+            await WaitUntilAsync(() => Task.FromResult(!vm.IsLoading && vm.Games.Count == 1), TimeSpan.FromSeconds(20));
+            var game = vm.Games.Single();
+            var build = (Task<ContextMenu>)typeof(MainWindow).GetMethod("BuildGameContextMenuAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [game])!;
+            var menu = await build;
+            var items = menu.Items.OfType<MenuItem>().SelectMany(FlattenMenuItems).ToArray();
+            Check(menu.Padding == new Thickness(1) && items.Length >= 4
+                    && items.All(item => item.Padding == new Thickness(4,0,4,0)
+                        && item.Margin == new Thickness(0) && item.MinHeight == 18),
+                "El menú contextual reduce el espacio vertical de las filas en acciones principales y submenús");
+            Check(menu.Items.OfType<Separator>().All(item => item.Margin == new Thickness(8,0.5,8,0.5)),
+                "El separador reduce también el espacio vertical entre grupos");
+            static IEnumerable<MenuItem> FlattenMenuItems(MenuItem parent)
+            {
+                yield return parent;
+                foreach (var child in parent.Items.OfType<MenuItem>())
+                    foreach (var nested in FlattenMenuItems(child)) yield return nested;
+            }
+        }
+        finally { window.Close(); }
+    }
+
     private static async Task VerifyLibraryPresentationUiAsync(MainWindow window, MainViewModel vm, TemporaryLibrary library, TabControl tabs)
     {
         tabs.SelectedIndex = 0; window.UpdateLayout();
@@ -35,6 +100,11 @@ internal static partial class Program
         var other = vm.Games.First(game => game.Id == 2);
         var menuTask = (Task<ContextMenu>)typeof(MainWindow).GetMethod("BuildGameContextMenuAsync",BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window,[other])!;
         var menu = await menuTask;
+        Check(menu.Padding == new Thickness(1)
+                && menu.Items.OfType<MenuItem>().All(item => item.Padding == new Thickness(4,0,4,0)
+                    && item.Margin == new Thickness(0) && item.MinHeight == 18)
+                && menu.Items.OfType<Separator>().All(item => item.Margin == new Thickness(8,0.5,8,0.5)),
+            "El menú contextual de la barra lateral usa filas compactas sin perder su área de clic");
         Check(!menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header,"Desinstalar")).IsEnabled,"El menú deshabilita una instalación no verificable y conserva su explicación");
         var favorite = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header,"Quitar de favoritos"));
         favorite.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
