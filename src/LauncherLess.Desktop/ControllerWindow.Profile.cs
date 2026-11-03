@@ -19,6 +19,27 @@ public sealed partial class ControllerWindow
     private const int AvatarInputLimitBytes = 20 * 1024 * 1024;
     private const double AvatarCropViewport = 420;
     private int _profileSummaryGeneration;
+    private DateTime _profileLastSampleUtc;
+
+    private void ControllerProfileSampled(ControllerSample sample)
+    {
+        var now = DateTime.UtcNow;
+        if (_closed || !IsVisible || !IsActive || _screen != "Perfil" || _modal is not null || _bodyScroll.Visibility != Visibility.Visible)
+        {
+            _profileLastSampleUtc = default;
+            return;
+        }
+
+        var elapsed = _profileLastSampleUtc == default
+            ? 1d / 60
+            : Math.Clamp((now - _profileLastSampleUtc).TotalSeconds, .001, .08);
+        _profileLastSampleUtc = now;
+
+        var scroll = BrowserAxis(sample.RightY);
+        if (scroll != 0)
+            _bodyScroll.ScrollToVerticalOffset(_bodyScroll.VerticalOffset + scroll * 1100 * elapsed);
+    }
+
     private void RenderConsoleProfile()
     {
         var singleColumn = Width < 1020 || _accessibilitySettings.TextScale >= 150;
