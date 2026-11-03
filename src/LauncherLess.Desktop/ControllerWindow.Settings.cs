@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -133,15 +134,32 @@ public sealed partial class ControllerWindow
     private void BuildDisplaySettings(Panel page)
     {
         var currentScreen = Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
-        AddSettingsChoice(page, "monitor", "Pantalla", "Elige en qué monitor se muestra el modo consola.", currentScreen.DeviceName, "Pantalla",
-            Forms.Screen.AllScreens.Select(screen => (screen.DeviceName, screen.DeviceName)).ToArray(), async value =>
+        var screens = Forms.Screen.AllScreens
+            .OrderByDescending(screen => screen.Primary)
+            .ThenBy(screen => screen.Bounds.Left)
+            .ThenBy(screen => screen.Bounds.Top)
+            .ToArray();
+        var monitorNames = GetMonitorFriendlyNames();
+        var monitorOptions = screens.Select((screen, index) =>
+        {
+            var screenLabel = $"{LocalizationService.Translate("Pantalla")} {index + 1}";
+            monitorNames.TryGetValue(screen.DeviceName, out var monitorName);
+            var resolution = $"{screen.Bounds.Width} × {screen.Bounds.Height}";
+            var label = string.IsNullOrWhiteSpace(monitorName)
+                ? $"{screenLabel} ({resolution})"
+                : $"{screenLabel}: {monitorName}";
+            return (screen.DeviceName, label);
+        }).ToArray();
+        var currentLabel = monitorOptions.FirstOrDefault(option => option.DeviceName == currentScreen.DeviceName).label;
+        AddSettingsChoice(page, "monitor", "Pantalla", "Elige en qué monitor se muestra el modo consola.", currentLabel, "Pantalla",
+            monitorOptions, async value =>
             {
                 var target = Forms.Screen.AllScreens.FirstOrDefault(screen => screen.DeviceName == value);
                 if (target is null) { Fail(new InvalidOperationException("La pantalla seleccionada ya no está disponible.")); return false; }
                 if (await SaveControllerPreferenceAsync("controller.monitor", value, settings => settings)) SetMonitor(target);
                 else return false;
                 return true;
-            });
+            }, selectedId: currentScreen.DeviceName);
         AddSettingsChoice(page, "background", "Fondo de consola", "Selecciona uno de los fondos disponibles.",
             LocalizationService.Translate(_ambientStyle switch
             {
@@ -164,6 +182,171 @@ public sealed partial class ControllerWindow
             _accessibilitySettings.AnimateBackground, ConsoleAccessibilitySettings.AnimateBackgroundKey,
             settings => settings with { AnimateBackground = !settings.AnimateBackground }, icon: "Pantalla");
     }
+
+    private static IReadOnlyDictionary<string, string> GetMonitorFriendlyNames()
+    {
+        const uint onlyActivePaths = 0x00000002;
+        const int errorInsufficientBuffer = 122;
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        // The display configuration API exposes the same friendly monitor names shown by Windows Settings.
+        // Retry if the active display topology changes between sizing and querying the buffers.
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            if (GetDisplayConfigBufferSizes(onlyActivePaths, out var pathCount, out var modeCount) != 0 || pathCount == 0)
+                return names;
+
+            var paths = new DisplayConfigPathInfo[checked((int)pathCount)];
+            var modes = new DisplayConfigModeInfo[checked((int)modeCount)];
+            var result = QueryDisplayConfig(onlyActivePaths, ref pathCount, paths, ref modeCount, modes, IntPtr.Zero);
+            if (result == errorInsufficientBuffer) continue;
+            if (result != 0) return names;
+
+            foreach (var path in paths)
+            {
+                var source = new DisplayConfigSourceDeviceName
+                {
+                    Header = new DisplayConfigDeviceInfoHeader
+                    {
+                        Type = 1, // DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME
+                        Size = Marshal.SizeOf<DisplayConfigSourceDeviceName>(),
+                        AdapterId = path.SourceInfo.AdapterId,
+                        Id = path.SourceInfo.Id
+                    },
+                    ViewGdiDeviceName = string.Empty
+                };
+                if (DisplayConfigGetDeviceInfo(ref source) != 0) continue;
+
+                var deviceName = source.ViewGdiDeviceName?.Trim();
+                if (string.IsNullOrWhiteSpace(deviceName)) continue;
+
+                var target = new DisplayConfigTargetDeviceName
+                {
+                    Header = new DisplayConfigDeviceInfoHeader
+                    {
+                        Type = 2, // DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME
+                        Size = Marshal.SizeOf<DisplayConfigTargetDeviceName>(),
+                        AdapterId = path.TargetInfo.AdapterId,
+                        Id = path.TargetInfo.Id
+                    },
+                    MonitorFriendlyDeviceName = string.Empty,
+                    MonitorDevicePath = string.Empty
+                };
+                if (DisplayConfigGetDeviceInfo(ref target) != 0) continue;
+
+                var friendlyName = target.MonitorFriendlyDeviceName?.Trim();
+                if (!string.IsNullOrWhiteSpace(friendlyName)) names[deviceName] = friendlyName;
+            }
+
+            return names;
+        }
+
+        return names;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DisplayConfigLuid
+    {
+        public uint LowPart;
+        public int HighPart;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DisplayConfigPathSourceInfo
+    {
+        public DisplayConfigLuid AdapterId;
+        public uint Id;
+        public uint ModeInfoIndex;
+        public uint StatusFlags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DisplayConfigRational
+    {
+        public uint Numerator;
+        public uint Denominator;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DisplayConfigPathTargetInfo
+    {
+        public DisplayConfigLuid AdapterId;
+        public uint Id;
+        public uint ModeInfoIndex;
+        public uint OutputTechnology;
+        public uint Rotation;
+        public uint Scaling;
+        public DisplayConfigRational RefreshRate;
+        public uint ScanLineOrdering;
+        [MarshalAs(UnmanagedType.Bool)] public bool TargetAvailable;
+        public uint StatusFlags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DisplayConfigPathInfo
+    {
+        public DisplayConfigPathSourceInfo SourceInfo;
+        public DisplayConfigPathTargetInfo TargetInfo;
+        public uint Flags;
+    }
+
+    // DISPLAYCONFIG_MODE_INFO is 64 bytes. Its union is unused here, so retain its native size as six 64-bit fields.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DisplayConfigModeInfo
+    {
+        public uint InfoType;
+        public uint Id;
+        public DisplayConfigLuid AdapterId;
+        private long _data0;
+        private long _data1;
+        private long _data2;
+        private long _data3;
+        private long _data4;
+        private long _data5;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DisplayConfigDeviceInfoHeader
+    {
+        public uint Type;
+        public int Size;
+        public DisplayConfigLuid AdapterId;
+        public uint Id;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DisplayConfigSourceDeviceName
+    {
+        public DisplayConfigDeviceInfoHeader Header;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string? ViewGdiDeviceName;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DisplayConfigTargetDeviceName
+    {
+        public DisplayConfigDeviceInfoHeader Header;
+        public uint Flags;
+        public uint OutputTechnology;
+        public ushort EdidManufactureId;
+        public ushort EdidProductCodeId;
+        public uint ConnectorInstance;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string? MonitorFriendlyDeviceName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string? MonitorDevicePath;
+    }
+
+    [DllImport("user32.dll", EntryPoint = "GetDisplayConfigBufferSizes", ExactSpelling = true)]
+    private static extern int GetDisplayConfigBufferSizes(uint flags, out uint numberOfPathArrayElements, out uint numberOfModeInfoArrayElements);
+
+    [DllImport("user32.dll", EntryPoint = "QueryDisplayConfig", ExactSpelling = true)]
+    private static extern int QueryDisplayConfig(uint flags, ref uint numberOfPathArrayElements,
+        [Out] DisplayConfigPathInfo[] pathInfoArray, ref uint numberOfModeInfoArrayElements,
+        [Out] DisplayConfigModeInfo[] modeInfoArray, IntPtr currentTopologyId);
+
+    [DllImport("user32.dll", EntryPoint = "DisplayConfigGetDeviceInfo", ExactSpelling = true)]
+    private static extern int DisplayConfigGetDeviceInfo(ref DisplayConfigSourceDeviceName requestPacket);
+
+    [DllImport("user32.dll", EntryPoint = "DisplayConfigGetDeviceInfo", ExactSpelling = true)]
+    private static extern int DisplayConfigGetDeviceInfo(ref DisplayConfigTargetDeviceName requestPacket);
 
     private void BuildControllerSettings(Panel page)
     {
