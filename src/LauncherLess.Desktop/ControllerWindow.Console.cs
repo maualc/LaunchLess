@@ -45,6 +45,8 @@ public sealed partial class ControllerWindow
     private long _homeCoverFocusFollowUntil;
     private bool _achievementPage;
     private bool MotionEnabled => !_reducedMotion && SystemParameters.ClientAreaAnimation;
+    private const double FocusOutlineClearance = 4;
+    private const double FocusOutlineExtent = FocusOutlineClearance + 3;
     private readonly ConsoleAmbientBackground _ambientVisual = new();
     private string _ambientStyle = ConsoleAmbientBackground.DefaultStyle;
 
@@ -73,6 +75,33 @@ public sealed partial class ControllerWindow
         }), true);
         _root.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => UpdateConsoleFocus(animateTransition: false)), true);
         _root.LayoutUpdated += (_, _) => UpdateConsoleFocus();
+    }
+
+    private static Border FocusOutlineViewport(UIElement content) => new()
+    {
+        Padding = new Thickness(FocusOutlineClearance),
+        Child = content
+    };
+
+    private void BringConsoleFocusIntoView(FrameworkElement target)
+    {
+        // Profile owns vertical movement through the same scroll view. Move only enough
+        // to reveal the selected control and its exterior focus frame.
+        if (_modal is null && _screen == "Perfil")
+        {
+            var presenter = Descendants(_bodyScroll).OfType<ScrollContentPresenter>().FirstOrDefault(item => item.IsVisible);
+            if (presenter is null) { target.BringIntoView(); return; }
+            var bounds = target.TransformToAncestor(presenter).TransformBounds(new Rect(target.RenderSize));
+            var offset = _bodyScroll.VerticalOffset;
+            if (bounds.Top < 3) offset += bounds.Top - 3;
+            else if (bounds.Bottom + 3 > presenter.ActualHeight) offset += bounds.Bottom + 3 - presenter.ActualHeight;
+            _bodyScroll.ScrollToVerticalOffset(offset);
+            return;
+        }
+
+        var clearance = FocusOutlineExtent;
+        target.BringIntoView(new Rect(-clearance, -clearance,
+            target.ActualWidth + clearance * 2, target.ActualHeight + clearance * 2));
     }
 
     private void InitializeAmbientBackground()
@@ -540,12 +569,12 @@ public sealed partial class ControllerWindow
                     ?? grid.Children.OfType<Button>().FirstOrDefault();
                 _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
                 {
-                    if (generation == _trophyRenderGeneration && _screen == "Logros") { target?.Focus(); target?.BringIntoView(); }
+                    if (generation == _trophyRenderGeneration && _screen == "Logros" && target is not null) { target.Focus(); BringConsoleFocusIntoView(target); }
                 }));
             }
             else if (_trophyPagingFocus != 0 && _libraryPager.Children.OfType<StackPanel>().LastOrDefault() is { } pager)
             { var buttons = pager.Children.OfType<Button>().Where(b => b.IsEnabled && !Equals(b.Tag, "trophy-sort")).ToArray(); var target = _trophyPagingFocus < 0 ? buttons.FirstOrDefault() : buttons.LastOrDefault();
-              _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => { if (generation == _trophyRenderGeneration && _screen == "Logros") { target?.Focus(); target?.BringIntoView(); } })); }
+              _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => { if (generation == _trophyRenderGeneration && _screen == "Logros" && target is not null) { target.Focus(); BringConsoleFocusIntoView(target); } })); }
             else FocusFirst(gamesPanel);
             ScheduleAccessibilityAppearance();
         }

@@ -76,10 +76,10 @@ public sealed partial class ControllerWindow
     private Button? FindProfileButton(string tag) => Descendants(_body).OfType<Button>()
         .FirstOrDefault(candidate => Equals(candidate.Tag, tag) && candidate.IsVisible && candidate.IsEnabled);
 
-    private static void FocusProfileButton(Button button)
+    private void FocusProfileButton(Button button)
     {
         button.Focus();
-        button.BringIntoView();
+        BringConsoleFocusIntoView(button);
     }
 
     private void ControllerProfileSampled(ControllerSample sample)
@@ -551,7 +551,7 @@ public sealed partial class ControllerWindow
         };
         KeyboardNavigation.SetIsTabStop(card, true);
         AutomationProperties.SetName(card, title);
-        card.GotKeyboardFocus += (_, _) => { card.BringIntoView(); MoveConsoleFocus(card); };
+        card.GotKeyboardFocus += (_, _) => { BringConsoleFocusIntoView(card); MoveConsoleFocus(card); };
         panel.Children.Add(card);
         return card;
     }

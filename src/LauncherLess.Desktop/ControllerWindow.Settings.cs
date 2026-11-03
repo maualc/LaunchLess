@@ -636,7 +636,7 @@ public sealed partial class ControllerWindow
             if (control is null) return;
             _settingsFocusId = id;
             control.Focus();
-            control.BringIntoView();
+            BringConsoleFocusIntoView(control);
         }));
     }
 

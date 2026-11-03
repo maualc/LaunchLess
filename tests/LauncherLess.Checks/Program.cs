@@ -54,6 +54,7 @@ internal static partial class Program
             catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
         }
         if (args.Contains("--controller") || args.Contains("--browser-runtime")) return RunControllerUiChecks();
+        if (args.Contains("--controller-focus-outline")) return RunControllerFocusOutlineChecks();
         if (args.Contains("--controller-home-focus")) return RunControllerHomeFocusChecks();
         if (args.Contains("--store-auth"))
         {

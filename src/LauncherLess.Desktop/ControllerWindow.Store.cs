@@ -763,7 +763,7 @@ public sealed partial class ControllerWindow
         if (action == ControllerAction.Down && _storeViewAllTargets.FirstOrDefault(entry => entry.Key.IsKeyboardFocusWithin) is { Key: not null, Value: not null } shelfTarget)
         {
             shelfTarget.Value.Focus();
-            shelfTarget.Value.BringIntoView();
+            BringConsoleFocusIntoView(shelfTarget.Value);
             return true;
         }
         var buttons = focused is not null && IsInside(focused, _storeMenu) ? _storeMenuButtons
@@ -779,7 +779,7 @@ public sealed partial class ControllerWindow
         { (_storeItemButtons.FirstOrDefault() ?? _storeToolbarButtons.FirstOrDefault())?.Focus(); return true; }
         var direction = action switch { ControllerAction.Up => FocusNavigationDirection.Up, ControllerAction.Down => FocusNavigationDirection.Down, ControllerAction.Left => FocusNavigationDirection.Left, _ => FocusNavigationDirection.Right };
         if (focused?.PredictFocus(direction) is FrameworkElement nextElement && IsInside(nextElement, _storeRoot))
-        { nextElement.Focus(); nextElement.BringIntoView(); return true; }
+        { nextElement.Focus(); BringConsoleFocusIntoView(nextElement); return true; }
         if (action == ControllerAction.Up && _modal is null && ReferenceEquals(buttons, _storeMenuButtons)) { FocusCurrentSection(); return true; }
         if (ReferenceEquals(buttons, _storeItemButtons) && action == ControllerAction.Left && index == 0)
         { _storeMenuButtons.FirstOrDefault()?.Focus(); return true; }
@@ -800,7 +800,7 @@ public sealed partial class ControllerWindow
             var target = _storeMenuButtons.Concat(_storeToolbarButtons).Concat(_storeItemButtons)
                 .FirstOrDefault(button => Equals(button.Tag, key));
             target ??= _storeRoute == ControllerStoreRoute.Detail ? _storeItemButtons.FirstOrDefault() : _storeMenuButtons.FirstOrDefault();
-            target?.Focus(); target?.BringIntoView();
+            if (target is not null) { target.Focus(); BringConsoleFocusIntoView(target); }
         }));
     }
 

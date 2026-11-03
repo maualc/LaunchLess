@@ -143,7 +143,7 @@ public sealed partial class ControllerWindow : Window
         Panel.SetZIndex(_searchExpansion, 10);
         header.Children.Add(_searchExpansion);
         DockPanel.SetDock(header, Dock.Top); _shell.Children.Add(header); _clock.Text = DateTime.Now.ToString("HH:mm");
-        _bodyScroll.Content = _body;
+        _bodyScroll.Content = FocusOutlineViewport(_body);
         _body.AddHandler(FrameworkElement.RequestBringIntoViewEvent,
             new RequestBringIntoViewEventHandler((_, args) =>
             {
@@ -350,7 +350,7 @@ public sealed partial class ControllerWindow : Window
         button.SetResourceReference(ForegroundProperty, "TextBrush");
         AutomationProperties.SetName(button, displayedLabel);
         button.Click += (_, _) => { try { action(); } catch (Exception error) { Fail(error); } };
-        button.GotKeyboardFocus += (_, _) => { button.BringIntoView(); MoveConsoleFocus(button); };
+        button.GotKeyboardFocus += (_, _) => { BringConsoleFocusIntoView(button); MoveConsoleFocus(button); };
         return button;
     }
     private Button AsyncButton(string label, Func<Task> action) => Button(label, () => _ = Safe(action));
@@ -960,7 +960,7 @@ public sealed partial class ControllerWindow : Window
         DockPanel.SetDock(back, Dock.Bottom); dock.Children.Add(back);
         dock.Children.Add(new ScrollViewer
         {
-            Content = rows,
+            Content = FocusOutlineViewport(rows),
             Focusable = false,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
@@ -1061,7 +1061,7 @@ public sealed partial class ControllerWindow : Window
         Dismiss(); _returnFocus = System.Windows.Input.Keyboard.FocusedElement;
         ApplyConsoleOverlayStyles(content);
         var dock = new DockPanel(); var close = CreateConsoleBackRow(Dismiss); DockPanel.SetDock(close, Dock.Bottom); dock.Children.Add(close);
-        dock.Children.Add(new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        dock.Children.Add(new ScrollViewer { Content = FocusOutlineViewport(content), VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         var border = new Border { Padding = new Thickness(32), Margin = new Thickness(Math.Max(20, Width * .12), 25, Math.Max(20, Width * .12), 25), Child = dock };
         border.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
         _modal = border; _root.Children.Add(border); _shell.IsEnabled = false;
@@ -1099,7 +1099,7 @@ public sealed partial class ControllerWindow : Window
             VerticalAlignment = VerticalAlignment.Top,
             Child = new ScrollViewer
             {
-                Content = content,
+                Content = FocusOutlineViewport(content),
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 MaxHeight = popupMaxHeight
@@ -1283,16 +1283,16 @@ public sealed partial class ControllerWindow : Window
             if (Equals(_modal.Tag, "console-quick-menu"))
                 controls = controls.OrderBy(control => Equals(control.Tag, "quick-menu:back") ? 1 : 0).ToList();
             var index = controls.FindIndex(c => c == focused);
-            if (controls.Count > 0) { var target = controls[(index + (action == ControllerAction.Down ? 1 : controls.Count - 1)) % controls.Count]; target.Focus(); target.BringIntoView(); }
+            if (controls.Count > 0) { var target = controls[(index + (action == ControllerAction.Down ? 1 : controls.Count - 1)) % controls.Count]; target.Focus(); BringConsoleFocusIntoView(target); }
             return;
         }
-        if (next is not null && (_modal is null || IsInside(next, _modal))) { next.Focus(); next.BringIntoView(); }
+        if (next is not null && (_modal is null || IsInside(next, _modal))) { next.Focus(); BringConsoleFocusIntoView(next); }
     }
     private bool IsNavigationButton(IInputElement? element) => element is Button button && (_navButtons.Values.Contains(button) || _utilities.Children.Contains(button));
     private bool FocusCurrentSection()
     {
         if (_modal is not null || !_navButtons.TryGetValue(_screen, out var button) || !button.IsEnabled || !button.IsVisible) return false;
-        button.Focus(); button.BringIntoView(); return true;
+        button.Focus(); BringConsoleFocusIntoView(button); return true;
     }
     private void MoveNavigationFocus(ControllerAction action)
     {

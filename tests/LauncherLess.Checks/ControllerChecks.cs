@@ -772,8 +772,16 @@ internal static partial class Program
             "El marco de foco se dibuja sobre el diálogo y rodea la opción seleccionada");
         Check(ReferenceEquals(typeof(ControllerWindow).GetField("_focusTarget", flags)!.GetValue(window), focusedOption),
             "El foco visual sigue el desplegable de filtros");
+        CheckFocusOutlineFitsScrollViewport(focusedOption, window, "opción de filtro");
         CaptureInteraction("filters-controller"); typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
-        typeof(ControllerWindow).GetMethod("QuickMenu", flags)!.Invoke(window, null); await Task.Delay(50);
+        typeof(ControllerWindow).GetMethod("QuickMenu", flags)!.Invoke(window, null); await Task.Delay(100); window.UpdateLayout();
+        var quickMenu = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
+        var quickMenuScroll = ControllerDescendants(quickMenu).OfType<System.Windows.Controls.ScrollViewer>().Single();
+        Check(quickMenuScroll.Content is System.Windows.Controls.Border menuViewport
+                && menuViewport.Padding == new Thickness(4) && menuViewport.Child is System.Windows.Controls.StackPanel,
+            "El menú rápido reserva espacio interior para el outline dentro de su viewport");
+        var quickMenuFocus = (FrameworkElement)System.Windows.Input.Keyboard.FocusedElement!;
+        CheckFocusOutlineFitsScrollViewport(quickMenuFocus, window, "primera fila del menú rápido");
         CaptureInteraction("menu-controller"); typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
         go.Invoke(window, ["Inicio"]); await Task.Delay(220);
         Check(!(bool)usesModernPresentation.GetValue(window)!, "Volver a Inicio restaura su presentación original");
@@ -1086,6 +1094,25 @@ internal static partial class Program
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) { var child = VisualTreeHelper.GetChild(root, i); yield return child; foreach (var nested in ControllerDescendants(child)) yield return nested; }
     }
+    private static void CheckFocusOutlineFitsScrollViewport(FrameworkElement target, ControllerWindow window, string label)
+    {
+        var root = (FrameworkElement)typeof(ControllerWindow).GetField("_root",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
+        System.Windows.Controls.ScrollViewer? scroll = null;
+        for (DependencyObject? current = target; current is not null && current != root; current = VisualTreeHelper.GetParent(current))
+            if (current is System.Windows.Controls.ScrollViewer candidate) { scroll = candidate; break; }
+        var presenter = scroll is null ? null : ControllerDescendants(scroll)
+            .OfType<System.Windows.Controls.ScrollContentPresenter>().FirstOrDefault(item => item.IsVisible);
+        Check(presenter is not null, $"El viewport de scroll está disponible para {label}");
+        if (presenter is null) return;
+
+        var viewport = presenter.TransformToAncestor(root).TransformBounds(new Rect(presenter.RenderSize));
+        var outline = target.TransformToAncestor(root).TransformBounds(new Rect(target.RenderSize));
+        outline.Inflate(3, 3);
+        Check(outline.Left >= viewport.Left - .5 && outline.Top >= viewport.Top - .5
+                && outline.Right <= viewport.Right + .5 && outline.Bottom <= viewport.Bottom + .5,
+            $"Las cuatro caras del outline caben dentro del viewport para {label}: outline={outline}, viewport={viewport}");
+    }
     private static int ReportControllerLibrary()
     {
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "library.db");
@@ -1147,5 +1174,91 @@ internal static partial class Program
             Console.WriteLine($"PASS: {_checks} controller checks"); app.Shutdown(); return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+    }
+
+    private static int RunControllerFocusOutlineChecks()
+    {
+        Application? app = null;
+        ControllerWindow? window = null;
+        LauncherLess.Desktop.ViewModels.MainViewModel? vm = null;
+        var stage = "initialize";
+        try
+        {
+            LocalizationService.SetLanguage("es-ES");
+            app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
+            var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
+            app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(
+                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">"
+                + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
+            System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            using var library = new TemporaryLibrary();
+            library.Store.InitializeAsync().GetAwaiter().GetResult();
+            using var http = new System.Net.Http.HttpClient(new FakeHandler((_, _) => Json("{}")));
+            using var steam = new SteamWebApiClient(http);
+            vm = new LauncherLess.Desktop.ViewModels.MainViewModel(library.Store, new GameLaunchService(library.Store),
+                new SteamIntegrationService(library.Store, steam), new SteamCredentialStore(library.Store), library.DatabasePath);
+            window = new ControllerWindow(library.Store, vm, _ => { }, _ => { });
+            window.Show();
+
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var input = typeof(ControllerWindow).GetMethod("Input", flags)!;
+            FrameworkElement FindTagged(string tag) => ControllerDescendants(window).OfType<FrameworkElement>()
+                .First(element => Equals(element.Tag, tag));
+
+            stage = "open settings";
+            var go = typeof(ControllerWindow).GetMethod("Go", flags)!;
+            go.Invoke(window, ["Ajustes"]);
+            WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<FrameworkElement>()
+                .Any(element => Equals(element.Tag, "category-accessibility"))), TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+            FindTagged("category-accessibility").Focus(); input.Invoke(window, [ControllerAction.Confirm]);
+            WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<FrameworkElement>()
+                .Any(element => Equals(element.Tag, "text-scale"))), TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+            stage = "open selector";
+            FindTagged("text-scale").Focus(); input.Invoke(window, [ControllerAction.Confirm]);
+            WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
+                .Any(button => button.Tag is string tag && tag.StartsWith("selector-option-", StringComparison.Ordinal))), TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+            window.UpdateLayout();
+            stage = "verify selector";
+            var selectedOption = (FrameworkElement)System.Windows.Input.Keyboard.FocusedElement!;
+            CheckFocusOutlineFitsScrollViewport(selectedOption, window, "opción de selector");
+            typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
+
+            stage = "open quick menu";
+            var render = typeof(ControllerWindow).GetMethod("Render", flags, null, Type.EmptyTypes, null)!;
+            var output = Path.Combine("artifacts", "controller-focus-outline"); Directory.CreateDirectory(output);
+            foreach (var size in new[] { (1280d, 720d), (1920d, 1080d) })
+            {
+                window.Width = size.Item1; window.Height = size.Item2; window.UpdateLayout();
+                render.Invoke(window, null);
+                typeof(ControllerWindow).GetMethod("QuickMenu", flags)!.Invoke(window, null);
+                window.UpdateLayout();
+                var menu = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
+                var scroll = ControllerDescendants(menu).OfType<System.Windows.Controls.ScrollViewer>().Single();
+                Check(scroll.Content is System.Windows.Controls.Border viewportContent && viewportContent.Padding == new Thickness(4),
+                    $"El menú rápido reserva 4 unidades en cada lado a {size.Item1}×{size.Item2}");
+
+                var buttons = ControllerDescendants(menu).OfType<System.Windows.Controls.Button>()
+                    .Where(button => button.Tag is string tag && tag.StartsWith("quick-menu:", StringComparison.Ordinal)
+                        && !tag.EndsWith(":back", StringComparison.Ordinal)).ToArray();
+                Check(buttons.Length == 10, $"Las diez filas del menú rápido son comprobables ({buttons.Length} encontradas)");
+                if (buttons.Length != 10) throw new InvalidOperationException("No se encontraron las diez filas del menú rápido.");
+                foreach (var index in new[] { 0, buttons.Length / 2, buttons.Length - 1 })
+                {
+                    buttons[index].Focus(); window.UpdateLayout();
+                    CheckFocusOutlineFitsScrollViewport(buttons[index], window, $"fila {index + 1} del menú rápido a {size.Item1}×{size.Item2}");
+                    var frame = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                    frame.Render(window);
+                    var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(frame));
+                    using var file = File.Create(Path.Combine(output, $"menu-row-{size.Item1}-{index + 1}.png")); encoder.Save(file);
+                }
+                typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
+            }
+
+            Console.WriteLine($"PASS: {_checks} controller focus outline checks");
+            return 0;
+        }
+        catch (Exception error) { Console.Error.WriteLine($"Stage: {stage}{Environment.NewLine}{error}"); return 1; }
+        finally { window?.Close(); vm?.Dispose(); app?.Shutdown(); }
     }
 }

@@ -89,7 +89,7 @@ public sealed partial class ControllerWindow
         var availableBelow = ActualHeight - origin.Y - 32;
         var availableAbove = anchorTop - 32;
         var openAbove = availableBelow < 320 && availableAbove > availableBelow;
-        var scroll = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        var scroll = new ScrollViewer { Content = FocusOutlineViewport(content), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         var menu = new Border { Tag = "console-actions", Width = menuWidth, MaxHeight = Math.Max(100, openAbove ? availableAbove : availableBelow), Padding = new Thickness(16), BorderThickness = new Thickness(1), Child = scroll,
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
         menu.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
