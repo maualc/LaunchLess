@@ -118,12 +118,7 @@ public sealed partial class MainViewModel
         : LocalizationService.Format("{0}–{1} de {2}", ((_offerPage - 1) * _offerPageSize) + 1, Math.Min(_offerPage * _offerPageSize, FilteredOfferCount), FilteredOfferCount);
     public bool CanGoToPreviousOfferPage => _offerPage > 1;
     public bool CanGoToNextOfferPage => _offerPage < Math.Max(1, (int)Math.Ceiling(FilteredOfferCount / (double)_offerPageSize));
-    public IReadOnlyList<OfferCountry> OfferCountries { get; } =
-    [
-        new("ES", LocalizationService.Translate("España")), new("US", LocalizationService.Translate("Estados Unidos")), new("GB", LocalizationService.Translate("Reino Unido")),
-        new("DE", LocalizationService.Translate("Alemania")), new("FR", LocalizationService.Translate("Francia")), new("CA", LocalizationService.Translate("Canadá")),
-        new("AU", LocalizationService.Translate("Australia")), new("PL", LocalizationService.Translate("Polonia")), new("JP", LocalizationService.Translate("Japón"))
-    ];
+    public IReadOnlyList<OfferCountry> OfferCountries { get; private set; } = CreateOfferCountries();
 
     public RelayCommand<OfferListing> ToggleOfferTrackedCommand { get; private set; } = null!;
     public RelayCommand PreviousOfferPageCommand { get; private set; } = null!;
@@ -165,6 +160,7 @@ public sealed partial class MainViewModel
 
     private void RefreshOfferLocalization()
     {
+        OfferCountries = CreateOfferCountries();
         OfferKindFilters =
         [
             new("all", LocalizationService.Translate("Todas")), new("free", LocalizationService.Translate("Gratis")),
@@ -180,6 +176,13 @@ public sealed partial class MainViewModel
         foreach (var listing in FeaturedOfferListings) listing.RefreshLocalization();
         foreach (var listing in VisibleOfferListings) listing.RefreshLocalization();
     }
+
+    private static IReadOnlyList<OfferCountry> CreateOfferCountries() =>
+    [
+        new("ES", LocalizationService.Translate("España")), new("US", LocalizationService.Translate("Estados Unidos")), new("GB", LocalizationService.Translate("Reino Unido")),
+        new("DE", LocalizationService.Translate("Alemania")), new("FR", LocalizationService.Translate("Francia")), new("CA", LocalizationService.Translate("Canadá")),
+        new("AU", LocalizationService.Translate("Australia")), new("PL", LocalizationService.Translate("Polonia")), new("JP", LocalizationService.Translate("Japón"))
+    ];
 
     public string SelectedOfferCountry
     {

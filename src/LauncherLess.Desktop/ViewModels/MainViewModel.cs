@@ -10,6 +10,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Windows.Data;
+using System.Windows.Threading;
 
 namespace LauncherLess.Desktop.ViewModels;
 
@@ -717,6 +718,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         AchievementSortOptions = Options(("status", "Por estado"), ("recent", "Fecha reciente"), ("name", "Nombre"));
 
         OnPropertyChanged(string.Empty);
+        OnPropertyChanged(nameof(Filters));
+        OnPropertyChanged(nameof(SortOptions));
+        OnPropertyChanged(nameof(ThemeOptions));
+        OnPropertyChanged(nameof(AccentOptions));
+        OnPropertyChanged(nameof(CoverSizeOptions));
+        OnPropertyChanged(nameof(DensityOptions));
+        OnPropertyChanged(nameof(AchievementFilters));
+        OnPropertyChanged(nameof(AchievementSortOptions));
         OnPropertyChanged(nameof(SelectedGameSourcesLabel));
         OnPropertyChanged(nameof(SelectedGamePlaytimeLabel));
         OnPropertyChanged(nameof(SelectedGameLastPlayedLabel));
@@ -763,20 +772,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         foreach (var job in DownloadJobs) job.RefreshLocalization();
         if (SelectedGame is not null) { OnPropertyChanged(nameof(SelectedGame)); OnPropertyChanged(nameof(SelectedGameCopy)); }
         OnPropertyChanged(nameof(Profile));
-        OnPropertyChanged(nameof(OfferKindFilters)); OnPropertyChanged(nameof(OfferStoreFilters));
-        // Reapply stable selections after WPF resets item sources with localized labels.
-        OnPropertyChanged(nameof(SelectedFilter));
-        OnPropertyChanged(nameof(SelectedOfferStore));
-        OnPropertyChanged(nameof(SelectedOfferKind));
-        OnPropertyChanged(nameof(SelectedCollection));
-        OnPropertyChanged(nameof(SelectedSort));
-        OnPropertyChanged(nameof(ThemePreference));
-        OnPropertyChanged(nameof(AccentPreference));
-        OnPropertyChanged(nameof(CoverSizePreference));
-        OnPropertyChanged(nameof(DensityPreference));
-        OnPropertyChanged(nameof(SelectedAchievementFilter));
-        OnPropertyChanged(nameof(SelectedAchievementSort));
-        OnPropertyChanged(nameof(SelectedActivityPeriodId));
+        OnPropertyChanged(nameof(OfferKindFilters)); OnPropertyChanged(nameof(OfferStoreFilters)); OnPropertyChanged(nameof(OfferCountries));
+        // WPF may clear ComboBox selection while localized item sources are replaced.
+        // Reapply stable IDs after the binding engine has processed those replacements.
+        ScheduleLocalizedOptionSelectionRefresh();
         OnPropertyChanged(nameof(OfferCatalogHeading)); OnPropertyChanged(nameof(OfferEmptyState));
         OnPropertyChanged(nameof(OffersStatus)); OnPropertyChanged(nameof(DownloadStatus));
         OnPropertyChanged(nameof(EpicStateLabel)); OnPropertyChanged(nameof(EpicStatus)); OnPropertyChanged(nameof(EpicLastSyncLabel));
@@ -787,6 +786,35 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     }
 
     public void SetStatusMessage(string message) => StatusMessage = message;
+
+    private void ScheduleLocalizedOptionSelectionRefresh()
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null)
+        {
+            ReapplyLocalizedOptionSelections();
+            return;
+        }
+
+        dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(ReapplyLocalizedOptionSelections));
+    }
+
+    private void ReapplyLocalizedOptionSelections()
+    {
+        OnPropertyChanged(nameof(SelectedFilter));
+        OnPropertyChanged(nameof(SelectedCollection));
+        OnPropertyChanged(nameof(SelectedSort));
+        OnPropertyChanged(nameof(ThemePreference));
+        OnPropertyChanged(nameof(AccentPreference));
+        OnPropertyChanged(nameof(CoverSizePreference));
+        OnPropertyChanged(nameof(DensityPreference));
+        OnPropertyChanged(nameof(SelectedAchievementFilter));
+        OnPropertyChanged(nameof(SelectedAchievementSort));
+        OnPropertyChanged(nameof(SelectedActivityPeriodId));
+        OnPropertyChanged(nameof(SelectedOfferCountry));
+        OnPropertyChanged(nameof(SelectedOfferKind));
+        OnPropertyChanged(nameof(SelectedOfferStore));
+    }
 
     public async Task SaveGameAsync(GameDraft draft, long? id = null, CancellationToken cancellationToken = default)
     {
