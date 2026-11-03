@@ -15,6 +15,8 @@ internal sealed class ConsoleVirtualKeyboard : Border
     private static bool _spanishLayout;
     private readonly Grid _content = new();
     private readonly Grid _keyGrid = new();
+    private Button _closeButton = null!;
+    private Button? _submitButton;
     private readonly TextBlock _context = new() { FontSize = 16, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly List<KeyboardKey> _keys = [];
     private int _selectedIndex;
@@ -65,11 +67,11 @@ internal sealed class ConsoleVirtualKeyboard : Border
         _context.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         Grid.SetColumn(_context, 0);
         header.Children.Add(_context);
-        var close = CreateButton("×", "Close", null, Close, primary: false, minHeight: 34, fontSize: 22);
-        close.Width = 42;
-        close.Padding = new Thickness(4);
-        Grid.SetColumn(close, 1);
-        header.Children.Add(close);
+        _closeButton = CreateButton("×", "Close", _playStation ? "○" : "B", Close, primary: false, minHeight: 34, fontSize: 22);
+        _closeButton.Width = 54;
+        _closeButton.Padding = new Thickness(4);
+        Grid.SetColumn(_closeButton, 1);
+        header.Children.Add(_closeButton);
         Grid.SetRow(header, 0);
         _content.Children.Add(header);
 
@@ -117,6 +119,9 @@ internal sealed class ConsoleVirtualKeyboard : Border
         _shifted = !_shifted;
         RenderKeyboard();
     }
+
+    public void FitToViewport(double viewportWidth) =>
+        Width = Math.Min(MaxWidth, Math.Max(1, viewportWidth - 24));
 
     public bool HandleAction(ControllerAction action, bool leftTriggerHeld, bool searchButtonHeld)
     {
@@ -193,7 +198,10 @@ internal sealed class ConsoleVirtualKeyboard : Border
         PlaceKey("▶", rightBadge, 5, 4, 2, () => CursorRightRequested?.Invoke());
         PlaceKey("…", LocalizationService.Translate("Clear"), 5, 6, 1, () => ClearRequested?.Invoke(), automationName: "Clear");
         PlaceKey(_spanishLayout ? "ES" : "EN", rightStickBadge, 5, 7, 1, ToggleLayout, automationName: "Keyboard language");
+        _closeButton.Content = KeyContent("×", _playStation ? "○" : "B", 22);
+        AutomationProperties.SetName(_closeButton, LocalizationService.Translate("Close"));
         PlaceKey(_submitLabel, rightTriggerBadge, 5, 8, 2, () => SubmitRequested?.Invoke(), primary: true);
+        _keys.Add(new KeyboardKey(_closeButton, -1, 9, 1, Close));
 
         _selectedIndex = Math.Clamp(_selectedIndex, 0, Math.Max(0, _keys.Count - 1));
         UpdateSelection();
@@ -202,6 +210,7 @@ internal sealed class ConsoleVirtualKeyboard : Border
     private void PlaceKey(string label, string? badge, int row, int column, int columnSpan, Action activate, bool primary = false, string? automationName = null)
     {
         var button = CreateButton(label, automationName ?? AccessibleName(label, badge), badge, activate, primary, minHeight: row < 4 ? 42 : 50, fontSize: row < 4 ? 19 : 15);
+        if (primary) _submitButton = button;
         Grid.SetRow(button, row);
         Grid.SetColumn(button, column);
         Grid.SetColumnSpan(button, columnSpan);
@@ -266,7 +275,7 @@ internal sealed class ConsoleVirtualKeyboard : Border
             var button = _keys[index].Button;
             button.BorderThickness = index == _selectedIndex ? new Thickness(2) : new Thickness(1);
             button.SetResourceReference(Control.BorderBrushProperty, index == _selectedIndex ? "AccentBrush" : "LineBrush");
-            if (!ReferenceEquals(button, _keys[^1].Button) || _submitLabel.Length == 0)
+            if (!ReferenceEquals(button, _submitButton) || _submitLabel.Length == 0)
                 button.SetResourceReference(Control.BackgroundProperty, index == _selectedIndex ? "SelectedBrush" : "RaisedBrush");
         }
     }

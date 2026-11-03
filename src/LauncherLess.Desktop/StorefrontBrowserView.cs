@@ -68,6 +68,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         SetRow(navigation, 0); Children.Add(navigation);
         AutomationProperties.SetName(_address, LocalizationService.Translate("Dirección de la tienda"));
         _address.KeyDown += (_, e) => { if (e.Key == Key.Enter) { NavigateAddress(); e.Handled = true; } };
+        _viewport.SizeChanged += (_, _) => UpdateKeyboardWidth();
         SetRow(_viewport, 1); Children.Add(_viewport);
         _pointerLayer.Children.Add(_pointerShape); SetRowSpan(_pointerLayer, 3); SetZIndex(_pointerLayer, 50); Children.Add(_pointerLayer);
         _keyboard.SetResourceReference(BackgroundProperty, "SurfaceBrush"); _keyboard.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
@@ -238,9 +239,9 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         _viewport.Children.Insert(0, host);
         host.Changed += () => { if (_current == host) UpdateAddress(); };
         host.Notice += text => { if (_current == host) _notice.Text = LocalizationService.Translate(text); };
-        host.EditableChanged += editable =>
+        host.TextFieldFocusChanged += textFieldFocused =>
         {
-            if (_controller && _current == host && !_toolbar && editable) ShowKeyboard(false);
+            if (_controller && _current == host && !_toolbar && textFieldFocused) ShowKeyboard(false);
         };
         return host;
     }
@@ -409,9 +410,16 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private void ShowKeyboard(bool address)
     {
         ReleaseMouse(); _addressTyping = address;
+        UpdateKeyboardWidth();
         _keyboard.Open(address ? "Store address" : "Type on this page",
             address ? "Go" : "Enter", _keyboard.PlayStation);
     }
+
+    private void UpdateKeyboardWidth()
+    {
+        if (_viewport.ActualWidth > 1) _keyboard.FitToViewport(_viewport.ActualWidth);
+    }
+
     private void HideKeyboard() { _keyboard.Visibility = Visibility.Collapsed; _addressTyping = false; }
     private void SubmitKeyboardText()
     {

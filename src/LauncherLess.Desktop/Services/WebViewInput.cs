@@ -9,6 +9,30 @@ namespace LauncherLess.Desktop.Services;
 
 public static class WebViewInput
 {
+    public const string TextFieldFocusScript = """
+        (() => {
+            let wasFocused = false;
+            const isTextField = element => {
+                if (!element || element.disabled || element.readOnly) return false;
+                if (element instanceof HTMLTextAreaElement) return true;
+                if (element instanceof HTMLInputElement)
+                    return /^(text|search|email|password|tel|url|number)$/i.test(element.type || 'text');
+                return element.isContentEditable
+                    && (element.contentEditable === 'true' || element.contentEditable === 'plaintext-only');
+            };
+            const report = focused => {
+                if (focused === wasFocused) return;
+                wasFocused = focused;
+                try { chrome.webview.postMessage(JSON.stringify({ type: 'textFieldFocus', value: focused })); } catch {}
+            };
+            const probe = () => report(document.hasFocus() && isTextField(document.activeElement));
+            document.addEventListener('focusin', probe, true);
+            document.addEventListener('focusout', () => setTimeout(probe, 0), true);
+            window.addEventListener('blur', () => report(false));
+            window.addEventListener('focus', () => setTimeout(probe, 0));
+        })();
+        """;
+
     private static readonly MethodInfo? MouseMethod = typeof(WebView2CompositionControl).GetMethod("SendMouseInput", BindingFlags.Instance | BindingFlags.NonPublic);
     public static void Mouse(WebView2CompositionControl view, CoreWebView2MouseEventKind kind, CoreWebView2MouseEventVirtualKeys keys, uint data, Point point)
     {

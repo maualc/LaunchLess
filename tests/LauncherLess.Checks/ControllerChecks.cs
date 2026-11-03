@@ -13,6 +13,62 @@ using System.IO;
 
 internal static partial class Program
 {
+    private static int RunConsoleKeyboardChecks()
+    {
+        Application? app = null;
+        System.Windows.Window? window = null;
+        try
+        {
+            app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
+            var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
+            app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(
+                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">"
+                + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
+
+            var keyboardType = typeof(ControllerWindow).Assembly.GetType("LauncherLess.Desktop.Presentation.ConsoleVirtualKeyboard", true)!;
+            var keyboard = (System.Windows.Controls.Border)Activator.CreateInstance(keyboardType, nonPublic: true)!;
+            var fitToViewport = keyboardType.GetMethod("FitToViewport")!;
+            fitToViewport.Invoke(keyboard, [1200d]);
+            Check(keyboard.Width == 940, "El teclado aprovecha el ancho disponible hasta su límite de escritorio");
+            fitToViewport.Invoke(keyboard, [700d]);
+            Check(keyboard.Width == 676, "El teclado se adapta al ancho en resoluciones menores");
+
+            var root = new System.Windows.Controls.Grid { Width = 1200, Height = 700, Background = System.Windows.Media.Brushes.Black };
+            keyboard.Width = 940;
+            keyboard.HorizontalAlignment = HorizontalAlignment.Center;
+            keyboard.VerticalAlignment = VerticalAlignment.Bottom;
+            root.Children.Add(keyboard);
+            window = new System.Windows.Window { Width = 1200, Height = 700, WindowStyle = WindowStyle.None, Content = root, ShowInTaskbar = false };
+            window.Show(); window.UpdateLayout();
+            keyboardType.GetMethod("Open")!.Invoke(keyboard, ["Type on this page", "Enter", true]);
+            window.UpdateLayout();
+
+            var closeButton = (System.Windows.Controls.Button)keyboardType.GetField("_closeButton", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(keyboard)!;
+            Check(ControllerDescendants(closeButton).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == "○"),
+                "El botón de cierre muestra Círculo dentro de la tecla X para mandos PlayStation");
+            var keys = ((System.Collections.IEnumerable)keyboardType.GetField("_keys", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(keyboard)!)
+                .Cast<object>().ToArray();
+            keyboardType.GetMethod("HandleAction", [typeof(ControllerAction)])!.Invoke(keyboard, [ControllerAction.Up]);
+            var selectedKey = keys.Single(key => ((System.Windows.Controls.Button)key.GetType().GetProperty("Button")!.GetValue(key)!).BorderThickness == new Thickness(2));
+            Check(ReferenceEquals(selectedKey.GetType().GetProperty("Button")!.GetValue(selectedKey), closeButton),
+                "Una flecha arriba desde la primera fila permite seleccionar la X");
+
+            var dismissed = false;
+            keyboardType.GetEvent("DismissRequested")!.AddEventHandler(keyboard, (Action)(() => { dismissed = true; keyboard.Visibility = Visibility.Collapsed; }));
+            keyboardType.GetMethod("HandleAction", [typeof(ControllerAction)])!.Invoke(keyboard, [ControllerAction.Back]);
+            Check(dismissed && keyboard.Visibility == Visibility.Collapsed, "Círculo cierra el teclado desde cualquier tecla seleccionada");
+            Console.WriteLine("PASS: ancho adaptable, navegación hasta X e indicador Círculo del teclado de consola.");
+            return 0;
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error);
+            return 1;
+        }
+        finally { window?.Close(); app?.Shutdown(); }
+    }
+
     private sealed class ControllerFixtureBackend : IGamepadBackend
     {
         public string Name => "Fixture";

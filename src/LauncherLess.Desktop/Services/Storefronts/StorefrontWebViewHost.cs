@@ -1,5 +1,6 @@
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
+using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Authentication;
 using System.Text.Json;
 using System.Windows;
@@ -27,7 +28,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
     public event Action? Changed;
     public event Action<string>? Notice;
     public event Action? PageCompleted;
-    public event Action<bool>? EditableChanged;
+    public event Action<bool>? TextFieldFocusChanged;
     public bool Failed { get; private set; }
     public bool Loading { get; private set; }
     public bool IsDisposed => _disposed;
@@ -146,12 +147,12 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
             // WebView2 must finish its callback before its control is removed/disposed.
             if (view != View) Dispatcher.BeginInvoke(new Action(() => { if (!_disposed) ClosePopup(view); }));
         };
-        core.WebMessageReceived += (_, e) => ReadEditable(view, e);
-        core.FrameCreated += (_, e) => e.Frame.WebMessageReceived += (_, message) => ReadEditable(view, message);
-        await core.AddScriptToExecuteOnDocumentCreatedAsync("(() => { let previous=false; const probe=()=>{ const e=document.activeElement; const tag=(e?.tagName||'').toLowerCase(); const value=!!e&&!e.disabled&&!e.readOnly&&(tag==='textarea'||tag==='input'&&/^(text|search|email|password|tel|url|number)$/i.test(e.type||'text')||e.isContentEditable); if(value!==previous){previous=value;chrome.webview.postMessage(JSON.stringify({type:'editable',value}));}};document.addEventListener('focusin',probe,true);document.addEventListener('focusout',()=>setTimeout(probe,0),true);})();");
+        core.WebMessageReceived += (_, e) => ReadTextFieldFocus(view, e);
+        core.FrameCreated += (_, e) => e.Frame.WebMessageReceived += (_, message) => ReadTextFieldFocus(view, message);
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(WebViewInput.TextFieldFocusScript);
     }
 
-    private void ReadEditable(WebView2CompositionControl view, CoreWebView2WebMessageReceivedEventArgs e)
+    private void ReadTextFieldFocus(WebView2CompositionControl view, CoreWebView2WebMessageReceivedEventArgs e)
     {
         if (_disposed || view != ActiveView || !Uri.TryCreate(e.Source, UriKind.Absolute, out var uri) || !StorefrontDefinition.IsWebUri(uri)) return;
         try
@@ -159,9 +160,9 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
             var value = e.TryGetWebMessageAsString();
             if (value.Length > 128) return;
             using var json = JsonDocument.Parse(value);
-            if (json.RootElement.TryGetProperty("type", out var type) && type.GetString() == "editable"
+            if (json.RootElement.TryGetProperty("type", out var type) && type.GetString() == "textFieldFocus"
                 && json.RootElement.TryGetProperty("value", out var editable) && editable.ValueKind is JsonValueKind.True or JsonValueKind.False)
-                EditableChanged?.Invoke(editable.GetBoolean());
+                TextFieldFocusChanged?.Invoke(editable.GetBoolean());
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or ArgumentException) { }
     }
@@ -261,6 +262,6 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
         _disposed = true; _readyCore = null; _lifetime.Cancel();
         foreach (var popup in _popups) { popup.Window.Close(); popup.View.Dispose(); }
         _popups.Clear(); View.Dispose(); Children.Clear(); _profileLease.Dispose(); _lifetime.Dispose();
-        Changed = null; Notice = null; PageCompleted = null; EditableChanged = null;
+        Changed = null; Notice = null; PageCompleted = null; TextFieldFocusChanged = null;
     }
 }

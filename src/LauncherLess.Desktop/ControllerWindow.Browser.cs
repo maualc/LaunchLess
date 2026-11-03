@@ -126,6 +126,7 @@ public sealed partial class ControllerWindow
         {
             if (_screen != "Navegador" || _closed) return;
             EnsureBrowserPointerAtCenter();
+            UpdateBrowserKeyboardWidth();
             if (_browserKeyboard.Visibility == Visibility.Visible) _browserKeyboard.Refresh();
         };
         _browserStatusCard.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
@@ -146,7 +147,7 @@ public sealed partial class ControllerWindow
 
     private Button BrowserToolbarButton(string accessibleName, Action action)
     {
-        var button = Button(accessibleName, action); button.Width = 52; button.MinHeight = 48; button.FontSize = 16; button.Padding = new Thickness(12); button.Margin = new Thickness(0, 0, 6, 0); button.Focusable = true;
+        var button = Button(accessibleName, action); button.Width = 38; button.MinHeight = 38; button.FontSize = 15; button.Padding = new Thickness(8); button.Margin = new Thickness(0, 0, 6, 0); button.Focusable = true;
         var iconName = accessibleName switch
         {
             "Abrir nueva pestaña en Google" => "Nueva pestaña",
@@ -154,10 +155,16 @@ public sealed partial class ControllerWindow
             "Adelante" => "Página siguiente",
             _ => "Actualizar"
         };
-        var icon = ControllerIcons.Create(iconName, 24);
+        var icon = ControllerIcons.Create(iconName, 18);
         icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(System.Windows.Controls.Button.Foreground)) { Source = button });
         button.Content = icon;
         AutomationProperties.SetName(button, LocalizationService.Translate(accessibleName)); return button;
+    }
+
+    private void UpdateBrowserKeyboardWidth()
+    {
+        if (_browserPages.ActualWidth <= 1) return;
+        _browserKeyboard.FitToViewport(_browserPages.ActualWidth);
     }
 
     private void RefreshControllerBrowserLocalization()
@@ -527,7 +534,7 @@ public sealed partial class ControllerWindow
         };
         core.WebMessageReceived += (_, args) => HandleBrowserWebMessage(tab, args);
         core.FrameCreated += (_, args) => args.Frame.WebMessageReceived += (_, message) => HandleBrowserFrameMessage(tab, message);
-        await core.AddScriptToExecuteOnDocumentCreatedAsync("(() => { let wasEditable = false; const probe = () => { const e = document.activeElement; const tag = (e?.tagName || '').toLowerCase(); const editable = !!e && !e.disabled && !e.readOnly && (tag === 'textarea' || tag === 'input' && /^(text|search|email|password|tel|url|number)$/i.test(e.type || 'text') || e.isContentEditable); if (editable !== wasEditable) { wasEditable = editable; try { chrome.webview.postMessage(JSON.stringify({ type: 'editable', value: editable })); } catch {} } }; document.addEventListener('focusin', probe, true); document.addEventListener('focusout', () => setTimeout(probe, 0), true); })();");
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(WebViewInput.TextFieldFocusScript);
         if (generation != _browserInitializationGeneration || !IsBrowserTabLive(tab)) return;
         tab.IsInitialized = true;
         if (tab.Url.Length > 0 && TryNormalizeBrowserUri(tab.Url, out var uriToRestore)) core.Navigate(uriToRestore.AbsoluteUri);
@@ -544,10 +551,10 @@ public sealed partial class ControllerWindow
         try
         {
             using var json = JsonDocument.Parse(args.TryGetWebMessageAsString());
-            if (json.RootElement.ValueKind != JsonValueKind.Object || json.RootElement.GetProperty("type").GetString() != "editable") return;
-            var editable = json.RootElement.GetProperty("value").GetBoolean();
-            if (editable && !_browserToolbarMode) ShowBrowserKeyboard(false);
-            else if (!editable && !_browserAddressOwnsTyping) HideBrowserKeyboard();
+            if (json.RootElement.ValueKind != JsonValueKind.Object || json.RootElement.GetProperty("type").GetString() != "textFieldFocus") return;
+            var textFieldFocused = json.RootElement.GetProperty("value").GetBoolean();
+            if (textFieldFocused && !_browserToolbarMode) ShowBrowserKeyboard(false);
+            else if (!textFieldFocused && !_browserAddressOwnsTyping) HideBrowserKeyboard();
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException or COMException or ArgumentException) { }
     }
@@ -558,10 +565,11 @@ public sealed partial class ControllerWindow
         try
         {
             using var json = JsonDocument.Parse(args.TryGetWebMessageAsString());
-            if (json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.GetProperty("type").GetString() == "editable")
+            if (json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.GetProperty("type").GetString() == "textFieldFocus")
             {
-                if (json.RootElement.GetProperty("value").GetBoolean() && !_browserToolbarMode) ShowBrowserKeyboard(false);
-                else if (!_browserAddressOwnsTyping) HideBrowserKeyboard();
+                var textFieldFocused = json.RootElement.GetProperty("value").GetBoolean();
+                if (textFieldFocused && !_browserToolbarMode) ShowBrowserKeyboard(false);
+                else if (!textFieldFocused && !_browserAddressOwnsTyping) HideBrowserKeyboard();
             }
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or KeyNotFoundException or COMException or ArgumentException) { }
@@ -993,6 +1001,7 @@ public sealed partial class ControllerWindow
     {
         if (_browserKeyboard.Visibility == Visibility.Visible && _browserAddressOwnsTyping == forAddress) return;
         _browserAddressOwnsTyping = forAddress;
+        UpdateBrowserKeyboardWidth();
         _browserStatusCard.Visibility = Visibility.Collapsed;
         _browserKeyboard.Open(forAddress ? "Web address or search" : "Type on this page",
             forAddress ? "Go" : "Enter", PlayStationControllerLabels);

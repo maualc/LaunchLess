@@ -61,6 +61,7 @@ internal static partial class Program
         }
         if (args.Contains("--controller-store-banner")) return RunControllerStoreBannerChecks();
         if (args.Contains("--controller-store-navigation")) return RunControllerStoreBannerChecks(navigationOnly: true);
+        if (args.Contains("--console-keyboard")) return RunConsoleKeyboardChecks();
         if (args.Contains("--resilience"))
         {
             try { RunResilienceChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones de resiliencia."); return 0; }
