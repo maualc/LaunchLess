@@ -13,8 +13,11 @@ public sealed partial class LibraryStore
         command.CommandText = """
             SELECT Id,GameId,GameCopyId,Store,ExternalId,Title,InstallRoot,InstallPath,Language,Operation,State,
                    ProgressPercent,BytesDownloaded,TotalBytes,SpeedBytesPerSecond,ErrorMessage,CreatedAtUtc,UpdatedAtUtc,
-                   AccountExternalId,CopyStableId,LibraryIdentity,ProviderNamespace,CatalogItemId,ArtifactId
-            FROM DownloadJobs ORDER BY CASE State WHEN 'Downloading' THEN 0 WHEN 'Queued' THEN 1 WHEN 'Paused' THEN 2 ELSE 3 END,CreatedAtUtc;
+                   AccountExternalId,CopyStableId,LibraryIdentity,ProviderNamespace,CatalogItemId,ArtifactId,
+                   Priority,QueueOrder,FailureCode,FailureDiagnostic,PauseReason,EstimatedDownloadBytes,EstimatedInstalledBytes,
+                   RequiredFreeBytes,EstimateSource,EstimateUpdatedAtUtc,ProgressPhase,PhaseProgressPercent
+            FROM DownloadJobs ORDER BY CASE State WHEN 'Downloading' THEN 0 WHEN 'Queued' THEN 1 WHEN 'Paused' THEN 2 ELSE 3 END,
+                Priority DESC,QueueOrder,CreatedAtUtc,Id;
             """;
         var result = new List<DownloadJob>();
         await using var reader = await command.ExecuteReaderAsync(ct);
@@ -27,7 +30,13 @@ public sealed partial class LibraryStore
                 DateTimeOffset.Parse(reader.GetString(17), CultureInfo.InvariantCulture),
                 reader.IsDBNull(18) ? null : reader.GetString(18), reader.IsDBNull(19) ? null : reader.GetString(19),
                 reader.IsDBNull(20) ? null : reader.GetString(20), reader.IsDBNull(21) ? null : reader.GetString(21),
-                reader.IsDBNull(22) ? null : reader.GetString(22), reader.IsDBNull(23) ? null : reader.GetString(23)));
+                reader.IsDBNull(22) ? null : reader.GetString(22), reader.IsDBNull(23) ? null : reader.GetString(23),
+                reader.GetInt32(24), reader.GetInt64(25), reader.IsDBNull(26) ? null : reader.GetString(26),
+                reader.IsDBNull(27) ? null : reader.GetString(27), reader.IsDBNull(28) ? null : reader.GetString(28),
+                reader.IsDBNull(29) ? null : reader.GetInt64(29), reader.IsDBNull(30) ? null : reader.GetInt64(30),
+                reader.IsDBNull(31) ? null : reader.GetInt64(31), reader.IsDBNull(32) ? null : reader.GetString(32),
+                reader.IsDBNull(33) ? null : DateTimeOffset.Parse(reader.GetString(33), CultureInfo.InvariantCulture),
+                reader.GetString(34), reader.GetDouble(35)));
         }
         return result;
     }
@@ -117,12 +126,20 @@ public sealed partial class LibraryStore
         command.CommandText = """
             INSERT INTO DownloadJobs(Id,GameId,GameCopyId,Store,ExternalId,Title,InstallRoot,InstallPath,Language,Operation,State,
                 ProgressPercent,BytesDownloaded,TotalBytes,SpeedBytesPerSecond,ErrorMessage,CreatedAtUtc,UpdatedAtUtc,
-                AccountExternalId,CopyStableId,LibraryIdentity,ProviderNamespace,CatalogItemId,ArtifactId)
+                AccountExternalId,CopyStableId,LibraryIdentity,ProviderNamespace,CatalogItemId,ArtifactId,
+                Priority,QueueOrder,FailureCode,FailureDiagnostic,PauseReason,EstimatedDownloadBytes,EstimatedInstalledBytes,
+                RequiredFreeBytes,EstimateSource,EstimateUpdatedAtUtc,ProgressPhase,PhaseProgressPercent)
             VALUES($id,$game,$copy,$store,$external,$title,$root,$path,$language,$operation,$state,$progress,$bytes,$total,$speed,$error,$created,$updated,
-                $account,$stable,$library,$namespace,$catalog,$artifact)
+                $account,$stable,$library,$namespace,$catalog,$artifact,$priority,$queueOrder,$failureCode,$failureDiagnostic,$pauseReason,
+                $estimatedDownload,$estimatedInstalled,$requiredFree,$estimateSource,$estimateUpdated,$progressPhase,$phasePercent)
             ON CONFLICT(Id) DO UPDATE SET State=excluded.State,ProgressPercent=excluded.ProgressPercent,
                 BytesDownloaded=excluded.BytesDownloaded,TotalBytes=excluded.TotalBytes,SpeedBytesPerSecond=excluded.SpeedBytesPerSecond,
-                ErrorMessage=excluded.ErrorMessage,UpdatedAtUtc=excluded.UpdatedAtUtc;
+                ErrorMessage=excluded.ErrorMessage,UpdatedAtUtc=excluded.UpdatedAtUtc,Priority=excluded.Priority,
+                QueueOrder=excluded.QueueOrder,FailureCode=excluded.FailureCode,FailureDiagnostic=excluded.FailureDiagnostic,
+                PauseReason=excluded.PauseReason,EstimatedDownloadBytes=excluded.EstimatedDownloadBytes,
+                EstimatedInstalledBytes=excluded.EstimatedInstalledBytes,RequiredFreeBytes=excluded.RequiredFreeBytes,
+                EstimateSource=excluded.EstimateSource,EstimateUpdatedAtUtc=excluded.EstimateUpdatedAtUtc,
+                ProgressPhase=excluded.ProgressPhase,PhaseProgressPercent=excluded.PhaseProgressPercent;
             """;
         command.Parameters.AddWithValue("$id", job.Id); command.Parameters.AddWithValue("$game", job.GameId);
         command.Parameters.AddWithValue("$copy", job.GameCopyId); command.Parameters.AddWithValue("$store", job.Store);
@@ -140,6 +157,18 @@ public sealed partial class LibraryStore
         command.Parameters.AddWithValue("$namespace", (object?)job.ProviderNamespace ?? DBNull.Value);
         command.Parameters.AddWithValue("$catalog", (object?)job.CatalogItemId ?? DBNull.Value);
         command.Parameters.AddWithValue("$artifact", (object?)job.ArtifactId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$priority", (int)job.Priority); command.Parameters.AddWithValue("$queueOrder", job.QueueOrder);
+        command.Parameters.AddWithValue("$failureCode", (object?)job.FailureCode ?? DBNull.Value);
+        command.Parameters.AddWithValue("$failureDiagnostic", (object?)job.FailureDiagnostic ?? DBNull.Value);
+        command.Parameters.AddWithValue("$pauseReason", (object?)job.PauseReason ?? DBNull.Value);
+        command.Parameters.AddWithValue("$estimatedDownload", (object?)job.EstimatedDownloadBytes ?? DBNull.Value);
+        command.Parameters.AddWithValue("$estimatedInstalled", (object?)job.EstimatedInstalledBytes ?? DBNull.Value);
+        command.Parameters.AddWithValue("$requiredFree", (object?)job.RequiredFreeBytes ?? DBNull.Value);
+        command.Parameters.AddWithValue("$estimateSource", (object?)job.EstimateSource ?? DBNull.Value);
+        command.Parameters.AddWithValue("$estimateUpdated", job.EstimateUpdatedAtUtc?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) is { } estimateDate
+            ? estimateDate : DBNull.Value);
+        command.Parameters.AddWithValue("$progressPhase", job.ProgressPhase);
+        command.Parameters.AddWithValue("$phasePercent", job.PhaseProgressPercent);
         await command.ExecuteNonQueryAsync(ct);
     }
 

@@ -1276,6 +1276,10 @@ public sealed partial class ControllerWindow : Window
             if (!_closed && _screen == "Logros" && _detail is null && _modal is null) Render();
         }
         if (e.PropertyName == nameof(MainViewModel.StatusMessage)) _notice.Text = _vm.StatusMessage.Contains("automática está lista", StringComparison.OrdinalIgnoreCase) ? "" : _vm.StatusMessage;
+        if (!_closed && _screen == "Descargas" && _modal is null
+            && e.PropertyName is nameof(MainViewModel.IsDownloadQueuePaused) or nameof(MainViewModel.DownloadRateLimitLabel)
+                or nameof(MainViewModel.DownloadQueueSummary) or nameof(MainViewModel.DownloadRateLimitInput))
+        { RememberDownloadFocus(); Render(); }
     }
 
     private void DownloadJobs_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
@@ -1290,6 +1294,7 @@ public sealed partial class ControllerWindow : Window
                 view.State.Text = job.StateLabel;
                 view.Label.Text = DownloadProgressText(job);
                 view.Progress.Value = job.ProgressPercent;
+                view.Progress.IsIndeterminate = job.IsProgressIndeterminate;
                 return;
             }
             RememberDownloadFocus(); Render();
@@ -1297,7 +1302,7 @@ public sealed partial class ControllerWindow : Window
 
     private readonly Dictionary<string, (string Signature, TextBlock State, TextBlock Label, ProgressBar Progress)> _downloadProgressViews = new();
     private static string DownloadViewSignature(Models.DownloadJob job) =>
-        $"{job.State}|{job.LocalizedErrorMessage}|{job.CanPause}|{job.CanResume}|{job.CanRetry}|{job.CanDeletePartial}|{job.CanRemoveHistory}";
+        $"{job.State}|{job.LocalizedErrorMessage}|{job.Priority}|{job.QueueOrder}|{job.CanPause}|{job.CanChangePriority}|{job.CanResume}|{job.CanRetry}|{job.CanDeletePartial}|{job.CanRemoveHistory}";
     private static string DownloadProgressText(Models.DownloadJob job) => job.ProgressLabel
         + (string.IsNullOrWhiteSpace(job.SpeedLabel) ? "" : " · " + job.SpeedLabel)
         + (string.IsNullOrWhiteSpace(job.EtaLabel) ? "" : " · " + job.EtaLabel);
@@ -1313,6 +1318,7 @@ public sealed partial class ControllerWindow : Window
         _downloadProgressViews.Clear();
         _body.Children.Add(Text("Descargas", 34));
         BoundText(_body, nameof(MainViewModel.DownloadStatus), 19);
+        BoundText(_body, nameof(MainViewModel.DownloadQueueSummary), 17);
         var queueActions = new StackPanel { Margin = new Thickness(0, 4, 0, 12) };
         void AddQueueAction(string id, string title, string icon, Action action)
         {
@@ -1323,6 +1329,29 @@ public sealed partial class ControllerWindow : Window
         }
         AddQueueAction("downloads:gog", _vm.IsGogDownloadConnected ? "Cambiar cuenta GOG" : "Conectar cuenta GOG", "Conexiones",
             () => _vm.ConnectGogDownloadCommand.Execute(null));
+        AddQueueAction("downloads:pause-queue", _vm.IsDownloadQueuePaused ? "Reanudar cola" : "Pausar cola", "Descargas",
+            () => _vm.ToggleDownloadQueuePauseCommand.Execute(null));
+        var speedOptions = new List<(string Id, string Label)>
+        {
+            ("0", "Sin límite"), ("1", "1 MiB/s"), ("5", "5 MiB/s"), ("10", "10 MiB/s"), ("25", "25 MiB/s"), ("custom", "Límite personalizado")
+        };
+        var currentRate = _vm.Downloads.MaxDownloadBytesPerSecond;
+        var currentMiBExact = currentRate / 1048576m;
+        var presetId = currentRate == 0 ? "0" : currentRate % 1048576 == 0 ? ((long)currentMiBExact).ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+        var selectedRate = speedOptions.Any(option => option.Id == presetId) ? presetId : "current-custom";
+        if (selectedRate == "current-custom") speedOptions.Insert(5, (selectedRate, $"{currentMiBExact:0.##} MiB/s (actual)"));
+        var speedSelector = CreateConsoleValueSelector("downloads:speed", "Límite de velocidad", "Velocidad global de las descargas de juegos y sus dependencias.",
+            "Descargas", selectedRate, speedOptions, value =>
+            {
+                if (value == "custom") Keyboard("Límite máximo (MiB/s)", _vm.DownloadRateLimitInput, input =>
+                {
+                    _vm.DownloadRateLimitInput = input;
+                    _vm.ApplyDownloadRateLimitCommand.Execute(null);
+                });
+                else if (value != "current-custom") _vm.SetDownloadRateLimitPresetCommand.Execute(value);
+            });
+        queueActions.Children.Add(speedSelector.Row);
+        queueActions.Children.Add(new Border { Height = 1, Margin = new Thickness(48, 0, 0, 0), Background = (Brush)FindResource("LineBrush") });
         AddQueueAction("downloads:queue", "Descargar o actualizar juego", "Descargas",
             () => _vm.QueueSelectedDownloadCommand.Execute(null));
         AddQueueAction("downloads:repair", "Reparar juego", "Ajustes",
@@ -1346,12 +1375,26 @@ public sealed partial class ControllerWindow : Window
             var progressLabel = RawText(DownloadProgressText(job), 17);
             progressLabel.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
             content.Children.Add(progressLabel);
-            var progress = new ProgressBar { Minimum = 0, Maximum = 100, Value = job.ProgressPercent, Height = 12, Margin = new Thickness(0, 0, 0, 12) };
+            var progress = new ProgressBar { Minimum = 0, Maximum = 100, Value = job.ProgressPercent, IsIndeterminate = job.IsProgressIndeterminate, Height = 12, Margin = new Thickness(0, 0, 0, 12) };
             progress.SetResourceReference(ProgressBar.ForegroundProperty, "AccentBrush");
             progress.SetResourceReference(ProgressBar.BackgroundProperty, "RaisedBrush");
             content.Children.Add(progress);
             _downloadProgressViews[job.Id] = (DownloadViewSignature(job), state, progressLabel, progress);
             if (!string.IsNullOrWhiteSpace(job.LocalizedErrorMessage)) content.Children.Add(Text(job.LocalizedErrorMessage, 17));
+            var destination = RawText(job.InstallPath, 14);
+            destination.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            content.Children.Add(destination);
+            if (job.CanChangePriority)
+            {
+                var priorityChoices = new[]
+                {
+                    ("2", "Prioridad alta"), ("1", "Prioridad normal"), ("0", "Prioridad baja")
+                };
+                var prioritySelector = CreateConsoleValueSelector($"download:{job.Id}:priority", "Prioridad",
+                    "Solo cambia el orden de las descargas pendientes.", "Descargas", ((int)job.Priority).ToString(), priorityChoices,
+                    selected => { if (int.TryParse(selected, out var value)) _vm.SetDownloadPriorityCommand.Execute(new DownloadPriorityRequest(job.Id, (DownloadPriority)value)); });
+                content.Children.Add(prioritySelector.Row);
+            }
             var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
             void AddAction(string key, string label, Action action)
             {
@@ -1363,6 +1406,20 @@ public sealed partial class ControllerWindow : Window
             if (job.CanPause) { AddAction("pause", "Pausar", () => _vm.PauseDownloadCommand.Execute(job.Id)); AddAction("cancel", "Cancelar", () => _vm.CancelDownloadCommand.Execute(job.Id)); }
             if (job.CanResume) AddAction("resume", "Reanudar", () => _vm.ResumeDownloadCommand.Execute(job.Id));
             if (job.CanRetry) AddAction("retry", "Reintentar", () => _vm.RetryDownloadCommand.Execute(job.Id));
+            if (job.CanChangePriority)
+            {
+                AddAction("next", "Descargar a continuación", () => _vm.DownloadNextCommand.Execute(job.Id));
+                AddAction("up", "Subir en la cola", () => _vm.MoveDownloadUpCommand.Execute(job.Id));
+                AddAction("down", "Bajar en la cola", () => _vm.MoveDownloadDownCommand.Execute(job.Id));
+            }
+            if (job.HasFailureDetails) AddAction("details", "Ver detalles técnicos", () =>
+            {
+                var details = new StackPanel();
+                details.Children.Add(Text(job.LocalizedErrorMessage, 24));
+                details.Children.Add(Text(job.SafeFailureDiagnostic, 16));
+                details.Children.Add(Button("Cerrar", Dismiss));
+                ShowModal(details);
+            });
             if (job.CanDeletePartial) AddAction("remove-files", "Eliminar archivos parciales", () => _vm.RemoveDownloadFilesCommand.Execute(job.Id));
             if (job.CanRemoveHistory) AddAction("remove", "Quitar", () => _vm.RemoveDownloadCommand.Execute(job.Id));
             content.Children.Add(actions);

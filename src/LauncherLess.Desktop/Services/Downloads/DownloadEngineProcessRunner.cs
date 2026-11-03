@@ -5,18 +5,37 @@ using System.Text.RegularExpressions;
 
 namespace LauncherLess.Desktop.Services.Downloads;
 
-internal sealed record EngineProgress(double Percent, long SpeedBytesPerSecond, long TotalBytes = 0);
+internal sealed record EngineProgress(double Percent, long SpeedBytesPerSecond, long TotalBytes = 0,
+    long BytesDownloaded = 0, string Phase = "Preparing", double PhaseProgressPercent = 0);
 
 internal sealed partial class DownloadEngineProcessRunner
 {
     private readonly string _engineDirectory = Path.Combine(AppContext.BaseDirectory, "engines");
+    private readonly object _proxyGate = new();
+    private EngineDownloadProxy? _activeProxy;
+    private long _maxDownloadBytesPerSecond;
+
+    public long MaxDownloadBytesPerSecond => Interlocked.Read(ref _maxDownloadBytesPerSecond);
+
+    public void SetMaxDownloadBytesPerSecond(long bytesPerSecond)
+    {
+        if (bytesPerSecond < 0) throw new ArgumentOutOfRangeException(nameof(bytesPerSecond));
+        Interlocked.Exchange(ref _maxDownloadBytesPerSecond, bytesPerSecond);
+        lock (_proxyGate) _activeProxy?.UpdateRate(bytesPerSecond);
+    }
 
     public async Task<int> RunAsync(string engine, IReadOnlyList<string> arguments, string profileDirectory,
         Func<EngineProgress, Task>? progress = null, CancellationToken ct = default, StringBuilder? standardOutput = null,
-        Action<Process>? processStarted = null)
+        Action<Process>? processStarted = null, StringBuilder? standardError = null, bool useDownloadProxy = false)
     {
         var executable = Path.Combine(_engineDirectory, engine == "Legendary" ? "legendary.exe" : "gogdl.exe");
         if (!File.Exists(executable)) throw new FileNotFoundException("Falta el motor de descarga incluido con LauncherLess.", executable);
+        await using var downloadProxy = useDownloadProxy
+            ? await EngineDownloadProxy.StartAsync(MaxDownloadBytesPerSecond)
+            : null;
+        if (downloadProxy is not null) lock (_proxyGate) _activeProxy = downloadProxy;
+        try
+        {
         var start = new ProcessStartInfo(executable)
         {
             WorkingDirectory = profileDirectory,
@@ -29,8 +48,23 @@ internal sealed partial class DownloadEngineProcessRunner
         };
         if (engine == "Legendary")
         {
-            start.Environment["LEGENDARY_CONFIG_PATH"] = profileDirectory;
-            Directory.CreateDirectory(Path.Combine(profileDirectory, "legendary"));
+            var configurationDirectory = DownloadEngineProfilePaths.LegendaryDirectory(profileDirectory);
+            Directory.CreateDirectory(configurationDirectory);
+            start.Environment["LEGENDARY_CONFIG_PATH"] = configurationDirectory;
+        }
+        if (downloadProxy is not null)
+        {
+            // requests, used by the pinned Legendary and gogdl builds, honor these
+            // proxy variables. CONNECT preserves end-to-end TLS while the one
+            // shared downstream token bucket throttles every engine worker.
+            start.Environment["HTTP_PROXY"] = downloadProxy.ProxyAddress;
+            start.Environment["HTTPS_PROXY"] = downloadProxy.ProxyAddress;
+            start.Environment["http_proxy"] = downloadProxy.ProxyAddress;
+            start.Environment["https_proxy"] = downloadProxy.ProxyAddress;
+            start.Environment["NO_PROXY"] = "";
+            start.Environment["no_proxy"] = "";
+            start.Environment.Remove("ALL_PROXY");
+            start.Environment.Remove("all_proxy");
         }
         else
         {
@@ -53,7 +87,7 @@ internal sealed partial class DownloadEngineProcessRunner
         }
         var reporter = new ProgressParser(progress);
         var stdout = PumpAsync(process.StandardOutput, reporter, ct, standardOutput);
-        var stderr = PumpAsync(process.StandardError, reporter, ct);
+        var stderr = PumpAsync(process.StandardError, reporter, ct, standardError);
         try
         {
             await process.WaitForExitAsync(ct);
@@ -66,6 +100,15 @@ internal sealed partial class DownloadEngineProcessRunner
             try { await process.WaitForExitAsync(CancellationToken.None); } catch (InvalidOperationException) { }
             try { await Task.WhenAll(stdout, stderr); } catch (OperationCanceledException) { }
             throw;
+        }
+        }
+        finally
+        {
+            if (downloadProxy is not null)
+            {
+                lock (_proxyGate)
+                    if (ReferenceEquals(_activeProxy, downloadProxy)) _activeProxy = null;
+            }
         }
     }
 
@@ -84,30 +127,73 @@ internal sealed partial class DownloadEngineProcessRunner
         private readonly SemaphoreSlim _gate = new(1, 1);
         private DateTimeOffset _lastReport;
         private double _percent;
+        private double _phasePercent;
         private long _speed;
         private long _total;
+        private long _downloaded;
+        private string _phase = "Preparing";
 
         public async Task ReadAsync(string line)
         {
-            var percent = PercentRegex().Match(line);
-            if (percent.Success && double.TryParse(percent.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedPercent))
-                _percent = Math.Clamp(parsedPercent, 0, 100);
-            var speed = SpeedRegex().Match(line);
+            var isVerification = line.Contains("verification progress", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("verifying", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("verification finished", StringComparison.OrdinalIgnoreCase);
+            if (isVerification) _phase = "Verifying";
+            else if (line.Contains("redist", StringComparison.OrdinalIgnoreCase) || line.Contains("dependenc", StringComparison.OrdinalIgnoreCase)) _phase = "Dependencies";
+            else if (line.Contains("finaliz", StringComparison.OrdinalIgnoreCase)) _phase = "Finalizing";
+            else if (line.Contains("preparing download", StringComparison.OrdinalIgnoreCase)) _phase = "Preparing";
+            else if (line.Contains("= Progress:", StringComparison.OrdinalIgnoreCase)
+                     || line.Contains("= Downloaded:", StringComparison.OrdinalIgnoreCase)
+                     || line.Contains("+ Download", StringComparison.OrdinalIgnoreCase)) _phase = "Downloading";
+
+            var progressContext = line.Contains("progress", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("download", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("transfer", StringComparison.OrdinalIgnoreCase);
+            var percent = progressContext ? PercentRegex().Match(line) : Match.Empty;
+            if (isVerification)
+            {
+                if (percent.Success && double.TryParse(percent.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var phasePercent))
+                    _phasePercent = Math.Clamp(phasePercent, 0, 100);
+            }
+            else
+            {
+                var gogProgress = GogProgressRegex().Match(line);
+                if (!percent.Success && gogProgress.Success) percent = gogProgress;
+                if (percent.Success && double.TryParse(percent.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedPercent))
+                {
+                    _percent = Math.Clamp(parsedPercent, 0, 100);
+                    _phasePercent = _percent;
+                }
+            }
+
+            if (DownloadedRegex().Match(line) is { Success: true } downloaded
+                && double.TryParse(downloaded.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedDownloaded))
+            {
+                var unit = downloaded.Groups[2].Value.ToUpperInvariant();
+                var multiplier = unit.StartsWith('G') ? 1024d * 1024 * 1024 : unit.StartsWith('M') ? 1024d * 1024
+                    : unit.StartsWith('K') ? 1024d : 1d;
+                _downloaded = (long)Math.Clamp(parsedDownloaded * multiplier, 0, long.MaxValue);
+            }
+
+            var speed = isVerification || !(line.Contains("download", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("(raw)", StringComparison.OrdinalIgnoreCase)) ? Match.Empty : SpeedRegex().Match(line);
             if (speed.Success && double.TryParse(speed.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedSpeed))
             {
                 var unit = speed.Groups[2].Value.ToUpperInvariant();
                 var multiplier = unit.StartsWith('G') ? 1024d * 1024 * 1024 : unit.StartsWith('M') ? 1024d * 1024 : unit.StartsWith('K') ? 1024d : 1d;
                 _speed = (long)Math.Min(long.MaxValue, parsedSpeed * multiplier);
+                if (_phase == "Preparing") _phase = "Downloading";
             }
-            var total = TotalRegex().Match(line);
-            if (total.Success && long.TryParse(total.Groups[2].Value, CultureInfo.InvariantCulture, out var bytes)) _total = bytes;
+            else if (isVerification) _speed = 0;
+            var total = progressContext && !isVerification ? TotalRegex().Match(line) : Match.Empty;
+            if (!isVerification && total.Success && long.TryParse(total.Groups[2].Value, CultureInfo.InvariantCulture, out var bytes)) _total = bytes;
             if (report is null) return;
             await _gate.WaitAsync();
             try
             {
                 if (_lastReport != default && DateTimeOffset.UtcNow - _lastReport < TimeSpan.FromMilliseconds(800)) return;
                 _lastReport = DateTimeOffset.UtcNow;
-                await report(new EngineProgress(_percent, _speed, _total));
+                await report(new EngineProgress(_percent, _speed, _total, _downloaded, _phase, _phasePercent));
             }
             finally { _gate.Release(); }
         }
@@ -116,4 +202,6 @@ internal sealed partial class DownloadEngineProcessRunner
     [GeneratedRegex(@"([0-9]{1,3}(?:\.[0-9]+)?)\s*%", RegexOptions.CultureInvariant)] private static partial Regex PercentRegex();
     [GeneratedRegex(@"([0-9]+(?:\.[0-9]+)?)\s*(B|KB|KiB|MB|MiB|GB|GiB)\s*/s", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex SpeedRegex();
     [GeneratedRegex(@"([0-9]+)\s*(?:of|/)\s*([0-9]+)\s*(?:B|bytes)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex TotalRegex();
+    [GeneratedRegex(@"=\s*Progress:\s*([0-9]+(?:\.[0-9]+)?)\s+[0-9]+/[0-9]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex GogProgressRegex();
+    [GeneratedRegex(@"=\s*Downloaded:\s*([0-9]+(?:\.[0-9]+)?)\s*(B|KiB|MiB|GiB)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)] private static partial Regex DownloadedRegex();
 }

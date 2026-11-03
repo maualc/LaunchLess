@@ -204,5 +204,16 @@
   "Esta copia se ha retirado. Restáurala antes de iniciarla.",
   "Copia retirada",
   "Restaura la copia antes de desinstalarla.",
-  "Restaura esta copia desde Organizar juegos antes de instalarla."
+  "Restaura esta copia desde Organizar juegos antes de instalarla.",
+  "Engine diagnostic: {0}",
+  "At least {0}",
+  "At least {0} more is required on {1}.",
+  "Not enough space: missing {0} on {1}.",
+  "Speed limit applies to game downloads and dependencies: {0}/s.",
+  "Speed limit: {0} MiB/s",
+  "{0} active · {1} queued · {2} need attention",
+  "Added {0} to the download queue.",
+  "Speed limit set to {0} MiB/s for game downloads.",
+  "Estimated transfer: {0}",
+  "Verifying files · {0}%"
 ]

@@ -11,35 +11,33 @@ public partial class DownloadSetupWindow : Window
 {
     private static readonly LanguageOption[] DownloadLanguages =
     [
-        new("en-US", "English"),
-        new("es-ES", "Español"),
-        new("pt-PT", "Português (Portugal)"),
-        new("fr-FR", "Français"),
-        new("ru-RU", "Русский"),
-        new("de-DE", "Deutsch"),
-        new("it-IT", "Italiano"),
-        new("zh-Hans", "简体中文"),
-        new("ja-JP", "日本語")
+        new("en-US", "English"), new("es-ES", "Español"), new("pt-PT", "Português (Portugal)"),
+        new("fr-FR", "Français"), new("ru-RU", "Русский"), new("de-DE", "Deutsch"),
+        new("it-IT", "Italiano"), new("zh-Hans", "简体中文"), new("ja-JP", "日本語")
     ];
 
     private readonly GameCopy _copy;
-    private readonly string _initialOperation;
+    private bool _estimateLoaded;
+    private DownloadStorageAssessment? _storage;
     public DownloadSizeEstimate? Estimate { get; private set; }
     public string InstallLocation => PathInput.Text.Trim();
+    public DownloadPriority SelectedPriority => PriorityInput.SelectedValue is DownloadPriority value ? value : DownloadPriority.Normal;
     public string SelectedLanguage => LanguageInput.IsEnabled
         ? LanguageInput.SelectedValue?.ToString() ?? DownloadContentLanguage.DefaultCode
         : "engine-default";
-    public string SelectedOperation => OperationInput.SelectedValue?.ToString() ?? _initialOperation;
+    public string SelectedOperation => OperationInput.SelectedValue?.ToString() ?? "Install";
     public event EventHandler? ContentLanguageChanged;
 
-    public DownloadSetupWindow(Game game, GameCopy copy, string defaultLocation, string language, string operation)
+    public DownloadSetupWindow(Game game, GameCopy copy, string defaultLocation, string language, string operation,
+        long maxDownloadBytesPerSecond = 0)
     {
         InitializeComponent();
-        Title = LocalizationService.Translate("Preparar descarga");
-        _copy = copy; _initialOperation = operation;
+        ContinueButton.IsEnabled = false;
+        Title = LocalizationService.Translate("Prepare download");
+        _copy = copy;
         GameTitleText.Text = game.Title;
-        StoreLabelText.Text = copy.DisplayLabel + " · " + LocalizationService.Translate("Descarga integrada");
-        EstimateText.Text = LocalizationService.Translate("El tamaño de descarga se calcula al iniciar.");
+        StoreLabelText.Text = copy.DisplayLabel + " · " + LocalizationService.Translate("Integrated download");
+        EstimateText.Text = LocalizationService.Translate("Calculating download size…");
         PathInput.Text = copy.IsInstalled ? copy.WorkingDirectory : defaultLocation;
         LanguageInput.ItemsSource = DownloadLanguages;
         LanguageInput.SelectedValue = DownloadLanguages.FirstOrDefault(option =>
@@ -50,77 +48,128 @@ public partial class DownloadSetupWindow : Window
             : LocalizationService.Translate("Legendary does not expose verified language or component selection; the game's default settings will be used.");
         LanguageInput.SelectionChanged += (_, _) => ContentLanguageChanged?.Invoke(this, EventArgs.Empty);
         var operations = copy.IsInstalled
-            ? new[] { new OperationOption("Update", LocalizationService.Translate("Actualizar")), new OperationOption("Repair", LocalizationService.Translate("Reparar")) }
-            : new[] { new OperationOption("Install", LocalizationService.Translate("Instalar")) };
+            ? new[] { new OperationOption("Update", LocalizationService.Translate("Update")), new OperationOption("Repair", LocalizationService.Translate("Repair")) }
+            : new[] { new OperationOption("Install", LocalizationService.Translate("Install")) };
         OperationInput.ItemsSource = operations;
         OperationInput.SelectedValue = operation;
         if (OperationInput.SelectedItem is null) OperationInput.SelectedIndex = 0;
+        OperationInput.SelectionChanged += (_, _) => UpdateSpace();
         if (copy.IsInstalled) BrowseButton.IsEnabled = false;
+        PriorityInput.ItemsSource = new[]
+        {
+            new DownloadPriorityOption(DownloadPriority.High, LocalizationService.Translate("High priority")),
+            new DownloadPriorityOption(DownloadPriority.Normal, LocalizationService.Translate("Normal priority")),
+            new DownloadPriorityOption(DownloadPriority.Low, LocalizationService.Translate("Low priority"))
+        };
+        PriorityInput.SelectedValue = DownloadPriority.Normal;
+        SpeedLimitSummaryText.Text = maxDownloadBytesPerSecond == 0
+            ? LocalizationService.Translate("Speed limit applies to game downloads and dependencies: no limit.")
+            : LocalizationService.Format("Speed limit applies to game downloads and dependencies: {0}/s.", FormatBytes(maxDownloadBytesPerSecond));
         UpdateSpace();
     }
 
     public void SetEstimatedSize(DownloadSizeEstimate? estimate)
     {
         Estimate = estimate;
-        if (estimate?.DownloadBytes is > 0)
-        {
-            var detail = "≈ " + LocalizationService.Translate("Estimated transfer") + ": " + FormatBytes(estimate.DownloadBytes.Value);
-            if (estimate.InstalledBytes is > 0)
-                detail += " · ≈ " + LocalizationService.Translate("Estimated installed size") + ": " + FormatBytes(estimate.InstalledBytes.Value);
-            EstimateText.Text = detail + Environment.NewLine + LocalizationService.Translate(estimate.Note
-                ?? "gogdl reports manifest sizes; exact temporary space depends on files already present.")
-                + Environment.NewLine + LocalizationService.Translate("Transfer size is not the required free space; the engine checks disk space before installing.");
-            return;
-        }
+        _estimateLoaded = estimate is not null;
+        TransferEstimateText.Text = estimate?.DownloadBytes is long transfer
+            ? FormatBytes(transfer) : LocalizationService.Translate("Not available");
+        InstalledEstimateText.Text = estimate?.InstalledBytes is long installed
+            ? "≈ " + FormatBytes(installed) : LocalizationService.Translate("Not available");
+        if (estimate?.RequiredFreeBytes is long required)
+            RequiredEstimateText.Text = FormatBytes(required);
+        else if (!_copy.IsInstalled && estimate?.InstalledBytes is long lowerBound)
+            RequiredEstimateText.Text = LocalizationService.Format("At least {0}", FormatBytes(lowerBound));
+        else
+            RequiredEstimateText.Text = LocalizationService.Translate("Checked by the download engine");
 
-        EstimateText.Text = LocalizationService.Translate(estimate?.Note
-            ?? "The engine checks disk space before installing; an estimate is not available.");
+        EstimateText.Text = estimate is null
+            ? LocalizationService.Translate("Calculating download size…")
+            : string.IsNullOrWhiteSpace(estimate.Note)
+                ? LocalizationService.Translate("Sizes are estimates. The download engine checks the final requirement before writing.")
+                : LocalizationService.Translate(estimate.Note);
+        UpdateSpace();
     }
 
     private void PathInput_TextChanged(object sender, TextChangedEventArgs e) => UpdateSpace();
+    private void RecheckSpace_Click(object sender, RoutedEventArgs e) => UpdateSpace();
 
     private void UpdateSpace()
     {
+        MissingSpaceText.Visibility = Visibility.Collapsed;
+        FreeSpaceText.Text = "—";
+        _storage = null;
+        if (string.IsNullOrWhiteSpace(PathInput.Text))
+        {
+            FreeSpaceText.Text = LocalizationService.Translate("Select a destination drive.");
+            ContinueButton.IsEnabled = false;
+            return;
+        }
+        if (!Path.IsPathFullyQualified(PathInput.Text.Trim()))
+        {
+            FreeSpaceText.Text = LocalizationService.Translate("Enter a fully qualified destination path.");
+            ContinueButton.IsEnabled = false;
+            return;
+        }
         try
         {
-            var location = _copy.IsInstalled ? Path.GetDirectoryName(PathInput.Text) : PathInput.Text;
-            if (string.IsNullOrWhiteSpace(location)) { FreeSpaceText.Text = LocalizationService.Translate("Selecciona una unidad de destino."); return; }
-            var full = Path.GetFullPath(location);
-            var root = Path.GetPathRoot(full);
-            var drive = DriveInfo.GetDrives().FirstOrDefault(item => item.IsReady && string.Equals(item.RootDirectory.FullName, root, StringComparison.OrdinalIgnoreCase));
-            FreeSpaceText.Text = drive is null
-                ? LocalizationService.Translate("La unidad seleccionada no está disponible.")
-                : LocalizationService.Translate("Espacio libre en la unidad") + ": " + FormatBytes(drive.AvailableFreeSpace);
+            var destination = _copy.IsInstalled ? Path.GetDirectoryName(PathInput.Text) ?? PathInput.Text : PathInput.Text;
+            if (!DestinationVolumeService.TryGetAvailableBytes(destination, out var freeSpace, out var volume))
+            {
+                FreeSpaceText.Text = LocalizationService.Translate("The selected drive is unavailable.");
+                ContinueButton.IsEnabled = false;
+                return;
+            }
+            FreeSpaceText.Text = FormatBytes(freeSpace) + (string.IsNullOrWhiteSpace(volume) ? "" : " · " + volume);
+            _storage = DownloadStoragePolicy.Evaluate(SelectedOperation, Estimate, freeSpace, volume);
+            if (_storage.State == DownloadStorageState.Insufficient)
+            {
+                var prefix = _storage.IsLowerBound ? "At least {0} more is required on {1}." : "Not enough space: missing {0} on {1}.";
+                MissingSpaceText.Text = LocalizationService.Format(prefix, FormatBytes(_storage.MissingBytes ?? 0), volume ?? "destination");
+                MissingSpaceText.Visibility = Visibility.Visible;
+            }
+            ContinueButton.IsEnabled = _estimateLoaded && _storage.State is DownloadStorageState.Ready or DownloadStorageState.Unknown;
         }
         catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            FreeSpaceText.Text = LocalizationService.Translate("La carpeta seleccionada no es válida.");
+            FreeSpaceText.Text = LocalizationService.Translate("The selected folder is not valid.");
+            ContinueButton.IsEnabled = false;
         }
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)
     {
-        using var dialog = new Forms.FolderBrowserDialog { Description = LocalizationService.Translate("Elige dónde guardar los juegos de LauncherLess"), UseDescriptionForTitle = true };
+        using var dialog = new Forms.FolderBrowserDialog
+        {
+            Description = LocalizationService.Translate("Choose where to save LauncherLess games"),
+            UseDescriptionForTitle = true
+        };
         if (Directory.Exists(PathInput.Text)) dialog.SelectedPath = PathInput.Text;
         if (dialog.ShowDialog() == Forms.DialogResult.OK) PathInput.Text = dialog.SelectedPath;
     }
 
     private void Continue_Click(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(PathInput.Text) || !Path.IsPathFullyQualified(PathInput.Text.Trim()))
-        {
-            MessageBox.Show(this, LocalizationService.Translate("Selecciona una carpeta válida."), Title, MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
+        if (!_estimateLoaded) return;
         try
         {
-            var path = Path.GetFullPath(PathInput.Text.Trim());
-            var root = Path.GetPathRoot(path);
-            if (string.IsNullOrWhiteSpace(root) || !DriveInfo.GetDrives().Any(drive => drive.IsReady && string.Equals(drive.RootDirectory.FullName, root, StringComparison.OrdinalIgnoreCase)))
-                throw new InvalidOperationException("La unidad seleccionada no está disponible.");
-            var freeSpace = new DriveInfo(root).AvailableFreeSpace;
-            if (Estimate?.RequiredFreeBytes is > 0 && freeSpace < Estimate.RequiredFreeBytes.Value)
-                throw new InvalidOperationException("No hay espacio libre suficiente para el espacio requerido estimado.");
+            var requestedPath = PathInput.Text.Trim();
+            if (!Path.IsPathFullyQualified(requestedPath))
+                throw new InvalidOperationException(LocalizationService.Translate("Enter a fully qualified destination path."));
+            var selected = Path.GetFullPath(requestedPath);
+            var destination = _copy.IsInstalled ? Path.GetDirectoryName(selected) ?? selected : selected;
+            if (!DestinationVolumeService.TryGetAvailableBytes(destination, out var freeSpace, out var volume))
+                throw new InvalidOperationException(DownloadFailureClassifier.UserMessage("DestinationUnavailable"));
+            _storage = DownloadStoragePolicy.Evaluate(SelectedOperation, Estimate, freeSpace, volume);
+            if (_storage.State == DownloadStorageState.Insufficient)
+            {
+                UpdateSpace();
+                return;
+            }
+            if (_storage.State == DownloadStorageState.Unavailable)
+                throw new InvalidOperationException(DownloadFailureClassifier.UserMessage("DestinationUnavailable"));
+            if (!DestinationVolumeService.TryValidateWritableDirectory(destination, out var writeError))
+                throw new UnauthorizedAccessException(writeError ?? DownloadFailureClassifier.UserMessage("AccessDenied"));
             DialogResult = true;
         }
         catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
@@ -131,10 +180,10 @@ public partial class DownloadSetupWindow : Window
 
     private static string FormatBytes(long bytes)
     {
-        string[] units = ["B", "KB", "MB", "GB", "TB"];
+        string[] units = ["B", "KiB", "MiB", "GiB", "TiB"];
         var amount = (double)Math.Max(0, bytes); var unit = 0;
         while (amount >= 1024 && unit < units.Length - 1) { amount /= 1024; unit++; }
-        return $"{amount:0.#} {units[unit]}";
+        return $"{amount:0.##} {units[unit]}";
     }
 
     private sealed record OperationOption(string Id, string Label);

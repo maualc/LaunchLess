@@ -116,7 +116,7 @@ internal sealed class DownloadEngineProfileHost(LibraryStore store)
     private static string? ReadProfileAccountId(string engine, string directory)
     {
         if (engine == "Gogdl") return GogAuthorization.ReadAccountId(Path.Combine(directory, "auth.json"));
-        var path = Path.Combine(directory, "legendary", "userdata.json");
+        var path = DownloadEngineProfilePaths.LegendarySession(directory);
         try
         {
             using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(path));

@@ -212,7 +212,8 @@ public partial class MainWindow : Window
             var root = e.Copy.IsInstalled ? e.Copy.WorkingDirectory
                 : await _store.GetPreferenceAsync("downloads.installRoot") ?? Services.Downloads.DownloadQueueManager.DefaultInstallRoot;
             var language = await _store.GetPreferenceAsync("downloads.language") ?? DownloadContentLanguage.DefaultCode;
-            var setup = new DownloadSetupWindow(e.Game, e.Copy, root, language, e.Operation) { Owner = this };
+            var setup = new DownloadSetupWindow(e.Game, e.Copy, root, language, e.Operation,
+                _viewModel.Downloads.MaxDownloadBytesPerSecond) { Owner = this };
             CancellationTokenSource? estimateCancellation = null;
             var estimateRevision = 0;
             async Task RefreshEstimateAsync()
@@ -233,7 +234,7 @@ public partial class MainWindow : Window
                 catch (OperationCanceledException) when (next.IsCancellationRequested) { }
                 catch (Exception) when (!_exitCancellation.IsCancellationRequested)
                 {
-                    if (revision == estimateRevision) setup.SetEstimatedSize(null);
+                    if (revision == estimateRevision) setup.SetEstimatedSize(DownloadSizeEstimate.Unknown());
                 }
                 finally
                 {
@@ -244,7 +245,7 @@ public partial class MainWindow : Window
             setup.ContentLanguageChanged += async (_, _) => await RefreshEstimateAsync();
             setup.Loaded += async (_, _) =>
             {
-                if (e.Copy.Store == "GOG") await RefreshEstimateAsync();
+                await RefreshEstimateAsync();
             };
             try
             {
@@ -252,7 +253,7 @@ public partial class MainWindow : Window
                 await _store.SetPreferenceAsync("downloads.installRoot", e.Copy.IsInstalled ? root : setup.InstallLocation);
                 if (e.Copy.Store == "GOG") await _store.SetPreferenceAsync("downloads.language", setup.SelectedLanguage);
                 await _viewModel.EnqueueDownloadAsync(e.Copy, e.Game.Title, setup.InstallLocation, setup.SelectedLanguage,
-                    setup.SelectedOperation, setup.Estimate, _exitCancellation.Token);
+                    setup.SelectedOperation, setup.Estimate, _exitCancellation.Token, setup.SelectedPriority);
             }
             finally { estimateCancellation?.Cancel(); }
         }

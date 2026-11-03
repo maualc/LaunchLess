@@ -1451,6 +1451,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _achievementQueueCancellation?.Dispose();
         _achievementIcons.Dispose();
         _downloads.JobChanged -= Downloads_JobChanged;
+        _downloads.JobRemoved -= Downloads_JobRemoved;
+        _downloads.QueueSettingsChanged -= Downloads_QueueSettingsChanged;
         _ = _downloads.DisposeAsync();
         if (_offersService is not null)
         {

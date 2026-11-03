@@ -15,6 +15,11 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--download-contracts")
+        {
+            try { RunDownloadContractChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} download contract checks."); return 0; }
+            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
         if (args.Contains("--epic-recents"))
         {
             try { RunEpicRecentChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones de recientes de Epic."); return 0; }

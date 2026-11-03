@@ -5,7 +5,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 16;
+    public const int CurrentVersion = 18;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -678,6 +678,37 @@ public static class DatabaseMigrations
                     PRAGMA user_version=16;
                     """;
                 await copyRetirement.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 17)
+            {
+                await using var downloadsUsability = Command(connection, transaction);
+                downloadsUsability.CommandText = """
+                    ALTER TABLE DownloadJobs ADD COLUMN Priority INTEGER NOT NULL DEFAULT 1 CHECK(Priority BETWEEN 0 AND 2);
+                    ALTER TABLE DownloadJobs ADD COLUMN QueueOrder INTEGER NOT NULL DEFAULT 0;
+                    ALTER TABLE DownloadJobs ADD COLUMN FailureCode TEXT;
+                    ALTER TABLE DownloadJobs ADD COLUMN FailureDiagnostic TEXT;
+                    ALTER TABLE DownloadJobs ADD COLUMN PauseReason TEXT;
+                    ALTER TABLE DownloadJobs ADD COLUMN EstimatedDownloadBytes INTEGER;
+                    ALTER TABLE DownloadJobs ADD COLUMN EstimatedInstalledBytes INTEGER;
+                    ALTER TABLE DownloadJobs ADD COLUMN RequiredFreeBytes INTEGER;
+                    ALTER TABLE DownloadJobs ADD COLUMN EstimateSource TEXT;
+                    ALTER TABLE DownloadJobs ADD COLUMN EstimateUpdatedAtUtc TEXT;
+                    CREATE INDEX IX_DownloadJobs_QueuePriority ON DownloadJobs(State,Priority DESC,QueueOrder,CreatedAtUtc,Id);
+                    INSERT OR IGNORE INTO Preferences(Key,Value) VALUES('downloads.speedLimitBytesPerSecond','0');
+                    INSERT OR IGNORE INTO Preferences(Key,Value) VALUES('downloads.queuePaused','false');
+                    PRAGMA user_version=17;
+                    """;
+                await downloadsUsability.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 18)
+            {
+                await using var downloadPhases = Command(connection, transaction);
+                downloadPhases.CommandText = """
+                    ALTER TABLE DownloadJobs ADD COLUMN ProgressPhase TEXT NOT NULL DEFAULT 'Preparing';
+                    ALTER TABLE DownloadJobs ADD COLUMN PhaseProgressPercent REAL NOT NULL DEFAULT 0;
+                    PRAGMA user_version=18;
+                    """;
+                await downloadPhases.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

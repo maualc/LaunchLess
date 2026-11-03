@@ -3470,4 +3470,78 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_7a6be2310ee45fd5404d" xml:space="preserve"><value>Copia retirada</value></data>
   <data name="T_7ff359cddfd18948087b" xml:space="preserve"><value>Restaura la copia antes de desinstalarla.</value></data>
   <data name="T_dea7c94ee6bd45d7f38e" xml:space="preserve"><value>Restaura esta copia desde Organizar juegos antes de instalarla.</value></data>
+  <data name="T_48c31e447fdb4b64b135" xml:space="preserve"><value>Diagnóstico del motor: {0}</value></data>
+  <data name="T_f77922de69078a818dfc" xml:space="preserve"><value>No hay espacio suficiente en el destino. Elige otra unidad o libera espacio antes de reintentar.</value></data>
+  <data name="T_2b7c8b4bd420f05438ad" xml:space="preserve"><value>{0} terminó con el código {1}.</value></data>
+  <data name="T_ad775bd25442813caaff" xml:space="preserve"><value>Los tamaños del manifiesto incluyen el juego base completo. Legendary comprueba las actualizaciones y el espacio temporal antes de instalar.</value></data>
+
+  <data name="T_fbb08ad413330c216201" xml:space="preserve"><value>Preparar descarga</value></data>
+  <data name="T_1a71da0099e4814b18f6" xml:space="preserve"><value>Descarga integrada</value></data>
+  <data name="T_09e1643add8c325fe81b" xml:space="preserve"><value>Calculando el tamaño de la descarga…</value></data>
+  <data name="T_b699a8c8e2c86c22d40e" xml:space="preserve"><value>Prioridad alta</value></data>
+  <data name="T_5d091e2f6a83dbb9af00" xml:space="preserve"><value>Prioridad normal</value></data>
+  <data name="T_904d0a4a56acf3165490" xml:space="preserve"><value>Prioridad baja</value></data>
+  <data name="T_b788e60b052d4842f64f" xml:space="preserve"><value>El límite de velocidad afecta a las descargas de juegos y sus dependencias.</value></data>
+  <data name="T_2ef3af8cc9ae27d67dc1" xml:space="preserve"><value>Límite para juegos y dependencias: sin límite.</value></data>
+  <data name="T_67a926f7008e2b0e7f2b" xml:space="preserve"><value>No disponible</value></data>
+  <data name="T_663dab371b074155d157" xml:space="preserve"><value>Los tamaños son estimaciones. El motor comprobará el espacio definitivo antes de escribir.</value></data>
+  <data name="T_1eb59c444681da6eb4e0" xml:space="preserve"><value>Lo comprobará el motor antes de descargar</value></data>
+  <data name="T_a743f66d4d39e03ee025" xml:space="preserve"><value>Selecciona una unidad de destino.</value></data>
+  <data name="T_75736fe2b141119e1c20" xml:space="preserve"><value>La unidad seleccionada no está disponible.</value></data>
+  <data name="T_b419451475c7780c0df3" xml:space="preserve"><value>La carpeta seleccionada no es válida.</value></data>
+  <data name="T_44bb641823b46a02255c" xml:space="preserve"><value>Elige dónde guardar los juegos de LauncherLess</value></data>
+  <data name="T_5f727efa043b3900eb77" xml:space="preserve"><value>Espacio insuficiente</value></data>
+  <data name="T_288685d3684c345acfa9" xml:space="preserve"><value>Se necesita iniciar sesión</value></data>
+  <data name="T_e0cad06c264c0d559fc7" xml:space="preserve"><value>Conecta la cuenta propietaria de este juego</value></data>
+  <data name="T_dbdd30beec5a6bf8de91" xml:space="preserve"><value>No se pudo verificar la propiedad del juego</value></data>
+  <data name="T_cf3707a48061ba3ec229" xml:space="preserve"><value>No hay conexión de red</value></data>
+  <data name="T_cce4ffcd64cc272b69aa" xml:space="preserve"><value>La tienda no está disponible temporalmente</value></data>
+  <data name="T_7b35c2556075b2ce3300" xml:space="preserve"><value>La tienda está limitando las solicitudes; inténtalo de nuevo en unos minutos</value></data>
+  <data name="T_be6cab5216b47d971ec7" xml:space="preserve"><value>No se puede escribir en la carpeta seleccionada</value></data>
+  <data name="T_77d953b8cca7f8103695" xml:space="preserve"><value>La unidad de destino no está disponible</value></data>
+  <data name="T_ee13679a5d6e4719f8a4" xml:space="preserve"><value>No se pudieron verificar los archivos descargados</value></data>
+  <data name="T_781fd2a91f976abe6690" xml:space="preserve"><value>Falta un componente de descarga; reinstala LauncherLess</value></data>
+  <data name="T_7e933f98d859e6358f6f" xml:space="preserve"><value>Esta descarga necesita revisión</value></data>
+  <data name="T_0b5e082e3598792ebd18" xml:space="preserve"><value>El juego está instalado, pero la preparación necesita atención</value></data>
+  <data name="T_bacb16d4b79609aea5fc" xml:space="preserve"><value>No se pudo completar la descarga</value></data>
+  <data name="T_c1f88e9d6c4145cf0530" xml:space="preserve"><value>En curso</value></data>
+  <data name="T_03872dc9d62dc79de6f2" xml:space="preserve"><value>En cola</value></data>
+  <data name="T_c1ebc7817870e5be78fc" xml:space="preserve"><value>Necesita atención</value></data>
+  <data name="T_0e769600933790607b2a" xml:space="preserve"><value>Historial</value></data>
+  <data name="T_91a527c580217a36baf2" xml:space="preserve"><value>Sin límite de velocidad</value></data>
+  <data name="T_4159953f2b6ded61fd6d" xml:space="preserve"><value>Detalles de la descarga</value></data>
+  <data name="T_31e392d1c0378beca611" xml:space="preserve"><value>Aplicar</value></data>
+  <data name="T_45989de49fb7f66dfe17" xml:space="preserve"><value>Detalles</value></data>
+  <data name="T_9bcceddb2e22549e4fa7" xml:space="preserve"><value>Subir en la cola</value></data>
+  <data name="T_11aa8dad61a10f4d5a43" xml:space="preserve"><value>Bajar en la cola</value></data>
+  <data name="T_9a96b1b4fb3855504f25" xml:space="preserve"><value>Descargar a continuación</value></data>
+  <data name="T_2cf58cd0fa08ff6f0164" xml:space="preserve"><value>No hay descargas. Elige un juego de tu biblioteca para instalarlo.</value></data>
+  <data name="T_faa4c1688742277938f1" xml:space="preserve"><value>Límite máximo de velocidad en MiB/s</value></data>
+  <data name="T_7cf29ad74df7d6bb9929" xml:space="preserve"><value>Introduce un límite de velocidad válido en MiB/s.</value></data>
+  <data name="T_e799eeb656cc0d3619d7" xml:space="preserve"><value>El límite de velocidad debe estar entre 0 y 1.000.000 MiB/s.</value></data>
+  <data name="T_b177eeee330409fb5406" xml:space="preserve"><value>El límite de velocidad seleccionado no es válido.</value></data>
+  <data name="T_ec3568b42c26fae103e6" xml:space="preserve"><value>Las descargas de juegos no tienen límite de velocidad.</value></data>
+  <data name="T_10cd34eb0e82c5e8af6b" xml:space="preserve"><value>Al menos {0}</value></data>
+  <data name="T_ae0d0b0968d287c9d513" xml:space="preserve"><value>Faltan al menos {0} en {1}.</value></data>
+  <data name="T_6ea871ec8e30c45638d8" xml:space="preserve"><value>Espacio insuficiente: faltan {0} en {1}.</value></data>
+  <data name="T_189a92439b588e6cb0c9" xml:space="preserve"><value>Límite para juegos y dependencias: {0}/s.</value></data>
+  <data name="T_9e757cf054337a237563" xml:space="preserve"><value>Límite de velocidad: {0} MiB/s</value></data>
+  <data name="T_3171d5aa073717d1b817" xml:space="preserve"><value>{0} activa(s) · {1} en cola · {2} necesitan atención</value></data>
+  <data name="T_95edfd994c5dee26be1c" xml:space="preserve"><value>Se añadió {0} a la cola de descargas.</value></data>
+  <data name="T_9b841948aec56a8819d3" xml:space="preserve"><value>Límite de velocidad de {0} MiB/s aplicado a las descargas de juegos.</value></data>
+
+  <data name="T_38f8c06b35153b197bb4" xml:space="preserve"><value>Estimación de espacio</value></data>
+  <data name="T_34ade921b82b74bfc8c2" xml:space="preserve"><value>Espacio libre necesario</value></data>
+  <data name="T_175c7a261f1b169dac11" xml:space="preserve"><value>Espacio disponible</value></data>
+  <data name="T_d60dbba079223254d4c4" xml:space="preserve"><value>Prioridad</value></data>
+
+  <data name="T_d96ada8446109e8a61e4" xml:space="preserve"><value>Volver a comprobar el espacio</value></data>
+  <data name="T_2c02c4e36d7c21a1c2b1" xml:space="preserve"><value>Descargando e instalando</value></data>
+  <data name="T_1db1cf5b71dec1ad32ff" xml:space="preserve"><value>Verificando archivos</value></data>
+  <data name="T_b3d8164e58542778c1d8" xml:space="preserve"><value>Preparando dependencias</value></data>
+  <data name="T_0ba98d377c0b847a5c4e" xml:space="preserve"><value>Finalizando la instalación</value></data>
+  <data name="T_f40b15acd2285d270006" xml:space="preserve"><value>Preparando la descarga…</value></data>
+  <data name="T_b2ec72e801ddb9a2a127" xml:space="preserve"><value>Descarga estimada: {0}</value></data>
+  <data name="T_415d11129c20600d2c89" xml:space="preserve"><value>Verificando archivos · {0}%</value></data>
+  <data name="T_0451157dd8bd84a17cac" xml:space="preserve"><value>Indica una ruta de destino completa.</value></data>
 </root>

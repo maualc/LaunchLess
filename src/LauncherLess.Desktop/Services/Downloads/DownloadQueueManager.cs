@@ -8,6 +8,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace LauncherLess.Desktop.Services.Downloads;
 
@@ -28,7 +29,10 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     private string? _activeJobId;
     private bool _initialized;
     private bool _disposed;
+    private bool _queuePaused;
     public event Action<DownloadJob>? JobChanged;
+    public event Action<string>? JobRemoved;
+    public event Action? QueueSettingsChanged;
 
     public DownloadQueueManager(LibraryStore store, EpicSessionManager epicSessions, GameLaunchService? launcher = null)
     {
@@ -39,12 +43,18 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     }
 
     public static string DefaultInstallRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Games", "LauncherLess");
-    public IReadOnlyList<DownloadJob> Jobs => _jobs.Values.OrderBy(job => job.CreatedAtUtc).ToArray();
+    public IReadOnlyList<DownloadJob> Jobs => OrderForDisplay(_jobs.Values).ToArray();
+    public bool IsQueuePaused => _queuePaused;
+    public long MaxDownloadBytesPerSecond => _runner.MaxDownloadBytesPerSecond;
 
     public async Task InitializeAsync(CancellationToken ct = default)
     {
         if (_initialized) return;
         await DownloadEngineProfileHost.ClearStaleSessionsAsync(ct);
+        var rateText = await _store.GetPreferenceAsync("downloads.speedLimitBytesPerSecond", ct);
+        if (!long.TryParse(rateText, NumberStyles.None, CultureInfo.InvariantCulture, out var rate) || rate < 0) rate = 0;
+        _runner.SetMaxDownloadBytesPerSecond(rate);
+        _queuePaused = string.Equals(await _store.GetPreferenceAsync("downloads.queuePaused", ct), "true", StringComparison.OrdinalIgnoreCase);
         var jobs = await _store.GetDownloadJobsAsync(ct);
         await _jobsGate.WaitAsync(ct);
         try
@@ -53,7 +63,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             {
                 if (job.State == "Downloading")
                 {
-                    job.State = "Paused"; job.SpeedBytesPerSecond = 0; job.ErrorMessage = null; await PersistAsync(job, ct);
+                    job.State = "Paused"; job.PauseReason = "Interrupted"; job.SpeedBytesPerSecond = 0; job.ErrorMessage = null; await PersistAsync(job, ct);
                 }
                 _jobs[job.Id] = job;
             }
@@ -61,9 +71,130 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         }
         finally { _jobsGate.Release(); }
         _worker = Task.Run(WorkerAsync);
-        if (_jobs.Values.Any(job => job.State == "Queued")) SignalWorker();
+        if (!_queuePaused && _jobs.Values.Any(job => job.State == "Queued")) SignalWorker();
         foreach (var job in Jobs) Publish(job);
+        QueueSettingsChanged?.Invoke();
     }
+
+    public async Task SetMaxDownloadBytesPerSecondAsync(long bytesPerSecond, CancellationToken ct = default)
+    {
+        ThrowIfDisposed();
+        if (bytesPerSecond < 0) throw new ArgumentOutOfRangeException(nameof(bytesPerSecond));
+        await _store.SetPreferenceAsync("downloads.speedLimitBytesPerSecond", bytesPerSecond.ToString(CultureInfo.InvariantCulture), ct);
+        _runner.SetMaxDownloadBytesPerSecond(bytesPerSecond);
+        QueueSettingsChanged?.Invoke();
+    }
+
+    public async Task SetQueuePausedAsync(bool paused, CancellationToken ct = default)
+    {
+        ThrowIfDisposed();
+        await _jobsGate.WaitAsync(ct);
+        try
+        {
+            if (_queuePaused == paused) return;
+            await _store.SetPreferenceAsync("downloads.queuePaused", paused ? "true" : "false", ct);
+            _queuePaused = paused;
+            if (paused)
+            {
+                if (_activeJobId is { } active && _jobs.TryGetValue(active, out var job) && job.State == "Downloading")
+                {
+                    job.PauseReason = "Queue";
+                    _stopReasons[active] = "Paused";
+                    _activeCancellation?.Cancel();
+                }
+            }
+            else
+            {
+                foreach (var job in _jobs.Values.Where(item => item.State == "Paused" && item.PauseReason == "Queue").ToArray())
+                {
+                    job.State = "Queued"; job.PauseReason = null; job.ErrorMessage = null; job.FailureCode = null;
+                    job.FailureDiagnostic = null; job.SpeedBytesPerSecond = 0;
+                    await PersistAsync(job, ct); Publish(job);
+                }
+            }
+        }
+        finally { _jobsGate.Release(); }
+        QueueSettingsChanged?.Invoke();
+        if (!paused) SignalWorker();
+    }
+
+    public async Task SetPriorityAsync(string id, DownloadPriority priority, CancellationToken ct = default)
+    {
+        await _jobsGate.WaitAsync(ct);
+        try
+        {
+            var job = RequireJob(id);
+            if (job.State is not ("Queued" or "Paused")) return;
+            job.Priority = priority;
+            job.QueueOrder = NextQueueOrder();
+            await NormalizeQueueOrderAsync(ct);
+        }
+        finally { _jobsGate.Release(); }
+        SignalWorker();
+    }
+
+    public Task DownloadNextAsync(string id, CancellationToken ct = default) => SetDownloadNextAsync(id, ct);
+
+    private async Task SetDownloadNextAsync(string id, CancellationToken ct)
+    {
+        await _jobsGate.WaitAsync(ct);
+        try
+        {
+            var job = RequireJob(id);
+            if (job.State is not ("Queued" or "Paused")) return;
+            job.Priority = DownloadPriority.High;
+            job.QueueOrder = long.MinValue;
+            await NormalizeQueueOrderAsync(ct);
+        }
+        finally { _jobsGate.Release(); }
+        SignalWorker();
+    }
+
+    public async Task MoveQueuedAsync(string id, int direction, CancellationToken ct = default)
+    {
+        if (direction is not (-1 or 1)) throw new ArgumentOutOfRangeException(nameof(direction));
+        await _jobsGate.WaitAsync(ct);
+        try
+        {
+            var job = RequireJob(id);
+            if (job.State is not ("Queued" or "Paused")) return;
+            var siblings = _jobs.Values.Where(item => item.State is "Queued" or "Paused")
+                .Where(item => item.Priority == job.Priority)
+                .OrderBy(item => item.QueueOrder).ThenBy(item => item.CreatedAtUtc).ThenBy(item => item.Id, StringComparer.Ordinal).ToArray();
+            var index = Array.FindIndex(siblings, item => item.Id == id);
+            var target = index + direction;
+            if (index < 0 || target < 0 || target >= siblings.Length) return;
+            (siblings[index].QueueOrder, siblings[target].QueueOrder) = (siblings[target].QueueOrder, siblings[index].QueueOrder);
+            await NormalizeQueueOrderAsync(ct);
+        }
+        finally { _jobsGate.Release(); }
+    }
+
+    private long NextQueueOrder() => _jobs.Values.Select(job => job.QueueOrder).DefaultIfEmpty(0).Max() is var max && max <= long.MaxValue - 1024 ? max + 1024 : DateTimeOffset.UtcNow.UtcTicks;
+
+    private async Task NormalizeQueueOrderAsync(CancellationToken ct)
+    {
+        var ordered = _jobs.Values.Where(item => item.State is "Queued" or "Paused")
+            .OrderByDescending(item => item.Priority).ThenBy(item => item.QueueOrder)
+            .ThenBy(item => item.CreatedAtUtc).ThenBy(item => item.Id, StringComparer.Ordinal).ToArray();
+        for (var index = 0; index < ordered.Length; index++)
+        {
+            ordered[index].QueueOrder = checked((long)index * 1024);
+            await PersistAsync(ordered[index], ct);
+            Publish(ordered[index]);
+        }
+    }
+
+    private static IOrderedEnumerable<DownloadJob> OrderForDisplay(IEnumerable<DownloadJob> jobs) => jobs
+        .OrderBy(job => job.StateKind switch
+        {
+            DownloadJobState.Downloading => 0,
+            DownloadJobState.Failed or DownloadJobState.NeedsAccount or DownloadJobState.NeedsReview or DownloadJobState.SetupPending => 1,
+            DownloadJobState.Queued or DownloadJobState.Paused => 2,
+            _ => 3
+        })
+        .ThenByDescending(job => job.State is "Queued" or "Paused" ? job.Priority : DownloadPriority.Low)
+        .ThenBy(job => job.QueueOrder).ThenBy(job => job.CreatedAtUtc).ThenBy(job => job.Id, StringComparer.Ordinal);
 
     public async Task ReloadPersistedJobsAsync(CancellationToken ct = default)
     {
@@ -111,7 +242,18 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     {
         if (store is not ("Epic" or "GOG")) return DownloadSizeEstimate.Unknown();
         var engine = store == "Epic" ? "Legendary" : "Gogdl";
-        if (engine == "Legendary") return DownloadSizeEstimate.Unknown("Legendary does not expose a reliable estimate for the current component selection.");
+        if (engine == "Legendary")
+            return await _profiles.WithProfileAsync(engine, async directory =>
+            {
+                var account = await _store.GetActiveProviderAccountExternalIdAsync("Epic", ct);
+                await SeedLegendarySessionAsync(directory, ct, account);
+                var output = new StringBuilder();
+                int code;
+                try { code = await _runner.RunAsync(engine, ["info", externalId, "--platform", "Windows", "--json"], directory,
+                    ct: ct, standardOutput: output); }
+                finally { await SyncLegendarySessionAsync(directory, CancellationToken.None); }
+                return code == 0 ? ParseLegendaryEstimate(output.ToString()) : DownloadSizeEstimate.Unknown();
+            }, ct);
         if (!await HasGogCredentialsAsync(ct)) return DownloadSizeEstimate.Unknown("Connect the owning GOG account to calculate an estimate.");
         var contentLanguage = DownloadContentLanguage.RequireSupported(language);
         return await _profiles.WithProfileAsync(engine, async directory =>
@@ -171,7 +313,8 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     }
 
     public async Task<DownloadJob> EnqueueAsync(GameCopy copy, string title, string installRoot, string language,
-        string operation = "Install", DownloadSizeEstimate? estimate = null, CancellationToken ct = default)
+        string operation = "Install", DownloadSizeEstimate? estimate = null, CancellationToken ct = default,
+        DownloadPriority priority = DownloadPriority.Normal)
     {
         ThrowIfDisposed();
         if (copy.IsRetired) throw new InvalidOperationException("Restaura esta copia desde Organizar juegos antes de instalarla.");
@@ -219,23 +362,28 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             if (Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any())
                 throw new InvalidOperationException("La carpeta elegida ya contiene archivos. Selecciona otra ubicación o usa Reanudar para continuar la descarga existente.");
         }
-        var volume = Path.GetPathRoot(path);
-        if (string.IsNullOrWhiteSpace(volume) || !DriveInfo.GetDrives().Any(drive => drive.IsReady && string.Equals(drive.RootDirectory.FullName, volume, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException("No se encuentra la unidad de destino.");
-        var freeSpace = new DriveInfo(volume).AvailableFreeSpace;
-        if (estimate?.RequiredFreeBytes is > 0 && freeSpace < estimate.RequiredFreeBytes.Value)
-            throw new InvalidOperationException("No hay espacio libre suficiente para el espacio requerido estimado.");
+        if (!DestinationVolumeService.TryGetAvailableBytes(path, out var freeSpace, out var volumeLabel))
+            throw new InvalidOperationException(DownloadFailureClassifier.UserMessage("DestinationUnavailable"));
+        var storage = DownloadStoragePolicy.Evaluate(operation, estimate, freeSpace, volumeLabel);
+        if (storage.State == DownloadStorageState.Insufficient)
+            throw new InvalidOperationException(LocalizationService.Format("Not enough space: missing {0} on {1}.", FormatBytes(storage.MissingBytes ?? 0), storage.VolumeLabel ?? "destination"));
+        if (!DestinationVolumeService.TryValidateWritableDirectory(root, out var writeError))
+            throw new InvalidOperationException(writeError ?? DownloadFailureClassifier.UserMessage("AccessDenied"));
 
         var job = new DownloadJob(Guid.NewGuid().ToString("N"), copy.GameId, copy.Id, copy.Store, copy.ExternalId, title,
             root, path, copy.Store == "GOG" ? DownloadContentLanguage.RequireSupported(language) : "engine-default",
             operation, totalBytes: estimate?.IsExact == true ? estimate.DownloadBytes ?? 0 : 0,
-            providerNamespace: copy.ProviderNamespace, catalogItemId: copy.CatalogItemId, artifactId: copy.ArtifactId);
+            providerNamespace: copy.ProviderNamespace, catalogItemId: copy.CatalogItemId, artifactId: copy.ArtifactId,
+            priority: (int)priority, estimatedDownloadBytes: estimate?.DownloadBytes, estimatedInstalledBytes: estimate?.InstalledBytes,
+            requiredFreeBytes: estimate?.RequiredFreeBytes, estimateSource: estimate is null ? null : copy.Store == "Epic" ? "Legendary manifest" : "gogdl manifest",
+            estimateUpdatedAtUtc: estimate is null ? null : DateTimeOffset.UtcNow);
         await _jobsGate.WaitAsync(ct);
         try
         {
             if (_jobs.Values.Any(existing => SamePath(existing.InstallPath, job.InstallPath)
                 && existing.State is "Queued" or "Downloading"))
                 throw new InvalidOperationException("Ya hay una descarga activa en esa carpeta.");
+            job.QueueOrder = NextQueueOrder();
             await _store.CreateDownloadJobAsync(job, ct);
             if (!_jobs.TryAdd(job.Id, job)) throw new InvalidOperationException("No se pudo añadir la tarea a la cola.");
         }
@@ -251,6 +399,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         {
             var job = RequireJob(id);
             if (job.State != "Downloading") return;
+            job.PauseReason = "User";
             _stopReasons[id] = "Paused";
             if (_activeJobId == id) _activeCancellation?.Cancel();
         }
@@ -264,7 +413,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         {
             var job = RequireJob(id);
             if (job.State is not ("Paused" or "Queued" or "NeedsAccount")) return;
-            job.State = "Queued"; job.ErrorMessage = null; job.SpeedBytesPerSecond = 0;
+            job.State = "Queued"; job.PauseReason = null; job.ErrorMessage = null; job.FailureCode = null; job.FailureDiagnostic = null; job.SpeedBytesPerSecond = 0;
             await PersistAsync(job, ct); Publish(job);
         }
         finally { _jobsGate.Release(); }
@@ -280,9 +429,9 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             if (job.State is "Completed" or "Canceled" or "Failed") return;
             if (_activeJobId == id && job.State == "Downloading")
             {
-                _stopReasons[id] = "Canceled"; _activeCancellation?.Cancel(); return;
+                job.PauseReason = null; _stopReasons[id] = "Canceled"; _activeCancellation?.Cancel(); return;
             }
-            job.State = "Canceled"; job.SpeedBytesPerSecond = 0; job.ErrorMessage = null; await PersistAsync(job, ct); Publish(job);
+            job.State = "Canceled"; job.PauseReason = null; job.SpeedBytesPerSecond = 0; job.ErrorMessage = null; job.FailureCode = null; job.FailureDiagnostic = null; await PersistAsync(job, ct); Publish(job);
         }
         finally { _jobsGate.Release(); }
     }
@@ -295,7 +444,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             var job = RequireJob(id);
             if (job.State is not ("Failed" or "Canceled" or "SetupPending")) return;
             if (!Directory.Exists(job.InstallPath)) Directory.CreateDirectory(job.InstallPath);
-            job.State = "Queued"; job.ErrorMessage = null; job.SpeedBytesPerSecond = 0; await PersistAsync(job, ct); Publish(job);
+            job.State = "Queued"; job.PauseReason = null; job.ErrorMessage = null; job.FailureCode = null; job.FailureDiagnostic = null; job.SpeedBytesPerSecond = 0; await PersistAsync(job, ct); Publish(job);
         }
         finally { _jobsGate.Release(); }
         SignalWorker();
@@ -441,26 +590,34 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                     await _jobsGate.WaitAsync(_shutdown.Token);
                     try
                     {
-                        var candidate = _jobs.Values.Where(item => item.State == "Queued").OrderBy(item => item.CreatedAtUtc).FirstOrDefault();
+                        if (_queuePaused) break;
+                        var candidate = _jobs.Values.Where(item => item.State == "Queued")
+                            .OrderByDescending(item => item.Priority).ThenBy(item => item.QueueOrder)
+                            .ThenBy(item => item.CreatedAtUtc).ThenBy(item => item.Id, StringComparer.Ordinal).FirstOrDefault();
                         if (candidate is null) break;
                         var validation = await _store.ValidateDownloadJobAsync(candidate, _shutdown.Token);
                         if (!validation.IsReady)
                         {
-                            candidate.State = validation.Readiness.ToString(); candidate.ErrorMessage = validation.Message;
+                            candidate.State = validation.Readiness.ToString();
+                            var readinessFailure = DownloadFailureClassifier.Classify(validation.Message, state: candidate.State);
+                            candidate.FailureCode = readinessFailure.Code; candidate.FailureDiagnostic = readinessFailure.Diagnostic;
+                            candidate.ErrorMessage = readinessFailure.UserMessage;
                             candidate.SpeedBytesPerSecond = 0; candidate.UpdatedAtUtc = DateTimeOffset.UtcNow;
                             await PersistAsync(candidate, CancellationToken.None); Publish(candidate);
                             continue;
                         }
                         job = candidate;
                         _activeJobId = job.Id; _activeCancellation = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
-                        job.State = "Downloading"; job.ErrorMessage = null; job.SpeedBytesPerSecond = 0; await PersistAsync(job, CancellationToken.None); Publish(job);
+                        job.State = "Downloading"; job.PauseReason = null; job.ErrorMessage = null; job.FailureCode = null;
+                        job.FailureDiagnostic = null; job.SpeedBytesPerSecond = 0; job.ProgressPhase = "Preparing";
+                        job.PhaseProgressPercent = 0; await PersistAsync(job, CancellationToken.None); Publish(job);
                     }
                     finally { _jobsGate.Release(); }
                     try { await ExecuteJobAsync(job!, _activeCancellation!.Token); }
                     catch (Exception error)
                     {
                         job!.State = "Failed"; job.SpeedBytesPerSecond = 0;
-                        job.ErrorMessage = error.Message;
+                        ApplyFailure(job, error.Message, error);
                         try { await SaveAndPublishAsync(job); } catch (Exception) { }
                     }
                     finally
@@ -480,7 +637,8 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             var readiness = await _store.ValidateDownloadJobAsync(job, ct);
             if (!readiness.IsReady)
             {
-                job.State = readiness.Readiness.ToString(); job.ErrorMessage = readiness.Message;
+                job.State = readiness.Readiness.ToString();
+                ApplyFailure(job, readiness.Message, state: job.State);
                 job.SpeedBytesPerSecond = 0; job.UpdatedAtUtc = DateTimeOffset.UtcNow;
                 await SaveAndPublishAsync(job);
                 return;
@@ -496,6 +654,9 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                         ?? "Could not verify that the saved content language is offered. Review the job and retry.");
             }
             var lastSaved = DateTimeOffset.MinValue;
+            var bytesBeforeRun = job.BytesDownloaded;
+            var engineOutput = new StringBuilder();
+            var engineError = new StringBuilder();
             using var progressGate = new SemaphoreSlim(1, 1);
             var exitCode = await _profiles.WithProfileAsync(engine, async directory =>
             {
@@ -526,16 +687,19 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                     arguments = [command, job.ExternalId, "--platform", "windows", "--path", job.InstallPath,
                         "--support", Path.Combine(job.InstallPath, "__support"), "--skip-dlcs", "--lang", job.Language];
                 }
-                EnsureTargetVolumeAvailable(job.InstallPath);
+                EnsureTargetVolumeAvailable(job);
                 var code = 0;
                 try { code = await _runner.RunAsync(engine, arguments, directory, async report =>
                 {
                     await progressGate.WaitAsync(ct);
                     try
                     {
-                        job.ProgressPercent = report.Percent;
+                        job.ProgressPhase = report.Phase;
+                        job.PhaseProgressPercent = report.PhaseProgressPercent;
+                        if (report.Phase != "Verifying") job.ProgressPercent = report.Percent;
                         if (report.TotalBytes > 0) job.TotalBytes = report.TotalBytes;
-                        job.BytesDownloaded = job.TotalBytes > 0 ? (long)(job.TotalBytes * report.Percent / 100d) : job.BytesDownloaded;
+                        if (report.BytesDownloaded > 0) job.BytesDownloaded = report.BytesDownloaded > long.MaxValue - bytesBeforeRun
+                            ? long.MaxValue : bytesBeforeRun + report.BytesDownloaded;
                         job.SpeedBytesPerSecond = report.SpeedBytesPerSecond;
                         job.UpdatedAtUtc = DateTimeOffset.UtcNow;
                         Publish(job);
@@ -546,12 +710,19 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                         }
                     }
                     finally { progressGate.Release(); }
-                }, ct); }
+                }, ct, standardOutput: engineOutput, standardError: engineError, useDownloadProxy: true); }
                 finally { if (engine == "Legendary") await SyncLegendarySessionAsync(directory, CancellationToken.None); }
                 return code;
             }, ct);
 
-            if (exitCode != 0) throw new InvalidOperationException($"{(job.Store == "Epic" ? "Legendary" : "gogdl")} terminó con el código {exitCode}. Comprueba la cuenta y vuelve a intentarlo.");
+            if (exitCode != 0)
+            {
+                var engineName = job.Store == "Epic" ? "Legendary" : "gogdl";
+                var rawDiagnostic = SummarizeEngineDiagnostic(engineError.ToString(), engineOutput.ToString());
+                var failure = DownloadFailureClassifier.Classify(rawDiagnostic);
+                var diagnostic = string.Join(" | ", new[] { $"{engineName} exited with code {exitCode}.", rawDiagnostic }.Where(value => !string.IsNullOrWhiteSpace(value)));
+                throw new DownloadEngineExecutionException(failure.Code, failure.UserMessage, diagnostic);
+            }
             ct.ThrowIfCancellationRequested();
             if (!Directory.Exists(job.InstallPath)) throw new InvalidOperationException("El motor terminó sin crear la carpeta de instalación.");
             await _store.SetManagedInstallationAsync(job, "", CancellationToken.None);
@@ -559,33 +730,43 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                 await _profiles.WithProfileAsync(engine, directory => CompleteGogSetupAsync(job, directory, ct), ct);
             ct.ThrowIfCancellationRequested();
             job.State = "Completed"; job.ProgressPercent = 100; job.SpeedBytesPerSecond = 0; job.ErrorMessage = null;
+            job.FailureCode = null; job.FailureDiagnostic = null; job.PauseReason = null;
             await SaveAndPublishAsync(job);
         }
-        catch (GogSetupPendingException)
+        catch (GogSetupPendingException error)
         {
             job.State = "SetupPending"; job.SpeedBytesPerSecond = 0;
-            job.ErrorMessage = "No se pudieron instalar las dependencias de GOG. Reintenta la preparación.";
+            job.FailureCode = "SetupPending"; job.ErrorMessage = DownloadFailureClassifier.UserMessage("SetupPending");
+            job.FailureDiagnostic = DownloadFailureClassifier.SanitizeDiagnostic(error.Message);
             job.UpdatedAtUtc = DateTimeOffset.UtcNow;
             await SaveAndPublishAsync(job);
         }
         catch (DownloadJobValidationException error)
         {
-            job.State = error.State; job.SpeedBytesPerSecond = 0; job.ErrorMessage = error.Message;
+            job.State = error.State; job.SpeedBytesPerSecond = 0; ApplyFailure(job, error.Message, error, error.State);
             job.UpdatedAtUtc = DateTimeOffset.UtcNow;
             await SaveAndPublishAsync(job);
         }
         catch (OperationCanceledException)
         {
             var reason = _stopReasons.TryRemove(job.Id, out var requested) ? requested : "Paused";
-            job.State = reason; job.SpeedBytesPerSecond = 0; job.ErrorMessage = null; job.UpdatedAtUtc = DateTimeOffset.UtcNow;
-            await SaveAndPublishAsync(job);
+            await _jobsGate.WaitAsync(CancellationToken.None);
+            try
+            {
+                var resumedDuringStop = reason == "Paused" && job.PauseReason == "Queue" && !_queuePaused;
+                job.State = resumedDuringStop ? "Queued" : reason;
+                job.SpeedBytesPerSecond = 0; job.ErrorMessage = null; job.FailureCode = null; job.FailureDiagnostic = null;
+                job.PauseReason = resumedDuringStop ? null : reason == "Paused" ? job.PauseReason ?? "User" : null;
+                job.UpdatedAtUtc = DateTimeOffset.UtcNow;
+                await PersistAsync(job, CancellationToken.None); Publish(job);
+            }
+            finally { _jobsGate.Release(); }
+            if (job.State == "Queued") SignalWorker();
         }
         catch (Exception error)
         {
             job.State = "Failed"; job.SpeedBytesPerSecond = 0;
-            job.ErrorMessage = error is CryptographicException
-                ? "No se puede abrir la sesión protegida del motor. Vuelve a conectar la cuenta."
-                : error.Message;
+            ApplyFailure(job, error.Message, error);
             job.UpdatedAtUtc = DateTimeOffset.UtcNow;
             await SaveAndPublishAsync(job);
         }
@@ -603,7 +784,8 @@ public sealed class DownloadQueueManager : IAsyncDisposable
 
         var redistRoot = Path.GetFullPath(Path.Combine(job.InstallPath, "__support", "redist"));
         Directory.CreateDirectory(redistRoot);
-        var code = await _runner.RunAsync("Gogdl", ["redist", "--ids", string.Join(',', dependencyIds), "--path", redistRoot], profileDirectory, ct: ct);
+        var code = await _runner.RunAsync("Gogdl", ["redist", "--ids", string.Join(',', dependencyIds), "--path", redistRoot],
+            profileDirectory, ct: ct, useDownloadProxy: true);
         if (code != 0) throw new GogSetupPendingException($"gogdl terminó con el código {code} al descargar los prerrequisitos.");
 
         var redistManifest = Path.Combine(redistRoot, ".gogdl-redist-manifest");
@@ -714,14 +896,21 @@ public sealed class DownloadQueueManager : IAsyncDisposable
 
     private sealed class GogSetupPendingException(string message, Exception? inner = null) : Exception(message, inner);
 
+    private static string? SummarizeEngineDiagnostic(string standardError, string standardOutput)
+    {
+        var text = string.Join(Environment.NewLine, new[] { standardError, standardOutput }.Where(value => !string.IsNullOrWhiteSpace(value)));
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        return DownloadFailureClassifier.SanitizeDiagnostic(text);
+    }
+
     private async Task SeedLegendarySessionAsync(string profileDirectory, CancellationToken ct, string? expectedAccountId = null)
     {
         var session = await _epicSessions.GetValidAsync(ct: ct);
         if (!string.IsNullOrWhiteSpace(expectedAccountId)
             && !string.Equals(session.AccountId, expectedAccountId, StringComparison.Ordinal))
             throw new DownloadJobValidationException("NeedsAccount", "The job belongs to a different store account. Reconnect the original account to resume it.");
-        var directory = Path.Combine(profileDirectory, "legendary"); Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, "userdata.json");
+        var directory = DownloadEngineProfilePaths.LegendaryDirectory(profileDirectory); Directory.CreateDirectory(directory);
+        var path = DownloadEngineProfilePaths.LegendarySession(profileDirectory);
         var hasMatchingSession = false;
         if (File.Exists(path))
         {
@@ -742,7 +931,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
 
     private async Task SyncLegendarySessionAsync(string profileDirectory, CancellationToken ct)
     {
-        var path = Path.Combine(profileDirectory, "legendary", "userdata.json");
+        var path = DownloadEngineProfilePaths.LegendarySession(profileDirectory);
         if (!File.Exists(path)) return;
         try
         {
@@ -773,9 +962,25 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     private Task PersistAsync(DownloadJob job, CancellationToken ct) => _store.SaveDownloadJobAsync(job, ct);
     private DownloadJob RequireJob(string id) => _jobs.TryGetValue(id, out var job) ? job : throw new InvalidOperationException("No se encuentra la tarea de descarga.");
     private void Publish(DownloadJob job) => JobChanged?.Invoke(job);
-    private void PublishRemoved(string id) => JobChanged?.Invoke(new DownloadJob(id, 0, 0, "", "", "", "", "", "en-US", state: "Removed"));
+    private void PublishRemoved(string id) => JobRemoved?.Invoke(id);
     private void SignalWorker() { if (!_disposed) try { _signal.Release(); } catch (SemaphoreFullException) { } }
     private static string BackendFor(string store) => store == "Epic" ? "Legendary" : "Gogdl";
+    internal static DownloadSizeEstimate ParseLegendaryEstimate(string output)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(output);
+            if (json.RootElement.ValueKind != JsonValueKind.Object
+                || !json.RootElement.TryGetProperty("manifest", out var manifest)
+                || manifest.ValueKind != JsonValueKind.Object
+                || !TryReadNonNegativeInt64(manifest, "download_size", out var transfer)
+                || !TryReadNonNegativeInt64(manifest, "disk_size", out var installed))
+                return DownloadSizeEstimate.Unknown();
+            return new(transfer, installed, null, null, null, false, null,
+                "Manifest sizes include the full base game. Updates and temporary space are checked by Legendary before installation.");
+        }
+        catch (JsonException) { return DownloadSizeEstimate.Unknown(); }
+    }
     private static DownloadSizeEstimate ParseGogEstimate(string output, string externalId, string language)
     {
         try
@@ -858,18 +1063,53 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         if (string.IsNullOrWhiteSpace(name) || name is "." or "..") throw new InvalidOperationException("El nombre del juego no produce una carpeta de instalación válida.");
         return name;
     }
-    private static void EnsureTargetVolumeAvailable(string installPath)
+    private static void EnsureTargetVolumeAvailable(DownloadJob job)
     {
-        var fullPath = Path.GetFullPath(installPath);
-        var root = Path.GetPathRoot(fullPath);
-        if (string.IsNullOrWhiteSpace(root)) throw new InvalidOperationException("La unidad de destino no está disponible.");
-        var drive = DriveInfo.GetDrives().FirstOrDefault(item => item.IsReady
-            && string.Equals(item.RootDirectory.FullName, root, StringComparison.OrdinalIgnoreCase));
-        if (drive is null) throw new InvalidOperationException("La unidad de destino no está disponible.");
-        // The bundled engines calculate the real required disk delta from their manifests
-        // immediately before writing. This check only verifies that the selected volume
-        // still exists; a transfer estimate is never used as a free-space requirement.
-        _ = drive.AvailableFreeSpace;
+        if (!DestinationVolumeService.TryGetAvailableBytes(job.InstallPath, out var available, out var volume))
+            throw new InvalidOperationException(DownloadFailureClassifier.UserMessage("DestinationUnavailable"));
+        var freshInstall = job.Operation == "Install" && (!Directory.Exists(job.InstallPath) || !Directory.EnumerateFileSystemEntries(job.InstallPath).Any());
+        var effectiveOperation = freshInstall ? job.Operation : job.Operation == "Install" ? "Resume" : job.Operation;
+        var estimate = new DownloadSizeEstimate(job.EstimatedDownloadBytes, job.EstimatedInstalledBytes, null,
+            job.RequiredFreeBytes, volume, false);
+        var assessment = DownloadStoragePolicy.Evaluate(effectiveOperation, estimate, available, volume);
+        if (assessment.State == DownloadStorageState.Insufficient)
+            throw new InvalidOperationException(LocalizationService.Format("Not enough space: missing {0} on {1}.",
+                FormatBytes(assessment.MissingBytes ?? 0), assessment.VolumeLabel ?? "destination"));
+        if (!DestinationVolumeService.TryValidateWritableDirectory(job.InstallRoot, out var writeError))
+            throw new UnauthorizedAccessException(writeError ?? DownloadFailureClassifier.UserMessage("AccessDenied"));
+    }
+
+    private static void ApplyFailure(DownloadJob job, string? message, Exception? exception = null, string? state = null)
+    {
+        if (exception is DownloadEngineExecutionException engineFailure)
+        {
+            job.FailureCode = engineFailure.Code;
+            job.FailureDiagnostic = DownloadFailureClassifier.SanitizeDiagnostic(engineFailure.Diagnostic);
+            job.ErrorMessage = engineFailure.UserMessage;
+            job.NotifyAll();
+            return;
+        }
+        var failure = DownloadFailureClassifier.Classify(message, exception, state);
+        job.FailureCode = failure.Code;
+        job.FailureDiagnostic = failure.Diagnostic;
+        job.ErrorMessage = failure.UserMessage;
+        job.NotifyAll();
+    }
+
+    private sealed class DownloadEngineExecutionException(string code, string userMessage, string diagnostic)
+        : Exception(userMessage)
+    {
+        public string Code { get; } = code;
+        public string UserMessage { get; } = userMessage;
+        public string Diagnostic { get; } = diagnostic;
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        string[] units = ["B", "KiB", "MiB", "GiB", "TiB"];
+        var value = (double)Math.Max(0, bytes); var unit = 0;
+        while (value >= 1024 && unit < units.Length - 1) { value /= 1024; unit++; }
+        return $"{value:0.##} {units[unit]}";
     }
     private static bool SamePath(string left, string right)
     {

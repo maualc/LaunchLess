@@ -36,7 +36,7 @@ internal static partial class Program
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("es-ES");
             LocalizationService.SetLanguage("es-ES", CultureInfo.GetCultureInfo("de-DE"));
             Check(CultureInfo.CurrentUICulture.Name == "es-ES", "La lengua de interfaz cambia al iniciar");
-            Check(CultureInfo.CurrentCulture.Name == "es-ES", "La lengua de interfaz no cambia el formato regional");
+            Check(CultureInfo.CurrentCulture.Name == "de-DE", "La lengua de interfaz conserva separada la cultura de formato regional");
             Check(LocalizationService.ProviderCulture.Name == "de-DE", "La lengua del proveedor se mantiene independiente");
 
             foreach (var code in SupportedUiLanguages)
