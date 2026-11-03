@@ -90,7 +90,8 @@ public sealed partial class ControllerWindow
         if (_modal is null && _screen == "Perfil")
         {
             var presenter = Descendants(_bodyScroll).OfType<ScrollContentPresenter>().FirstOrDefault(item => item.IsVisible);
-            if (presenter is null) { target.BringIntoView(); return; }
+            // Header buttons and controls detached during navigation are outside this viewport.
+            if (presenter is null || !target.IsDescendantOf(presenter)) { target.BringIntoView(); return; }
             var bounds = target.TransformToAncestor(presenter).TransformBounds(new Rect(target.RenderSize));
             var offset = _bodyScroll.VerticalOffset;
             if (bounds.Top < 3) offset += bounds.Top - 3;

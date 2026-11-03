@@ -57,6 +57,7 @@ internal static partial class Program
         if (args.Contains("--controller-focus-outline")) return RunControllerFocusOutlineChecks();
         if (args.Contains("--sidebar-menu-density")) return RunSidebarMenuDensityChecks();
         if (args.Contains("--controller-home-focus")) return RunControllerHomeFocusChecks();
+        if (args.Contains("--controller-navigation-focus")) return RunControllerHomeFocusChecks(navigationOnly: true);
         if (args.Contains("--store-auth"))
         {
             try { RunStoreAuthenticationChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones de autenticación de tiendas."); return 0; }

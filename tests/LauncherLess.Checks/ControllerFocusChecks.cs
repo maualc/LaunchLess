@@ -12,7 +12,7 @@ using System.Windows.Threading;
 
 internal static partial class Program
 {
-    private static int RunControllerHomeFocusChecks()
+    private static int RunControllerHomeFocusChecks(bool navigationOnly = false)
     {
         Application? app = null;
         try
@@ -24,7 +24,7 @@ internal static partial class Program
                 "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">"
                 + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var task = RunControllerHomeFocusChecksAsync();
+            var task = RunControllerHomeFocusChecksAsync(navigationOnly);
             while (!task.IsCompleted)
             {
                 var frame = new DispatcherFrame();
@@ -32,14 +32,14 @@ internal static partial class Program
                 Dispatcher.PushFrame(frame);
             }
             task.GetAwaiter().GetResult();
-            Console.WriteLine($"PASS: {_checks} comprobaciones de foco de carátulas en Inicio.");
+            Console.WriteLine($"PASS: {_checks} comprobaciones de foco de {(navigationOnly ? "navegación entre Perfil y Ajustes" : "carátulas en Inicio")}.");
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         finally { app?.Shutdown(); }
     }
 
-    private static async Task RunControllerHomeFocusChecksAsync()
+    private static async Task RunControllerHomeFocusChecksAsync(bool navigationOnly)
     {
         using var library = new TemporaryLibrary();
         await library.Store.InitializeAsync();
@@ -63,6 +63,12 @@ internal static partial class Program
             var coversField = typeof(ControllerWindow).GetField("_covers", flags)!;
             await WaitUntilAsync(() => Task.FromResult(((System.Collections.IList)coversField.GetValue(window)!).Count == 2), TimeSpan.FromSeconds(10));
             await Task.Delay(180);
+
+            if (navigationOnly)
+            {
+                await CheckControllerNavigationFocusAsync(window, flags);
+                return;
+            }
 
             var covers = ((System.Collections.IList)coversField.GetValue(window)!).Cast<Button>().ToArray();
             covers[0].Focus();
@@ -89,6 +95,36 @@ internal static partial class Program
         {
             window.Close();
             await vm.Downloads.DisposeAsync();
+        }
+    }
+
+    private static async Task CheckControllerNavigationFocusAsync(ControllerWindow window,
+        System.Reflection.BindingFlags flags)
+    {
+        var navigation = (Dictionary<string, Button>)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!;
+        var screen = typeof(ControllerWindow).GetField("_screen", flags)!;
+        var scroll = (ScrollViewer)typeof(ControllerWindow).GetField("_bodyScroll", flags)!.GetValue(window)!;
+        for (var round = 0; round < 3; round++)
+        {
+            foreach (var destination in new[] { "Perfil", "Ajustes" })
+            {
+                var previousOffset = scroll.VerticalOffset;
+                Check(navigation[destination].Focus(), $"El botón {destination} recibe foco antes del clic");
+                if (Equals(screen.GetValue(window), "Perfil"))
+                    Check(Math.Abs(scroll.VerticalOffset - previousOffset) < .01,
+                        "Enfocar la navegación superior no desplaza el contenido de Perfil");
+                navigation[destination].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                await Task.Delay(180);
+                window.UpdateLayout();
+                Check(Equals(screen.GetValue(window), destination) && window.IsVisible,
+                    $"La navegación con foco abre {destination} sin cerrar la ventana (vuelta {round + 1})");
+
+                if (destination == "Perfil")
+                {
+                    var search = (Button)typeof(ControllerWindow).GetField("_searchButton", flags)!.GetValue(window)!;
+                    Check(search.Focus(), "Buscar recibe foco fuera del contenido desplazable de Perfil");
+                }
+            }
         }
     }
 
