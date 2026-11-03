@@ -62,7 +62,7 @@ public sealed partial class ControllerWindow
                 _ = Safe(async () =>
                 {
                     await _store.SetPreferenceAsync(ProfileScopeKey, value);
-                    await LoadConsoleProfileSummaryAsync(generation, value, content);
+                    await LoadConsoleProfileSummaryAsync(generation, value, content, sideBySide: !singleColumn);
                 });
             });
         scopeSelector.Row.Margin = new Thickness(0, 4, 0, 10);
@@ -71,7 +71,7 @@ public sealed partial class ControllerWindow
         content.Children.Add(scopeSelector.Row);
 
         _ = InitializeProfileIdentityAsync(generation, avatar, initials, name, removeAvatar);
-        _ = InitializeConsoleProfileSummaryAsync(generation, content, scopeSelector.Row, scopeSelector.UpdateValue);
+        _ = InitializeConsoleProfileSummaryAsync(generation, content, scopeSelector.Row, scopeSelector.UpdateValue, sideBySide: !singleColumn);
         FocusFirst(layout);
     }
 
@@ -231,7 +231,8 @@ public sealed partial class ControllerWindow
         catch (Exception error) { if (IsCurrentProfile(generation)) Fail(error); }
     }
 
-    private async Task InitializeConsoleProfileSummaryAsync(int generation, StackPanel content, Button scopeSelector, Action<string> updateScopeValue)
+    private async Task InitializeConsoleProfileSummaryAsync(int generation, StackPanel content, Button scopeSelector,
+        Action<string> updateScopeValue, bool sideBySide)
     {
         try
         {
@@ -239,12 +240,12 @@ public sealed partial class ControllerWindow
             if (!IsCurrentProfile(generation)) return;
             updateScopeValue(scope);
             scopeSelector.IsEnabled = true;
-            await LoadConsoleProfileSummaryAsync(generation, scope, content);
+            await LoadConsoleProfileSummaryAsync(generation, scope, content, sideBySide);
         }
         catch (Exception error) { if (IsCurrentProfile(generation)) Fail(error); }
     }
 
-    private async Task LoadConsoleProfileSummaryAsync(int generation, string scope, StackPanel content)
+    private async Task LoadConsoleProfileSummaryAsync(int generation, string scope, StackPanel content, bool sideBySide)
     {
         var request = ++_profileSummaryGeneration;
         var data = await Task.Run(async () =>
@@ -261,8 +262,24 @@ public sealed partial class ControllerWindow
         while (content.Children.Count > 2) content.Children.RemoveAt(2);
         AddProfileMetrics(content, data);
         AddProfileActivity(content, data);
-        AddProfileGames(content, LocalizationService.Translate("Más jugados"), data.MostPlayed);
-        AddProfileGames(content, LocalizationService.Translate("Jugados recientemente"), data.RecentlyPlayed);
+        if (sideBySide)
+        {
+            var games = new Grid { Margin = new Thickness(0, 0, 0, 5) };
+            games.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            games.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var mostPlayed = AddProfileGames(games, LocalizationService.Translate("Más jugados"), data.MostPlayed);
+            var recentlyPlayed = AddProfileGames(games, LocalizationService.Translate("Jugados recientemente"), data.RecentlyPlayed);
+            Grid.SetColumn(mostPlayed, 0);
+            Grid.SetColumn(recentlyPlayed, 1);
+            mostPlayed.Margin = new Thickness(0, 0, 6, 5);
+            recentlyPlayed.Margin = new Thickness(6, 0, 0, 5);
+            content.Children.Add(games);
+        }
+        else
+        {
+            AddProfileGames(content, LocalizationService.Translate("Más jugados"), data.MostPlayed);
+            AddProfileGames(content, LocalizationService.Translate("Jugados recientemente"), data.RecentlyPlayed);
+        }
         AddProfileAchievements(content, data);
         if (scope == "controller" && data.GamesTotal == 0)
             content.Children.Add(ProfileMessage("No hay juegos con compatibilidad verificada para este mando."));
@@ -339,7 +356,7 @@ public sealed partial class ControllerWindow
         AddSectionCard(panel, section);
     }
 
-    private void AddProfileGames(Panel panel, string title, IReadOnlyList<Game> games)
+    private Border AddProfileGames(Panel panel, string title, IReadOnlyList<Game> games)
     {
         var section = new StackPanel();
         section.Children.Add(Text(title, 22));
@@ -381,7 +398,7 @@ public sealed partial class ControllerWindow
                 section.Children.Add(row);
             }
         }
-        AddSectionCard(panel, section);
+        return AddSectionCard(panel, section);
     }
 
     private void AddProfileAchievements(Panel panel, ProfileData data)
@@ -415,7 +432,7 @@ public sealed partial class ControllerWindow
         AddSectionCard(panel, section);
     }
 
-    private void AddSectionCard(Panel panel, Panel content, string? accessibleName = null)
+    private Border AddSectionCard(Panel panel, Panel content, string? accessibleName = null)
     {
         var title = accessibleName ?? (content.Children.OfType<TextBlock>().FirstOrDefault()?.Text ?? LocalizationService.Translate("Perfil"));
         var section = new Grid();
@@ -439,6 +456,7 @@ public sealed partial class ControllerWindow
         AutomationProperties.SetName(card, title);
         card.GotKeyboardFocus += (_, _) => { card.BringIntoView(); MoveConsoleFocus(card); };
         panel.Children.Add(card);
+        return card;
     }
 
     private Border ProfileMessage(string message)
