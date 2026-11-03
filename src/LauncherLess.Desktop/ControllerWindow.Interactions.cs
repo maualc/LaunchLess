@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Presentation;
@@ -15,7 +16,22 @@ namespace LauncherLess.Desktop;
 public sealed partial class ControllerWindow
 {
     private int LibraryColumns => Math.Clamp((int)((Width - 80) / 250), 2, 7);
-    private int LibraryRows => Height >= 700 ? 2 : 1;
+    private double LibraryTextScale => _accessibilitySettings.TextScale / 100d;
+    private double LibraryViewportHeight
+    {
+        get
+        {
+            var height = _bodyScroll.ViewportHeight;
+            if (!double.IsFinite(height) || height <= 0) height = _bodyScroll.ActualHeight;
+            if (!double.IsFinite(height) || height <= 0) height = Height - 300;
+            return Math.Max(1, height);
+        }
+    }
+    private double LibraryHeadingHeight => 36 * 1.25 * LibraryTextScale + 23
+        + (_filter.Id != "current" ? 20 * 1.25 * LibraryTextScale + 23 : 0);
+    private double LibraryCardAreaHeight => Math.Max(0, LibraryViewportHeight - LibraryHeadingHeight - 20);
+    private double MinimumLibraryCardHeight => 48 + 54 * LibraryTextScale + 32;
+    private int LibraryRows => LibraryCardAreaHeight >= MinimumLibraryCardHeight * 2 ? 2 : 1;
     private int LibraryPageSize => LibraryColumns * LibraryRows;
     private readonly Grid _navigationContent = new();
     private Grid _headerOverlayHost = null!;
@@ -28,6 +44,17 @@ public sealed partial class ControllerWindow
     private bool _searchOpen;
     private bool _searchingOffers;
     private bool _keepAcceptedSearch;
+
+    private void BodyScroll_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_screen != "Biblioteca" || _closed || _modal is not null || _libraryViewportRefreshPending) return;
+        _libraryViewportRefreshPending = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            _libraryViewportRefreshPending = false;
+            if (!_closed && _modal is null && _screen == "Biblioteca") Render();
+        }));
+    }
 
     private void ChangeLibraryPage(int delta)
     {

@@ -66,7 +66,7 @@ public sealed partial class ControllerWindow : Window
     private string _settingsFocusId = "category-accessibility";
     private readonly Dictionary<string, double> _settingsScrollOffsets = new(StringComparer.Ordinal);
     private readonly Dictionary<string, double> _viewScrollOffsets = new(StringComparer.Ordinal);
-    private bool _accessibilityApplyQueued;
+    private bool _accessibilityApplyQueued, _libraryViewportRefreshPending;
     private string? _downloadFocusTag;
     private string _labels = "automatic";
     private FrameworkElement? _modal;
@@ -149,6 +149,7 @@ public sealed partial class ControllerWindow : Window
             if (_modal is null && _bodyScroll.Visibility == Visibility.Visible && _screen != "Ajustes")
                 _viewScrollOffsets[CurrentScrollKey] = args.VerticalOffset;
         };
+        _bodyScroll.SizeChanged += BodyScroll_SizeChanged;
         _contentHost.Children.Add(_bodyScroll); InitializeControllerStoreSurface(); InitializeControllerBrowserSurface(); _contentHost.Children.Add(_browserRoot); _shell.Children.Add(_contentHost);
         if (_storefrontView is not null)
         {
@@ -562,7 +563,7 @@ public sealed partial class ControllerWindow : Window
     {
         _achievementSummaryCancellation?.Cancel();
         _libraryPager.HorizontalAlignment = HorizontalAlignment.Right;
-        _bodyScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+        _bodyScroll.VerticalScrollBarVisibility = _screen == "Biblioteca" ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         ApplyConsoleShellPresentation();
         ClearBindings(); _body.Children.Clear(); _covers.Clear();
         _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
@@ -593,14 +594,39 @@ public sealed partial class ControllerWindow : Window
         if (_detail is not null) { _background.Opacity = .84; _scrim.Opacity = .91; UpdateAmbientBackground(); if (_achievementPage) Achievements(); else Details(_detail); return; }
         var home = _screen == "Inicio" && _detail is null;
         _background.Opacity = home ? 1 : .12; _scrim.Opacity = home ? 1 : 0; UpdateAmbientBackground();
-        if (!home && _screen is not "Ofertas" and not "Logros" and not "Descargas" and not "Ajustes") _body.Children.Add(Text(_screen, 36));
         if (_screen == "Ajustes") { Settings(); return; }
         if (_screen == "Perfil") { Profile(); return; }
         if (_screen == "Logros") { TrophyLibrary(); return; }
         if (_screen == "Ofertas") { RenderControllerStore(); return; }
         if (_screen == "Descargas") { RenderDownloads(); return; }
-        if (!home && _filter.Id != "current") _body.Children.Add(Text(_filter.Name, 20));
         var games = home ? _games.OrderByDescending(g => g.LastPlayedAtUtc.HasValue).ThenByDescending(g => g.LastPlayedAtUtc).ThenByDescending(g => g.PlaytimeSeconds).ThenBy(g => g.Title).Take(11).ToList() : _games;
+        Grid? libraryLayout = null;
+        var libraryCardsRow = 0;
+        if (_screen == "Biblioteca" && games.Count > 0)
+        {
+            libraryLayout = new Grid { Height = LibraryViewportHeight, ClipToBounds = true };
+            libraryLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var title = Text(_screen, 36);
+            Grid.SetRow(title, 0);
+            libraryLayout.Children.Add(title);
+            if (_filter.Id != "current")
+            {
+                libraryLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var filterTitle = Text(_filter.Name, 20);
+                filterTitle.TextWrapping = TextWrapping.NoWrap;
+                filterTitle.TextTrimming = TextTrimming.CharacterEllipsis;
+                Grid.SetRow(filterTitle, libraryLayout.RowDefinitions.Count - 1);
+                libraryLayout.Children.Add(filterTitle);
+            }
+            libraryCardsRow = libraryLayout.RowDefinitions.Count;
+            libraryLayout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            _body.Children.Add(libraryLayout);
+        }
+        else
+        {
+            if (!home && _screen is not "Ofertas" and not "Logros" and not "Descargas" and not "Ajustes") _body.Children.Add(Text(_screen, 36));
+            if (!home && _filter.Id != "current") _body.Children.Add(Text(_filter.Name, 20));
+        }
         if (games.Count == 0)
         {
             _body.Children.Add(Text("No hay juegos compatibles para este filtro."));
@@ -618,22 +644,32 @@ public sealed partial class ControllerWindow : Window
             var card = RawButton(game.Title, () => { _detail = game; _vm.SelectLibraryGameCommand.Execute(game); Render(); });
             LauncherLess.Desktop.Presentation.ConsoleComponents.StyleCardButton(card, !home && UsesModernConsolePresentation);
             card.Padding = new Thickness(home ? 5 : 4); card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            if (!home) { card.Margin = new Thickness(4); card.VerticalContentAlignment = VerticalAlignment.Stretch; }
             card.Tag = game.Id;
             if (home) card.Width = homeCoverBase;
-            var stack = new StackPanel(); var art = new Grid { Height = home ? homeCoverBase - 11 : Math.Clamp((Height - 300) / LibraryRows - 110, 80, 250), ClipToBounds = true };
+            var cardContent = home ? (Panel)new StackPanel() : new Grid { ClipToBounds = true };
+            var cardLayout = cardContent as Grid;
+            if (cardLayout is not null)
+            {
+                cardLayout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                cardLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                cardLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            }
+            var art = new Grid { Height = home ? homeCoverBase - 11 : double.NaN, ClipToBounds = true };
             art.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
             var initials = RawText(game.Initials, 40); initials.HorizontalAlignment = HorizontalAlignment.Center; initials.VerticalAlignment = VerticalAlignment.Center; art.Children.Add(initials);
             art.Children.Add(new Image { Source = _images.Convert(game.ArtworkSource!, typeof(ImageSource), 320, System.Globalization.CultureInfo.CurrentCulture) as ImageSource, Stretch = Stretch.UniformToFill });
-            stack.Children.Add(art);
+            if (cardLayout is null) cardContent.Children.Add(art);
+            else { Grid.SetRow(art, 0); cardLayout.Children.Add(art); }
             if (!home)
             {
-                var title = new TextBlock { Text = game.Title, FontSize = 21, MinHeight = 32, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 8, 4, 2) };
-                stack.Children.Add(title);
-                var metadata = new TextBlock { Text = game.CopiesLabel + " · " + game.PlaytimeLabel, FontSize = 15, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 0, 4, 6) };
+                var title = new TextBlock { Text = game.Title, FontSize = 21, MinHeight = 32, MaxHeight = 32 * LibraryTextScale, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 8, 4, 2) };
+                Grid.SetRow(title, 1); cardLayout!.Children.Add(title);
+                var metadata = new TextBlock { Text = game.CopiesLabel + " · " + game.PlaytimeLabel, FontSize = 15, MaxHeight = 22 * LibraryTextScale, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 0, 4, 6) };
                 metadata.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-                stack.Children.Add(metadata);
+                Grid.SetRow(metadata, 2); cardLayout.Children.Add(metadata);
             }
-            card.Content = stack;
+            card.Content = cardContent;
             card.GotKeyboardFocus += (_, _) => Preview(game);
             var column = home ? _covers.Count : _covers.Count % LibraryColumns;
             var columns = home ? Math.Min(pageSize, games.Count) : LibraryColumns;
@@ -659,6 +695,7 @@ public sealed partial class ControllerWindow : Window
             row.Children.Add(card); _covers.Add(card);
         }
         if (_screen == "Inicio") _body.Children.Add(new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        else if (libraryLayout is not null) { Grid.SetRow(row, libraryCardsRow); libraryLayout.Children.Add(row); }
         else _body.Children.Add(row);
         if (_screen == "Biblioteca")
         {
