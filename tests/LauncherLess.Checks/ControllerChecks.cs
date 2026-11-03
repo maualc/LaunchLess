@@ -21,7 +21,7 @@ internal static partial class Program
         public void Dispose() { }
     }
 
-    private static int RunControllerStoreBannerChecks()
+    private static int RunControllerStoreBannerChecks(bool navigationOnly = false)
     {
         Application? app = null;
         try
@@ -33,7 +33,7 @@ internal static partial class Program
                 "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">"
                 + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var task = RunControllerStoreBannerChecksAsync();
+            var task = RunControllerStoreBannerChecksAsync(navigationOnly);
             while (!task.IsCompleted)
             {
                 var frame = new DispatcherFrame();
@@ -52,7 +52,7 @@ internal static partial class Program
         finally { app?.Shutdown(); }
     }
 
-    private static async Task RunControllerStoreBannerChecksAsync()
+    private static async Task RunControllerStoreBannerChecksAsync(bool navigationOnly = false)
     {
         using var library = new TemporaryLibrary();
         await library.Store.InitializeAsync();
@@ -95,6 +95,37 @@ internal static partial class Program
             var snapshotField = typeof(ControllerWindow).GetField("_storeSnapshot", flags)!;
             typeof(ControllerWindow).GetField("_screen", flags)!.SetValue(window, "Ofertas");
             typeof(ControllerWindow).GetField("_storeRoute", flags)!.SetValue(window, ControllerStoreRoute.Browse);
+            snapshotField.SetValue(window, snapshot);
+            typeof(ControllerWindow).GetMethod("RenderControllerStore", flags)!.Invoke(window, null);
+            window.UpdateLayout();
+
+            var shelfItems = Enumerable.Range(0, 12).Select(index =>
+            {
+                var offer = EditorialDiscount($"Navigation shelf {index}", 50 + index, now,
+                    offerId: $"navigation-{index}", canonicalId: $"navigation-game-{index}");
+                return StoreItem(offer, $"navigation-product-{index}");
+            }).ToArray();
+            var navigationSnapshot = new ControllerStoreSnapshot([bannerItem], shelfItems, [], [],
+                new[] { bannerItem }.Concat(shelfItems).ToArray(), [], false, false, "fixture");
+            snapshotField.SetValue(window, navigationSnapshot);
+            typeof(ControllerWindow).GetMethod("RenderControllerStore", flags)!.Invoke(window, null);
+            window.UpdateLayout();
+            var viewAllTargets = (Dictionary<System.Windows.Controls.Button, System.Windows.Controls.Button>)
+                typeof(ControllerWindow).GetField("_storeViewAllTargets", flags)!.GetValue(window)!;
+            var navigateStore = typeof(ControllerWindow).GetMethod("HandleControllerStoreInput", flags)!;
+            Check(viewAllTargets.Count > 0, "Cada estante visible enlaza Ver todas con su primera tarjeta");
+            foreach (var (viewAll, firstCard) in viewAllTargets)
+            {
+                var cardRow = System.Windows.Media.VisualTreeHelper.GetParent(firstCard) as System.Windows.Controls.Primitives.UniformGrid;
+                Check(cardRow is not null && ReferenceEquals(cardRow.Children[0], firstCard),
+                    "El destino de Ver todas es la primera tarjeta de su fila");
+                viewAll.Focus();
+                navigateStore.Invoke(window, [ControllerAction.Down]);
+                Check(firstCard.IsKeyboardFocused,
+                    "Bajar desde Ver todas enfoca el primer juego de la fila y no el más alejado a la derecha");
+            }
+
+            if (navigationOnly) return;
             snapshotField.SetValue(window, snapshot);
             typeof(ControllerWindow).GetMethod("RenderControllerStore", flags)!.Invoke(window, null);
             window.UpdateLayout();

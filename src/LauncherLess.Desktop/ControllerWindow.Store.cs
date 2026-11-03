@@ -30,6 +30,7 @@ public sealed partial class ControllerWindow
     private readonly List<Button> _storeMenuButtons = [];
     private readonly List<Button> _storeToolbarButtons = [];
     private readonly List<Button> _storeItemButtons = [];
+    private readonly Dictionary<Button, Button> _storeViewAllTargets = [];
     private readonly DispatcherTimer _storeExpiry = new() { Interval = TimeSpan.FromMinutes(1) };
     private readonly CancellationTokenSource _storeLifetime = new();
     private const string FeaturedRotationPreferenceKey = "controller.offersFeaturedRotation.v1";
@@ -193,7 +194,7 @@ public sealed partial class ControllerWindow
         _background.Source = null; _background.Opacity = .12; _scrim.Opacity = 0;
         UpdateAmbientBackground();
         _storeMenu.Children.Clear(); _storeToolbar.Children.Clear(); _storeToolbarActions.Children.Clear(); _storeContent.Children.Clear();
-        _storeMenuButtons.Clear(); _storeToolbarButtons.Clear(); _storeItemButtons.Clear();
+        _storeMenuButtons.Clear(); _storeToolbarButtons.Clear(); _storeItemButtons.Clear(); _storeViewAllTargets.Clear();
         _storeMenu.Orientation = _storeRoot.ActualWidth >= 1000 ? Orientation.Vertical : Orientation.Horizontal;
         foreach (var category in Enum.GetValues<ControllerStoreCategory>())
         {
@@ -432,13 +433,19 @@ public sealed partial class ControllerWindow
         if (items.Count == 0) return;
         var header = new DockPanel { Margin = new Thickness(0, 22, 0, 5) };
         var all = StoreButton("Ver todas", () => SetControllerStoreCategory(category));
+        all.Tag = "store:view-all:" + category;
         DockPanel.SetDock(all, Dock.Right); header.Children.Add(all); _storeContent.Children.Add(header);
         header.Children.Add(Text(title, 24));
         var availableWidth = Math.Max(420, _storeRoot.ActualWidth - (_storeRoot.ActualWidth >= 1000 ? 250 : 32));
         var columns = Math.Clamp((int)(availableWidth / 230), 2, 6);
         var shelfCardWidth = (availableWidth - 12 * (columns - 1)) / columns;
         var grid = new UniformGrid { Columns = columns, Margin = new Thickness(0, 4, 0, 12) };
-        foreach (var item in items.Take(columns)) grid.Children.Add(CreateControllerStoreCard(item, columns, shelfCardWidth));
+        foreach (var item in items.Take(columns))
+        {
+            var card = CreateControllerStoreCard(item, columns, shelfCardWidth);
+            if (!_storeViewAllTargets.ContainsKey(all)) _storeViewAllTargets.Add(all, card);
+            grid.Children.Add(card);
+        }
         _storeContent.Children.Add(grid);
     }
 
@@ -753,6 +760,12 @@ public sealed partial class ControllerWindow
         if (action == ControllerAction.Back) { BackControllerStore(); return true; }
         if (action is not (ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right)) return false;
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
+        if (action == ControllerAction.Down && _storeViewAllTargets.FirstOrDefault(entry => entry.Key.IsKeyboardFocusWithin) is { Key: not null, Value: not null } shelfTarget)
+        {
+            shelfTarget.Value.Focus();
+            shelfTarget.Value.BringIntoView();
+            return true;
+        }
         var buttons = focused is not null && IsInside(focused, _storeMenu) ? _storeMenuButtons
             : focused is not null && IsInside(focused, _storeToolbar) ? _storeToolbarButtons : _storeItemButtons;
         var index = buttons.FindIndex(button => button.IsKeyboardFocusWithin);

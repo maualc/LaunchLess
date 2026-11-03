@@ -60,6 +60,7 @@ internal static partial class Program
             catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
         }
         if (args.Contains("--controller-store-banner")) return RunControllerStoreBannerChecks();
+        if (args.Contains("--controller-store-navigation")) return RunControllerStoreBannerChecks(navigationOnly: true);
         if (args.Contains("--resilience"))
         {
             try { RunResilienceChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones de resiliencia."); return 0; }
