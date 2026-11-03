@@ -1459,6 +1459,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public void Dispose()
     {
         _disposed = true;
+        _offerSearchCancellation?.Cancel();
+        _offerSearchCancellation?.Dispose();
+        _offerFilterSaveCancellation?.Cancel();
+        _offerFilterSaveCancellation?.Dispose();
         DisposeMetadataSelection();
         _launcher.SessionChanged -= LauncherSessionChanged;
         _launcher.TrackingFailed -= LauncherTrackingFailed;

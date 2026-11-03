@@ -10,7 +10,7 @@ using LauncherLess.Desktop.Services.Offers;
 
 internal static partial class Program
 {
-    private static async Task RunSearchInteractionChecksAsync(MainWindow window, MainViewModel vm)
+    private static async Task RunSearchInteractionChecksAsync(MainWindow window, MainViewModel vm, bool offersOnly = false)
     {
         if (vm.Games.Count != 1201) throw new Exception("La carga inicial no terminó");
         var offers = Enumerable.Range(0, 5000).Select(index => new GameOffer(
@@ -38,6 +38,50 @@ internal static partial class Program
         timer.Start();
         try
         {
+            phase = "offer search";
+            var offerInput = (TextBox)window.FindName("OfferSearchInput");
+            var offerTab = (TabItem)window.FindName("OffersTab");
+            offerTab.IsSelected = true;
+            await WaitUntilAsync(() => Task.FromResult(vm.FilteredOfferCount == 5000), TimeSpan.FromSeconds(5));
+            var featured = vm.SelectedFeaturedOffer;
+            var editorialChanges = 0;
+            vm.FeaturedOfferListings.CollectionChanged += (_, _) => editorialChanges++;
+            var pageChanges = 0;
+            vm.VisibleOfferListings.CollectionChanged += (_, _) => pageChanges++;
+            var longestSetter = TimeSpan.Zero;
+            const string offerQuery = "Stress Game 1200";
+            for (var length = 1; length <= offerQuery.Length; length++)
+            {
+                var setterClock = Stopwatch.StartNew();
+                offerInput.SetCurrentValue(TextBox.TextProperty, offerQuery[..length]);
+                if (setterClock.Elapsed > longestSetter) longestSetter = setterClock.Elapsed;
+                await Task.Delay(10);
+            }
+            await WaitUntilAsync(() => Task.FromResult(vm.FilteredOfferCount == 4), TimeSpan.FromSeconds(5));
+            Check(vm.VisibleOfferListings.Count == 4 && vm.VisibleOfferListings.All(item => item.Offer.Title == offerQuery),
+                "La búsqueda de ofertas publica solo los resultados de la última consulta");
+            Check(editorialChanges == 0 && ReferenceEquals(featured, vm.SelectedFeaturedOffer),
+                "Escribir en Ofertas conserva las tarjetas editoriales sin reconstruirlas");
+            Check(pageChanges == 1, "La página de resultados de Ofertas se reemplaza en una sola notificación");
+            Check(longestSetter < TimeSpan.FromMilliseconds(100), "Escribir en Ofertas no filtra el catálogo en el hilo de entrada");
+            offerInput.SetCurrentValue(TextBox.TextProperty, "does not exist");
+            await Task.Delay(210);
+            offerInput.Clear();
+            await WaitUntilAsync(() => Task.FromResult(vm.FilteredOfferCount == 5000), TimeSpan.FromSeconds(5));
+            await Task.Delay(250);
+            Check(vm.FilteredOfferCount == 5000 && vm.VisibleOfferListings.Count == 50,
+                "Borrar la consulta descarta búsquedas anteriores y restaura la primera página");
+            vm.NextOfferPageCommand.Execute(null);
+            Check(vm.VisibleOfferListings.Count == 50 && vm.OfferPageLabel.Contains("100"), "La paginación conserva el total calculado");
+            vm.SelectedOfferStore = "gog";
+            await WaitUntilAsync(() => Task.FromResult(vm.FilteredOfferCount == 0), TimeSpan.FromSeconds(5));
+            Check(!vm.HasVisibleOffers, "El filtro de tienda se aplica al catálogo de búsqueda");
+            vm.SelectedOfferStore = "all";
+            await WaitUntilAsync(() => Task.FromResult(vm.FilteredOfferCount == 5000), TimeSpan.FromSeconds(5));
+            vm.SelectedPageIndex = 0;
+            Console.WriteLine($"Offers search (5000 listings): longest input setter {longestSetter.TotalMilliseconds:F1} ms; one page reset; no editorial rebuilds.");
+            if (offersOnly) return;
+            phase = "typing";
             const string query = "Stress Game 1200";
             for (var repeat = 0; repeat < 4; repeat++)
             {

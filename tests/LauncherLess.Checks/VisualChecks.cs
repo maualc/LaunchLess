@@ -9,7 +9,7 @@ using System.Windows.Threading;
 
 internal static partial class Program
 {
-    private static int RenderAchievementUi()
+    private static int RenderAchievementUi(bool offersSearchOnly = false)
     {
         using var library = new TemporaryLibrary();
         library.Store.InitializeAsync().GetAwaiter().GetResult();
@@ -67,7 +67,8 @@ internal static partial class Program
                     if (!System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome((UIElement)window.FindName(buttonName)))
                         throw new Exception("Un control de ventana no recibe entrada en la cabecera");
                 for (var attempt = 0; (!vm.HasGames || vm.IsLoading) && attempt < 100; attempt++) await Task.Delay(100);
-                await RunSearchInteractionChecksAsync(window, vm);
+                await RunSearchInteractionChecksAsync(window, vm, offersSearchOnly);
+                if (offersSearchOnly) return;
                 await RunLocalSessionUiChecksAsync(window, vm, library);
                 vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id == 1));
                 vm.SelectedGameCopy = vm.SelectedGame!.Copies.First(copy => copy.Store == "Steam");
