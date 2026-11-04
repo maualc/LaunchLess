@@ -416,40 +416,52 @@
                 <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding LastSync}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
               </TextBlock>
             </StackPanel>
-            <Button Grid.Column="2" Content="{Binding ActionLabel}" Tag="{Binding Provider}" Click="ConnectionPrimaryAction_Click" Style="{StaticResource PrimaryButton}" MinWidth="120" VerticalAlignment="Center" IsEnabled="{Binding CanRunAction}" Visibility="{Binding IsAvailable, Converter={StaticResource BooleanToVisibility}}" />
+            <StackPanel Grid.Column="2" VerticalAlignment="Center" Visibility="{Binding IsAvailable, Converter={StaticResource BooleanToVisibility}}">
+              <Button Content="{Binding ActionLabel}" Tag="{Binding Provider}" Click="ConnectionPrimaryAction_Click" Style="{StaticResource PrimaryButton}" MinWidth="120" IsEnabled="{Binding CanRunAction}" />
+              <Button Content="{loc:Loc Key=T_802aeed32af2ef74c9ec}" Tag="{Binding Provider}" Click="RemoveImportedGames_Click" Style="{StaticResource SecondaryButton}" MinWidth="120" Margin="0,8,0,0" IsEnabled="{Binding CanRunAction}" />
+            </StackPanel>
           </Grid>
+          <StackPanel Margin="0,12,0,0" Visibility="{Binding ConfirmRemoval, Converter={StaticResource BooleanToVisibility}}">
+            <TextBlock Text="{Binding RemovalPrompt}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" />
+            <WrapPanel Margin="0,8,0,0">
+              <Button Content="{loc:Loc Key=T_remove_yes}" Tag="{Binding Provider}" Click="ConfirmRemoveImportedGames_Click" Style="{StaticResource PrimaryButton}" MinWidth="80" Margin="0,0,8,0" />
+              <Button Content="{loc:Loc Key=T_remove_no}" Tag="{Binding Provider}" Click="CancelRemoveImportedGames_Click" Style="{StaticResource SecondaryButton}" MinWidth="80" />
+            </WrapPanel>
+          </StackPanel>
           <TextBlock Text="{Binding OperationStatus}" TextWrapping="Wrap" Margin="0,12,0,0">
             <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /><Style.Triggers>
               <DataTrigger Binding="{Binding OperationStatus}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
               <DataTrigger Binding="{Binding HasOperationError}" Value="True"><Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" /></DataTrigger>
             </Style.Triggers></Style></TextBlock.Style>
           </TextBlock>
+          <TextBlock Text="{loc:Loc Key=T_steam_key_hint}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0">
+            <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Provider}" Value="Steam" /><Condition Binding="{Binding DataContext.SteamApiKeyConfigured, RelativeSource={RelativeSource AncestorType=Window}}" Value="False" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger></Style.Triggers></Style></TextBlock.Style>
+          </TextBlock>
+          <TextBlock Text="{loc:Loc Key=T_steam_key_saved}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0">
+            <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Provider}" Value="Steam" /><Condition Binding="{Binding DataContext.SteamApiKeyConfigured, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger></Style.Triggers></Style></TextBlock.Style>
+          </TextBlock>
           <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}" Foreground="{DynamicResource TextBrush}" Margin="0,13,0,0" Visibility="{Binding IsAvailable, Converter={StaticResource BooleanToVisibility}}">
             <Expander.Header><TextBlock Text="{loc:Loc Key=T_9443ff69463ef46b44b1}" /></Expander.Header>
             <StackPanel Margin="0,12,0,0">
-              <TextBlock Text="{loc:Loc Key=T_51bfffbcdbcfbc009e0b}" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
-              <StackPanel>
-                <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding Account}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></StackPanel.Style>
-                <TextBlock Text="{loc:Loc Key=T_3903f0e1aeef43477a19}" Style="{StaticResource SectionLabel}" Margin="0,3,0,5" />
-                <TextBlock Text="{Binding Account}" FontWeight="SemiBold" TextWrapping="Wrap" />
-              </StackPanel>
               <TextBlock Text="{loc:Loc Key=T_afd0ed87556397619ef8}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
               <WrapPanel Margin="0,10,0,0">
                 <Button Content="{loc:Loc Key=T_26639e78325224c94978}" Tag="{Binding Provider}" Click="ChangeConnectionAccount_Click" Style="{StaticResource SecondaryButton}" MinWidth="120" Margin="0,0,8,8" IsEnabled="{Binding CanRunAction}" Visibility="{Binding CanChangeAccount, Converter={StaticResource BooleanToVisibility}}" />
                 <Button Content="{loc:Loc Key=T_89130f77b7fa436bc6c9}" Tag="{Binding Provider}" Click="ConnectionDisconnect_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" IsEnabled="{Binding CanRunAction}" Visibility="{Binding CanDisconnect, Converter={StaticResource BooleanToVisibility}}" />
               </WrapPanel>
-              <StackPanel Margin="0,8,0,0" Visibility="Collapsed">
-                <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding Provider}" Value="Steam"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+              <StackPanel Margin="0,8,0,0">
+                <StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding Provider}" Value="Steam"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></StackPanel.Style>
                 <TextBlock Text="{Binding DataContext.SteamConnectionStatus, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                 <TextBlock Text="{loc:Loc Key=T_a211de2d4be01ebe5300}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
                 <TextBlock Text="{loc:Loc Key=T_e66f3f203d67512d3178}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
               </StackPanel>
-              <StackPanel Margin="0,10,0,0" Visibility="Collapsed">
-                <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers><DataTrigger Binding="{Binding Provider}" Value="Steam"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+              <StackPanel Margin="0,10,0,0">
+                <StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding Provider}" Value="Steam"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+                <TextBlock Text="{loc:Loc Key=T_steam_key_help}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
                 <TextBlock Text="{loc:Loc Key=T_bbf8b8ff1a78e5d25884}" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
-                <TextBox Text="{Binding DataContext.SteamProfileId, RelativeSource={RelativeSource AncestorType=Window}, UpdateSourceTrigger=PropertyChanged}" MaxWidth="420" HorizontalAlignment="Left" />
+                <TextBox Text="{Binding DataContext.SteamProfileId, RelativeSource={RelativeSource AncestorType=Window}, UpdateSourceTrigger=PropertyChanged}" Width="300" MaxWidth="420" HorizontalAlignment="Left" />
                 <TextBlock Text="{loc:Loc Key=T_26869c81f89e61c794b5}" Style="{StaticResource SectionLabel}" Margin="0,12,0,6" />
-                <PasswordBox x:Name="SteamApiKeyInput" MaxWidth="420" HorizontalAlignment="Left" />
+                <PasswordBox x:Name="SteamApiKeyInput" Width="300" MaxWidth="420" HorizontalAlignment="Left" />
+                <TextBlock Text="{loc:Loc Key=T_steam_key_replace}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0" Visibility="{Binding DataContext.SteamApiKeyConfigured, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
                 <TextBlock Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,9,0,0"><Run Text="{loc:Loc Key=T_f1c40a7c7734616cf4f5}" /> <Hyperlink NavigateUri="https://steamcommunity.com/dev/apikey" RequestNavigate="OpenSteamKeyPage_Click" Foreground="{DynamicResource AccentBrush}">steamcommunity.com/dev/apikey</Hyperlink><Run Text="{loc:Loc Key=T_97dd9df1018ef75dbb6e}" /></TextBlock>
                 <Button Content="{loc:Loc Key=T_3db8634af32558d54efe}" Click="SyncSteam_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,12,0,0" IsEnabled="{Binding CanRunAction}" />
               </StackPanel>

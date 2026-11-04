@@ -3595,4 +3595,22 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_d88804cbadb9e6c84a75" xml:space="preserve"><value>Sign in on the official GOG page. The library imports automatically when your account is verified.</value></data>
   <data name="T_39fc21d75c8781ff56b7" xml:space="preserve"><value>Syncing the Steam library.</value></data>
   <data name="T_e6444efc0beb90ff57b1" xml:space="preserve"><value>Syncing the Steam library: {0}%</value></data>
+  <data name="T_802aeed32af2ef74c9ec" xml:space="preserve"><value>Remove imports</value></data>
+  <data name="T_f4000e1b78ad7a815fe3" xml:space="preserve"><value>Remove imported {0} games from the library? Installed files will be kept. Copies from other platforms will remain.</value></data>
+  <data name="T_df6797ecc2601967c01b" xml:space="preserve"><value>Removed {0} imported games from the library.</value></data>
+  <data name="T_da47699e49459754ec49" xml:space="preserve"><value>Close running games and finish or cancel downloads before removing imported games.</value></data>
+  <data name="T_remove_yes" xml:space="preserve"><value>Yes</value></data>
+  <data name="T_remove_no" xml:space="preserve"><value>No</value></data>
+  <data name="T_8c90ab799bf839cebb7a" xml:space="preserve"><value>Removing imported games… {0}%</value></data>
+  <data name="T_steam_key_help" xml:space="preserve"><value>If Steam Community cannot provide achievements, create a Steam Web API key using the link below. Enter the key and your SteamID64, then select Sync. Your Steam profile and game details must be public.</value></data>
+  <data name="T_4c61ae258731a16db04c" xml:space="preserve"><value>Syncing Steam achievements…</value></data>
+  <data name="T_1dfbfde25404b915bb9a" xml:space="preserve"><value>Library synchronized: {0} games. Achievements updated for {1} games.</value></data>
+  <data name="T_steam_key_hint" xml:space="preserve"><value>Steam achievements may require an API key. Configure it in Advanced options.</value></data>
+  <data name="T_epic_browser_signin" xml:space="preserve"><value>1. Sign in to Epic in browser</value></data>
+  <data name="T_35ef294be98d8a63fd80" xml:space="preserve"><value>Sign in to Epic in your browser, using Google if you prefer. When finished, return here and select Get code in the same browser.</value></data>
+  <data name="T_2773e4d45c87b609427e" xml:space="preserve"><value>Once signed in to Epic in this browser, copy the JSON response or the authorizationCode value and paste it here. If it says null, finish signing in first and select Get code again.</value></data>
+  <data name="T_epic_external_steps" xml:space="preserve"><value>After signing in to Epic in your browser, return here and select step 2. Copy the JSON or authorizationCode shown in the browser, paste it below and select Connect. The browser session is not transferred automatically.</value></data>
+  <data name="T_epic_code_step" xml:space="preserve"><value>2. Get the code in the browser</value></data>
+  <data name="T_steam_key_saved" xml:space="preserve"><value>Steam API key saved.</value></data>
+  <data name="T_steam_key_replace" xml:space="preserve"><value>A key is saved. Leave this field empty to keep it, or enter a new key to replace it.</value></data>
 </root>

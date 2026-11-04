@@ -37,7 +37,7 @@ public partial class EpicAuthenticationWindow : Window
         {
             if (_closed) return;
             ShowManual();
-            OpenCode_Click(this, new RoutedEventArgs());
+            OpenExternalSignIn_Click(this, new RoutedEventArgs());
         };
         _browser.OfficialPageCompleted += Browser_NavigationCompleted;
         if (manualCode) ShowManual();
@@ -122,13 +122,24 @@ public partial class EpicAuthenticationWindow : Window
         ConnectButton.Visibility = Visibility.Visible;
     }
 
+    private void OpenExternalSignIn_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            EpicAuthenticationService.OpenSignIn();
+            ShowManual();
+            StatusText.Text = LocalizationService.Translate("Inicia sesión en Epic en el navegador, también con Google si lo prefieres. Cuando hayas terminado, vuelve aquí y pulsa Obtener código en ese mismo navegador.");
+        }
+        catch { StatusText.Text = LocalizationService.Translate("Windows no pudo abrir la página de autorización de Epic. Puedes volver a intentar el acceso integrado."); }
+    }
+
     private void OpenCode_Click(object sender, RoutedEventArgs e)
     {
         try
         {
             EpicAuthenticationService.OpenAuthorizationCode();
             ShowManual();
-            StatusText.Text = LocalizationService.Translate("Continúa en tu navegador con Google u otro proveedor. Al terminar, copia el valor authorizationCode de Epic y pégalo aquí para conectar la biblioteca.");
+            StatusText.Text = LocalizationService.Translate("Si ya has iniciado sesión en Epic en este navegador, copia la respuesta JSON o el valor authorizationCode y pégalo aquí. Si aparece null, termina primero el inicio de sesión y vuelve a pulsar Obtener código.");
             CodeInput.Focus();
         }
         catch { StatusText.Text = LocalizationService.Translate("Windows no pudo abrir la página de autorización de Epic. Puedes volver a intentar el acceso integrado."); }
@@ -137,14 +148,22 @@ public partial class EpicAuthenticationWindow : Window
     private void Cancel_Click(object sender, RoutedEventArgs e) { _cancellation.Cancel(); DialogResult = false; }
     private async void Connect_Click(object sender, RoutedEventArgs e)
     {
-        var code = CodeInput.Password;
+        var input = CodeInput.Password;
         CodeInput.Clear();
-        await AuthenticateCodeAsync(code, manual: true, Volatile.Read(ref _authorizationVersion));
+        try
+        {
+            var code = EpicApiClient.ParseAuthorizationCode(input);
+            _browser.CloseAuthenticationPopups();
+            await AuthenticateCodeAsync(code, manual: true, Volatile.Read(ref _authorizationVersion));
+        }
+        catch (EpicApiException error) { StatusText.Text = LocalizationService.Translate(error.Message); }
+
     }
 
     private async Task AuthenticateCapturedCodeAsync(string code)
     {
         if (!_authorizationGate.TryClaim()) return;
+        _browser.CloseAuthenticationPopups();
         await AuthenticateCodeAsync(code, manual: false, Volatile.Read(ref _authorizationVersion));
     }
 
@@ -178,6 +197,7 @@ public partial class EpicAuthenticationWindow : Window
         catch { if (!_closed && expectedVersion == Volatile.Read(ref _authorizationVersion)) { StatusText.Text = LocalizationService.Translate("No se pudo completar la conexión con Epic. Vuelve a intentarlo."); ShowManual(); } }
         finally
         {
+            if (!manual && AuthenticationResult is null && expectedVersion == Volatile.Read(ref _authorizationVersion)) _authorizationGate.Reset();
             Interlocked.CompareExchange(ref _activeExchange, null, exchangeCancellation);
             Interlocked.Exchange(ref _authenticationRunning, 0);
             if (!_closed && !_cancellation.IsCancellationRequested) ConnectButton.IsEnabled = true;

@@ -50,6 +50,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private ProfileData _profile = new(0, 0, 0, 0, [], [], []);
     private string _steamProfileId = string.Empty;
     private bool _isSteamConnected;
+    private bool _steamApiKeyConfigured;
     private bool _isSteamLibraryConnected;
     private bool _steamNeedsReconnect;
     private string _steamConnectionStatus = "Sin conexión";
@@ -335,6 +336,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _steamProfileId = value;
             OnPropertyChanged();
         }
+    }
+
+    public bool SteamApiKeyConfigured
+    {
+        get => _steamApiKeyConfigured;
+        private set { if (_steamApiKeyConfigured == value) return; _steamApiKeyConfigured = value; OnPropertyChanged(); }
     }
 
     public bool IsSteamConnected
@@ -902,10 +909,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         try
         {
+            if (string.IsNullOrWhiteSpace(apiKey)) apiKey = await _steamCredentials.GetApiKeyAsync(cancellationToken) ?? "";
             SteamIntegrationService.ValidateCredentials(apiKey, steamId);
             IsLoading = true;
             StatusMessage = LocalizationService.Translate("Syncing the Steam library.");
             var report = await _steam.SyncLibraryAsync(apiKey, steamId, cancellationToken, SteamSyncProgress(reportToCard));
+            await _store.RestoreRemovedImportsAsync("Steam", steamId, cancellationToken);
             await _steamCredentials.SaveAsync(apiKey, steamId, cancellationToken);
             await _store.SetPreferenceAsync("steam.libraryAuth.method", "api", cancellationToken);
             await SetSteamReconnectRequiredAsync(false, cancellationToken);
@@ -959,6 +968,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         await LoadSteamConnectionStateAsync(ct);
         StatusMessage = LocalizationService.Format("Sesión web de Steam verificada. Conectado como {0}. Guardando biblioteca…", DisplaySteamAccount(validation.Candidate.DisplayName, validation.Candidate.AccountId));
         var report = await _steam.SaveLibrarySnapshotAsync(validation.Games, validation.Candidate.AccountId, ct);
+        await _store.RestoreRemovedImportsAsync("Steam", validation.Candidate.AccountId, ct);
         return report;
     }
 
@@ -979,7 +989,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         return enriched.TotalGames;
     }
 
-    public async Task<int> SyncSteamInBackgroundAsync(CancellationToken ct = default, Action<string>? reportToCard = null)
+    public async Task<int> SyncSteamInBackgroundAsync(CancellationToken ct = default, Action<string>? reportToCard = null, bool restoreRemoved = false)
     {
         try
         {
@@ -997,6 +1007,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                     throw new ProviderConnectionRequiredException("La sesión web de Steam necesita reconexión. Vuelve a conectar Steam.");
                 var webReport = await _steam.SyncLibraryWithAccessTokenAsync(webSession.AuthorizationToken, webSession.AccountId, ct, SteamSyncProgress(reportToCard));
                 await SetSteamReconnectRequiredAsync(false, ct);
+                if (restoreRemoved) await _store.RestoreRemovedImportsAsync("Steam", webSession.AccountId, ct);
                 await RefreshAsync(ct);
                 return webReport.TotalGames;
             }
@@ -1008,6 +1019,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             SteamIntegrationService.ValidateCredentials(apiKey, steamId);
             var report = await _steam.SyncLibraryAsync(apiKey, steamId, ct, SteamSyncProgress(reportToCard));
             await SetSteamReconnectRequiredAsync(false, ct);
+            if (restoreRemoved) await _store.RestoreRemovedImportsAsync("Steam", steamId, ct);
             await RefreshAsync(ct);
             return report.TotalGames;
         }
@@ -1102,6 +1114,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             catch (Exception exception) when (exception is System.Security.Cryptography.CryptographicException or FormatException)
             { apiKey = null; apiKeyUnavailable = true; }
             var hasApiCredentials = !string.IsNullOrWhiteSpace(SteamProfileId) && !string.IsNullOrWhiteSpace(apiKey);
+            SteamApiKeyConfigured = hasApiCredentials;
             var activeMethod = await _steamWebSessions.GetActiveMethodAsync(cancellationToken);
             var webSessionUnavailable = false;
             LauncherLess.Desktop.Services.Authentication.SteamWebSessionCandidate? webSession;
@@ -1118,6 +1131,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 "api" => hasApiCredentials,
                 _ => false
             } && !SteamNeedsReconnect;
+            if (string.IsNullOrWhiteSpace(SteamProfileId) && webSession is not null) SteamProfileId = webSession.AccountId;
             var matchingApiCredentials = hasApiCredentials && webSession is not null
                 && string.Equals(SteamProfileId, webSession.AccountId, StringComparison.Ordinal);
             IsSteamConnected = activeMethod switch
@@ -1138,6 +1152,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             IsSteamConnected = false;
             IsSteamLibraryConnected = false;
+            SteamApiKeyConfigured = false;
             SteamNeedsReconnect = true;
             SteamConnectionStatus = "La conexión de Steam necesita reconexión. Los juegos guardados se conservan.";
             StatusMessage = "No se pudo leer la conexión guardada de Steam. Vuelve a conectar la cuenta; los juegos locales se conservan.";

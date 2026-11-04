@@ -38,6 +38,7 @@ public sealed partial class MainViewModel
         {
             IsLoading = true; StatusMessage = LocalizationService.Format("Importando la biblioteca de {0}…", snapshot.Provider);
             var report = await Task.Run(() => _store.ApplyAccountLibraryAsync(snapshot, ct), ct);
+            await _store.RestoreRemovedImportsAsync(snapshot.Provider, snapshot.AccountId, ct);
             _gogLibrarySessionVerified = true;
             _gogLibraryNeedsReconnect = false;
             await LoadAccountLibrariesAsync(ct);

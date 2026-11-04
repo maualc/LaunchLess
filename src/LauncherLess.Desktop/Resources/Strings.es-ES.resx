@@ -3595,4 +3595,22 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_d88804cbadb9e6c84a75" xml:space="preserve"><value>Inicia sesión en la página oficial de GOG. La biblioteca se importará automáticamente cuando se verifique tu cuenta.</value></data>
   <data name="T_39fc21d75c8781ff56b7" xml:space="preserve"><value>Sincronizando la biblioteca de Steam.</value></data>
   <data name="T_e6444efc0beb90ff57b1" xml:space="preserve"><value>Sincronizando la biblioteca de Steam: {0}%</value></data>
+  <data name="T_802aeed32af2ef74c9ec" xml:space="preserve"><value>Eliminar importados</value></data>
+  <data name="T_f4000e1b78ad7a815fe3" xml:space="preserve"><value>¿Eliminar de la biblioteca los juegos importados de {0}? Se conservarán los archivos instalados y las copias de otras plataformas.</value></data>
+  <data name="T_df6797ecc2601967c01b" xml:space="preserve"><value>Se eliminaron {0} juegos importados de la biblioteca.</value></data>
+  <data name="T_da47699e49459754ec49" xml:space="preserve"><value>Cierra los juegos en ejecución y termina o cancela las descargas antes de eliminar los importados.</value></data>
+  <data name="T_remove_yes" xml:space="preserve"><value>Sí</value></data>
+  <data name="T_remove_no" xml:space="preserve"><value>No</value></data>
+  <data name="T_8c90ab799bf839cebb7a" xml:space="preserve"><value>Eliminando juegos importados… {0}%</value></data>
+  <data name="T_steam_key_help" xml:space="preserve"><value>Si Steam Community no puede proporcionar los logros, crea una clave de Steam Web API en el enlace de abajo. Introduce la clave y tu SteamID64 y pulsa Sincronizar. Tu perfil y los detalles de juegos de Steam deben ser públicos.</value></data>
+  <data name="T_4c61ae258731a16db04c" xml:space="preserve"><value>Sincronizando logros de Steam…</value></data>
+  <data name="T_1dfbfde25404b915bb9a" xml:space="preserve"><value>Biblioteca sincronizada: {0} juegos. Logros actualizados en {1} juegos.</value></data>
+  <data name="T_steam_key_hint" xml:space="preserve"><value>Los logros de Steam pueden necesitar una clave API. Configúrala en Opciones avanzadas.</value></data>
+  <data name="T_epic_browser_signin" xml:space="preserve"><value>1. Iniciar sesión en Epic en el navegador</value></data>
+  <data name="T_35ef294be98d8a63fd80" xml:space="preserve"><value>Inicia sesión en Epic en el navegador, también con Google si lo prefieres. Cuando hayas terminado, vuelve aquí y pulsa Obtener código en ese mismo navegador.</value></data>
+  <data name="T_2773e4d45c87b609427e" xml:space="preserve"><value>Si ya has iniciado sesión en Epic en este navegador, copia la respuesta JSON o el valor authorizationCode y pégalo aquí. Si aparece null, termina primero el inicio de sesión y vuelve a pulsar Obtener código.</value></data>
+  <data name="T_epic_external_steps" xml:space="preserve"><value>Después de iniciar sesión en Epic en el navegador, vuelve aquí y pulsa el paso 2. Copia el JSON o authorizationCode que aparece en el navegador, pégalo abajo y pulsa Conectar. La sesión del navegador no se transfiere automáticamente.</value></data>
+  <data name="T_epic_code_step" xml:space="preserve"><value>2. Obtener el código en el navegador</value></data>
+  <data name="T_steam_key_saved" xml:space="preserve"><value>Clave API de Steam guardada.</value></data>
+  <data name="T_steam_key_replace" xml:space="preserve"><value>Ya hay una clave guardada. Deja este campo vacío para conservarla o escribe una nueva para sustituirla.</value></data>
 </root>

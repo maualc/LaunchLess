@@ -218,19 +218,32 @@ internal static partial class Program
                     };
                     var externalRequests = 0;
                     authHost.ExternalAuthenticationRequired += () => externalRequests++;
+                    Uri? epicCallback = null;
+                    authHost.AuthorizationRedirected += uri => epicCallback = uri;
                     var popupOfficialCompleted = false;
                     authHost.OfficialPageCompleted += page => popupOfficialCompleted |= page != authHost.Browser.CoreWebView2;
-                    await authHost.InitializeAsync(new Uri("https://www.epicgames.com/id/login"));
+                    await authHost.InitializeAsync(new Uri("https://www.epicgames.com/id/login"), EpicAuthorizationCapture.IsCallbackUri);
                     var authCore = authHost.Browser.CoreWebView2;
                     await WaitStorefrontAsync(() => authCore.Source.Contains("/id/login"));
                     var popupField = typeof(StoreWebViewHost).GetField("_popups", flags)!;
                     var popups = (Dictionary<Microsoft.Web.WebView2.Wpf.WebView2, Window>)popupField.GetValue(authHost)!;
-                    await authCore.ExecuteScriptAsync("location.href='https://accounts.google.com/signin';");
-                    await WaitStorefrontAsync(() => externalRequests == 1);
-                    Check(popups.Count == 0 && authCore.Source.Contains("epicgames.com"), "Google por redirección solicita navegador externo y conserva el diálogo");
-                    await authCore.ExecuteScriptAsync("window.open('https://accounts.google.com/signin');");
-                    await WaitStorefrontAsync(() => externalRequests == 2);
-                    Check(popups.Count == 0, "Google por window.open tampoco crea un navegador embebido");
+                    await authCore.ExecuteScriptAsync("window.authPopup=window.open('about:blank');");
+                    await WaitStorefrontAsync(() => popups.Count == 1 && popups.Keys.Single().CoreWebView2 is not null);
+                    var googlePopup = popups.Keys.Single();
+                    InstallFixture(googlePopup.CoreWebView2, authCore.Environment);
+                    googlePopup.CoreWebView2.Navigate("https://accounts.google.com/signin");
+                    await WaitStorefrontAsync(() => googlePopup.CoreWebView2.Source.Contains("accounts.google.com"));
+                    Check(externalRequests == 0 && authWindow.IsVisible, "El acceso Google de Epic se mantiene en el navegador integrado");
+                    googlePopup.CoreWebView2.Navigate("https://www.epicgames.com/id/login?google-return=1");
+                    await WaitStorefrontAsync(() => googlePopup.CoreWebView2.Source.Contains("google-return=1") && popupOfficialCompleted);
+                    Check(popupOfficialCompleted, "El retorno Epic en el popup conserva la sesión compartida");
+                    googlePopup.CoreWebView2.Navigate("https://localhost/launcher/authorized?code=abcdefghijklmnop");
+                    await WaitStorefrontAsync(() => epicCallback is not null);
+                    Check(EpicAuthorizationCapture.TryGetCode(epicCallback!, out var popupCode) && popupCode == "abcdefghijklmnop",
+                        "La autorización de Epic se captura desde el popup sin salir de la aplicación");
+                    authHost.CloseAuthenticationPopups();
+                    await WaitStorefrontAsync(() => popups.Count == 0);
+                    Check(authWindow.IsVisible, "Al recibir la autorización se cierra el popup y se conserva el diálogo principal");
                     await authCore.ExecuteScriptAsync("location.href='https://login.live.com/oauth20_authorize.srf';");
                     await WaitStorefrontAsync(() => popups.Count == 1 && popups.Keys.Single().CoreWebView2 is not null);
                     var federated = popups.Keys.Single();
@@ -251,6 +264,38 @@ internal static partial class Program
                 finally { authWindow.Close(); }
             }
             WebProfileLifetime.Retire("Epic", epicAuthProfile);
+            var gogAuthProfile = "checks-" + Guid.NewGuid().ToString("N");
+            using (var gogHost = new StoreWebViewHost("GOG", gogAuthProfile))
+            {
+                var gogWindow = new Window { Content = gogHost, Width = 900, Height = 650 };
+                gogWindow.Show();
+                try
+                {
+                    gogHost.Browser.CoreWebView2InitializationCompleted += (_, ready) =>
+                    {
+                        if (ready.IsSuccess) InstallFixture(gogHost.Browser.CoreWebView2, gogHost.Browser.CoreWebView2.Environment);
+                    };
+                    var externalRequests = 0;
+                    gogHost.ExternalAuthenticationRequired += () => externalRequests++;
+                    await gogHost.InitializeAsync(new Uri("https://www.gog.com/account/"));
+                    var gogCore = gogHost.Browser.CoreWebView2;
+                    await WaitStorefrontAsync(() => gogCore.Source.Contains("gog.com"));
+                    var popupField = typeof(StoreWebViewHost).GetField("_popups", flags)!;
+                    var popups = (Dictionary<Microsoft.Web.WebView2.Wpf.WebView2, Window>)popupField.GetValue(gogHost)!;
+                    await gogCore.ExecuteScriptAsync("window.open('about:blank');");
+                    await WaitStorefrontAsync(() => popups.Count == 1 && popups.Keys.Single().CoreWebView2 is not null);
+                    var popup = popups.Keys.Single();
+                    InstallFixture(popup.CoreWebView2, gogCore.Environment);
+                    popup.CoreWebView2.Navigate("https://accounts.google.com/signin");
+                    await WaitStorefrontAsync(() => popup.CoreWebView2.Source.Contains("accounts.google.com"));
+                    Check(externalRequests == 0 && gogWindow.IsVisible, "El acceso Google de GOG permanece integrado");
+                    popup.CoreWebView2.Navigate("https://www.gog.com/account/?returned=1");
+                    await WaitStorefrontAsync(() => popup.CoreWebView2.Source.Contains("returned=1"));
+                    Check(externalRequests == 0, "El retorno a GOG usa el perfil compartido de acceso");
+                }
+                finally { gogWindow.Close(); }
+            }
+            WebProfileLifetime.Retire("GOG", gogAuthProfile);
             var controller = new Grid();
             desktop.Children.Remove(view); controller.Children.Add(view); window.Content = controller; view.SetControllerMode(true);
             var navigation = (WrapPanel)typeof(StorefrontBrowserView).GetField("_controls", flags)!.GetValue(view)!;

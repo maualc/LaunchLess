@@ -127,7 +127,7 @@ public sealed partial class MainViewModel
         return await SyncEpicAsync(cancellationToken, result.Items);
     }
 
-    public async Task<int?> SyncEpicAsync(CancellationToken cancellationToken = default, IReadOnlyList<EpicLibraryItem>? validatedLibrarySnapshot = null, Action<string>? connectionProgress = null)
+    public async Task<int?> SyncEpicAsync(CancellationToken cancellationToken = default, IReadOnlyList<EpicLibraryItem>? validatedLibrarySnapshot = null, Action<string>? connectionProgress = null, bool restoreRemoved = false)
     {
         if (IsEpicBusy) return null;
         _epicCancellation?.Dispose();
@@ -150,6 +150,11 @@ public sealed partial class MainViewModel
             var report = await _epicSync.SyncAsync(EpicOnlyInstalled, progress, ct, validatedLibrarySnapshot);
             acceptingProgress=false;
             await SetEpicReconnectRequiredAsync(false, ct);
+            if (restoreRemoved || validatedLibrarySnapshot is not null)
+            {
+                var account = await _store.GetEpicSessionAsync(ct);
+                if (account is not null) await _store.RestoreRemovedImportsAsync("Epic", account.Value.Account.ExternalId, ct);
+            }
             await ImportEpicRecentGamesAsync(ct);
             await LoadEpicConnectionAsync(ct);
             ResetLibraryFilters();

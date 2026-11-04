@@ -2,6 +2,8 @@ using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models.Authentication;
 using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Epic;
+using LauncherLess.Desktop.Models.Epic;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -12,6 +14,18 @@ internal static partial class Program
 {
     private static async Task RunStoreAuthenticationChecksAsync()
     {
+        Check(EpicApiClient.ParseAuthorizationCode("{\"authorizationCode\":\"abcdefghijklmnop\"}") == "abcdefghijklmnop",
+            "Epic acepta la respuesta JSON completa del navegador");
+        try
+        {
+            EpicApiClient.ParseAuthorizationCode("{\"authorizationCode\":null,\"sid\":null}");
+            throw new Exception("Se aceptó un código Epic nulo");
+        }
+        catch (EpicApiException error)
+        {
+            Check(error.Failure == EpicFailure.Authentication && error.Message.Contains("inicio de sesión", StringComparison.OrdinalIgnoreCase),
+                "Un código Epic nulo indica que hay que completar el inicio de sesión");
+        }
         Check(StoreNavigationPolicy.Classify("Epic", new Uri("https://www.epicgames.com/id/login")) == StoreNavigationDecision.AllowOfficialPage,
             "Acceso Epic de dominio oficial permitido");
         Check(StoreNavigationPolicy.Classify("Epic", new Uri("https://epicgames.com.example.invalid/id/login")) == StoreNavigationDecision.Reject,
@@ -23,6 +37,10 @@ internal static partial class Program
         Check(StoreNavigationPolicy.Classify("Epic", new Uri("https://accounts.google.com/signin")) == StoreNavigationDecision.OpenVerifiedFederatedPopup
             && StoreNavigationPolicy.Classify("GOG", new Uri("https://login.microsoftonline.com/")) == StoreNavigationDecision.Reject,
             "Identidad federada permitida solo para proveedores configurados");
+        Check(StoreNavigationPolicy.Classify("GOG", new Uri("https://accounts.google.com/signin")) == StoreNavigationDecision.OpenVerifiedFederatedPopup
+            && !StoreWebViewHost.RequiresExternalBrowser("GOG", new Uri("https://accounts.google.com/signin"))
+            && StoreNavigationPolicy.Classify("Steam", new Uri("https://accounts.google.com/signin")) == StoreNavigationDecision.Reject,
+            "Google integrado en GOG y Steam mantiene su acceso oficial");
         Check(StoreNavigationPolicy.Classify("Epic", new Uri("http://localhost/launcher/authorized?code=abcdefghijklmnop"), EpicAuthorizationCapture.IsCallbackUri)
                 == StoreNavigationDecision.CaptureAuthorization,
             "Retorno local de Epic capturado");

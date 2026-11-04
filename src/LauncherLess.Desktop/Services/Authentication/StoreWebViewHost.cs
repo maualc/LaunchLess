@@ -126,13 +126,14 @@ public sealed class StoreWebViewHost : Grid, IDisposable
             return;
         }
 
-        if (decision == StoreNavigationDecision.OpenVerifiedFederatedPopup && RequiresExternalBrowser(uri))
+        if (decision == StoreNavigationDecision.OpenVerifiedFederatedPopup && RequiresExternalBrowser(_provider, uri))
         {
             args.Cancel = true;
-            ExternalAuthenticationRequired?.Invoke();
+            RequestExternalAuthentication(core);
             return;
         }
-        if (decision == StoreNavigationDecision.OpenVerifiedFederatedPopup && core == Browser.CoreWebView2)
+        if (decision == StoreNavigationDecision.OpenVerifiedFederatedPopup && core == Browser.CoreWebView2
+            && !(IsIntegratedGoogleProvider(_provider) && IsGoogle(uri)))
         {
             args.Cancel = true;
             _ = OpenFederatedPopupAsync(uri);
@@ -161,8 +162,8 @@ public sealed class StoreWebViewHost : Grid, IDisposable
             : StoreNavigationDecision.Reject;
         if (decision == StoreNavigationDecision.CaptureAuthorization)
         { AuthorizationRedirected?.Invoke(uri!); return; }
-        if (decision == StoreNavigationDecision.OpenVerifiedFederatedPopup && RequiresExternalBrowser(uri!))
-        { ExternalAuthenticationRequired?.Invoke(); return; }
+        if (decision == StoreNavigationDecision.OpenVerifiedFederatedPopup && RequiresExternalBrowser(_provider, uri!))
+        { RequestExternalAuthentication(opener); return; }
         if (args.Uri != "about:blank" && decision is not (StoreNavigationDecision.AllowOfficialPage or StoreNavigationDecision.OpenVerifiedFederatedPopup))
         { NavigationRejected?.Invoke(); return; }
 
@@ -193,7 +194,26 @@ public sealed class StoreWebViewHost : Grid, IDisposable
         }
     }
 
-    public static bool RequiresExternalBrowser(Uri destination) =>
+    private void RequestExternalAuthentication(CoreWebView2? source)
+    {
+        // Epic may first open an empty popup and redirect that popup to Google.
+        // Close it after WebView2's callback returns so it cannot cover the instructions.
+        var popup = _popups.Keys.FirstOrDefault(view => view.CoreWebView2 == source);
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_disposed) return;
+            if (popup is not null) ClosePopup(popup);
+            ExternalAuthenticationRequired?.Invoke();
+        }));
+    }
+
+    public static bool RequiresExternalBrowser(string provider, Uri destination) =>
+        !IsIntegratedGoogleProvider(provider) && IsGoogle(destination);
+
+    private static bool IsIntegratedGoogleProvider(string provider) =>
+        provider.Equals("Epic", StringComparison.OrdinalIgnoreCase) || provider.Equals("GOG", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsGoogle(Uri destination) =>
         destination.IsAbsoluteUri && destination.Host.Equals("accounts.google.com", StringComparison.OrdinalIgnoreCase);
 
     private async Task OpenFederatedPopupAsync(Uri destination)
@@ -241,6 +261,16 @@ public sealed class StoreWebViewHost : Grid, IDisposable
         window.Close();
         popup.Dispose();
         (_popups.Keys.LastOrDefault() ?? Browser).Focus();
+    }
+
+    public void CloseAuthenticationPopups()
+    {
+        // A navigation callback may still be running in one of these controls.
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_disposed) return;
+            foreach (var popup in _popups.Keys.ToArray()) ClosePopup(popup);
+        }));
     }
 
     public void Dispose()

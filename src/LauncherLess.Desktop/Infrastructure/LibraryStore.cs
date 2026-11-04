@@ -87,6 +87,7 @@ public sealed partial class LibraryStore(string databasePath)
                              WHERE gc.GameId = g.Id), '')
             FROM Games g
             WHERE ($filter = 'includingHidden' OR ($filter = 'hidden' AND g.IsHidden = 1) OR ($filter <> 'hidden' AND g.IsHidden = 0))
+              AND (NOT EXISTS (SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id) OR EXISTS (SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id AND c.IsRetired=0))
               AND ($filter <> 'favorites' OR g.IsFavorite = 1)
               AND ($collection = '' OR EXISTS (
                     SELECT 1 FROM GameCollections gc JOIN Collections c ON c.Id = gc.CollectionId
@@ -949,8 +950,8 @@ public sealed partial class LibraryStore(string databasePath)
     {
         await using var command = connection.CreateCommand();
         command.CommandText = mostPlayed
-            ? RankedQuery + " WHERE Playtime > 0 AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=g.Id)) ORDER BY Playtime DESC, g.Title COLLATE NOCASE LIMIT 6;"
-            : RankedQuery + " WHERE LastPlayed IS NOT NULL AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=g.Id)) ORDER BY LastPlayed DESC LIMIT 6;";
+            ? RankedQuery + " WHERE Playtime > 0 AND (NOT EXISTS(SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id) OR EXISTS(SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id AND c.IsRetired=0)) AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=g.Id)) ORDER BY Playtime DESC, g.Title COLLATE NOCASE LIMIT 6;"
+            : RankedQuery + " WHERE LastPlayed IS NOT NULL AND (NOT EXISTS(SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id) OR EXISTS(SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id AND c.IsRetired=0)) AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=g.Id)) ORDER BY LastPlayed DESC LIMIT 6;";
         command.Parameters.AddWithValue("$scopeEnabled", scoped ? 1 : 0);
         return await ReadGamesAsync(command, cancellationToken);
     }
@@ -1086,7 +1087,7 @@ public sealed partial class LibraryStore(string databasePath)
             var images = metadataImages[game.Id];
             return game with
             {
-                AvailableCopies = copiesByGame[game.Id].Select(copy => copy.Store == "Steam"
+                AvailableCopies = copiesByGame[game.Id].Where(copy => !copy.IsRetired).Select(copy => copy.Store == "Steam"
                     ? copy with { InstallState = steamInstalled.ContainsKey(copy.ExternalId) ? "Installed" : "NotInstalled", WorkingDirectory = steamInstalled.GetValueOrDefault(copy.ExternalId) ?? "" }
                     : copy).ToArray(),
                 MetadataCoverPath = images.GetValueOrDefault(MetadataImageRole.Cover),

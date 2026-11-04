@@ -54,21 +54,19 @@ public sealed class StoreAccountWindow : Window
         _import.SetResourceReference(StyleProperty, "PrimaryButton"); _reset.SetResourceReference(StyleProperty, "SecondaryButton");
         Content = grid;
         Loaded += InitializeAsync; _import.Click += ImportAsync; _reset.Click += ResetAsync;
-        _browser.ExternalAuthenticationRequired += () =>
-        {
-            if (!_closed) _status.Text = LocalizationService.Translate("Google requiere un navegador externo. Para importar GOG en esta ventana, utiliza el acceso oficial de GOG con correo y contraseña.");
-        };
-        _browser.OfficialPageCompleted += core =>
-        {
-            if (!_autoImport || !_waitingForLogin || _closed || _isImporting || DateTimeOffset.UtcNow - _lastAutoRetryUtc < TimeSpan.FromSeconds(3)) return;
-            _lastAutoRetryUtc = DateTimeOffset.UtcNow;
-            _ = ImportLibraryAsync();
-        };
+        _browser.OfficialPageCompleted += _ => RetryAfterSignIn();
         _browser.NavigationRejected += () => { if (!_closed) _status.Text = LocalizationService.Translate("Utiliza el formulario oficial de GOG; las páginas externas no se abren en esta ventana."); };
         Closed += (_, _) => { _closed = true; _cancellation.Cancel(); _browser.Dispose(); _cancellation.Dispose(); };
     }
 
     private const string LoginUrl = "https://www.gog.com/account/";
+
+    private void RetryAfterSignIn()
+    {
+        if (!_autoImport || !_waitingForLogin || _closed || _isImporting || DateTimeOffset.UtcNow - _lastAutoRetryUtc < TimeSpan.FromSeconds(3)) return;
+        _lastAutoRetryUtc = DateTimeOffset.UtcNow;
+        _ = ImportLibraryAsync();
+    }
 
     private async void InitializeAsync(object sender, RoutedEventArgs e)
     {

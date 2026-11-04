@@ -5,6 +5,66 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public sealed partial class LibraryStore
 {
+    public async Task<int> RetireImportedProviderCopiesAsync(string provider, CancellationToken ct = default, IProgress<int>? progress = null)
+    {
+        if (provider is not ("Steam" or "Epic" or "GOG")) throw new ArgumentException("Proveedor no compatible.", nameof(provider));
+        await using var connection = await OpenAsync(ct);
+        using var transaction = connection.BeginTransaction();
+        const string targets = "c.Store=$provider AND c.IsRetired=0 AND EXISTS(SELECT 1 FROM GameCopyOwnership o WHERE o.GameCopyId=c.Id)";
+        await using (var check = EpicCommand(connection, transaction, $"SELECT EXISTS(SELECT 1 FROM GameCopies c WHERE {targets} AND (EXISTS(SELECT 1 FROM PlaySessions s WHERE s.GameCopyId=c.Id AND s.State='Running') OR EXISTS(SELECT 1 FROM DownloadJobs d WHERE d.GameCopyId=c.Id AND d.State NOT IN ('Completed','Failed','Cancelled'))));", ("$provider", provider)))
+            if (Convert.ToInt64(await check.ExecuteScalarAsync(ct)) != 0)
+                throw new InvalidOperationException("Close running games and finish or cancel downloads before removing imported games.");
+        var ids = new List<long>();
+        await using (var select = EpicCommand(connection, transaction, $"SELECT c.Id FROM GameCopies c WHERE {targets} ORDER BY c.Id;", ("$provider", provider)))
+        await using (var reader = await select.ExecuteReaderAsync(ct))
+            while (await reader.ReadAsync(ct)) ids.Add(reader.GetInt64(0));
+        await using (var markers = EpicCommand(connection, transaction, "CREATE TABLE IF NOT EXISTS RemovedImportCopies(CopyStableId TEXT PRIMARY KEY, RetiredAtUtc TEXT NOT NULL);"))
+            await markers.ExecuteNonQueryAsync(ct);
+        var now = UtcNow();
+        var count = 0;
+        foreach (var batch in ids.Chunk(50))
+        {
+            var range = "c.Id >= $first AND c.Id <= $last";
+            await using (var identities = EpicCommand(connection, transaction, $"""
+                INSERT OR IGNORE INTO RetiredCopies(CopyStableId,Store,ExternalId,ProviderNamespace,CatalogItemId,ArtifactId,AccountExternalId,RetiredAtUtc)
+                SELECT c.StableId,c.Store,c.ExternalId,COALESCE(c.ProviderNamespace,''),COALESCE(c.CatalogItemId,''),COALESCE(c.ArtifactId,''),
+                    (SELECT a.ExternalAccountId FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id ORDER BY a.IsActive DESC LIMIT 1),$now
+                FROM GameCopies c WHERE {targets} AND {range};
+                """, ("$provider", provider), ("$now", now), ("$first", batch[0]), ("$last", batch[^1]))) await identities.ExecuteNonQueryAsync(ct);
+            await using (var mark = EpicCommand(connection, transaction, $"INSERT OR REPLACE INTO RemovedImportCopies(CopyStableId,RetiredAtUtc) SELECT c.StableId,$now FROM GameCopies c WHERE {targets} AND {range};", ("$provider", provider), ("$now", now), ("$first", batch[0]), ("$last", batch[^1])))
+                await mark.ExecuteNonQueryAsync(ct);
+            await using var update = EpicCommand(connection, transaction, $"UPDATE GameCopies AS c SET IsRetired=1,RetiredAtUtc=$now WHERE {targets} AND {range};", ("$provider", provider), ("$now", now), ("$first", batch[0]), ("$last", batch[^1]));
+            count += await update.ExecuteNonQueryAsync(ct);
+            progress?.Report(count * 99 / ids.Count);
+        }
+        await transaction.CommitAsync(ct);
+        progress?.Report(100);
+        return count;
+    }
+
+    public async Task<int> RestoreRemovedImportsAsync(string provider, string accountId, CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        using var transaction = connection.BeginTransaction();
+        await using (var create = EpicCommand(connection, transaction, "CREATE TABLE IF NOT EXISTS RemovedImportCopies(CopyStableId TEXT PRIMARY KEY, RetiredAtUtc TEXT NOT NULL);"))
+            await create.ExecuteNonQueryAsync(ct);
+        // Older versions did not mark bulk removals. Their copies share one exact retirement timestamp.
+        await using (var legacy = EpicCommand(connection, transaction, """
+            INSERT OR IGNORE INTO RemovedImportCopies(CopyStableId,RetiredAtUtc)
+            SELECT c.StableId,c.RetiredAtUtc FROM GameCopies c
+            WHERE c.Store=$provider AND c.IsRetired=1 AND c.RetiredAtUtc IS NOT NULL
+              AND c.RetiredAtUtc IN (SELECT RetiredAtUtc FROM GameCopies WHERE Store=$provider AND IsRetired=1
+                                     GROUP BY RetiredAtUtc HAVING COUNT(*) > 1);
+            """, ("$provider", provider))) await legacy.ExecuteNonQueryAsync(ct);
+        const string eligible = "Store=$provider AND IsRetired=1 AND EXISTS(SELECT 1 FROM RemovedImportCopies r WHERE r.CopyStableId=GameCopies.StableId AND r.RetiredAtUtc=GameCopies.RetiredAtUtc) AND EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=GameCopies.Id AND a.Provider=$provider AND a.ExternalAccountId=$account AND o.IsPresent=1)";
+        await using (var delete = EpicCommand(connection, transaction, $"DELETE FROM RetiredCopies WHERE CopyStableId IN (SELECT StableId FROM GameCopies WHERE {eligible});", ("$provider", provider), ("$account", accountId))) await delete.ExecuteNonQueryAsync(ct);
+        await using var restore = EpicCommand(connection, transaction, $"UPDATE GameCopies SET IsRetired=0,RetiredAtUtc=NULL WHERE {eligible};", ("$provider", provider), ("$account", accountId));
+        var count = await restore.ExecuteNonQueryAsync(ct);
+        await using (var cleanup = EpicCommand(connection, transaction, "DELETE FROM RemovedImportCopies WHERE CopyStableId IN (SELECT StableId FROM GameCopies WHERE IsRetired=0);")) await cleanup.ExecuteNonQueryAsync(ct);
+        await transaction.CommitAsync(ct);
+        return count;
+    }
+
     public async Task<AccountLibrarySummary> GetAccountLibrarySummaryAsync(string provider, CancellationToken ct = default)
     {
         await using var connection = await OpenAsync(ct);

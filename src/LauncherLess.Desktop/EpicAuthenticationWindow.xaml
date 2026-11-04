@@ -17,8 +17,10 @@
     </Border>
     <StackPanel Grid.Row="2" Margin="0,12,0,12">
       <StackPanel x:Name="ManualPanel" Visibility="Collapsed">
+        <TextBlock Text="{loc:Loc Key=T_epic_external_steps}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8" />
         <TextBlock Text="{loc:Loc Key=T_f3eff38659b7c5d7e6e2}" Margin="0,0,0,7" />
-        <Button Content="{loc:Loc Key=T_0fd614144a1215a8807c}" Style="{StaticResource SecondaryButton}" Click="OpenCode_Click" HorizontalAlignment="Left" Margin="0,0,0,8" />
+        <Button Content="{loc:Loc Key=T_epic_browser_signin}" Style="{StaticResource SecondaryButton}" Click="OpenExternalSignIn_Click" HorizontalAlignment="Left" Margin="0,0,0,8" />
+        <Button Content="{loc:Loc Key=T_epic_code_step}" Style="{StaticResource SecondaryButton}" Click="OpenCode_Click" HorizontalAlignment="Left" Margin="0,0,0,8" />
         <PasswordBox x:Name="CodeInput" AutomationProperties.Name="{loc:Loc Key=T_c40245f46cd9294bc552}" />
       </StackPanel>
       <TextBlock x:Name="StatusText" Text="{loc:Loc Key=T_9d19e59f4f5c8f3a1739}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,9,0,0" />

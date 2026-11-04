@@ -6,6 +6,7 @@ namespace LauncherLess.Desktop.ViewModels;
 
 public sealed class ConnectionCardViewModel : INotifyPropertyChanged
 {
+    private bool _confirmRemoval;
     private string _summary;
     private string _account = "";
     private string _lastSync = "";
@@ -34,6 +35,8 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
         _actionLabel = isAvailable ? LocalizationService.Translate("Connect") : "";
     }
 
+    public bool ConfirmRemoval { get => _confirmRemoval; set => Set(ref _confirmRemoval, value); }
+    public string RemovalPrompt => LocalizationService.Format("Remove imported {0} games from the library? Installed files will be kept. Copies from other platforms will remain.", Name);
     public string Provider { get; }
     public string Name { get; }
     public string LogoAsset { get; }

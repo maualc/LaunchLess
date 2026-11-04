@@ -857,7 +857,9 @@ public partial class MainWindow : Window
                 message => UpdateConnectionProgress(card, message));
             if (keyBox is not null) keyBox.Clear();
             if (_viewModel.IsSteamConnected) await _syncCoordinator.RecordManualLibrarySuccessAsync("Steam", imported);
-            card.OperationStatus = LocalizationService.Format("Library synchronized: {0} games.", imported);
+            card.OperationStatus = LocalizationService.Translate("Syncing Steam achievements…");
+            var achievements = await _viewModel.SyncAchievementsInBackgroundAsync("Steam", true, _exitCancellation.Token);
+            card.OperationStatus = LocalizationService.Format("Library synchronized: {0} games. Achievements updated for {1} games.", imported, achievements);
             await _viewModel.RefreshConnectionCardsAsync(_exitCancellation.Token);
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
@@ -871,6 +873,44 @@ public partial class MainWindow : Window
         {
             card.IsBusy = false;
         }
+    }
+
+    private void RemoveImportedGames_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string provider })
+        {
+            var card = _viewModel.ConnectionCards.First(item => item.Provider == provider);
+            if (card.CanRunAction) card.ConfirmRemoval = true;
+        }
+    }
+
+    private void CancelRemoveImportedGames_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string provider })
+            _viewModel.ConnectionCards.First(item => item.Provider == provider).ConfirmRemoval = false;
+    }
+
+    private async void ConfirmRemoveImportedGames_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string provider }) return;
+        var card = _viewModel.ConnectionCards.First(item => item.Provider == provider);
+        if (!card.CanRunAction) return;
+        card.ConfirmRemoval = false;
+        card.IsBusy = true;
+        card.HasOperationError = false;
+        try
+        {
+            await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
+            card.OperationStatus = LocalizationService.Format("Removing imported games… {0}%", 0);
+            var progress = new Progress<int>(value => card.OperationStatus = LocalizationService.Format("Removing imported games… {0}%", value));
+            var count = await Task.Run(() => _store.RetireImportedProviderCopiesAsync(provider, _exitCancellation.Token, progress));
+            await _viewModel.RefreshAsync(_exitCancellation.Token);
+            await _viewModel.RefreshConnectionCardsAsync(_exitCancellation.Token);
+            card.OperationStatus = LocalizationService.Format("Removed {0} imported games from the library.", count);
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error) { card.OperationStatus = LocalizationService.Translate(error.Message); card.HasOperationError = true; }
+        finally { card.IsBusy = false; }
     }
 
     private async void ConnectionPrimaryAction_Click(object sender, RoutedEventArgs e)
@@ -887,14 +927,14 @@ public partial class MainWindow : Window
             {
                 await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
                 var count = await _viewModel.SyncSteamInBackgroundAsync(_exitCancellation.Token,
-                    message => UpdateConnectionProgress(card, message));
+                    message => UpdateConnectionProgress(card, message), restoreRemoved: true);
                 await _syncCoordinator.RecordManualLibrarySuccessAsync("Steam", count, _exitCancellation.Token);
                 card.OperationStatus = LocalizationService.Format("Library synchronized: {0} games.", count);
             }
             else if (provider == "Epic" && card.IsConnected)
             {
                 await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
-                var epicCount = await _viewModel.SyncEpicAsync(_exitCancellation.Token, connectionProgress: message => UpdateConnectionProgress(card, message));
+                var epicCount = await _viewModel.SyncEpicAsync(_exitCancellation.Token, connectionProgress: message => UpdateConnectionProgress(card, message), restoreRemoved: true);
                 if (epicCount is { } count)
                 {
                     await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", count, _exitCancellation.Token);

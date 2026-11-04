@@ -15,6 +15,12 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Contains("--account-library"))
+        {
+            try { RunAccountLibraryChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} account library checks."); return 0; }
+            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
+        if (args.Contains("--message-boxes")) return RunMessageBoxChecks();
         if (args.Length == 1 && args[0] == "--download-contracts")
         {
             try { RunDownloadContractChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} download contract checks."); return 0; }
