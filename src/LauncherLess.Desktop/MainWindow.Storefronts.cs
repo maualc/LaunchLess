@@ -35,9 +35,9 @@ public partial class MainWindow
 
     private bool _connectingAccount;
 
-    private async Task ConnectProviderAsync(string provider, bool manualCode = false)
+    private async Task<bool> ConnectProviderAsync(string provider, bool manualCode = false, bool changeAccount = false, Action<string>? progress = null)
     {
-        if (_connectingAccount) return;
+        if (_connectingAccount) return false;
         _connectingAccount = true;
         try
         {
@@ -50,17 +50,22 @@ public partial class MainWindow
             }
             else if (provider == "Epic")
             {
-                var dialog = new EpicAuthenticationWindow(_viewModel.EpicApi, _exitCancellation.Token, manualCode: manualCode) { Owner = this };
+                var dialog = new EpicAuthenticationWindow(_viewModel.EpicApi, _exitCancellation.Token, manualCode: manualCode, changeAccount: changeAccount) { Owner = this };
                 if (dialog.ShowDialog() == true && dialog.AuthenticationResult is { } epic)
                     validation = new() { Provider = provider, AccountId = epic.Session.AccountId, DisplayName = epic.Session.DisplayName, Epic = epic };
             }
             else if (provider == "GOG")
             {
-                var dialog = new StoreAccountWindow(provider) { Owner = this };
+                if (changeAccount) _viewModel.MarkGogReconnectRequired();
+                var dialog = new StoreAccountWindow(provider, autoImport: true, forceSignIn: changeAccount) { Owner = this };
+                dialog.ProgressChanged += message => progress?.Invoke(message);
                 if (dialog.ShowDialog() == true && dialog.Result is { } gog)
                     validation = new() { Provider = provider, AccountId = gog.AccountId, DisplayName = gog.DisplayName, Gog = gog };
+                else if (dialog.RequiresReauthentication) progress?.Invoke("ReauthenticationRequired");
             }
-            if (validation is not null) await ActivateStorefrontAccountAsync(validation);
+            if (validation is null) return false;
+            await ActivateStorefrontAccountAsync(validation, progress);
+            return true;
         }
         finally { _connectingAccount = false; }
     }
@@ -71,7 +76,7 @@ public partial class MainWindow
         catch { _viewModel.SetStatusMessage("No se pudo completar el acceso de Epic con código. La conexión anterior se conserva."); }
     }
 
-    private async Task ActivateStorefrontAccountAsync(StorefrontValidation validation)
+    private async Task ActivateStorefrontAccountAsync(StorefrontValidation validation, Action<string>? connectionProgress = null)
     {
         await using var attempt = _storeAuthenticationCoordinator.TryBegin(validation.Provider, _exitCancellation.Token)
             ?? throw new InvalidOperationException("Ya hay una conexión de esta tienda en curso.");
@@ -82,13 +87,13 @@ public partial class MainWindow
             if (validation.Steam is { } steam)
             {
                 var report = await _viewModel.ActivateSteamWebSessionAsync(steam, attempt.Token);
-                var total = await _viewModel.CompleteSteamWebImportAsync(report, attempt.Token);
+                var total = await _viewModel.CompleteSteamWebImportAsync(report, attempt.Token, connectionProgress);
                 await _syncCoordinator.RecordManualLibrarySuccessAsync("Steam", total, attempt.Token);
             }
             else if (validation.Epic is { } epic)
             {
                 await _viewModel.ActivateEpicSessionAsync(epic, attempt.Token);
-                if (await _viewModel.SyncEpicAsync(attempt.Token, epic.Items) is not { } total)
+                if (await _viewModel.SyncEpicAsync(attempt.Token, epic.Items, connectionProgress) is not { } total)
                     throw new InvalidOperationException("La cuenta se guardó, pero la biblioteca Epic no se pudo actualizar. Reintenta la activación.");
                 await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", total, attempt.Token);
             }
@@ -98,8 +103,10 @@ public partial class MainWindow
         {
             await _store.RestoreStorefrontConnectionAsync(previous, CancellationToken.None);
             await _viewModel.ReloadStorefrontConnectionAsync(validation.Provider);
+            await _viewModel.RefreshConnectionCardsAsync(CancellationToken.None);
             throw;
         }
+        await _viewModel.RefreshConnectionCardsAsync(attempt.Token);
         _viewModel.NavigateCommand.Execute(3);
     }
 
@@ -108,7 +115,12 @@ public partial class MainWindow
         await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
         if (provider == "Steam") await _viewModel.DisconnectSteamAsync(_exitCancellation.Token);
         else if (provider == "Epic") await _viewModel.DisconnectEpicAsync();
-        else { await _store.DisconnectGogAccountAsync(_exitCancellation.Token); await _viewModel.ReloadStorefrontConnectionAsync(provider); }
+        else
+        {
+            await _store.DisconnectGogAccountAsync(_exitCancellation.Token);
+            _viewModel.MarkGogDisconnected();
+            await _viewModel.ReloadStorefrontConnectionAsync(provider);
+        }
     }
 
 }

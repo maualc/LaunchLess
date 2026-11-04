@@ -51,9 +51,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private string _steamProfileId = string.Empty;
     private bool _isSteamConnected;
     private bool _isSteamLibraryConnected;
+    private bool _steamNeedsReconnect;
     private string _steamConnectionStatus = "Sin conexión";
     private int _selectedPageIndex;
     private bool _isLoading;
+    private bool _isInstalledScanBusy;
+    private string _installedScanStatus = "";
     private bool _isLibraryHome = true;
     private string _selectedSort = "alphabetical";
     private string _selectedAchievementStatus = "Selecciona una copia para ver sus logros.";
@@ -157,6 +160,32 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         new(LibraryStore.AllCollectionsId, LocalizationService.Translate("Todas las colecciones"))
     };
+    public ObservableCollection<ConnectionCardViewModel> ConnectionCards { get; } = CreateConnectionCards();
+    private static ObservableCollection<ConnectionCardViewModel> CreateConnectionCards()
+    {
+        var cards = new ObservableCollection<ConnectionCardViewModel>();
+        cards.Add(new ConnectionCardViewModel("Steam", "Steam", "steam", true));
+        cards.Add(new ConnectionCardViewModel("Epic", "Epic Games", "epicgames", true));
+        cards.Add(new ConnectionCardViewModel("GOG", "GOG", "gogdotcom", true));
+        cards.Add(new ConnectionCardViewModel("EA", "EA", "ea", false));
+        cards.Add(new ConnectionCardViewModel("Ubisoft", "Ubisoft Connect", "ubisoft", false));
+        cards.Add(new ConnectionCardViewModel("Rockstar", "Rockstar Games", "rockstargames", false));
+        cards.Add(new ConnectionCardViewModel("Amazon", "Amazon Games", "amazon", false));
+        return cards;
+    }
+    private double _connectionCardWidth = 560;
+    public double ConnectionCardWidth { get => _connectionCardWidth; set { if (Math.Abs(_connectionCardWidth - value) < 1) return; _connectionCardWidth = value; OnPropertyChanged(); } }
+    private int _connectionToolColumns = 2;
+    public int ConnectionToolColumns { get => _connectionToolColumns; set { if (_connectionToolColumns == value) return; _connectionToolColumns = value; OnPropertyChanged(); } }
+    public bool IsInstalledScanBusy { get => _isInstalledScanBusy; private set { if (_isInstalledScanBusy == value) return; _isInstalledScanBusy = value; OnPropertyChanged(); OnPropertyChanged(nameof(CanScanInstalledGames)); } }
+    public bool CanScanInstalledGames => !IsLoading && !IsEpicBusy && !IsInstalledScanBusy;
+    public string InstalledScanStatus { get => _installedScanStatus; private set { if (_installedScanStatus == value) return; _installedScanStatus = value; OnPropertyChanged(); } }
+    private void RefreshConnectionActionLocks()
+    {
+        foreach (var card in ConnectionCards)
+            card.IsOperationBlocked = IsLoading || card.Provider == "Epic" && IsEpicBusy;
+    }
+
     public IReadOnlyList<LocalizedOption> Filters { get; private set; } = Options(("all", "Todos"), ("favorites", "Favoritos"), ("hidden", "Ocultos"));
     public IReadOnlyList<LocalizedOption> SortOptions { get; private set; } = Options(("alphabetical", "Orden alfabético"), ("recent", "Jugados recientemente"), ("playtime", "Tiempo jugado"));
     public IReadOnlyList<LocalizedOption> ThemeOptions { get; private set; } = Options(("dark", "Oscuro"), ("light", "Claro"), ("system", "Sistema"));
@@ -328,6 +357,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         private set { if (_isSteamLibraryConnected == value) return; _isSteamLibraryConnected = value; OnPropertyChanged(); }
     }
 
+    public bool SteamNeedsReconnect
+    {
+        get => _steamNeedsReconnect;
+        private set { if (_steamNeedsReconnect == value) return; _steamNeedsReconnect = value; OnPropertyChanged(); }
+    }
+
     public string SteamConnectionStatus
     {
         get => LocalizationService.Translate(_steamConnectionStatus);
@@ -477,6 +512,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             _isLoading = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(CanScanInstalledGames));
+            RefreshConnectionActionLocks();
             RefreshCommand?.NotifyCanExecuteChanged();
         }
     }
@@ -569,6 +606,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             await LoadEpicConnectionAsync(cancellationToken);
             if (IsEpicConnected) await ImportEpicRecentGamesAsync(cancellationToken);
             await LoadAccountLibrariesAsync(cancellationToken);
+            await RefreshConnectionCardsAsync(cancellationToken);
             if (!await RefreshAsync(cancellationToken))
             {
                 return;
@@ -788,6 +826,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(GogConnectionStatus)); OnPropertyChanged(nameof(ControllerOfferFeedStatus));
         OnPropertyChanged(nameof(SteamConnectionStatus)); OnPropertyChanged(nameof(StatusMessage));
         OnPropertyChanged(nameof(SelectedAchievementStatus)); OnPropertyChanged(nameof(AchievementQueueStatus));
+        foreach (var card in ConnectionCards) card.RefreshLocalization();
         (SidebarGames as ICollectionView)?.Refresh();
     }
 
@@ -852,17 +891,24 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         IsLibraryHome = SelectedGame is null;
     }
 
-    private IProgress<int> SteamSyncProgress() => new Progress<int>(percent => StatusMessage = LocalizationService.Translate("Sincronizando biblioteca de Steam…") + $" ({percent}%)");
+    private IProgress<int> SteamSyncProgress(Action<string>? reportToCard = null) => new Progress<int>(percent =>
+    {
+        var message = LocalizationService.Format("Syncing the Steam library: {0}%", Math.Clamp(percent, 0, 100));
+        StatusMessage = message;
+        reportToCard?.Invoke(message);
+    });
 
-    public async Task<int> SyncSteamLibraryAsync(string apiKey, string steamId, CancellationToken cancellationToken = default)
+    public async Task<int> SyncSteamLibraryAsync(string apiKey, string steamId, CancellationToken cancellationToken = default, Action<string>? reportToCard = null)
     {
         try
         {
             SteamIntegrationService.ValidateCredentials(apiKey, steamId);
             IsLoading = true;
-            StatusMessage = "Sincronizando biblioteca de Steam…";
-            var report = await _steam.SyncLibraryAsync(apiKey, steamId, cancellationToken, SteamSyncProgress());
+            StatusMessage = LocalizationService.Translate("Syncing the Steam library.");
+            var report = await _steam.SyncLibraryAsync(apiKey, steamId, cancellationToken, SteamSyncProgress(reportToCard));
             await _steamCredentials.SaveAsync(apiKey, steamId, cancellationToken);
+            await _store.SetPreferenceAsync("steam.libraryAuth.method", "api", cancellationToken);
+            await SetSteamReconnectRequiredAsync(false, cancellationToken);
             await LoadSteamConnectionStateAsync(cancellationToken);
             if (report.TotalGames > 0)
             {
@@ -885,6 +931,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             }
             return report.TotalGames;
         }
+        catch (ProviderConnectionRequiredException exception)
+        {
+            IsSteamLibraryConnected = false;
+            IsSteamConnected = false;
+            await SetSteamReconnectRequiredAsync(true, cancellationToken);
+            StatusMessage = LocalizationService.Format("No se pudo sincronizar Steam: {0}", LocalizationService.Translate(exception.Message));
+            throw;
+        }
         catch (Exception exception)
         {
             StatusMessage = LocalizationService.Format("No se pudo sincronizar Steam: {0}", LocalizationService.Translate(exception.Message));
@@ -901,15 +955,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         ArgumentNullException.ThrowIfNull(validation);
         SteamIntegrationService.ValidateSteamId(validation.Candidate.AccountId);
         await _steamWebSessions.SaveAsync(validation, ct);
+        await SetSteamReconnectRequiredAsync(false, ct);
         await LoadSteamConnectionStateAsync(ct);
         StatusMessage = LocalizationService.Format("Sesión web de Steam verificada. Conectado como {0}. Guardando biblioteca…", DisplaySteamAccount(validation.Candidate.DisplayName, validation.Candidate.AccountId));
         var report = await _steam.SaveLibrarySnapshotAsync(validation.Games, validation.Candidate.AccountId, ct);
         return report;
     }
 
-    public async Task<int> CompleteSteamWebImportAsync(SteamSyncReport report, CancellationToken ct = default)
+    public async Task<int> CompleteSteamWebImportAsync(SteamSyncReport report, CancellationToken ct = default, Action<string>? reportToCard = null)
     {
-        var enriched = await _steam.EnrichLibraryMetadataAsync(report, ct, SteamSyncProgress());
+        var enriched = await _steam.EnrichLibraryMetadataAsync(report, ct, SteamSyncProgress(reportToCard));
         ResetLibraryFilters();
         await RefreshAsync(ct);
         if (enriched.TotalGames > 0) SelectedPageIndex = 0;
@@ -924,7 +979,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         return enriched.TotalGames;
     }
 
-    public async Task<int> SyncSteamInBackgroundAsync(CancellationToken ct = default)
+    public async Task<int> SyncSteamInBackgroundAsync(CancellationToken ct = default, Action<string>? reportToCard = null)
     {
         try
         {
@@ -940,7 +995,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 webSession ??= await _steamWebSessions.GetAsync(ct);
                 if (webSession is null)
                     throw new ProviderConnectionRequiredException("La sesión web de Steam necesita reconexión. Vuelve a conectar Steam.");
-                var webReport = await _steam.SyncLibraryWithAccessTokenAsync(webSession.AuthorizationToken, webSession.AccountId, ct, SteamSyncProgress());
+                var webReport = await _steam.SyncLibraryWithAccessTokenAsync(webSession.AuthorizationToken, webSession.AccountId, ct, SteamSyncProgress(reportToCard));
+                await SetSteamReconnectRequiredAsync(false, ct);
                 await RefreshAsync(ct);
                 return webReport.TotalGames;
             }
@@ -950,13 +1006,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(steamId))
                 throw new ProviderConnectionRequiredException("Vuelve a conectar Steam para actualizar la biblioteca.");
             SteamIntegrationService.ValidateCredentials(apiKey, steamId);
-            var report = await _steam.SyncLibraryAsync(apiKey, steamId, ct, SteamSyncProgress());
+            var report = await _steam.SyncLibraryAsync(apiKey, steamId, ct, SteamSyncProgress(reportToCard));
+            await SetSteamReconnectRequiredAsync(false, ct);
             await RefreshAsync(ct);
             return report.TotalGames;
         }
         catch (ProviderConnectionRequiredException)
         {
             IsSteamLibraryConnected = false;
+            await SetSteamReconnectRequiredAsync(true, ct);
             SteamConnectionStatus = "La sesión de Steam necesita reconexión. La biblioteca guardada se conserva.";
             throw;
         }
@@ -989,8 +1047,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         try
         {
+            IsInstalledScanBusy = true;
             IsLoading = true;
             StatusMessage = "Buscando juegos instalados de Epic, GOG y Rockstar…";
+            InstalledScanStatus = StatusMessage;
             var epicScan=await Task.Run(()=>new Services.Epic.EpicInstalledGameScanner().Scan(),cancellationToken);
             var importedGames=epicScan.Games.Concat(await Task.Run(InstalledStoreScanner.ScanGogGames,cancellationToken))
                 .Concat(await Task.Run(() => new Services.AccountLibraries.InstalledLauncherScanner().Scan(), cancellationToken))
@@ -1000,19 +1060,23 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             {
                 await RefreshAsync(cancellationToken);
                 StatusMessage = "No se encontraron instalaciones de Epic, GOG o Rockstar en este equipo.";
+                InstalledScanStatus = StatusMessage;
                 return;
             }
 
             var report = await _store.UpsertInstalledGamesAsync(importedGames, cancellationToken);
             await RefreshAsync(cancellationToken);
             StatusMessage = LocalizationService.Format("Tiendas: {0} instalaciones · {1} juegos añadidos · {2} copias agrupadas · {3} actualizadas.", report.TotalGames, report.AddedGames, report.LinkedCopies, report.UpdatedCopies);
+            InstalledScanStatus = StatusMessage;
         }
         catch (Exception exception)
         {
             StatusMessage = LocalizationService.Format("No se pudieron importar las instalaciones: {0}", LocalizationService.Translate(exception.Message));
+            InstalledScanStatus = StatusMessage;
         }
         finally
         {
+            IsInstalledScanBusy = false;
             IsLoading = false;
         }
     }
@@ -1030,6 +1094,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         try
         {
+            SteamNeedsReconnect = await _store.GetPreferenceAsync("steam.libraryAuth.needsReconnect", cancellationToken) == "true";
             SteamProfileId = await _steamCredentials.GetSteamIdAsync(cancellationToken) ?? string.Empty;
             var apiKeyUnavailable = false;
             string? apiKey;
@@ -1052,7 +1117,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 "web" => webSession is not null,
                 "api" => hasApiCredentials,
                 _ => false
-            };
+            } && !SteamNeedsReconnect;
             var matchingApiCredentials = hasApiCredentials && webSession is not null
                 && string.Equals(SteamProfileId, webSession.AccountId, StringComparison.Ordinal);
             IsSteamConnected = activeMethod switch
@@ -1060,7 +1125,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 "web" => webSession?.AchievementsAvailable == true || matchingApiCredentials,
                 "api" => hasApiCredentials,
                 _ => hasApiCredentials || webSession?.AchievementsAvailable == true
-            };
+            } && !SteamNeedsReconnect;
             SteamConnectionStatus = activeMethod == "web" && webSession is not null
                 ? LocalizationService.Format("Biblioteca conectada como {0} · {1}", DisplaySteamAccount(webSession.DisplayName, webSession.AccountId),
                     LocalizationService.Translate(webSession.AchievementsAvailable || matchingApiCredentials ? "logros disponibles" : "logros requieren clave API o reconexión"))
@@ -1073,9 +1138,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             IsSteamConnected = false;
             IsSteamLibraryConnected = false;
+            SteamNeedsReconnect = true;
             SteamConnectionStatus = "La conexión de Steam necesita reconexión. Los juegos guardados se conservan.";
             StatusMessage = "No se pudo leer la conexión guardada de Steam. Vuelve a conectar la cuenta; los juegos locales se conservan.";
         }
+    }
+
+    private async Task SetSteamReconnectRequiredAsync(bool required, CancellationToken ct = default)
+    {
+        SteamNeedsReconnect = required;
+        if (required) await _store.SetPreferenceAsync("steam.libraryAuth.needsReconnect", "true", ct);
+        else await _store.DeletePreferencesAsync(["steam.libraryAuth.needsReconnect"], ct);
     }
 
     private static string DisplaySteamAccount(string displayName, string accountId) =>

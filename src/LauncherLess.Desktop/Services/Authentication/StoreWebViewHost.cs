@@ -53,7 +53,8 @@ public sealed class StoreWebViewHost : Grid, IDisposable
         Uri initialUri,
         Func<Uri, bool>? isAuthorizationCallback = null,
         string? userAgent = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool clearSession = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!IsAllowedOfficialPage(_provider, initialUri))
@@ -68,6 +69,7 @@ public sealed class StoreWebViewHost : Grid, IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         ObjectDisposedException.ThrowIf(_disposed, this);
 
+        if (clearSession) await Browser.CoreWebView2.Profile.ClearBrowsingDataAsync();
         ConfigureBrowser(Browser, userAgent);
         Browser.CoreWebView2.Navigate(initialUri.AbsoluteUri);
     }

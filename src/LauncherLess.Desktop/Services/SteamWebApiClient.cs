@@ -318,11 +318,13 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
                 catch (JsonException) { }
             }
             if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
-                throw new InvalidOperationException(webSession
-                    ? "La sesión web de Steam ha caducado o ya no permite consultar la biblioteca. Vuelve a conectar Steam desde la página oficial."
-                    : "Steam rechazó el acceso (HTTP 403). Revisa la clave Web API y los permisos del perfil desde Conexiones antes de volver a sincronizar.");
+            {
+                if (webSession)
+                    throw new ProviderConnectionRequiredException("La sesión web de Steam ha caducado o ya no permite consultar la biblioteca. Vuelve a conectar Steam desde la página oficial.");
+                throw new InvalidOperationException("Steam rechazó el acceso (HTTP 403). Revisa la clave Web API y los permisos del perfil desde Conexiones antes de volver a sincronizar.");
+            }
             if (webSession && response.StatusCode == System.Net.HttpStatusCode.BadRequest)
-                throw new InvalidOperationException("Steam ya no acepta esta sesión web. Vuelve a conectar Steam desde la página oficial; la biblioteca guardada se conserva.");
+                throw new ProviderConnectionRequiredException("Steam ya no acepta esta sesión web. Vuelve a conectar Steam desde la página oficial; la biblioteca guardada se conserva.");
             throw new InvalidOperationException($"Steam respondió con el código HTTP {(int)response.StatusCode}. Vuelve a intentarlo más tarde.");
         }
 

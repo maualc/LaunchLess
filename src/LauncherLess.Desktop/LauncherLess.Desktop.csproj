@@ -25,6 +25,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Resource Include="Assets/Connections/*.svg" />
+  </ItemGroup>
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />

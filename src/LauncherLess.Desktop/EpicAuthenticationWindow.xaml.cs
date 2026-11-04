@@ -13,6 +13,7 @@ public partial class EpicAuthenticationWindow : Window
     private readonly EpicAuthenticationService _authentication;
     private readonly CancellationTokenSource _cancellation;
     private readonly Guid _attemptId;
+    private readonly bool _changeAccount;
     private readonly StoreWebViewHost _browser;
     private readonly StoreAuthorizationCaptureGate _authorizationGate = new();
     private int _authenticationRunning;
@@ -20,11 +21,12 @@ public partial class EpicAuthenticationWindow : Window
     private CancellationTokenSource? _activeExchange;
     private bool _closed;
     public EpicAuthenticationResult? AuthenticationResult { get; private set; }
-    public EpicAuthenticationWindow(EpicApiClient api, CancellationToken cancellationToken = default, Guid? attemptId = null, bool manualCode = false)
+    public EpicAuthenticationWindow(EpicApiClient api, CancellationToken cancellationToken = default, Guid? attemptId = null, bool manualCode = false, bool changeAccount = false)
     {
         InitializeComponent();
         _authentication = new EpicAuthenticationService(api);
         _attemptId = attemptId ?? Guid.NewGuid();
+        _changeAccount = changeAccount;
         _cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _cancellation.CancelAfter(TimeSpan.FromMinutes(10));
         _browser = new StoreWebViewHost("Epic", "library-sign-in");
@@ -51,7 +53,8 @@ public partial class EpicAuthenticationWindow : Window
             await _browser.InitializeAsync(EpicAuthenticationService.IntegratedLoginUri,
                 EpicAuthorizationCapture.IsCallbackUri,
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EpicGamesLauncher",
-                _cancellation.Token);
+                _cancellation.Token,
+                clearSession: _changeAccount);
             if (!_closed) StatusText.Text = LocalizationService.Translate("Inicia sesión en Epic. Cuando termine la verificación, LauncherLess comprobará la cuenta.");
         }
         catch (OperationCanceledException) when (_cancellation.IsCancellationRequested) { }

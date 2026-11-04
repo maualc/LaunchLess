@@ -3553,4 +3553,46 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_5f66282c931e2ceb7380" xml:space="preserve"><value>Most recent achievement</value></data>
   <data name="T_52a0b0c06d233a7e70f3" xml:space="preserve"><value>Rarest unlocked achievement</value></data>
   <data name="T_600b15d499baa6226529" xml:space="preserve"><value>Installed with LauncherLess</value></data>
+  <data name="T_9443ff69463ef46b44b1" xml:space="preserve"><value>Advanced options</value></data>
+  <data name="T_4f7d64017689437e6d93" xml:space="preserve"><value>Coming soon</value></data>
+  <data name="T_fcf82f90ade5a99bd245" xml:space="preserve"><value>Connect your account to import games.</value></data>
+  <data name="T_816979ce257bbb0e00d4" xml:space="preserve"><value>Return to your official account session and the library will update automatically.</value></data>
+  <data name="T_450793a1fe1f2223373d" xml:space="preserve"><value>Connection completed.</value></data>
+  <data name="T_bdda0a7754e55a2117e5" xml:space="preserve"><value>Library synchronized.</value></data>
+  <data name="T_785f99af543890e49d33" xml:space="preserve"><value>Library synchronized: {0} games.</value></data>
+  <data name="T_72021eb70e91b4d58254" xml:space="preserve"><value>Connecting…</value></data>
+  <data name="T_81dcb7314614aefd948e" xml:space="preserve"><value>Installed games remain saved when you disconnect.</value></data>
+  <data name="T_a36818b1abed877b4f20" xml:space="preserve"><value>Complete sign-in in this window; the library import will retry automatically.</value></data>
+  <data name="T_8d7af400f1b871da2b27" xml:space="preserve"><value>Games saved · connect to update</value></data>
+  <data name="T_bf8a9eab9e7e141bfb81" xml:space="preserve"><value>Reconnect</value></data>
+  <data name="T_1a2303ede07493acc7ca" xml:space="preserve"><value>Connect</value></data>
+  <data name="T_8d261a372fde1461cc4a" xml:space="preserve"><value>Sync</value></data>
+  <data name="T_030d029116a12b303592" xml:space="preserve"><value>Connected games</value></data>
+  <data name="T_3903f0e1aeef43477a19" xml:space="preserve"><value>Connected account</value></data>
+  <data name="T_e269fd312c823fdf1a0a" xml:space="preserve"><value>No library imported yet</value></data>
+  <data name="T_6e8930a322756135f5e4" xml:space="preserve"><value>Last synced: {0}</value></data>
+  <data name="T_f5dab7b37bef02904d10" xml:space="preserve"><value>Not yet synchronized</value></data>
+  <data name="T_1d7c89e1235cee7aedf7" xml:space="preserve"><value>Network connection required</value></data>
+  <data name="T_969419c51a5bec874489" xml:space="preserve"><value>Authorize downloads</value></data>
+  <data name="T_4c66f55af64b443362ab" xml:space="preserve"><value>Steam game details privacy</value></data>
+  <data name="T_940f23bd2b4eaf5a0051" xml:space="preserve"><value>Library pending import</value></data>
+  <data name="T_0d1f5f11cb699295b05a" xml:space="preserve"><value>Reconnect to update your library</value></data>
+  <data name="T_ed427b2c1938c8456fdb" xml:space="preserve"><value>{0} games imported</value></data>
+  <data name="T_4d1082b5f95d9230eb95" xml:space="preserve"><value>{0} games saved · connect to update</value></data>
+  <data name="T_5770a1117e02b0edc2a6" xml:space="preserve"><value>Connection cancelled.</value></data>
+  <data name="T_df3b7652dcd06b5b808a" xml:space="preserve"><value>Sync cancelled.</value></data>
+  <data name="T_559a996adc1f70af99a4" xml:space="preserve"><value>Disconnected from {0}. Your imported games are kept.</value></data>
+  <data name="T_26639e78325224c94978" xml:space="preserve"><value>Change account</value></data>
+  <data name="T_51bfffbcdbcfbc009e0b" xml:space="preserve"><value>Connection details</value></data>
+  <data name="T_afd0ed87556397619ef8" xml:space="preserve"><value>Imported games and available playtime are kept on this device.</value></data>
+  <data name="T_a211de2d4be01ebe5300" xml:space="preserve"><value>Steam imports your library through the official sign-in. The API key is an optional alternative.</value></data>
+  <data name="T_e66f3f203d67512d3178" xml:space="preserve"><value>Steam profile privacy can hide game details from library imports.</value></data>
+  <data name="T_8449e09f3967c29fb2ce" xml:space="preserve"><value>Epic imports your account library. You can limit it to games already installed.</value></data>
+  <data name="T_15a8ad62ab9e6b9919b0" xml:space="preserve"><value>GOG imports owned games and available playtime, but not achievements.</value></data>
+  <data name="T_2542b7320b8c5e97e007" xml:space="preserve"><value>GOG download authorization is separate from library sync.</value></data>
+  <data name="T_7ea905ada5f499be6e9b" xml:space="preserve"><value>Importing the GOG library… {0}%</value></data>
+  <data name="T_c03456f7ff7a3ebffab5" xml:space="preserve"><value>Reconnect to GOG to update this library.</value></data>
+  <data name="T_d88804cbadb9e6c84a75" xml:space="preserve"><value>Sign in on the official GOG page. The library imports automatically when your account is verified.</value></data>
+  <data name="T_39fc21d75c8781ff56b7" xml:space="preserve"><value>Syncing the Steam library.</value></data>
+  <data name="T_e6444efc0beb90ff57b1" xml:space="preserve"><value>Syncing the Steam library: {0}%</value></data>
 </root>

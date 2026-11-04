@@ -53,7 +53,7 @@ public sealed partial class LibraryStore
     }
 
     private static string[] ConnectionPreferenceKeys(string provider) => provider == "Steam"
-        ? ["steam.webSession.protected.v1", "steam.libraryAuth.method", "steam.apiKey.protected", "steam.id", "achievement.profile.Steam"]
+        ? ["steam.webSession.protected.v1", "steam.libraryAuth.method", "steam.libraryAuth.needsReconnect", "steam.apiKey.protected", "steam.id", "achievement.profile.Steam"]
         : [$"achievement.profile.{provider}"];
 
     public async Task<(string AccountId, string Name)?> GetStorefrontAccountAsync(string provider, CancellationToken ct = default)

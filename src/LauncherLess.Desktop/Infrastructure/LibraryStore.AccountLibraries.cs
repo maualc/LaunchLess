@@ -5,11 +5,28 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public sealed partial class LibraryStore
 {
+    public async Task<AccountLibrarySummary> GetAccountLibrarySummaryAsync(string provider, CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT a.IsActive,a.DisplayName,a.LastSuccessfulSyncUtc,
+                (SELECT COUNT(*) FROM GameCopyOwnership o JOIN GameCopies c ON c.Id=o.GameCopyId
+                 WHERE o.AccountId=a.Id AND o.IsPresent=1 AND c.IsRetired=0)
+            FROM ProviderAccounts a WHERE a.Provider=$provider ORDER BY a.IsActive DESC,a.LastSuccessfulSyncUtc DESC LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("$provider", provider);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) return new(false, false, null, 0, null);
+        DateTimeOffset? syncedAt = reader.IsDBNull(2) ? null : DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture);
+        return new(syncedAt is not null, reader.GetInt64(0) != 0, reader.GetString(1), checked((int)reader.GetInt64(3)), syncedAt);
+    }
+
     public async Task<string> GetAccountLibraryStatusAsync(string provider, CancellationToken ct = default)
     {
         await using var connection = await OpenAsync(ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT DisplayName,LastSuccessfulSyncUtc,(SELECT COUNT(*) FROM GameCopyOwnership o WHERE o.AccountId=a.Id AND o.IsPresent=1) FROM ProviderAccounts a WHERE Provider=$provider AND IsActive=1 LIMIT 1;";
+        command.CommandText = "SELECT DisplayName,LastSuccessfulSyncUtc,(SELECT COUNT(*) FROM GameCopyOwnership o JOIN GameCopies c ON c.Id=o.GameCopyId WHERE o.AccountId=a.Id AND o.IsPresent=1 AND c.IsRetired=0) FROM ProviderAccounts a WHERE Provider=$provider AND IsActive=1 LIMIT 1;";
         command.Parameters.AddWithValue("$provider", provider);
         await using var reader = await command.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct)) return "Ninguna biblioteca de cuenta importada";

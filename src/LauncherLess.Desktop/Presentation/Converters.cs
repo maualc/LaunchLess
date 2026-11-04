@@ -1,7 +1,10 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace LauncherLess.Desktop.Presentation;
 
@@ -42,6 +45,37 @@ public sealed class CollectionLabelConverter : IValueConverter
         LauncherLess.Desktop.ViewModels.MainViewModel.RockstarSourceFilter => "Rockstar Games",
         _ => value
     };
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+public sealed class ConnectionLogoGeometryConverter : IValueConverter
+{
+    private readonly Dictionary<string, Geometry?> _cache = new(StringComparer.OrdinalIgnoreCase);
+
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (value is not string name || string.IsNullOrWhiteSpace(name)) return Binding.DoNothing;
+        if (_cache.TryGetValue(name, out var cached)) return cached ?? Binding.DoNothing;
+        try
+        {
+            var uri = new Uri($"/LauncherLess;component/Assets/Connections/{name}.svg", UriKind.Relative);
+            using var stream = System.Windows.Application.GetResourceStream(uri)?.Stream;
+            if (stream is null) return Binding.DoNothing;
+            var document = XDocument.Load(stream);
+            var group = new GeometryGroup { FillRule = FillRule.Nonzero };
+            foreach (var path in document.Descendants().Where(element => element.Name.LocalName == "path"))
+                if (path.Attribute("d")?.Value is { Length: > 0 } data) group.Children.Add(Geometry.Parse(data));
+            group.Freeze();
+            _cache[name] = group;
+            return group;
+        }
+        catch (Exception error) when (error is IOException or XmlException or FormatException or InvalidOperationException)
+        {
+            _cache[name] = null;
+            return Binding.DoNothing;
+        }
+    }
+
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 

@@ -845,23 +845,215 @@ public partial class MainWindow : Window
             return;
         }
 
-        SyncSteamButton.IsEnabled = false;
+        var keyBox = FindDescendant<PasswordBox>(ConnectionsScroll);
+        var card = _viewModel.ConnectionCards.First(item => item.Provider == "Steam");
+        card.IsBusy = true;
+        card.HasOperationError = false;
+        card.OperationStatus = LocalizationService.Translate("Syncing the Steam library.");
         try
         {
             await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
-            var imported = await _viewModel.SyncSteamLibraryAsync(SteamApiKeyInput.Password, _viewModel.SteamProfileId.Trim(), _exitCancellation.Token);
-            SteamApiKeyInput.Clear();
+            var imported = await _viewModel.SyncSteamLibraryAsync(keyBox?.Password ?? "", _viewModel.SteamProfileId.Trim(), _exitCancellation.Token,
+                message => UpdateConnectionProgress(card, message));
+            if (keyBox is not null) keyBox.Clear();
             if (_viewModel.IsSteamConnected) await _syncCoordinator.RecordManualLibrarySuccessAsync("Steam", imported);
+            card.OperationStatus = LocalizationService.Format("Library synchronized: {0} games.", imported);
+            await _viewModel.RefreshConnectionCardsAsync(_exitCancellation.Token);
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception exception)
         {
-            MessageBox.Show(this, exception.Message, "No se pudo conectar con Steam", MessageBoxButton.OK, MessageBoxImage.Information);
+            card.OperationStatus = LocalizationService.Translate(exception.Message);
+            card.HasOperationError = true;
+            await _viewModel.RefreshConnectionCardsAsync(CancellationToken.None);
         }
         finally
         {
-            SyncSteamButton.IsEnabled = true;
+            card.IsBusy = false;
         }
+    }
+
+    private async void ConnectionPrimaryAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string provider }) return;
+        var card = _viewModel.ConnectionCards.First(item => item.Provider == provider);
+        if (!card.CanRunAction) return;
+        card.IsBusy = true;
+        card.HasOperationError = false;
+        card.OperationStatus = LocalizationService.Translate("Connecting…");
+        try
+        {
+            if (provider == "Steam" && card.IsConnected)
+            {
+                await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
+                var count = await _viewModel.SyncSteamInBackgroundAsync(_exitCancellation.Token,
+                    message => UpdateConnectionProgress(card, message));
+                await _syncCoordinator.RecordManualLibrarySuccessAsync("Steam", count, _exitCancellation.Token);
+                card.OperationStatus = LocalizationService.Format("Library synchronized: {0} games.", count);
+            }
+            else if (provider == "Epic" && card.IsConnected)
+            {
+                await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
+                var epicCount = await _viewModel.SyncEpicAsync(_exitCancellation.Token, connectionProgress: message => UpdateConnectionProgress(card, message));
+                if (epicCount is { } count)
+                {
+                    await _syncCoordinator.RecordManualLibrarySuccessAsync("Epic", count, _exitCancellation.Token);
+                }
+                if (epicCount is { } successfulCount && !_viewModel.EpicLastOperationFailed)
+                    card.OperationStatus = LocalizationService.Format("Library synchronized: {0} games.", successfulCount);
+                else
+                {
+                    card.OperationStatus = _viewModel.EpicStatus;
+                    card.HasOperationError = _viewModel.EpicLastOperationFailed;
+                }
+            }
+            else if (provider == "GOG" && card.IsConnected)
+            {
+                await using var attempt = _storeAuthenticationCoordinator.TryBegin("GOG", _exitCancellation.Token)
+                    ?? throw new InvalidOperationException("Ya hay una conexión de GOG en curso.");
+                await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(attempt.Token);
+                var dialog = new StoreAccountWindow("GOG", autoImport: true) { Owner = this };
+                dialog.ProgressChanged += message => UpdateConnectionProgress(card, message);
+                if (dialog.ShowDialog() == true && dialog.Result is { } snapshot)
+                {
+                    await _viewModel.ImportAccountLibraryAsync(snapshot, attempt.Token, throwOnFailure: true);
+                    card.OperationStatus = LocalizationService.Translate("Library synchronized.");
+                }
+                else if (dialog.RequiresReauthentication)
+                {
+                    _viewModel.MarkGogReconnectRequired();
+                    card.OperationStatus = LocalizationService.Translate("Reconnect to GOG to update this library.");
+                    card.HasOperationError = true;
+                }
+                else card.OperationStatus = LocalizationService.Translate("Sync cancelled.");
+            }
+            else
+            {
+                var connected = await ConnectProviderAsync(provider, progress: message => UpdateConnectionProgress(card, message));
+                if (!connected && provider == "GOG" && _viewModel.GogLibraryNeedsReconnect)
+                {
+                    card.OperationStatus = LocalizationService.Translate("Reconnect to GOG to update this library.");
+                    card.HasOperationError = true;
+                }
+                else if (!card.HasOperationError)
+                    card.OperationStatus = LocalizationService.Translate(connected ? "Connection completed." : "Connection cancelled.");
+            }
+            await _viewModel.RefreshConnectionCardsAsync(_exitCancellation.Token);
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            card.OperationStatus = LocalizationService.Translate(error.Message);
+            card.HasOperationError = true;
+            await _viewModel.RefreshConnectionCardsAsync(CancellationToken.None);
+        }
+        finally { card.IsBusy = false; }
+    }
+
+    private void UpdateConnectionProgress(ConnectionCardViewModel card, string status)
+    {
+        if (card.Provider != "GOG")
+        {
+            card.OperationStatus = status;
+            card.HasOperationError = false;
+            return;
+        }
+        if (status.StartsWith("ImportProgress:", StringComparison.Ordinal)
+            && int.TryParse(status.AsSpan("ImportProgress:".Length), out var progress))
+            card.OperationStatus = LocalizationService.Format("Importing the GOG library… {0}%", Math.Clamp(progress, 0, 100));
+        else if (status.StartsWith("ImportRejected:AuthenticationRequired|", StringComparison.Ordinal)
+            || status == "ReauthenticationRequired")
+        {
+            _viewModel.MarkGogReconnectRequired();
+            card.OperationStatus = LocalizationService.Translate("Reconnect to GOG to update this library.");
+            card.HasOperationError = true;
+        }
+        else if (status.StartsWith("ImportRejected:", StringComparison.Ordinal) || status.StartsWith("ImportFailed|", StringComparison.Ordinal))
+        {
+            var separator = status.IndexOf('|');
+            card.OperationStatus = separator >= 0 ? LocalizationService.Translate(status[(separator + 1)..]) : LocalizationService.Translate("La tienda no devolvió una biblioteca válida. Comprueba la sesión y vuelve a intentar; los juegos guardados se conservan.");
+            card.HasOperationError = true;
+        }
+        else if (status is "ImportStarted" or "BrowserReady")
+        {
+        card.OperationStatus = LocalizationService.Translate("Connecting…");
+            card.HasOperationError = false;
+        }
+        else if (status == "LibraryRead")
+        {
+            card.OperationStatus = LocalizationService.Translate("Library synchronized.");
+            card.HasOperationError = false;
+        }
+        else if (status.StartsWith("ImportProgress:", StringComparison.Ordinal)) card.HasOperationError = false;
+    }
+
+    private async void ConnectionDisconnect_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string provider }) return;
+        var card = _viewModel.ConnectionCards.First(item => item.Provider == provider);
+        if (card.IsBusy) return;
+        card.IsBusy = true;
+        card.HasOperationError = false;
+        try
+        {
+            await DisconnectStorefrontAccountAsync(provider);
+            card.OperationStatus = LocalizationService.Format("Disconnected from {0}. Your imported games are kept.", provider);
+            await _viewModel.RefreshConnectionCardsAsync(_exitCancellation.Token);
+        }
+        catch (Exception error) { card.OperationStatus = LocalizationService.Translate(error.Message); card.HasOperationError = true; }
+        finally { card.IsBusy = false; }
+    }
+
+    private async void ConnectGogDownloads_Click(object sender, RoutedEventArgs e) => await ConnectGogDownloadsInteractivelyAsync();
+
+    private async void ChangeConnectionAccount_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string provider }) return;
+        var card = _viewModel.ConnectionCards.First(item => item.Provider == provider);
+        if (card.IsBusy) return;
+        card.IsBusy = true;
+        card.HasOperationError = false;
+        card.OperationStatus = LocalizationService.Translate("Connecting…");
+        try
+        {
+            var changed = await ConnectProviderAsync(provider, changeAccount: true,
+                progress: message => UpdateConnectionProgress(card, message));
+            if (!changed && provider == "GOG" && _viewModel.GogLibraryNeedsReconnect)
+            {
+                card.OperationStatus = LocalizationService.Translate("Reconnect to GOG to update this library.");
+                card.HasOperationError = true;
+            }
+            else if (!card.HasOperationError)
+                card.OperationStatus = LocalizationService.Translate(changed ? "Connection completed." : "Connection cancelled.");
+            await _viewModel.RefreshConnectionCardsAsync(_exitCancellation.Token);
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            card.OperationStatus = LocalizationService.Translate(error.Message);
+            card.HasOperationError = true;
+            await _viewModel.RefreshConnectionCardsAsync(CancellationToken.None);
+        }
+        finally { card.IsBusy = false; }
+    }
+
+    private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (var index = 0; index < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, index);
+            if (child is T found) return found;
+            if (FindDescendant<T>(child) is { } nested) return nested;
+        }
+        return null;
+    }
+
+    private void ConnectionsScroll_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var available = Math.Min(1200, e.NewSize.Width);
+        var columns = available >= 1000 ? 2 : 1;
+        _viewModel.ConnectionToolColumns = columns;
+        _viewModel.ConnectionCardWidth = Math.Max(260, columns == 2 ? (available - 28) / 2 : available - 14);
     }
 
     private async void DisconnectSteam_Click(object sender, RoutedEventArgs e)
@@ -872,20 +1064,12 @@ public partial class MainWindow : Window
 
     private async void ScanInstalledStores_Click(object sender, RoutedEventArgs e)
     {
-        if (_viewModel.IsLoading || _viewModel.IsEpicBusy)
+        if (_viewModel.IsLoading || _viewModel.IsEpicBusy || _viewModel.IsInstalledScanBusy)
         {
             return;
         }
 
-        ScanInstalledStoresButton.IsEnabled = false;
-        try
-        {
-            await _viewModel.ScanInstalledStoreGamesAsync();
-        }
-        finally
-        {
-            ScanInstalledStoresButton.IsEnabled = true;
-        }
+        await _viewModel.ScanInstalledStoreGamesAsync();
     }
 
     private void OpenSteamKeyPage_Click(object sender, RequestNavigateEventArgs e)

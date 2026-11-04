@@ -19,13 +19,20 @@ public sealed class StoreAccountWindow : Window
     private readonly CancellationTokenSource _cancellation = new();
     private bool _closed;
     private bool _isImporting;
+    private readonly bool _autoImport;
+    private readonly bool _forceSignIn;
+    private bool _waitingForLogin;
+    private DateTimeOffset _lastAutoRetryUtc;
     public AccountLibrarySnapshot? Result { get; private set; }
+    public bool RequiresReauthentication { get; private set; }
     public event Action<string>? ProgressChanged;
 
-    public StoreAccountWindow(string provider)
+    public StoreAccountWindow(string provider, bool autoImport = false, bool forceSignIn = false)
     {
         if (provider != "GOG") throw new ArgumentException("Proveedor no compatible", nameof(provider));
         _provider = provider;
+        _autoImport = autoImport;
+        _forceSignIn = forceSignIn;
         _browser = new StoreWebViewHost(provider, "library-sign-in");
         Title = LocalizationService.Translate("Conectar GOG");
         Width = 920; Height = 760; MinWidth = 640; MinHeight = 540; WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -33,7 +40,13 @@ public sealed class StoreAccountWindow : Window
         var grid = new Grid { Margin = new Thickness(16) };
         grid.RowDefinitions.Add(new() { Height = GridLength.Auto }); grid.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) }); grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
         var instructions = new StackPanel();
-        instructions.Children.Add(new TextBlock { Text = LocalizationService.Translate("Inicia sesión en el formulario oficial y pulsa Importar biblioteca."), FontSize = 17, TextWrapping = TextWrapping.Wrap });
+        instructions.Children.Add(new TextBlock
+        {
+            Text = LocalizationService.Translate(_autoImport
+                ? "Sign in on the official GOG page. The library imports automatically when your account is verified."
+                : "Inicia sesión en el formulario oficial y pulsa Importar biblioteca."),
+            FontSize = 17, TextWrapping = TextWrapping.Wrap
+        });
         instructions.Children.Add(_status); grid.Children.Add(instructions);
         Grid.SetRow(_browser, 1); grid.Children.Add(_browser);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
@@ -45,6 +58,12 @@ public sealed class StoreAccountWindow : Window
         {
             if (!_closed) _status.Text = LocalizationService.Translate("Google requiere un navegador externo. Para importar GOG en esta ventana, utiliza el acceso oficial de GOG con correo y contraseña.");
         };
+        _browser.OfficialPageCompleted += core =>
+        {
+            if (!_autoImport || !_waitingForLogin || _closed || _isImporting || DateTimeOffset.UtcNow - _lastAutoRetryUtc < TimeSpan.FromSeconds(3)) return;
+            _lastAutoRetryUtc = DateTimeOffset.UtcNow;
+            _ = ImportLibraryAsync();
+        };
         _browser.NavigationRejected += () => { if (!_closed) _status.Text = LocalizationService.Translate("Utiliza el formulario oficial de GOG; las páginas externas no se abren en esta ventana."); };
         Closed += (_, _) => { _closed = true; _cancellation.Cancel(); _browser.Dispose(); _cancellation.Dispose(); };
     }
@@ -55,16 +74,27 @@ public sealed class StoreAccountWindow : Window
     {
         try
         {
-            await _browser.InitializeAsync(new Uri(LoginUrl), cancellationToken: _cancellation.Token);
+            await _browser.InitializeAsync(new Uri(LoginUrl), cancellationToken: _cancellation.Token, clearSession: _forceSignIn);
             if (_closed) return;
             _status.Text = LocalizationService.Translate("La sesión web se guarda en este equipo. LauncherLess no solicita tu contraseña fuera del formulario oficial.");
             _import.IsEnabled = true; _reset.IsEnabled = true;
             ProgressChanged?.Invoke("BrowserReady");
+            if (_autoImport) await ImportLibraryAsync();
         }
-        catch { if (!_closed) _status.Text = LocalizationService.Translate("No se pudo abrir el navegador de acceso. Comprueba que Microsoft Edge WebView2 Runtime está instalado."); }
+        catch
+        {
+            if (_closed) return;
+            _status.Text = LocalizationService.Translate("No se pudo abrir el navegador de acceso. Comprueba que Microsoft Edge WebView2 Runtime está instalado.");
+            ProgressChanged?.Invoke("ImportFailed|" + _status.Text);
+        }
     }
 
     private async void ImportAsync(object sender, RoutedEventArgs e)
+    {
+        await ImportLibraryAsync();
+    }
+
+    private async Task ImportLibraryAsync()
     {
         if (_closed || _isImporting || _browser.Browser.CoreWebView2 is null) return;
         _isImporting = true;
@@ -80,16 +110,49 @@ public sealed class StoreAccountWindow : Window
             using var handler = new HttpClientHandler { CookieContainer = cookies, UseCookies = true, AllowAutoRedirect = false };
             using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
             var client = new AccountLibraryClient(http);
-            var progress = new Progress<int>(percent => { if (!_closed) _status.Text = LocalizationService.Translate("Leyendo tu biblioteca. Los juegos guardados se conservan si la conexión falla…") + $" ({percent}%)"; });
+            var progress = new Progress<int>(percent =>
+            {
+                if (_closed) return;
+                _status.Text = LocalizationService.Translate("Leyendo tu biblioteca. Los juegos guardados se conservan si la conexión falla…") + $" ({percent}%)";
+                ProgressChanged?.Invoke($"ImportProgress:{percent}");
+            });
             var result = await Task.Run(() => client.ReadGogAsync(_cancellation.Token, progress), _cancellation.Token);
             if (_closed) return;
+            _waitingForLogin = false;
+            RequiresReauthentication = false;
             ProgressChanged?.Invoke("LibraryRead"); Result = result; DialogResult = true;
         }
         catch (OperationCanceledException) when (_cancellation.IsCancellationRequested) { }
-        catch (OperationCanceledException) { if (!_closed) _status.Text = LocalizationService.Translate("La tienda tardó demasiado en responder. Vuelve a intentar la importación."); }
-        catch (AccountLibraryException exception) { ProgressChanged?.Invoke("ImportRejected:" + exception.Code); if (!_closed) _status.Text = exception.Message; }
-        catch (InvalidOperationException exception) { ProgressChanged?.Invoke("ImportRejected:InvalidInventory"); if (!_closed) _status.Text = exception.Message; }
-        catch { ProgressChanged?.Invoke("InvalidResponse"); if (!_closed) _status.Text = LocalizationService.Translate("La tienda no devolvió una biblioteca válida. Comprueba la sesión y vuelve a intentar; los juegos guardados se conservan."); }
+        catch (OperationCanceledException)
+        {
+            if (!_closed)
+            {
+                _status.Text = LocalizationService.Translate("La tienda tardó demasiado en responder. Vuelve a intentar la importación.");
+                ProgressChanged?.Invoke("ImportFailed|" + _status.Text);
+            }
+        }
+        catch (AccountLibraryException exception)
+        {
+            RequiresReauthentication = exception.Code is "Http401" or "Http403";
+            _waitingForLogin = _autoImport && RequiresReauthentication;
+            ProgressChanged?.Invoke("ImportRejected:" + (RequiresReauthentication ? "AuthenticationRequired" : exception.Code) + "|" + exception.Message);
+            if (!_closed) _status.Text = exception.Message + (_waitingForLogin ? " " + LocalizationService.Translate("Complete sign-in in this window; the library import will retry automatically.") : "");
+        }
+        catch (InvalidOperationException exception)
+        {
+            RequiresReauthentication = exception.Message.StartsWith("Inicia sesión en GOG", StringComparison.Ordinal);
+            _waitingForLogin = _autoImport && RequiresReauthentication;
+            ProgressChanged?.Invoke("ImportRejected:" + (RequiresReauthentication ? "AuthenticationRequired" : "InvalidInventory") + "|" + exception.Message);
+            if (!_closed) _status.Text = exception.Message + (_waitingForLogin ? " " + LocalizationService.Translate("Complete sign-in in this window; the library import will retry automatically.") : "");
+        }
+        catch (Exception)
+        {
+            if (!_closed)
+            {
+                _status.Text = LocalizationService.Translate("La tienda no devolvió una biblioteca válida. Comprueba la sesión y vuelve a intentar; los juegos guardados se conservan.");
+                ProgressChanged?.Invoke("ImportFailed|" + _status.Text);
+            }
+        }
         finally { _isImporting = false; if (!_closed) { _import.IsEnabled = true; _reset.IsEnabled = true; } }
     }
 

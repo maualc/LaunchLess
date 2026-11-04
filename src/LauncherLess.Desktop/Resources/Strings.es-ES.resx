@@ -3553,4 +3553,46 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_5f66282c931e2ceb7380" xml:space="preserve"><value>Logro más reciente</value></data>
   <data name="T_52a0b0c06d233a7e70f3" xml:space="preserve"><value>Logro desbloqueado más raro</value></data>
   <data name="T_600b15d499baa6226529" xml:space="preserve"><value>Instalado con LauncherLess</value></data>
+  <data name="T_9443ff69463ef46b44b1" xml:space="preserve"><value>Opciones avanzadas</value></data>
+  <data name="T_4f7d64017689437e6d93" xml:space="preserve"><value>Próximamente</value></data>
+  <data name="T_fcf82f90ade5a99bd245" xml:space="preserve"><value>Conecta tu cuenta para importar juegos.</value></data>
+  <data name="T_816979ce257bbb0e00d4" xml:space="preserve"><value>Vuelve a iniciar sesión en la ventana oficial y la biblioteca se actualizará automáticamente.</value></data>
+  <data name="T_450793a1fe1f2223373d" xml:space="preserve"><value>Conexión completada.</value></data>
+  <data name="T_bdda0a7754e55a2117e5" xml:space="preserve"><value>Biblioteca sincronizada.</value></data>
+  <data name="T_785f99af543890e49d33" xml:space="preserve"><value>Biblioteca sincronizada: {0} juegos.</value></data>
+  <data name="T_72021eb70e91b4d58254" xml:space="preserve"><value>Conectando…</value></data>
+  <data name="T_81dcb7314614aefd948e" xml:space="preserve"><value>Los juegos importados se conservan al desconectar.</value></data>
+  <data name="T_a36818b1abed877b4f20" xml:space="preserve"><value>Completa el acceso en esta ventana; la importación se reintentará automáticamente.</value></data>
+  <data name="T_8d7af400f1b871da2b27" xml:space="preserve"><value>Juegos guardados · conecta para actualizar</value></data>
+  <data name="T_bf8a9eab9e7e141bfb81" xml:space="preserve"><value>Reconectar</value></data>
+  <data name="T_1a2303ede07493acc7ca" xml:space="preserve"><value>Conectar</value></data>
+  <data name="T_8d261a372fde1461cc4a" xml:space="preserve"><value>Sincronizar</value></data>
+  <data name="T_030d029116a12b303592" xml:space="preserve"><value>juegos importados</value></data>
+  <data name="T_3903f0e1aeef43477a19" xml:space="preserve"><value>Cuenta conectada</value></data>
+  <data name="T_e269fd312c823fdf1a0a" xml:space="preserve"><value>Aún no se ha importado la biblioteca</value></data>
+  <data name="T_6e8930a322756135f5e4" xml:space="preserve"><value>Última sincronización: {0}</value></data>
+  <data name="T_f5dab7b37bef02904d10" xml:space="preserve"><value>Aún no se ha sincronizado</value></data>
+  <data name="T_1d7c89e1235cee7aedf7" xml:space="preserve"><value>Se necesita conexión a internet</value></data>
+  <data name="T_969419c51a5bec874489" xml:space="preserve"><value>Autorizar descargas</value></data>
+  <data name="T_4c66f55af64b443362ab" xml:space="preserve"><value>privacidad de los detalles de juegos</value></data>
+  <data name="T_940f23bd2b4eaf5a0051" xml:space="preserve"><value>Biblioteca pendiente de importar</value></data>
+  <data name="T_0d1f5f11cb699295b05a" xml:space="preserve"><value>Vuelve a conectar para actualizar tu biblioteca</value></data>
+  <data name="T_ed427b2c1938c8456fdb" xml:space="preserve"><value>{0} juegos importados</value></data>
+  <data name="T_4d1082b5f95d9230eb95" xml:space="preserve"><value>Juegos guardados: {0} · conecta para actualizar</value></data>
+  <data name="T_5770a1117e02b0edc2a6" xml:space="preserve"><value>Conexión cancelada.</value></data>
+  <data name="T_df3b7652dcd06b5b808a" xml:space="preserve"><value>Sincronización cancelada.</value></data>
+  <data name="T_559a996adc1f70af99a4" xml:space="preserve"><value>Se desconectó {0}. Los juegos importados se conservan.</value></data>
+  <data name="T_26639e78325224c94978" xml:space="preserve"><value>Cambiar cuenta</value></data>
+  <data name="T_51bfffbcdbcfbc009e0b" xml:space="preserve"><value>Detalles de la conexión</value></data>
+  <data name="T_afd0ed87556397619ef8" xml:space="preserve"><value>Los juegos importados y el tiempo de juego disponible se guardan en este equipo.</value></data>
+  <data name="T_a211de2d4be01ebe5300" xml:space="preserve"><value>Steam importa tu biblioteca mediante el acceso oficial. La clave API es una alternativa opcional.</value></data>
+  <data name="T_e66f3f203d67512d3178" xml:space="preserve"><value>La privacidad del perfil de Steam puede ocultar los detalles de los juegos importados.</value></data>
+  <data name="T_8449e09f3967c29fb2ce" xml:space="preserve"><value>Epic importa la biblioteca de tu cuenta. Puedes limitarla a los juegos que ya estén instalados.</value></data>
+  <data name="T_15a8ad62ab9e6b9919b0" xml:space="preserve"><value>GOG importa los juegos adquiridos y el tiempo de juego disponible, pero no los logros.</value></data>
+  <data name="T_2542b7320b8c5e97e007" xml:space="preserve"><value>La autorización de descargas de GOG es independiente de la sincronización de la biblioteca.</value></data>
+  <data name="T_7ea905ada5f499be6e9b" xml:space="preserve"><value>Importando la biblioteca de GOG… {0}%</value></data>
+  <data name="T_c03456f7ff7a3ebffab5" xml:space="preserve"><value>Vuelve a conectar GOG para actualizar esta biblioteca.</value></data>
+  <data name="T_d88804cbadb9e6c84a75" xml:space="preserve"><value>Inicia sesión en la página oficial de GOG. La biblioteca se importará automáticamente cuando se verifique tu cuenta.</value></data>
+  <data name="T_39fc21d75c8781ff56b7" xml:space="preserve"><value>Sincronizando la biblioteca de Steam.</value></data>
+  <data name="T_e6444efc0beb90ff57b1" xml:space="preserve"><value>Sincronizando la biblioteca de Steam: {0}%</value></data>
 </root>

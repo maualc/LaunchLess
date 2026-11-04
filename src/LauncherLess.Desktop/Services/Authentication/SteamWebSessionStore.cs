@@ -77,7 +77,7 @@ public sealed class SteamWebSessionStore(LibraryStore store)
         catch (CryptographicException) { }
         using var shopping = new Storefronts.StorefrontSessionManager(store);
         var shoppingProfile = (await shopping.GetAsync("Steam", ct)).ProfileId;
-        await store.DeletePreferencesAsync([PreferenceKey, "steam.apiKey.protected", "steam.id", "steam.libraryAuth.method"], ct);
+        await store.DeletePreferencesAsync([PreferenceKey, "steam.apiKey.protected", "steam.id", "steam.libraryAuth.method", "steam.libraryAuth.needsReconnect"], ct);
         if (previous is not null && previous.ProfileId != shoppingProfile) TryDeleteWebProfile(previous.ProfileId);
     }
 
