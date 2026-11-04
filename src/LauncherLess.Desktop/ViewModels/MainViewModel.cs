@@ -164,15 +164,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<ConnectionCardViewModel> ConnectionCards { get; } = CreateConnectionCards();
     private static ObservableCollection<ConnectionCardViewModel> CreateConnectionCards()
     {
-        var cards = new ObservableCollection<ConnectionCardViewModel>();
-        cards.Add(new ConnectionCardViewModel("Steam", "Steam", "steam", true));
-        cards.Add(new ConnectionCardViewModel("Epic", "Epic Games", "epicgames", true));
-        cards.Add(new ConnectionCardViewModel("GOG", "GOG", "gogdotcom", true));
-        cards.Add(new ConnectionCardViewModel("EA", "EA", "ea", false));
-        cards.Add(new ConnectionCardViewModel("Ubisoft", "Ubisoft Connect", "ubisoft", false));
-        cards.Add(new ConnectionCardViewModel("Rockstar", "Rockstar Games", "rockstargames", false));
-        cards.Add(new ConnectionCardViewModel("Amazon", "Amazon Games", "amazon", false));
-        return cards;
+        return new(LauncherLess.Desktop.Services.Storefronts.ConnectionProviderRegistry.All
+            .Select(provider => new ConnectionCardViewModel(provider.Id, provider.Name, provider.LogoAsset, provider.ConnectionAvailable)));
     }
     private double _connectionCardWidth = 560;
     public double ConnectionCardWidth { get => _connectionCardWidth; set { if (Math.Abs(_connectionCardWidth - value) < 1) return; _connectionCardWidth = value; OnPropertyChanged(); } }
