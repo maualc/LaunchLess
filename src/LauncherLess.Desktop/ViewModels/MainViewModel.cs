@@ -619,14 +619,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 var collections = new[]
                 {
                     new LocalizedOption(LibraryStore.AllCollectionsId, LocalizationService.Translate("Todas las colecciones")),
-                    new LocalizedOption(SteamSourceFilter, LocalizationService.Translate("Origen: Steam")),
-                    new LocalizedOption(EpicSourceFilter, LocalizationService.Translate("Origen: Epic Games")),
-                    new LocalizedOption(GogSourceFilter, LocalizationService.Translate("Origen: GOG")),
-                    new LocalizedOption(RockstarSourceFilter, LocalizationService.Translate("Origen: Rockstar"))
+                    new LocalizedOption(SteamSourceFilter, LocalizationService.Translate("Steam")),
+                    new LocalizedOption(EpicSourceFilter, LocalizationService.Translate("Epic Games")),
+                    new LocalizedOption(GogSourceFilter, LocalizationService.Translate("GOG")),
+                    new LocalizedOption(RockstarSourceFilter, LocalizationService.Translate("Rockstar"))
                 }.Concat(snapshot.Collections.Select(name => new LocalizedOption(name, name))).ToArray();
                 if (!collections.Any(option => string.Equals(option.Id, SelectedCollection, StringComparison.Ordinal))) _selectedCollection = LibraryStore.AllCollectionsId;
                 Replace(CollectionFilters, collections);
                 OnPropertyChanged(nameof(SelectedCollection));
+                // Reapply after WPF has processed the collection reset; otherwise
+                // the selected filter can remain active while its display text is blank.
+                ScheduleLocalizedOptionSelectionRefresh();
             }
             finally { _applyingLibrary = false; }
             Replace(RecentlyPlayed, Profile.RecentlyPlayed);
@@ -745,8 +748,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         var collectionLabels = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [LibraryStore.AllCollectionsId] = "Todas las colecciones",
-            [SteamSourceFilter] = "Origen: Steam", [EpicSourceFilter] = "Origen: Epic Games",
-            [GogSourceFilter] = "Origen: GOG", [RockstarSourceFilter] = "Origen: Rockstar"
+            [SteamSourceFilter] = "Steam", [EpicSourceFilter] = "Epic Games",
+            [GogSourceFilter] = "GOG", [RockstarSourceFilter] = "Rockstar"
         };
         foreach (var option in CollectionFilters)
             if (collectionLabels.TryGetValue(option.Id, out var source))

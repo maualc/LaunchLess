@@ -95,7 +95,7 @@ public partial class MainWindow
                     Header = copy.DisplayLabel + " · " + CopyActionLabel(copy),
                     Icon = CreateLibraryContextMenuIcon(CopyActionIcon(capability.ActionId)),
                     IsEnabled = capability.Available,
-                    ToolTip = LocalizationService.Translate(capability.Reason)
+                    ToolTip = string.IsNullOrWhiteSpace(capability.Reason) ? null : LocalizationService.Translate(capability.Reason)
                 };
                 ToolTipService.SetShowOnDisabled(item, true);
                 item.Click += async (_, _) =>
@@ -119,7 +119,7 @@ public partial class MainWindow
                 Header = CopyActionLabel(copy),
                 Icon = CreateLibraryContextMenuIcon(CopyActionIcon(capability.ActionId)),
                 IsEnabled = capability.Available,
-                ToolTip = LocalizationService.Translate(capability.Reason)
+                ToolTip = string.IsNullOrWhiteSpace(capability.Reason) ? null : LocalizationService.Translate(capability.Reason)
             };
             ToolTipService.SetShowOnDisabled(item, true);
             item.Click += async (_, _) =>

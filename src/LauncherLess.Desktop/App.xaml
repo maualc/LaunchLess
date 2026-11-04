@@ -241,6 +241,9 @@
                 <Setter TargetName="ItemSurface" Property="Background" Value="{DynamicResource SelectedBrush}" />
                 <Setter TargetName="ItemSurface" Property="BorderBrush" Value="{DynamicResource SelectedBrush}" />
               </Trigger>
+              <Trigger Property="HasItems" Value="False">
+                <Setter TargetName="PART_Popup" Property="IsOpen" Value="False" />
+              </Trigger>
               <Trigger Property="HasItems" Value="True">
                 <Setter TargetName="SubmenuArrow" Property="Visibility" Value="Visible" />
               </Trigger>
