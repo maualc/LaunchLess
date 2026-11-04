@@ -40,8 +40,8 @@ public sealed partial class ControllerWindow
         SetNextPreviewArtwork();
         var isDetail = _detail is not null;
         var home = _screen == "Inicio" && !isDetail;
-        _background.Opacity = _accessibilitySettings.HighContrast ? 0 : isDetail ? .84 : home ? 1 : .12;
-        _scrim.Opacity = _accessibilitySettings.HighContrast ? 0 : isDetail ? .62 : home ? 1 : 0;
+        _background.Opacity = _accessibilitySettings.HighContrast ? 0 : isDetail ? .96 : home ? 1 : .12;
+        _scrim.Opacity = _accessibilitySettings.HighContrast ? 0 : isDetail ? .42 : home ? 1 : 0;
         AnimateGamePreview();
         _notice.Text = "";
 
@@ -98,12 +98,12 @@ public sealed partial class ControllerWindow
         _background.Source = null;
     }
 
-    private ImageSource? ResolveArtwork(string? source)
+    private ImageSource? ResolveArtwork(string? source, int decodeSize = 1600)
     {
         if (string.IsNullOrWhiteSpace(source)) return null;
         try
         {
-            return _images.Convert(source, typeof(ImageSource), 1600, CultureInfo.CurrentCulture) as ImageSource;
+            return _images.Convert(source, typeof(ImageSource), decodeSize, CultureInfo.CurrentCulture) as ImageSource;
         }
         catch (Exception error) when (error is IOException or UriFormatException or ArgumentException or InvalidOperationException)
         {
@@ -119,29 +119,48 @@ public sealed partial class ControllerWindow
         if (_detailPlayCopyId is null || game.Copies.All(copy => copy.Id != _detailPlayCopyId))
             _detailPlayCopyId = ChoosePlayCopy(game)?.Id;
 
-        var layout = new Grid { Margin = new Thickness(16, Math.Max(24, Height * .06), 16, 20), MinHeight = Math.Max(430, Height * .62) };
-        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.2, GridUnitType.Star) });
-        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
-        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-        var information = new StackPanel { VerticalAlignment = VerticalAlignment.Center, MaxWidth = Width * .57 };
-        information.Children.Add(RawText(game.Title, 46));
-        information.Children.Add(RawText(game.CopiesLabel + " · " + game.PlaytimeLabel, 20));
-        var description = new TextBlock
+        var layout = new Grid
         {
-            Text = LocalizationService.Translate("Cargando descripción…"), FontSize = 22, TextWrapping = TextWrapping.Wrap,
-            TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 118, Margin = new Thickness(0, 18, 0, 10)
+            Margin = new Thickness(22, Math.Max(24, Height * .055), 22, 24),
+            MinHeight = Math.Max(500, Height * .74)
         };
-        information.Children.Add(description);
-        var fullDescription = Button("Ver descripción", () => ShowFullDescription(game.Title, description.Text));
-        fullDescription.Visibility = Visibility.Collapsed;
-        information.Children.Add(fullDescription);
-        if (_partial) information.Children.Add(Text("Esta copia puede requerir teclado o ratón.", 18));
-        var informationSurface = new Border { Child = information, Padding = new Thickness(20), Margin = new Thickness(0, 0, 0, 12) };
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(informationSurface, UsesModernConsolePresentation);
-        Grid.SetColumn(informationSurface, 0); layout.Children.Add(informationSurface);
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.55, GridUnitType.Star) });
 
-        var actions = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var information = new StackPanel();
+        var identity = new Grid { Margin = new Thickness(0, 0, 0, 18) };
+        identity.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(118) });
+        identity.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+        identity.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var cover = new Border { Width = 110, Height = 146, ClipToBounds = true, BorderThickness = new Thickness(1) };
+        cover.SetResourceReference(BackgroundProperty, "RaisedBrush");
+        cover.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        var coverContent = new Grid();
+        var initials = RawText(game.Initials, 30);
+        initials.HorizontalAlignment = HorizontalAlignment.Center;
+        initials.VerticalAlignment = VerticalAlignment.Center;
+        coverContent.Children.Add(initials);
+        coverContent.Children.Add(new Image { Source = ResolveArtwork(game.ArtworkSource, 512), Stretch = System.Windows.Media.Stretch.UniformToFill });
+        cover.Child = coverContent;
+        identity.Children.Add(cover);
+
+        var titleInformation = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var title = RawText(game.Title, 34);
+        title.TextWrapping = TextWrapping.Wrap;
+        titleInformation.Children.Add(title);
+        var company = new TextBlock { FontSize = 17, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 0), Visibility = Visibility.Collapsed };
+        company.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+        titleInformation.Children.Add(company);
+        var source = RawText(game.CopiesLabel, 15);
+        source.TextWrapping = TextWrapping.Wrap;
+        source.Margin = new Thickness(0, 6, 0, 0);
+        titleInformation.Children.Add(source);
+        Grid.SetColumn(titleInformation, 2);
+        identity.Children.Add(titleInformation);
+        information.Children.Add(identity);
+
+        var actions = new StackPanel { Margin = new Thickness(0, 0, 0, 20) };
         var selectedCopy = game.Copies.FirstOrDefault(copy => copy.Id == _detailPlayCopyId);
         if (game.Copies.Count > 1)
         {
@@ -154,11 +173,13 @@ public sealed partial class ControllerWindow
                 _detailPlayCopyId = selected.Id;
                 _ = RefreshDetailActionAsync(game, selected, generation);
             });
-            selector.Row.Margin = new Thickness(0, 0, 0, 18);
+            selector.Row.Margin = new Thickness(0, 0, 0, 12);
             actions.Children.Add(selector.Row);
         }
 
-        var actionRow = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        var actionRow = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+        actionRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        actionRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(86) });
         if (selectedCopy is not null)
         {
             _detailPrimaryButton = AsyncButton(InitialActionLabel(selectedCopy), () => RunDetailPrimaryActionAsync(game, generation));
@@ -169,31 +190,72 @@ public sealed partial class ControllerWindow
             LauncherLess.Desktop.Presentation.ConsoleComponents.StylePrimaryButton(_detailPrimaryButton, UsesModernConsolePresentation);
             _detailPrimaryButton.SetResourceReference(ForegroundProperty, UsesModernConsolePresentation ? "AccentBrush" : "AccentTextBrush");
             _detailPrimaryButton.FontSize = 25;
-            _detailPrimaryButton.MinWidth = 220;
             _detailPrimaryButton.MinHeight = 64;
-            _detailPrimaryButton.Margin = new Thickness(0, 0, 12, 12);
+            _detailPrimaryButton.Margin = new Thickness(0, 0, 10, 0);
+            _detailPrimaryButton.HorizontalAlignment = HorizontalAlignment.Stretch;
             actionRow.Children.Add(_detailPrimaryButton);
             _ = RefreshDetailActionAsync(game, selectedCopy, generation);
         }
         var more = MoreActionsButton(game);
+        more.MinWidth = 78;
+        more.MinHeight = 64;
+        more.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Grid.SetColumn(more, 1);
         actionRow.Children.Add(more);
         actions.Children.Add(actionRow);
 
         var favorite = new CheckBox { Content = LocalizationService.Translate("Favorito"), IsChecked = game.IsFavorite,
-            MinHeight = 64, Padding = new Thickness(12, 8, 12, 8), HorizontalAlignment = HorizontalAlignment.Stretch };
+            MinHeight = 58, Padding = new Thickness(12, 8, 12, 8), HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(favorite, LocalizationService.Translate("Favorito"));
         AutomationProperties.SetHelpText(favorite, LocalizationService.Translate("Añade o quita este juego de tus favoritos."));
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleFilterCheckBox(favorite, UsesModernConsolePresentation);
         favorite.Click += (_, _) => _ = Safe(() => ToggleDetailFavoriteAsync(game, generation));
         actions.Children.Add(favorite);
+        if (_partial) actions.Children.Add(Text("Esta copia puede requerir teclado o ratón.", 17));
+        information.Children.Add(actions);
+
+        var details = new StackPanel();
+        details.Children.Add(RawText(LocalizationService.Translate("Información general"), 23));
+        details.Children.Add(RawText(game.PlaytimeLabel, 18));
+        details.Children.Add(RawText(game.LastPlayedLabel, 16));
+        var genres = new TextBlock { FontSize = 16, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
+        genres.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+        details.Children.Add(genres);
+        var release = new TextBlock { FontSize = 16, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 0), Visibility = Visibility.Collapsed };
+        release.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+        details.Children.Add(release);
+        var description = new TextBlock
+        {
+            Text = LocalizationService.Translate("Cargando descripción…"), FontSize = 17, TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 96, Margin = new Thickness(0, 12, 0, 0)
+        };
+        details.Children.Add(description);
+        var fullDescription = Button("Ver descripción", () => ShowFullDescription(game.Title, description.Text));
+        fullDescription.Visibility = Visibility.Collapsed;
+        details.Children.Add(fullDescription);
+        var detailsSurface = new Border { Child = details, Padding = new Thickness(18), Margin = new Thickness(0, 16, 0, 0) };
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(detailsSurface, UsesModernConsolePresentation);
+        information.Children.Add(detailsSurface);
+
+        var informationSurface = new Border { Child = information, Padding = new Thickness(20), Margin = new Thickness(0, 0, 0, 12) };
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(informationSurface, UsesModernConsolePresentation);
+        Grid.SetColumn(informationSurface, 0);
+        layout.Children.Add(informationSurface);
+
+        var trophyContent = new StackPanel();
+        var trophyHeading = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+        trophyHeading.Children.Add(RawText(LocalizationService.Translate("Logros"), 30));
+        trophyContent.Children.Add(trophyHeading);
         var achievementSummary = CreateAchievementSummary(game, false);
-        actions.Children.Add(achievementSummary);
-        var actionsSurface = new Border { Child = actions, Padding = new Thickness(20), Margin = new Thickness(0, 0, 0, 12) };
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(actionsSurface, UsesModernConsolePresentation);
-        Grid.SetColumn(actionsSurface, 2); layout.Children.Add(actionsSurface);
+        achievementSummary.Margin = new Thickness(0);
+        trophyContent.Children.Add(achievementSummary);
+        var trophySurface = new Border { Child = trophyContent, Padding = new Thickness(22), Margin = new Thickness(0, 0, 0, 12) };
+        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(trophySurface, UsesModernConsolePresentation);
+        Grid.SetColumn(trophySurface, 2);
+        layout.Children.Add(trophySurface);
         _body.Children.Add(layout);
 
-        _ = LoadGameDescriptionAsync(game.Id, description, fullDescription, generation);
+        _ = LoadGameDescriptionAsync(game.Id, description, fullDescription, company, genres, release, generation);
         if (_restoreDetailAchievementFocus)
         {
             _restoreDetailAchievementFocus = false;
@@ -203,7 +265,8 @@ public sealed partial class ControllerWindow
         else FocusFirst(actions);
     }
 
-    private async Task LoadGameDescriptionAsync(long gameId, TextBlock target, Button fullDescription, int generation)
+    private async Task LoadGameDescriptionAsync(long gameId, TextBlock target, Button fullDescription,
+        TextBlock company, TextBlock genres, TextBlock release, int generation)
     {
         try
         {
@@ -212,6 +275,15 @@ public sealed partial class ControllerWindow
             var value = metadata.GetDisplayValue(GameMetadataField.Description);
             target.Text = value.Length > 0 ? value : LocalizationService.Translate("Descripción no disponible.");
             fullDescription.Visibility = value.Length > 160 ? Visibility.Visible : Visibility.Collapsed;
+
+            var companies = new[] { metadata.GetDisplayValue(GameMetadataField.Developers), metadata.GetDisplayValue(GameMetadataField.Publishers) }
+                .Where(item => !string.IsNullOrWhiteSpace(item)).Distinct(StringComparer.CurrentCultureIgnoreCase);
+            company.Text = string.Join(" · ", companies);
+            company.Visibility = string.IsNullOrWhiteSpace(company.Text) ? Visibility.Collapsed : Visibility.Visible;
+            genres.Text = metadata.GetDisplayValue(GameMetadataField.Genres);
+            genres.Visibility = string.IsNullOrWhiteSpace(genres.Text) ? Visibility.Collapsed : Visibility.Visible;
+            release.Text = metadata.GetDisplayValue(GameMetadataField.ReleaseDate);
+            release.Visibility = string.IsNullOrWhiteSpace(release.Text) ? Visibility.Collapsed : Visibility.Visible;
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -336,7 +408,8 @@ public sealed partial class ControllerWindow
         var count = new TextBlock { Text = LocalizationService.Translate("Cargando progreso guardado…"), FontSize = 18, Margin = new Thickness(0, 8, 0, 2), TextWrapping = TextWrapping.Wrap };
         var progress = new ProgressBar { Maximum = 1, Height = 6, Margin = new Thickness(0, 7, 0, 4), Visibility = Visibility.Collapsed };
         var tiers = new TextBlock { FontSize = 16, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap };
-        content.Children.Add(count); content.Children.Add(progress); content.Children.Add(tiers);
+        var highlights = new StackPanel { Margin = new Thickness(0, 14, 0, 0), Visibility = Visibility.Collapsed };
+        content.Children.Add(count); content.Children.Add(progress); content.Children.Add(tiers); content.Children.Add(highlights);
         card.Content = content;
 
         var gameId = game.Id;
@@ -357,10 +430,12 @@ public sealed partial class ControllerWindow
             AutomationProperties.SetName(card, LocalizationService.Format("Abrir logros de {0}: {1}", game.Title, count.Text));
             progress.Visibility = Visibility.Collapsed;
             tiers.Text = "";
+            highlights.Children.Clear();
+            highlights.Visibility = Visibility.Collapsed;
             try
             {
                 if (persist) await _store.SetPreferenceAsync(AchievementCopyPreference(gameId), copy.Id.ToString(CultureInfo.InvariantCulture), cancellationToken);
-                await LoadAchievementSummaryAsync(game, copy, card, count, progress, tiers,
+                await LoadAchievementSummaryAsync(game, copy, card, count, progress, tiers, highlights, !fromHome,
                     () => request == selectionGeneration && generation == _achievementSummaryGeneration && (fromHome
                         ? _screen == "Inicio" && _detail is null && _focusedGame == gameId
                         : _detail?.Id == gameId), cancellationToken);
@@ -396,7 +471,8 @@ public sealed partial class ControllerWindow
     private static string AchievementCopyPreference(long gameId) => $"controller.achievements.copy.{gameId}";
 
     private async Task LoadAchievementSummaryAsync(Game game, GameCopy copy, Button card, TextBlock count,
-        ProgressBar progress, TextBlock tiers, Func<bool> isCurrent, CancellationToken cancellationToken)
+        ProgressBar progress, TextBlock tiers, StackPanel highlights, bool includeHighlights,
+        Func<bool> isCurrent, CancellationToken cancellationToken)
     {
         var view = await Task.Run(() => _store.GetAchievementViewAsync(copy.Id, cancellationToken), cancellationToken);
         if (_closed || cancellationToken.IsCancellationRequested || !isCurrent()) return;
@@ -439,9 +515,71 @@ public sealed partial class ControllerWindow
         if (tierRows.Count > 0) extras.AddRange(tierRows);
         if (awards.Length > 0) extras.Add(LocalizationService.Format("Premios oficiales de Epic: {0}", string.Join(", ", awards)));
         tiers.Text = string.Join(" · ", extras);
+
+        highlights.Children.Clear();
+        if (includeHighlights)
+        {
+            var unlockedAchievements = verified.Where(item => item.IsUnlocked).ToArray();
+            var mostRecent = unlockedAchievements.Where(item => item.UnlockedAtUtc is not null)
+                .OrderByDescending(item => item.UnlockedAtUtc).FirstOrDefault();
+            var rarest = unlockedAchievements.Where(item => item.RarityPercent is >= 0 and <= 100)
+                .OrderBy(item => item.RarityPercent).ThenByDescending(item => item.UnlockedAtUtc).FirstOrDefault();
+
+            if (mostRecent is not null)
+                highlights.Children.Add(CreateAchievementHighlight(LocalizationService.Translate("Most recent achievement"), mostRecent));
+            if (rarest is not null && rarest.ExternalId != mostRecent?.ExternalId)
+                highlights.Children.Add(CreateAchievementHighlight(LocalizationService.Translate("Rarest unlocked achievement"), rarest));
+            highlights.Visibility = highlights.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
         var timestamp = view.LastSyncedAtUtc is { } synced ? " · " + LocalizationService.Translate("Actualizado ") + synced.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture) : "";
         AutomationProperties.SetName(card, LocalizationService.Format("Abrir logros de {0}: {1}{2}{3}", game.Title, count.Text,
             string.IsNullOrWhiteSpace(view.AccountName) ? "" : " · " + view.AccountName, timestamp));
+    }
+
+    private Border CreateAchievementHighlight(string heading, GameAchievement achievement)
+    {
+        var row = new Grid { Margin = new Thickness(0, 7, 0, 0) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(62) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var icon = new Border { Width = 52, Height = 52, CornerRadius = new CornerRadius(4), ClipToBounds = true };
+        icon.SetResourceReference(BackgroundProperty, "RaisedBrush");
+        if (ResolveArtwork(achievement.IconUrl, 96) is { } iconSource)
+            icon.Child = new Image { Source = iconSource, Stretch = System.Windows.Media.Stretch.UniformToFill };
+        else
+        {
+            var fallback = RawText(achievement.Name.Length > 0 ? achievement.Name[..1] : "•", 23);
+            fallback.HorizontalAlignment = HorizontalAlignment.Center;
+            fallback.VerticalAlignment = VerticalAlignment.Center;
+            icon.Child = fallback;
+        }
+        row.Children.Add(icon);
+
+        var description = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var title = new TextBlock
+        {
+            Text = heading, FontSize = 14, FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap
+        };
+        title.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+        description.Children.Add(title);
+        var name = new TextBlock
+        {
+            Text = achievement.Name, FontSize = 17, FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 48
+        };
+        description.Children.Add(name);
+        var metadata = achievement.DetailLabel;
+        if (!string.IsNullOrWhiteSpace(metadata))
+        {
+            var detail = new TextBlock { Text = metadata, FontSize = 14, TextWrapping = TextWrapping.Wrap };
+            detail.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+            description.Children.Add(detail);
+        }
+        Grid.SetColumn(description, 1);
+        row.Children.Add(description);
+
+        return new Border { Child = row, Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 8, 0, 0) };
     }
 
     private static string TranslateAward(string awardType) => awardType.ToUpperInvariant() switch

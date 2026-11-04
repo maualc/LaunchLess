@@ -3550,4 +3550,7 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_415d11129c20600d2c89" xml:space="preserve"><value>Verifying files · {0}%</value></data>
   <data name="T_0451157dd8bd84a17cac" xml:space="preserve"><value>Enter a fully qualified destination path.</value></data>
   <data name="T_c03d517df3a8ca612548" xml:space="preserve"><value>Scroll</value></data>
+  <data name="T_5f66282c931e2ceb7380" xml:space="preserve"><value>Most recent achievement</value></data>
+  <data name="T_52a0b0c06d233a7e70f3" xml:space="preserve"><value>Rarest unlocked achievement</value></data>
+  <data name="T_600b15d499baa6226529" xml:space="preserve"><value>Installed with LauncherLess</value></data>
 </root>

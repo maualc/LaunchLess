@@ -3550,4 +3550,7 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_415d11129c20600d2c89" xml:space="preserve"><value>Verificando archivos · {0}%</value></data>
   <data name="T_0451157dd8bd84a17cac" xml:space="preserve"><value>Indica una ruta de destino completa.</value></data>
   <data name="T_c03d517df3a8ca612548" xml:space="preserve"><value>Desplazarse</value></data>
+  <data name="T_5f66282c931e2ceb7380" xml:space="preserve"><value>Logro más reciente</value></data>
+  <data name="T_52a0b0c06d233a7e70f3" xml:space="preserve"><value>Logro desbloqueado más raro</value></data>
+  <data name="T_600b15d499baa6226529" xml:space="preserve"><value>Instalado con LauncherLess</value></data>
 </root>

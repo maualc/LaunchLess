@@ -52,6 +52,12 @@ internal sealed partial class DownloadEngineProcessRunner
             Directory.CreateDirectory(configurationDirectory);
             start.Environment["LEGENDARY_CONFIG_PATH"] = configurationDirectory;
         }
+        else
+        {
+            start.Environment["GOGDL_CONFIG_PATH"] = profileDirectory;
+            start.ArgumentList.Add("--auth-config-path");
+            start.ArgumentList.Add(Path.Combine(profileDirectory, "auth.json"));
+        }
         if (downloadProxy is not null)
         {
             // requests, used by the pinned Legendary and gogdl builds, honor these
@@ -65,12 +71,6 @@ internal sealed partial class DownloadEngineProcessRunner
             start.Environment["no_proxy"] = "";
             start.Environment.Remove("ALL_PROXY");
             start.Environment.Remove("all_proxy");
-        }
-        else
-        {
-            start.Environment["GOGDL_CONFIG_PATH"] = profileDirectory;
-            start.ArgumentList.Add("--auth-config-path");
-            start.ArgumentList.Add(Path.Combine(profileDirectory, "auth.json"));
         }
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         using var process = new Process { StartInfo = start, EnableRaisingEvents = true };

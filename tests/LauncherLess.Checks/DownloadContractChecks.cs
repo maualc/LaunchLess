@@ -53,6 +53,32 @@ internal static partial class Program
             "Queue display order matches scheduling priority");
 
         using var library = new TemporaryLibrary();
+        var runnerType = typeof(DownloadQueueManager).Assembly.GetType("LauncherLess.Desktop.Services.Downloads.DownloadEngineProcessRunner", true)!;
+        var engineRunner = Activator.CreateInstance(runnerType)!;
+        var runEngine = runnerType.GetMethod("RunAsync")!;
+        foreach (var engine in new[] { "Legendary", "Gogdl" })
+        foreach (var proxy in new[] { false, true })
+        {
+            var output = new StringBuilder();
+            var error = new StringBuilder();
+            // Exercise the actual bundled CLI parser without credentials, network or launching a game.
+            var task = (Task<int>)runEngine.Invoke(engineRunner,
+                [engine, engine == "Legendary" ? new[] { "launch", "--help" } : new[] { "--help" }, library.Root, null, CancellationToken.None, output, null, error, proxy])!;
+            var exit = await task;
+            Check(exit == 0 && output.ToString().Contains("usage", StringComparison.OrdinalIgnoreCase),
+                $"{engine} launch accepts engine-specific arguments with proxy={proxy}: {error}");
+        }
+        var epicCopy = new GameCopy(1, 1, "Epic", "Sugar", "com.epicgames.launcher://apps/Sugar", "", library.Root,
+            0, null, InstallState: "Installed", InstallBackend: "Legendary");
+        var gameActions = new LauncherLess.Desktop.Services.GameInstallService();
+        foreach (var store in new[] { "Epic", "GOG" })
+        {
+            var managedCopy = epicCopy with { Store = store, InstallBackend = store == "Epic" ? "Legendary" : "Gogdl" };
+            Check(managedCopy.StatusLabel == LauncherLess.Desktop.Services.LocalizationService.Translate("Installed with LauncherLess")
+                && managedCopy.DisplayLabel.Contains("LauncherLess") && managedCopy.LaunchDescription.StartsWith("LauncherLess")
+                && gameActions.GetActionCapability(managedCopy).ActionId == "launch.managed",
+                $"{store} managed installation identifies LauncherLess and launches through its engine");
+        }
         await library.Store.InitializeAsync();
         Check(await library.ScalarAsync("PRAGMA user_version;") == 18, "Download usability migration reaches schema v18");
         Check(await library.Store.GetPreferenceAsync("downloads.speedLimitBytesPerSecond") == "0"

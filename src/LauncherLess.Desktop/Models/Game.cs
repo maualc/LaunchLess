@@ -129,9 +129,13 @@ public sealed record GameCopy(
         "Rockstar" => "Rockstar Games",
         "Emulador" => "Emulador",
         _ => Store
-    })) + (IsRetired ? " · " + LocalizationService.Translate("Retirada") : "");
+    })) + (IsManagedInstallation ? " · LauncherLess" : "") + (IsRetired ? " · " + LocalizationService.Translate("Retirada") : "");
 
-    public string StatusLabel => IsRetired ? LocalizationService.Translate("Copia retirada de la biblioteca") : LocalizationService.Translate(Store switch
+    public bool IsManagedInstallation => (Store == "Epic" && InstallBackend == "Legendary")
+        || (Store == "GOG" && InstallBackend == "Gogdl");
+
+    public string StatusLabel => IsRetired ? LocalizationService.Translate("Copia retirada de la biblioteca")
+        : IsManagedInstallation && IsInstalled ? LocalizationService.Translate("Installed with LauncherLess") : LocalizationService.Translate(Store switch
     {
         "Steam" => IsInstalled ? "Instalado en Steam" : "Disponible en la biblioteca de Steam · no instalado",
         "GOG" => OwnershipStatus switch
@@ -154,7 +158,7 @@ public sealed record GameCopy(
         _ => File.Exists(LaunchTarget) ? "Instalado" : "Ruta no disponible"
     });
 
-    public string LaunchDescription => LocalizationService.Translate(Store switch
+    public string LaunchDescription => IsManagedInstallation ? "LauncherLess · " + (Store == "Epic" ? "Epic Games" : "GOG") : LocalizationService.Translate(Store switch
     {
         "Steam" => $"Steam · AppID {ExternalId}",
         "Epic" => string.IsNullOrWhiteSpace(ManagedBy) ? "Epic Games" : $"Epic Games · requiere {ManagedBy}",
