@@ -30,7 +30,7 @@ public sealed partial class ControllerWindow : Window
     private readonly Action<int> _desktop;
     private readonly Action<string> _openOffer;
     private readonly Grid _root = new();
-    private readonly DockPanel _shell = new() { Margin = new Thickness(40, 22, 40, 18) };
+    private readonly DockPanel _shell = new() { Margin = new Thickness(40, 22, 40, 18), Visibility = Visibility.Hidden };
     private readonly StackPanel _body = new();
     private readonly StackPanel _libraryPager = new() { HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
     private readonly ScrollViewer _bodyScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
@@ -87,7 +87,11 @@ public sealed partial class ControllerWindow : Window
         SetResourceReference(BackgroundProperty, "CanvasBrush"); SetResourceReference(ForegroundProperty, "TextBrush");
         DataContext = vm; Content = _root; _root.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush");
         ToolTipService.SetIsEnabled(_root, false);
-        _root.AddHandler(FrameworkElement.LoadedEvent, new RoutedEventHandler((_, _) => ScheduleAccessibilityAppearance()), true);
+        _root.AddHandler(FrameworkElement.LoadedEvent, new RoutedEventHandler((_, e) =>
+        {
+            if (!_closed && e.OriginalSource is DependencyObject element)
+                ConsoleFontScaling.Apply(element, LibraryTextScale, _accessibilitySettings.BoldText);
+        }), true);
         AddHandler(ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler((_, e) => e.Handled = true), true);
         _background.ImageFailed += BackgroundImageFailed;
         _root.Children.Add(_background); _root.Children.Add(_ambientBackground); _root.Children.Add(_scrim); _root.Children.Add(_shell);
@@ -204,6 +208,8 @@ public sealed partial class ControllerWindow : Window
                 _startInConsole = await _store.GetPreferenceAsync("controller.startup") == "true";
                 _reducedMotion = await _store.GetPreferenceAsync("controller.reducedMotion") == "true";
                 _accessibilitySettings = await ConsoleAccessibilitySettings.LoadAsync(_store);
+                ApplyAccessibilityAppearance();
+                _shell.Visibility = Visibility.Visible;
                 _input.NavigationRepeat = _accessibilitySettings.NavigationRepeat;
                 _ambientStyle = ConsoleAmbientBackground.NormalizeStyle(await _store.GetPreferenceAsync(ConsoleAmbientBackground.PreferenceKey));
                 _ambientVisual.StyleId = _ambientStyle;
@@ -216,7 +222,7 @@ public sealed partial class ControllerWindow : Window
                 await ReloadAsync(); _refresh.Start();
                 _ = DiscoverCompatibilityAsync();
             }
-            catch (Exception error) { Fail(error); }
+            catch (Exception error) { _shell.Visibility = Visibility.Visible; Fail(error); }
         };
         Closed += (_, _) =>
         {
@@ -585,7 +591,7 @@ public sealed partial class ControllerWindow : Window
     {
         if (_accessibilityApplyQueued || _closed) return;
         _accessibilityApplyQueued = true;
-        Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
         {
             _accessibilityApplyQueued = false;
             ApplyAccessibilityAppearance();

@@ -3283,6 +3283,9 @@ Tags: {4} · {5}</value>
   <data name="T_406bf01003b626cccaa9" xml:space="preserve">
     <value>Makes menu text and descriptions larger.</value>
   </data>
+  <data name="T_4a838b992f544d8442b0" xml:space="preserve">
+    <value>Adjusts menu text and description size.</value>
+  </data>
   <data name="T_88bf8b4ddd029ab1887b" xml:space="preserve">
     <value>Bold text</value>
   </data>

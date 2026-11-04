@@ -76,6 +76,7 @@ public sealed partial class ControllerWindow
         _homeInfo.MaxWidth = Math.Max(400, Width * .48);
         _homeInfo.HorizontalAlignment = HorizontalAlignment.Left;
         _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White);
+        ConsoleFontScaling.Apply(_homeInfo, LibraryTextScale, _accessibilitySettings.BoldText);
         if (_restoreHomeAchievementFocus)
         {
             _restoreHomeAchievementFocus = false;

@@ -3283,6 +3283,9 @@ Etiquetas: {4} · {5}</value>
   <data name="T_406bf01003b626cccaa9" xml:space="preserve">
     <value>Aumenta el texto de los menús y sus descripciones.</value>
   </data>
+  <data name="T_4a838b992f544d8442b0" xml:space="preserve">
+    <value>Ajusta el tamaño del texto de los menús y sus descripciones.</value>
+  </data>
   <data name="T_88bf8b4ddd029ab1887b" xml:space="preserve">
     <value>Texto en negrita</value>
   </data>

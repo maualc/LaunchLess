@@ -65,6 +65,7 @@ public sealed record ConsoleAccessibilitySettings(
 
     public static int ParseTextScale(string? value) => value switch
     {
+        "75" => 75,
         "125" => 125,
         "150" => 150,
         _ => 100

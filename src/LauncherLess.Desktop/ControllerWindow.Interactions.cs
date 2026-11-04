@@ -24,7 +24,8 @@ public sealed partial class ControllerWindow
             var height = _bodyScroll.ViewportHeight;
             if (!double.IsFinite(height) || height <= 0) height = _bodyScroll.ActualHeight;
             if (!double.IsFinite(height) || height <= 0) height = Height - 300;
-            return Math.Max(1, height);
+            // The scroll content reserves clearance for the exterior focus outline.
+            return Math.Max(1, height - FocusOutlineClearance * 2);
         }
     }
     private double LibraryHeadingHeight => 36 * 1.25 * LibraryTextScale + 23

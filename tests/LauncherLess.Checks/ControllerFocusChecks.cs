@@ -12,7 +12,7 @@ using System.Windows.Threading;
 
 internal static partial class Program
 {
-    private static int RunControllerHomeFocusChecks(bool navigationOnly = false)
+    private static int RunControllerHomeFocusChecks(bool navigationOnly = false, bool accessibilityOnly = false)
     {
         Application? app = null;
         try
@@ -24,7 +24,7 @@ internal static partial class Program
                 "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">"
                 + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var task = RunControllerHomeFocusChecksAsync(navigationOnly);
+            var task = RunControllerHomeFocusChecksAsync(navigationOnly, accessibilityOnly);
             while (!task.IsCompleted)
             {
                 var frame = new DispatcherFrame();
@@ -32,17 +32,18 @@ internal static partial class Program
                 Dispatcher.PushFrame(frame);
             }
             task.GetAwaiter().GetResult();
-            Console.WriteLine($"PASS: {_checks} comprobaciones de foco de {(navigationOnly ? "navegación entre Perfil y Ajustes" : "carátulas en Inicio")}.");
+            Console.WriteLine($"PASS: {_checks} comprobaciones de {(accessibilityOnly ? "accesibilidad en consola" : navigationOnly ? "navegación entre Perfil y Ajustes" : "foco de carátulas en Inicio")}.");
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         finally { app?.Shutdown(); }
     }
 
-    private static async Task RunControllerHomeFocusChecksAsync(bool navigationOnly)
+    private static async Task RunControllerHomeFocusChecksAsync(bool navigationOnly, bool accessibilityOnly)
     {
         using var library = new TemporaryLibrary();
         await library.Store.InitializeAsync();
+        if (accessibilityOnly) await library.Store.SetPreferenceAsync(ConsoleAccessibilitySettings.TextScaleKey, "150");
         await library.SqlAsync("""
             INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES
               (1,'Focus One','Windows','','2026-01-01'),(2,'Focus Two','Windows','','2026-01-01');
@@ -56,6 +57,17 @@ internal static partial class Program
         var vm = new MainViewModel(library.Store, new GameLaunchService(library.Store),
             new SteamIntegrationService(library.Store, steam), new SteamCredentialStore(library.Store), library.DatabasePath);
         var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { });
+        if (accessibilityOnly)
+        {
+            var shell = (FrameworkElement)typeof(ControllerWindow).GetField("_shell",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(window)!;
+            Check(shell.Visibility == Visibility.Hidden, "La consola espera las preferencias antes de mostrar texto");
+            shell.IsVisibleChanged += (_, _) =>
+            {
+                if (shell.IsVisible) Check(window.FontSize == 36,
+                    "El primer contenido visible ya tiene el tamaño guardado al 150%");
+            };
+        }
         window.Show();
         try
         {
@@ -63,6 +75,12 @@ internal static partial class Program
             var coversField = typeof(ControllerWindow).GetField("_covers", flags)!;
             await WaitUntilAsync(() => Task.FromResult(((System.Collections.IList)coversField.GetValue(window)!).Count == 2), TimeSpan.FromSeconds(10));
             await Task.Delay(180);
+
+            if (accessibilityOnly)
+            {
+                await CheckControllerAccessibilityAsync(window, flags);
+                return;
+            }
 
             if (navigationOnly)
             {

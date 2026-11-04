@@ -82,9 +82,9 @@ public sealed partial class ControllerWindow
 
     private void BuildAccessibilitySettings(Panel page)
     {
-        AddSettingsChoice(page, "text-scale", "Tamaño del texto", "Aumenta el texto de los menús y sus descripciones.",
+        AddSettingsChoice(page, "text-scale", "Tamaño del texto", "Ajusta el tamaño del texto de los menús y sus descripciones.",
             TextScaleLabel(_accessibilitySettings.TextScale), "Accesibilidad", [
-            ("100", "100 %"), ("125", "125 %"), ("150", "150 %")], async value =>
+            ("75", "75 %"), ("100", "100 %"), ("125", "125 %"), ("150", "150 %")], async value =>
             {
                 var scale = ConsoleAccessibilitySettings.ParseTextScale(value);
                 return await SaveControllerPreferenceAsync(ConsoleAccessibilitySettings.TextScaleKey, value,
@@ -708,9 +708,9 @@ public sealed partial class ControllerWindow
                     Control => Control.FontWeightProperty,
                     _ => null
                 };
-                double? size = sizeProperty is not null && !BindingOperations.IsDataBound(element, sizeProperty)
+                double? size = sizeProperty is not null && OwnsFontValue(element, sizeProperty)
                     ? element.GetValue(sizeProperty) as double? : null;
-                FontWeight? weight = weightProperty is not null && !BindingOperations.IsDataBound(element, weightProperty)
+                FontWeight? weight = weightProperty is not null && OwnsFontValue(element, weightProperty)
                     ? element.GetValue(weightProperty) as FontWeight? : null;
                 var baseline = Baselines.GetValue(element, _ => new Baseline(size, weight));
                 tracked.Add((element, sizeProperty, weightProperty, baseline));
@@ -725,6 +725,16 @@ public sealed partial class ControllerWindow
                     if (!Equals(element.GetValue(weightProperty), desired)) element.SetCurrentValue(weightProperty, desired);
                 }
             }
+        }
+
+        private static bool OwnsFontValue(FrameworkElement element, DependencyProperty property)
+        {
+            if (BindingOperations.IsDataBound(element, property)) return false;
+            // Inherited and template-generated text already follows its owner's scaled font.
+            // Capturing it as another baseline multiplies the scale when templates appear.
+            var source = DependencyPropertyHelper.GetValueSource(element, property).BaseValueSource;
+            return element is Window || source is BaseValueSource.Local or BaseValueSource.Style
+                or BaseValueSource.StyleTrigger or BaseValueSource.DefaultStyle or BaseValueSource.DefaultStyleTrigger;
         }
 
         private static IEnumerable<DependencyObject> Enumerate(DependencyObject root)
