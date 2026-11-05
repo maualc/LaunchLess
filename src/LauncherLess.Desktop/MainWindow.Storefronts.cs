@@ -1,5 +1,6 @@
 using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.Storefronts;
+using System.Diagnostics;
 using System.Windows;
 
 namespace LauncherLess.Desktop;
@@ -140,6 +141,32 @@ public partial class MainWindow
             _viewModel.MarkGogDisconnected();
             await _viewModel.ReloadStorefrontConnectionAsync(provider);
         }
+    }
+
+    private static Task OpenOfficialStoreClientAsync(string provider)
+    {
+        var launcher = provider switch
+        {
+            "EA" => Services.AccountLibraries.InstalledLauncherScanner.FindEaClient(),
+            _ => null
+        };
+        if (!string.IsNullOrWhiteSpace(launcher) && File.Exists(launcher))
+        {
+            Process.Start(new ProcessStartInfo(launcher)
+            {
+                UseShellExecute = true,
+                WorkingDirectory = Path.GetDirectoryName(launcher) ?? Environment.CurrentDirectory
+            })?.Dispose();
+            return Task.CompletedTask;
+        }
+
+        var downloadPage = provider switch
+        {
+            "EA" => "https://www.ea.com/ea-app",
+            _ => throw new ArgumentException("Cliente oficial no compatible.", nameof(provider))
+        };
+        Process.Start(new ProcessStartInfo(downloadPage) { UseShellExecute = true })?.Dispose();
+        return Task.CompletedTask;
     }
 
 }

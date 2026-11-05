@@ -434,10 +434,10 @@ Keeping the first one: {5}</value>
     <value>Bundle</value>
   </data>
   <data name="T_61bdc4243244c3d44a90" xml:space="preserve">
-    <value>Search for installations from Epic, GOG and Rockstar. Rockstar games open with their official launcher. Rockstar has local coverage: your account library, remote hours, and achievements are not available.</value>
+    <value>Scan local installations from Epic, GOG, EA, and Rockstar Games. EA and Rockstar account libraries, remote playtime, and achievements are not available; install and update games through their official clients.</value>
   </data>
   <data name="T_70d33caf1e0f8c9bc2eb" xml:space="preserve">
-    <value>Searching for installed games from Epic, GOG and Rockstar…</value>
+    <value>Searching for installed games from Epic, GOG, EA, and Rockstar…</value>
   </data>
   <data name="T_5f55edf9008960128df9" xml:space="preserve">
     <value>Search</value>
@@ -1537,7 +1537,7 @@ Combine this copy?</value>
     <value>There is no copy available to start this game.</value>
   </data>
   <data name="T_97ddd80374e00d8012d3" xml:space="preserve">
-    <value>No Epic, GOG, or Rockstar installations were found on this computer.</value>
+    <value>No Epic, GOG, EA, or Rockstar installations were found on this computer.</value>
   </data>
   <data name="T_6143b04e1ccbaaf290e3" xml:space="preserve">
     <value>Popularity resource {0} not found.</value>
@@ -3638,4 +3638,14 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_3f02a540bfe15bc98044" xml:space="preserve"><value>Select an Epic, GOG, or Amazon Games copy.</value></data>
   <data name="T_923a35247c0084d4a2aa" xml:space="preserve"><value>Integrated downloads are available for Epic, GOG, and Amazon Games.</value></data>
   <data name="T_26d37ffea6651d3d57e3" xml:space="preserve"><value>The queue is empty. Select an Epic, GOG, or Amazon Games copy in your library to get started.</value></data>
+  <data name="T_89c9d28878b72ddffe01" xml:space="preserve"><value>Account library access is pending verification. Detect installed games from Library.</value></data>
+  <data name="T_6f59ad8c61ccc5a010b7" xml:space="preserve"><value>Open client</value></data>
+  <data name="T_9f8a9e29b61d1ac9bc7e" xml:space="preserve"><value>Opening official client…</value></data>
+  <data name="T_e12c16ad520768421e61" xml:space="preserve"><value>Opened the official {0} client. Scan installed games from Library.</value></data>
+  <data name="T_49e0f060ac94a073a53e" xml:space="preserve"><value>Searching for installed games from Epic, GOG, EA, and Rockstar…</value></data>
+  <data name="T_6189125ea72b257e6e02" xml:space="preserve"><value>No Epic, GOG, EA, or Rockstar installations were found on this computer.</value></data>
+  <data name="T_3bfa2d7dda180fe3b7c4" xml:space="preserve"><value>EA app</value></data>
+  <data name="T_a178fe41c36f74de2151" xml:space="preserve"><value>Installed through EA app</value></data>
+  <data name="T_5fe723057b951f17d898" xml:space="preserve"><value>Local EA installation not found</value></data>
+  <data name="T_ef6af43dd46478f5e549" xml:space="preserve"><value>Origin: EA</value></data>
 </root>

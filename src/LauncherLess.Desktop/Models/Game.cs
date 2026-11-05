@@ -127,6 +127,7 @@ public sealed record GameCopy(
         "Steam" => "Steam",
         "Epic" => "Epic Games",
         "Amazon" => "Amazon Games",
+        "EA" => "EA app",
         "Rockstar" => "Rockstar Games",
         "Emulador" => "Emulador",
         _ => Store
@@ -154,6 +155,7 @@ public sealed record GameCopy(
             "Missing" => "No aparece en la última biblioteca de la cuenta",
             _ => "Cuenta sin conexión · acceso sin verificar"
         },
+        "EA" => IsInstalled ? "Installed through EA app" : "Local EA installation not found",
         "Epic" => IsInstalled ? "Instalado en Epic Games" : OwnershipStatus switch
         {
             "CurrentAccount" => "Adquirido en Epic · no instalado",

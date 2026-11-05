@@ -750,7 +750,7 @@ public sealed partial class LibraryStore(string databasePath)
 
         foreach (var imported in importedGames)
         {
-            if (imported.Store is not ("Epic" or "GOG" or "Rockstar")
+            if (imported.Store is not ("Epic" or "GOG" or "EA" or "Rockstar")
                 || string.IsNullOrWhiteSpace(imported.ExternalId)
                 || string.IsNullOrWhiteSpace(imported.Name)
                 || string.IsNullOrWhiteSpace(imported.LaunchTarget))

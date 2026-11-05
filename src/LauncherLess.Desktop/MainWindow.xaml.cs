@@ -920,10 +920,15 @@ public partial class MainWindow : Window
         if (!card.CanRunAction) return;
         card.IsBusy = true;
         card.HasOperationError = false;
-        card.OperationStatus = LocalizationService.Translate("Connecting…");
+        card.OperationStatus = LocalizationService.Translate(card.HasAccountLibraryCapability ? "Connecting…" : "Opening official client…");
         try
         {
-            if (provider == "Steam" && card.IsConnected)
+            if (!card.HasAccountLibraryCapability && card.CanOpenClient)
+            {
+                await OpenOfficialStoreClientAsync(provider);
+                card.OperationStatus = LocalizationService.Format("Opened the official {0} client. Scan installed games from Library.", card.Name);
+            }
+            else if (provider == "Steam" && card.IsConnected)
             {
                 await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
                 var count = await _viewModel.SyncSteamInBackgroundAsync(_exitCancellation.Token,

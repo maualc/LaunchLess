@@ -1,18 +1,21 @@
 namespace LauncherLess.Desktop.Services.Storefronts;
 
-// This registry describes connection cards, not verified account capabilities.
-public sealed record ConnectionProviderDefinition(string Id, string Name, string LogoAsset, bool ConnectionAvailable);
+public sealed record ConnectionProviderDefinition(string Id, string Name, string LogoAsset, StorefrontCapability Capabilities)
+{
+    public bool ConnectionAvailable => Capabilities.Has(StorefrontCapability.AccountIdentity | StorefrontCapability.AccountLibrary);
+    public bool CanOpenClient => Capabilities.Has(StorefrontCapability.ClientManagedInstall | StorefrontCapability.ClientManagedUpdate);
+}
 
 public static class ConnectionProviderRegistry
 {
     public static IReadOnlyList<ConnectionProviderDefinition> All { get; } = Array.AsReadOnly<ConnectionProviderDefinition>(
     [
-        new("Steam", "Steam", "steam", true),
-        new("Epic", "Epic Games", "epicgames", true),
-        new("GOG", "GOG", "gogdotcom", true),
-        new("EA", "EA", "ea", false),
-        new("Ubisoft", "Ubisoft Connect", "ubisoft", false),
-        new("Rockstar", "Rockstar Games", "rockstargames", false),
-        new("Amazon", "Amazon Games", "amazon", true)
+        new("Steam", "Steam", "steam", StorefrontCapability.AccountIdentity | StorefrontCapability.AccountLibrary | StorefrontCapability.LocalInstallDiscovery | StorefrontCapability.LocalPlaytime | StorefrontCapability.RemotePlaytime | StorefrontCapability.Achievements | StorefrontCapability.ClientManagedInstall | StorefrontCapability.ClientManagedUpdate | StorefrontCapability.ClientManagedUninstall | StorefrontCapability.LocalLaunch),
+        new("Epic", "Epic Games", "epicgames", StorefrontCapability.AccountIdentity | StorefrontCapability.AccountLibrary | StorefrontCapability.LocalInstallDiscovery | StorefrontCapability.LocalPlaytime | StorefrontCapability.RemotePlaytime | StorefrontCapability.Achievements | StorefrontCapability.ClientManagedInstall | StorefrontCapability.ClientManagedUpdate | StorefrontCapability.ClientManagedUninstall | StorefrontCapability.LocalLaunch),
+        new("GOG", "GOG", "gogdotcom", StorefrontCapability.AccountIdentity | StorefrontCapability.AccountLibrary | StorefrontCapability.LocalInstallDiscovery | StorefrontCapability.LocalPlaytime | StorefrontCapability.RemotePlaytime | StorefrontCapability.LauncherLessManagedInstall | StorefrontCapability.ClientManagedUpdate | StorefrontCapability.ClientManagedUninstall | StorefrontCapability.LocalLaunch),
+        new("EA", "EA", "ea", StorefrontCapability.LocalInstallDiscovery | StorefrontCapability.LocalPlaytime | StorefrontCapability.ClientManagedInstall | StorefrontCapability.ClientManagedUpdate | StorefrontCapability.ClientManagedUninstall | StorefrontCapability.LocalLaunch),
+        new("Ubisoft", "Ubisoft Connect", "ubisoft", StorefrontCapability.None),
+        new("Rockstar", "Rockstar Games", "rockstargames", StorefrontCapability.None),
+        new("Amazon", "Amazon Games", "amazon", StorefrontCapability.AccountIdentity | StorefrontCapability.AccountLibrary | StorefrontCapability.LauncherLessManagedInstall | StorefrontCapability.LocalLaunch)
     ]);
 }

@@ -434,10 +434,10 @@ Conservando el primero: {5}</value>
     <value>Bundle</value>
   </data>
   <data name="T_61bdc4243244c3d44a90" xml:space="preserve">
-    <value>Busca instalaciones de Epic, GOG y Rockstar. Los juegos de Rockstar se abren con su launcher oficial. Rockstar tiene cobertura local: su biblioteca de cuenta, horas remotas y logros no están disponibles.</value>
+    <value>Busca instalaciones locales de Epic, GOG, EA y Rockstar Games. No están disponibles las bibliotecas de cuenta, las horas remotas ni los logros de EA y Rockstar; instala y actualiza esos juegos desde sus clientes oficiales.</value>
   </data>
   <data name="T_70d33caf1e0f8c9bc2eb" xml:space="preserve">
-    <value>Buscando juegos instalados de Epic, GOG y Rockstar…</value>
+    <value>Buscando juegos instalados de Epic, GOG, EA y Rockstar…</value>
   </data>
   <data name="T_5f55edf9008960128df9" xml:space="preserve">
     <value>Buscar</value>
@@ -1537,7 +1537,7 @@ Se conservarán títulos, portadas y grupos actuales en los juegos coincidentes.
     <value>No hay una copia disponible para iniciar este juego.</value>
   </data>
   <data name="T_97ddd80374e00d8012d3" xml:space="preserve">
-    <value>No se encontraron instalaciones de Epic, GOG o Rockstar en este equipo.</value>
+    <value>No se encontraron instalaciones de Epic, GOG, EA o Rockstar en este equipo.</value>
   </data>
   <data name="T_6143b04e1ccbaaf290e3" xml:space="preserve">
     <value>No se encontró el recurso de popularidad {0}.</value>
@@ -3638,4 +3638,14 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_3f02a540bfe15bc98044" xml:space="preserve"><value>Selecciona una copia de Epic, GOG o Amazon Games.</value></data>
   <data name="T_923a35247c0084d4a2aa" xml:space="preserve"><value>Las descargas integradas están disponibles para Epic, GOG y Amazon Games.</value></data>
   <data name="T_26d37ffea6651d3d57e3" xml:space="preserve"><value>La cola está vacía. Selecciona una copia de Epic, GOG o Amazon Games en tu biblioteca para empezar.</value></data>
+  <data name="T_89c9d28878b72ddffe01" xml:space="preserve"><value>El acceso a la biblioteca de cuenta está pendiente de verificación. Detecta los juegos instalados desde Biblioteca.</value></data>
+  <data name="T_6f59ad8c61ccc5a010b7" xml:space="preserve"><value>Abrir cliente</value></data>
+  <data name="T_9f8a9e29b61d1ac9bc7e" xml:space="preserve"><value>Abriendo el cliente oficial…</value></data>
+  <data name="T_e12c16ad520768421e61" xml:space="preserve"><value>Se ha abierto el cliente oficial de {0}. Busca los juegos instalados desde Biblioteca.</value></data>
+  <data name="T_49e0f060ac94a073a53e" xml:space="preserve"><value>Buscando juegos instalados de Epic, GOG, EA y Rockstar…</value></data>
+  <data name="T_6189125ea72b257e6e02" xml:space="preserve"><value>No se encontraron instalaciones de Epic, GOG, EA o Rockstar en este equipo.</value></data>
+  <data name="T_3bfa2d7dda180fe3b7c4" xml:space="preserve"><value>EA app</value></data>
+  <data name="T_a178fe41c36f74de2151" xml:space="preserve"><value>Instalado mediante EA app</value></data>
+  <data name="T_5fe723057b951f17d898" xml:space="preserve"><value>No se encuentra la instalación local de EA</value></data>
+  <data name="T_ef6af43dd46478f5e549" xml:space="preserve"><value>Origen: EA</value></data>
 </root>

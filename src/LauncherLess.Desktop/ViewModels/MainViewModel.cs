@@ -145,6 +145,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public const string SteamSourceFilter = "__source_steam";
     public const string EpicSourceFilter = "__source_epic";
     public const string GogSourceFilter = "__source_gog";
+    public const string EaSourceFilter = "__source_ea";
     public const string RockstarSourceFilter = "__source_rockstar";
     public const string AmazonSourceFilter = "__source_amazon";
     private const string AllFilterId = "all";
@@ -166,7 +167,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private static ObservableCollection<ConnectionCardViewModel> CreateConnectionCards()
     {
         return new(LauncherLess.Desktop.Services.Storefronts.ConnectionProviderRegistry.All
-            .Select(provider => new ConnectionCardViewModel(provider.Id, provider.Name, provider.LogoAsset, provider.ConnectionAvailable)));
+            .Select(provider => new ConnectionCardViewModel(provider.Id, provider.Name, provider.LogoAsset, provider.Capabilities)));
     }
     private double _connectionCardWidth = 560;
     public double ConnectionCardWidth { get => _connectionCardWidth; set { if (Math.Abs(_connectionCardWidth - value) < 1) return; _connectionCardWidth = value; OnPropertyChanged(); } }
@@ -661,6 +662,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                     new LocalizedOption(SteamSourceFilter, LocalizationService.Translate("Steam")),
                     new LocalizedOption(EpicSourceFilter, LocalizationService.Translate("Epic Games")),
                     new LocalizedOption(GogSourceFilter, LocalizationService.Translate("GOG")),
+                    new LocalizedOption(EaSourceFilter, LocalizationService.Translate("EA")),
                     new LocalizedOption(RockstarSourceFilter, LocalizationService.Translate("Rockstar")),
                     new LocalizedOption(AmazonSourceFilter, LocalizationService.Translate("Amazon Games"))
                 }.Concat(snapshot.Collections.Select(name => new LocalizedOption(name, name))).ToArray();
@@ -704,6 +706,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             games = games.Where(game => game.Copies.Any(copy => copy.Store == "Epic"));
         else if (SelectedCollection == GogSourceFilter)
             games = games.Where(game => game.Copies.Any(copy => copy.Store == "GOG"));
+        else if (SelectedCollection == EaSourceFilter)
+            games = games.Where(game => game.Copies.Any(copy => copy.Store == "EA"));
         else if (SelectedCollection == RockstarSourceFilter)
             games = games.Where(game => game.Copies.Any(copy => copy.Store == "Rockstar"));
         else if (SelectedCollection == AmazonSourceFilter)
@@ -791,7 +795,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             [LibraryStore.AllCollectionsId] = "Todas las colecciones",
             [SteamSourceFilter] = "Steam", [EpicSourceFilter] = "Epic Games",
-            [GogSourceFilter] = "GOG", [RockstarSourceFilter] = "Rockstar", [AmazonSourceFilter] = "Amazon Games"
+            [GogSourceFilter] = "GOG", [EaSourceFilter] = "EA", [RockstarSourceFilter] = "Rockstar", [AmazonSourceFilter] = "Amazon Games"
         };
         foreach (var option in CollectionFilters)
             if (collectionLabels.TryGetValue(option.Id, out var source))
@@ -1058,17 +1062,18 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             IsInstalledScanBusy = true;
             IsLoading = true;
-            StatusMessage = "Buscando juegos instalados de Epic, GOG y Rockstar…";
+            StatusMessage = LocalizationService.Translate("Searching for installed games from Epic, GOG, EA, and Rockstar…");
             InstalledScanStatus = StatusMessage;
             var epicScan=await Task.Run(()=>new Services.Epic.EpicInstalledGameScanner().Scan(),cancellationToken);
             var importedGames=epicScan.Games.Concat(await Task.Run(InstalledStoreScanner.ScanGogGames,cancellationToken))
+                .Concat(await Task.Run(() => new Services.AccountLibraries.EaInstalledGameScanner().Scan(), cancellationToken))
                 .Concat(await Task.Run(() => new Services.AccountLibraries.InstalledLauncherScanner().Scan(), cancellationToken))
                 .GroupBy(g=>$"{g.Store}:{g.ExternalId}",StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).ToArray();
             await _store.ReconcileEpicInstallationsAsync(epicScan,cancellationToken);
             if (importedGames.Length == 0)
             {
                 await RefreshAsync(cancellationToken);
-                StatusMessage = "No se encontraron instalaciones de Epic, GOG o Rockstar en este equipo.";
+                StatusMessage = LocalizationService.Translate("No Epic, GOG, EA, or Rockstar installations were found on this computer.");
                 InstalledScanStatus = StatusMessage;
                 return;
             }
@@ -1645,7 +1650,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             (LibraryStore.AllCollectionsId, "Todas las colecciones"),
             (SteamSourceFilter, "Origen: Steam"), (EpicSourceFilter, "Origen: Epic Games"),
-            (GogSourceFilter, "Origen: GOG"), (RockstarSourceFilter, "Origen: Rockstar"), (AmazonSourceFilter, "Origen: Amazon Games")
+            (GogSourceFilter, "Origen: GOG"), (EaSourceFilter, "Origen: EA"), (RockstarSourceFilter, "Origen: Rockstar"), (AmazonSourceFilter, "Origen: Amazon Games")
         };
         foreach (var option in fixedOptions)
             if (string.Equals(value, option.Id, StringComparison.Ordinal)

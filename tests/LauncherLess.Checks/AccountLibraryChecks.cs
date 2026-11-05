@@ -1,6 +1,7 @@
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Epic;
 using LauncherLess.Desktop.Services.AccountLibraries;
+using LauncherLess.Desktop.Services;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -137,6 +138,23 @@ internal static partial class Program
         await RejectAccountAsync(() => new AccountLibraryClient(partialHttp).ReadGogAsync(default));
 
         using var library = new TemporaryLibrary(); await library.Store.InitializeAsync();
+        using var eaLibrary = new TemporaryLibrary(); await eaLibrary.Store.InitializeAsync();
+        var eaRoot = Path.Combine(eaLibrary.Root, "EA Game"); Directory.CreateDirectory(eaRoot);
+        var eaExe = Path.Combine(eaRoot, "Game.exe"); await File.WriteAllTextAsync(eaExe, "fixture");
+        var eaImport = EaInstalledGameScanner.Parse(new InstalledStoreScanner.InstalledApplicationEntry(
+            "EA.Game.123", "Electronic Arts Inc.", "EA Test Game", eaRoot, "uninstall.exe", $"\"{eaExe}\",0"));
+        Check(eaImport is { Store: "EA", ExternalId: "ea:EA.Game.123", Name: "EA Test Game" } && eaImport.LaunchTarget == eaExe,
+            "EA usa la identidad de desinstalación y solo acepta un ejecutable dentro de la instalación");
+        Check(EaInstalledGameScanner.Parse(new InstalledStoreScanner.InstalledApplicationEntry(
+            "EA.app", "Electronic Arts", "EA app", eaRoot, "", $"\"{eaExe}\",0")) is null
+            && EaInstalledGameScanner.Parse(new InstalledStoreScanner.InstalledApplicationEntry(
+                "EA.Game.bad", "Electronic Arts", "Bad game", eaRoot, "", "C:\\outside.exe")) is null,
+            "EA no importa el cliente ni ejecutables externos a la carpeta del juego");
+        var eaReport = await eaLibrary.Store.UpsertInstalledGamesAsync([eaImport!]);
+        var eaRepeat = await eaLibrary.Store.UpsertInstalledGamesAsync([eaImport!]);
+        Check(eaReport.AddedGames == 1 && eaRepeat.UpdatedCopies == 1
+            && await eaLibrary.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Store='EA' AND ExternalId='ea:EA.Game.123'") == 1,
+            "La detección repetida de instalaciones EA conserva una copia estable");
         var first = new AccountLibrarySnapshot("GOG", "42", "GOG account", [new("1", "Shared game", "goggalaxy://openGameView/1", 100)]);
         await library.Store.ApplyAccountLibraryAsync(first);
         var repeated = await library.Store.ApplyAccountLibraryAsync(first);

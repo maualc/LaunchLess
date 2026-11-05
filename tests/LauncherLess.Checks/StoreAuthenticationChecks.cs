@@ -2,6 +2,7 @@ using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models.Authentication;
 using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Storefronts;
 using LauncherLess.Desktop.Services.Epic;
 using LauncherLess.Desktop.Models.Epic;
 using System.IO;
@@ -18,7 +19,12 @@ internal static partial class Program
         Check(providers.Select(provider => provider.Id).Distinct(StringComparer.Ordinal).Count() == providers.Count
             && providers.Where(provider => provider.ConnectionAvailable).Select(provider => provider.Id).SequenceEqual(["Steam", "Epic", "GOG", "Amazon"])
             && providers.Where(provider => !provider.ConnectionAvailable).Select(provider => provider.Id).SequenceEqual(["EA", "Ubisoft", "Rockstar"]),
-            "El catálogo incluye Amazon sin activar las otras tiendas pendientes");
+            "El catálogo solo marca como conectadas las tiendas con identidad y biblioteca verificables");
+        var eaProvider = providers.Single(provider => provider.Id == "EA");
+        Check(eaProvider.Capabilities.Has(LauncherLess.Desktop.Services.Storefronts.StorefrontCapability.LocalInstallDiscovery)
+            && eaProvider.CanOpenClient
+            && !eaProvider.Capabilities.Has(LauncherLess.Desktop.Services.Storefronts.StorefrontCapability.AccountLibrary),
+            "EA expone detección y cliente local mientras la biblioteca de cuenta queda pendiente");
         Check(EpicApiClient.ParseAuthorizationCode("{\"authorizationCode\":\"abcdefghijklmnop\"}") == "abcdefghijklmnop",
             "Epic acepta la respuesta JSON completa del navegador");
         try

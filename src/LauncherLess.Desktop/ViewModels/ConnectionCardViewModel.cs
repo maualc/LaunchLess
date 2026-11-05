@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Services.Storefronts;
 
 namespace LauncherLess.Desktop.ViewModels;
 
@@ -24,15 +25,22 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
     private AccountLibrarySummary? _library;
     private bool _lastConnected;
     private bool _lastNeedsReconnect;
+    private readonly bool _accountLibraryAvailable;
+    private readonly bool _canOpenClient;
 
-    public ConnectionCardViewModel(string provider, string name, string logoAsset, bool isAvailable)
+    public ConnectionCardViewModel(string provider, string name, string logoAsset, StorefrontCapability capabilities)
     {
         Provider = provider;
         Name = name;
         LogoAsset = logoAsset;
-        IsAvailable = isAvailable;
-        _summary = LocalizationService.Translate(isAvailable ? "Connect your account to import games." : "Coming soon");
-        _actionLabel = isAvailable ? LocalizationService.Translate("Connect") : "";
+        Capabilities = capabilities;
+        _accountLibraryAvailable = capabilities.Has(StorefrontCapability.AccountIdentity | StorefrontCapability.AccountLibrary);
+        _canOpenClient = capabilities.Has(StorefrontCapability.ClientManagedInstall | StorefrontCapability.ClientManagedUpdate);
+        IsAvailable = _accountLibraryAvailable || _canOpenClient;
+        _summary = LocalizationService.Translate(_accountLibraryAvailable
+            ? "Connect your account to import games."
+            : _canOpenClient ? "Account library access is pending verification. Detect installed games from Library." : "Coming soon");
+        _actionLabel = LocalizationService.Translate(_accountLibraryAvailable ? "Connect" : _canOpenClient ? "Open client" : "");
     }
 
     public bool ConfirmRemoval { get => _confirmRemoval; set => Set(ref _confirmRemoval, value); }
@@ -40,8 +48,11 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
     public string Provider { get; }
     public string Name { get; }
     public string LogoAsset { get; }
+    public StorefrontCapability Capabilities { get; }
     public string BrandInitials => Provider switch { "Steam" => "S", "Epic" => "EPIC", "GOG" => "GOG", "EA" => "EA", "Ubisoft" => "U", "Rockstar" => "R*", _ => "AM" };
     public bool IsAvailable { get; }
+    public bool HasAccountLibraryCapability => _accountLibraryAvailable;
+    public bool CanOpenClient => _canOpenClient;
     public string Summary { get => _summary; private set => Set(ref _summary, value); }
     public string Account { get => _account; private set => Set(ref _account, value); }
     public string LastSync { get => _lastSync; private set => Set(ref _lastSync, value); }
@@ -69,7 +80,9 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
         CanDisconnect = library.IsActive || connected || needsReconnect;
         CanChangeAccount = CanDisconnect;
         Account = connected || needsReconnect ? library.DisplayName ?? "" : "";
-        Summary = connected
+        Summary = !_accountLibraryAvailable
+            ? LocalizationService.Translate(_canOpenClient ? "Account library access is pending verification. Detect installed games from Library." : "Coming soon")
+            : connected
             ? library.HasImportedLibrary
                 ? LocalizationService.Format("{0} games imported", library.ImportedGameCount)
                 : LocalizationService.Translate("Library pending import")
@@ -81,7 +94,7 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
         LastSync = library.LastSuccessfulSyncUtc is { } last
             ? LocalizationService.Format("Last synced: {0}", last.ToLocalTime().ToString("g", LocalizationService.ProviderCulture))
             : library.IsActive ? LocalizationService.Translate("Not yet synchronized") : "";
-        ActionLabel = LocalizationService.Translate(needsReconnect ? "Reconnect" : connected ? "Sync" : "Connect");
+        ActionLabel = LocalizationService.Translate(needsReconnect ? "Reconnect" : connected ? "Sync" : _canOpenClient && !_accountLibraryAvailable ? "Open client" : "Connect");
     }
 
     public void RefreshLocalization()
@@ -90,8 +103,10 @@ public sealed class ConnectionCardViewModel : INotifyPropertyChanged
             Update(_lastConnected, _lastNeedsReconnect, library);
         else
         {
-            Summary = LocalizationService.Translate(IsAvailable ? "Connect your account to import games." : "Coming soon");
-            ActionLabel = IsAvailable ? LocalizationService.Translate("Connect") : "";
+            Summary = LocalizationService.Translate(_accountLibraryAvailable
+                ? "Connect your account to import games."
+                : _canOpenClient ? "Account library access is pending verification. Detect installed games from Library." : "Coming soon");
+            ActionLabel = LocalizationService.Translate(_accountLibraryAvailable ? "Connect" : _canOpenClient ? "Open client" : "");
         }
         OnPropertyChanged(nameof(OperationStatus));
     }

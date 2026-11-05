@@ -17,7 +17,7 @@ public sealed class InstalledLauncherScanner
     public IReadOnlyList<InstalledGameImport> Scan()
     {
         var result = new List<InstalledGameImport>();
-        foreach (var entry in InstalledStoreScanner.GetGogUninstallEntries())
+        foreach (var entry in InstalledStoreScanner.GetInstalledUninstallEntries())
         {
             if (string.IsNullOrWhiteSpace(entry.InstallLocation) || !Directory.Exists(entry.InstallLocation)) continue;
             var rockstar = ParseRockstar(entry.DisplayName, entry.InstallLocation, entry.UninstallString);
@@ -36,13 +36,21 @@ public sealed class InstalledLauncherScanner
 
     public static string? FindRockstarLauncher()
     {
-        var custom = InstalledStoreScanner.GetGogUninstallEntries()
+        var custom = InstalledStoreScanner.GetInstalledUninstallEntries()
             .Where(entry => entry.DisplayName.Contains("Rockstar Games Launcher", StringComparison.OrdinalIgnoreCase))
             .Where(entry => !string.IsNullOrWhiteSpace(entry.InstallLocation))
             .Select(entry => Path.Combine(entry.InstallLocation, "Launcher.exe"));
         var defaults = new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) }
             .Select(root => Path.Combine(root, "Rockstar Games", "Launcher", "Launcher.exe"));
         return custom.Concat(defaults).FirstOrDefault(File.Exists);
+    }
+
+    public static string? FindEaClient()
+    {
+        var candidates = new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) }
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Select(root => Path.Combine(root, "Electronic Arts", "EA Desktop", "EA Desktop", "EADesktop.exe"));
+        return candidates.FirstOrDefault(File.Exists);
     }
 
 }

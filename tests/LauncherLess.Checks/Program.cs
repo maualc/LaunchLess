@@ -119,6 +119,7 @@ internal static partial class Program
         var collectionLabel = new LauncherLess.Desktop.Presentation.CollectionLabelConverter();
         Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.SteamSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Steam"), "Etiqueta Steam sin prefijo");
         Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.EpicSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Epic Games"), "Etiqueta Epic sin prefijo");
+        Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.EaSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "EA"), "Etiqueta EA sin prefijo");
         Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.AmazonSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Amazon Games"), "Etiqueta Amazon sin prefijo");
         Check(Equals(collectionLabel.Convert("Mi colección", typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Mi colección"), "Etiqueta personalizada conservada");
         Check(EpicApiClient.ParseAuthorizationCode("{\"authorizationCode\":\"abcdefghijklmnop\"}") == "abcdefghijklmnop", "Código JSON");
