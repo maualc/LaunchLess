@@ -82,7 +82,78 @@ internal static partial class Program
     private static async Task VerifyLibraryPresentationUiAsync(MainWindow window, MainViewModel vm, TemporaryLibrary library, TabControl tabs)
     {
         tabs.SelectedIndex = 0; window.UpdateLayout();
+        var sidebar = (Border)window.FindName("DesktopSidebar");
+        var sidebarToggle = (Button)window.FindName("DesktopSidebarToggleButton");
+        var sidebarLibraryLabel = (TextBlock)window.FindName("DesktopLibraryLabel");
+        var profileButton = (Button)window.FindName("DesktopProfileButton");
+        var settingsButton = (Button)window.FindName("DesktopSettingsButton");
+        var profilePoint = profileButton.TranslatePoint(new Point(), (UIElement)window.Content);
+        var settingsPoint = settingsButton.TranslatePoint(new Point(), (UIElement)window.Content);
+        Check(window.FindName("SidebarGameList") is null && Math.Abs(sidebar.ActualWidth - 240) <= 1
+                && sidebarLibraryLabel.Visibility == Visibility.Visible
+                && new[] { "DesktopLibraryButton", "DesktopOffersButton", "DesktopStoresButton", "DesktopConnectionsButton", "DesktopConsoleButton", "DesktopAddGameButton", "DesktopDownloadsButton" }
+                    .Select(name => (Button)window.FindName(name)).All(button => !string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(button)))
+                && profilePoint.X > window.ActualWidth - 170 && settingsPoint.X > profilePoint.X,
+            "La navegación lateral expandida sustituye la lista antigua de juegos");
+        var connectionsPositionButton = (Button)window.FindName("DesktopConnectionsButton");
+        var consoleButton = (Button)window.FindName("DesktopConsoleButton");
+        var addGameButton = (Button)window.FindName("DesktopAddGameButton");
+        var connectionsY = connectionsPositionButton.TranslatePoint(new Point(), sidebar).Y;
+        var consoleY = consoleButton.TranslatePoint(new Point(), sidebar).Y;
+        var addGameY = addGameButton.TranslatePoint(new Point(), sidebar).Y;
+        Check(connectionsY < consoleY && consoleY < addGameY,
+            "Modo consola queda debajo de Conexiones y encima de las acciones inferiores");
+        sidebarToggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, sidebarToggle));
+        window.UpdateLayout();
+        Check(Math.Abs(sidebar.ActualWidth - 64) <= 1 && sidebarLibraryLabel.Visibility == Visibility.Collapsed,
+            "Plegar la navegación conserva centrados los iconos y el ancho compacto");
+        await WaitUntilAsync(async () => await library.Store.GetPreferenceAsync("desktop.sidebarCollapsed") == "true", TimeSpan.FromSeconds(4));
+        Check(!string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(sidebarToggle))
+                && Equals(sidebarToggle.ToolTip, System.Windows.Automation.AutomationProperties.GetName(sidebarToggle)),
+            "La navegación plegada expone su acción para lectores de pantalla");
+        sidebarToggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, sidebarToggle));
+        window.UpdateLayout();
+        await WaitUntilAsync(async () => await library.Store.GetPreferenceAsync("desktop.sidebarCollapsed") == "false", TimeSpan.FromSeconds(4));
+        Check(Math.Abs(sidebar.ActualWidth - 240) <= 1 && sidebarLibraryLabel.Visibility == Visibility.Visible,
+            "Expandir la navegación restaura nombres y ancho");
+        var restoreSidebar = typeof(MainWindow).GetMethod("LoadDesktopSidebarStateAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        await library.Store.SetPreferenceAsync("desktop.sidebarCollapsed", "true");
+        await (Task)restoreSidebar.Invoke(window, [CancellationToken.None])!;
+        window.UpdateLayout();
+        Check(Math.Abs(sidebar.ActualWidth - 64) <= 1 && sidebarLibraryLabel.Visibility == Visibility.Collapsed,
+            "Al iniciar, la barra recupera el estado plegado guardado");
+        await library.Store.SetPreferenceAsync("desktop.sidebarCollapsed", "false");
+        await (Task)restoreSidebar.Invoke(window, [CancellationToken.None])!;
+        window.UpdateLayout();
+
         var search = (TextBox)window.FindName("LibrarySearchInput");
+        var detailSearch = (TextBox)window.FindName("LibrarySearchDetailInput");
+        var visibleSearch = vm.IsLibraryHome ? search : detailSearch;
+        Check(visibleSearch.IsVisible
+                && Descendants(window).OfType<ComboBox>().Any(combo => ReferenceEquals(combo.ItemsSource, vm.Filters))
+                && Descendants(window).OfType<ComboBox>().Any(combo => ReferenceEquals(combo.ItemsSource, vm.CollectionFilters)),
+            "La búsqueda y los filtros aparecen junto al encabezado de Biblioteca y en la ficha");
+        if (!vm.IsLibraryHome)
+        {
+            detailSearch.Text = "Detail search";
+            Check(vm.SearchText == "Detail search" && search.Text == "Detail search",
+                "La búsqueda desde la ficha sincroniza el mismo filtro de Biblioteca");
+            detailSearch.Clear();
+        }
+        var offersButton = (Button)window.FindName("DesktopOffersButton");
+        vm.NavigateCommand.Execute(4); window.UpdateLayout();
+        Check(tabs.SelectedIndex == 0 && vm.SelectedPageIndex == 4
+                && offersButton.Foreground.ToString() == ((Brush)window.FindResource("AccentBrush")).ToString(),
+            "El destino Ofertas navega a su página y muestra la selección activa");
+        var connectionsButton = (Button)window.FindName("DesktopConnectionsButton");
+        vm.NavigateCommand.Execute(3); window.UpdateLayout();
+        Check(vm.SelectedPageIndex == 3 && connectionsButton.Foreground.ToString() == ((Brush)window.FindResource("AccentBrush")).ToString(),
+            "El destino Conexiones conserva su navegación y selección activa");
+        var downloadsButton = (Button)window.FindName("DesktopDownloadsButton");
+        vm.NavigateCommand.Execute(6); window.UpdateLayout();
+        Check(vm.SelectedPageIndex == 6 && downloadsButton.Foreground.ToString() == ((Brush)window.FindResource("AccentBrush")).ToString(),
+            "El acceso inferior abre la página actual de Descargas");
+        vm.NavigateCommand.Execute(0); window.UpdateLayout();
         search.Text = "Alignment"; window.UpdateLayout();
         var textRect = search.GetRectFromCharacterIndex(0);
         search.Text = "";
@@ -104,19 +175,14 @@ internal static partial class Program
                 && menu.Items.OfType<MenuItem>().All(item => item.Padding == new Thickness(4,0,4,0)
                     && item.Margin == new Thickness(0) && item.MinHeight == 18)
                 && menu.Items.OfType<Separator>().All(item => item.Margin == new Thickness(8,0.5,8,0.5)),
-            "El menú contextual de la barra lateral usa filas compactas sin perder su área de clic");
-        Check(!menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header,"Desinstalar")).IsEnabled,"El menú deshabilita una instalación no verificable y conserva su explicación");
-        var favorite = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header,"Quitar de favoritos"));
+            "El menú contextual de los juegos usa filas compactas sin perder su área de clic");
+        Check(!menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, LocalizationService.Translate("Desinstalar"))).IsEnabled,"El menú deshabilita una instalación no verificable y conserva su explicación");
+        var favorite = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, LocalizationService.Translate("Quitar de favoritos")));
         favorite.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         await WaitUntilAsync(async () => await library.ScalarAsync("SELECT IsFavorite FROM Games WHERE Id=2") == 0,TimeSpan.FromSeconds(4));
         Check(await library.ScalarAsync("SELECT IsFavorite FROM Games WHERE Id=1") == 1,"El menú actúa sobre el juego señalado y conserva el favorito de la selección anterior");
         await library.Store.SetFavoriteAsync(2,true); await vm.RefreshAsync(preserveGallery:true); vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id==1));
 
-        var all = vm.SidebarCategories.Single(category => category.Key == "all"); var entries = vm.SidebarEntries.Count;
-        all.IsExpanded = false;
-        Check(vm.SidebarEntries.Count < entries && vm.SelectedGame?.Id == selected.Id, "Plegar categoría no cierra ni cambia la ficha");
-        await WaitUntilAsync(async () => (await library.Store.GetPreferenceAsync("library.collapsedGroups"))?.Contains("all") == true, TimeSpan.FromSeconds(4));
-        all.IsExpanded = true;
         Check(vm.EditGameCommand.CanExecute(null), "Un juego exclusivamente remoto permite Editar");
         vm.NavigateCommand.Execute(0); Check(vm.IsLibraryHome,"Biblioteca superior siempre vuelve a la vista general");
         vm.SelectLibraryGameCommand.Execute(selected);
@@ -173,8 +239,28 @@ internal static partial class Program
                 }
             }
         }
+        var sidebarToggleForRender = (Button)window.FindName("DesktopSidebarToggleButton");
+        foreach (var theme in new[] { "Oscuro", "Claro" })
+        {
+            vm.ThemePreference = theme;
+            foreach (var size in new[] { (1080, 700), (1440, 900) })
+            {
+                window.WindowState = WindowState.Normal;
+                window.Width = size.Item1; window.Height = size.Item2;
+                vm.NavigateCommand.Execute(0);
+                ((ScrollViewer)window.FindName("LibraryHomeScroll")).ScrollToTop();
+                sidebarToggleForRender.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, sidebarToggleForRender));
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                window.UpdateLayout();
+                Check(Math.Abs(sidebar.ActualWidth - 64) <= 1 && search.ActualWidth >= 250,
+                    "La barra plegada y la búsqueda caben en las ventanas mínimas y estándar");
+                SavePresentationImage((FrameworkElement)window.Content, $"artifacts/library-presentation/{theme}-collapsed-{size.Item1}.png", 1);
+                sidebarToggleForRender.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, sidebarToggleForRender));
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            }
+        }
         editor.Close(); vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id==1)); tabs.SelectedIndex=1;
-        Console.WriteLine("PASS: library navigation, collapsible groups, activity, selected tabs and individual editor; theme/DPI render matrix.");
+        Console.WriteLine("PASS: desktop sidebar, library navigation, activity, selected tabs and individual editor; theme/DPI render matrix.");
     }
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {

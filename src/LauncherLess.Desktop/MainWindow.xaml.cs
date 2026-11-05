@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     private bool _loadingSettings;
     private bool _synchronizingLanguageSelection;
     private bool _profileIconReady;
+    private bool _desktopSidebarCollapsed;
     public Task Initialization { get; private set; } = Task.CompletedTask;
     private readonly CancellationTokenSource _exitCancellation = new();
     private readonly Forms.NotifyIcon _trayIcon;
@@ -186,6 +187,7 @@ public partial class MainWindow : Window
         var ct = _exitCancellation.Token;
         _viewModel.SetIsThereAnyDealApiKeyConfigured(_offersCredentials.IsConfigured);
         await _viewModel.LoadAsync();
+        await LoadDesktopSidebarStateAsync(ct);
         _profileIconReady = true;
         await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
         ct.ThrowIfCancellationRequested();
@@ -627,6 +629,7 @@ public partial class MainWindow : Window
 
         _viewModel.RefreshLocalizedPresentation();
         _storefrontView.RefreshLocalization();
+        if (IsLoaded) SetDesktopSidebarCollapsed(_desktopSidebarCollapsed);
         if (LanguageCombo.SelectedValue as string == LocalizationService.CurrentCode) return;
 
         _synchronizingLanguageSelection = true;
@@ -755,6 +758,52 @@ public partial class MainWindow : Window
     {
         LibrarySearchInput.Clear();
         LibrarySearchInput.Focus();
+    }
+
+    private void ClearLibraryDetailSearch_Click(object sender, RoutedEventArgs e)
+    {
+        LibrarySearchDetailInput.Clear();
+        LibrarySearchDetailInput.Focus();
+    }
+
+    private async void DesktopSidebarToggle_Click(object sender, RoutedEventArgs e)
+    {
+        var collapsed = !_desktopSidebarCollapsed;
+        SetDesktopSidebarCollapsed(collapsed);
+        try { await _store.SetPreferenceAsync("desktop.sidebarCollapsed", collapsed ? "true" : "false", _exitCancellation.Token); }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch { _viewModel.SetStatusMessage("No se pudo guardar el estado de la barra lateral."); }
+    }
+
+    private async Task LoadDesktopSidebarStateAsync(CancellationToken cancellationToken)
+    {
+        var collapsed = string.Equals(await _store.GetPreferenceAsync("desktop.sidebarCollapsed", cancellationToken), "true", StringComparison.OrdinalIgnoreCase);
+        SetDesktopSidebarCollapsed(collapsed);
+    }
+
+    private void SetDesktopSidebarCollapsed(bool collapsed)
+    {
+        _desktopSidebarCollapsed = collapsed;
+        DesktopSidebarColumn.Width = new GridLength(collapsed ? 64 : 240);
+        DesktopSidebarToggleIcon.Data = System.Windows.Media.Geometry.Parse(collapsed ? "M9,4 L17,12 L9,20" : "M15,4 L7,12 L15,20");
+        DesktopSidebarToggleLabel.Text = LocalizationService.Translate(collapsed ? "Expand navigation" : "Collapse navigation");
+        DesktopSidebarToggleLabel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        DesktopSidebarToggleButton.ToolTip = DesktopSidebarToggleLabel.Text;
+        System.Windows.Automation.AutomationProperties.SetName(DesktopSidebarToggleButton, DesktopSidebarToggleLabel.Text);
+
+        (Button Button, TextBlock Label)[] items =
+        [
+            (DesktopLibraryButton, DesktopLibraryLabel), (DesktopOffersButton, DesktopOffersLabel),
+            (DesktopStoresButton, DesktopStoresLabel), (DesktopConnectionsButton, DesktopConnectionsLabel),
+            (DesktopConsoleButton, DesktopConsoleLabel), (DesktopAddGameButton, DesktopAddGameLabel),
+            (DesktopDownloadsButton, DesktopDownloadsLabel)
+        ];
+        foreach (var (button, label) in items)
+        {
+            label.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+            button.HorizontalContentAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+            button.Padding = collapsed ? new Thickness(0) : new Thickness(11, 0, 11, 0);
+        }
     }
 
     private void ClearOfferSearch_Click(object sender, RoutedEventArgs e)

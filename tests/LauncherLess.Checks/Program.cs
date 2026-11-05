@@ -101,6 +101,7 @@ internal static partial class Program
             catch { Console.WriteLine("No se pudo completar la comprobación de Steam. Revisa la conexión y las credenciales locales."); return 2; }
         }
         if (args.Contains("--offers-search")) return RenderAchievementUi(offersSearchOnly: true);
+        if (args.Contains("--desktop-sidebar")) return RenderAchievementUi(sidebarOnly: true);
         if (args.Contains("--render-achievements")) return RenderAchievementUi();
         if (args.Contains("--epic-live")) return LiveProbe();
         if(args.Contains("--render-epic-ui"))return RenderEpicUi();

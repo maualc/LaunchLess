@@ -1,4 +1,5 @@
 using LauncherLess.Desktop;
+using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.ViewModels;
 using System.IO;
 using System.Windows;
@@ -9,7 +10,7 @@ using System.Windows.Threading;
 
 internal static partial class Program
 {
-    private static int RenderAchievementUi(bool offersSearchOnly = false)
+    private static int RenderAchievementUi(bool offersSearchOnly = false, bool sidebarOnly = false)
     {
         using var library = new TemporaryLibrary();
         library.Store.InitializeAsync().GetAwaiter().GetResult();
@@ -67,22 +68,22 @@ internal static partial class Program
                     if (!System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome((UIElement)window.FindName(buttonName)))
                         throw new Exception("Un control de ventana no recibe entrada en la cabecera");
                 for (var attempt = 0; (!vm.HasGames || vm.IsLoading) && attempt < 100; attempt++) await Task.Delay(100);
-                await RunSearchInteractionChecksAsync(window, vm, offersSearchOnly);
+                if (!sidebarOnly) await RunSearchInteractionChecksAsync(window, vm, offersSearchOnly);
                 if (offersSearchOnly) return;
-                await RunLocalSessionUiChecksAsync(window, vm, library);
+                if (!sidebarOnly) await RunLocalSessionUiChecksAsync(window, vm, library);
                 vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id == 1));
                 vm.SelectedGameCopy = vm.SelectedGame!.Copies.First(copy => copy.Store == "Steam");
                 await Task.Delay(200);
                 System.Windows.Controls.TabControl? FindTabs(DependencyObject node)
                 {
-                    if (node is System.Windows.Controls.TabControl tabs && tabs.Items.OfType<System.Windows.Controls.TabItem>().Any(item => Equals(item.Header, "Logros"))) return tabs;
+                    if (node is System.Windows.Controls.TabControl tabs && tabs.Items.OfType<System.Windows.Controls.TabItem>().Any(item => Equals(item.Header, "Logros") || Equals(item.Header, "Achievements"))) return tabs;
                     for (var index = 0; index < VisualTreeHelper.GetChildrenCount(node); index++)
                         if (FindTabs(VisualTreeHelper.GetChild(node, index)) is { } found) return found;
                     return null;
                 }
                 var tabs = FindTabs(window) ?? throw new Exception("No se encontró Logros");
                 await VerifyLibraryPresentationUiAsync(window, vm, library, tabs);
-                tabs.SelectedItem = tabs.Items.OfType<System.Windows.Controls.TabItem>().Single(item => Equals(item.Header, "Logros"));
+                tabs.SelectedItem = tabs.Items.OfType<System.Windows.Controls.TabItem>().Single(item => Equals(item.Header, "Logros") || Equals(item.Header, "Achievements"));
                 Directory.CreateDirectory("artifacts/achievement-ui");
                 foreach (var theme in new[] { "Oscuro", "Claro" })
                 {
@@ -111,7 +112,7 @@ internal static partial class Program
                 var maximize = (System.Windows.Controls.Button)window.FindName("MaximizeWindowButton");
                 maximize.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-                if (window.WindowState != WindowState.Maximized || !Equals(maximize.ToolTip, "Restaurar")) throw new Exception("Maximizar no actualiza el estado y la acción");
+                if (window.WindowState != WindowState.Maximized || !Equals(maximize.ToolTip, LocalizationService.Translate("Restaurar"))) throw new Exception("Maximizar no actualiza el estado y la acción");
                 maximize.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                 if (window.WindowState != WindowState.Normal) throw new Exception("Restaurar no devuelve la ventana normal");
