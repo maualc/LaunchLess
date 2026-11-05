@@ -167,19 +167,33 @@ internal sealed partial class DownloadEngineProcessRunner : IDownloadEngineProce
             var isVerification = line.Contains("verification progress", StringComparison.OrdinalIgnoreCase)
                 || line.Contains("verifying", StringComparison.OrdinalIgnoreCase)
                 || line.Contains("verification finished", StringComparison.OrdinalIgnoreCase);
+            var isDependencies = line.Contains("redist", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("dependenc", StringComparison.OrdinalIgnoreCase);
+            var isFinalizing = line.Contains("finaliz", StringComparison.OrdinalIgnoreCase);
+            var isInstalling = line.Contains("installing", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("extracting", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("unpacking", StringComparison.OrdinalIgnoreCase);
+            var previousPhase = _phase;
             if (isVerification) _phase = "Verifying";
-            else if (line.Contains("redist", StringComparison.OrdinalIgnoreCase) || line.Contains("dependenc", StringComparison.OrdinalIgnoreCase)) _phase = "Dependencies";
-            else if (line.Contains("finaliz", StringComparison.OrdinalIgnoreCase)) _phase = "Finalizing";
+            else if (isDependencies) _phase = "Dependencies";
+            else if (isFinalizing) _phase = "Finalizing";
+            else if (isInstalling) _phase = "Installing";
             else if (line.Contains("preparing download", StringComparison.OrdinalIgnoreCase)) _phase = "Preparing";
             else if (line.Contains("= Progress:", StringComparison.OrdinalIgnoreCase)
                      || line.Contains("= Downloaded:", StringComparison.OrdinalIgnoreCase)
                      || line.Contains("+ Download", StringComparison.OrdinalIgnoreCase)) _phase = "Downloading";
+            if (!string.Equals(previousPhase, _phase, StringComparison.Ordinal)) _phasePercent = 0;
 
             var progressContext = line.Contains("progress", StringComparison.OrdinalIgnoreCase)
                 || line.Contains("download", StringComparison.OrdinalIgnoreCase)
-                || line.Contains("transfer", StringComparison.OrdinalIgnoreCase);
+                || line.Contains("transfer", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("install", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("extract", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("unpack", StringComparison.OrdinalIgnoreCase)
+                || isDependencies;
+            var isNonTransferProgress = _phase is "Preparing" or "Verifying" or "Dependencies" or "Installing" or "Finalizing";
             var percent = progressContext ? PercentRegex().Match(line) : Match.Empty;
-            if (isVerification)
+            if (isNonTransferProgress)
             {
                 if (percent.Success && double.TryParse(percent.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var phasePercent))
                     _phasePercent = Math.Clamp(phasePercent, 0, 100);
@@ -204,7 +218,7 @@ internal sealed partial class DownloadEngineProcessRunner : IDownloadEngineProce
                 _downloaded = (long)Math.Clamp(parsedDownloaded * multiplier, 0, long.MaxValue);
             }
 
-            var speed = isVerification || !(line.Contains("download", StringComparison.OrdinalIgnoreCase)
+            var speed = isNonTransferProgress || !(line.Contains("download", StringComparison.OrdinalIgnoreCase)
                 || line.Contains("(raw)", StringComparison.OrdinalIgnoreCase)) ? Match.Empty : SpeedRegex().Match(line);
             if (speed.Success && double.TryParse(speed.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedSpeed))
             {
@@ -213,9 +227,9 @@ internal sealed partial class DownloadEngineProcessRunner : IDownloadEngineProce
                 _speed = (long)Math.Min(long.MaxValue, parsedSpeed * multiplier);
                 if (_phase == "Preparing") _phase = "Downloading";
             }
-            else if (isVerification) _speed = 0;
-            var total = progressContext && !isVerification ? TotalRegex().Match(line) : Match.Empty;
-            if (!isVerification && total.Success && long.TryParse(total.Groups[2].Value, CultureInfo.InvariantCulture, out var bytes)) _total = bytes;
+            else if (isNonTransferProgress) _speed = 0;
+            var total = progressContext && !isNonTransferProgress ? TotalRegex().Match(line) : Match.Empty;
+            if (!isNonTransferProgress && total.Success && long.TryParse(total.Groups[2].Value, CultureInfo.InvariantCulture, out var bytes)) _total = bytes;
             if (report is null) return;
             await _gate.WaitAsync();
             try

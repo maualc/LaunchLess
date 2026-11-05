@@ -13,6 +13,8 @@
     <SolidColorBrush x:Key="TextBrush" Color="#E7ECF2" />
     <SolidColorBrush x:Key="MutedBrush" Color="#ADBACA" />
     <SolidColorBrush x:Key="AccentBrush" Color="#66C0F4" />
+    <SolidColorBrush x:Key="DownloadReadBrush" Color="#50C878" />
+    <SolidColorBrush x:Key="DownloadWriteBrush" Color="#C08AE8" />
     <SolidColorBrush x:Key="AccentTextBrush" Color="#10283C" />
     <SolidColorBrush x:Key="PlayBrush" Color="#4C8018" />
     <SolidColorBrush x:Key="PlayTextBrush" Color="#FFFFFF" />

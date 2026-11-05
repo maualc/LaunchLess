@@ -12,6 +12,7 @@ using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Downloads;
 using LauncherLess.Desktop.ViewModels;
 using Forms = System.Windows.Forms;
 
@@ -270,6 +271,8 @@ public sealed partial class ControllerWindow : Window
             ["HoverBrush"] = "#35465C",
             ["SelectedBrush"] = "#324D69",
             ["AccentBrush"] = "#66C0F4",
+            ["DownloadReadBrush"] = "#50C878",
+            ["DownloadWriteBrush"] = "#C08AE8",
             ["AccentTextBrush"] = "#10283C"
         };
 
@@ -1059,8 +1062,12 @@ public sealed partial class ControllerWindow : Window
             var service = new GameUninstallService(_store, downloads: _vm.Downloads);
             var capability = await service.GetCapabilityAsync(copy);
             if (!capability.Available) throw new InvalidOperationException(capability.Reason);
-            var confirm = new StackPanel(); confirm.Children.Add(RawText(LocalizationService.Format("Desinstalar {0}?", game.Title), 32));
-            confirm.Children.Add(RawText(copy.DisplayLabel + " · " + capability.Location));
+            var confirm = new StackPanel(); confirm.Children.Add(RawText(LocalizationService.Format("Uninstall {0}?", game.Title), 32));
+            confirm.Children.Add(RawText(copy.DisplayLabel, 19));
+            confirm.Children.Add(Text("Installation folder", 18));
+            confirm.Children.Add(RawText(capability.Location, 18));
+            confirm.Children.Add(RawText(LocalizationService.Translate(capability.Reason), 18));
+            confirm.Children.Add(Text("Your LauncherLess token and history will be preserved.", 18));
             confirm.Children.Add(AsyncButton("Confirmar desinstalación", async () => { await service.UninstallAsync(copy); Dismiss(); _notice.Text = LocalizationService.Translate("Se ha solicitado la desinstalación. Actualiza las instalaciones al terminar."); })); ShowModal(confirm);
         }));
         ShowActionMenu(panel, anchor ?? System.Windows.Input.Keyboard.FocusedElement as FrameworkElement);
@@ -1386,7 +1393,7 @@ public sealed partial class ControllerWindow : Window
             {
                 view.State.Text = job.StateLabel;
                 view.Label.Text = DownloadProgressText(job);
-                view.Progress.Value = job.ProgressPercent;
+                view.Progress.Value = job.DisplayProgressPercent;
                 view.Progress.IsIndeterminate = job.IsProgressIndeterminate;
                 return;
             }
@@ -1395,7 +1402,7 @@ public sealed partial class ControllerWindow : Window
 
     private readonly Dictionary<string, (string Signature, TextBlock State, TextBlock Label, ProgressBar Progress)> _downloadProgressViews = new();
     private static string DownloadViewSignature(Models.DownloadJob job) =>
-        $"{job.State}|{job.LocalizedErrorMessage}|{job.Priority}|{job.QueueOrder}|{job.CanPause}|{job.CanChangePriority}|{job.CanResume}|{job.CanRetry}|{job.CanDeletePartial}|{job.CanRemoveHistory}";
+        $"{job.State}|{job.Operation}|{job.ProgressPhase}|{job.ScheduledForUtc:O}|{job.LocalizedErrorMessage}|{job.Priority}|{job.QueueOrder}|{job.CanPause}|{job.CanChangePriority}|{job.CanResume}|{job.CanRetry}|{job.CanDeletePartial}|{job.CanRemoveHistory}";
     private static string DownloadProgressText(Models.DownloadJob job) => job.ProgressLabel
         + (string.IsNullOrWhiteSpace(job.SpeedLabel) ? "" : " · " + job.SpeedLabel)
         + (string.IsNullOrWhiteSpace(job.EtaLabel) ? "" : " · " + job.EtaLabel);
@@ -1422,6 +1429,9 @@ public sealed partial class ControllerWindow : Window
         }
         AddQueueAction("downloads:gog", _vm.IsGogDownloadConnected ? "Cambiar cuenta GOG" : "Conectar cuenta GOG", "Conexiones",
             () => _vm.ConnectGogDownloadCommand.Execute(null));
+        if (_vm.IsGogDownloadConnected)
+            AddQueueAction("downloads:gog-disconnect", "Disconnect download access", "Conexiones",
+                () => _vm.DisconnectGogDownloadCommand.Execute(null));
         AddQueueAction("downloads:pause-queue", _vm.IsDownloadQueuePaused ? "Reanudar cola" : "Pausar cola", "Descargas",
             () => _vm.ToggleDownloadQueuePauseCommand.Execute(null));
         var speedOptions = new List<(string Id, string Label)>
@@ -1455,72 +1465,59 @@ public sealed partial class ControllerWindow : Window
             _body.Children.Add(Text("The queue is empty. Select an Epic, GOG, or Amazon Games copy in your library to get started.", 20));
             FocusFirst(_body); return;
         }
-        foreach (var job in _vm.DownloadJobs.ToArray())
+
+        var active = _vm.ActiveDownloadJob;
+        if (active is not null)
         {
-            var content = new StackPanel();
-            content.Children.Add(RawText(job.Title, 25));
-            var operation = RawText(job.Store + " · " + job.OperationLabel, 17);
-            operation.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-            content.Children.Add(operation);
-            var state = RawText(job.StateLabel, 19);
-            state.SetResourceReference(TextBlock.ForegroundProperty, job.State == "Failed" ? "ErrorBrush" : "TextBrush");
-            content.Children.Add(state);
-            var progressLabel = RawText(DownloadProgressText(job), 17);
-            progressLabel.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-            content.Children.Add(progressLabel);
-            var progress = new ProgressBar { Minimum = 0, Maximum = 100, Value = job.ProgressPercent, IsIndeterminate = job.IsProgressIndeterminate, Height = 12, Margin = new Thickness(0, 0, 0, 12) };
-            progress.SetResourceReference(ProgressBar.ForegroundProperty, "AccentBrush");
-            progress.SetResourceReference(ProgressBar.BackgroundProperty, "RaisedBrush");
-            content.Children.Add(progress);
-            _downloadProgressViews[job.Id] = (DownloadViewSignature(job), state, progressLabel, progress);
-            if (!string.IsNullOrWhiteSpace(job.LocalizedErrorMessage)) content.Children.Add(Text(job.LocalizedErrorMessage, 17));
-            var destination = RawText(job.InstallPath, 14);
-            destination.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-            content.Children.Add(destination);
-            if (job.CanChangePriority)
-            {
-                var priorityChoices = new[]
-                {
-                    ("2", "Prioridad alta"), ("1", "Prioridad normal"), ("0", "Prioridad baja")
-                };
-                var prioritySelector = CreateConsoleValueSelector($"download:{job.Id}:priority", "Prioridad",
-                    "Solo cambia el orden de las descargas pendientes.", "Descargas", ((int)job.Priority).ToString(), priorityChoices,
-                    selected => { if (int.TryParse(selected, out var value)) _vm.SetDownloadPriorityCommand.Execute(new DownloadPriorityRequest(job.Id, (DownloadPriority)value)); });
-                content.Children.Add(prioritySelector.Row);
-            }
-            var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
-            void AddAction(string key, string label, Action action)
+            AddDownloadsSection("Current activity", 1);
+            var activeContent = new StackPanel();
+            activeContent.Children.Add(RawText(active.Title, 26));
+            var activeMeta = RawText(active.Store + " · " + active.OperationLabel + " · " + active.ProgressPhaseLabel, 18);
+            activeMeta.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            activeContent.Children.Add(activeMeta);
+            var activeState = RawText(active.StateLabel, 18);
+            activeContent.Children.Add(activeState);
+            var activeLabel = RawText(DownloadProgressText(active), 18);
+            activeLabel.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            activeContent.Children.Add(activeLabel);
+            var activeProgress = new ProgressBar { Minimum = 0, Maximum = 100, Value = active.DisplayProgressPercent,
+                IsIndeterminate = active.IsProgressIndeterminate, Height = 14, Margin = new Thickness(0, 0, 0, 14) };
+            activeProgress.SetResourceReference(ProgressBar.ForegroundProperty, "AccentBrush");
+            activeProgress.SetResourceReference(ProgressBar.BackgroundProperty, "RaisedBrush");
+            activeContent.Children.Add(activeProgress);
+            _downloadProgressViews[active.Id] = (DownloadViewSignature(active), activeState, activeLabel, activeProgress);
+            var activeActions = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+            void AddActiveAction(string key, string label, Action action)
             {
                 var button = Button(label, action);
-                button.Tag = $"download:{job.Id}:{key}";
+                button.Tag = $"download:{active.Id}:{key}";
                 button.GotKeyboardFocus += (_, _) => _downloadFocusTag = button.Tag as string;
-                actions.Children.Add(button);
+                activeActions.Children.Add(button);
             }
-            if (job.CanPause) { AddAction("pause", "Pausar", () => _vm.PauseDownloadCommand.Execute(job.Id)); AddAction("cancel", "Cancelar", () => _vm.CancelDownloadCommand.Execute(job.Id)); }
-            if (job.CanResume) AddAction("resume", "Reanudar", () => _vm.ResumeDownloadCommand.Execute(job.Id));
-            if (job.CanRetry) AddAction("retry", "Reintentar", () => _vm.RetryDownloadCommand.Execute(job.Id));
-            if (job.CanChangePriority)
-            {
-                AddAction("next", "Descargar a continuación", () => _vm.DownloadNextCommand.Execute(job.Id));
-                AddAction("up", "Subir en la cola", () => _vm.MoveDownloadUpCommand.Execute(job.Id));
-                AddAction("down", "Bajar en la cola", () => _vm.MoveDownloadDownCommand.Execute(job.Id));
-            }
-            if (job.HasFailureDetails) AddAction("details", "Ver detalles técnicos", () =>
-            {
-                var details = new StackPanel();
-                details.Children.Add(Text(job.LocalizedErrorMessage, 24));
-                details.Children.Add(Text(job.SafeFailureDiagnostic, 16));
-                details.Children.Add(Button("Cerrar", Dismiss));
-                ShowModal(details);
-            });
-            if (job.CanDeletePartial) AddAction("remove-files", "Eliminar archivos parciales", () => _vm.RemoveDownloadFilesCommand.Execute(job.Id));
-            if (job.CanRemoveHistory) AddAction("remove", "Quitar", () => _vm.RemoveDownloadCommand.Execute(job.Id));
-            content.Children.Add(actions);
-            var row = new Border { Child = content, Margin = new Thickness(0, 0, 0, 12), Padding = new Thickness(20, 14, 20, 12) };
-            row.Tag = $"download-job:{job.Id}";
-            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(row, UsesModernConsolePresentation);
-            _body.Children.Add(row);
+            AddActiveAction("activity-details", "Activity details", () => ShowDownloadActivityDetails(active));
+            AddActiveAction("pause", "Pause", () => _vm.PauseDownloadCommand.Execute(active.Id));
+            AddActiveAction("cancel", "Cancel", () => _vm.CancelDownloadCommand.Execute(active.Id));
+            activeContent.Children.Add(activeActions);
+            var activeRow = new Border { Child = activeContent, Margin = new Thickness(0, 0, 0, 14), Padding = new Thickness(20, 14, 20, 12) };
+            activeRow.Tag = $"download-job:{active.Id}";
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(activeRow, UsesModernConsolePresentation);
+            _body.Children.Add(activeRow);
         }
+
+        AddDownloadsSection("Up next", _vm.QueuedDownloadJobs.Count);
+        foreach (var job in _vm.QueuedDownloadJobs.ToArray()) AddDownloadJobRow(job, "queue");
+        AddDownloadsSection("Scheduled", _vm.ScheduledDownloadJobs.Count);
+        foreach (var job in _vm.ScheduledDownloadJobs.ToArray()) AddDownloadJobRow(job, "scheduled");
+        AddDownloadsSection("Needs attention", _vm.AttentionDownloadJobs.Count);
+        foreach (var job in _vm.AttentionDownloadJobs.ToArray()) AddDownloadJobRow(job, "attention");
+
+        var historyToggle = Button(LocalizationService.Format(_downloadsHistoryExpanded ? "Hide history ({0})" : "History ({0})", _vm.HistoryDownloadJobs.Count),
+            () => { _downloadsHistoryExpanded = !_downloadsHistoryExpanded; RememberDownloadFocus(); RenderDownloads(); }, translate: false);
+        historyToggle.Tag = "downloads:history";
+        _body.Children.Add(historyToggle);
+        if (_downloadsHistoryExpanded)
+            foreach (var job in _vm.HistoryDownloadJobs.ToArray()) AddDownloadJobRow(job, "history");
+
         var restoreTag = _downloadFocusTag;
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
@@ -1545,6 +1542,197 @@ public sealed partial class ControllerWindow : Window
             first?.Focus();
             if (first is not null) _downloadFocusTag = first.Tag as string;
         }));
+
+        void AddDownloadsSection(string title, int count)
+        {
+            var heading = RawText(LocalizationService.Format("{0} · {1}", LocalizationService.Translate(title), count), 24);
+            heading.FontWeight = FontWeights.SemiBold;
+            _body.Children.Add(heading);
+        }
+
+        void AddDownloadJobRow(Models.DownloadJob job, string section)
+        {
+            var content = new StackPanel();
+            content.Children.Add(RawText(job.Title, 24));
+            var operation = RawText(job.Store + " · " + job.OperationLabel, 17);
+            operation.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            content.Children.Add(operation);
+            var state = RawText(job.StateLabel, 18);
+            state.SetResourceReference(TextBlock.ForegroundProperty, job.State is "Failed" or "NeedsReview" or "NeedsAccount" ? "ErrorBrush" : "TextBrush");
+            content.Children.Add(state);
+            var labelText = section == "scheduled"
+                ? job.ScheduledForLocalLabel + " · " + job.QueueSizeLabel
+                : section == "history" ? job.StateLabel + " · " + job.ProgressLabel : DownloadProgressText(job);
+            var progressLabel = RawText(labelText, 17);
+            progressLabel.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            content.Children.Add(progressLabel);
+            var progress = new ProgressBar { Minimum = 0, Maximum = 100, Value = job.DisplayProgressPercent,
+                IsIndeterminate = job.IsProgressIndeterminate, Height = 12, Margin = new Thickness(0, 0, 0, 12) };
+            progress.SetResourceReference(ProgressBar.ForegroundProperty, "AccentBrush");
+            progress.SetResourceReference(ProgressBar.BackgroundProperty, "RaisedBrush");
+            if (job.State is "Downloading" or "Queued" or "Paused") content.Children.Add(progress);
+            _downloadProgressViews[job.Id] = (DownloadViewSignature(job), state, progressLabel, progress);
+            if (!string.IsNullOrWhiteSpace(job.LocalizedErrorMessage)) content.Children.Add(Text(job.LocalizedErrorMessage, 17));
+
+            if (job.CanChangePriority)
+            {
+                var priorityChoices = new[] { ("2", "Prioridad alta"), ("1", "Prioridad normal"), ("0", "Prioridad baja") };
+                var prioritySelector = CreateConsoleValueSelector($"download:{job.Id}:priority", "Priority",
+                    "Only changes the order of pending downloads.", "Descargas", ((int)job.Priority).ToString(), priorityChoices,
+                    selected => { if (int.TryParse(selected, out var value)) _vm.SetDownloadPriorityCommand.Execute(new DownloadPriorityRequest(job.Id, (DownloadPriority)value)); });
+                content.Children.Add(prioritySelector.Row);
+            }
+
+            var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+            void AddAction(string key, string label, Action action)
+            {
+                var button = Button(label, action);
+                button.Tag = $"download:{job.Id}:{key}";
+                button.GotKeyboardFocus += (_, _) => _downloadFocusTag = button.Tag as string;
+                actions.Children.Add(button);
+            }
+            if (section == "scheduled")
+            {
+                AddAction("edit-schedule", "Edit schedule", () => OpenDownloadScheduleEditor(job));
+                AddAction("now", "Download now", () => _vm.DownloadNextCommand.Execute(job.Id));
+                AddAction("unschedule", "Remove schedule", () => _vm.RemoveDownloadScheduleCommand.Execute(job.Id));
+                if (job.CanResume) AddAction("resume", "Resume", () => _vm.ResumeDownloadCommand.Execute(job.Id));
+                if (job.CanPause) AddAction("pause", "Pause", () => _vm.PauseDownloadCommand.Execute(job.Id));
+                AddAction("up", "Move up", () => _vm.MoveDownloadUpCommand.Execute(job.Id));
+                AddAction("down", "Move down", () => _vm.MoveDownloadDownCommand.Execute(job.Id));
+                AddAction("cancel", "Cancel", () => _vm.CancelDownloadCommand.Execute(job.Id));
+            }
+            else if (section == "history")
+            {
+                if (job.CanRemoveHistory) AddAction("remove", "Remove", () => _vm.RemoveDownloadCommand.Execute(job.Id));
+            }
+            else
+            {
+                if (job.CanRetry) AddAction("retry", "Retry", () => _vm.RetryDownloadCommand.Execute(job.Id));
+                if (job.CanPause) AddAction("pause", "Pause", () => _vm.PauseDownloadCommand.Execute(job.Id));
+                if (job.CanResume) AddAction("resume", "Resume", () => _vm.ResumeDownloadCommand.Execute(job.Id));
+                if (job.CanChangePriority)
+                {
+                    AddAction("next", "Download next", () => _vm.DownloadNextCommand.Execute(job.Id));
+                    AddAction("schedule", "Schedule…", () => OpenDownloadScheduleEditor(job));
+                    AddAction("up", "Move up", () => _vm.MoveDownloadUpCommand.Execute(job.Id));
+                    AddAction("down", "Move down", () => _vm.MoveDownloadDownCommand.Execute(job.Id));
+                }
+                if (job.CanCancel) AddAction("cancel", "Cancel", () => _vm.CancelDownloadCommand.Execute(job.Id));
+                if (job.HasFailureDetails) AddAction("details", "Technical details", () =>
+                {
+                    var details = new StackPanel();
+                    details.Children.Add(Text(job.LocalizedErrorMessage, 24));
+                    details.Children.Add(Text(job.SafeFailureDiagnostic, 16));
+                    details.Children.Add(Button("Close", Dismiss));
+                    ShowModal(details);
+                });
+                if (job.CanDeletePartial) AddAction("remove-files", "Delete partial files", () => _vm.RemoveDownloadFilesCommand.Execute(job.Id));
+            }
+            content.Children.Add(actions);
+            var row = new Border { Child = content, Margin = new Thickness(0, 0, 0, 12), Padding = new Thickness(20, 14, 20, 12) };
+            row.Tag = $"download-job:{job.Id}";
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(row, UsesModernConsolePresentation);
+            _body.Children.Add(row);
+        }
+    }
+
+    private bool _downloadsHistoryExpanded;
+
+    private void ShowDownloadActivityDetails(Models.DownloadJob job)
+    {
+        var details = new StackPanel();
+        details.Children.Add(Text("Activity details", 30));
+        details.Children.Add(Text(job.Title + " · " + job.Store + " · " + job.OperationLabel, 20));
+        details.Children.Add(RawText(LocalizationService.Format("Download: {0}", _vm.DownloadActivitySpeed), 20));
+        details.Children.Add(RawText(LocalizationService.Format("Maximum in the last five minutes: {0}", _vm.DownloadActivityPeak), 20));
+        details.Children.Add(RawText(LocalizationService.Format("Read: {0}", _vm.DownloadActivityRead), 20));
+        details.Children.Add(RawText(LocalizationService.Format("Write: {0}", _vm.DownloadActivityWrite), 20));
+        details.Children.Add(Text(_vm.DownloadActivityDriveLabel, 18));
+        details.Children.Add(Button("Close", Dismiss));
+        ShowModal(details);
+    }
+
+    private void OpenDownloadScheduleEditor(Models.DownloadJob job)
+    {
+        var today = DateTime.Today;
+        var firstTime = job.ScheduledForUtc?.ToLocalTime().LocalDateTime ?? DateTime.Now.AddHours(1);
+        var roundedMinutes = ((firstTime.Minute + 14) / 15) * 15;
+        firstTime = new DateTime(firstTime.Year, firstTime.Month, firstTime.Day, firstTime.Hour, 0, 0).AddMinutes(roundedMinutes);
+        var selectedDate = firstTime.Date;
+        var selectedTime = firstTime.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        var panel = new StackPanel();
+        panel.Children.Add(Text("Schedule download", 30));
+        panel.Children.Add(Text(job.Title, 20));
+        var preview = Text("", 18);
+        preview.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        var dates = Enumerable.Range(0, 91).Select(offset =>
+        {
+            var date = today.AddDays(offset);
+            return (date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                date.ToString("ddd, d MMM", System.Globalization.CultureInfo.CurrentCulture));
+        }).ToArray();
+        var times = Enumerable.Range(0, 96).Select(index =>
+        {
+            var time = TimeSpan.FromMinutes(index * 15);
+            var label = time.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture);
+            return (label, label);
+        }).ToArray();
+        var datePicker = CreateConsoleValueSelector($"download:{job.Id}:schedule-date", "Date",
+            "Choose a local calendar date.", "Descargas", selectedDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            dates, value =>
+            {
+                if (DateTime.TryParseExact(value, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.None, out var date)) selectedDate = date.Date;
+                UpdatePreview();
+            });
+        var timePicker = CreateConsoleValueSelector($"download:{job.Id}:schedule-time", "Time",
+            "Choose local time in 15-minute steps.", "Descargas", selectedTime, times,
+            value => { selectedTime = value; UpdatePreview(); });
+        panel.Children.Add(datePicker.Row);
+        panel.Children.Add(timePicker.Row);
+        panel.Children.Add(preview);
+        panel.Children.Add(AsyncButton("Confirm schedule", async () =>
+        {
+            if (!TryGetLocalSchedule(selectedDate, selectedTime, out var utc, out var error))
+            {
+                preview.Text = LocalizationService.Translate(error);
+                preview.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
+                return;
+            }
+            await _vm.Downloads.ScheduleAsync(job.Id, utc);
+            Dismiss();
+            _notice.Text = LocalizationService.Translate("Download scheduled.");
+        }));
+        panel.Children.Add(Button("Cancel", Dismiss));
+        UpdatePreview();
+        ShowModal(panel);
+
+        void UpdatePreview()
+        {
+            if (TryGetLocalSchedule(selectedDate, selectedTime, out _, out var error))
+            {
+                _ = TryGetLocalSchedule(selectedDate, selectedTime, out var utc, out _);
+                preview.Text = LocalizationService.Format("The download will be added to the queue for {0}.",
+                    utc.ToLocalTime().ToString("f", System.Globalization.CultureInfo.CurrentCulture));
+                preview.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            }
+            else
+            {
+                preview.Text = LocalizationService.Translate(error);
+                preview.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
+            }
+        }
+    }
+
+    private static bool TryGetLocalSchedule(DateTime date, string time, out DateTimeOffset utc, out string error)
+    {
+        utc = default;
+        error = "";
+        if (!TimeSpan.TryParseExact(time, @"hh\:mm", System.Globalization.CultureInfo.InvariantCulture, out var timeOfDay))
+        { error = "Enter a valid local time."; return false; }
+        var local = DateTime.SpecifyKind(date.Date.Add(timeOfDay), DateTimeKind.Unspecified);
+        return DownloadScheduleTime.TryConvertLocal(local, TimeZoneInfo.Local, DateTimeOffset.Now, out utc, out error);
     }
 
     private static string? TryGetDownloadFocusJobId(string tag)

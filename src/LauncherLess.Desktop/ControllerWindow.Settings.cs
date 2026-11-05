@@ -789,6 +789,7 @@ public sealed partial class ControllerWindow
                 ["CanvasBrush"] = "#000000", ["SidebarBrush"] = "#000000", ["SurfaceBrush"] = "#000000", ["DetailSurfaceBrush"] = "#000000",
                 ["RaisedBrush"] = "#111111", ["LineBrush"] = "#FFFFFF", ["TextBrush"] = "#FFFFFF",
                 ["MutedBrush"] = "#FFFFFF", ["AccentBrush"] = "#FFFF00", ["AccentTextBrush"] = "#000000",
+                ["DownloadReadBrush"] = "#00FF7F", ["DownloadWriteBrush"] = "#FF66FF",
                 ["PlayBrush"] = "#000000", ["PlayTextBrush"] = "#FFFFFF", ["ErrorBrush"] = "#FF8080",
                 ["HoverBrush"] = "#333300", ["SelectedBrush"] = "#333300"
             }
@@ -797,6 +798,7 @@ public sealed partial class ControllerWindow
                 ["CanvasBrush"] = "#1B2838", ["SidebarBrush"] = "#171D25", ["SurfaceBrush"] = "#202B3B", ["DetailSurfaceBrush"] = "#AD202B3B",
                 ["RaisedBrush"] = "#2A3749", ["LineBrush"] = "#3C4B5F", ["TextBrush"] = "#E7ECF2",
                 ["MutedBrush"] = "#ADBACA", ["AccentBrush"] = "#66C0F4", ["AccentTextBrush"] = "#10283C",
+                ["DownloadReadBrush"] = "#50C878", ["DownloadWriteBrush"] = "#C08AE8",
                 ["PlayBrush"] = "#4C8018", ["PlayTextBrush"] = "#FFFFFF", ["ErrorBrush"] = "#F28B82",
                 ["HoverBrush"] = "#35465C", ["SelectedBrush"] = "#324D69"
             };

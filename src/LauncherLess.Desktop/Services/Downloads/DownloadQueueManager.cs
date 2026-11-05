@@ -52,6 +52,13 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     public bool IsQueuePaused => _queuePaused;
     public long MaxDownloadBytesPerSecond => _runner.MaxDownloadBytesPerSecond;
 
+    public void NotifySystemTimeChanged()
+    {
+        if (_disposed) return;
+        foreach (var job in _jobs.Values.Where(job => job.ScheduledForUtc is not null)) job.NotifyAll();
+        SignalWorker();
+    }
+
     public async Task InitializeAsync(CancellationToken ct = default)
     {
         if (_initialized) return;
@@ -76,7 +83,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         }
         finally { _jobsGate.Release(); }
         _worker = Task.Run(WorkerAsync);
-        if (!_queuePaused && _jobs.Values.Any(job => job.State == "Queued")) SignalWorker();
+        if (_jobs.Values.Any(job => job.State == "Queued")) SignalWorker();
         foreach (var job in Jobs) Publish(job);
         QueueSettingsChanged?.Invoke();
     }
@@ -140,6 +147,42 @@ public sealed class DownloadQueueManager : IAsyncDisposable
 
     public Task DownloadNextAsync(string id, CancellationToken ct = default) => SetDownloadNextAsync(id, ct);
 
+    public async Task ScheduleAsync(string id, DateTimeOffset scheduledForUtc, CancellationToken ct = default)
+    {
+        ThrowIfDisposed();
+        scheduledForUtc = scheduledForUtc.ToUniversalTime();
+        if (scheduledForUtc <= DateTimeOffset.UtcNow) throw new ArgumentOutOfRangeException(nameof(scheduledForUtc), "Selecciona una hora futura.");
+        await _jobsGate.WaitAsync(ct);
+        try
+        {
+            var job = RequireJob(id);
+            if (job.State is not ("Queued" or "Paused")) throw new InvalidOperationException("Solo se pueden programar descargas pendientes.");
+            job.ScheduledForUtc = scheduledForUtc;
+            job.UpdatedAtUtc = DateTimeOffset.UtcNow;
+            await PersistAsync(job, ct);
+            Publish(job);
+        }
+        finally { _jobsGate.Release(); }
+        SignalWorker();
+    }
+
+    public async Task RemoveScheduleAsync(string id, CancellationToken ct = default)
+    {
+        ThrowIfDisposed();
+        await _jobsGate.WaitAsync(ct);
+        try
+        {
+            var job = RequireJob(id);
+            if (job.State is not ("Queued" or "Paused") || job.ScheduledForUtc is null) return;
+            job.ScheduledForUtc = null;
+            job.UpdatedAtUtc = DateTimeOffset.UtcNow;
+            await PersistAsync(job, ct);
+            Publish(job);
+        }
+        finally { _jobsGate.Release(); }
+        SignalWorker();
+    }
+
     private async Task SetDownloadNextAsync(string id, CancellationToken ct)
     {
         await _jobsGate.WaitAsync(ct);
@@ -147,6 +190,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         {
             var job = RequireJob(id);
             if (job.State is not ("Queued" or "Paused")) return;
+            job.ScheduledForUtc = null;
             job.Priority = DownloadPriority.High;
             job.QueueOrder = long.MinValue;
             await NormalizeQueueOrderAsync(ct);
@@ -388,9 +432,11 @@ public sealed class DownloadQueueManager : IAsyncDisposable
 
     public async Task<DownloadJob> EnqueueAsync(GameCopy copy, string title, string installRoot, string language,
         string operation = "Install", DownloadSizeEstimate? estimate = null, CancellationToken ct = default,
-        DownloadPriority priority = DownloadPriority.Normal)
+        DownloadPriority priority = DownloadPriority.Normal, DateTimeOffset? scheduledForUtc = null)
     {
         ThrowIfDisposed();
+        if (scheduledForUtc is { } requestedSchedule && requestedSchedule.ToUniversalTime() <= DateTimeOffset.UtcNow)
+            throw new ArgumentOutOfRangeException(nameof(scheduledForUtc), "Selecciona una hora futura.");
         if (copy.IsRetired) throw new InvalidOperationException("Restaura esta copia desde Organizar juegos antes de instalarla.");
         if (copy.Store is not ("Epic" or "GOG" or "Amazon")) throw new InvalidOperationException("Este origen no admite descargas integradas.");
         if (copy.Store == "Amazon" && !LauncherLess.Desktop.Services.AccountLibraries.NileLibraryParser.IsValidProductId(copy.ExternalId))
@@ -434,7 +480,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             if (string.IsNullOrWhiteSpace(installRoot)) throw new InvalidOperationException("Selecciona una carpeta de instalación.");
             root = Path.GetFullPath(installRoot.Trim());
             Directory.CreateDirectory(root);
-            path = Path.GetFullPath(Path.Combine(root, SafeFolderName(title)));
+            path = DownloadInstallPaths.GetGameInstallPath(root, title);
             var rootPrefix = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
             if (!path.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("La carpeta del juego debe estar dentro de la ubicación elegida.");
             if (Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any())
@@ -454,7 +500,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             providerNamespace: copy.ProviderNamespace, catalogItemId: copy.CatalogItemId, artifactId: copy.ArtifactId,
             priority: (int)priority, estimatedDownloadBytes: estimate?.DownloadBytes, estimatedInstalledBytes: estimate?.InstalledBytes,
             requiredFreeBytes: estimate?.RequiredFreeBytes, estimateSource: estimate is null ? null : copy.Store switch { "Epic" => "Legendary manifest", "GOG" => "gogdl manifest", _ => "Nile" },
-            estimateUpdatedAtUtc: estimate is null ? null : DateTimeOffset.UtcNow);
+            estimateUpdatedAtUtc: estimate is null ? null : DateTimeOffset.UtcNow, scheduledForUtc: scheduledForUtc);
         await _jobsGate.WaitAsync(ct);
         try
         {
@@ -478,6 +524,13 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         try
         {
             var job = RequireJob(id);
+            if (job.State == "Queued")
+            {
+                job.State = "Paused"; job.PauseReason = "User"; job.SpeedBytesPerSecond = 0;
+                job.UpdatedAtUtc = DateTimeOffset.UtcNow;
+                await PersistAsync(job, ct); Publish(job);
+                return;
+            }
             if (job.State != "Downloading") return;
             job.PauseReason = "User";
             _stopReasons[id] = "Paused";
@@ -701,7 +754,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         {
             while (!_shutdown.IsCancellationRequested)
             {
-                await _signal.WaitAsync(_shutdown.Token);
+                await WaitForQueueOrScheduleAsync();
                 while (!_shutdown.IsCancellationRequested)
                 {
                     DownloadJob? job = null;
@@ -709,7 +762,8 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                     try
                     {
                         if (_queuePaused) break;
-                        var candidate = _jobs.Values.Where(item => item.State == "Queued")
+                        var now = DateTimeOffset.UtcNow;
+                        var candidate = _jobs.Values.Where(item => IsEligibleForQueue(item, _queuePaused, now))
                             .OrderByDescending(item => item.Priority).ThenBy(item => item.QueueOrder)
                             .ThenBy(item => item.CreatedAtUtc).ThenBy(item => item.Id, StringComparer.Ordinal).FirstOrDefault();
                         if (candidate is null) break;
@@ -725,6 +779,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                             continue;
                         }
                         job = candidate;
+                        job.ScheduledForUtc = null;
                         _activeJobId = job.Id; _activeCancellation = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
                         job.State = "Downloading"; job.PauseReason = null; job.ErrorMessage = null; job.FailureCode = null;
                         job.FailureDiagnostic = null; job.SpeedBytesPerSecond = 0; job.ProgressPhase = "Preparing";
@@ -746,6 +801,38 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             }
         }
         catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { }
+    }
+
+    private static bool IsEligibleForQueue(DownloadJob job, bool queuePaused, DateTimeOffset now) =>
+        !queuePaused && job.State == "Queued" && (job.ScheduledForUtc is null || job.ScheduledForUtc <= now);
+
+    private async Task WaitForQueueOrScheduleAsync()
+    {
+        if (_shutdown.IsCancellationRequested) return;
+        if (_queuePaused)
+        {
+            await _signal.WaitAsync(_shutdown.Token);
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var next = _jobs.Values
+            .Where(job => job.State == "Queued" && job.ScheduledForUtc is DateTimeOffset scheduled && scheduled > now)
+            .Select(job => job.ScheduledForUtc!.Value)
+            .DefaultIfEmpty()
+            .Min();
+        if (next == default)
+        {
+            await _signal.WaitAsync(_shutdown.Token);
+            return;
+        }
+
+        // The one-minute cap also notices system clock changes and lets suspended devices
+        // reevaluate deadlines promptly after the process resumes.
+        var delay = next - now;
+        if (delay > TimeSpan.FromMinutes(1)) delay = TimeSpan.FromMinutes(1);
+        if (delay <= TimeSpan.Zero) return;
+        await _signal.WaitAsync(delay, _shutdown.Token);
     }
 
     private async Task ExecuteJobAsync(DownloadJob job, CancellationToken ct)
@@ -1213,14 +1300,6 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             && property.ValueKind == JsonValueKind.Number
             && property.TryGetInt64(out value)
             && value >= 0;
-    }
-    private static string SafeFolderName(string title)
-    {
-        var invalid = Path.GetInvalidFileNameChars();
-        var name = new string(title.Trim().Select(character => invalid.Contains(character) || character is '/' or '\\' ? '_' : character).ToArray()).Trim().TrimEnd('.');
-        if (name.Length > 72) name = name[..72].TrimEnd();
-        if (string.IsNullOrWhiteSpace(name) || name is "." or "..") throw new InvalidOperationException("El nombre del juego no produce una carpeta de instalación válida.");
-        return name;
     }
     private static void EnsureTargetVolumeAvailable(DownloadJob job)
     {

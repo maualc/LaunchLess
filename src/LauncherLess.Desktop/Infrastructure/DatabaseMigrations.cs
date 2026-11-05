@@ -5,7 +5,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 19;
+    public const int CurrentVersion = 20;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -721,6 +721,12 @@ public static class DatabaseMigrations
                 await using var finish = Command(connection, transaction);
                 finish.CommandText = "CREATE INDEX IX_DownloadJobs_Queue ON DownloadJobs(State,CreatedAtUtc); CREATE INDEX IX_DownloadJobs_QueuePriority ON DownloadJobs(State,Priority DESC,QueueOrder,CreatedAtUtc,Id); PRAGMA user_version=19;";
                 await finish.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 20)
+            {
+                await using var scheduledDownloads = Command(connection, transaction);
+                scheduledDownloads.CommandText = "ALTER TABLE DownloadJobs ADD COLUMN ScheduledForUtc TEXT; PRAGMA user_version=20;";
+                await scheduledDownloads.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

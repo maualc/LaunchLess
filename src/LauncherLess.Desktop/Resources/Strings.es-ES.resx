@@ -3655,4 +3655,94 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_9fe5e2b0f2107b953fec" xml:space="preserve"><value>No se encuentra la instalación local de Rockstar</value></data>
   <data name="T_1afa67a9d3e7598b79db" xml:space="preserve"><value>CONTRAER NAVEGACIÓN</value></data>
   <data name="T_4a984a4ea6d059456e6e" xml:space="preserve"><value>EXPANDIR NAVEGACIÓN</value></data>
+  <data name="T_675299c2d94548a3935b" xml:space="preserve"><value>Instalar juego</value></data>
+  <data name="T_60a47eacb8adfcaa1f0a" xml:space="preserve"><value>Actualizar juego</value></data>
+  <data name="T_98401dac724f1997cea1" xml:space="preserve"><value>Reparar juego</value></data>
+  <data name="T_ee63978fc3b6d11af108" xml:space="preserve"><value>Elige el destino</value></data>
+  <data name="T_adb878c9b0be58596228" xml:space="preserve"><value>Carpeta de instalación</value></data>
+  <data name="T_5b2606b078b95a081681" xml:space="preserve"><value>Actualizar unidades</value></data>
+  <data name="T_b3f2bab6f8da517b4d98" xml:space="preserve"><value>Tamaño de descarga</value></data>
+  <data name="T_46553aefdfc79f0cbc7b" xml:space="preserve"><value>Espacio necesario</value></data>
+  <data name="T_8c7556976d699aa001c7" xml:space="preserve"><value>Disco local</value></data>
+  <data name="T_957ac0e5115f3a8fa5ee" xml:space="preserve"><value>Unidad extraíble</value></data>
+  <data name="T_f411a1fb62758b4c5469" xml:space="preserve"><value>Libre</value></data>
+  <data name="T_747da9b898eb34324d21" xml:space="preserve"><value>Carpeta final: {0}</value></data>
+  <data name="T_7a61044d52443b60e0aa" xml:space="preserve"><value>El título del juego no se puede usar como nombre de carpeta de instalación.</value></data>
+  <data name="T_7cfadd821132edb90728" xml:space="preserve"><value>La unidad no está disponible.</value></data>
+  <data name="T_1675dbe092a8f79099dc" xml:space="preserve"><value>No hay unidades locales o extraíbles disponibles.</value></data>
+  <data name="T_8fe30430d2dd4281c3b1" xml:space="preserve"><value>Selecciona una carpeta donde instalar el juego.</value></data>
+  <data name="T_24b2254e265b967fe992" xml:space="preserve"><value>Nile no permite verificar el idioma ni seleccionar componentes; se usarán los ajustes predeterminados del juego.</value></data>
+
+  <data name="T_95e3826e69c1071d7ea0" xml:space="preserve"><value>Programar descarga</value></data>
+  <data name="T_019b1f75b5cd1e2141e8" xml:space="preserve"><value>Elige cuándo puede empezar esta descarga.</value></data>
+  <data name="T_99c40ab405926cb5ad1d" xml:space="preserve"><value>Fecha</value></data>
+  <data name="T_33b93476cf597a333065" xml:space="preserve"><value>Hora</value></data>
+  <data name="T_d743070540a1268e32cc" xml:space="preserve"><value>Confirmación</value></data>
+  <data name="T_8507dfa6c044eeea89c5" xml:space="preserve"><value>La descarga se añadirá a la cola el {0}.</value></data>
+  <data name="T_e8d7e5993572c01fdcba" xml:space="preserve"><value>Confirmar programación</value></data>
+  <data name="T_7cd905f3ea2b2d1b9918" xml:space="preserve"><value>Elige una fecha para esta descarga.</value></data>
+  <data name="T_e11a909dfde5ea570d6d" xml:space="preserve"><value>Escribe una hora en formato de 24 horas HH:mm.</value></data>
+  <data name="T_09321491b4c72809b619" xml:space="preserve"><value>Esta hora local no existe por el adelanto del reloj. Elige otra hora.</value></data>
+  <data name="T_a64d6b246085714e4086" xml:space="preserve"><value>Esta hora local se repite por el atraso del reloj. Elige otra hora.</value></data>
+  <data name="T_7fd7bbf4882674839d93" xml:space="preserve"><value>Elige una hora futura.</value></data>
+  <data name="T_10e27907a8fd98782661" xml:space="preserve"><value>Programar…</value></data>
+  <data name="T_0c97389b93f83e4f047e" xml:space="preserve"><value>Gestionar descargas de GOG</value></data>
+  <data name="T_d47d7cb0e4f8fd2be5ee" xml:space="preserve"><value>Más opciones</value></data>
+  <data name="T_e268c297c037bf629dae" xml:space="preserve"><value>Detalles de actividad</value></data>
+  <data name="T_0aa7324f4d9e24dd557b" xml:space="preserve"><value>Máximo de los últimos cinco minutos</value></data>
+  <data name="T_009c4f8d56ab3e793182" xml:space="preserve"><value>No hay descargas esperando ahora.</value></data>
+  <data name="T_d6eafe82359100423c93" xml:space="preserve"><value>Descarga</value></data>
+  <data name="T_9b9a8d05a7ec353bda84" xml:space="preserve"><value>Lectura</value></data>
+  <data name="T_3f00927a719345edd4a8" xml:space="preserve"><value>Escritura</value></data>
+  <data name="T_38da1505ca8373288489" xml:space="preserve"><value>Actividad</value></data>
+  <data name="T_e3358a773550237bb4bf" xml:space="preserve"><value>Últimos cinco minutos</value></data>
+  <data name="T_dd1872fd93155423feb9" xml:space="preserve"><value>No hay descargas activas</value></data>
+  <data name="T_e31da5b25f8b7324861e" xml:space="preserve"><value>A continuación</value></data>
+  <data name="T_4724f344c1c0e4a1c5e4" xml:space="preserve"><value>Programadas</value></data>
+  <data name="T_a2001fd8952c62e49458" xml:space="preserve"><value>No hay descargas en el historial.</value></data>
+  <data name="T_7060db34dd1b2abdada3" xml:space="preserve"><value>Poner esta descarga a continuación y quitar su programación.</value></data>
+  <data name="T_55a702c6cb961c78d6ee" xml:space="preserve"><value>Quitar programación</value></data>
+  <data name="T_86819d357e17e4dd8b40" xml:space="preserve"><value>Devuelve esta descarga a la cola inmediata.</value></data>
+  <data name="T_003977f0b57db89d336b" xml:space="preserve"><value>Descargar ahora</value></data>
+  <data name="T_bb3e59421f4d529340c9" xml:space="preserve"><value>Activas: {0} · en cola: {1} · programadas: {2} · requieren atención: {3}</value></data>
+  <data name="T_e1b2898813a7920ae194" xml:space="preserve"><value>Lectura y escritura del disco: no disponible</value></data>
+  <data name="T_c0b29d947b02c50c9c5e" xml:space="preserve"><value>Actividad total de {0}; incluye otras aplicaciones</value></data>
+  <data name="T_813e0d8c26c2657c8f38" xml:space="preserve"><value>Terminando pronto</value></data>
+  <data name="T_224798dd3e432670e86d" xml:space="preserve"><value>Calculando…</value></data>
+  <data name="T_0aa4f63c39bfeff84059" xml:space="preserve"><value>Quedan aproximadamente {0}</value></data>
+  <data name="T_3b41ba9c7cb8c5d6530c" xml:space="preserve"><value>Sin datos</value></data>
+  <data name="T_7815451d458613015eab" xml:space="preserve"><value>No se conoce el tamaño de la descarga; el motor lo comprobará antes de empezar.</value></data>
+  <data name="T_20783c91d943bc504104" xml:space="preserve"><value>Destino: {0}</value></data>
+  <data name="T_75599b66286e33d3702e" xml:space="preserve"><value>Lectura y escritura del disco: {0}; incluye otras aplicaciones.</value></data>
+  <data name="T_d031c82dfa3fd2f0f6f4" xml:space="preserve"><value>Detalles de la actividad de descarga</value></data>
+  <data name="T_eee1b287635c208afa75" xml:space="preserve"><value>Descarga programada.</value></data>
+  <data name="T_0a6eaf8d2c0ba08051d7" xml:space="preserve"><value>Actividad actual</value></data>
+  <data name="T_8a679ed33f994c4d075f" xml:space="preserve"><value>Solo cambia el orden de las descargas pendientes.</value></data>
+  <data name="T_1858523049c452bd4637" xml:space="preserve"><value>Máximo en los últimos cinco minutos: {0}</value></data>
+  <data name="T_39db9d53305b2ac1a16c" xml:space="preserve"><value>Descarga: {0}</value></data>
+  <data name="T_353a7210a1a3c8fb7e0b" xml:space="preserve"><value>Lectura: {0}</value></data>
+  <data name="T_7f44870cf12a9236da92" xml:space="preserve"><value>Escritura: {0}</value></data>
+  <data name="T_f27770f94e8c3516692c" xml:space="preserve"><value>Introduce una hora local válida.</value></data>
+  <data name="T_1cfb930392c4a9ad9836" xml:space="preserve"><value>Elige una fecha del calendario local.</value></data>
+  <data name="T_f7801b79f6a6e0000851" xml:space="preserve"><value>Elige la hora local en intervalos de 15 minutos.</value></data>
+  <data name="T_559b3708d9b1b2a017b9" xml:space="preserve"><value>Editar programación</value></data>
+  <data name="T_858e4ba7a29fd38b630e" xml:space="preserve"><value>Pausar</value></data>
+  <data name="T_d640c7421da066618a39" xml:space="preserve"><value>Reanudar</value></data>
+  <data name="T_19766ed6ccb2f4a32778" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="T_942087cc2d41e01304b7" xml:space="preserve"><value>Reintentar</value></data>
+  <data name="T_890ab358a55d7fcefe75" xml:space="preserve"><value>Detalles técnicos</value></data>
+  <data name="T_889674064174eaff3c97" xml:space="preserve"><value>Eliminar archivos parciales</value></data>
+  <data name="T_c3812fc4acb861d5182f" xml:space="preserve"><value>Quitar</value></data>
+  <data name="T_7d9eb7acb13e24625c40" xml:space="preserve"><value>Cerrar</value></data>
+  <data name="T_c66feb5eb8f217c76bfb" xml:space="preserve"><value>Subir</value></data>
+  <data name="T_40bb50da160cdc21d602" xml:space="preserve"><value>Bajar</value></data>
+  <data name="T_1e7e62f999a85f84598c" xml:space="preserve"><value>Historial ({0})</value></data>
+  <data name="T_93d00740fa7178ef0d1f" xml:space="preserve"><value>Ocultar historial ({0})</value></data>
+
+  <data name="T_37b345555d7ea6c1724d" xml:space="preserve"><value>Descargando</value></data>
+
+  <data name="T_82ec60db81afc21a008a" xml:space="preserve"><value>Instalando archivos</value></data>
+
+  <data name="T_584a7bb49bfdd4004b81" xml:space="preserve"><value>{0} · {1}%</value></data>
+  <data name="T_bb8ab12b89c626ebcaf4" xml:space="preserve"><value>Se conservarán el token y el historial de LauncherLess.</value></data>
 </root>

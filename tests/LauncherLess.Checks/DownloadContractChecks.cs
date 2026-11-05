@@ -37,13 +37,19 @@ internal static partial class Program
         }
         await using var finish = connection.CreateCommand();
         finish.Transaction = transaction;
-        finish.CommandText = "CREATE INDEX IX_DownloadJobs_Queue ON DownloadJobs(State,CreatedAtUtc); CREATE INDEX IX_DownloadJobs_QueuePriority ON DownloadJobs(State,Priority DESC,QueueOrder,CreatedAtUtc,Id); PRAGMA user_version=18;";
+        finish.CommandText = "ALTER TABLE DownloadJobs DROP COLUMN ScheduledForUtc; CREATE INDEX IX_DownloadJobs_Queue ON DownloadJobs(State,CreatedAtUtc); CREATE INDEX IX_DownloadJobs_QueuePriority ON DownloadJobs(State,Priority DESC,QueueOrder,CreatedAtUtc,Id); PRAGMA user_version=18;";
         await finish.ExecuteNonQueryAsync();
         await transaction.CommitAsync();
     }
 
     private static async Task RunDownloadContractChecksAsync()
     {
+        var installRoot = Path.Combine(Path.GetTempPath(), "LauncherLess contract checks");
+        Check(DownloadInstallPaths.GetGameInstallPath(installRoot, "Game: A/B.") == Path.Combine(installRoot, "Game_ A_B"),
+            "The setup preview and download queue share Windows-safe game folder naming");
+        Check(Path.GetFileName(DownloadInstallPaths.GetGameInstallPath(installRoot, new string('x', 90))).Length == 72,
+            "Managed game folder names use the same length limit as the queue");
+
         var parse = typeof(DownloadQueueManager).GetMethod("ParseLegendaryEstimate", BindingFlags.Static | BindingFlags.NonPublic)!;
         DownloadSizeEstimate Parse(string value) => (DownloadSizeEstimate)parse.Invoke(null, [value])!;
         var estimate = Parse("""{"manifest":{"download_size":1200,"disk_size":4500}}""");
@@ -83,6 +89,26 @@ internal static partial class Program
         }])!).ToArray();
         Check(ordered.Select(job => job.Id).SequenceEqual(["high", "normal", "low"]),
             "Queue display order matches scheduling priority");
+        var eligibleMethod = typeof(DownloadQueueManager).GetMethod("IsEligibleForQueue", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var queueNow = DateTimeOffset.UtcNow;
+        var futureJob = new DownloadJob("scheduled-future", 1, 1, "Epic", "s", "Scheduled", "C:\\Games", "C:\\Games\\Scheduled", "",
+            scheduledForUtc: queueNow.AddMinutes(2));
+        var overdueJob = new DownloadJob("scheduled-due", 1, 1, "Epic", "d", "Due", "C:\\Games", "C:\\Games\\Due", "",
+            scheduledForUtc: queueNow.AddSeconds(-1));
+        var manuallyPaused = new DownloadJob("scheduled-paused", 1, 1, "Epic", "p", "Paused", "C:\\Games", "C:\\Games\\Paused", "",
+            state: "Paused", scheduledForUtc: queueNow.AddSeconds(-1));
+        bool Eligible(DownloadJob candidate, bool paused) => (bool)eligibleMethod.Invoke(null, [candidate, paused, queueNow])!;
+        Check(!Eligible(futureJob, false) && Eligible(overdueJob, false), "Scheduled jobs become eligible only at or after their UTC date");
+        Check(!Eligible(overdueJob, true) && !Eligible(manuallyPaused, false), "Queue and manual pauses override a due schedule");
+        var madrid = TimeZoneInfo.FindSystemTimeZoneById("W. Europe Standard Time");
+        var dstCheckNow = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        Check(!DownloadScheduleTime.TryConvertLocal(new DateTime(2026, 3, 29, 2, 30, 0), madrid, dstCheckNow, out _, out _),
+            "The schedule validator rejects a local time skipped by the spring clock change");
+        Check(!DownloadScheduleTime.TryConvertLocal(new DateTime(2026, 10, 25, 2, 30, 0), madrid, dstCheckNow, out _, out _),
+            "The schedule validator rejects an ambiguous local time during the autumn clock change");
+        Check(DownloadScheduleTime.TryConvertLocal(new DateTime(2026, 10, 25, 3, 15, 0), madrid, dstCheckNow, out var dstUtc, out _)
+            && dstUtc == new DateTimeOffset(2026, 10, 25, 2, 15, 0, TimeSpan.Zero),
+            "A valid local schedule is converted to its UTC instant");
 
         using var library = new TemporaryLibrary();
         var runnerType = typeof(DownloadQueueManager).Assembly.GetType("LauncherLess.Desktop.Services.Downloads.DownloadEngineProcessRunner", true)!;
@@ -120,7 +146,9 @@ internal static partial class Program
                 $"{store} managed installation identifies LauncherLess and launches through its engine");
         }
         await library.Store.InitializeAsync();
-        Check(await library.ScalarAsync("PRAGMA user_version;") == 19, "Download migration reaches schema v19");
+        Check(await library.ScalarAsync("PRAGMA user_version;") == 20, "Download migration reaches schema v20");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM pragma_table_info('DownloadJobs') WHERE name='ScheduledForUtc';") == 1,
+            "Download jobs include the nullable schedule timestamp");
         using (var migration = new TemporaryLibrary())
         {
             await migration.Store.InitializeAsync();
@@ -154,7 +182,7 @@ internal static partial class Program
             failureDiagnostic: "Not enough available disk space", pauseReason: "User",
             estimatedDownloadBytes: 1200, estimatedInstalledBytes: 4500, requiredFreeBytes: 5000,
             estimateSource: "Legendary manifest", estimateUpdatedAtUtc: DateTimeOffset.UtcNow,
-            progressPhase: "Verifying", phaseProgressPercent: 36.5);
+            progressPhase: "Verifying", phaseProgressPercent: 36.5, scheduledForUtc: DateTimeOffset.UtcNow.AddDays(2));
         await library.Store.SaveDownloadJobAsync(persisted);
         var restored = (await library.Store.GetDownloadJobsAsync()).Single(job => job.Id == persisted.Id);
         Check(restored.Priority == DownloadPriority.High && restored.QueueOrder == 2048 && restored.PauseReason == "User",
@@ -164,6 +192,7 @@ internal static partial class Program
             "Distinct size estimates and their source survive a database roundtrip");
         Check(restored.ProgressPhase == "Verifying" && restored.PhaseProgressPercent == 36.5
             && restored.FailureCode == "InsufficientSpace", "Progress phase and structured failure survive a database roundtrip");
+        Check(restored.ScheduledForUtc == persisted.ScheduledForUtc, "A future schedule survives a database roundtrip in UTC");
         Check(!restored.IsProgressIndeterminate && new DownloadJob("verifying", 1, 1, "Epic", "v", "V",
                 library.Root, Path.Combine(library.Root, "V"), "engine-default", state: "Downloading", progressPhase: "Verifying").IsProgressIndeterminate,
             "Verifying phase is indeterminate only while the download job is active");
@@ -174,6 +203,21 @@ internal static partial class Program
         await using var manager = new DownloadQueueManager(library.Store, sessions);
         var jobs = (ConcurrentDictionary<string, DownloadJob>)typeof(DownloadQueueManager)
             .GetField("_jobs", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(manager)!;
+        var scheduledApiJob = new DownloadJob("schedule-api", 1, 1, "Epic", "fixture", "Fixture", library.Root,
+            Path.Combine(library.Root, "Scheduled fixture"), "engine-default");
+        jobs[scheduledApiJob.Id] = scheduledApiJob;
+        var scheduleApiTime = DateTimeOffset.UtcNow.AddMinutes(5);
+        await manager.ScheduleAsync(scheduledApiJob.Id, scheduleApiTime);
+        Check(scheduledApiJob.ScheduledForUtc == scheduleApiTime && scheduledApiJob.IsScheduled,
+            "Scheduling updates a queued job and places it in the scheduled section");
+        await manager.RemoveScheduleAsync(scheduledApiJob.Id);
+        Check(scheduledApiJob.ScheduledForUtc is null && scheduledApiJob.State == "Queued",
+            "Removing a schedule returns the job to the immediate queue");
+        await manager.ScheduleAsync(scheduledApiJob.Id, scheduleApiTime);
+        await manager.DownloadNextAsync(scheduledApiJob.Id);
+        Check(scheduledApiJob.ScheduledForUtc is null && scheduledApiJob.Priority == DownloadPriority.High,
+            "Download now clears its schedule and advances it using the existing queue priority");
+        Check(scheduledApiJob.State == "Queued", "Download now leaves queue state unchanged");
         var job = new DownloadJob("fixture-removed", 1, 1, "Epic", "fixture", "Fixture", library.Root,
             Path.Combine(library.Root, "Fixture"), "engine-default", state: "Failed");
         jobs[job.Id] = job;

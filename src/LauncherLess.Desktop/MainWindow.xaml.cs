@@ -88,6 +88,7 @@ public partial class MainWindow : Window
         _viewModel.OfferEditorialViewAllRequested += OfferEditorialViewAllRequested;
         _viewModel.AddGameRequested += AddGameRequested;
         _viewModel.DownloadSetupRequested += ViewModel_DownloadSetupRequested;
+        _viewModel.DownloadScheduleRequested += ViewModel_DownloadScheduleRequested;
         _viewModel.GogAuthenticationRequested += ViewModel_GogAuthenticationRequested;
         _viewModel.EditGameRequested += EditGameRequested;
         _viewModel.ManageGroupsRequested += ManageGroupsRequested;
@@ -156,6 +157,7 @@ public partial class MainWindow : Window
             LocalizationService.LanguageChanged -= LocalizationService_LanguageChanged;
             _viewModel.OfferEditorialViewAllRequested -= OfferEditorialViewAllRequested;
             _viewModel.DownloadSetupRequested -= ViewModel_DownloadSetupRequested;
+            _viewModel.DownloadScheduleRequested -= ViewModel_DownloadScheduleRequested;
             _viewModel.GogAuthenticationRequested -= ViewModel_GogAuthenticationRequested;
             _viewModel.PropertyChanged -= OffersViewModel_PropertyChanged;
             await _viewModel.Downloads.DisposeAsync();
@@ -166,11 +168,13 @@ public partial class MainWindow : Window
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
             Microsoft.Win32.SystemEvents.PowerModeChanged -= SystemEvents_PowerModeChanged;
+            Microsoft.Win32.SystemEvents.TimeChanged -= SystemEvents_TimeChanged;
             Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
             _viewModel.Dispose();
             _steamApi.Dispose();
         };
         Microsoft.Win32.SystemEvents.PowerModeChanged += SystemEvents_PowerModeChanged;
+        Microsoft.Win32.SystemEvents.TimeChanged += SystemEvents_TimeChanged;
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += SystemEvents_UserPreferenceChanged;
         Application.Current.SessionEnding += (_, _) => _allowExit = true;
     }
@@ -255,7 +259,7 @@ public partial class MainWindow : Window
                 await _store.SetPreferenceAsync("downloads.installRoot", e.Copy.IsInstalled ? root : setup.InstallLocation);
                 if (e.Copy.Store == "GOG") await _store.SetPreferenceAsync("downloads.language", setup.SelectedLanguage);
                 await _viewModel.EnqueueDownloadAsync(e.Copy, e.Game.Title, setup.InstallLocation, setup.SelectedLanguage,
-                    setup.SelectedOperation, setup.Estimate, _exitCancellation.Token, setup.SelectedPriority);
+                    setup.SelectedOperation, setup.Estimate, _exitCancellation.Token, setup.SelectedPriority, setup.ScheduledForUtc);
             }
             finally { estimateCancellation?.Cancel(); }
         }
@@ -263,6 +267,21 @@ public partial class MainWindow : Window
         catch (Exception error)
         {
             MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("Descargas"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async void ViewModel_DownloadScheduleRequested(object? sender, DownloadScheduleRequestedEventArgs e)
+    {
+        var job = _viewModel.DownloadJobs.FirstOrDefault(candidate => candidate.Id == e.JobId);
+        if (job is null) return;
+        var dialog = new DownloadScheduleWindow(job.Title, job.ScheduledForUtc) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        try { await _viewModel.Downloads.ScheduleAsync(job.Id, dialog.ScheduledForUtc, _exitCancellation.Token); }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("Schedule download"),
+                MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -574,13 +593,29 @@ public partial class MainWindow : Window
         if (e.Mode == Microsoft.Win32.PowerModes.Resume)
             Dispatcher.BeginInvoke(new Action(() =>
             {
+                _viewModel.Downloads.NotifySystemTimeChanged();
                 _syncCoordinator.RefreshConnectivity();
                 _ = _syncCoordinator.TickAsync();
             }));
     }
 
+    private void SystemEvents_TimeChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            TimeZoneInfo.ClearCachedData();
+            _viewModel.Downloads.NotifySystemTimeChanged();
+        }));
+    }
+
     private void SystemEvents_UserPreferenceChanged(object? sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
     {
+        if (e.Category == Microsoft.Win32.UserPreferenceCategory.Locale)
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                TimeZoneInfo.ClearCachedData();
+                _viewModel.Downloads.NotifySystemTimeChanged();
+            }));
         if (e.Category is Microsoft.Win32.UserPreferenceCategory.General or Microsoft.Win32.UserPreferenceCategory.Color)
             Dispatcher.BeginInvoke(new Action(() =>
             {
@@ -1239,6 +1274,8 @@ public partial class MainWindow : Window
                 ["TextBrush"] = "#182B40",
                 ["MutedBrush"] = "#50627A",
                 ["AccentBrush"] = "#0B5F98",
+                ["DownloadReadBrush"] = "#218052",
+                ["DownloadWriteBrush"] = "#7351A8",
                 ["AccentTextBrush"] = "#FFFFFF",
                 ["PlayBrush"] = "#426F16",
                 ["PlayTextBrush"] = "#FFFFFF",
@@ -1256,6 +1293,8 @@ public partial class MainWindow : Window
                 ["TextBrush"] = "#E7ECF2",
                 ["MutedBrush"] = "#ADBACA",
                 ["AccentBrush"] = "#66C0F4",
+                ["DownloadReadBrush"] = "#50C878",
+                ["DownloadWriteBrush"] = "#C08AE8",
                 ["AccentTextBrush"] = "#10283C",
                 ["PlayBrush"] = "#4C8018",
                 ["PlayTextBrush"] = "#FFFFFF",

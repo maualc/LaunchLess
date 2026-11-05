@@ -1634,6 +1634,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _downloads.JobChanged -= Downloads_JobChanged;
         _downloads.JobRemoved -= Downloads_JobRemoved;
         _downloads.QueueSettingsChanged -= Downloads_QueueSettingsChanged;
+        StopDownloadTelemetry();
         _ = _downloads.DisposeAsync();
         if (_offersService is not null)
         {

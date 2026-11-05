@@ -8,6 +8,24 @@ public partial class DownloadsView : UserControl
 {
     public DownloadsView() => InitializeComponent();
 
+    private void GogMenu_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { ContextMenu: { } menu })
+        {
+            menu.PlacementTarget = (System.Windows.UIElement)sender;
+            menu.IsOpen = true;
+        }
+    }
+
+    private void ActiveMenu_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { ContextMenu: { } menu })
+        {
+            menu.PlacementTarget = (System.Windows.UIElement)sender;
+            menu.IsOpen = true;
+        }
+    }
+
     private void PriorityPicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (sender is not ComboBox { DataContext: DownloadJob job, SelectedValue: DownloadPriority priority }

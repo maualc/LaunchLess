@@ -3655,4 +3655,94 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_9fe5e2b0f2107b953fec" xml:space="preserve"><value>Local Rockstar installation not found</value></data>
   <data name="T_1afa67a9d3e7598b79db" xml:space="preserve"><value>COLLAPSE NAVIGATION</value></data>
   <data name="T_4a984a4ea6d059456e6e" xml:space="preserve"><value>EXPAND NAVIGATION</value></data>
+  <data name="T_675299c2d94548a3935b" xml:space="preserve"><value>Install game</value></data>
+  <data name="T_60a47eacb8adfcaa1f0a" xml:space="preserve"><value>Update game</value></data>
+  <data name="T_98401dac724f1997cea1" xml:space="preserve"><value>Repair game</value></data>
+  <data name="T_ee63978fc3b6d11af108" xml:space="preserve"><value>Choose a destination</value></data>
+  <data name="T_adb878c9b0be58596228" xml:space="preserve"><value>Installation folder</value></data>
+  <data name="T_5b2606b078b95a081681" xml:space="preserve"><value>Refresh drives</value></data>
+  <data name="T_b3f2bab6f8da517b4d98" xml:space="preserve"><value>Download size</value></data>
+  <data name="T_46553aefdfc79f0cbc7b" xml:space="preserve"><value>Required space</value></data>
+  <data name="T_8c7556976d699aa001c7" xml:space="preserve"><value>Local disk</value></data>
+  <data name="T_957ac0e5115f3a8fa5ee" xml:space="preserve"><value>Removable disk</value></data>
+  <data name="T_f411a1fb62758b4c5469" xml:space="preserve"><value>Free</value></data>
+  <data name="T_747da9b898eb34324d21" xml:space="preserve"><value>Final folder: {0}</value></data>
+  <data name="T_7a61044d52443b60e0aa" xml:space="preserve"><value>The game title cannot be used as an installation folder.</value></data>
+  <data name="T_7cfadd821132edb90728" xml:space="preserve"><value>This drive is unavailable.</value></data>
+  <data name="T_1675dbe092a8f79099dc" xml:space="preserve"><value>No fixed or removable drives are available.</value></data>
+  <data name="T_8fe30430d2dd4281c3b1" xml:space="preserve"><value>Select a folder to install the game.</value></data>
+  <data name="T_24b2254e265b967fe992" xml:space="preserve"><value>Nile does not expose verified language or component selection; the game's default settings will be used.</value></data>
+
+  <data name="T_95e3826e69c1071d7ea0" xml:space="preserve"><value>Schedule download</value></data>
+  <data name="T_019b1f75b5cd1e2141e8" xml:space="preserve"><value>Choose when this download can start.</value></data>
+  <data name="T_99c40ab405926cb5ad1d" xml:space="preserve"><value>Date</value></data>
+  <data name="T_33b93476cf597a333065" xml:space="preserve"><value>Time</value></data>
+  <data name="T_d743070540a1268e32cc" xml:space="preserve"><value>Confirmation</value></data>
+  <data name="T_8507dfa6c044eeea89c5" xml:space="preserve"><value>The download will be added to the queue for {0}.</value></data>
+  <data name="T_e8d7e5993572c01fdcba" xml:space="preserve"><value>Confirm schedule</value></data>
+  <data name="T_7cd905f3ea2b2d1b9918" xml:space="preserve"><value>Choose a date for this download.</value></data>
+  <data name="T_e11a909dfde5ea570d6d" xml:space="preserve"><value>Enter a time in 24-hour HH:mm format.</value></data>
+  <data name="T_09321491b4c72809b619" xml:space="preserve"><value>This local time does not exist because the clocks move forward. Choose another time.</value></data>
+  <data name="T_a64d6b246085714e4086" xml:space="preserve"><value>This local time occurs twice because the clocks move back. Choose another time.</value></data>
+  <data name="T_7fd7bbf4882674839d93" xml:space="preserve"><value>Choose a time in the future.</value></data>
+  <data name="T_10e27907a8fd98782661" xml:space="preserve"><value>Schedule…</value></data>
+  <data name="T_0c97389b93f83e4f047e" xml:space="preserve"><value>Manage GOG downloads</value></data>
+  <data name="T_d47d7cb0e4f8fd2be5ee" xml:space="preserve"><value>More</value></data>
+  <data name="T_e268c297c037bf629dae" xml:space="preserve"><value>Activity details</value></data>
+  <data name="T_0aa7324f4d9e24dd557b" xml:space="preserve"><value>Peak over the last five minutes</value></data>
+  <data name="T_009c4f8d56ab3e793182" xml:space="preserve"><value>No downloads waiting right now.</value></data>
+  <data name="T_d6eafe82359100423c93" xml:space="preserve"><value>Download</value></data>
+  <data name="T_9b9a8d05a7ec353bda84" xml:space="preserve"><value>Read</value></data>
+  <data name="T_3f00927a719345edd4a8" xml:space="preserve"><value>Write</value></data>
+  <data name="T_38da1505ca8373288489" xml:space="preserve"><value>Activity</value></data>
+  <data name="T_e3358a773550237bb4bf" xml:space="preserve"><value>Last five minutes</value></data>
+  <data name="T_dd1872fd93155423feb9" xml:space="preserve"><value>No active downloads</value></data>
+  <data name="T_e31da5b25f8b7324861e" xml:space="preserve"><value>Up next</value></data>
+  <data name="T_4724f344c1c0e4a1c5e4" xml:space="preserve"><value>Scheduled</value></data>
+  <data name="T_a2001fd8952c62e49458" xml:space="preserve"><value>No download history.</value></data>
+  <data name="T_7060db34dd1b2abdada3" xml:space="preserve"><value>Make this the next queued download and clear its schedule.</value></data>
+  <data name="T_55a702c6cb961c78d6ee" xml:space="preserve"><value>Remove schedule</value></data>
+  <data name="T_86819d357e17e4dd8b40" xml:space="preserve"><value>Returns this download to the immediate queue.</value></data>
+  <data name="T_003977f0b57db89d336b" xml:space="preserve"><value>Download now</value></data>
+  <data name="T_bb3e59421f4d529340c9" xml:space="preserve"><value>Active: {0} · queued: {1} · scheduled: {2} · attention: {3}</value></data>
+  <data name="T_e1b2898813a7920ae194" xml:space="preserve"><value>Disk read and write: unavailable</value></data>
+  <data name="T_c0b29d947b02c50c9c5e" xml:space="preserve"><value>Whole-drive activity for {0}; includes other apps</value></data>
+  <data name="T_813e0d8c26c2657c8f38" xml:space="preserve"><value>Finishing soon</value></data>
+  <data name="T_224798dd3e432670e86d" xml:space="preserve"><value>Calculating…</value></data>
+  <data name="T_0aa4f63c39bfeff84059" xml:space="preserve"><value>About {0} remaining</value></data>
+  <data name="T_3b41ba9c7cb8c5d6530c" xml:space="preserve"><value>No data</value></data>
+  <data name="T_7815451d458613015eab" xml:space="preserve"><value>Download size unknown; the engine will check before starting.</value></data>
+  <data name="T_20783c91d943bc504104" xml:space="preserve"><value>Destination: {0}</value></data>
+  <data name="T_75599b66286e33d3702e" xml:space="preserve"><value>Disk read and write: {0}; other applications are included.</value></data>
+  <data name="T_d031c82dfa3fd2f0f6f4" xml:space="preserve"><value>Download activity details</value></data>
+  <data name="T_eee1b287635c208afa75" xml:space="preserve"><value>Download scheduled.</value></data>
+  <data name="T_0a6eaf8d2c0ba08051d7" xml:space="preserve"><value>Current activity</value></data>
+  <data name="T_8a679ed33f994c4d075f" xml:space="preserve"><value>Only changes the order of pending downloads.</value></data>
+  <data name="T_1858523049c452bd4637" xml:space="preserve"><value>Maximum in the last five minutes: {0}</value></data>
+  <data name="T_39db9d53305b2ac1a16c" xml:space="preserve"><value>Download: {0}</value></data>
+  <data name="T_353a7210a1a3c8fb7e0b" xml:space="preserve"><value>Read: {0}</value></data>
+  <data name="T_7f44870cf12a9236da92" xml:space="preserve"><value>Write: {0}</value></data>
+  <data name="T_f27770f94e8c3516692c" xml:space="preserve"><value>Enter a valid local time.</value></data>
+  <data name="T_1cfb930392c4a9ad9836" xml:space="preserve"><value>Choose a local calendar date.</value></data>
+  <data name="T_f7801b79f6a6e0000851" xml:space="preserve"><value>Choose local time in 15-minute steps.</value></data>
+  <data name="T_559b3708d9b1b2a017b9" xml:space="preserve"><value>Edit schedule</value></data>
+  <data name="T_858e4ba7a29fd38b630e" xml:space="preserve"><value>Pause</value></data>
+  <data name="T_d640c7421da066618a39" xml:space="preserve"><value>Resume</value></data>
+  <data name="T_19766ed6ccb2f4a32778" xml:space="preserve"><value>Cancel</value></data>
+  <data name="T_942087cc2d41e01304b7" xml:space="preserve"><value>Retry</value></data>
+  <data name="T_890ab358a55d7fcefe75" xml:space="preserve"><value>Technical details</value></data>
+  <data name="T_889674064174eaff3c97" xml:space="preserve"><value>Delete partial files</value></data>
+  <data name="T_c3812fc4acb861d5182f" xml:space="preserve"><value>Remove</value></data>
+  <data name="T_7d9eb7acb13e24625c40" xml:space="preserve"><value>Close</value></data>
+  <data name="T_c66feb5eb8f217c76bfb" xml:space="preserve"><value>Move up</value></data>
+  <data name="T_40bb50da160cdc21d602" xml:space="preserve"><value>Move down</value></data>
+  <data name="T_1e7e62f999a85f84598c" xml:space="preserve"><value>History ({0})</value></data>
+  <data name="T_93d00740fa7178ef0d1f" xml:space="preserve"><value>Hide history ({0})</value></data>
+
+  <data name="T_37b345555d7ea6c1724d" xml:space="preserve"><value>Downloading</value></data>
+
+  <data name="T_82ec60db81afc21a008a" xml:space="preserve"><value>Installing files</value></data>
+
+  <data name="T_584a7bb49bfdd4004b81" xml:space="preserve"><value>{0} · {1}%</value></data>
+  <data name="T_bb8ab12b89c626ebcaf4" xml:space="preserve"><value>Your LauncherLess token and history will be preserved.</value></data>
 </root>

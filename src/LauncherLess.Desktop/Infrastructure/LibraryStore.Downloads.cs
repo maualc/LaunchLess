@@ -15,7 +15,7 @@ public sealed partial class LibraryStore
                    ProgressPercent,BytesDownloaded,TotalBytes,SpeedBytesPerSecond,ErrorMessage,CreatedAtUtc,UpdatedAtUtc,
                    AccountExternalId,CopyStableId,LibraryIdentity,ProviderNamespace,CatalogItemId,ArtifactId,
                    Priority,QueueOrder,FailureCode,FailureDiagnostic,PauseReason,EstimatedDownloadBytes,EstimatedInstalledBytes,
-                   RequiredFreeBytes,EstimateSource,EstimateUpdatedAtUtc,ProgressPhase,PhaseProgressPercent
+                   RequiredFreeBytes,EstimateSource,EstimateUpdatedAtUtc,ProgressPhase,PhaseProgressPercent,ScheduledForUtc
             FROM DownloadJobs ORDER BY CASE State WHEN 'Downloading' THEN 0 WHEN 'Queued' THEN 1 WHEN 'Paused' THEN 2 ELSE 3 END,
                 Priority DESC,QueueOrder,CreatedAtUtc,Id;
             """;
@@ -36,7 +36,8 @@ public sealed partial class LibraryStore
                 reader.IsDBNull(29) ? null : reader.GetInt64(29), reader.IsDBNull(30) ? null : reader.GetInt64(30),
                 reader.IsDBNull(31) ? null : reader.GetInt64(31), reader.IsDBNull(32) ? null : reader.GetString(32),
                 reader.IsDBNull(33) ? null : DateTimeOffset.Parse(reader.GetString(33), CultureInfo.InvariantCulture),
-                reader.GetString(34), reader.GetDouble(35)));
+                reader.GetString(34), reader.GetDouble(35),
+                reader.IsDBNull(36) ? null : DateTimeOffset.Parse(reader.GetString(36), CultureInfo.InvariantCulture)));
         }
         return result;
     }
@@ -128,10 +129,10 @@ public sealed partial class LibraryStore
                 ProgressPercent,BytesDownloaded,TotalBytes,SpeedBytesPerSecond,ErrorMessage,CreatedAtUtc,UpdatedAtUtc,
                 AccountExternalId,CopyStableId,LibraryIdentity,ProviderNamespace,CatalogItemId,ArtifactId,
                 Priority,QueueOrder,FailureCode,FailureDiagnostic,PauseReason,EstimatedDownloadBytes,EstimatedInstalledBytes,
-                RequiredFreeBytes,EstimateSource,EstimateUpdatedAtUtc,ProgressPhase,PhaseProgressPercent)
+                RequiredFreeBytes,EstimateSource,EstimateUpdatedAtUtc,ProgressPhase,PhaseProgressPercent,ScheduledForUtc)
             VALUES($id,$game,$copy,$store,$external,$title,$root,$path,$language,$operation,$state,$progress,$bytes,$total,$speed,$error,$created,$updated,
                 $account,$stable,$library,$namespace,$catalog,$artifact,$priority,$queueOrder,$failureCode,$failureDiagnostic,$pauseReason,
-                $estimatedDownload,$estimatedInstalled,$requiredFree,$estimateSource,$estimateUpdated,$progressPhase,$phasePercent)
+                $estimatedDownload,$estimatedInstalled,$requiredFree,$estimateSource,$estimateUpdated,$progressPhase,$phasePercent,$scheduledFor)
             ON CONFLICT(Id) DO UPDATE SET State=excluded.State,ProgressPercent=excluded.ProgressPercent,
                 BytesDownloaded=excluded.BytesDownloaded,TotalBytes=excluded.TotalBytes,SpeedBytesPerSecond=excluded.SpeedBytesPerSecond,
                 ErrorMessage=excluded.ErrorMessage,UpdatedAtUtc=excluded.UpdatedAtUtc,Priority=excluded.Priority,
@@ -139,7 +140,8 @@ public sealed partial class LibraryStore
                 PauseReason=excluded.PauseReason,EstimatedDownloadBytes=excluded.EstimatedDownloadBytes,
                 EstimatedInstalledBytes=excluded.EstimatedInstalledBytes,RequiredFreeBytes=excluded.RequiredFreeBytes,
                 EstimateSource=excluded.EstimateSource,EstimateUpdatedAtUtc=excluded.EstimateUpdatedAtUtc,
-                ProgressPhase=excluded.ProgressPhase,PhaseProgressPercent=excluded.PhaseProgressPercent;
+                ProgressPhase=excluded.ProgressPhase,PhaseProgressPercent=excluded.PhaseProgressPercent,
+                ScheduledForUtc=excluded.ScheduledForUtc;
             """;
         command.Parameters.AddWithValue("$id", job.Id); command.Parameters.AddWithValue("$game", job.GameId);
         command.Parameters.AddWithValue("$copy", job.GameCopyId); command.Parameters.AddWithValue("$store", job.Store);
@@ -169,6 +171,8 @@ public sealed partial class LibraryStore
             ? estimateDate : DBNull.Value);
         command.Parameters.AddWithValue("$progressPhase", job.ProgressPhase);
         command.Parameters.AddWithValue("$phasePercent", job.PhaseProgressPercent);
+        command.Parameters.AddWithValue("$scheduledFor", job.ScheduledForUtc?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) is { } scheduled
+            ? scheduled : DBNull.Value);
         await command.ExecuteNonQueryAsync(ct);
     }
 

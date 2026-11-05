@@ -1,6 +1,7 @@
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Downloads;
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 
 namespace LauncherLess.Desktop.Models;
@@ -16,6 +17,7 @@ public sealed class DownloadJob : INotifyPropertyChanged
     private int _priority;
     private string _progressPhase;
     private double _phaseProgressPercent;
+    private DateTimeOffset? _scheduledForUtc;
 
     public DownloadJob(string id, long gameId, long gameCopyId, string store, string externalId, string title,
         string installRoot, string installPath, string language, string operation = "Install", string state = "Queued",
@@ -28,7 +30,7 @@ public sealed class DownloadJob : INotifyPropertyChanged
         string? failureDiagnostic = null, string? pauseReason = null,
         long? estimatedDownloadBytes = null, long? estimatedInstalledBytes = null, long? requiredFreeBytes = null,
         string? estimateSource = null, DateTimeOffset? estimateUpdatedAtUtc = null,
-        string progressPhase = "Preparing", double phaseProgressPercent = 0)
+        string progressPhase = "Preparing", double phaseProgressPercent = 0, DateTimeOffset? scheduledForUtc = null)
     {
         Id = id; GameId = gameId; GameCopyId = gameCopyId; Store = store; ExternalId = externalId; Title = title;
         InstallRoot = installRoot; InstallPath = installPath; Language = language; Operation = operation; _state = DownloadJobStateCodec.Normalize(state);
@@ -41,6 +43,7 @@ public sealed class DownloadJob : INotifyPropertyChanged
         PauseReason = pauseReason; EstimatedDownloadBytes = estimatedDownloadBytes; EstimatedInstalledBytes = estimatedInstalledBytes;
         RequiredFreeBytes = requiredFreeBytes; EstimateSource = estimateSource; EstimateUpdatedAtUtc = estimateUpdatedAtUtc;
         _progressPhase = NormalizeProgressPhase(progressPhase); _phaseProgressPercent = Math.Clamp(phaseProgressPercent, 0, 100);
+        _scheduledForUtc = scheduledForUtc?.ToUniversalTime();
         CreatedAtUtc = createdAtUtc ?? DateTimeOffset.UtcNow; UpdatedAtUtc = updatedAtUtc ?? CreatedAtUtc;
     }
 
@@ -50,6 +53,8 @@ public sealed class DownloadJob : INotifyPropertyChanged
     public string Store { get; }
     public string ExternalId { get; }
     public string Title { get; }
+    private string? _artworkSource;
+    public string? ArtworkSource { get => _artworkSource; internal set => Set(ref _artworkSource, value); }
     public string InstallRoot { get; }
     public string InstallPath { get; }
     public string Language { get; }
@@ -80,6 +85,23 @@ public sealed class DownloadJob : INotifyPropertyChanged
     public DateTimeOffset? EstimateUpdatedAtUtc { get; internal set; }
     public DateTimeOffset CreatedAtUtc { get; }
     public DateTimeOffset UpdatedAtUtc { get; internal set; }
+    public DateTimeOffset? ScheduledForUtc
+    {
+        get => _scheduledForUtc;
+        internal set
+        {
+            var next = value?.ToUniversalTime();
+            if (Set(ref _scheduledForUtc, next))
+            {
+                OnPropertyChanged(nameof(IsScheduled));
+                OnPropertyChanged(nameof(ScheduledForLocalLabel));
+            }
+        }
+    }
+    public bool IsScheduled => (StateKind is DownloadJobState.Queued or DownloadJobState.Paused)
+        && ScheduledForUtc is DateTimeOffset when && when > DateTimeOffset.UtcNow;
+    public string ScheduledForLocalLabel => ScheduledForUtc is DateTimeOffset scheduled
+        ? LocalizationService.Format("Scheduled for {0}", scheduled.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)) : "";
     public string State
     {
         get => _state;
@@ -93,28 +115,29 @@ public sealed class DownloadJob : INotifyPropertyChanged
                 OnPropertyChanged(nameof(CanPause)); OnPropertyChanged(nameof(CanChangePriority)); OnPropertyChanged(nameof(CanReorder));
                 OnPropertyChanged(nameof(CanResume)); OnPropertyChanged(nameof(CanRetry));
                 OnPropertyChanged(nameof(CanDeletePartial)); OnPropertyChanged(nameof(CanRemoveHistory));
+                OnPropertyChanged(nameof(CanCancel));
                 OnPropertyChanged(nameof(QueueSectionLabel)); OnPropertyChanged(nameof(LocalizedErrorMessage));
-                OnPropertyChanged(nameof(IsProgressIndeterminate)); OnPropertyChanged(nameof(ProgressLabel));
+                OnPropertyChanged(nameof(IsProgressIndeterminate)); OnPropertyChanged(nameof(ProgressLabel)); OnPropertyChanged(nameof(IsScheduled));
             }
         }
     }
     public DownloadJobState StateKind => DownloadJobStateCodec.Parse(State);
-    public double ProgressPercent { get => _progressPercent; internal set { if (Set(ref _progressPercent, Math.Clamp(value, 0, 100))) { OnPropertyChanged(nameof(ProgressLabel)); OnPropertyChanged(nameof(EtaLabel)); } } }
+    public double ProgressPercent { get => _progressPercent; internal set { if (Set(ref _progressPercent, Math.Clamp(value, 0, 100))) { OnPropertyChanged(nameof(ProgressLabel)); OnPropertyChanged(nameof(EtaLabel)); OnPropertyChanged(nameof(IsProgressIndeterminate)); OnPropertyChanged(nameof(DisplayProgressPercent)); } } }
     public string ProgressPhase
     {
         get => _progressPhase;
         internal set
         {
             var normalized = NormalizeProgressPhase(value);
-            if (Set(ref _progressPhase, normalized)) { OnPropertyChanged(nameof(ProgressPhaseLabel)); OnPropertyChanged(nameof(IsProgressIndeterminate)); OnPropertyChanged(nameof(ProgressLabel)); }
+            if (Set(ref _progressPhase, normalized)) { OnPropertyChanged(nameof(ProgressPhaseLabel)); OnPropertyChanged(nameof(IsProgressIndeterminate)); OnPropertyChanged(nameof(ProgressLabel)); OnPropertyChanged(nameof(DisplayProgressPercent)); }
         }
     }
     public double PhaseProgressPercent
     {
         get => _phaseProgressPercent;
-        internal set { if (Set(ref _phaseProgressPercent, Math.Clamp(value, 0, 100))) OnPropertyChanged(nameof(ProgressLabel)); }
+        internal set { if (Set(ref _phaseProgressPercent, Math.Clamp(value, 0, 100))) { OnPropertyChanged(nameof(ProgressLabel)); OnPropertyChanged(nameof(IsProgressIndeterminate)); OnPropertyChanged(nameof(DisplayProgressPercent)); } }
     }
-    public long BytesDownloaded { get => _bytesDownloaded; internal set { if (Set(ref _bytesDownloaded, Math.Max(0, value))) { OnPropertyChanged(nameof(ProgressLabel)); OnPropertyChanged(nameof(EtaLabel)); } } }
+    public long BytesDownloaded { get => _bytesDownloaded; internal set { if (Set(ref _bytesDownloaded, Math.Max(0, value))) { OnPropertyChanged(nameof(ProgressLabel)); OnPropertyChanged(nameof(EtaLabel)); OnPropertyChanged(nameof(IsProgressIndeterminate)); } } }
     public long TotalBytes { get => _totalBytes; internal set { if (Set(ref _totalBytes, Math.Max(0, value))) { OnPropertyChanged(nameof(ProgressLabel)); OnPropertyChanged(nameof(EtaLabel)); } } }
     public long SpeedBytesPerSecond { get => _speedBytesPerSecond; internal set { if (Set(ref _speedBytesPerSecond, Math.Max(0, value))) { OnPropertyChanged(nameof(SpeedLabel)); OnPropertyChanged(nameof(EtaLabel)); } } }
     public string? ErrorMessage
@@ -149,17 +172,32 @@ public sealed class DownloadJob : INotifyPropertyChanged
     });
     public string ProgressPhaseLabel => LocalizationService.Translate(ProgressPhase switch
     {
-        "Downloading" => "Downloading and installing",
+        "Downloading" => "Downloading",
         "Verifying" => "Verifying files",
         "Dependencies" => "Preparing dependencies",
         "Finalizing" => "Finishing installation",
+        "Installing" => "Installing files",
         _ => "Preparing download…"
     });
-    public bool IsProgressIndeterminate => StateKind == DownloadJobState.Downloading && ProgressPhase is "Preparing" or "Verifying" or "Dependencies" or "Finalizing";
+    public bool IsProgressIndeterminate
+    {
+        get
+        {
+            if (StateKind != DownloadJobState.Downloading) return false;
+            if (ProgressPhase == "Downloading") return ProgressPercent <= 0 && BytesDownloaded <= 0;
+            return (ProgressPhase is "Preparing" or "Verifying" or "Dependencies" or "Installing" or "Finalizing")
+                && PhaseProgressPercent <= 0;
+        }
+    }
+    public double DisplayProgressPercent => (ProgressPhase is "Verifying" or "Dependencies" or "Installing" or "Finalizing")
+        && PhaseProgressPercent > 0 ? PhaseProgressPercent : ProgressPercent;
     public string EstimatedTransferLabel => EstimatedDownloadBytes is long estimated
         ? LocalizationService.Format("Estimated transfer: {0}", FormatBytes(estimated)) : "";
-    public string ProgressLabel => ProgressPhase == "Verifying"
-        ? LocalizationService.Format("Verifying files · {0}%", PhaseProgressPercent)
+    public string QueueSizeLabel => EstimatedTransferLabel.Length > 0 ? EstimatedTransferLabel
+        : LocalizationService.Translate("Download size unknown; the engine will check before starting.");
+    public string ProgressLabel => ProgressPhase is "Preparing" or "Verifying" or "Dependencies" or "Installing" or "Finalizing"
+        ? PhaseProgressPercent > 0 ? LocalizationService.Format("{0} · {1}%", ProgressPhaseLabel, PhaseProgressPercent)
+            : ProgressPhaseLabel
         : BytesDownloaded > 0
             ? TransferTotalBytes > 0 ? $"{ProgressPhaseLabel} · {FormatBytes(BytesDownloaded)} / ≈ {FormatBytes(TransferTotalBytes)}"
                 : $"{ProgressPhaseLabel} · {ProgressPercent:0.#}% · {FormatBytes(BytesDownloaded)}"
@@ -173,10 +211,11 @@ public sealed class DownloadJob : INotifyPropertyChanged
         ? LocalizationService.Translate("Quedan") + " " + FormatDuration((TransferTotalBytes - BytesDownloaded) / SpeedBytesPerSecond)
         : "";
     public string OperationLabel => LocalizationService.Translate(Operation switch { "Install" => "Instalar", "Update" => "Actualizar", "Repair" => "Reparar", _ => Operation });
-    public bool CanPause => StateKind == DownloadJobState.Downloading;
+    public bool CanPause => StateKind is DownloadJobState.Downloading or DownloadJobState.Queued;
+    public bool CanCancel => StateKind is DownloadJobState.Downloading or DownloadJobState.Queued or DownloadJobState.Paused;
     public bool CanChangePriority => StateKind is DownloadJobState.Queued or DownloadJobState.Paused;
     public bool CanReorder => CanChangePriority;
-    public bool CanResume => StateKind is DownloadJobState.Paused or DownloadJobState.Queued or DownloadJobState.NeedsAccount;
+    public bool CanResume => StateKind is DownloadJobState.Paused or DownloadJobState.NeedsAccount;
     public bool CanRetry => StateKind is DownloadJobState.Failed or DownloadJobState.Canceled or DownloadJobState.SetupPending;
     public bool CanDeletePartial => Operation == "Install" && StateKind is (DownloadJobState.Paused or DownloadJobState.Failed or DownloadJobState.Canceled);
     public bool CanRemoveHistory => StateKind is not (DownloadJobState.Queued or DownloadJobState.Downloading or DownloadJobState.SetupPending);
@@ -196,7 +235,7 @@ public sealed class DownloadJob : INotifyPropertyChanged
         while (value >= 1024 && unit < units.Length - 1) { value /= 1024; unit++; }
         return $"{value:0.#} {units[unit]}";
     }
-    private static string NormalizeProgressPhase(string? phase) => phase is "Downloading" or "Verifying" or "Dependencies" or "Finalizing" ? phase : "Preparing";
+    private static string NormalizeProgressPhase(string? phase) => phase is "Downloading" or "Verifying" or "Dependencies" or "Installing" or "Finalizing" ? phase : "Preparing";
     private static string FormatDuration(long seconds)
     {
         var duration = TimeSpan.FromSeconds(Math.Max(0, seconds));

@@ -223,7 +223,8 @@ public partial class MainWindow
         if (!_uninstalling.Add(copy.Id)) return;
         try
         {
-            if (MessageBox.Show(this, LocalizationService.Format("¿Desinstalar {0}?\n\n{1}\n{2}\n\nSe conservarán la ficha y el historial de LauncherLess.", game.Title, copy.DisplayLabel, capability.Location), LocalizationService.Translate("Desinstalar juego"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            var confirmation = new UninstallConfirmationWindow(game.Title, copy.DisplayLabel, capability.Location, capability.Reason) { Owner = this };
+            if (confirmation.ShowDialog() != true) return;
             var result = await Task.Run(() => _uninstaller!.UninstallAsync(copy, _exitCancellation.Token));
             if (result.ExitCode is { } code && code != 0) { _viewModel.SetStatusMessage(LocalizationService.Format("El desinstalador terminó con el código {0}. Puede haberse cancelado.", code)); return; }
             _pendingUninstall = copy;

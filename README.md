@@ -4,6 +4,8 @@ LauncherLess is a Windows game library that brings games from storefronts, local
 
 ## Development status
 
+Version `0.12.1` redesigns the install setup and Downloads screens, adds scheduled downloads and live activity metrics, and integrates an in-app uninstall confirmation. See [release notes](docs/RELEASE_NOTES_0.12.1.md).
+
 Version `0.12.0` adds local library integrations for Amazon Games, EA app, Ubisoft Connect and Rockstar Games, improves storefront browsing and library identity handling, and refines game metadata and Console controls. See [release notes](docs/RELEASE_NOTES_0.12.0.md).
 
 Version `0.11.8` improves Epic and GOG downloads, Library sizing, Console backgrounds and navigation, language-aware selectors, monitor names, and the Profile and game and offer detail screens. See [release notes](docs/RELEASE_NOTES_0.11.8.md).
