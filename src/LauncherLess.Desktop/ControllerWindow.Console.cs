@@ -129,10 +129,10 @@ public sealed partial class ControllerWindow
             _ambientVisual.SetPlaybackEnabled(false);
             return;
         }
-        var hasSelectedGame = _detail is not null || _focusedGame.HasValue;
+        var showingGameArtwork = _detail is not null || (_screen == "Inicio" && _focusedGame.HasValue);
         var showingOfferArtwork = _screen == "Ofertas" && _storeRoute == ControllerStoreRoute.Detail && _background.Source is not null;
         var coveredByBrowser = _screen is "Navegador" or "Tiendas";
-        var showAmbient = !showingOfferArtwork && !coveredByBrowser && (_screen != "Inicio" || !hasSelectedGame);
+        var showAmbient = !showingGameArtwork && !showingOfferArtwork && !coveredByBrowser;
         _ambientBackground.Visibility = showAmbient ? Visibility.Visible : Visibility.Collapsed;
         _ambientVisual.SetPlaybackEnabled(showAmbient && MotionEnabled && _accessibilitySettings.AnimateBackground
             && !_accessibilitySettings.HighContrast && IsActive && WindowState != WindowState.Minimized);

@@ -491,8 +491,8 @@ public sealed partial class ControllerWindow : Window
         if (_searchOpen) Dismiss();
         if (!_keepAcceptedSearch) _filter = _filter with { Search = "" };
         _keepAcceptedSearch = false;
-        if (_screen == "Navegador" && screen != "Navegador") DeactivateControllerBrowser();
-        if (_screen == "Tiendas" && screen != "Tiendas") _storefrontView?.Deactivate();
+        if (_screen == "Navegador" && screen != "Navegador") ReleaseControllerBrowser();
+        if (_screen == "Tiendas" && screen != "Tiendas") _storefrontView?.ReleaseBrowserViews();
         if (screen == "Ajustes" && _screen != "Ajustes")
         {
             _settingsCategory = "";

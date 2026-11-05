@@ -34,8 +34,9 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private readonly Canvas _pointerLayer = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly System.Windows.Shapes.Path _pointerShape = new() { Width = 22, Height = 27, Stretch = Stretch.Fill, Fill = Brushes.White, Stroke = Brushes.Black, StrokeThickness = 2, Data = Geometry.Parse("M2,1 L2,23 L8,17 L12,26 L16,24 L12,15 L21,15 Z") };
     private StorefrontWebViewHost? _current;
+    private string _selectedProvider = "Steam";
     private bool _presentationActive = true;
-    private bool _disposed, _toolbar = true, _mouseDown, _leftTrigger, _rightTrigger;
+    private bool _disposed, _browserViewsReleased, _releasePending, _toolbar = true, _mouseDown, _leftTrigger, _rightTrigger;
     private bool _controller, _addressTyping;
     private long _selectionGeneration;
     private Point _pointer;
@@ -46,7 +47,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     public event Action? ControllerContentChanged;
     public bool ControllerToolbar => _toolbar;
     public bool KeyboardVisible => _keyboard.Visibility == Visibility.Visible;
-    public string SelectedProvider => _current?.Store.Id ?? "Steam";
+    public string SelectedProvider => _current?.Store.Id ?? _selectedProvider;
 
     public StorefrontBrowserView(StorefrontSessionManager sessions)
     {
@@ -250,7 +251,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     public async Task OpenAsync(string provider, Uri? destination = null, bool signIn = false)
     {
         try { await OpenCoreAsync(provider, destination, signIn); }
-        catch (OperationCanceledException) when (_disposed) { }
+        catch (OperationCanceledException) { }
         catch (Exception error) when (error is not OutOfMemoryException)
         { if (!_disposed && (_current is null || _current.Store.Id.Equals(provider, StringComparison.OrdinalIgnoreCase))) _notice.Text = StorefrontDiagnostics.Report(provider, "open", error); }
     }
@@ -259,6 +260,9 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     {
         if (_disposed) return;
         provider = StorefrontDefinition.Get(provider).Id;
+        _selectedProvider = provider;
+        _browserViewsReleased = false;
+        _releasePending = false;
         if (destination is not null && StorefrontNavigationService.Resolve(destination)?.Id != provider) throw new ArgumentException("La dirección no pertenece a esta tienda.");
         var generation = ++_selectionGeneration;
         var session = await _sessions.GetAsync(provider, _lifetime.Token);
@@ -307,7 +311,11 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     {
         var host = new StorefrontWebViewHost(_sessions, provider, profile) { Visibility = Visibility.Collapsed };
         _viewport.Children.Insert(0, host);
-        host.Changed += () => { if (_current == host) UpdateAddress(); };
+        host.Changed += () =>
+        {
+            if (_current == host) UpdateAddress();
+            if (_releasePending && !_pages.Values.Any(page => page.HasVisiblePopup)) ReleaseBrowserViewsCore();
+        };
         host.Notice += text => { if (_current == host) _notice.Text = LocalizationService.Translate(text); };
         host.TextFieldFocusChanged += textFieldFocused =>
         {
@@ -337,7 +345,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     {
         foreach (var button in _selectors.Children.OfType<Button>())
         {
-            var selected = Equals(button.Tag, _current?.Store.Id);
+            var selected = Equals(button.Tag, SelectedProvider);
             if (_controller)
             {
                 button.Background = Brushes.Transparent;
@@ -360,6 +368,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         if (!_address.IsKeyboardFocused && _current is { } host)
             _address.Text = Core is { } core && Uri.TryCreate(core.Source, UriKind.Absolute, out var uri) && StorefrontDefinition.IsWebUri(uri)
                 ? core.Source : host.Store.Home.AbsoluteUri;
+        else if (!_address.IsKeyboardFocused) _address.Text = "";
         if (_current?.Loading == true) _notice.Text = LocalizationService.Translate("Cargando página…");
         else if (_notice.Text == LocalizationService.Translate("Cargando página…")
             || _current is { } current && _notice.Text == LocalizationService.Format("Abriendo {0}…", current.Store.Name)) _notice.Text = "";
@@ -408,14 +417,14 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     }
     private void RemoveHost(StorefrontWebViewHost host) { if (_current == host) ReleaseMouse(); _viewport.Children.Remove(host); host.Dispose(); }
 
-    public void Deactivate()
+    public void Deactivate(bool preserveOpenPopups = false)
     {
         _presentationActive = false;
         ReleaseMouse(); HideKeyboard(); _pointerLayer.Visibility = Visibility.Collapsed; _sampleUtc = default;
         foreach (var host in _pages.Values)
         {
             host.Visibility = Visibility.Collapsed;
-            host.SetPresentationActive(false);
+            host.SetPresentationActive(false, preserveOpenPopups);
             if (host.Core is { } core) core.IsMuted = true;
             _ = host.SuspendHiddenViewsAsync();
         }
@@ -423,6 +432,8 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     public void ActivatePresentation()
     {
         if (_disposed) return;
+        _releasePending = false;
+        if (_current is not null) _browserViewsReleased = false;
         _presentationActive = true;
         foreach (var host in _pages.Values)
         {
@@ -435,11 +446,53 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         _toolbar = false;
     }
 
+    /// <summary>Releases hidden storefront browser controls while keeping the selected provider and its profile.</summary>
+    public void ReleaseBrowserViews()
+    {
+        if (_disposed) return;
+        ++_selectionGeneration; // Ignore opens that finish after leaving the storefront screen.
+        var hasVisiblePopup = _pages.Values.Any(page => page.HasVisiblePopup);
+        _browserViewsReleased = true;
+        Deactivate(preserveOpenPopups: hasVisiblePopup);
+        if (hasVisiblePopup)
+        {
+            // Keep an active sign-in or checkout popup alive until it closes.
+            _releasePending = true;
+            return;
+        }
+        ReleaseBrowserViewsCore();
+    }
+
+    private void ReleaseBrowserViewsCore()
+    {
+        if (_disposed) return;
+        _releasePending = false;
+        if (_pages.Count == 0)
+        {
+            _current = null;
+            _notice.Text = "";
+            _address.Text = "";
+            RefreshProviderSelection();
+            return;
+        }
+        foreach (var host in _pages.Values.ToArray())
+        {
+            host.Visibility = Visibility.Collapsed;
+            host.SetPresentationActive(false);
+            RemoveHost(host);
+        }
+        _pages.Clear();
+        _current = null;
+        _notice.Text = "";
+        RefreshProviderSelection();
+        _address.Text = "";
+    }
+
     public async Task EnsureInitialPageAsync()
     {
         // Wait for tab selection/layout and let an explicit store/product request take priority.
         await Dispatcher.Yield(DispatcherPriority.Loaded);
-        if (!_disposed && IsVisible && _selectionGeneration == 0) await OpenAsync(SelectedProvider);
+        if (!_disposed && IsVisible && (_selectionGeneration == 0 || _browserViewsReleased)) await OpenAsync(SelectedProvider);
     }
 
     public void HandleAction(ControllerAction action, bool leftTriggerHeld = false, bool searchButtonHeld = false)

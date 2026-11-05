@@ -1086,13 +1086,27 @@ public sealed partial class ControllerWindow
         return false;
     }
 
-    private void DeactivateControllerBrowser()
+    private void DeactivateControllerBrowser(bool suspendViews = true)
     {
         _browserRoot.Visibility = Visibility.Collapsed;
         HideBrowserKeyboard(); _browserToolbarMode = false; _browserAddressOwnsTyping = false; _browserTriggerLeft = _browserTriggerRight = false; ReleaseBrowserMouse(); _browserChromePointer.Reset(); _browserPointerLayer.Visibility = Visibility.Collapsed;
-        if (_activeBrowserTab?.IsInitialized == true) _activeBrowserTab.View.CoreWebView2.IsMuted = true;
-        foreach (var tab in _browserTabs) _ = WebViewPerformance.TrySuspendWhenHiddenAsync(tab.View);
+        try { if (_activeBrowserTab?.IsInitialized == true) _activeBrowserTab.View.CoreWebView2.IsMuted = true; }
+        catch (Exception error) when (error is InvalidOperationException or COMException) { LogBrowserFailure("Deactivate", error); }
+        if (suspendViews)
+            foreach (var tab in _browserTabs) _ = WebViewPerformance.TrySuspendWhenHiddenAsync(tab.View);
         SaveBrowserSession();
+    }
+
+    private void ReleaseControllerBrowser()
+    {
+        if (_closed) return;
+        DeactivateControllerBrowser(suspendViews: false);
+        // Save the tab list before disposing the controls; SaveBrowserSession is otherwise debounced.
+        FlushBrowserSession();
+        DisposeControllerBrowser();
+        _browserInitialization = null;
+        _browserSessionLoaded = false;
+        _browserStartupFailed = false;
     }
 
     private void UpdateControllerBrowserActivity()

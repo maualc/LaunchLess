@@ -16,13 +16,21 @@ public partial class MainWindow
     private void OpenControllerMode()
     {
         if (_controllerWindow is not null) { _controllerWindow.Activate(); return; }
+        _storefrontView.ReleaseBrowserViews();
         DesktopStorefrontHost.Children.Remove(_storefrontView);
         _storefrontView.SetControllerMode(true);
         _controllerWindow = new ControllerWindow(_store, _viewModel, page =>
         {
             _controllerWindow?.Close(); _viewModel.NavigateCommand.Execute(page);
         }, OpenTrustedOfferFromController, _storefrontView);
-        _controllerWindow.Closed += (_, _) => { _controllerWindow = null; _storefrontView.SetControllerMode(false); DesktopStorefrontHost.Children.Add(_storefrontView); if (!_allowExit) { Show(); Activate(); } };
+        _controllerWindow.Closed += (_, _) =>
+        {
+            _controllerWindow = null;
+            _storefrontView.SetControllerMode(false);
+            DesktopStorefrontHost.Children.Add(_storefrontView);
+            if (!StorefrontsTab.IsSelected) _storefrontView.ReleaseBrowserViews();
+            if (!_allowExit) { Show(); Activate(); }
+        };
         _controllerWindow.Show(); Hide();
     }
 }

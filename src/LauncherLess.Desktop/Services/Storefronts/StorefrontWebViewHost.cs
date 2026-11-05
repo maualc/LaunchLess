@@ -26,6 +26,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
     public WebView2CompositionControl View { get; } = new();
     public WebView2CompositionControl ActiveView => _popups.LastOrDefault().View ?? View;
     public bool HasPopup => _popups.Count > 0;
+    public bool HasVisiblePopup => _popups.Any(popup => popup.Window.IsVisible);
     public event Action? Changed;
     public event Action<string>? Notice;
     public event Action? PageCompleted;
@@ -76,7 +77,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
         return Task.WhenAll(views.Select(WebViewPerformance.TrySuspendWhenHiddenAsync));
     }
 
-    public void SetPresentationActive(bool active)
+    public void SetPresentationActive(bool active, bool preserveOpenPopups = false)
     {
         if (_disposed || _presentationActive == active) return;
         _presentationActive = active;
@@ -91,7 +92,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
                     catch (InvalidOperationException) { ClosePopup(popup.View); }
                 }
             }
-            else if (popup.Window.IsVisible)
+            else if (!preserveOpenPopups && popup.Window.IsVisible)
             {
                 popup.Window.Hide();
                 _ = WebViewPerformance.TrySuspendWhenHiddenAsync(popup.View);
@@ -115,6 +116,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
             linked.Token.ThrowIfCancellationRequested();
             _readyCore = View.CoreWebView2 ?? throw new InvalidOperationException("WebView2 no ha creado el navegador de la tienda.");
             _readyCore.Navigate(initial.AbsoluteUri);
+            if (!_presentationActive) await WebViewPerformance.TrySuspendWhenHiddenAsync(View);
         }
         catch { _readyCore = null; Failed = true; Loading = false; throw; }
     }

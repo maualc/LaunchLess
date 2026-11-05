@@ -383,6 +383,8 @@ public partial class MainWindow : Window
     {
         if (!IsInitialized || _viewModel is null || _offerCarouselTimer is null) return;
         if (!ReferenceEquals(e.OriginalSource, MainPages)) return;
+        if (!StorefrontsTab.IsSelected && _storefrontView is not null)
+            _storefrontView.ReleaseBrowserViews();
         if (OffersTab.IsSelected) _viewModel.RefreshOfferExpiry();
         if (StorefrontsTab.IsSelected && _storefrontView is not null)
         {

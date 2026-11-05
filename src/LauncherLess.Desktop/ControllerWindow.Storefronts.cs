@@ -8,7 +8,7 @@ public sealed partial class ControllerWindow
     {
         if (_storefrontView is null) return;
         // Select the screen directly; Go's default Steam load must not race a requested product URL.
-        if (_screen == "Navegador") DeactivateControllerBrowser();
+        if (_screen == "Navegador") ReleaseControllerBrowser();
         _screen = "Tiendas"; _detail = null; _storeExpiry.Stop(); Render();
         _storefrontView.ActivatePresentation();
         await _storefrontView.OpenAsync(provider, destination, signIn);
