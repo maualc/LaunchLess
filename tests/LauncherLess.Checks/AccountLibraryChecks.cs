@@ -141,8 +141,10 @@ internal static partial class Program
         using var eaLibrary = new TemporaryLibrary(); await eaLibrary.Store.InitializeAsync();
         var eaRoot = Path.Combine(eaLibrary.Root, "EA Game"); Directory.CreateDirectory(eaRoot);
         var eaExe = Path.Combine(eaRoot, "Game.exe"); await File.WriteAllTextAsync(eaExe, "fixture");
-        var eaImport = EaInstalledGameScanner.Parse(new InstalledStoreScanner.InstalledApplicationEntry(
-            "EA.Game.123", "Electronic Arts Inc.", "EA Test Game", eaRoot, "uninstall.exe", $"\"{eaExe}\",0"));
+        var eaIcon = Path.Combine(eaRoot, "Game.ico"); await File.WriteAllTextAsync(eaIcon, "fixture");
+        var eaEntry = new InstalledStoreScanner.InstalledApplicationEntry(
+            "EA.Game.123", "Electronic Arts Inc.", "EA Test Game", eaRoot, "uninstall.exe", $"\"{eaExe}\",0");
+        var eaImport = EaInstalledGameScanner.Parse(eaEntry);
         Check(eaImport is { Store: "EA", ExternalId: "ea:EA.Game.123", Name: "EA Test Game" } && eaImport.LaunchTarget == eaExe,
             "EA usa la identidad de desinstalación y solo acepta un ejecutable dentro de la instalación");
         Check(EaInstalledGameScanner.Parse(new InstalledStoreScanner.InstalledApplicationEntry(
@@ -150,6 +152,10 @@ internal static partial class Program
             && EaInstalledGameScanner.Parse(new InstalledStoreScanner.InstalledApplicationEntry(
                 "EA.Game.bad", "Electronic Arts", "Bad game", eaRoot, "", "C:\\outside.exe")) is null,
             "EA no importa el cliente ni ejecutables externos a la carpeta del juego");
+        Check(EaInstalledGameScanner.Parse(eaEntry with { DisplayIcon = $"\"{eaIcon}\"" }) is null,
+            "EA no trata un icono como ejecutable del juego");
+        Check(EaInstalledGameScanner.Parse(eaEntry, InstalledStoreScanner.NormalizeInstallDirectories([eaRoot])) is null,
+            "EA no atribuye a su tienda una carpeta ya detectada por Steam, Epic o GOG");
         var eaReport = await eaLibrary.Store.UpsertInstalledGamesAsync([eaImport!]);
         var eaRepeat = await eaLibrary.Store.UpsertInstalledGamesAsync([eaImport!]);
         Check(eaReport.AddedGames == 1 && eaRepeat.UpdatedCopies == 1
@@ -170,6 +176,8 @@ internal static partial class Program
             && UbisoftInstalledGameScanner.Parse(ubiEntry with { Publisher = "Steam" }) is null
             && UbisoftInstalledGameScanner.Parse(ubiEntry with { DisplayIcon = "C:\\outside.exe" }) is null,
             "Ubisoft descarta ids discordantes, otros publicadores y ejecutables fuera de la instalación");
+        Check(UbisoftInstalledGameScanner.Parse(ubiEntry, InstalledStoreScanner.NormalizeInstallDirectories([ubiRoot])) is null,
+            "Ubisoft no atribuye a su cuenta una carpeta ya detectada por Steam, Epic o GOG");
         var ubiReport = await ubiLibrary.Store.UpsertInstalledGamesAsync([ubiImport!]);
         var ubiRepeat = await ubiLibrary.Store.UpsertInstalledGamesAsync([ubiImport!]);
         Check(ubiReport.AddedGames == 1 && ubiRepeat.UpdatedCopies == 1
@@ -237,9 +245,20 @@ internal static partial class Program
             "La reconexión de Epic recupera los juegos de la cuenta");
 
         var rockstarExe = Path.Combine(library.Root, "RDR2.exe"); await File.WriteAllTextAsync(rockstarExe, "fixture");
-        var rockstar = InstalledLauncherScanner.ParseRockstar("Red Dead Redemption 2", library.Root, "\"C:\\Rockstar\\Launcher.exe\" -uninstall=rdr2");
+        var rockstarClientDirectory = Path.Combine(library.Root, "Rockstar Games", "Launcher"); Directory.CreateDirectory(rockstarClientDirectory);
+        var rockstarClient = Path.Combine(rockstarClientDirectory, "Launcher.exe"); await File.WriteAllTextAsync(rockstarClient, "fixture");
+        var rockstarCommand = $"\"{rockstarClient}\" -uninstall=rdr2";
+        var rockstar = InstalledLauncherScanner.ParseRockstar("Red Dead Redemption 2", library.Root, rockstarCommand);
         Check(rockstar is { Store: "Rockstar", ExternalId: "rdr2" } && rockstar.LaunchTarget == rockstarExe, "Rockstar valida la identidad de desinstalación y el ejecutable instalado");
-        Check(InstalledLauncherScanner.ParseRockstar("Invalid", library.Root, "\"C:\\Rockstar\\Launcher.exe\" -uninstall=unknown") is null, "Rockstar rechaza identificadores desconocidos");
+        var rockstarEntry = new InstalledStoreScanner.InstalledApplicationEntry("RDR2", "Rockstar Games", "Red Dead Redemption 2", library.Root, rockstarCommand, "");
+        Check(InstalledLauncherScanner.ParseRockstar(rockstarEntry) is not null
+            && InstalledLauncherScanner.ParseRockstar(rockstarEntry with { Publisher = "Steam" }) is null,
+            "Rockstar requiere el publicador correcto antes de importar una copia local");
+        Check(InstalledLauncherScanner.ParseRockstar("Invalid", library.Root, $"\"{rockstarClient}\" -uninstall=unknown") is null
+            && InstalledLauncherScanner.ParseRockstar("Red Dead Redemption 2", library.Root, $"\"{Path.Combine(rockstarClientDirectory, "missing.exe")}\" -uninstall=rdr2") is null,
+            "Rockstar rechaza identificadores desconocidos y desinstaladores que no existen");
+        Check(InstalledLauncherScanner.ParseRockstar("Red Dead Redemption 2", library.Root, rockstarCommand, [library.Root]) is null,
+            "Rockstar no crea una licencia local cuando la misma ruta pertenece a Steam o Epic");
     }
 
     private static async Task RejectAccountAsync(Func<Task> operation)

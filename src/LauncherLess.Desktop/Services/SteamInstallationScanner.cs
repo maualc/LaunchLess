@@ -15,7 +15,10 @@ public static class SteamInstallationScanner
     {
         if (steamRoot is not null) return ScanCore(steamRoot);
         var root = ResolveSteamRoot();
-        var normalizedRoot = string.IsNullOrWhiteSpace(root) ? "" : Path.GetFullPath(root);
+        string normalizedRoot;
+        try { normalizedRoot = string.IsNullOrWhiteSpace(root) ? "" : Path.GetFullPath(root); }
+        catch (Exception error) when (error is ArgumentException or IOException or NotSupportedException)
+        { return ScanCore(root); }
         lock (CacheGate)
         {
             if (string.Equals(normalizedRoot, _snapshotRoot, StringComparison.OrdinalIgnoreCase)

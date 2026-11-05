@@ -11,6 +11,7 @@ The official material reviewed documents the client workflow, but not a supporte
 ## Implemented capabilities
 
 - Detect local EA installations only when a Windows uninstall registration identifies an Electronic Arts publisher, an existing install directory, and a `DisplayIcon` executable inside that directory. The registry key is used as the stable local identity. The scanner rejects the EA app itself, executables outside the install root, and installer-folder executables.
+- Skip an EA registration when its physical install root is already identified by a Steam manifest, Epic manifest, or GOG registration, so a publisher name cannot re-label another store's copy.
 - Open the installed EA app from the Connections card, or open EA's official download page when the app is not installed.
 - Import detected local copies into the library, group repeat scans by stable EA identity, expose an EA source filter, launch the registered executable, track local play sessions, and use the game's registered uninstaller when one is available and unambiguous.
 - Installations and updates remain managed in EA app. Account ownership, EA Play subscription state, remote hours, and achievements remain unavailable until EA documents a reliable third-party source.

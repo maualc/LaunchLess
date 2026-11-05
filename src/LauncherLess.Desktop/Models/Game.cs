@@ -158,6 +158,7 @@ public sealed record GameCopy(
         },
         "EA" => IsInstalled ? "Installed through EA app" : "Local EA installation not found",
         "Ubisoft" => IsInstalled ? "Installed through Ubisoft Connect" : "Local Ubisoft installation not found",
+        "Rockstar" => IsInstalled ? "Local Rockstar installation found" : "Local Rockstar installation not found",
         "Epic" => IsInstalled ? "Instalado en Epic Games" : OwnershipStatus switch
         {
             "CurrentAccount" => "Adquirido en Epic · no instalado",

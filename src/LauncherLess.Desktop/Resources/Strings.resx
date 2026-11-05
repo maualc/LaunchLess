@@ -3651,4 +3651,6 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_ed129655ed9b2432d0b8" xml:space="preserve"><value>Installed through Ubisoft Connect</value></data>
   <data name="T_7859734aa759679c8b19" xml:space="preserve"><value>Local Ubisoft installation not found</value></data>
   <data name="T_b10a0f6eb481f38bb929" xml:space="preserve"><value>Origin: Ubisoft Connect</value></data>
+  <data name="T_ce931afa6b54e8c5830d" xml:space="preserve"><value>Local Rockstar installation found</value></data>
+  <data name="T_9fe5e2b0f2107b953fec" xml:space="preserve"><value>Local Rockstar installation not found</value></data>
 </root>

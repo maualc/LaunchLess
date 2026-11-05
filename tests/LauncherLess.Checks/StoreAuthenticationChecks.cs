@@ -30,6 +30,11 @@ internal static partial class Program
             && ubiProvider.CanOpenClient
             && !ubiProvider.Capabilities.Has(LauncherLess.Desktop.Services.Storefronts.StorefrontCapability.AccountLibrary),
             "Ubisoft expone detección y cliente local mientras la biblioteca de cuenta queda pendiente");
+        var rockstarProvider = providers.Single(provider => provider.Id == "Rockstar");
+        Check(rockstarProvider.Capabilities.Has(LauncherLess.Desktop.Services.Storefronts.StorefrontCapability.LocalInstallDiscovery)
+            && rockstarProvider.CanOpenClient
+            && !rockstarProvider.Capabilities.Has(LauncherLess.Desktop.Services.Storefronts.StorefrontCapability.AccountLibrary),
+            "Rockstar expone detección y cliente local mientras la biblioteca de cuenta queda pendiente");
         Check(EpicApiClient.ParseAuthorizationCode("{\"authorizationCode\":\"abcdefghijklmnop\"}") == "abcdefghijklmnop",
             "Epic acepta la respuesta JSON completa del navegador");
         try

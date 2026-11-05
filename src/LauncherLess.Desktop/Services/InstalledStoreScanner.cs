@@ -11,11 +11,17 @@ public sealed class InstalledStoreScanner
 
     public IReadOnlyList<InstalledGameImport> Scan()
     {
-        return ScanEpicGames()
-            .Concat(ScanGogGames())
-            .Concat(new AccountLibraries.EaInstalledGameScanner().Scan())
-            .Concat(new AccountLibraries.UbisoftInstalledGameScanner().Scan())
-            .Concat(new AccountLibraries.InstalledLauncherScanner().Scan())
+        var epicGames = ScanEpicGames();
+        var gogGames = ScanGogGames();
+        var otherStoreInstallations = epicGames.Select(game => game.WorkingDirectory)
+            .Concat(gogGames.Select(game => game.WorkingDirectory))
+            .Concat(SteamInstallationScanner.Scan().Values)
+            .ToArray();
+        return epicGames
+            .Concat(gogGames)
+            .Concat(new AccountLibraries.EaInstalledGameScanner().Scan(otherStoreInstallations))
+            .Concat(new AccountLibraries.UbisoftInstalledGameScanner().Scan(otherStoreInstallations))
+            .Concat(new AccountLibraries.InstalledLauncherScanner().Scan(otherStoreInstallations))
             .GroupBy(game => $"{game.Store}:{game.ExternalId}", StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
             .ToArray();
@@ -147,6 +153,29 @@ public sealed class InstalledStoreScanner
         }
 
         return entries;
+    }
+
+    internal static HashSet<string> NormalizeInstallDirectories(IEnumerable<string>? directories)
+    {
+        var normalized = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var directory in directories ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(directory)) continue;
+            try { normalized.Add(Path.GetFullPath(directory.Trim().Trim('"')).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)); }
+            catch (Exception error) when (error is ArgumentException or IOException or NotSupportedException) { }
+        }
+        return normalized;
+    }
+
+    internal static bool HasOtherStoreInstallation(string directory, IReadOnlySet<string> knownInstallDirectories)
+    {
+        if (string.IsNullOrWhiteSpace(directory)) return false;
+        try
+        {
+            var normalized = Path.GetFullPath(directory.Trim().Trim('"')).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return knownInstallDirectories.Contains(normalized);
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or NotSupportedException) { return false; }
     }
 
     private static (string LaunchTarget, string Arguments, string WorkingDirectory)? ReadGogPrimaryTask(

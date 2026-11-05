@@ -17,14 +17,20 @@ public sealed class UbisoftInstalledGameScanner
         "__Installer", "_CommonRedist", "Support", "BattlEye", "EasyAntiCheat", "Redist", "Redistributables", "uplay_download"
     };
 
-    public IReadOnlyList<InstalledGameImport> Scan() => InstalledStoreScanner.GetInstalledUninstallEntries()
-        .Select(Parse)
+    public IReadOnlyList<InstalledGameImport> Scan(IEnumerable<string>? otherStoreInstallations = null)
+    {
+        var knownOtherStoreInstallations = InstalledStoreScanner.NormalizeInstallDirectories(otherStoreInstallations);
+        return InstalledStoreScanner.GetInstalledUninstallEntries()
+        .Select(entry => Parse(entry, knownOtherStoreInstallations))
         .Where(game => game is not null)
         .Select(game => game!)
         .DistinctBy(game => game.ExternalId, StringComparer.OrdinalIgnoreCase)
         .ToArray();
+    }
 
-    internal static InstalledGameImport? Parse(InstalledStoreScanner.InstalledApplicationEntry entry)
+    internal static InstalledGameImport? Parse(InstalledStoreScanner.InstalledApplicationEntry entry) => Parse(entry, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+
+    internal static InstalledGameImport? Parse(InstalledStoreScanner.InstalledApplicationEntry entry, IReadOnlySet<string> otherStoreInstallations)
     {
         var product = ProductKey.Match(entry.Key);
         if (!product.Success || !entry.Publisher.StartsWith("Ubisoft", StringComparison.OrdinalIgnoreCase)
@@ -40,7 +46,7 @@ public sealed class UbisoftInstalledGameScanner
         try
         {
             var root = Path.GetFullPath(Environment.ExpandEnvironmentVariables(entry.InstallLocation.Trim().Trim('"')));
-            if (!Directory.Exists(root)) return null;
+            if (!Directory.Exists(root) || InstalledStoreScanner.HasOtherStoreInstallation(root, otherStoreInstallations)) return null;
 
             var clientPath = Path.GetFullPath(Environment.ExpandEnvironmentVariables(uninstall.Groups["path"].Value));
             if (!File.Exists(clientPath)) return null;

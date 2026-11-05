@@ -15,7 +15,7 @@ public static class ConnectionProviderRegistry
         new("GOG", "GOG", "gogdotcom", StorefrontCapability.AccountIdentity | StorefrontCapability.AccountLibrary | StorefrontCapability.LocalInstallDiscovery | StorefrontCapability.LocalPlaytime | StorefrontCapability.RemotePlaytime | StorefrontCapability.LauncherLessManagedInstall | StorefrontCapability.ClientManagedUpdate | StorefrontCapability.ClientManagedUninstall | StorefrontCapability.LocalLaunch),
         new("EA", "EA", "ea", StorefrontCapability.LocalInstallDiscovery | StorefrontCapability.LocalPlaytime | StorefrontCapability.ClientManagedInstall | StorefrontCapability.ClientManagedUpdate | StorefrontCapability.ClientManagedUninstall | StorefrontCapability.LocalLaunch),
         new("Ubisoft", "Ubisoft Connect", "ubisoft", StorefrontCapability.LocalInstallDiscovery | StorefrontCapability.LocalPlaytime | StorefrontCapability.ClientManagedInstall | StorefrontCapability.ClientManagedUpdate | StorefrontCapability.ClientManagedUninstall | StorefrontCapability.LocalLaunch),
-        new("Rockstar", "Rockstar Games", "rockstargames", StorefrontCapability.None),
+        new("Rockstar", "Rockstar Games", "rockstargames", StorefrontCapability.LocalInstallDiscovery | StorefrontCapability.LocalPlaytime | StorefrontCapability.ClientManagedInstall | StorefrontCapability.ClientManagedUpdate | StorefrontCapability.ClientManagedUninstall | StorefrontCapability.LocalLaunch),
         new("Amazon", "Amazon Games", "amazon", StorefrontCapability.AccountIdentity | StorefrontCapability.AccountLibrary | StorefrontCapability.LauncherLessManagedInstall | StorefrontCapability.LocalLaunch)
     ]);
 }

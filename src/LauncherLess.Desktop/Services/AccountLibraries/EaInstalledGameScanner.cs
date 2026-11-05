@@ -10,14 +10,20 @@ public sealed class EaInstalledGameScanner
 {
     private static readonly Regex ExecutablePath = new(@"^(?<path>.*?\.exe)(?:\s*,\s*-?\d+)?$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    public IReadOnlyList<InstalledGameImport> Scan() => InstalledStoreScanner.GetInstalledUninstallEntries()
-        .Select(Parse)
+    public IReadOnlyList<InstalledGameImport> Scan(IEnumerable<string>? otherStoreInstallations = null)
+    {
+        var knownOtherStoreInstallations = InstalledStoreScanner.NormalizeInstallDirectories(otherStoreInstallations);
+        return InstalledStoreScanner.GetInstalledUninstallEntries()
+        .Select(entry => Parse(entry, knownOtherStoreInstallations))
         .Where(game => game is not null)
         .Select(game => game!)
         .DistinctBy(game => game.ExternalId, StringComparer.OrdinalIgnoreCase)
         .ToArray();
+    }
 
-    internal static InstalledGameImport? Parse(InstalledStoreScanner.InstalledApplicationEntry entry)
+    internal static InstalledGameImport? Parse(InstalledStoreScanner.InstalledApplicationEntry entry) => Parse(entry, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+
+    internal static InstalledGameImport? Parse(InstalledStoreScanner.InstalledApplicationEntry entry, IReadOnlySet<string> otherStoreInstallations)
     {
         if (!IsElectronicArtsPublisher(entry.Publisher) || IsEaClientEntry(entry.DisplayName)
             || string.IsNullOrWhiteSpace(entry.InstallLocation) || string.IsNullOrWhiteSpace(entry.DisplayIcon))
@@ -26,7 +32,7 @@ public sealed class EaInstalledGameScanner
         try
         {
             var root = Path.GetFullPath(Environment.ExpandEnvironmentVariables(entry.InstallLocation.Trim().Trim('"')));
-            if (!Directory.Exists(root)) return null;
+            if (!Directory.Exists(root) || InstalledStoreScanner.HasOtherStoreInstallation(root, otherStoreInstallations)) return null;
 
             var executable = ParseDisplayIcon(entry.DisplayIcon, root);
             if (executable is null || !IsWithinDirectory(root, executable) || !File.Exists(executable)
@@ -63,6 +69,7 @@ public sealed class EaInstalledGameScanner
         }
 
         value = Environment.ExpandEnvironmentVariables(value);
+        if (!Path.GetExtension(value).Equals(".exe", StringComparison.OrdinalIgnoreCase)) return null;
         if (!Path.IsPathRooted(value)) value = Path.Combine(root, value);
         try { return Path.GetFullPath(value); }
         catch (Exception error) when (error is ArgumentException or IOException or NotSupportedException) { return null; }

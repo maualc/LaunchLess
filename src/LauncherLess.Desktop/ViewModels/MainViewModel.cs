@@ -1069,10 +1069,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             StatusMessage = LocalizationService.Translate("Searching for installed games from Epic, GOG, EA, Ubisoft Connect, and Rockstar…");
             InstalledScanStatus = StatusMessage;
             var epicScan=await Task.Run(()=>new Services.Epic.EpicInstalledGameScanner().Scan(),cancellationToken);
-            var importedGames=epicScan.Games.Concat(await Task.Run(InstalledStoreScanner.ScanGogGames,cancellationToken))
-                .Concat(await Task.Run(() => new Services.AccountLibraries.EaInstalledGameScanner().Scan(), cancellationToken))
-                .Concat(await Task.Run(() => new Services.AccountLibraries.UbisoftInstalledGameScanner().Scan(), cancellationToken))
-                .Concat(await Task.Run(() => new Services.AccountLibraries.InstalledLauncherScanner().Scan(), cancellationToken))
+            var steamInstallations = await Task.Run(() => Services.SteamInstallationScanner.Scan().Values.ToArray(), cancellationToken);
+            var gogGames = await Task.Run(InstalledStoreScanner.ScanGogGames, cancellationToken);
+            var otherStoreInstallations = epicScan.Games.Select(game => game.WorkingDirectory)
+                .Concat(gogGames.Select(game => game.WorkingDirectory)).Concat(steamInstallations).ToArray();
+            var importedGames=epicScan.Games.Concat(gogGames)
+                .Concat(await Task.Run(() => new Services.AccountLibraries.EaInstalledGameScanner().Scan(otherStoreInstallations), cancellationToken))
+                .Concat(await Task.Run(() => new Services.AccountLibraries.UbisoftInstalledGameScanner().Scan(otherStoreInstallations), cancellationToken))
+                .Concat(await Task.Run(() => new Services.AccountLibraries.InstalledLauncherScanner().Scan(otherStoreInstallations), cancellationToken))
                 .GroupBy(g=>$"{g.Store}:{g.ExternalId}",StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).ToArray();
             await _store.ReconcileEpicInstallationsAsync(epicScan,cancellationToken);
             if (importedGames.Length == 0)

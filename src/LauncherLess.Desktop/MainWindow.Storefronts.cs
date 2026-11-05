@@ -149,6 +149,7 @@ public partial class MainWindow
         {
             "EA" => Services.AccountLibraries.InstalledLauncherScanner.FindEaClient(),
             "Ubisoft" => Services.AccountLibraries.UbisoftInstalledGameScanner.FindClient(),
+            "Rockstar" => Services.AccountLibraries.InstalledLauncherScanner.FindRockstarLauncher(),
             _ => null
         };
         if (!string.IsNullOrWhiteSpace(launcher) && File.Exists(launcher))
@@ -165,6 +166,7 @@ public partial class MainWindow
         {
             "EA" => "https://www.ea.com/ea-app",
             "Ubisoft" => "https://ubisoftconnect.com/",
+            "Rockstar" => "https://www.rockstargames.com/launcher",
             _ => throw new ArgumentException("Cliente oficial no compatible.", nameof(provider))
         };
         Process.Start(new ProcessStartInfo(downloadPage) { UseShellExecute = true })?.Dispose();
