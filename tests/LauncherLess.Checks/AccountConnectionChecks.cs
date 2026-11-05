@@ -8,6 +8,38 @@ using System.Windows.Markup;
 
 internal static partial class Program
 {
+    private static int RunAmazonValidation()
+    {
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
+        var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
+        app.Resources = (ResourceDictionary)XamlReader.Parse("<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">" + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
+        var exit = 2;
+        app.Startup += async (_, _) =>
+        {
+            try
+            {
+                using var library = new TemporaryLibrary();
+                await library.Store.InitializeAsync();
+                var dialog = new AmazonAuthenticationWindow(library.Store);
+                if (dialog.ShowDialog() != true || dialog.Snapshot is not { } snapshot || dialog.ProtectedProfile is not { } profile) return;
+                try
+                {
+                    var report = await library.Store.ApplyAmazonAccountLibraryAsync(snapshot, profile);
+                    var accountId = await library.Store.GetDownloadEngineProfileAccountIdAsync("Nile");
+                    if (accountId != snapshot.AccountId) throw new InvalidOperationException("La identidad guardada no coincide.");
+                    Console.WriteLine($"PASS: Amazon authentication and temporary library validated ({report.Total} games).");
+                    exit = 0;
+                }
+                finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(profile); }
+            }
+            catch (Exception error) { Console.Error.WriteLine("Amazon validation failed: " + error.GetType().Name + "\n" + error.StackTrace); }
+            finally { app.Shutdown(); }
+        };
+        app.Run();
+        return exit;
+    }
+
     private static int ConnectStore(string provider)
     {
         if (provider != "GOG") return 2;

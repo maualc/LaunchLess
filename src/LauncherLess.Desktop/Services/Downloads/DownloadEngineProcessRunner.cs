@@ -8,7 +8,16 @@ namespace LauncherLess.Desktop.Services.Downloads;
 internal sealed record EngineProgress(double Percent, long SpeedBytesPerSecond, long TotalBytes = 0,
     long BytesDownloaded = 0, string Phase = "Preparing", double PhaseProgressPercent = 0);
 
-internal sealed partial class DownloadEngineProcessRunner
+internal interface IDownloadEngineProcessRunner
+{
+    long MaxDownloadBytesPerSecond { get; }
+    void SetMaxDownloadBytesPerSecond(long bytesPerSecond);
+    Task<int> RunAsync(string engine, IReadOnlyList<string> arguments, string profileDirectory,
+        Func<EngineProgress, Task>? progress = null, CancellationToken ct = default, StringBuilder? standardOutput = null,
+        Action<Process>? processStarted = null, StringBuilder? standardError = null, bool useDownloadProxy = false);
+}
+
+internal sealed partial class DownloadEngineProcessRunner : IDownloadEngineProcessRunner
 {
     private readonly string _engineDirectory = Path.Combine(AppContext.BaseDirectory, "engines");
     private readonly object _proxyGate = new();
@@ -28,7 +37,14 @@ internal sealed partial class DownloadEngineProcessRunner
         Func<EngineProgress, Task>? progress = null, CancellationToken ct = default, StringBuilder? standardOutput = null,
         Action<Process>? processStarted = null, StringBuilder? standardError = null, bool useDownloadProxy = false)
     {
-        var executable = Path.Combine(_engineDirectory, engine == "Legendary" ? "legendary.exe" : "gogdl.exe");
+        var executableName = engine switch
+        {
+            "Legendary" => "legendary.exe",
+            "Gogdl" => "gogdl.exe",
+            "Nile" => "nile.exe",
+            _ => throw new ArgumentException("Motor de descarga no compatible.", nameof(engine))
+        };
+        var executable = Path.Combine(_engineDirectory, executableName);
         if (!File.Exists(executable)) throw new FileNotFoundException("Falta el motor de descarga incluido con LauncherLess.", executable);
         await using var downloadProxy = useDownloadProxy
             ? await EngineDownloadProxy.StartAsync(MaxDownloadBytesPerSecond)
@@ -52,12 +68,13 @@ internal sealed partial class DownloadEngineProcessRunner
             Directory.CreateDirectory(configurationDirectory);
             start.Environment["LEGENDARY_CONFIG_PATH"] = configurationDirectory;
         }
-        else
+        else if (engine == "Gogdl")
         {
             start.Environment["GOGDL_CONFIG_PATH"] = profileDirectory;
             start.ArgumentList.Add("--auth-config-path");
             start.ArgumentList.Add(Path.Combine(profileDirectory, "auth.json"));
         }
+        else start.Environment["NILE_CONFIG_PATH"] = profileDirectory;
         if (downloadProxy is not null)
         {
             // requests, used by the pinned Legendary and gogdl builds, honor these
@@ -117,7 +134,19 @@ internal sealed partial class DownloadEngineProcessRunner
         while (await reader.ReadLineAsync(ct) is { } line)
         {
             ct.ThrowIfCancellationRequested();
-            if (capture is not null && capture.Length < 1024 * 1024) lock (capture) capture.AppendLine(line);
+            if (capture is not null)
+            {
+                const int captureLimit = 16 * 1024 * 1024;
+                lock (capture)
+                {
+                    var remaining = captureLimit - capture.Length;
+                    if (remaining > 0)
+                    {
+                        capture.Append(line.AsSpan(0, Math.Min(line.Length, remaining)));
+                        if (capture.Length < captureLimit) capture.Append('\n');
+                    }
+                }
+            }
             await parser.ReadAsync(line);
         }
     }

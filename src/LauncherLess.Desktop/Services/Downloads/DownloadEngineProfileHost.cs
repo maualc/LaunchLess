@@ -11,7 +11,7 @@ internal sealed class DownloadEngineProfileHost(LibraryStore store)
 {
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("LauncherLess/DownloadEngineProfile/v1");
     private static readonly string SessionRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "EngineSessions");
-    private readonly Dictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, SemaphoreSlim> Locks = new(StringComparer.Ordinal);
 
     public async Task<T> WithProfileAsync<T>(string engine, Func<string, Task<T>> action, CancellationToken ct = default)
     {
@@ -56,6 +56,30 @@ internal sealed class DownloadEngineProfileHost(LibraryStore store)
         }
     }
 
+    // A candidate is never persisted on failure; callers commit the protected
+    // result only after validating both identity and the complete library.
+    public async Task<(T Result, byte[] ProtectedProfile)> WithCandidateAsync<T>(byte[] protectedCandidate,
+        Func<string, Task<T>> action, CancellationToken ct = default)
+    {
+        var gate = GetGate("Nile");
+        await gate.WaitAsync(ct);
+        var directory = Path.Combine(SessionRoot, Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(directory);
+            RestrictDirectory(directory);
+            var archive = ProtectedData.Unprotect(protectedCandidate, Entropy, DataProtectionScope.CurrentUser);
+            try { ExtractArchive(archive, directory); }
+            finally { CryptographicOperations.ZeroMemory(archive); }
+            var result = await action(directory);
+            ct.ThrowIfCancellationRequested();
+            var updated = CreateArchive(directory);
+            try { return (result, ProtectedData.Protect(updated, Entropy, DataProtectionScope.CurrentUser)); }
+            finally { CryptographicOperations.ZeroMemory(updated); }
+        }
+        finally { try { WipeAndDelete(directory); } finally { gate.Release(); } }
+    }
+
     public async Task<bool> HasGogCredentialsAsync(CancellationToken ct = default) => await WithProfileAsync("Gogdl", directory =>
     {
         var path = Path.Combine(directory, "auth.json");
@@ -80,11 +104,19 @@ internal sealed class DownloadEngineProfileHost(LibraryStore store)
         finally { gate.Release(); }
     }
 
+    public async Task DisconnectAmazonAccountAsync(CancellationToken ct = default)
+    {
+        var gate = GetGate("Nile");
+        await gate.WaitAsync(ct);
+        try { await store.DisconnectAmazonAccountAsync(ct); }
+        finally { gate.Release(); }
+    }
+
     public static async Task ClearStaleSessionsAsync(CancellationToken ct = default)
     {
         if (!Directory.Exists(SessionRoot)) return;
         var engineDirectory = Path.Combine(AppContext.BaseDirectory, "engines");
-        foreach (var processName in new[] { "legendary", "gogdl" })
+        foreach (var processName in new[] { "legendary", "gogdl", "nile" })
         foreach (var process in System.Diagnostics.Process.GetProcessesByName(processName))
         {
             using (process)
@@ -106,9 +138,9 @@ internal sealed class DownloadEngineProfileHost(LibraryStore store)
 
     private SemaphoreSlim GetGate(string engine)
     {
-        lock (_locks)
+        lock (Locks)
         {
-            if (!_locks.TryGetValue(engine, out var gate)) _locks[engine] = gate = new SemaphoreSlim(1, 1);
+            if (!Locks.TryGetValue(engine, out var gate)) Locks[engine] = gate = new SemaphoreSlim(1, 1);
             return gate;
         }
     }
@@ -116,12 +148,23 @@ internal sealed class DownloadEngineProfileHost(LibraryStore store)
     private static string? ReadProfileAccountId(string engine, string directory)
     {
         if (engine == "Gogdl") return GogAuthorization.ReadAccountId(Path.Combine(directory, "auth.json"));
+        if (engine == "Nile") return ReadNileAccountId(directory);
         var path = DownloadEngineProfilePaths.LegendarySession(directory);
         try
         {
             using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(path));
             return json.RootElement.TryGetProperty("account_id", out var account) && account.ValueKind == System.Text.Json.JsonValueKind.String
                 ? account.GetString() : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return null; }
+    }
+
+    internal static string? ReadNileAccountId(string directory)
+    {
+        try
+        {
+            using var user = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(Path.Combine(directory, "nile", "current_user.json")));
+            return user.RootElement.TryGetProperty("user_id", out var id) && id.ValueKind == System.Text.Json.JsonValueKind.String ? id.GetString() : null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return null; }
     }

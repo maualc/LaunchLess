@@ -1452,7 +1452,7 @@ public sealed partial class ControllerWindow : Window
         _body.Children.Add(queueActions);
         if (_vm.DownloadJobs.Count == 0)
         {
-            _body.Children.Add(Text("La cola está vacía. Selecciona una copia de Epic o GOG en tu biblioteca para empezar.", 20));
+            _body.Children.Add(Text("The queue is empty. Select an Epic, GOG, or Amazon Games copy in your library to get started.", 20));
             FocusFirst(_body); return;
         }
         foreach (var job in _vm.DownloadJobs.ToArray())

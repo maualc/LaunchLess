@@ -34,7 +34,7 @@ public sealed class GameUninstallService(LibraryStore store, IUninstallEnvironme
         UninstallCapability Unavailable(string reason) => new(false, reason, location ?? "");
         if (copy.IsRetired) return Unavailable("Restaura la copia antes de desinstalarla.");
         if (copy.Store == "Emulador") return Unavailable("Las ROM y los emuladores no tienen desinstalación automática.");
-        if (copy.InstallBackend is "Legendary" or "Gogdl")
+        if (copy.IsManagedInstallation)
         {
             if (downloads is null) return Unavailable("La gestión de esta instalación no está disponible.");
             if (string.IsNullOrWhiteSpace(copy.WorkingDirectory) || !Directory.Exists(copy.WorkingDirectory)) return Unavailable("No se encuentra la carpeta instalada.");
@@ -79,7 +79,7 @@ public sealed class GameUninstallService(LibraryStore store, IUninstallEnvironme
     {
         var capability = await GetCapabilityAsync(copy, ct);
         if (!capability.Available) throw new InvalidOperationException(capability.Reason);
-        if ((copy.InstallBackend is "Legendary" or "Gogdl") && downloads is not null)
+        if (copy.IsManagedInstallation && downloads is not null)
         {
             await downloads.UninstallAsync(copy, ct);
             return new(true, 0);

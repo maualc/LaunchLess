@@ -5,7 +5,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 18;
+    public const int CurrentVersion = 19;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -710,9 +710,44 @@ public static class DatabaseMigrations
                     """;
                 await downloadPhases.ExecuteNonQueryAsync(ct);
             }
+            if (version < 19)
+            {
+                // Rebuild the three constrained tables without changing their columns.
+                // ALTER TABLE cannot expand a SQLite CHECK constraint.
+                await ExpandDownloadTableAsync(connection, transaction, "DownloadJobs", "Store IN ('Epic','GOG')", "Store IN ('Epic','GOG','Amazon')", ct);
+                await ExpandDownloadTableAsync(connection, transaction, "ManagedInstallReceipts", "Store IN ('Epic','GOG')", "Store IN ('Epic','GOG','Amazon')", ct,
+                    "Backend IN ('Legendary','Gogdl')", "Backend IN ('Legendary','Gogdl','Nile')");
+                await ExpandDownloadTableAsync(connection, transaction, "DownloadEngineProfiles", "Engine IN ('Legendary','Gogdl')", "Engine IN ('Legendary','Gogdl','Nile')", ct);
+                await using var finish = Command(connection, transaction);
+                finish.CommandText = "CREATE INDEX IX_DownloadJobs_Queue ON DownloadJobs(State,CreatedAtUtc); CREATE INDEX IX_DownloadJobs_QueuePriority ON DownloadJobs(State,Priority DESC,QueueOrder,CreatedAtUtc,Id); PRAGMA user_version=19;";
+                await finish.ExecuteNonQueryAsync(ct);
+            }
             transaction.Commit();
         }
         finally { gate.Release(); }
+    }
+
+    private static async Task ExpandDownloadTableAsync(SqliteConnection connection, SqliteTransaction transaction,
+        string table, string oldConstraint, string newConstraint, CancellationToken ct, string? secondOld = null, string? secondNew = null)
+    {
+        await using var read = Command(connection, transaction);
+        read.CommandText = "SELECT sql FROM sqlite_master WHERE type='table' AND name=$name;";
+        read.Parameters.AddWithValue("$name", table);
+        var sql = (string?)await read.ExecuteScalarAsync(ct) ?? throw new InvalidOperationException("No se encontró la tabla de descargas.");
+        if (!sql.Contains(oldConstraint, StringComparison.Ordinal) || secondOld is not null && !sql.Contains(secondOld, StringComparison.Ordinal))
+            throw new InvalidOperationException("El esquema de descargas no coincide con la versión esperada.");
+        var temporary = table + "_v19";
+        var quotedPrefix = "CREATE TABLE \"" + table + "\"";
+        var plainPrefix = "CREATE TABLE " + table;
+        var prefix = sql.StartsWith(quotedPrefix, StringComparison.Ordinal) ? quotedPrefix : plainPrefix;
+        if (!sql.StartsWith(prefix + " ", StringComparison.Ordinal) && !sql.StartsWith(prefix + "(", StringComparison.Ordinal))
+            throw new InvalidOperationException("El nombre de la tabla de descargas no coincide con el esquema esperado.");
+        sql = "CREATE TABLE " + temporary + sql[prefix.Length..];
+        sql = sql.Replace(oldConstraint, newConstraint, StringComparison.Ordinal);
+        if (secondOld is not null) sql = sql.Replace(secondOld, secondNew!, StringComparison.Ordinal);
+        await using var rebuild = Command(connection, transaction);
+        rebuild.CommandText = $"{sql}; INSERT INTO {temporary} SELECT * FROM {table}; DROP TABLE {table}; ALTER TABLE {temporary} RENAME TO {table};";
+        await rebuild.ExecuteNonQueryAsync(ct);
     }
 
     internal static SqliteCommand Command(SqliteConnection connection, SqliteTransaction transaction)

@@ -11,7 +11,7 @@ public sealed partial class MainViewModel
     private DownloadQueueManager _downloads = null!;
     private GameInstallService _gameActions = null!;
     private bool _isGogDownloadConnected;
-    private string _downloadStatus = "La cola está lista para instalar juegos de Epic y GOG.";
+    private string _downloadStatus = "The queue is ready to install Epic, GOG, and Amazon Games.";
     private bool _isDownloadQueuePaused;
     private string _downloadRateLimitInput = "0";
 
@@ -223,15 +223,15 @@ public sealed partial class MainViewModel
 
     public Task UninstallManagedCopyAsync(GameCopy copy, CancellationToken ct = default) => _downloads.UninstallAsync(copy, ct);
 
-    private bool CanQueueSelectedDownload() => SelectedGameCopy is { Store: "Epic" or "GOG" } copy
-        && (!copy.IsInstalled || copy.InstallBackend == (copy.Store == "Epic" ? "Legendary" : "Gogdl"));
-    private bool CanRepairSelectedDownload() => SelectedGameCopy is { Store: "Epic" or "GOG", IsInstalled: true } copy
-        && copy.InstallBackend == (copy.Store == "Epic" ? "Legendary" : "Gogdl");
+    private bool CanQueueSelectedDownload() => SelectedGameCopy is { Store: "Epic" or "GOG" or "Amazon" } copy
+        && (!copy.IsInstalled || copy.IsManagedInstallation);
+    private bool CanRepairSelectedDownload() => SelectedGameCopy is { Store: "Epic" or "GOG" or "Amazon", IsInstalled: true } copy
+        && copy.IsManagedInstallation;
 
     private void RequestDownloadSelected(string? operation = null)
     {
         if (SelectedGame is not { } game || SelectedGameCopy is not { } copy) return;
-        if (copy.Store is not ("Epic" or "GOG")) { DownloadStatus = "Selecciona una copia de Epic o GOG."; return; }
+        if (copy.Store is not ("Epic" or "GOG" or "Amazon")) { DownloadStatus = "Select an Epic, GOG, or Amazon Games copy."; return; }
         operation ??= copy.IsInstalled ? "Update" : "Install";
         RequestDownload(game, copy, operation);
     }

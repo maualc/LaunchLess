@@ -401,9 +401,9 @@
             <Border Width="48" Height="48" CornerRadius="8" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
               <Grid>
                 <Path Data="{Binding LogoAsset, Converter={StaticResource ConnectionLogoGeometry}}" Width="34" Height="34" Stretch="Uniform" Fill="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding BrandInitials}" FontWeight="Bold" FontSize="16" Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
-                  <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding LogoAsset}" Value="amazon"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-                </TextBlock>
+                <Image Source="/LauncherLess;component/Assets/Connections/amazon-games.png" Width="42" Height="32" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <Image.Style><Style TargetType="Image"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding LogoAsset}" Value="amazon"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></Image.Style>
+                </Image>
               </Grid>
             </Border>
             <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">

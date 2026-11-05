@@ -11,7 +11,7 @@
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <StackPanel>
       <TextBlock Text="{loc:Loc Key=T_7b31e2574ff46ac64a20}" FontSize="28" FontWeight="SemiBold" />
-      <TextBlock Text="{loc:Loc Key=T_c263a028740efffb3b60}" Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0" TextWrapping="Wrap" />
+      <TextBlock Text="{loc:Loc Key=T_a20fab5158125b33511f}" Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0" TextWrapping="Wrap" />
     </StackPanel>
 
     <Grid Grid.Row="1" Margin="0,19,0,14">

@@ -146,6 +146,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public const string EpicSourceFilter = "__source_epic";
     public const string GogSourceFilter = "__source_gog";
     public const string RockstarSourceFilter = "__source_rockstar";
+    public const string AmazonSourceFilter = "__source_amazon";
     private const string AllFilterId = "all";
     private const string FavoritesFilterId = "favorites";
     private const string HiddenFilterId = "hidden";
@@ -660,7 +661,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                     new LocalizedOption(SteamSourceFilter, LocalizationService.Translate("Steam")),
                     new LocalizedOption(EpicSourceFilter, LocalizationService.Translate("Epic Games")),
                     new LocalizedOption(GogSourceFilter, LocalizationService.Translate("GOG")),
-                    new LocalizedOption(RockstarSourceFilter, LocalizationService.Translate("Rockstar"))
+                    new LocalizedOption(RockstarSourceFilter, LocalizationService.Translate("Rockstar")),
+                    new LocalizedOption(AmazonSourceFilter, LocalizationService.Translate("Amazon Games"))
                 }.Concat(snapshot.Collections.Select(name => new LocalizedOption(name, name))).ToArray();
                 if (!collections.Any(option => string.Equals(option.Id, SelectedCollection, StringComparison.Ordinal))) _selectedCollection = LibraryStore.AllCollectionsId;
                 Replace(CollectionFilters, collections);
@@ -704,6 +706,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             games = games.Where(game => game.Copies.Any(copy => copy.Store == "GOG"));
         else if (SelectedCollection == RockstarSourceFilter)
             games = games.Where(game => game.Copies.Any(copy => copy.Store == "Rockstar"));
+        else if (SelectedCollection == AmazonSourceFilter)
+            games = games.Where(game => game.Copies.Any(copy => copy.Store == "Amazon"));
         else if (SelectedCollection != LibraryStore.AllCollectionsId)
             games = games.Where(game => _collectionMemberships.TryGetValue(SelectedCollection, out var ids) && ids.Contains(game.Id));
         if (query.Length > 0)
@@ -787,7 +791,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             [LibraryStore.AllCollectionsId] = "Todas las colecciones",
             [SteamSourceFilter] = "Steam", [EpicSourceFilter] = "Epic Games",
-            [GogSourceFilter] = "GOG", [RockstarSourceFilter] = "Rockstar"
+            [GogSourceFilter] = "GOG", [RockstarSourceFilter] = "Rockstar", [AmazonSourceFilter] = "Amazon Games"
         };
         foreach (var option in CollectionFilters)
             if (collectionLabels.TryGetValue(option.Id, out var source))
@@ -1281,6 +1285,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 OnPropertyChanged(nameof(SelectedAchievementAccountLabel));
                 SelectedAchievementStatus = "Selecciona una copia para ver sus logros.";
             }
+            else if (gameCopy.Store == "Amazon")
+            {
+                SelectedAchievementStatus = "Los logros de Amazon Games no están disponibles.";
+            }
             else
             {
                 var view = await Task.Run(() => _store.GetAchievementViewAsync(gameCopy.Id, cancellationToken), cancellationToken);
@@ -1637,7 +1645,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             (LibraryStore.AllCollectionsId, "Todas las colecciones"),
             (SteamSourceFilter, "Origen: Steam"), (EpicSourceFilter, "Origen: Epic Games"),
-            (GogSourceFilter, "Origen: GOG"), (RockstarSourceFilter, "Origen: Rockstar")
+            (GogSourceFilter, "Origen: GOG"), (RockstarSourceFilter, "Origen: Rockstar"), (AmazonSourceFilter, "Origen: Amazon Games")
         };
         foreach (var option in fixedOptions)
             if (string.Equals(value, option.Id, StringComparison.Ordinal)

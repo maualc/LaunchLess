@@ -40,6 +40,10 @@ function Assert-PublishPayload([string]$PublishPath) {
         'SDL3-LICENSE.txt',
         'HtmlAgilityPack-LICENSE.txt',
         'engines/gogdl.exe',
+        'engines/nile.exe',
+        'engines/NILE-GPL-3.0.txt',
+        'engines/sources/nile-1.2.0-source.zip',
+        'engines/sources/nile-1.2.0-launcherless-source.zip',
         'engines/legendary.exe',
         'engines/GOGDL-GPL-3.0.txt',
         'engines/LEGENDARY-GPL-3.0.txt',
@@ -58,8 +62,8 @@ function Assert-PublishPayload([string]$PublishPath) {
 
     $sourceDirectory = Join-Path $PublishPath 'engines/sources'
     $sourceArchives = @(Get-ChildItem -LiteralPath $sourceDirectory -Filter '*.zip' -File -ErrorAction SilentlyContinue)
-    if ($sourceArchives.Count -lt 2) {
-        throw "Se esperaban los archivos de fuentes de gogdl y Legendary en: $sourceDirectory"
+    if ($sourceArchives.Count -lt 3) {
+        throw "Se esperaban los archivos de fuentes de gogdl, Legendary y Nile en: $sourceDirectory"
     }
     foreach ($archive in $sourceArchives) {
         Assert-PlainFileOrMissing $archive.FullName

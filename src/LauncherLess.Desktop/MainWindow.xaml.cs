@@ -967,6 +967,13 @@ public partial class MainWindow : Window
                 }
                 else card.OperationStatus = LocalizationService.Translate("Sync cancelled.");
             }
+            else if (provider == "Amazon" && card.IsConnected)
+            {
+                await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
+                card.OperationStatus = LocalizationService.Translate("Sincronizando la biblioteca de Amazon…");
+                var count = await _viewModel.SyncAmazonLibraryAsync(_exitCancellation.Token);
+                card.OperationStatus = LocalizationService.Format("Library synchronized: {0} games.", count);
+            }
             else
             {
                 var connected = await ConnectProviderAsync(provider, progress: message => UpdateConnectionProgress(card, message));

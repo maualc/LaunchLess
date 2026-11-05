@@ -43,6 +43,7 @@ public sealed class CollectionLabelConverter : IValueConverter
         LauncherLess.Desktop.ViewModels.MainViewModel.EpicSourceFilter => "Epic Games",
         LauncherLess.Desktop.ViewModels.MainViewModel.GogSourceFilter => "GOG",
         LauncherLess.Desktop.ViewModels.MainViewModel.RockstarSourceFilter => "Rockstar Games",
+        LauncherLess.Desktop.ViewModels.MainViewModel.AmazonSourceFilter => "Amazon Games",
         _ => value
     };
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();

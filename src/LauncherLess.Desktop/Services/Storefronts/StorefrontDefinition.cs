@@ -8,7 +8,8 @@ public sealed record StorefrontDefinition(string Id, string Name, Uri Home, Uri 
     [
         new("Steam", "Steam", new("https://store.steampowered.com/"), new("https://store.steampowered.com/login/")),
         new("Epic", "Epic Games", new("https://store.epicgames.com/"), Epic.EpicAuthenticationService.IntegratedLoginUri),
-        new("GOG", "GOG", new("https://www.gog.com/"), new("https://www.gog.com/account/"))
+        new("GOG", "GOG", new("https://www.gog.com/"), new("https://www.gog.com/account/")),
+        new("Amazon", "Amazon Games", new("https://gaming.amazon.com/"), new("https://www.amazon.com/ap/signin"))
     ];
 
     public static StorefrontDefinition Get(string id) => All.FirstOrDefault(s => s.Id.Equals(id, StringComparison.OrdinalIgnoreCase))

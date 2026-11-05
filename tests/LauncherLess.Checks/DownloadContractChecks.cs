@@ -7,9 +7,41 @@ using System.Text;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services.Downloads;
 using LauncherLess.Desktop.Services.Epic;
+using Microsoft.Data.Sqlite;
 
 internal static partial class Program
 {
+    private static async Task RecreateVersion18DownloadTablesAsync(string path)
+    {
+        await using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        await connection.OpenAsync();
+        using var transaction = connection.BeginTransaction();
+        foreach (var table in new[] { "DownloadJobs", "ManagedInstallReceipts", "DownloadEngineProfiles" })
+        {
+            await using var query = connection.CreateCommand();
+            query.Transaction = transaction;
+            query.CommandText = "SELECT sql FROM sqlite_master WHERE type='table' AND name=$name";
+            query.Parameters.AddWithValue("$name", table);
+            var sql = (string)(await query.ExecuteScalarAsync())!;
+            var prefix = $"CREATE TABLE \"{table}\"";
+            if (!sql.StartsWith(prefix, StringComparison.Ordinal)) prefix = "CREATE TABLE " + table;
+            var old = table + "_fixture18";
+            sql = "CREATE TABLE " + old + sql[prefix.Length..];
+            sql = sql.Replace("Store IN ('Epic','GOG','Amazon')", "Store IN ('Epic','GOG')", StringComparison.Ordinal)
+                .Replace("Backend IN ('Legendary','Gogdl','Nile')", "Backend IN ('Legendary','Gogdl')", StringComparison.Ordinal)
+                .Replace("Engine IN ('Legendary','Gogdl','Nile')", "Engine IN ('Legendary','Gogdl')", StringComparison.Ordinal);
+            await using var rebuild = connection.CreateCommand();
+            rebuild.Transaction = transaction;
+            rebuild.CommandText = $"{sql}; INSERT INTO {old} SELECT * FROM {table}; DROP TABLE {table}; ALTER TABLE {old} RENAME TO {table};";
+            await rebuild.ExecuteNonQueryAsync();
+        }
+        await using var finish = connection.CreateCommand();
+        finish.Transaction = transaction;
+        finish.CommandText = "CREATE INDEX IX_DownloadJobs_Queue ON DownloadJobs(State,CreatedAtUtc); CREATE INDEX IX_DownloadJobs_QueuePriority ON DownloadJobs(State,Priority DESC,QueueOrder,CreatedAtUtc,Id); PRAGMA user_version=18;";
+        await finish.ExecuteNonQueryAsync();
+        await transaction.CommitAsync();
+    }
+
     private static async Task RunDownloadContractChecksAsync()
     {
         var parse = typeof(DownloadQueueManager).GetMethod("ParseLegendaryEstimate", BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -56,7 +88,15 @@ internal static partial class Program
         var runnerType = typeof(DownloadQueueManager).Assembly.GetType("LauncherLess.Desktop.Services.Downloads.DownloadEngineProcessRunner", true)!;
         var engineRunner = Activator.CreateInstance(runnerType)!;
         var runEngine = runnerType.GetMethod("RunAsync")!;
-        foreach (var engine in new[] { "Legendary", "Gogdl" })
+        try
+        {
+            var unsupported = (Task<int>)runEngine.Invoke(engineRunner,
+                ["Unknown", Array.Empty<string>(), library.Root, null, CancellationToken.None, null, null, null, false])!;
+            await unsupported;
+            throw new Exception("An unsupported engine was treated as gogdl");
+        }
+        catch (ArgumentException) { Check(true, "An unregistered engine is rejected instead of running gogdl"); }
+        foreach (var engine in new[] { "Legendary", "Gogdl", "Nile" })
         foreach (var proxy in new[] { false, true })
         {
             var output = new StringBuilder();
@@ -71,16 +111,36 @@ internal static partial class Program
         var epicCopy = new GameCopy(1, 1, "Epic", "Sugar", "com.epicgames.launcher://apps/Sugar", "", library.Root,
             0, null, InstallState: "Installed", InstallBackend: "Legendary");
         var gameActions = new LauncherLess.Desktop.Services.GameInstallService();
-        foreach (var store in new[] { "Epic", "GOG" })
+        foreach (var store in new[] { "Epic", "GOG", "Amazon" })
         {
-            var managedCopy = epicCopy with { Store = store, InstallBackend = store == "Epic" ? "Legendary" : "Gogdl" };
+            var managedCopy = epicCopy with { Store = store, InstallBackend = store switch { "Epic" => "Legendary", "GOG" => "Gogdl", _ => "Nile" } };
             Check(managedCopy.StatusLabel == LauncherLess.Desktop.Services.LocalizationService.Translate("Installed with LauncherLess")
                 && managedCopy.DisplayLabel.Contains("LauncherLess") && managedCopy.LaunchDescription.StartsWith("LauncherLess")
                 && gameActions.GetActionCapability(managedCopy).ActionId == "launch.managed",
                 $"{store} managed installation identifies LauncherLess and launches through its engine");
         }
         await library.Store.InitializeAsync();
-        Check(await library.ScalarAsync("PRAGMA user_version;") == 18, "Download usability migration reaches schema v18");
+        Check(await library.ScalarAsync("PRAGMA user_version;") == 19, "Download migration reaches schema v19");
+        using (var migration = new TemporaryLibrary())
+        {
+            await migration.Store.InitializeAsync();
+            await migration.SqlAsync("""
+                INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Existing','Epic','fixture','2026-01-01T00:00:00Z');
+                INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) VALUES(1,1,'Epic','old-game','fixture');
+                INSERT INTO DownloadJobs(Id,GameId,GameCopyId,Store,ExternalId,Title,InstallRoot,InstallPath,State,ProgressPercent,CreatedAtUtc,UpdatedAtUtc)
+                VALUES('old-job',1,1,'Epic','old-game','Existing','C:\\Games','C:\\Games\\Existing','Paused',42,'2026-01-01','2026-01-01');
+                INSERT INTO DownloadEngineProfiles(Engine,ProtectedPayload,UpdatedAtUtc,AccountExternalId) VALUES('Gogdl',X'010203','2026-01-01','old-account');
+                INSERT INTO ManagedInstallReceipts(CopyStableId,ReceiptId,Store,ExternalId,Backend,AccountExternalId,LibraryIdentity,InstallRoot,InstallPath,EvidenceVersion,CreatedAtUtc,UpdatedAtUtc)
+                VALUES('old-copy','old-receipt','Epic','old-game','Legendary','old-account','old-library','C:\\Games','C:\\Games\\Existing',1,'2026-01-01','2026-01-01');
+                """);
+            await RecreateVersion18DownloadTablesAsync(migration.DatabasePath);
+            await migration.Store.InitializeAsync();
+            Check(await migration.ScalarAsync("SELECT COUNT(*) FROM DownloadJobs WHERE Id='old-job' AND ProgressPercent=42 AND State='Paused'") == 1
+                && await migration.ScalarAsync("SELECT COUNT(*) FROM DownloadEngineProfiles WHERE Engine='Gogdl' AND hex(ProtectedPayload)='010203' AND AccountExternalId='old-account'") == 1
+                && await migration.ScalarAsync("SELECT COUNT(*) FROM ManagedInstallReceipts WHERE ReceiptId='old-receipt' AND Backend='Legendary'") == 1,
+                "La migración a Amazon conserva trabajos, perfiles y recibos existentes");
+            Check(await migration.ScalarAsync("PRAGMA foreign_key_check") == 0, "La migración conserva la integridad de claves externas");
+        }
         Check(await library.Store.GetPreferenceAsync("downloads.speedLimitBytesPerSecond") == "0"
             && await library.Store.GetPreferenceAsync("downloads.queuePaused") == "false",
             "Rate limit and queue pause have safe persisted defaults");

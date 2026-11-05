@@ -63,6 +63,24 @@ public partial class MainWindow
                     validation = new() { Provider = provider, AccountId = gog.AccountId, DisplayName = gog.DisplayName, Gog = gog };
                 else if (dialog.RequiresReauthentication) progress?.Invoke("ReauthenticationRequired");
             }
+            else if (provider == "Amazon")
+            {
+                var previousProfile = await _store.GetDownloadEngineProfileAsync("Nile", _exitCancellation.Token);
+                try
+                {
+                    var dialog = new AmazonAuthenticationWindow(_store) { Owner = this };
+                    if (dialog.ShowDialog() != true || dialog.Snapshot is not { } snapshot || dialog.ProtectedProfile is not { } profile)
+                        return false;
+                    try
+                    {
+                        await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
+                        await _viewModel.ActivateAmazonLibraryAsync(snapshot, profile, previousProfile, _exitCancellation.Token);
+                    }
+                    finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(profile); }
+                    return true;
+                }
+                finally { if (previousProfile is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(previousProfile); }
+            }
             if (validation is null) return false;
             await ActivateStorefrontAccountAsync(validation, progress);
             return true;
@@ -115,6 +133,7 @@ public partial class MainWindow
         await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(_exitCancellation.Token);
         if (provider == "Steam") await _viewModel.DisconnectSteamAsync(_exitCancellation.Token);
         else if (provider == "Epic") await _viewModel.DisconnectEpicAsync();
+        else if (provider == "Amazon") await _viewModel.DisconnectAmazonLibraryAsync(_exitCancellation.Token);
         else
         {
             await _store.DisconnectGogAccountAsync(_exitCancellation.Token);

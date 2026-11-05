@@ -29,7 +29,7 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
         if (copy.IsRetired) return Unavailable("Copia retirada", "Restaura esta copia desde Organizar juegos para volver a usarla.");
         if (copy.IsInstalled)
         {
-            if (copy.InstallBackend is "Legendary" or "Gogdl")
+            if (copy.IsManagedInstallation)
                 return new(true, "Jugar", "", null, false, ActionId: "launch.managed", Destination: "LauncherLess");
             if (copy.Store == "Steam")
             {
@@ -70,7 +70,7 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
             return install with { ActionId = "open.store", Destination = "Web" };
         if (install.IsInstallRequest)
         {
-            var managedInstall = install.Target is null && copy.Store is ("Epic" or "GOG");
+            var managedInstall = install.Target is null && copy.Store is ("Epic" or "GOG" or "Amazon");
             return install with
             {
                 ActionId = managedInstall ? "install.managed" : "install.client",
@@ -124,6 +124,9 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
         if (copy.Store == "GOG" && downloads is not null && copy.OwnershipStatus == "CurrentAccount")
             return Task.FromResult(new GameInstallCapability(true, "Descargar con LauncherLess", "", null, true));
 
+        if (copy.Store == "Amazon" && downloads is not null && copy.OwnershipStatus == "CurrentAccount")
+            return Task.FromResult(new GameInstallCapability(true, "Descargar con LauncherLess", "", null, true));
+
         return Task.FromResult(new GameInstallCapability(false, "Abrir tienda", "Este origen instala el juego desde su cliente.", null, false));
     }
 
@@ -131,7 +134,7 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
     {
         var capability = await GetCapabilityAsync(copy, cancellationToken);
         if (!capability.Available) throw new InvalidOperationException(capability.Reason);
-        if (capability.IsInstallRequest && capability.Target is null && downloads is not null && (copy.Store is "Epic" or "GOG"))
+        if (capability.IsInstallRequest && capability.Target is null && downloads is not null && (copy.Store is "Epic" or "GOG" or "Amazon"))
         {
             var title = string.IsNullOrWhiteSpace(copy.SourceTitle) ? copy.ExternalId : copy.SourceTitle;
             await downloads.EnqueueAsync(copy, title, DownloadQueueManager.DefaultInstallRoot, LocalizationService.CurrentCode,

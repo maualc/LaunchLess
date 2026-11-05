@@ -9,6 +9,116 @@ internal static partial class Program
 {
     private static async Task RunAccountLibraryChecksAsync()
     {
+        var attempt = NileAuthentication.CreateAttempt();
+        var loginQuery = System.Web.HttpUtility.ParseQueryString(attempt.LoginUri.Query);
+        Check(attempt.LoginUri.Host == "amazon.com" && loginQuery["openid.oa2.code_challenge_method"] == "S256"
+            && loginQuery["openid.oa2.code_challenge"]?.Length == 43, "Amazon usa PKCE con una tentativa aislada");
+        Check(NileAuthentication.TryReadAuthorizationCode(new Uri("https://www.amazon.com/?openid.oa2.authorization_code=synthetic-code"), out var authCode)
+            && authCode == "synthetic-code", "Se captura la respuesta Amazon esperada");
+        Check(!NileAuthentication.TryReadAuthorizationCode(new Uri("https://amazon.com.attacker.invalid/?openid.oa2.authorization_code=bad"), out _)
+            && !NileAuthentication.TryReadAuthorizationCode(new Uri("https://www.amazon.com/?openid.oa2.authorization_code=a&openid.oa2.authorization_code=b"), out _),
+            "Se rechazan retornos Amazon falsos y códigos duplicados");
+        using (var amazonHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            Check(request.RequestUri!.AbsoluteUri == "https://api.amazon.com/auth/register" && request.Method == HttpMethod.Post,
+                "El código Amazon se envía en el cuerpo HTTPS al servicio oficial");
+            var body = System.Text.Json.JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            var serial = body.RootElement.GetProperty("registration_data").GetProperty("device_serial").GetString();
+            return Json(System.Text.Json.JsonSerializer.Serialize(new { response = new { success = new {
+                extensions = new { customer_info = new { user_id = "amazon-account", given_name = "Test" }, device_info = new { device_serial_number = serial } },
+                tokens = new { bearer = new { access_token = "synthetic-access", refresh_token = "synthetic-refresh" } }
+            } } }));
+        })))
+        {
+            var registration = await new NileAuthentication(amazonHttp).RegisterAsync(attempt, authCode);
+            Check(registration.AccountId == "amazon-account" && registration.DisplayName == "Test"
+                && !registration.ToString()!.Contains("synthetic", StringComparison.Ordinal),
+                "Se verifica identidad de Amazon sin exponer tokens en la representación del resultado");
+            var protectedArchive = NileProfileArchive.CreateProtectedCandidate(registration);
+            Check(!System.Text.Encoding.UTF8.GetString(protectedArchive).Contains("synthetic-refresh", StringComparison.Ordinal),
+                "El perfil candidato de Nile está protegido antes de persistirse");
+            var plainArchive = System.Security.Cryptography.ProtectedData.Unprotect(protectedArchive,
+                System.Text.Encoding.UTF8.GetBytes("LauncherLess/DownloadEngineProfile/v1"), System.Security.Cryptography.DataProtectionScope.CurrentUser);
+            using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(plainArchive));
+            using var userEntry = archive.GetEntry("nile/current_user.json")!.Open();
+            using var user = System.Text.Json.JsonDocument.Parse(userEntry);
+            Check(user.RootElement.GetProperty("user_id").GetString() == "amazon-account"
+                && archive.Entries.Count == 2 && archive.Entries.Any(entry => entry.FullName.EndsWith(".enc", StringComparison.Ordinal)),
+                "El perfil candidato contiene la identidad y el archivo cifrado esperados por Nile");
+            using var encryptedEntry = archive.Entries.Single(entry => entry.FullName.EndsWith(".enc", StringComparison.Ordinal)).Open();
+            using var encryptedBuffer = new MemoryStream();
+            encryptedEntry.CopyTo(encryptedBuffer);
+            var encrypted = encryptedBuffer.ToArray();
+            var key = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("amazon-account"));
+            using var aes = System.Security.Cryptography.Aes.Create();
+            aes.Key = key;
+            var iv = aes.DecryptEcb(encrypted.AsSpan(0, 16), System.Security.Cryptography.PaddingMode.None);
+            var decrypted = aes.DecryptCbc(encrypted.AsSpan(16), iv, System.Security.Cryptography.PaddingMode.PKCS7);
+            using var profileJson = System.Text.Json.JsonDocument.Parse(decrypted);
+            Check(profileJson.RootElement.GetProperty("tokens").GetProperty("bearer").GetProperty("refresh_token").GetString() == "synthetic-refresh",
+                "El perfil usa el formato AES compatible con Nile");
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(decrypted);
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(plainArchive);
+        }
+        using (var badAmazonHttp = new HttpClient(new FakeHandler((_, _) => Json("""{"response":{"success":{"extensions":{"customer_info":{"user_id":"another","given_name":"Test"},"device_info":{"device_serial_number":"wrong"}},"tokens":{"bearer":{"access_token":"private-access","refresh_token":"private-refresh"}}}}}"""))))
+        {
+            try { await new NileAuthentication(badAmazonHttp).RegisterAsync(attempt, authCode); throw new Exception("Se aceptó otra identidad de dispositivo"); }
+            catch (InvalidOperationException error)
+            {
+                Check(!error.Message.Contains("private-", StringComparison.Ordinal), "Se rechaza otra sesión sin exponer credenciales");
+            }
+        }
+        var amazon = NileLibraryParser.Parse("""[{"product":{"id":"product-1","title":"Amazon game"}}]""");
+        Check(amazon.Count == 1 && amazon[0].ProductId == "product-1" && amazon[0].Title == "Amazon game",
+            "Nile conserva la identidad y el título del producto");
+        var amazonArt = NileLibraryParser.Parse("""[{"product":{"id":"product-1","title":"Amazon game","productDetail":{"details":{"backgroundUrl2":"http://invalid.test/art"},"iconUrl":"https://images.example.test/art.png"}}}]""");
+        Check(amazonArt.Single().CoverUrl == "https://images.example.test/art.png", "La portada Amazon usa una alternativa HTTPS válida");
+        Check(NileLibraryParser.Parse("[]").Count == 0, "Nile admite una biblioteca vacía explícita");
+        using (var amazonLibrary = new TemporaryLibrary())
+        {
+            await amazonLibrary.Store.InitializeAsync();
+            var snapshot = new AccountLibrarySnapshot("Amazon", "account-1", "Amazon user", [new("game-1", "Amazon game", "nile://launch/game-1")]);
+            await amazonLibrary.Store.ApplyAmazonAccountLibraryAsync(snapshot, [1, 2, 3]);
+            Check(await amazonLibrary.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Store='Amazon' AND ExternalId='game-1'") == 1
+                && await amazonLibrary.Store.GetDownloadEngineProfileAccountIdAsync("Nile") == "account-1",
+                "La biblioteca Amazon y el perfil se activan para la misma cuenta");
+            await amazonLibrary.Store.ApplyAmazonAccountLibraryAsync(snapshot, [4, 5, 6]);
+            Check(await amazonLibrary.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Store='Amazon'") == 1,
+                "La sincronización repetida de Amazon no duplica copias");
+            Check(await amazonLibrary.Store.RetireImportedProviderCopiesAsync("Amazon") == 1
+                && await amazonLibrary.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Store='Amazon' AND IsRetired=1") == 1,
+                "Amazon permite retirar importaciones conservando la ficha y el historial");
+            await amazonLibrary.Store.ApplyAmazonAccountLibraryAsync(snapshot, [4, 5, 6]);
+            Check(await amazonLibrary.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Store='Amazon' AND IsRetired=0") == 1
+                && await amazonLibrary.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Store='Amazon'") == 1,
+                "Volver a conectar Amazon restaura la importación retirada sin duplicarla");
+            try
+            {
+                await amazonLibrary.Store.ApplyAmazonAccountLibraryIfUnchangedAsync(snapshot with { AccountId = "account-2" }, [7], [1, 2, 3]);
+                throw new Exception("Se sobrescribió un perfil Amazon actualizado durante la sincronización");
+            }
+            catch (InvalidOperationException)
+            {
+                Check(await amazonLibrary.Store.GetDownloadEngineProfileAccountIdAsync("Nile") == "account-1",
+                    "Un perfil Amazon modificado durante la sincronización no se sobrescribe");
+            }
+            try
+            {
+                await amazonLibrary.Store.ApplyAmazonAccountLibraryAsync(snapshot with { AccountId = "account-2", Games = [new("", "Invalid", "nile://launch/invalid")] }, [7]);
+                throw new Exception("Se aceptó una biblioteca Amazon inválida");
+            }
+            catch (InvalidOperationException)
+            {
+                Check(await amazonLibrary.Store.GetDownloadEngineProfileAccountIdAsync("Nile") == "account-1",
+                    "Una biblioteca inválida conserva el perfil de la cuenta anterior");
+            }
+        }
+        foreach (var invalid in new[] { "", "{}", "[{}]", "[{\"product\":{\"id\":\"1\"}}]", "[{\"product\":{\"id\":\"../unsafe\",\"title\":\"A\"}}]", "[{\"product\":{\"id\":\"1\",\"title\":\"A\"}},{\"product\":{\"id\":\"1\",\"title\":\"B\"}}]" })
+        {
+            try { NileLibraryParser.Parse(invalid); throw new Exception("Se aceptó una biblioteca Nile incompleta"); }
+            catch (InvalidOperationException) { Check(true, "Nile rechaza una biblioteca inválida"); }
+        }
         using var gogHandler = new FakeHandler((request, _) =>
         {
             var url = request.RequestUri!;

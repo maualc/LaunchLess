@@ -51,7 +51,7 @@ public sealed record Game(
 
     public string CopiesLabel => Copies.Count > 1 ? LocalizationService.Format("{0} copias disponibles", Copies.Count) : SourcesLabel;
 
-    public string PlaytimeLabel => PlaytimeSeconds==0 && Copies.Count>0 && Copies.All(c=>c.Store is "Epic" or "GOG" && c.PlaytimeState=="Unknown") ? LocalizationService.Translate("Horas sin datos") : FormatDuration(PlaytimeSeconds);
+    public string PlaytimeLabel => PlaytimeSeconds==0 && Copies.Count>0 && Copies.All(c=>c.Store is "Epic" or "GOG" or "Amazon" && c.PlaytimeState=="Unknown") ? LocalizationService.Translate("Horas sin datos") : FormatDuration(PlaytimeSeconds);
 
     public string LastPlayedLabel => LastPlayedAtUtc is null
         ? LocalizationService.Translate(PlaytimeSeconds > 0 ? "Última partida no disponible" : "Sin última partida registrada")
@@ -68,7 +68,7 @@ public sealed record Game(
 
     public string AvailabilityLabel => LocalizationService.Translate(IsInstalled
         ? "Instalado en este equipo"
-        : HasSteamCopy ? "Disponible en la biblioteca de Steam" : Copies.Any(copy => copy.Store is "Epic" or "GOG") ? "Guardado en tu biblioteca · consulta la copia para ver su cuenta" : "No se encuentra el ejecutable");
+        : HasSteamCopy ? "Disponible en la biblioteca de Steam" : Copies.Any(copy => copy.Store is "Epic" or "GOG" or "Amazon") ? "Guardado en tu biblioteca · consulta la copia para ver su cuenta" : "No se encuentra el ejecutable");
 
     public static string FormatDuration(long totalSeconds)
     {
@@ -114,10 +114,10 @@ public sealed record GameCopy(
     bool IsRetired = false)
 {
     public string PlaytimeLabel => Store == "Epic" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? LocalizationService.Translate("Horas sin datos")
-        : Store == "GOG" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? LocalizationService.Translate("Horas sin datos") : Game.FormatDuration(PlaytimeSeconds);
+        : Store is "GOG" or "Amazon" && PlaytimeState == "Unknown" && PlaytimeSeconds == 0 ? LocalizationService.Translate("Horas sin datos") : Game.FormatDuration(PlaytimeSeconds);
     public string PlaytimeStatusLabel => Store == "Epic" ? PlaytimeState switch
         { "Available" => LocalizationService.Format("Horas importadas de {0}", DisplayLabel), "Stale" => LocalizationService.Translate("Horas guardadas · actualización pendiente"), _ => "" }
-        : Store == "GOG" ? PlaytimeState switch
+        : Store is "GOG" or "Amazon" ? PlaytimeState switch
         { "Available" => LocalizationService.Format("Horas importadas de {0}", DisplayLabel), "Stale" => LocalizationService.Translate("Horas guardadas · actualización pendiente"), _ => LocalizationService.Format("{0} aún no ha proporcionado las horas", DisplayLabel) }
         : "";
 
@@ -126,13 +126,14 @@ public sealed record GameCopy(
         "Equipo" => "Este equipo",
         "Steam" => "Steam",
         "Epic" => "Epic Games",
+        "Amazon" => "Amazon Games",
         "Rockstar" => "Rockstar Games",
         "Emulador" => "Emulador",
         _ => Store
     })) + (IsManagedInstallation ? " · LauncherLess" : "") + (IsRetired ? " · " + LocalizationService.Translate("Retirada") : "");
 
     public bool IsManagedInstallation => (Store == "Epic" && InstallBackend == "Legendary")
-        || (Store == "GOG" && InstallBackend == "Gogdl");
+        || (Store == "GOG" && InstallBackend == "Gogdl") || (Store == "Amazon" && InstallBackend == "Nile");
 
     public string StatusLabel => IsRetired ? LocalizationService.Translate("Copia retirada de la biblioteca")
         : IsManagedInstallation && IsInstalled ? LocalizationService.Translate("Installed with LauncherLess") : LocalizationService.Translate(Store switch
@@ -146,6 +147,13 @@ public sealed record GameCopy(
             "Local" => IsInstalled ? "Instalado en este equipo" : "No se encuentra el ejecutable local",
             _ => IsInstalled ? "Instalado en este equipo" : "Disponible en la biblioteca de cuenta"
         },
+        "Amazon" => OwnershipStatus switch
+        {
+            "CurrentAccount" => IsInstalled ? "Instalado" : "Disponible en la biblioteca de cuenta",
+            "OtherAccount" => "Guardado de otra cuenta · verifica el acceso en el cliente",
+            "Missing" => "No aparece en la última biblioteca de la cuenta",
+            _ => "Cuenta sin conexión · acceso sin verificar"
+        },
         "Epic" => IsInstalled ? "Instalado en Epic Games" : OwnershipStatus switch
         {
             "CurrentAccount" => "Adquirido en Epic · no instalado",
@@ -158,7 +166,7 @@ public sealed record GameCopy(
         _ => File.Exists(LaunchTarget) ? "Instalado" : "Ruta no disponible"
     });
 
-    public string LaunchDescription => IsManagedInstallation ? "LauncherLess · " + (Store == "Epic" ? "Epic Games" : "GOG") : LocalizationService.Translate(Store switch
+    public string LaunchDescription => IsManagedInstallation ? "LauncherLess · " + (Store == "Epic" ? "Epic Games" : Store == "Amazon" ? "Amazon Games" : "GOG") : LocalizationService.Translate(Store switch
     {
         "Steam" => $"Steam · AppID {ExternalId}",
         "Epic" => string.IsNullOrWhiteSpace(ManagedBy) ? "Epic Games" : $"Epic Games · requiere {ManagedBy}",
@@ -170,6 +178,7 @@ public sealed record GameCopy(
     {
         "Epic" => InstallState != "NotInstalled" && Directory.Exists(WorkingDirectory),
         "GOG" when InstallBackend == "Gogdl" => InstallState == "Installed" && Directory.Exists(WorkingDirectory),
+        "Amazon" when InstallBackend == "Nile" => InstallState == "Installed" && Directory.Exists(WorkingDirectory),
         "Emulador" => File.Exists(LaunchTarget) && File.Exists(ExternalId),
         "Steam" => InstallState == "Installed" && Directory.Exists(WorkingDirectory),
         _ => File.Exists(LaunchTarget)

@@ -46,6 +46,11 @@ internal static partial class Program
                 Check(!string.IsNullOrWhiteSpace(result) && !result.StartsWith("T_", StringComparison.Ordinal),
                     $"El catálogo {code} resuelve una etiqueta");
                 if (code != "es-ES") Check(result != "Consulta el estado de sincronización en Conexiones.", $"La etiqueta está traducida a {code}");
+                var nileEstimate = LocalizationService.Translate("Nile's manifest reports download bytes. Installed size and update space are not provided.");
+                Check(code == "es-ES"
+                    ? nileEstimate == "El manifiesto de Nile indica los bytes de descarga. No proporciona el tamaño instalado ni el espacio requerido para actualizar."
+                    : nileEstimate == "Nile's manifest reports download bytes. Installed size and update space are not provided.",
+                    $"La nota de tamaño de Amazon está localizada en {code}");
 
                 if (code == "en-US")
                 {
@@ -55,8 +60,8 @@ internal static partial class Program
                         && LocalizationService.Translate("Perfil") == "Profile"
                         && LocalizationService.Translate("Tus trofeos") == "Your trophies"
                         && LocalizationService.Translate("Resumen del jugador") == "Player overview"
-                        && LocalizationService.Translate("La cola está vacía. Selecciona una copia de Epic o GOG en tu biblioteca para empezar.")
-                            == "The queue is empty. Select an Epic or GOG copy in your library to get started.",
+                        && LocalizationService.Translate("The queue is empty. Select an Epic, GOG, or Amazon Games copy in your library to get started.")
+                            == "The queue is empty. Select an Epic, GOG, or Amazon Games copy in your library to get started.",
                         "Las pantallas de consola conservan el inglés aunque una continuación mantenga cultura española");
                     CultureInfo.CurrentUICulture = actualUiCulture;
                 }

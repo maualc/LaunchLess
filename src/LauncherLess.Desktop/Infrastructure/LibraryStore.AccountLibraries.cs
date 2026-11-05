@@ -7,11 +7,11 @@ public sealed partial class LibraryStore
 {
     public async Task<int> RetireImportedProviderCopiesAsync(string provider, CancellationToken ct = default, IProgress<int>? progress = null)
     {
-        if (provider is not ("Steam" or "Epic" or "GOG")) throw new ArgumentException("Proveedor no compatible.", nameof(provider));
+        if (provider is not ("Steam" or "Epic" or "GOG" or "Amazon")) throw new ArgumentException("Proveedor no compatible.", nameof(provider));
         await using var connection = await OpenAsync(ct);
         using var transaction = connection.BeginTransaction();
         const string targets = "c.Store=$provider AND c.IsRetired=0 AND EXISTS(SELECT 1 FROM GameCopyOwnership o WHERE o.GameCopyId=c.Id)";
-        await using (var check = EpicCommand(connection, transaction, $"SELECT EXISTS(SELECT 1 FROM GameCopies c WHERE {targets} AND (EXISTS(SELECT 1 FROM PlaySessions s WHERE s.GameCopyId=c.Id AND s.State='Running') OR EXISTS(SELECT 1 FROM DownloadJobs d WHERE d.GameCopyId=c.Id AND d.State NOT IN ('Completed','Failed','Cancelled'))));", ("$provider", provider)))
+        await using (var check = EpicCommand(connection, transaction, $"SELECT EXISTS(SELECT 1 FROM GameCopies c WHERE {targets} AND (EXISTS(SELECT 1 FROM PlaySessions s WHERE s.GameCopyId=c.Id AND s.State='Running') OR EXISTS(SELECT 1 FROM DownloadJobs d WHERE d.GameCopyId=c.Id AND d.State NOT IN ('Completed','Failed','Canceled','Cancelled'))));", ("$provider", provider)))
             if (Convert.ToInt64(await check.ExecuteScalarAsync(ct)) != 0)
                 throw new InvalidOperationException("Close running games and finish or cancel downloads before removing imported games.");
         var ids = new List<long>();
@@ -46,6 +46,14 @@ public sealed partial class LibraryStore
     {
         await using var connection = await OpenAsync(ct);
         using var transaction = connection.BeginTransaction();
+        var count = await RestoreRemovedImportsCoreAsync(connection, transaction, provider, accountId, ct);
+        await transaction.CommitAsync(ct);
+        return count;
+    }
+
+    private static async Task<int> RestoreRemovedImportsCoreAsync(Microsoft.Data.Sqlite.SqliteConnection connection,
+        Microsoft.Data.Sqlite.SqliteTransaction transaction, string provider, string accountId, CancellationToken ct)
+    {
         await using (var create = EpicCommand(connection, transaction, "CREATE TABLE IF NOT EXISTS RemovedImportCopies(CopyStableId TEXT PRIMARY KEY, RetiredAtUtc TEXT NOT NULL);"))
             await create.ExecuteNonQueryAsync(ct);
         // Older versions did not mark bulk removals. Their copies share one exact retirement timestamp.
@@ -61,7 +69,6 @@ public sealed partial class LibraryStore
         await using var restore = EpicCommand(connection, transaction, $"UPDATE GameCopies SET IsRetired=0,RetiredAtUtc=NULL WHERE {eligible};", ("$provider", provider), ("$account", accountId));
         var count = await restore.ExecuteNonQueryAsync(ct);
         await using (var cleanup = EpicCommand(connection, transaction, "DELETE FROM RemovedImportCopies WHERE CopyStableId IN (SELECT StableId FROM GameCopies WHERE IsRetired=0);")) await cleanup.ExecuteNonQueryAsync(ct);
-        await transaction.CommitAsync(ct);
         return count;
     }
 
@@ -94,18 +101,45 @@ public sealed partial class LibraryStore
         return $"{reader.GetString(0)} · {reader.GetInt64(2)} juegos · Última importación: {date}";
     }
 
-    public async Task<AccountLibraryReport> ApplyAccountLibraryAsync(AccountLibrarySnapshot snapshot, CancellationToken ct = default)
+    public Task<AccountLibraryReport> ApplyAccountLibraryAsync(AccountLibrarySnapshot snapshot, CancellationToken ct = default)
+        => ApplyAccountLibraryCoreAsync(snapshot, null, null, false, ct);
+
+    public Task<AccountLibraryReport> ApplyAmazonAccountLibraryAsync(AccountLibrarySnapshot snapshot, byte[] protectedProfile, CancellationToken ct = default)
     {
-        if (snapshot.Provider != "GOG" || string.IsNullOrWhiteSpace(snapshot.AccountId) || string.IsNullOrWhiteSpace(snapshot.DisplayName)
+        if (snapshot.Provider != "Amazon" || protectedProfile is not { Length: > 0 })
+            throw new ArgumentException("Falta el perfil protegido de Amazon.");
+        return ApplyAccountLibraryCoreAsync(snapshot, protectedProfile, null, false, ct);
+    }
+
+    public Task<AccountLibraryReport> ApplyAmazonAccountLibraryIfUnchangedAsync(AccountLibrarySnapshot snapshot, byte[] protectedProfile,
+        byte[]? expectedProfile, CancellationToken ct = default)
+    {
+        if (snapshot.Provider != "Amazon" || protectedProfile is not { Length: > 0 })
+            throw new ArgumentException("Falta el perfil protegido de Amazon.");
+        return ApplyAccountLibraryCoreAsync(snapshot, protectedProfile, expectedProfile, true, ct);
+    }
+
+    private async Task<AccountLibraryReport> ApplyAccountLibraryCoreAsync(AccountLibrarySnapshot snapshot, byte[]? protectedProfile,
+        byte[]? expectedProfile, bool requireUnchangedProfile, CancellationToken ct)
+    {
+        if (snapshot.Provider is not ("GOG" or "Amazon") || string.IsNullOrWhiteSpace(snapshot.AccountId) || string.IsNullOrWhiteSpace(snapshot.DisplayName)
             || snapshot.Games.Any(game => string.IsNullOrWhiteSpace(game.Id) || string.IsNullOrWhiteSpace(game.Title) || game.PlaytimeSeconds < 0)
             || snapshot.Games.Select(game => game.Id).Distinct(StringComparer.Ordinal).Count() != snapshot.Games.Count)
             throw new InvalidOperationException("La biblioteca de cuenta no tiene una identidad o contenido válido.");
-        var scheme = "goggalaxy";
+        var scheme = snapshot.Provider == "GOG" ? "goggalaxy" : "nile";
         if (snapshot.Games.Any(game => !Uri.TryCreate(game.LaunchUri, UriKind.Absolute, out var uri) || uri.Scheme != scheme))
             throw new InvalidOperationException("La biblioteca contiene una dirección de inicio no válida.");
         if (snapshot.Games.Any(game => game.CoverUrl is not null && (!Uri.TryCreate(game.CoverUrl, UriKind.Absolute, out var image) || image.Scheme != "https")))
             throw new InvalidOperationException("La biblioteca contiene una portada no válida.");
         await using var connection = await OpenAsync(ct); using var transaction = connection.BeginTransaction();
+        if (requireUnchangedProfile)
+        {
+            await using var current = EpicCommand(connection, transaction, "SELECT ProtectedPayload FROM DownloadEngineProfiles WHERE Engine='Nile';");
+            var existing = await current.ExecuteScalarAsync(ct) as byte[];
+            var matches = existing is null ? expectedProfile is null
+                : expectedProfile is not null && existing.AsSpan().SequenceEqual(expectedProfile);
+            if (!matches) throw new InvalidOperationException("El perfil de Amazon cambió durante la sincronización. Vuelve a intentarlo.");
+        }
         await using (var deactivate = EpicCommand(connection, transaction, "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider=$provider;", ("$provider", snapshot.Provider))) await deactivate.ExecuteNonQueryAsync(ct);
         await using (var account = EpicCommand(connection, transaction, """
             INSERT INTO ProviderAccounts(Provider,ExternalAccountId,DisplayName,IsActive) VALUES($provider,$external,$name,1)
@@ -152,9 +186,9 @@ public sealed partial class LibraryStore
                 UPDATE GameCopies SET ExternalId=$external,LaunchTarget=$launch,WorkingDirectory=$working,PlaytimeSeconds=$seconds,PlaytimeState=$state,
                     SourceTitle=CASE WHEN SourceTitle='' THEN $title ELSE SourceTitle END,
                     LastPlayedAtUtc=$last,LastSyncedAtUtc=$now,CoverUrl=COALESCE($cover,CoverUrl),
-                    LaunchTarget=CASE WHEN InstallBackend='Gogdl' THEN LaunchTarget ELSE $launch END,
-                    WorkingDirectory=CASE WHEN InstallBackend='Gogdl' THEN WorkingDirectory ELSE $working END,
-                    InstallState=CASE WHEN InstallBackend='Gogdl' THEN InstallState ELSE $install END WHERE Id=$copy;
+                    LaunchTarget=CASE WHEN InstallBackend IN ('Gogdl','Nile') THEN LaunchTarget ELSE $launch END,
+                    WorkingDirectory=CASE WHEN InstallBackend IN ('Gogdl','Nile') THEN WorkingDirectory ELSE $working END,
+                    InstallState=CASE WHEN InstallBackend IN ('Gogdl','Nile') THEN InstallState ELSE $install END WHERE Id=$copy;
                 INSERT INTO GameCopyOwnership(AccountId,GameCopyId,IsPresent,LastSeenAtUtc,LastCompleteSyncId,PlaytimeSeconds,PlaytimeObservedAtUtc,LastPlayedAtUtc)
                 VALUES($account,$copy,1,$now,$run,$known,$observed,$lastPlayed)
                 ON CONFLICT(AccountId,GameCopyId) DO UPDATE SET IsPresent=1,LastSeenAtUtc=excluded.LastSeenAtUtc,
@@ -168,6 +202,15 @@ public sealed partial class LibraryStore
                 ("$known", game.PlaytimeSeconds), ("$observed", game.PlaytimeSeconds is not null ? now : null))) await save.ExecuteNonQueryAsync(ct);
         }
         await using (var finished = EpicCommand(connection, transaction, "UPDATE ProviderAccounts SET LastSuccessfulSyncUtc=$now WHERE Id=$account;", ("$now", now), ("$account", accountId))) await finished.ExecuteNonQueryAsync(ct);
+        if (protectedProfile is not null)
+        {
+            await using var profile = EpicCommand(connection, transaction, """
+                INSERT INTO DownloadEngineProfiles(Engine,ProtectedPayload,UpdatedAtUtc,AccountExternalId) VALUES('Nile',$payload,$now,$account)
+                ON CONFLICT(Engine) DO UPDATE SET ProtectedPayload=excluded.ProtectedPayload,UpdatedAtUtc=excluded.UpdatedAtUtc,AccountExternalId=excluded.AccountExternalId;
+                """, ("$payload", protectedProfile), ("$now", now), ("$account", snapshot.AccountId));
+            await profile.ExecuteNonQueryAsync(ct);
+            await RestoreRemovedImportsCoreAsync(connection, transaction, snapshot.Provider, snapshot.AccountId, ct);
+        }
         await transaction.CommitAsync(ct);
         return new(added, linked, updated, snapshot.Games.Count);
     }

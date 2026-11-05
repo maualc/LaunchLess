@@ -254,7 +254,7 @@ public sealed partial class LibraryStore
 
     private static string BackendForStore(string store) => store switch
     {
-        "Epic" => "Legendary", "GOG" => "Gogdl", _ => ""
+        "Epic" => "Legendary", "GOG" => "Gogdl", "Amazon" => "Nile", _ => ""
     };
 
     private sealed record DownloadCopyIdentity(string CopyStableId, long GameId, string Store, string ExternalId,

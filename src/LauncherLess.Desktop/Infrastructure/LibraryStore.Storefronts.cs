@@ -73,6 +73,16 @@ public sealed partial class LibraryStore
         command.CommandText = "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider='GOG';";
         await command.ExecuteNonQueryAsync(ct);
     }
+
+    public async Task DisconnectAmazonAccountAsync(CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        using var transaction = connection.BeginTransaction();
+        await using var command = EpicCommand(connection, transaction,
+            "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider='Amazon'; DELETE FROM DownloadEngineProfiles WHERE Engine='Nile';");
+        await command.ExecuteNonQueryAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
 }
 
 public sealed class StorefrontConnectionSnapshot(string provider)

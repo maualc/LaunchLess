@@ -3613,4 +3613,29 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_epic_code_step" xml:space="preserve"><value>2. Get the code in the browser</value></data>
   <data name="T_steam_key_saved" xml:space="preserve"><value>Steam API key saved.</value></data>
   <data name="T_steam_key_replace" xml:space="preserve"><value>A key is saved. Leave this field empty to keep it, or enter a new key to replace it.</value></data>
+  <data name="T_7e7424777d815d74ebb5" xml:space="preserve"><value>Connect Amazon Games</value></data>
+  <data name="T_8c58bd1056e8803d1afc" xml:space="preserve"><value>Sign in to Amazon and complete any required verification.</value></data>
+  <data name="T_3eff51210939717e47a3" xml:space="preserve"><value>Amazon tried to open an unsupported page. Please try again.</value></data>
+  <data name="T_f4965cc563cf3fe6ca2a" xml:space="preserve"><value>Could not open Amazon sign-in. Check WebView2 and try again.</value></data>
+  <data name="T_904b6f85fef212e7b4ab" xml:space="preserve"><value>Verifying the account and reading the Amazon library…</value></data>
+  <data name="T_50bb22095653e17cf2fc" xml:space="preserve"><value>Could not verify the Amazon account or library. Close this window and try again.</value></data>
+  <data name="T_4a96749e84b95333bac8" xml:space="preserve"><value>Synchronizing the Amazon library…</value></data>
+  <data name="T_c4f5941800bcd18ca041" xml:space="preserve"><value>Reconnect your Amazon account.</value></data>
+  <data name="T_8586f6c60c4f6c65ae70" xml:space="preserve"><value>Amazon did not confirm a complete library. Please try again.</value></data>
+  <data name="T_123c5dd58b55e5bcbf6f" xml:space="preserve"><value>Amazon did not confirm a new synchronization. Please try again.</value></data>
+  <data name="T_4dab38b410b0ea03c82a" xml:space="preserve"><value>The Amazon account changed during synchronization.</value></data>
+  <data name="T_4ebf9e14c64735db7b23" xml:space="preserve"><value>Could not read the Amazon library.</value></data>
+  <data name="T_361e07f4d06db49c7d6c" xml:space="preserve"><value>Connect and sync the owning Amazon account before downloading.</value></data>
+  <data name="T_1c678f793b03564f4f1c" xml:space="preserve"><value>The Amazon installation or account no longer matches. Sync again.</value></data>
+  <data name="T_a9765e6ee6020e15aa9c" xml:space="preserve"><value>Amazon Games achievements are not available.</value></data>
+  <data name="T_87962025c9fe3579f3aa" xml:space="preserve"><value>Connect the Amazon account that owns this game to calculate an estimate.</value></data>
+  <data name="T_6eca15e02790e20e5b9b" xml:space="preserve"><value>Reconnect the Amazon account that owns this game to calculate an estimate.</value></data>
+  <data name="T_396ba44e6b24733114e6" xml:space="preserve"><value>Nile could not estimate this game's download.</value></data>
+  <data name="T_c19f4ac7723803bd7164" xml:space="preserve"><value>Nile did not return a valid download size.</value></data>
+  <data name="T_2ae8427003216f81ffe2" xml:space="preserve"><value>Nile's manifest reports download bytes. Installed size and update space are not provided.</value></data>
+  <data name="T_a20fab5158125b33511f" xml:space="preserve"><value>Install and manage Epic, GOG, and Amazon Games in LauncherLess.</value></data>
+  <data name="T_47dc2e84fe604388b0b0" xml:space="preserve"><value>The queue is ready to install Epic, GOG, and Amazon Games.</value></data>
+  <data name="T_3f02a540bfe15bc98044" xml:space="preserve"><value>Select an Epic, GOG, or Amazon Games copy.</value></data>
+  <data name="T_923a35247c0084d4a2aa" xml:space="preserve"><value>Integrated downloads are available for Epic, GOG, and Amazon Games.</value></data>
+  <data name="T_26d37ffea6651d3d57e3" xml:space="preserve"><value>The queue is empty. Select an Epic, GOG, or Amazon Games copy in your library to get started.</value></data>
 </root>

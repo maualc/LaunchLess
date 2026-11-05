@@ -44,6 +44,7 @@ public static class StoreNavigationPolicy
             "EPIC" => "epicgames.com",
             "STEAM" => "steampowered.com",
             "GOG" => "gog.com",
+            "AMAZON" => "amazon.com",
             _ => null
         };
         if (root is null) return false;

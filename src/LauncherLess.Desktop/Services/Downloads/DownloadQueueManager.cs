@@ -18,7 +18,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     private readonly EpicSessionManager _epicSessions;
     private readonly GameLaunchService? _launcher;
     private readonly DownloadEngineProfileHost _profiles;
-    private readonly DownloadEngineProcessRunner _runner = new();
+    private readonly IDownloadEngineProcessRunner _runner;
     private readonly SemaphoreSlim _signal = new(0);
     private readonly SemaphoreSlim _jobsGate = new(1, 1);
     private readonly ConcurrentDictionary<string, string> _stopReasons = new(StringComparer.Ordinal);
@@ -30,15 +30,20 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     private bool _initialized;
     private bool _disposed;
     private bool _queuePaused;
+    private int _amazonDisconnecting;
     public event Action<DownloadJob>? JobChanged;
     public event Action<string>? JobRemoved;
     public event Action? QueueSettingsChanged;
 
     public DownloadQueueManager(LibraryStore store, EpicSessionManager epicSessions, GameLaunchService? launcher = null)
+        : this(store, epicSessions, launcher, new DownloadEngineProcessRunner()) { }
+
+    internal DownloadQueueManager(LibraryStore store, EpicSessionManager epicSessions, GameLaunchService? launcher, IDownloadEngineProcessRunner runner)
     {
         _store = store;
         _epicSessions = epicSessions;
         _launcher = launcher;
+        _runner = runner;
         _profiles = new DownloadEngineProfileHost(store);
     }
 
@@ -233,6 +238,20 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         }
     }
 
+    public async Task<bool> HasAmazonCredentialsAsync(CancellationToken ct = default)
+    {
+        if (Volatile.Read(ref _amazonDisconnecting) != 0) return false;
+        var expected = await _store.GetActiveProviderAccountExternalIdAsync("Amazon", ct);
+        var stored = await _store.GetDownloadEngineProfileAccountIdAsync("Nile", ct);
+        if (string.IsNullOrWhiteSpace(expected) || !string.Equals(expected, stored, StringComparison.Ordinal)) return false;
+        try
+        {
+            return await _profiles.WithProfileAsync("Nile", directory =>
+                Task.FromResult(string.Equals(DownloadEngineProfileHost.ReadNileAccountId(directory), expected, StringComparison.Ordinal)), ct);
+        }
+        catch (CryptographicException) { return false; }
+    }
+
     public async Task<DownloadSizeEstimate> EstimateDownloadSizeAsync(GameCopy copy, string language, CancellationToken ct = default)
     {
         return await EstimateDownloadSizeAsync(copy.Store, copy.ExternalId, language, ct);
@@ -240,6 +259,22 @@ public sealed class DownloadQueueManager : IAsyncDisposable
 
     private async Task<DownloadSizeEstimate> EstimateDownloadSizeAsync(string store, string externalId, string language, CancellationToken ct)
     {
+        if (store == "Amazon")
+        {
+            if (!LauncherLess.Desktop.Services.AccountLibraries.NileLibraryParser.IsValidProductId(externalId)
+                || !await HasAmazonCredentialsAsync(ct))
+                return DownloadSizeEstimate.Unknown("Connect the Amazon account that owns this game to calculate an estimate.");
+            var expectedAccount = await _store.GetActiveProviderAccountExternalIdAsync("Amazon", ct);
+            return await _profiles.WithProfileAsync("Nile", async directory =>
+            {
+                if (!string.Equals(DownloadEngineProfileHost.ReadNileAccountId(directory), expectedAccount, StringComparison.Ordinal))
+                    return DownloadSizeEstimate.Unknown("Reconnect the Amazon account that owns this game to calculate an estimate.");
+                var output = new StringBuilder();
+                var code = await _runner.RunAsync("Nile", ["install", externalId, "--info", "--json"], directory,
+                    ct: ct, standardOutput: output);
+                return code == 0 ? ParseNileEstimate(output.ToString()) : DownloadSizeEstimate.Unknown("Nile could not estimate this game's download.");
+            }, ct);
+        }
         if (store is not ("Epic" or "GOG")) return DownloadSizeEstimate.Unknown();
         var engine = store == "Epic" ? "Legendary" : "Gogdl";
         if (engine == "Legendary")
@@ -312,13 +347,54 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         await _profiles.RemoveProfileAsync("Gogdl", ct);
     }
 
+    public async Task DisconnectAmazonAsync(CancellationToken ct = default)
+    {
+        if (Interlocked.CompareExchange(ref _amazonDisconnecting, 1, 0) != 0)
+            throw new InvalidOperationException("La desconexión de Amazon ya está en curso.");
+        try
+        {
+            await _jobsGate.WaitAsync(ct);
+            try
+            {
+                foreach (var job in _jobs.Values.Where(item => item.Store == "Amazon"
+                    && item.State is "Queued" or "Downloading" or "Paused" or "SetupPending" or "Failed" or "Canceled").ToArray())
+                {
+                    if (_activeJobId == job.Id && job.State == "Downloading")
+                    {
+                        _stopReasons[job.Id] = "NeedsAccount";
+                        _activeCancellation?.Cancel();
+                        continue;
+                    }
+                    job.State = "NeedsAccount";
+                    job.ErrorMessage = "The job belongs to a different store account. Reconnect the original account to resume it.";
+                    job.SpeedBytesPerSecond = 0; job.UpdatedAtUtc = DateTimeOffset.UtcNow;
+                    await PersistAsync(job, CancellationToken.None); Publish(job);
+                }
+            }
+            finally { _jobsGate.Release(); }
+
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                await _jobsGate.WaitAsync(ct);
+                try { if (_activeJobId is null || _jobs.GetValueOrDefault(_activeJobId)?.Store != "Amazon") break; }
+                finally { _jobsGate.Release(); }
+                await Task.Delay(100, ct);
+            }
+            await _profiles.DisconnectAmazonAccountAsync(ct);
+        }
+        finally { Interlocked.Exchange(ref _amazonDisconnecting, 0); }
+    }
+
     public async Task<DownloadJob> EnqueueAsync(GameCopy copy, string title, string installRoot, string language,
         string operation = "Install", DownloadSizeEstimate? estimate = null, CancellationToken ct = default,
         DownloadPriority priority = DownloadPriority.Normal)
     {
         ThrowIfDisposed();
         if (copy.IsRetired) throw new InvalidOperationException("Restaura esta copia desde Organizar juegos antes de instalarla.");
-        if (copy.Store is not ("Epic" or "GOG")) throw new InvalidOperationException("Las descargas integradas están disponibles para Epic y GOG.");
+        if (copy.Store is not ("Epic" or "GOG" or "Amazon")) throw new InvalidOperationException("Este origen no admite descargas integradas.");
+        if (copy.Store == "Amazon" && !LauncherLess.Desktop.Services.AccountLibraries.NileLibraryParser.IsValidProductId(copy.ExternalId))
+            throw new InvalidOperationException("El identificador de Amazon no es válido. Vuelve a sincronizar la biblioteca.");
         if (string.IsNullOrWhiteSpace(copy.ExternalId) || string.IsNullOrWhiteSpace(title)) throw new InvalidOperationException("Faltan identificadores para descargar esta copia.");
         if (copy.Store == "Epic")
         {
@@ -328,11 +404,13 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                 throw new InvalidOperationException("Epic no ha proporcionado los identificadores necesarios para instalar este juego.");
             _ = await _epicSessions.GetValidAsync(ct: ct);
         }
-        else
+        else if (copy.Store == "GOG")
         {
             if (copy.OwnershipStatus != "CurrentAccount") throw new InvalidOperationException("Sincroniza la biblioteca de la cuenta GOG propietaria antes de descargar.");
             if (!await HasGogCredentialsAsync(ct)) throw new InvalidOperationException("Conecta tu cuenta de GOG desde Descargas antes de instalar.");
         }
+        else if (copy.OwnershipStatus != "CurrentAccount" || !await HasAmazonCredentialsAsync(ct))
+            throw new InvalidOperationException("Conecta y sincroniza la cuenta de Amazon propietaria antes de descargar.");
 
         operation = operation switch { "Update" => "Update", "Repair" => "Repair", _ => "Install" };
         if (copy.Store == "GOG" && estimate?.IsContentLanguageSupported == false)
@@ -375,11 +453,13 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             operation, totalBytes: estimate?.IsExact == true ? estimate.DownloadBytes ?? 0 : 0,
             providerNamespace: copy.ProviderNamespace, catalogItemId: copy.CatalogItemId, artifactId: copy.ArtifactId,
             priority: (int)priority, estimatedDownloadBytes: estimate?.DownloadBytes, estimatedInstalledBytes: estimate?.InstalledBytes,
-            requiredFreeBytes: estimate?.RequiredFreeBytes, estimateSource: estimate is null ? null : copy.Store == "Epic" ? "Legendary manifest" : "gogdl manifest",
+            requiredFreeBytes: estimate?.RequiredFreeBytes, estimateSource: estimate is null ? null : copy.Store switch { "Epic" => "Legendary manifest", "GOG" => "gogdl manifest", _ => "Nile" },
             estimateUpdatedAtUtc: estimate is null ? null : DateTimeOffset.UtcNow);
         await _jobsGate.WaitAsync(ct);
         try
         {
+            if (copy.Store == "Amazon" && Volatile.Read(ref _amazonDisconnecting) != 0)
+                throw new InvalidOperationException("Espera a que termine la desconexión de Amazon antes de añadir descargas.");
             if (_jobs.Values.Any(existing => SamePath(existing.InstallPath, job.InstallPath)
                 && existing.State is "Queued" or "Downloading"))
                 throw new InvalidOperationException("Ya hay una descarga activa en esa carpeta.");
@@ -499,9 +579,39 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                 return true;
             }, ct);
         }
-        if (!await _store.ValidateManagedInstallReceiptAsync(copy.Id, receipt.ReceiptId, ct))
-            throw new InvalidOperationException("La instalación cambió durante la operación. Se conservarán los archivos.");
-        DeleteGameFolderSafely(receipt.InstallRoot, receipt.InstallPath);
+        if (copy.Store == "Amazon")
+        {
+            var activeAccount = await _store.GetActiveProviderAccountExternalIdAsync("Amazon", ct);
+            if (!string.Equals(activeAccount, receipt.AccountExternalId, StringComparison.Ordinal))
+                throw new InvalidOperationException("Reconecta la cuenta Amazon propietaria antes de retirar esta instalación. Se conservarán los archivos.");
+            if (!LauncherLess.Desktop.Services.AccountLibraries.NileLibraryParser.IsValidProductId(copy.ExternalId))
+                throw new InvalidOperationException("El identificador del juego no es válido. Se conservarán los archivos.");
+            await _profiles.WithProfileAsync("Nile", async directory =>
+            {
+                if (!await _store.ValidateManagedInstallReceiptAsync(copy.Id, receipt.ReceiptId, ct)
+                    || !string.Equals(DownloadEngineProfileHost.ReadNileAccountId(directory), receipt.AccountExternalId, StringComparison.Ordinal)
+                    || !NileInstallationMatches(directory, copy.ExternalId, receipt.InstallPath))
+                    throw new InvalidOperationException("La instalación o la cuenta de Amazon ha cambiado. Se conservarán los archivos.");
+                if (copy.ExternalId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || copy.ExternalId is "." or "..")
+                    throw new InvalidOperationException("El identificador del juego no es válido. Se conservarán los archivos.");
+                var installedFile = Path.Combine(directory, "nile", "installed.json");
+                var entries = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(installedFile, ct)) as System.Text.Json.Nodes.JsonArray
+                    ?? throw new InvalidOperationException("El catálogo de instalaciones de Amazon no es válido.");
+                var entry = entries.Single(item => item?["id"]?.GetValue<string>() == copy.ExternalId);
+                DeleteGameFolderSafely(receipt.InstallRoot, receipt.InstallPath);
+                entries.Remove(entry);
+                await File.WriteAllTextAsync(installedFile, entries.ToJsonString(), ct);
+                var manifest = Path.Combine(directory, "nile", "manifests", copy.ExternalId + ".raw");
+                if (File.Exists(manifest)) File.Delete(manifest);
+                return true;
+            }, ct);
+        }
+        else
+        {
+            if (!await _store.ValidateManagedInstallReceiptAsync(copy.Id, receipt.ReceiptId, ct))
+                throw new InvalidOperationException("La instalación cambió durante la operación. Se conservarán los archivos.");
+            DeleteGameFolderSafely(receipt.InstallRoot, receipt.InstallPath);
+        }
         await _store.ClearManagedInstallationAsync(copy.Id, receipt.ReceiptId, ct);
         foreach (var pending in _jobs.Values.Where(item => item.GameCopyId == copy.Id && item.State == "SetupPending").ToArray())
         {
@@ -522,7 +632,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         var activeAccount = await _store.GetActiveProviderAccountExternalIdAsync(copy.Store, ct);
         if (!string.Equals(activeAccount, receipt.AccountExternalId, StringComparison.Ordinal))
             throw new DownloadJobValidationException("NeedsAccount", "The job belongs to a different store account. Reconnect the original account to resume it.");
-        var engine = copy.Store == "Epic" ? "Legendary" : "Gogdl";
+        var engine = BackendFor(copy.Store);
         if (engine == "Gogdl" && !await HasGogCredentialsAsync(ct))
             throw new DownloadJobValidationException("NeedsAccount", "The job belongs to a different store account. Reconnect the original account to resume it.");
         await _profiles.WithProfileAsync(engine, async directory =>
@@ -539,7 +649,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                 await SeedLegendarySessionAsync(directory, ct, receipt.AccountExternalId);
                 arguments = ["launch", copy.ExternalId];
             }
-            else
+            else if (engine == "Gogdl")
             {
                 var profileAccount = GogAuthorization.ReadAccountId(Path.Combine(directory, "auth.json"));
                 if (!string.Equals(profileAccount, receipt.AccountExternalId, StringComparison.Ordinal))
@@ -562,6 +672,14 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                     }
                 }
                 arguments = ["launch", copy.WorkingDirectory, copy.ExternalId, "--platform", "windows"];
+            }
+            else
+            {
+                if (!LauncherLess.Desktop.Services.AccountLibraries.NileLibraryParser.IsValidProductId(copy.ExternalId)
+                    || !string.Equals(DownloadEngineProfileHost.ReadNileAccountId(directory), receipt.AccountExternalId, StringComparison.Ordinal)
+                    || !NileInstallationMatches(directory, copy.ExternalId, copy.WorkingDirectory))
+                    throw new DownloadJobValidationException("NeedsReview", "La instalación o la cuenta de Amazon ya no coincide. Vuelve a sincronizar.");
+                arguments = ["launch", copy.ExternalId];
             }
             var exit = 0;
             try
@@ -643,7 +761,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                 await SaveAndPublishAsync(job);
                 return;
             }
-            var engine = job.Store == "Epic" ? "Legendary" : "Gogdl";
+            var engine = BackendFor(job.Store);
             if (engine == "Gogdl" && !await HasGogCredentialsAsync(ct))
                 throw new InvalidOperationException("Conecta de nuevo tu cuenta GOG antes de descargar.");
             if (engine == "Gogdl")
@@ -672,7 +790,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                     if (job.Operation == "Update") arguments = [.. arguments, "--update-only"];
                     if (job.Operation == "Repair") arguments = [.. arguments, "--repair"];
                 }
-                else
+                else if (engine == "Gogdl")
                 {
                     var profileAccount = GogAuthorization.ReadAccountId(Path.Combine(directory, "auth.json"));
                     if (!string.Equals(profileAccount, job.AccountExternalId, StringComparison.Ordinal))
@@ -686,6 +804,15 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                     };
                     arguments = [command, job.ExternalId, "--platform", "windows", "--path", job.InstallPath,
                         "--support", Path.Combine(job.InstallPath, "__support"), "--skip-dlcs", "--lang", job.Language];
+                }
+                else
+                {
+                    if (!LauncherLess.Desktop.Services.AccountLibraries.NileLibraryParser.IsValidProductId(job.ExternalId))
+                        throw new DownloadJobValidationException("NeedsReview", "El identificador de Amazon no es válido.");
+                    if (!string.Equals(DownloadEngineProfileHost.ReadNileAccountId(directory), job.AccountExternalId, StringComparison.Ordinal))
+                        throw new DownloadJobValidationException("NeedsAccount", "The job belongs to a different store account. Reconnect the original account to resume it.");
+                    var command = job.Operation switch { "Install" => "install", "Update" => "update", "Repair" => "verify", _ => throw new InvalidOperationException("Operación de Amazon no compatible.") };
+                    arguments = [command, job.ExternalId, "--path", job.InstallPath];
                 }
                 EnsureTargetVolumeAvailable(job);
                 var code = 0;
@@ -712,12 +839,16 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                     finally { progressGate.Release(); }
                 }, ct, standardOutput: engineOutput, standardError: engineError, useDownloadProxy: true); }
                 finally { if (engine == "Legendary") await SyncLegendarySessionAsync(directory, CancellationToken.None); }
+                if (engine == "Nile" && engineError.ToString().Split('\n').Any(line => line.TrimStart().StartsWith("ERROR [", StringComparison.Ordinal)))
+                    throw new InvalidOperationException("Nile informó de un error durante la operación de descarga.");
+                if (code == 0 && engine == "Nile" && !NileInstallationMatches(directory, job.ExternalId, job.InstallPath))
+                    throw new InvalidOperationException("Nile no confirmó la instalación en la carpeta elegida.");
                 return code;
             }, ct);
 
             if (exitCode != 0)
             {
-                var engineName = job.Store == "Epic" ? "Legendary" : "gogdl";
+                var engineName = engine;
                 var rawDiagnostic = SummarizeEngineDiagnostic(engineError.ToString(), engineOutput.ToString());
                 var failure = DownloadFailureClassifier.Classify(rawDiagnostic);
                 var diagnostic = string.Join(" | ", new[] { $"{engineName} exited with code {exitCode}.", rawDiagnostic }.Where(value => !string.IsNullOrWhiteSpace(value)));
@@ -964,7 +1095,21 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     private void Publish(DownloadJob job) => JobChanged?.Invoke(job);
     private void PublishRemoved(string id) => JobRemoved?.Invoke(id);
     private void SignalWorker() { if (!_disposed) try { _signal.Release(); } catch (SemaphoreFullException) { } }
-    private static string BackendFor(string store) => store == "Epic" ? "Legendary" : "Gogdl";
+    private static string BackendFor(string store) => store switch { "Epic" => "Legendary", "GOG" => "Gogdl", "Amazon" => "Nile", _ => throw new InvalidOperationException("Tienda no compatible con descargas.") };
+
+    private static bool NileInstallationMatches(string directory, string productId, string path)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(directory, "nile", "installed.json")));
+            if (document.RootElement.ValueKind != JsonValueKind.Array) return false;
+            var matching = document.RootElement.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.Object
+                && item.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String && id.GetString() == productId).ToArray();
+            return matching.Length == 1 && matching[0].TryGetProperty("path", out var installedPath)
+                && installedPath.ValueKind == JsonValueKind.String && SamePath(installedPath.GetString() ?? "", path);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or ArgumentException) { return false; }
+    }
     internal static DownloadSizeEstimate ParseLegendaryEstimate(string output)
     {
         try
@@ -980,6 +1125,20 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                 "Manifest sizes include the full base game. Updates and temporary space are checked by Legendary before installation.");
         }
         catch (JsonException) { return DownloadSizeEstimate.Unknown(); }
+    }
+
+    internal static DownloadSizeEstimate ParseNileEstimate(string output)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(output);
+            if (json.RootElement.ValueKind != JsonValueKind.Object
+                || !TryReadNonNegativeInt64(json.RootElement, "download_size", out var transfer))
+                return DownloadSizeEstimate.Unknown("Nile did not return a valid download size.");
+            return new(transfer, null, null, null, null, false, null,
+                "Nile's manifest reports download bytes. Installed size and update space are not provided.");
+        }
+        catch (JsonException) { return DownloadSizeEstimate.Unknown("Nile did not return a valid download size."); }
     }
     private static DownloadSizeEstimate ParseGogEstimate(string output, string externalId, string language)
     {

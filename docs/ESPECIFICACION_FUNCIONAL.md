@@ -292,7 +292,7 @@ Estas ideas forman parte de la dirección del producto, pero no deben anunciarse
 3. **Gestión local de partidas guardadas:** configurar rutas, crear snapshots versionados, restaurar y definir retención.
 4. **Sincronización de partidas en la nube:** estudiar proveedores después de la gestión local; indicar conflictos y pedir confirmación antes de sobrescribir archivos locales o remotos.
 5. **Emuladores reutilizables:** perfiles de emulador, ayuda para metadatos y carátulas de ROM y evaluación de RetroAchievements.
-6. **Más conectores:** contratos comunes para capacidades de biblioteca, instalación, tiempo, imágenes y logros; añadir proveedores solo tras verificar sus datos y autenticación. Amazon Games es candidato; EA continúa aplazado.
+6. **Más conectores:** mantener los contratos comunes de biblioteca, instalación, tiempo, imágenes y logros; ampliar a Ubisoft Connect, EA y Rockstar después de validar sus fuentes de cuenta y capacidades. Amazon Games ya dispone de conexión y biblioteca con instalación gestionada por Nile; logros y horas remotas no están disponibles.
 7. **Validación de hardware del modo consola:** comprobar los mandos y escenarios descritos arriba en dispositivos reales.
 8. **Distribución estable:** completar la verificación externa de proveedores y criterios de lanzamiento antes de declarar estable la versión.
 

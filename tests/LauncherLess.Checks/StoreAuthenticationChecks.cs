@@ -16,9 +16,9 @@ internal static partial class Program
     {
         var providers = LauncherLess.Desktop.Services.Storefronts.ConnectionProviderRegistry.All;
         Check(providers.Select(provider => provider.Id).Distinct(StringComparer.Ordinal).Count() == providers.Count
-            && providers.Where(provider => provider.ConnectionAvailable).Select(provider => provider.Id).SequenceEqual(["Steam", "Epic", "GOG"])
-            && providers.Where(provider => !provider.ConnectionAvailable).Select(provider => provider.Id).SequenceEqual(["EA", "Ubisoft", "Rockstar", "Amazon"]),
-            "El catálogo mantiene las conexiones existentes y no activa proveedores sin verificar");
+            && providers.Where(provider => provider.ConnectionAvailable).Select(provider => provider.Id).SequenceEqual(["Steam", "Epic", "GOG", "Amazon"])
+            && providers.Where(provider => !provider.ConnectionAvailable).Select(provider => provider.Id).SequenceEqual(["EA", "Ubisoft", "Rockstar"]),
+            "El catálogo incluye Amazon sin activar las otras tiendas pendientes");
         Check(EpicApiClient.ParseAuthorizationCode("{\"authorizationCode\":\"abcdefghijklmnop\"}") == "abcdefghijklmnop",
             "Epic acepta la respuesta JSON completa del navegador");
         try

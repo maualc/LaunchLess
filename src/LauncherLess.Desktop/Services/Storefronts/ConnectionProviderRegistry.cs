@@ -13,6 +13,6 @@ public static class ConnectionProviderRegistry
         new("EA", "EA", "ea", false),
         new("Ubisoft", "Ubisoft Connect", "ubisoft", false),
         new("Rockstar", "Rockstar Games", "rockstargames", false),
-        new("Amazon", "Amazon Games", "amazon", false)
+        new("Amazon", "Amazon Games", "amazon", true)
     ]);
 }

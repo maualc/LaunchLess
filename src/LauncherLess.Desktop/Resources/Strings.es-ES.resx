@@ -3613,4 +3613,29 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_epic_code_step" xml:space="preserve"><value>2. Obtener el código en el navegador</value></data>
   <data name="T_steam_key_saved" xml:space="preserve"><value>Clave API de Steam guardada.</value></data>
   <data name="T_steam_key_replace" xml:space="preserve"><value>Ya hay una clave guardada. Deja este campo vacío para conservarla o escribe una nueva para sustituirla.</value></data>
+  <data name="T_7e7424777d815d74ebb5" xml:space="preserve"><value>Conectar Amazon Games</value></data>
+  <data name="T_8c58bd1056e8803d1afc" xml:space="preserve"><value>Inicia sesión en Amazon y completa cualquier verificación requerida.</value></data>
+  <data name="T_3eff51210939717e47a3" xml:space="preserve"><value>Amazon intentó abrir una página no admitida. Vuelve a intentarlo.</value></data>
+  <data name="T_f4965cc563cf3fe6ca2a" xml:space="preserve"><value>No se pudo abrir el acceso de Amazon. Comprueba WebView2 e inténtalo de nuevo.</value></data>
+  <data name="T_904b6f85fef212e7b4ab" xml:space="preserve"><value>Verificando la cuenta y leyendo la biblioteca de Amazon…</value></data>
+  <data name="T_50bb22095653e17cf2fc" xml:space="preserve"><value>No se pudo verificar la cuenta o la biblioteca de Amazon. Cierra esta ventana y vuelve a intentarlo.</value></data>
+  <data name="T_4a96749e84b95333bac8" xml:space="preserve"><value>Sincronizando la biblioteca de Amazon…</value></data>
+  <data name="T_c4f5941800bcd18ca041" xml:space="preserve"><value>Vuelve a conectar la cuenta de Amazon.</value></data>
+  <data name="T_8586f6c60c4f6c65ae70" xml:space="preserve"><value>Amazon no confirmó la biblioteca completa. Vuelve a intentarlo.</value></data>
+  <data name="T_123c5dd58b55e5bcbf6f" xml:space="preserve"><value>Amazon no confirmó una sincronización nueva. Vuelve a intentarlo.</value></data>
+  <data name="T_4dab38b410b0ea03c82a" xml:space="preserve"><value>La cuenta de Amazon cambió durante la sincronización.</value></data>
+  <data name="T_4ebf9e14c64735db7b23" xml:space="preserve"><value>No se pudo leer la biblioteca de Amazon.</value></data>
+  <data name="T_361e07f4d06db49c7d6c" xml:space="preserve"><value>Conecta y sincroniza la cuenta de Amazon propietaria antes de descargar.</value></data>
+  <data name="T_1c678f793b03564f4f1c" xml:space="preserve"><value>La instalación o la cuenta de Amazon ya no coincide. Vuelve a sincronizar.</value></data>
+  <data name="T_a9765e6ee6020e15aa9c" xml:space="preserve"><value>Los logros de Amazon Games no están disponibles.</value></data>
+  <data name="T_87962025c9fe3579f3aa" xml:space="preserve"><value>Conecta la cuenta de Amazon propietaria de este juego para calcular una estimación.</value></data>
+  <data name="T_6eca15e02790e20e5b9b" xml:space="preserve"><value>Vuelve a conectar la cuenta de Amazon propietaria de este juego para calcular una estimación.</value></data>
+  <data name="T_396ba44e6b24733114e6" xml:space="preserve"><value>Nile no ha podido calcular el tamaño de la descarga.</value></data>
+  <data name="T_c19f4ac7723803bd7164" xml:space="preserve"><value>Nile no devolvió un tamaño de descarga válido.</value></data>
+  <data name="T_2ae8427003216f81ffe2" xml:space="preserve"><value>El manifiesto de Nile indica los bytes de descarga. No proporciona el tamaño instalado ni el espacio requerido para actualizar.</value></data>
+  <data name="T_a20fab5158125b33511f" xml:space="preserve"><value>Instala y gestiona tus juegos de Epic, GOG y Amazon Games desde LauncherLess.</value></data>
+  <data name="T_47dc2e84fe604388b0b0" xml:space="preserve"><value>La cola está lista para instalar juegos de Epic, GOG y Amazon Games.</value></data>
+  <data name="T_3f02a540bfe15bc98044" xml:space="preserve"><value>Selecciona una copia de Epic, GOG o Amazon Games.</value></data>
+  <data name="T_923a35247c0084d4a2aa" xml:space="preserve"><value>Las descargas integradas están disponibles para Epic, GOG y Amazon Games.</value></data>
+  <data name="T_26d37ffea6651d3d57e3" xml:space="preserve"><value>La cola está vacía. Selecciona una copia de Epic, GOG o Amazon Games en tu biblioteca para empezar.</value></data>
 </root>
