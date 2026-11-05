@@ -108,9 +108,12 @@ internal static partial class Program
         Check(Math.Abs(sidebar.ActualWidth - 64) <= 1 && sidebarLibraryLabel.Visibility == Visibility.Collapsed,
             "Plegar la navegación conserva centrados los iconos y el ancho compacto");
         await WaitUntilAsync(async () => await library.Store.GetPreferenceAsync("desktop.sidebarCollapsed") == "true", TimeSpan.FromSeconds(4));
+        var sidebarButtons = new[] { sidebarToggle, (Button)window.FindName("DesktopLibraryButton"), (Button)window.FindName("DesktopOffersButton"),
+            (Button)window.FindName("DesktopStoresButton"), (Button)window.FindName("DesktopConnectionsButton"), (Button)window.FindName("DesktopConsoleButton"),
+            (Button)window.FindName("DesktopAddGameButton"), (Button)window.FindName("DesktopDownloadsButton") };
         Check(!string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(sidebarToggle))
-                && Equals(sidebarToggle.ToolTip, System.Windows.Automation.AutomationProperties.GetName(sidebarToggle)),
-            "La navegación plegada expone su acción para lectores de pantalla");
+                && sidebarButtons.All(button => button.ToolTip is null),
+            "La navegación plegada conserva nombres accesibles sin mostrar cuadros al pasar el ratón");
         sidebarToggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, sidebarToggle));
         window.UpdateLayout();
         await WaitUntilAsync(async () => await library.Store.GetPreferenceAsync("desktop.sidebarCollapsed") == "false", TimeSpan.FromSeconds(4));

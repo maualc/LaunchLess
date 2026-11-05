@@ -3653,6 +3653,6 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_b10a0f6eb481f38bb929" xml:space="preserve"><value>Origen: Ubisoft Connect</value></data>
   <data name="T_ce931afa6b54e8c5830d" xml:space="preserve"><value>Instalación local de Rockstar detectada</value></data>
   <data name="T_9fe5e2b0f2107b953fec" xml:space="preserve"><value>No se encuentra la instalación local de Rockstar</value></data>
-  <data name="T_1afa67a9d3e7598b79db" xml:space="preserve"><value>Contraer navegación</value></data>
-  <data name="T_4a984a4ea6d059456e6e" xml:space="preserve"><value>Expandir navegación</value></data>
+  <data name="T_1afa67a9d3e7598b79db" xml:space="preserve"><value>CONTRAER NAVEGACIÓN</value></data>
+  <data name="T_4a984a4ea6d059456e6e" xml:space="preserve"><value>EXPANDIR NAVEGACIÓN</value></data>
 </root>

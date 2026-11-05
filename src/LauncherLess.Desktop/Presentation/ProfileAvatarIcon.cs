@@ -1,6 +1,7 @@
 ﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using LauncherLess.Desktop.Infrastructure;
@@ -15,7 +16,10 @@ internal static class ProfileAvatarIcon
         if (source is null)
         {
             var icon = ControllerIcons.Create("Perfil", host.Width);
-            icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
+            BindingOperations.SetBinding(icon, System.Windows.Shapes.Shape.StrokeProperty, new Binding("Foreground")
+            {
+                RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Button), 1)
+            });
             host.Children.Add(icon);
             return;
         }

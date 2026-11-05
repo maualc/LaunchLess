@@ -77,11 +77,11 @@
       <Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
-    <Style x:Key="DesktopLibraryButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="0"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="DesktopOffersButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="4"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="DesktopStoresButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="5"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="DesktopConnectionsButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="3"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
-    <Style x:Key="DesktopDownloadsButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="6"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource RaisedBrush}" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="DesktopLibraryButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="0"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="DesktopOffersButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="4"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="DesktopStoresButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="5"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="DesktopConnectionsButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="3"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
+    <Style x:Key="DesktopDownloadsButton" TargetType="Button" BasedOn="{StaticResource DesktopSectionButton}"><Style.Triggers><DataTrigger Binding="{Binding SelectedPageIndex}" Value="6"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource SelectedBrush}" /></DataTrigger></Style.Triggers></Style>
     <DataTemplate x:Key="CoverCard" DataType="{x:Type models:Game}">
       <Button Style="{StaticResource NavigationButton}" Padding="0" Margin="0,0,16,20" Width="{DynamicResource LibraryCoverWidth}"
               Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}" ContextMenuOpening="SidebarGame_ContextMenuOpening">
@@ -97,6 +97,54 @@
           <TextBlock Text="{Binding CopiesLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0" />
         </StackPanel>
       </Button>
+    </DataTemplate>
+    <DataTemplate x:Key="LibraryGridCoverCard" DataType="{x:Type models:Game}">
+      <Button Style="{StaticResource NavigationButton}" Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
+              Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}" ContextMenuOpening="SidebarGame_ContextMenuOpening">
+        <StackPanel HorizontalAlignment="Stretch">
+          <layout:CoverAspectBorder HeightToWidthRatio="1.5" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" CornerRadius="2">
+            <Grid>
+              <StackPanel VerticalAlignment="Center" Margin="14"><TextBlock Text="{Binding Initials}" FontSize="32" Foreground="{DynamicResource AccentBrush}" FontWeight="Light" HorizontalAlignment="Center" /><TextBlock Text="{Binding Title}" TextWrapping="Wrap" TextAlignment="Center" FontSize="14" Margin="0,12,0,0" /></StackPanel>
+              <Image Source="{Binding ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=480}" Stretch="UniformToFill" Visibility="{Binding IsEpicArtwork, Converter={StaticResource InverseBooleanToVisibility}}" />
+              <layout:CenteredCoverImage Source="{Binding ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=480}" Visibility="{Binding IsEpicArtwork, Converter={StaticResource BooleanToVisibility}}" IsHitTestVisible="False" />
+              <Border VerticalAlignment="Bottom" Background="#DA171D25" Padding="8,4" Visibility="{Binding IsFavorite, Converter={StaticResource BooleanToVisibility}}"><TextBlock Text="{loc:Loc Key=T_e7a2c0c4dbfbbf3db62c}" Foreground="#E7ECF2" FontSize="11" /></Border>
+            </Grid>
+          </layout:CoverAspectBorder>
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" Margin="0,8,0,0" />
+          <TextBlock Text="{Binding CopiesLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0" />
+        </StackPanel>
+      </Button>
+    </DataTemplate>
+    <DataTemplate x:Key="LibraryListRow" DataType="{x:Type models:Game}">
+      <Grid Margin="0,0,16,8">
+        <Button Style="{StaticResource SecondaryButton}" Padding="10" MinHeight="82" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
+                Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
+                ContextMenuOpening="SidebarGame_ContextMenuOpening" AutomationProperties.Name="{Binding Title}">
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="52" /><ColumnDefinition Width="3*" /><ColumnDefinition Width="1.35*" /><ColumnDefinition Width="1.35*" /><ColumnDefinition Width="40" /></Grid.ColumnDefinitions>
+            <Border Width="44" Height="60" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="2" ClipToBounds="True" HorizontalAlignment="Left">
+              <Grid>
+                <TextBlock Text="{Binding Initials}" FontSize="15" Foreground="{DynamicResource AccentBrush}" FontWeight="Light" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Image Source="{Binding ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=160}" Stretch="UniformToFill" />
+                <Border VerticalAlignment="Bottom" Background="#DA171D25" Padding="3,1" Visibility="{Binding IsFavorite, Converter={StaticResource BooleanToVisibility}}"><TextBlock Text="{loc:Loc Key=T_e7a2c0c4dbfbbf3db62c}" Foreground="#E7ECF2" FontSize="9" /></Border>
+              </Grid>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,18,0">
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding LastPlayedLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <TextBlock Grid.Column="2" Text="{Binding SourcesLabel}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="8,0,14,0" />
+            <TextBlock Grid.Column="3" Text="{Binding PlaytimeLabel}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,14,0" />
+          </Grid>
+        </Button>
+        <Button HorizontalAlignment="Right" VerticalAlignment="Center" Width="34" Height="34" Padding="8" Margin="0,0,10,0" Style="{StaticResource NavigationButton}" Click="LibraryListGameMenu_Click" AutomationProperties.Name="{loc:Loc Key=T_fb89a30ba7f64d186e0d}">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Ellipse Width="3" Height="3" Fill="{DynamicResource MutedBrush}" Margin="1" />
+            <Ellipse Width="3" Height="3" Fill="{DynamicResource MutedBrush}" Margin="1" />
+            <Ellipse Width="3" Height="3" Fill="{DynamicResource MutedBrush}" Margin="1" />
+          </StackPanel>
+        </Button>
+      </Grid>
     </DataTemplate>
     <Style x:Key="OfferStoreSegment" TargetType="{x:Type ListBoxItem}">
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
@@ -449,9 +497,6 @@
           <TextBlock Text="{loc:Loc Key=T_steam_key_hint}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0">
             <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Provider}" Value="Steam" /><Condition Binding="{Binding DataContext.SteamApiKeyConfigured, RelativeSource={RelativeSource AncestorType=Window}}" Value="False" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger></Style.Triggers></Style></TextBlock.Style>
           </TextBlock>
-          <TextBlock Text="{loc:Loc Key=T_steam_key_saved}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,0">
-            <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Provider}" Value="Steam" /><Condition Binding="{Binding DataContext.SteamApiKeyConfigured, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger></Style.Triggers></Style></TextBlock.Style>
-          </TextBlock>
           <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}" Foreground="{DynamicResource TextBrush}" Margin="0,13,0,0" Visibility="{Binding HasAccountLibraryCapability, Converter={StaticResource BooleanToVisibility}}">
             <Expander.Header><TextBlock Text="{loc:Loc Key=T_9443ff69463ef46b44b1}" /></Expander.Header>
             <StackPanel Margin="0,12,0,0">
@@ -472,7 +517,12 @@
                 <TextBlock Text="{loc:Loc Key=T_bbf8b8ff1a78e5d25884}" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
                 <TextBox Text="{Binding DataContext.SteamProfileId, RelativeSource={RelativeSource AncestorType=Window}, UpdateSourceTrigger=PropertyChanged}" Width="300" MaxWidth="420" HorizontalAlignment="Left" />
                 <TextBlock Text="{loc:Loc Key=T_26869c81f89e61c794b5}" Style="{StaticResource SectionLabel}" Margin="0,12,0,6" />
-                <PasswordBox x:Name="SteamApiKeyInput" Width="300" MaxWidth="420" HorizontalAlignment="Left" />
+                <WrapPanel VerticalAlignment="Center">
+                  <PasswordBox x:Name="SteamApiKeyInput" Width="300" MaxWidth="420" HorizontalAlignment="Left" />
+                  <TextBlock Text="{loc:Loc Key=T_steam_key_saved}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Provider}" Value="Steam" /><Condition Binding="{Binding DataContext.SteamApiKeyConfigured, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger></Style.Triggers></Style></TextBlock.Style>
+                  </TextBlock>
+                </WrapPanel>
                 <TextBlock Text="{loc:Loc Key=T_steam_key_replace}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0" Visibility="{Binding DataContext.SteamApiKeyConfigured, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
                 <TextBlock Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,9,0,0"><Run Text="{loc:Loc Key=T_f1c40a7c7734616cf4f5}" /> <Hyperlink NavigateUri="https://steamcommunity.com/dev/apikey" RequestNavigate="OpenSteamKeyPage_Click" Foreground="{DynamicResource AccentBrush}">steamcommunity.com/dev/apikey</Hyperlink><Run Text="{loc:Loc Key=T_97dd9df1018ef75dbb6e}" /></TextBlock>
                 <Button Content="{loc:Loc Key=T_3db8634af32558d54efe}" Click="SyncSteam_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,12,0,0" IsEnabled="{Binding CanRunAction}" />
@@ -534,37 +584,40 @@
       <Border x:Name="DesktopSidebar" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0" Grid.Column="0">
         <Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
           <StackPanel Grid.Row="0" Margin="0,8,0,0">
-            <Button x:Name="DesktopSidebarToggleButton" Style="{StaticResource DesktopSectionButton}" Click="DesktopSidebarToggle_Click" ToolTip="{loc:Loc Key=T_1afa67a9d3e7598b79db}" AutomationProperties.Name="{loc:Loc Key=T_1afa67a9d3e7598b79db}">
+            <Button x:Name="DesktopLibraryButton" Style="{StaticResource DesktopLibraryButton}" Command="{Binding ShowLibraryHomeCommand}" AutomationProperties.Name="{loc:Loc Key=T_43ea0370deddab3cdcdb}">
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M2,2 H10 V10 H2 Z M14,2 H22 V10 H14 Z M2,14 H10 V22 H2 Z M14,14 H22 V22 H14 Z" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" /><TextBlock x:Name="DesktopLibraryLabel" Grid.Column="1" Text="{loc:Loc Key=T_43ea0370deddab3cdcdb}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
+            </Button>
+            <Button x:Name="DesktopOffersButton" Style="{StaticResource DesktopOffersButton}" Command="{Binding NavigateCommand}" CommandParameter="4" AutomationProperties.Name="{loc:Loc Key=T_f8ebc0865f0a812cd94f}">
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M2,3 H12 L22,13 L13,22 L2,11 Z M6,7 H6.1 M10,16 L16,10" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" /><TextBlock x:Name="DesktopOffersLabel" Grid.Column="1" Text="{loc:Loc Key=T_f8ebc0865f0a812cd94f}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
+            </Button>
+            <Button x:Name="DesktopStoresButton" Style="{StaticResource DesktopStoresButton}" Click="OpenStorefronts_Click" AutomationProperties.Name="{loc:Loc Key=T_0b92915501c7dc7ec21a}">
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M3,9 V22 H21 V9 M1,9 L4,2 H20 L23,9 Z M8,22 V14 H16 V22" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" /><TextBlock x:Name="DesktopStoresLabel" Grid.Column="1" Text="{loc:Loc Key=T_0b92915501c7dc7ec21a}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
+            </Button>
+            <Button x:Name="DesktopConnectionsButton" Style="{StaticResource DesktopConnectionsButton}" Command="{Binding NavigateCommand}" CommandParameter="3" AutomationProperties.Name="{loc:Loc Key=T_5d8d4f8ebea4df39288f}">
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M5,3 A3,3 0 1 1 5,9 A3,3 0 1 1 5,3 Z M19,3 A3,3 0 1 1 19,9 A3,3 0 1 1 19,3 Z M12,15 A3,3 0 1 1 12,21 A3,3 0 1 1 12,15 Z M8,8 L10,15 M16,8 L14,15 M8,6 H16" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" /><TextBlock x:Name="DesktopConnectionsLabel" Grid.Column="1" Text="{loc:Loc Key=T_5d8d4f8ebea4df39288f}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
+            </Button>
+            <Button x:Name="DesktopConsoleButton" Style="{StaticResource DesktopSectionButton}" Click="ControllerMode_Click" AutomationProperties.Name="{loc:Loc Key=T_db3be7a56059c6080738}">
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M5,7 H19 C22,7 23,10 23,14 C23,19 20,20 17,16 H7 C4,20 1,19 1,14 C1,10 2,7 5,7 Z M7,10 V14 M5,12 H9 M16,11 H16.1 M19,14 H19.1" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" /><TextBlock x:Name="DesktopConsoleLabel" Grid.Column="1" Text="{loc:Loc Key=T_6da32ed0b5f2e3a4cd01}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
+            </Button>
+          </StackPanel>
+          <Grid x:Name="DesktopSidebarFooter" Grid.Row="2" Margin="0,0,0,10">
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Border x:Name="DesktopSidebarSeparator" Grid.Row="0" Grid.ColumnSpan="3" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="10,0,10,8" />
+            <Button x:Name="DesktopSidebarToggleButton" Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource DesktopSectionButton}" Click="DesktopSidebarToggle_Click" AutomationProperties.Name="{loc:Loc Key=T_1afa67a9d3e7598b79db}">
               <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                 <Path x:Name="DesktopSidebarToggleIcon" Data="M15,4 L7,12 L15,20" Width="17" Height="17" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                 <TextBlock x:Name="DesktopSidebarToggleLabel" Grid.Column="1" Text="{loc:Loc Key=T_1afa67a9d3e7598b79db}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" />
               </Grid>
             </Button>
-            <Button x:Name="DesktopLibraryButton" Style="{StaticResource DesktopLibraryButton}" Command="{Binding ShowLibraryHomeCommand}" ToolTip="{loc:Loc Key=T_43ea0370deddab3cdcdb}" AutomationProperties.Name="{loc:Loc Key=T_43ea0370deddab3cdcdb}">
-              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M2,2 H10 V10 H2 Z M14,2 H22 V10 H14 Z M2,14 H10 V22 H2 Z M14,14 H22 V22 H14 Z" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" /><TextBlock x:Name="DesktopLibraryLabel" Grid.Column="1" Text="{loc:Loc Key=T_43ea0370deddab3cdcdb}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
-            </Button>
-            <Button x:Name="DesktopOffersButton" Style="{StaticResource DesktopOffersButton}" Command="{Binding NavigateCommand}" CommandParameter="4" ToolTip="{loc:Loc Key=T_f8ebc0865f0a812cd94f}" AutomationProperties.Name="{loc:Loc Key=T_f8ebc0865f0a812cd94f}">
-              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M2,3 H12 L22,13 L13,22 L2,11 Z M6,7 H6.1 M10,16 L16,10" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" /><TextBlock x:Name="DesktopOffersLabel" Grid.Column="1" Text="{loc:Loc Key=T_f8ebc0865f0a812cd94f}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
-            </Button>
-            <Button x:Name="DesktopStoresButton" Style="{StaticResource DesktopStoresButton}" Click="OpenStorefronts_Click" ToolTip="{loc:Loc Key=T_0b92915501c7dc7ec21a}" AutomationProperties.Name="{loc:Loc Key=T_0b92915501c7dc7ec21a}">
-              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M3,9 V22 H21 V9 M1,9 L4,2 H20 L23,9 Z M8,22 V14 H16 V22" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" /><TextBlock x:Name="DesktopStoresLabel" Grid.Column="1" Text="{loc:Loc Key=T_0b92915501c7dc7ec21a}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
-            </Button>
-            <Button x:Name="DesktopConnectionsButton" Style="{StaticResource DesktopConnectionsButton}" Command="{Binding NavigateCommand}" CommandParameter="3" ToolTip="{loc:Loc Key=T_5d8d4f8ebea4df39288f}" AutomationProperties.Name="{loc:Loc Key=T_5d8d4f8ebea4df39288f}">
-              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M5,3 A3,3 0 1 1 5,9 A3,3 0 1 1 5,3 Z M19,3 A3,3 0 1 1 19,9 A3,3 0 1 1 19,3 Z M12,15 A3,3 0 1 1 12,21 A3,3 0 1 1 12,15 Z M8,8 L10,15 M16,8 L14,15 M8,6 H16" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" /><TextBlock x:Name="DesktopConnectionsLabel" Grid.Column="1" Text="{loc:Loc Key=T_5d8d4f8ebea4df39288f}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
-            </Button>
-            <Button x:Name="DesktopConsoleButton" Style="{StaticResource DesktopSectionButton}" Click="ControllerMode_Click" ToolTip="{loc:Loc Key=T_db3be7a56059c6080738}" AutomationProperties.Name="{loc:Loc Key=T_db3be7a56059c6080738}">
-              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M5,7 H19 C22,7 23,10 23,14 C23,19 20,20 17,16 H7 C4,20 1,19 1,14 C1,10 2,7 5,7 Z M7,10 V14 M5,12 H9 M16,11 H16.1 M19,14 H19.1" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" /><TextBlock x:Name="DesktopConsoleLabel" Grid.Column="1" Text="{loc:Loc Key=T_6da32ed0b5f2e3a4cd01}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
-            </Button>
-          </StackPanel>
-          <StackPanel Grid.Row="2" Margin="0,0,0,10">
-            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Margin="10,0,10,8" />
-            <Button x:Name="DesktopAddGameButton" Style="{StaticResource DesktopSectionButton}" Command="{Binding AddGameCommand}" ToolTip="{loc:Loc Key=T_c11af7eae35df9a56feb}" AutomationProperties.Name="{loc:Loc Key=T_c11af7eae35df9a56feb}">
+            <Button x:Name="DesktopAddGameButton" Grid.Row="2" Grid.Column="2" Style="{StaticResource DesktopSectionButton}" Command="{Binding AddGameCommand}" AutomationProperties.Name="{loc:Loc Key=T_c11af7eae35df9a56feb}">
               <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M12,3 V21 M3,12 H21" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" /><TextBlock x:Name="DesktopAddGameLabel" Grid.Column="1" Text="{loc:Loc Key=T_c11af7eae35df9a56feb}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
             </Button>
-            <Button x:Name="DesktopDownloadsButton" Style="{StaticResource DesktopDownloadsButton}" Command="{Binding NavigateCommand}" CommandParameter="6" ToolTip="{loc:Loc Key=T_8f99192c60b4c6654fc0}" AutomationProperties.Name="{loc:Loc Key=T_8f99192c60b4c6654fc0}">
-              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M12,2 V16 M6,11 L12,17 L18,11 M3,20 H21 V23 H3 Z" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" /><TextBlock x:Name="DesktopDownloadsLabel" Grid.Column="1" Text="{loc:Loc Key=T_8f99192c60b4c6654fc0}" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
+            <Border x:Name="DesktopSidebarActionSeparator" Grid.Row="2" Grid.Column="1" Width="1" Height="28" Background="{DynamicResource LineBrush}" VerticalAlignment="Center" />
+            <Button x:Name="DesktopDownloadsButton" Grid.Row="2" Grid.Column="0" Width="48" Style="{StaticResource DesktopDownloadsButton}" Command="{Binding NavigateCommand}" CommandParameter="6" AutomationProperties.Name="{loc:Loc Key=T_8f99192c60b4c6654fc0}">
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M12,2 V16 M6,11 L12,17 L18,11 M3,20 H21 V23 H3 Z" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" /><TextBlock x:Name="DesktopDownloadsLabel" Grid.Column="1" Text="{loc:Loc Key=T_8f99192c60b4c6654fc0}" Visibility="Collapsed" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
             </Button>
-          </StackPanel>
+          </Grid>
         </Grid>
       </Border>
     <TabControl x:Name="MainPages" Grid.Column="1" SelectedIndex="{Binding SelectedPageIndex}" SelectionChanged="MainPages_SelectionChanged">
@@ -577,8 +630,8 @@
                 <Grid Margin="0,0,16,24">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                   <TextBlock Grid.Column="0" Text="{loc:Loc Key=T_0e59792926415d8aba0e}" FontSize="28" FontWeight="Light" VerticalAlignment="Center" Margin="0,0,18,0" />
-                  <WrapPanel Grid.Column="1" x:Name="LibrarySearchToolbar" HorizontalAlignment="Stretch" VerticalAlignment="Center">
-                    <Grid x:Name="LibrarySearchBox" Width="320" MinWidth="250" Height="36" Margin="0,0,10,6">
+                  <WrapPanel Grid.Column="1" x:Name="LibrarySearchToolbar" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Grid x:Name="LibrarySearchBox" Width="320" MinWidth="250" Height="36" Margin="0,0,10,0">
                       <TextBox x:Name="LibrarySearchInput" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Height="36" Padding="10,0,38,0" AutomationProperties.Name="{loc:Loc Key=T_a9d415c860d53ec00784}" ToolTip="{loc:Loc Key=T_82847d47597a6e9c85bc}" />
                       <TextBlock Text="{loc:Loc Key=T_a9d415c860d53ec00784}" Margin="13,0,38,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
                       <Button HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" Click="ClearLibrarySearch_Click" ToolTip="{loc:Loc Key=T_08df229fa5adc7fa78db}" AutomationProperties.Name="{loc:Loc Key=T_08df229fa5adc7fa78db}">
@@ -586,8 +639,8 @@
                         <Path Data="M5,5 L19,19 M19,5 L5,19" Width="12" Height="12" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                       </Button>
                     </Grid>
-                    <ComboBox Width="190" Height="36" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedFilter, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_3ce08b10bc90fd83562f}" Margin="0,0,10,6" />
-                    <ComboBox Width="190" Height="36" ItemsSource="{Binding CollectionFilters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedCollection, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_759f9c3d8d29b9cbe4eb}" Margin="0,0,10,6" />
+                    <ComboBox Width="190" Height="36" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedFilter, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_3ce08b10bc90fd83562f}" Margin="0,0,10,0" />
+                    <ComboBox Width="190" Height="36" ItemsSource="{Binding CollectionFilters}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedCollectionOption, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_759f9c3d8d29b9cbe4eb}" Margin="0" />
                   </WrapPanel>
                   <Button Grid.Column="2" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" ToolTip="{loc:Loc Key=T_3e8387151d0e4cb11ed8}" AutomationProperties.Name="{loc:Loc Key=T_da735c2eb6c96354c9aa}" Width="38" Height="38" Padding="8" Margin="8,0,0,0"><Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="20" Height="20" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Stretch="Uniform" /></Button>
                 </Grid>
@@ -596,9 +649,35 @@
                   <TextBlock Text="{loc:Loc Key=T_5533e5400f151d15851f}" FontSize="19" Margin="0,0,0,14" />
                   <ScrollViewer x:Name="RecentGamesScroll" PreviewMouseWheel="RecentGamesScroll_PreviewMouseWheel" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,16,25"><ItemsControl ItemsSource="{Binding LibraryRecentlyPlayed}" ItemTemplate="{StaticResource CoverCard}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl></ScrollViewer>
                 </StackPanel>
-                <DockPanel Margin="0,0,16,16"><ComboBox DockPanel.Dock="Right" Width="210" ItemsSource="{Binding SortOptions}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedSort}" AutomationProperties.Name="{loc:Loc Key=T_7885d3d33fb9755c586d}" /><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="{Binding SelectedFilterLabel}" FontSize="19" /><TextBlock Text="{Binding Games.Count, StringFormat= ' ({0})'}" Foreground="{DynamicResource MutedBrush}" FontSize="19" /></StackPanel></DockPanel>
-                <ItemsControl ItemsSource="{Binding GalleryGames}" ItemTemplate="{StaticResource CoverCard}" Visibility="{Binding ShowShelf, Converter={StaticResource BooleanToVisibility}}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
-                <Button Content="{loc:Loc Key=T_de18e786573d133faafc}" Command="{Binding LoadMoreGamesCommand}" HorizontalAlignment="Center" Style="{StaticResource SecondaryButton}" Margin="0,0,16,16" Visibility="{Binding ShowShelf, Converter={StaticResource BooleanToVisibility}}" />
+                <DockPanel Margin="0,0,16,16">
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsLibraryGridView, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_d61168b9008f0872d70a}" Margin="0,0,2,0">
+                      <Path Data="M1,1 H7 V7 H1 Z M9,1 H15 V7 H9 Z M1,9 H7 V15 H1 Z M9,9 H15 V15 H9 Z" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.3" />
+                    </ToggleButton>
+                    <ToggleButton Style="{StaticResource OfferViewToggle}" IsChecked="{Binding IsLibraryListView, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_2eaa9ea4b35b2c87bb01}" Margin="0,0,8,0">
+                      <Path Data="M1,3 H15 M1,8 H15 M1,13 H15" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.5" />
+                    </ToggleButton>
+                    <ComboBox Width="210" ItemsSource="{Binding SortOptions}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedSort}" AutomationProperties.Name="{loc:Loc Key=T_7885d3d33fb9755c586d}" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="{Binding SelectedFilterLabel}" FontSize="19" /><TextBlock Text="{Binding Games.Count, StringFormat= ' ({0})'}" Foreground="{DynamicResource MutedBrush}" FontSize="19" /></StackPanel>
+                </DockPanel>
+                <StackPanel Visibility="{Binding ShowShelf, Converter={StaticResource BooleanToVisibility}}">
+                  <ItemsControl ItemsSource="{Binding GalleryGames}" ItemTemplate="{StaticResource LibraryGridCoverCard}" Visibility="{Binding IsLibraryGridView, Converter={StaticResource BooleanToVisibility}}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><layout:JustifiedCoverPanel MinimumItemWidth="{DynamicResource LibraryGridCoverWidth}" ItemSpacing="16" RowSpacing="20" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  </ItemsControl>
+                  <StackPanel Visibility="{Binding IsLibraryListView, Converter={StaticResource BooleanToVisibility}}">
+                    <Grid Margin="10,0,26,7">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="52" /><ColumnDefinition Width="3*" /><ColumnDefinition Width="1.35*" /><ColumnDefinition Width="1.35*" /><ColumnDefinition Width="40" /></Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="1" Text="{loc:Loc Key=T_4c08a5d5feb22ce293c0}" Foreground="{DynamicResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
+                      <TextBlock Grid.Column="2" Text="{loc:Loc Key=T_40ddd75194c58b7e8bc0}" Foreground="{DynamicResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
+                      <TextBlock Grid.Column="3" Text="{loc:Loc Key=T_a5a787f1e8a01c74c600}" Foreground="{DynamicResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding GalleryGames}" ItemTemplate="{StaticResource LibraryListRow}" AutomationProperties.Name="{loc:Loc Key=T_4c08a5d5feb22ce293c0}">
+                      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                  </StackPanel>
+                  <Button Content="{loc:Loc Key=T_de18e786573d133faafc}" Command="{Binding LoadMoreGamesCommand}" HorizontalAlignment="Center" Style="{StaticResource SecondaryButton}" Margin="0,0,16,16" />
+                </StackPanel>
                 <StackPanel Margin="30,60,46,60" HorizontalAlignment="Center" MaxWidth="380" Visibility="{Binding HasGames, Converter={StaticResource InverseBooleanToVisibility}}">
                   <TextBlock Text="{Binding EmptyStateTitle}" FontSize="23" TextAlignment="Center" />
                   <TextBlock Text="{Binding EmptyStateDescription}" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,22" />
@@ -636,23 +715,6 @@
             </ScrollViewer>
             <ScrollViewer x:Name="SelectedGameScroll" PreviewMouseWheel="SelectedGameScroll_PreviewMouseWheel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource InverseBooleanToVisibility}}">
               <StackPanel>
-                <Grid Margin="28,14,28,12">
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                  <TextBlock Text="{Binding SelectedGame.Title}" Width="230" FontSize="24" FontWeight="Light" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,18,0" />
-                  <WrapPanel Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Center">
-                    <Grid x:Name="LibraryDetailSearchBox" Width="320" MinWidth="250" Height="36" Margin="0,0,10,8">
-                      <TextBox x:Name="LibrarySearchDetailInput" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Height="36" Padding="10,0,38,0" AutomationProperties.Name="{loc:Loc Key=T_a9d415c860d53ec00784}" ToolTip="{loc:Loc Key=T_82847d47597a6e9c85bc}" />
-                      <TextBlock Text="{loc:Loc Key=T_a9d415c860d53ec00784}" Margin="13,0,38,0" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
-                      <Button HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" Click="ClearLibraryDetailSearch_Click" ToolTip="{loc:Loc Key=T_08df229fa5adc7fa78db}" AutomationProperties.Name="{loc:Loc Key=T_08df229fa5adc7fa78db}">
-                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SearchClearButton}"><Style.Triggers><DataTrigger Binding="{Binding SearchText}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></Button.Style>
-                        <Path Data="M5,5 L19,19 M19,5 L5,19" Width="12" Height="12" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                      </Button>
-                    </Grid>
-                    <ComboBox Width="190" Height="36" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedFilter, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_3ce08b10bc90fd83562f}" Margin="0,0,10,8" />
-                    <ComboBox Width="190" Height="36" ItemsSource="{Binding CollectionFilters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedCollection, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_759f9c3d8d29b9cbe4eb}" Margin="0,0,10,8" />
-                  </WrapPanel>
-                  <Button Grid.Column="2" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" ToolTip="{loc:Loc Key=T_3e8387151d0e4cb11ed8}" AutomationProperties.Name="{loc:Loc Key=T_da735c2eb6c96354c9aa}" Width="38" Height="38" Padding="8" Margin="8,0,0,0"><Path Data="M18,7 A8,8 0 1 0 19,14 M18,2 L18,7 L13,7" Width="20" Height="20" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Stretch="Uniform" /></Button>
-                </Grid>
               <ContentControl Content="{Binding SelectedGame}" HorizontalContentAlignment="Stretch">
                 <ContentControl.ContentTemplate><DataTemplate DataType="{x:Type models:Game}">
                   <StackPanel>
@@ -997,7 +1059,7 @@
         </TabItem>
 
         <TabItem>
-          <ScrollViewer x:Name="ConnectionsScroll" VerticalScrollBarVisibility="Auto" Margin="30,26,30,20" SizeChanged="ConnectionsScroll_SizeChanged">
+          <ScrollViewer x:Name="ConnectionsScroll" VerticalScrollBarVisibility="Auto" Margin="30,26,0,20" SizeChanged="ConnectionsScroll_SizeChanged">
             <Grid Margin="0,7,0,25" MaxWidth="1200" HorizontalAlignment="Center">
               <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
               <StackPanel>
@@ -1042,7 +1104,7 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
             <Grid x:Name="OffersHeader" Margin="0,0,0,12">
               <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
               <TextBlock Text="{loc:Loc Key=T_2d9219ead0cf092dce50}" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0" />
               <ListBox x:Name="OfferStoreSelector" Grid.Column="1" ItemsSource="{Binding OfferStoreFilters}" SelectedItem="{Binding SelectedOfferStoreOption, Mode=TwoWay}" ItemContainerStyle="{StaticResource OfferStoreSegment}"
                        Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Padding="3" Height="40" MaxWidth="520" Margin="0,0,10,0"
@@ -1054,7 +1116,7 @@
                 <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
               </ListBox>
               <Grid x:Name="OffersToolbar" Grid.Column="2" Height="40" VerticalAlignment="Center" Margin="0,0,10,0">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="90" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="128" /></Grid.ColumnDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="90" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="0" Height="38" Padding="11,0" Margin="0,0,8,0">
                   <DockPanel LastChildFill="True">
                     <Grid Width="18" Height="18" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,8,0">
@@ -1076,13 +1138,13 @@
                     <Path Data="M1,3 H15 M1,8 H15 M1,13 H15" Width="15" Height="15" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}" StrokeThickness="1.5" />
                   </ToggleButton>
                 </StackPanel>
-                <ComboBox Grid.Column="2" Width="120" Style="{StaticResource OffersFilterComboBox}" ItemsSource="{Binding OfferKindFilters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedOfferKind}" AutomationProperties.Name="{loc:Loc Key=T_879e9bd4de581e721359}" ToolTip="{loc:Loc Key=T_879e9bd4de581e721359}" Margin="0,0,8,0" />
               </Grid>
               <Grid Grid.Column="3" Height="40" VerticalAlignment="Center" Margin="10,0,0,0">
                 <ComboBox Width="138" Height="36" VerticalAlignment="Center" Style="{StaticResource OffersFilterComboBox}" ItemsSource="{Binding OfferCountries}" DisplayMemberPath="Name" SelectedValuePath="Code" SelectedValue="{Binding SelectedOfferCountry}" AutomationProperties.Name="{loc:Loc Key=T_e12068a3d88d7242692f}" />
                 <TextBlock Text="{loc:Loc Key=T_4ac187ce74425071c266}" Style="{StaticResource SectionLabel}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="7,-14,0,0" IsHitTestVisible="False" />
               </Grid>
-              <Button Grid.Column="4" Command="{Binding RefreshOffersCommand}" Style="{StaticResource OffersFilterButton}" Width="38" Height="36" Padding="8" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="{loc:Loc Key=T_a4a10e36eb0bce7f8837}" AutomationProperties.Name="{loc:Loc Key=T_a4a10e36eb0bce7f8837}">
+              <ComboBox x:Name="OffersKindFilter" Grid.Column="4" Width="120" VerticalAlignment="Center" Style="{StaticResource OffersFilterComboBox}" ItemsSource="{Binding OfferKindFilters}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedOfferKind}" AutomationProperties.Name="{loc:Loc Key=T_879e9bd4de581e721359}" ToolTip="{loc:Loc Key=T_879e9bd4de581e721359}" Margin="8,0,8,0" />
+              <Button Grid.Column="5" Command="{Binding RefreshOffersCommand}" Style="{StaticResource OffersFilterButton}" Width="38" Height="36" Padding="8" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,0,0" ToolTip="{loc:Loc Key=T_a4a10e36eb0bce7f8837}" AutomationProperties.Name="{loc:Loc Key=T_a4a10e36eb0bce7f8837}">
                 <Path Data="M14,5.5 A6,6 0 1 0 14.3,9 M14,5.5 L14,1 M14,5.5 L10,5.5" Width="17" Height="17" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" />
               </Button>
             </Grid>
@@ -1122,10 +1184,6 @@
                             </StackPanel>
                           </StackPanel>
                         </Grid>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,17,17,0">
-                          <Button Content="{loc:Loc Key=T_0685a836e46144a549d3}" Tag="-1" Click="FeaturedOfferStep_Click" Style="{StaticResource SecondaryButton}" Width="36" Height="36" Padding="0" ToolTip="{loc:Loc Key=T_991a1d5c55538830feb4}" AutomationProperties.Name="{loc:Loc Key=T_991a1d5c55538830feb4}" Margin="0,0,6,0" />
-                          <Button Content="{loc:Loc Key=T_7bb37df5cb369f1856c1}" Tag="1" Click="FeaturedOfferStep_Click" Style="{StaticResource SecondaryButton}" Width="36" Height="36" Padding="0" ToolTip="{loc:Loc Key=T_854742cf153b7335b391}" AutomationProperties.Name="{loc:Loc Key=T_854742cf153b7335b391}" />
-                        </StackPanel>
                         <StackPanel HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,18,16" IsHitTestVisible="False">
                           <TextBlock Text="{Binding FeaturedProgressLabel}" Foreground="#F2F4F7" FontSize="11" HorizontalAlignment="Right" Margin="0,0,0,4" />
                         </StackPanel>

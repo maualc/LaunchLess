@@ -61,6 +61,19 @@ public partial class MainWindow
         menu.PlacementTarget = target; menu.Placement = PlacementMode.MousePoint;
         target.ContextMenu = menu; menu.IsOpen = true;
     }
+
+    private async void LibraryListGameMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: Game game } target) return;
+        var menu = await BuildGameContextMenuAsync(game);
+        if (_exitCancellation.IsCancellationRequested) return;
+        menu.PlacementTarget = target;
+        menu.Placement = PlacementMode.Bottom;
+        target.ContextMenu = menu;
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
     private async Task<ContextMenu> BuildGameContextMenuAsync(Game game)
     {
         var menu = new ContextMenu { Padding = new Thickness(1) };

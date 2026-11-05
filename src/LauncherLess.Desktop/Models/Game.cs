@@ -35,6 +35,9 @@ public sealed record Game(
         ?? Copies.Select(GameArtworkResolver.EpicCover).FirstOrDefault(path => path is not null)
         ?? GameArtworkResolver.ForSteamApp(SteamAppId, "library_600x900.jpg");
 
+    public bool IsEpicArtwork => CoverPath is null && MetadataCoverPath is null
+        && Copies.FirstOrDefault(copy => GameArtworkResolver.EpicCover(copy) is not null)?.Store == "Epic";
+
     public IEnumerable<string> HeroArtworkCandidates => new string?[] { MetadataBackgroundPath }
         .Concat(Copies.Select(GameArtworkResolver.EpicBackground))
         .Append(GameArtworkResolver.ForSteamApp(SteamAppId, "library_hero.jpg"))

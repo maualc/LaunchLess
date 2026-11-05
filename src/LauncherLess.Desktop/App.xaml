@@ -21,6 +21,7 @@
     <SolidColorBrush x:Key="SelectedBrush" Color="#324D69" />
     <sys:Double x:Key="LibraryCoverWidth">154</sys:Double>
     <sys:Double x:Key="LibraryCoverHeight">231</sys:Double>
+    <sys:Double x:Key="LibraryGridCoverWidth">190</sys:Double>
     <Thickness x:Key="LibraryRowPadding">8</Thickness>
 
     <Style TargetType="Window">

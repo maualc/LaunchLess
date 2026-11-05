@@ -59,6 +59,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private bool _isInstalledScanBusy;
     private string _installedScanStatus = "";
     private bool _isLibraryHome = true;
+    private bool _isLibraryListView;
     private string _selectedSort = "alphabetical";
     private string _selectedAchievementStatus = "Selecciona una copia para ver sus logros.";
     private string _selectedAchievementAccountLabel = "";
@@ -466,7 +467,19 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _selectedCollection = id;
             IsLibraryHome = true;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SelectedCollectionOption));
             ScheduleSearch();
+        }
+    }
+
+    public LocalizedOption? SelectedCollectionOption
+    {
+        get => CollectionFilters.FirstOrDefault(option =>
+            string.Equals(option.Id, _selectedCollection, StringComparison.Ordinal));
+        set
+        {
+            if (_applyingLibrary || value is null) return;
+            SelectedCollection = value.Id;
         }
     }
 
@@ -555,6 +568,30 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             ScheduleSearch();
         }
     }
+
+    public bool IsLibraryListView
+    {
+        get => _isLibraryListView;
+        set
+        {
+            if (_isLibraryListView == value) return;
+            _isLibraryListView = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsLibraryGridView));
+            _ = SaveSettingAsync("library.viewMode", value ? "list" : "grid");
+        }
+    }
+
+    public bool IsLibraryGridView
+    {
+        get => !IsLibraryListView;
+        set
+        {
+            if (value) IsLibraryListView = false;
+            else OnPropertyChanged();
+        }
+    }
+
     public RelayCommand AddGameCommand { get; }
     public RelayCommand EditGameCommand { get; }
     public RelayCommand ManageGroupsCommand { get; }
@@ -595,11 +632,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _coverSizePreference = ResolveOption(await _store.GetPreferenceAsync("library.coverSize", cancellationToken) ?? _coverSizePreference, CoverSizeOptions, "medium");
             _densityPreference = ResolveOption(await _store.GetPreferenceAsync("library.density", cancellationToken) ?? _densityPreference, DensityOptions, "comfortable");
             _selectedSort = ResolveOption(await _store.GetPreferenceAsync("library.defaultSort", cancellationToken) ?? _selectedSort, SortOptions, "alphabetical");
+            _isLibraryListView = string.Equals(await _store.GetPreferenceAsync("library.viewMode", cancellationToken), "list", StringComparison.OrdinalIgnoreCase);
             _showRecent = !string.Equals(await _store.GetPreferenceAsync("library.showRecent", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
             _showShelf = !string.Equals(await _store.GetPreferenceAsync("library.showShelf", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
             _showStats = !string.Equals(await _store.GetPreferenceAsync("library.showStats", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
             OnPropertyChanged(nameof(AccentPreference)); OnPropertyChanged(nameof(CustomAccentHex)); OnPropertyChanged(nameof(CoverSizePreference));
-            OnPropertyChanged(nameof(DensityPreference)); OnPropertyChanged(nameof(SelectedSort)); OnPropertyChanged(nameof(ShowRecent));
+            OnPropertyChanged(nameof(DensityPreference)); OnPropertyChanged(nameof(SelectedSort)); OnPropertyChanged(nameof(IsLibraryListView)); OnPropertyChanged(nameof(IsLibraryGridView)); OnPropertyChanged(nameof(ShowRecent));
             OnPropertyChanged(nameof(ShowShelf)); OnPropertyChanged(nameof(ShowStats));
             AccentChanged?.Invoke(AccentPreference);
             CoverSizeChanged?.Invoke(CoverSizePreference); DensityChanged?.Invoke(DensityPreference);
@@ -671,6 +709,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 if (!collections.Any(option => string.Equals(option.Id, SelectedCollection, StringComparison.Ordinal))) _selectedCollection = LibraryStore.AllCollectionsId;
                 Replace(CollectionFilters, collections);
                 OnPropertyChanged(nameof(SelectedCollection));
+                OnPropertyChanged(nameof(SelectedCollectionOption));
                 // Reapply after WPF has processed the collection reset; otherwise
                 // the selected filter can remain active while its display text is blank.
                 ScheduleLocalizedOptionSelectionRefresh();
@@ -860,6 +899,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         OnPropertyChanged(nameof(SelectedFilter));
         OnPropertyChanged(nameof(SelectedCollection));
+        OnPropertyChanged(nameof(SelectedCollectionOption));
         OnPropertyChanged(nameof(SelectedSort));
         OnPropertyChanged(nameof(ThemePreference));
         OnPropertyChanged(nameof(AccentPreference));
@@ -1551,6 +1591,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedFilter));
         OnPropertyChanged(nameof(SelectedFilterLabel));
         OnPropertyChanged(nameof(SelectedCollection));
+        OnPropertyChanged(nameof(SelectedCollectionOption));
     }
 
     private async Task SearchAfterDelayAsync(CancellationToken cancellationToken)

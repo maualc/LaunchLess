@@ -421,12 +421,6 @@ public partial class MainWindow : Window
         UpdateOfferCarouselTimer();
     }
 
-    private void FeaturedOfferStep_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: string direction } && int.TryParse(direction, out var step))
-            _viewModel.MoveFeaturedOffer(step);
-    }
-
     private void OfferEditorialViewAllRequested(string kind)
     {
         _viewModel.OfferSearchText = string.Empty;
@@ -460,6 +454,8 @@ public partial class MainWindow : Window
         Grid.SetColumn(OffersToolbar, compactToolbar ? 0 : 2);
         Grid.SetColumnSpan(OffersToolbar, compactToolbar ? 5 : 1);
         OffersToolbar.Margin = compactToolbar ? new Thickness(0, 8, 0, 0) : new Thickness(0, 0, 10, 0);
+        Grid.SetRow(OffersKindFilter, compactToolbar ? 1 : 0);
+        Grid.SetColumn(OffersKindFilter, compactToolbar ? 5 : 4);
         OffersHero.ColumnDefinitions[1].Width = compact ? new GridLength(0) : new GridLength(224);
         HeroSelectorPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         OffersHeroCompactSelector.Height = compact ? 78 : 0;
@@ -760,12 +756,6 @@ public partial class MainWindow : Window
         LibrarySearchInput.Focus();
     }
 
-    private void ClearLibraryDetailSearch_Click(object sender, RoutedEventArgs e)
-    {
-        LibrarySearchDetailInput.Clear();
-        LibrarySearchDetailInput.Focus();
-    }
-
     private async void DesktopSidebarToggle_Click(object sender, RoutedEventArgs e)
     {
         var collapsed = !_desktopSidebarCollapsed;
@@ -787,16 +777,13 @@ public partial class MainWindow : Window
         DesktopSidebarColumn.Width = new GridLength(collapsed ? 64 : 240);
         DesktopSidebarToggleIcon.Data = System.Windows.Media.Geometry.Parse(collapsed ? "M9,4 L17,12 L9,20" : "M15,4 L7,12 L15,20");
         DesktopSidebarToggleLabel.Text = LocalizationService.Translate(collapsed ? "Expand navigation" : "Collapse navigation");
-        DesktopSidebarToggleLabel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
-        DesktopSidebarToggleButton.ToolTip = DesktopSidebarToggleLabel.Text;
         System.Windows.Automation.AutomationProperties.SetName(DesktopSidebarToggleButton, DesktopSidebarToggleLabel.Text);
 
         (Button Button, TextBlock Label)[] items =
         [
-            (DesktopLibraryButton, DesktopLibraryLabel), (DesktopOffersButton, DesktopOffersLabel),
+            (DesktopSidebarToggleButton, DesktopSidebarToggleLabel), (DesktopLibraryButton, DesktopLibraryLabel), (DesktopOffersButton, DesktopOffersLabel),
             (DesktopStoresButton, DesktopStoresLabel), (DesktopConnectionsButton, DesktopConnectionsLabel),
-            (DesktopConsoleButton, DesktopConsoleLabel), (DesktopAddGameButton, DesktopAddGameLabel),
-            (DesktopDownloadsButton, DesktopDownloadsLabel)
+            (DesktopConsoleButton, DesktopConsoleLabel), (DesktopAddGameButton, DesktopAddGameLabel)
         ];
         foreach (var (button, label) in items)
         {
@@ -804,6 +791,23 @@ public partial class MainWindow : Window
             button.HorizontalContentAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
             button.Padding = collapsed ? new Thickness(0) : new Thickness(11, 0, 11, 0);
         }
+
+        DesktopDownloadsLabel.Visibility = Visibility.Collapsed;
+        DesktopDownloadsButton.HorizontalContentAlignment = HorizontalAlignment.Center;
+        DesktopDownloadsButton.Padding = new Thickness(0);
+        DesktopDownloadsButton.Width = collapsed ? double.NaN : 48;
+
+        Grid.SetRow(DesktopSidebarSeparator, 0);
+        Grid.SetRow(DesktopSidebarToggleButton, 1);
+        Grid.SetColumn(DesktopSidebarToggleButton, 0);
+        Grid.SetColumnSpan(DesktopSidebarToggleButton, 3);
+        Grid.SetRow(DesktopAddGameButton, 2);
+        Grid.SetColumn(DesktopAddGameButton, collapsed ? 0 : 2);
+        Grid.SetColumnSpan(DesktopAddGameButton, collapsed ? 3 : 1);
+        Grid.SetRow(DesktopDownloadsButton, collapsed ? 3 : 2);
+        Grid.SetColumn(DesktopDownloadsButton, 0);
+        Grid.SetColumnSpan(DesktopDownloadsButton, collapsed ? 3 : 1);
+        DesktopSidebarActionSeparator.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void ClearOfferSearch_Click(object sender, RoutedEventArgs e)
@@ -1293,6 +1297,7 @@ public partial class MainWindow : Window
         var (width, height) = size switch { "small" => (120d, 180d), "large" => (190d, 285d), _ => (154d, 231d) };
         Application.Current.Resources["LibraryCoverWidth"] = width;
         Application.Current.Resources["LibraryCoverHeight"] = height;
+        Application.Current.Resources["LibraryGridCoverWidth"] = size switch { "small" => 150d, "large" => 230d, _ => 190d };
     }
 
     private static void ApplyDensity(string density) =>
