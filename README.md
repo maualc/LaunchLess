@@ -44,19 +44,18 @@ Open **Biblioteca** or **Página principal** to browse covers. Search, favorites
 
 In controller mode, **Navegador** opens a browser with up to eight tabs. The left stick moves a virtual pointer inside the page without moving the Windows cursor, the right stick scrolls, **A** clicks, **LT/RT** changes tabs, **B** goes back, **X** switches between page and toolbar controls, and **Y** opens Google search or toggles keyboard shift. The on-screen keyboard appears when a page text field receives focus. Open tab URLs and the browser profile are kept under `%LocalAppData%\LauncherLess\WebProfiles\ControllerBrowser`; use the browser menu to clear cookies and browsing data. WebView2 permissions and browser-initiated downloads are blocked.
 
-Games started through **Jugar** update local playtime every five seconds and on exit, including recognized child processes in the game directory. Closing LauncherLess saves the last observed interval without closing the game. See [local session tracking](docs/LOCAL_SESSION_TRACKING.md).
+Games started through **Jugar** update local playtime every five seconds and on exit, including recognized child processes in the game directory. Closing LauncherLess saves the last observed interval without closing the game.
 
 Keyboard shortcuts: **Ctrl+F** focuses library search; **F5** refreshes; **Alt+Left** returns to the library home.
 
 ## Build the Windows installer
 
-Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script reads Version from the desktop project, publishes the self-contained x64 app into per-run staging, creates a JSON manifest with payload sizes and SHA-256 hashes, and writes `artifacts\installer\LauncherLess-Setup-0.11.8.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
+Install Inno Setup 6 once, then run `.\build-installer.ps1` from PowerShell. The script reads Version from the desktop project, publishes the self-contained x64 app into per-run staging, creates a JSON manifest with payload sizes and SHA-256 hashes, and writes `artifacts\installer\LauncherLess-Setup-<version>.exe`. The installer is per-user and does not require administrator access. Install over the existing version; migration creates a consistent database backup under `%LocalAppData%\LauncherLess\Backups`. Uninstalling leaves the local library in place.
 
 The installer is not code-signed, so Windows may show an unknown-publisher notice when it is downloaded or opened.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the local data model, connector flow, and planned provider boundaries.
-The current interface tokens and component rules are in [DESIGN.md](DESIGN.md); the observed Steam reference and implementation mapping are recorded in [the interface study](docs/STEAM_INTERFACE_STUDY.md).
-The delivered organization, background sync, settings and backup behavior is described in [the 0.9.0 implementation notes](docs/LIBRARY_MANAGEMENT_DELIVERY.md).
+The current interface tokens and component rules are in [DESIGN.md](DESIGN.md).
 
 Global **Metadatos e imágenes** tools live in **Ajustes**. Use **Editar** on a game for its information, local launch paths, metadata, artwork, collections and copies. The sidebar has collapsible Favorites, All and collection groups; right-click a game for its actions. Uninstall is enabled only for an installation with a verified native uninstall mechanism.
 
@@ -74,8 +73,6 @@ In controller mode, the left stick moves a virtual pointer, the right stick scro
 
 Select an owned Epic or GOG copy and choose **Instalar** to use LauncherLess's download queue. The setup dialog lets you choose the install folder, language and operation, and checks estimated download size and free space. The **Descargas** section shows progress and supports pause, resume, cancel, retry, update, repair and uninstall. Queue state is kept across restarts. Epic uses the active Epic account; GOG uses its own sign-in flow. Steam downloads still use Steam. GOG's common redistributables are installed automatically, though some older games that require Galaxy-specific setup scripts may need the official client.
 
-See [storefront implementation and validation](docs/INTEGRATED_STOREFRONTS.md) for architecture, checks and the account/MFA/payment scenarios still requiring live validation.
-
 ## Steam
 
 Open **Conexiones** and sign in through Steam's official page, or use the advanced SteamID64 plus Web API key fields. The official-page flow checks that Steam Community is signed in to the same account and stores its session cookies encrypted with Windows DPAPI; this lets LauncherLess synchronize per-game achievements without requiring a separate API key. The key remains available as a documented fallback and is also encrypted for the current Windows user. Steam must expose the profile's game details for library and playtime import. Importing the library refreshes owned games, playtime, last-played dates, and Steam's game icons. Achievement definitions and unlocks are synchronized per game from its **Logros** tab. The API does not provide historical play sessions, so the activity chart continues to count sessions launched from LauncherLess. When an exact game title already exists once, Steam is grouped as another launch source and its hours are added to that game's total.
@@ -90,7 +87,7 @@ The app imports the account's Windows games by default. **Importar nuevos juegos
 
 **Sincronizar Epic** refreshes inventory, artwork and available playtime. Totals replace previous provider counters rather than being added repeatedly. Missing counters show **Sin datos**, while previously known counters survive temporary failures. Epic launches do not create a second local time counter. Store totals do not reconstruct historical sessions. Exact, unambiguous Windows title matches group copies with existing games and sum their known times.
 
-Images are cached under `%LocalAppData%\LauncherLess\Media\Epic`; manual covers take precedence. Renewable sessions are DPAPI-encrypted; access tokens stay in memory. Bounded diagnostic logs under `%LocalAppData%\LauncherLess\Logs` contain operation stages and error categories, without account identifiers or token payloads. This compatibility connector uses Epic launcher services; EOS does not guarantee a universal account-library API. See [research](docs/EPIC_LIBRARY_RESEARCH.md) and [delivery evidence](docs/EPIC_DELIVERY.md).
+Images are cached under `%LocalAppData%\LauncherLess\Media\Epic`; manual covers take precedence. Renewable sessions are DPAPI-encrypted; access tokens stay in memory. Bounded diagnostic logs under `%LocalAppData%\LauncherLess\Logs` contain operation stages and error categories, without account identifiers or token payloads. This compatibility connector uses Epic launcher services; EOS does not guarantee a universal account-library API.
 
 ## GOG and Rockstar
 
@@ -131,21 +128,17 @@ Choose **Juego emulado** in **Añadir juego** or **Editar juego**, enter its pla
 
 These proposals have no release version assigned yet. Provider capabilities and unsupported data must remain explicit; remote save synchronization follows local save management.
 
-See [metadata, artwork and offline synchronization](docs/METADATA_AND_OFFLINE_SYNC.md).
-
 - [x] **Enriched game metadata and batch media management:** Automatically import available descriptions, release dates, genres, developers and publishers from Steam; search and review optional IGDB data per game, with source attribution and manual metadata and artwork editing for multiple games.
 - [ ] **Game progress and saved filters:** Add user-defined backlog/completion states and reusable filter presets or smart collections, separate from provider achievement progress.
 - [ ] **Local save management:** Configure save paths per game, create versioned local snapshots, restore a chosen version and apply a retention limit.
 - [ ] **Cloud save synchronization:** After local save management, assess provider-specific support for manual or automatic sync, with clear conflict states and confirmation before overwriting local or remote saves.
-- [x] **Fullscreen controller mode:** A PS5-inspired recent row, compatible-game library, foreground-gated SDL3 input, visible focus, on-screen search keyboard and shared saved filters. Steam/Epic feature imports and publisher-verified identities identify compatible copies. Unknown/unsupported copies are excluded; partial support is included with its limitations and can be filtered out. Physical-controller acceptance remains pending. See the [implementation plan](docs/CONTROLLER_MODE_PLAN.md).
+- [x] **Fullscreen controller mode:** A PS5-inspired recent row, compatible-game library, foreground-gated SDL3 input, visible focus, on-screen search keyboard and shared saved filters. Steam/Epic feature imports and publisher-verified identities identify compatible copies. Unknown/unsupported copies are excluded; partial support is included with its limitations and can be filtered out. Physical-controller acceptance remains pending.
 - [ ] **Provider connector contracts and expansion:** Define provider-neutral capabilities for library, install state, playtime, artwork and achievements; add storefront adapters one at a time after validating their data and access. Amazon Games is a candidate; EA remains deferred.
 - [x] **Offline-aware background sync:** Detect connectivity loss, pause provider sync safely, resume when online and publish clear queue progress and status.
 - [x] **Free games, discounts, and price alerts:** Cache complete provider snapshots; use a user-supplied IsThereAnyDeal key encrypted with Windows DPAPI; request prices in batches of up to 200; establish the first price silently; notify only when a sampled price crosses the exact-currency target. Manual offer links never merge or rewrite library identity. The controller view includes only linked discounts for confirmed compatible games. See [IsThereAnyDeal API documentation](https://github.com/IsThereAnyDeal/API/blob/master/dist/openapi.yaml).
 
 Every phase will ship only capabilities that are verified for its providers. Store limitations remain visible in the app.
 
-The previous achievement build was `0.7.0-dev.6`. Live validation checked 406 Epic scopes, with complete progress for 19 and 196 unlocked achievements; no official platinum award was exposed. After game details were made public, the Steam sample read nine complete achievement snapshots and 179 unlocks successfully. The app distinguishes private-statistics responses from rejected keys and retains cached progress. A completed schema without achievements avoids unnecessary player-stat requests. See [the latest validation](docs/ACHIEVEMENTS_VALIDATION_2026-10-28.md), [initial delivery evidence](docs/ACHIEVEMENTS_DELIVERY.md) and [the implementation plan](docs/ACHIEVEMENTS_IMPLEMENTATION_PLAN.md).
-
 ## Checks
 
-Run `dotnet run --project tests/LauncherLess.Checks --configuration Release` for the deterministic suite, `dotnet run --project tests/LauncherLess.Checks --configuration Release -- --offers` for offer and price-alert checks, `dotnet run --project tests/LauncherLess.Checks --configuration Release -- --controller` for WPF controller-mode checks, and `dotnet run --project tests/LauncherLess.Checks --configuration Release -- --storefronts` for the integrated-store WebView2 checks. The checks use synthetic HTTP and disposable databases. The latest account diagnostic and explicit maintenance-import commands are documented in [the achievement validation report](docs/ACHIEVEMENTS_VALIDATION_2026-10-28.md). Native WPF interaction checks are documented in [SEARCH_PERFORMANCE.md](docs/SEARCH_PERFORMANCE.md).
+Run `dotnet run --project tests/LauncherLess.Checks --configuration Release` for the deterministic suite, `dotnet run --project tests/LauncherLess.Checks --configuration Release -- --offers` for offer and price-alert checks, `dotnet run --project tests/LauncherLess.Checks --configuration Release -- --controller` for WPF controller-mode checks, and `dotnet run --project tests/LauncherLess.Checks --configuration Release -- --storefronts` for the integrated-store WebView2 checks. The checks use synthetic HTTP and disposable databases.

@@ -1,6 +1,6 @@
 # LauncherLess architecture
 
-This document describes the source tree as inspected on 2 November 2026. The product version comes from `Version` in `src/LauncherLess.Desktop/LauncherLess.Desktop.csproj`; the library database schema is managed by `DatabaseMigrations.CurrentVersion` (currently 16). Older implementation plans and handoff notes are dated snapshots, not live contracts. For audit work and remaining evidence, see [`docs/PLAN_CORRECCION_AUDITORIA_0.11.7.md`](docs/PLAN_CORRECCION_AUDITORIA_0.11.7.md).
+This document describes the application's architecture and primary service boundaries. The product version comes from `Version` in `src/LauncherLess.Desktop/LauncherLess.Desktop.csproj`; the library database schema is managed by `DatabaseMigrations.CurrentVersion`.
 
 ## Application layers
 
@@ -31,17 +31,15 @@ This document describes the source tree as inspected on 2 November 2026. The pro
 
 ## Provider capability and evidence
 
-The capabilities below describe code present in the current tree. Test and live results are historical evidence from dated delivery notes; they were not rerun during this audit implementation.
+The following table summarizes implemented provider capabilities and their main boundaries.
 
-| Provider | Implemented | Historical offline evidence | Historical live evidence and limits |
-|---|---|---|---|
-| Steam | Library, playtime, local installation scan, achievements, and official-client launch. | Prior Windows/WPF and simulated-provider checks are recorded in the October handoff and achievement notes. | On 28 October 2026, a read-only sample returned 42 owned games and complete progress for 9 of 10 sampled games after privacy was changed by the user. This does not validate the current audit changes. |
-| Epic | Account library, playtime, achievements where exposed, installed-game detection, Legendary-managed installation, and official-client launch. | Prior simulated API and WPF evidence is in [`docs/EPIC_DELIVERY.md`](docs/EPIC_DELIVERY.md). | On 27 October 2026, an account inventory was imported twice against a temporary database copy. The note does not cover current managed-download behavior. |
-| GOG | Account library and observed playtime, local discovery, Galaxy launch, and gogdl-managed installation with a supported content-language set. | Prior pagination, account-scope, and UI checks are recorded in [`docs/GOG_ROCKSTAR.md`](docs/GOG_ROCKSTAR.md). | On 28 October 2026, an account import returned 26 games; playtime was exposed for one. The compatibility endpoints are not guaranteed public APIs. |
-| Rockstar | Recognized local installations and official-launcher handoff; local process observation. | Coverage is described in [`docs/GOG_ROCKSTAR.md`](docs/GOG_ROCKSTAR.md). | No live launch validation is claimed. Remote inventory, playtime, and achievements are unavailable. |
-| Offers | Read-only provider feeds and local offer snapshots. HTTP is bounded by the client policy below. | Historical simulated checks are listed in the older area-specific notes. | No live offer-provider result is claimed for this audit work. |
-
-Do not turn a historical result into a claim that the latest source tree was checked. The current audit plan records what still needs independent verification.
+| Provider | Implemented capabilities | Boundaries |
+|---|---|---|
+| Steam | Library, playtime, local installation scan, achievements, and official-client launch. | Some profile or achievement data may be unavailable depending on account privacy and provider access. |
+| Epic | Account library, playtime, achievements where exposed, installed-game detection, LauncherLess-managed installation, and official-client launch. | Provider compatibility endpoints may change; some playtime or achievement data is unavailable. |
+| GOG | Account library and observed playtime, local discovery, Galaxy launch, and LauncherLess-managed installation for supported content languages. | Import and download availability depends on the connected account and gogdl support. |
+| Rockstar | Recognized local installations, official-launcher handoff, and local process observation. | Remote inventory, playtime, and achievements are unavailable. |
+| Offers | Read-only provider feeds and local offer snapshots, bounded by the HTTP client policy below. | Available data depends on each provider feed. |
 
 ### Launch and install actions
 

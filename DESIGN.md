@@ -142,7 +142,7 @@ Slate layers separate navigation, content and controls without cast shadows. Dar
 - Blue selection and focus; green launch action.
 - Native Segoe UI and visible keyboard focus.
 
-This document records the implemented WPF system. Sources are `src/LauncherLess.Desktop/App.xaml`, `MainWindow.xaml`, `MainWindow.xaml.cs`, `Models/Game.cs` and `Services/GameArtworkResolver.cs`. The approved reference and image provenance are recorded in `docs/STEAM_INTERFACE_STUDY.md`; the first-surface contract is in `.impeccable/surfaces/src-launcherless-desktop-mainwindow-xaml.md`.
+This document records the implemented WPF system. Sources are `src/LauncherLess.Desktop/App.xaml`, `MainWindow.xaml`, `MainWindow.xaml.cs`, `Models/Game.cs` and `Services/GameArtworkResolver.cs`.
 
 ## Colors
 
@@ -277,7 +277,7 @@ Game actions use a three-dot button next to the primary action and a compact men
 
 Console navigation uses the browser's back, forward and reload symbols, retaining accessible names and vector home/external controls. Selecting a cached but empty storefront finishes its shared initialization and navigates to the store home; failed hosts recover at the home page. The address bar shows the official home URL while initialization is pending, and existing web pages and payment popups remain intact when changing presentation.
 
-The Tiendas surface extends the existing slate/blue WPF chrome with store selectors, browsing controls and a visible address above the original store website. Desktop uses the inherited body size; controller presentation uses larger native controls with the existing virtual pointer and keyboard conventions. The same surface is reparented between shells so changing presentation does not reconstruct a cart or payment popup. Website styling remains owned by each provider. Account connection and library synchronization stay in Conexiones, with dedicated authentication dialogs. Tiendas preserves shopping sessions independently; browsing and cookie changes do not suspend library synchronization. Google access for Epic uses the system browser with a manual authorization-code return. Runtime recovery returns to the store home without replaying a purchase. See `docs/INTEGRATED_STOREFRONTS.md` for the tested behavior and live-validation boundaries.
+The Tiendas surface extends the existing slate/blue WPF chrome with store selectors, browsing controls and a visible address above the original store website. Desktop uses the inherited body size; controller presentation uses larger native controls with the existing virtual pointer and keyboard conventions. The same surface is reparented between shells so changing presentation does not reconstruct a cart or payment popup. Website styling remains owned by each provider. Account connection and library synchronization stay in Conexiones, with dedicated authentication dialogs. Tiendas preserves shopping sessions independently; browsing and cookie changes do not suspend library synchronization. Google access for Epic uses the system browser with a manual authorization-code return. Runtime recovery returns to the store home without replaying a purchase.
 
 ## Do's and Don'ts
 

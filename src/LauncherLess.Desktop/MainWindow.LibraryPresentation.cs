@@ -218,6 +218,23 @@ public partial class MainWindow
         icon.SetResourceReference(Shape.StrokeProperty, "TextBrush");
         return icon;
     }
+    private async void UninstallSelectedCopy_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.SelectedGame is not { } game || _viewModel.SelectedGameCopy is not { IsInstalled: true } copy) return;
+        try
+        {
+            var capability = await Task.Run(() => _uninstaller!.GetCapabilityAsync(copy, _exitCancellation.Token), _exitCancellation.Token);
+            if (_viewModel.SelectedGame?.Id != game.Id || _viewModel.SelectedGameCopy?.Id != copy.Id) return;
+            if (!capability.Available)
+            {
+                _viewModel.SetStatusMessage(LocalizationService.Translate(capability.Reason));
+                return;
+            }
+            await UninstallCopyAsync(game, copy, capability);
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
+    }
     private async Task UninstallCopyAsync(Game game, GameCopy copy, UninstallCapability capability)
     {
         if (!_uninstalling.Add(copy.Id)) return;
