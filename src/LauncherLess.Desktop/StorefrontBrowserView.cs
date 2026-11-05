@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace LauncherLess.Desktop;
@@ -22,6 +23,8 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Dictionary<string, StorefrontWebViewHost> _pages = [];
     private readonly StackPanel _selectors = new() { Orientation = Orientation.Horizontal };
+    private readonly Dictionary<Button, Viewbox> _storeLogos = [];
+    private readonly ConnectionLogoGeometryConverter _logoConverter = new();
     private readonly WrapPanel _controls = new();
     private readonly Dictionary<Button, FrameworkElement> _navigationButtons = [];
     private readonly Grid _viewport = new() { ClipToBounds = true };
@@ -55,7 +58,14 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         foreach (var storeDefinition in StorefrontDefinition.All)
         {
             var selector = MakeButton(storeDefinition.Name, () => Run(() => OpenAsync(storeDefinition.Id)));
-            selector.Tag = storeDefinition.Id; _selectors.Children.Add(selector);
+            selector.Tag = storeDefinition.Id;
+            selector.Width = selector.MinWidth = 42;
+            selector.Padding = new Thickness(6);
+            selector.ToolTip = AutomationProperties.GetName(selector);
+            var logo = CreateStoreLogo(storeDefinition.Id, selector);
+            selector.Content = logo;
+            _storeLogos.Add(selector, logo);
+            _selectors.Children.Add(selector);
         }
         _controls.Children.Add(MakeNavigationButton("Atrás", "M19,12 H5 M12,5 L5,12 L12,19", Back));
         _controls.Children.Add(MakeNavigationButton("Adelante", "M5,12 H19 M12,5 L19,12 L12,19", () => { if (Core is { CanGoForward: true } c) c.GoForward(); }));
@@ -138,6 +148,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
             AutomationProperties.SetName(button, localizedLabel);
             button.ToolTip = _controller ? null : localizedLabel;
         }
+        RefreshStoreSelectorAccessibility();
 
         if (_keyboard.Visibility == Visibility.Visible) _keyboard.Refresh();
         if (_current?.Loading == true) _notice.Text = LocalizationService.Translate("Cargando página…");
@@ -149,7 +160,13 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         Deactivate(); _controller = controller; TextElement.SetFontSize(this, controller ? 15 : 14);
         foreach (var button in _selectors.Children.OfType<Button>().Concat(_controls.Children.OfType<Button>()))
             ConsoleComponents.StyleButton(button, controller);
-        foreach (var button in _selectors.Children.OfType<Button>()) button.MinHeight = controller ? 48 : 38;
+        foreach (var (button, logo) in _storeLogos)
+        {
+            button.Width = button.MinWidth = controller ? 48 : 42;
+            button.MinHeight = controller ? 48 : 38;
+            button.Padding = new Thickness(controller ? 8 : 6);
+            logo.Width = logo.Height = controller ? 28 : 22;
+        }
         foreach (var button in _navigationButtons.Keys) ConsoleComponents.StyleButton(button, controller);
         ConsoleComponents.StyleTextBox(_address, controller);
         RefreshProviderSelection();
@@ -175,7 +192,59 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         _address.Padding = controller ? new Thickness(8, 3, 8, 3) : new Thickness(12, 9, 12, 9);
         _address.MinHeight = controller ? 48 : 38;
         Margin = controller ? new Thickness(0) : new Thickness(16, 8, 16, 8);
+        RefreshStoreSelectorAccessibility();
         _toolbar = false; _sampleUtc = default;
+    }
+
+    private Viewbox CreateStoreLogo(string provider, Button button)
+    {
+        var logoAsset = ConnectionProviderRegistry.All
+            .FirstOrDefault(definition => definition.Id.Equals(provider, StringComparison.OrdinalIgnoreCase))?.LogoAsset
+            ?? provider.ToLowerInvariant();
+        FrameworkElement mark;
+        if (logoAsset.Equals("amazon", StringComparison.OrdinalIgnoreCase))
+        {
+            // Code-created images have no XAML base URI; resolve the embedded resource explicitly.
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.UriSource = new Uri("pack://application:,,,/LauncherLess;component/Assets/Connections/amazon-games.png", UriKind.Absolute);
+            image.EndInit();
+            image.Freeze();
+            var mask = new ImageBrush(image) { Stretch = Stretch.Uniform };
+            var amazonMark = new Border { Width = 24, Height = 24, OpacityMask = mask, IsHitTestVisible = false };
+            amazonMark.SetBinding(Border.BackgroundProperty,
+                new System.Windows.Data.Binding(nameof(Control.Foreground)) { Source = button });
+            mark = amazonMark;
+        }
+        else
+        {
+            var geometry = _logoConverter.Convert(logoAsset, typeof(Geometry), null!, System.Globalization.CultureInfo.InvariantCulture) as Geometry;
+            var vectorMark = new System.Windows.Shapes.Path
+            {
+                Data = geometry ?? Geometry.Empty,
+                Width = 24,
+                Height = 24,
+                Stretch = Stretch.Uniform,
+                IsHitTestVisible = false
+            };
+            vectorMark.SetBinding(System.Windows.Shapes.Shape.FillProperty,
+                new System.Windows.Data.Binding(nameof(Control.Foreground)) { Source = button });
+            mark = vectorMark;
+        }
+
+        return new Viewbox { Width = 22, Height = 22, Stretch = Stretch.Uniform, Child = mark, IsHitTestVisible = false };
+    }
+
+    private void RefreshStoreSelectorAccessibility()
+    {
+        foreach (var button in _storeLogos.Keys)
+        {
+            if (button.Tag is not string provider) continue;
+            var name = LocalizationService.Translate(StorefrontDefinition.Get(provider).Name);
+            AutomationProperties.SetName(button, name);
+            button.ToolTip = _controller ? null : name;
+        }
     }
 
     public async Task OpenAsync(string provider, Uri? destination = null, bool signIn = false)

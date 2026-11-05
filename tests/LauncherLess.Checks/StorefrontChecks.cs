@@ -49,7 +49,7 @@ internal static partial class Program
         Check((await damagedLegacy.GetAsync("Steam")).ProfileId == "default", "Una sesión antigua ilegible no impide abrir la tienda");
     }
 
-    private static int RunStorefrontUiChecks()
+    private static int RunStorefrontUiChecks(bool renderingOnly = false)
     {
         Application? app = null;
         try
@@ -59,7 +59,7 @@ internal static partial class Program
             var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
             app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse("<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">" + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var task = RunStorefrontRuntimeChecksAsync();
+            var task = RunStorefrontRuntimeChecksAsync(renderingOnly);
             while (!task.IsCompleted)
             {
                 var frame = new DispatcherFrame();
@@ -73,7 +73,7 @@ internal static partial class Program
         catch (Exception e) { Console.Error.WriteLine(e); app?.Shutdown(); return 1; }
     }
 
-    private static async Task RunStorefrontRuntimeChecksAsync()
+    private static async Task RunStorefrontRuntimeChecksAsync(bool renderingOnly)
     {
         await RunStorefrontChecksAsync();
         using var fixture = new TemporaryLibrary(); await fixture.Store.InitializeAsync();
@@ -92,6 +92,24 @@ internal static partial class Program
         try
         {
             var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var selectors = (StackPanel)typeof(StorefrontBrowserView).GetField("_selectors", flags)!.GetValue(view)!;
+            foreach (var controllerMode in new[] { false, true })
+            {
+                view.SetControllerMode(controllerMode);
+                window.UpdateLayout();
+                var amazon = selectors.Children.OfType<Button>().Single(button => Equals(button.Tag, "Amazon"));
+                var mark = (Border)((Viewbox)amazon.Content).Child;
+                var image = (System.Windows.Media.Imaging.BitmapSource)((ImageBrush)mark.OpacityMask).ImageSource;
+                var stride = (image.PixelWidth * image.Format.BitsPerPixel + 7) / 8;
+                var pixels = new byte[stride * image.PixelHeight];
+                image.CopyPixels(pixels, stride, 0);
+                var rendered = new System.Windows.Media.Imaging.RenderTargetBitmap(1280, 800, 96, 96, PixelFormats.Pbgra32);
+                rendered.Render(desktop);
+                Check(image.PixelWidth > 0 && image.PixelHeight > 0 && pixels.Any(value => value != 0),
+                    $"El icono Amazon se decodifica y la barra de tiendas se dibuja en modo {(controllerMode ? "consola" : "escritorio")}");
+            }
+            view.SetControllerMode(false);
+            if (renderingOnly) return;
             // Install a fully local transport before the first Navigate; no account or Internet is used.
             host = (StorefrontWebViewHost)typeof(StorefrontBrowserView).GetMethod("CreateHost", flags)!.Invoke(view, ["Steam", profile])!;
             var pages = (Dictionary<string, StorefrontWebViewHost>)typeof(StorefrontBrowserView).GetField("_pages", flags)!.GetValue(view)!;
@@ -300,11 +318,12 @@ internal static partial class Program
             desktop.Children.Remove(view); controller.Children.Add(view); window.Content = controller; view.SetControllerMode(true);
             var navigation = (WrapPanel)typeof(StorefrontBrowserView).GetField("_controls", flags)!.GetValue(view)!;
             Check(navigation.Children.OfType<Button>().Count() == 5
-                && navigation.Children.OfType<Button>().All(button => button.Content is FrameworkElement && button.Width == 34 && button.MinHeight == 32
+                && navigation.Children.OfType<Button>().All(button => button.Content is Viewbox { Child: Grid } && button.Width == 48 && button.MinHeight == 48
                     && !string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(button))),
                 "El navegador de tiendas con mando usa cinco iconos compactos y nombres accesibles");
-            Check(navigation.Children.OfType<Button>().Take(3).Select(button => (button.Content as TextBlock)?.Text).SequenceEqual(new[] { "←", "→", "↻" }),
-                "Tiendas en consola reutiliza los símbolos de atrás, adelante y recargar del navegador");
+            Check(navigation.Children.OfType<Button>().Select(button => button.Tag as string).SequenceEqual(new[] { "Atrás", "Adelante", "Recargar / detener", "Inicio", "Abrir fuera" })
+                && navigation.Children.OfType<Button>().All(button => ((Grid)((Viewbox)button.Content).Child).Children.OfType<System.Windows.Shapes.Path>().Any(path => path.Data is not null)),
+                "Tiendas en consola conserva las acciones e iconos vectoriales del navegador");
             await view.OpenAsync("Steam");
             window.Activate(); await Task.Delay(100); window.UpdateLayout();
             var backControl = navigation.Children.OfType<Button>().First();

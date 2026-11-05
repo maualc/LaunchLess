@@ -39,19 +39,19 @@ internal static partial class Program
         var games = new[] { new EpicOwnedGame(items[0], "Nombre actualizado del proveedor", null), new EpicOwnedGame(items[1], "Shared Game", null), new EpicOwnedGame(items[2], "Epic Only", null) };
         var snapshot = new EpicLibrarySnapshot("account-test", items, games, new([], true), 0, 0);
         var first = await library.Store.ApplyEpicSnapshotAsync(snapshot);
-        Check(first.Added == 1 && first.Linked == 1 && first.Updated == 1, "Añade, vincula y reconcilia legado");
+        Check(first.Added == 2 && first.Linked == 0 && first.Updated == 1, "Añade copias sin fusionar títulos y reconcilia el legado");
         await library.Store.ApplyEpicSnapshotAsync(snapshot);
-        Check(await library.ScalarAsync("SELECT COUNT(*) FROM Games;") == 3 && await library.ScalarAsync("SELECT COUNT(*) FROM GameCopies;") == 4, "Importación repetible sin duplicados");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM Games;") == 4 && await library.ScalarAsync("SELECT COUNT(*) FROM GameCopies;") == 4, "Importación repetible sin duplicados ni fusiones por título");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Id=1 AND ProviderNamespace='ns' AND ArtifactId='legacy';") == 1, "Conserva ID de copia heredada");
         var hidden = await library.Store.GetGamesAsync("", "hidden", "Todas las colecciones");
         Check(hidden.Single().Title == "Legacy Epic" && hidden[0].IsFavorite && hidden[0].Collections == "Mi colección" && hidden[0].Tags == "conservar", "Organización y título personalizado conservados");
-        Check((await library.Store.GetProfileAsync()).GamesTotal == 3, "Perfil compatible tras migrar");
+        Check((await library.Store.GetProfileAsync()).GamesTotal == 4, "Perfil compatible tras migrar");
         for (var scopePass = 0; scopePass < 3; scopePass++)
         {
             var scopedProfile = await library.Store.GetProfileForGamesAsync([2]);
             Check(scopedProfile.GamesTotal == 1 && scopedProfile.MostPlayed.All(game => game.Id == 2), "El perfil limita los juegos y la actividad al alcance actual");
             Check((await library.Store.GetProfileForGamesAsync([])).GamesTotal == 0, "Un alcance vacío no conserva los juegos de la consulta anterior");
-            Check((await library.Store.GetProfileAsync()).GamesTotal == 3, "Volver a biblioteca completa restaura los totales sin error SQLite");
+            Check((await library.Store.GetProfileAsync()).GamesTotal == 4, "Volver a biblioteca completa restaura los totales sin error SQLite");
         }
         var only = (await library.Store.GetGamesAsync("Epic Only", "all", "Todas las colecciones")).Single().Copies.Single();
         Check(!only.IsInstalled && only.OwnershipStatus == "CurrentAccount", "Adquirido no instalado");
@@ -66,7 +66,7 @@ internal static partial class Program
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM ProviderAccounts WHERE IsActive=1;") == 1, "Una cuenta activa por proveedor");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameCopies;") == 4, "Cuenta nueva reutiliza identidad estable");
         await vault.DisconnectAsync();
-        Check(await library.Store.GetEpicSessionAsync() is null && await library.ScalarAsync("SELECT COUNT(*) FROM Games;") == 3, "Desconexión conserva biblioteca");
+        Check(await library.Store.GetEpicSessionAsync() is null && await library.ScalarAsync("SELECT COUNT(*) FROM Games;") == 4, "Desconexión conserva biblioteca");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM pragma_foreign_key_check;") == 0, "Integridad referencial");
         var scanRoot = Path.Combine(library.Root, "manifests"); Directory.CreateDirectory(scanRoot);
         await File.WriteAllTextAsync(Path.Combine(scanRoot, "valid.item"), System.Text.Json.JsonSerializer.Serialize(new { AppName = "new", DisplayName = "Epic Only", InstallLocation = library.Root, CatalogNamespace = "ns", CatalogItemId = "cat-new" }));
@@ -78,13 +78,13 @@ internal static partial class Program
         using var fresh = new TemporaryLibrary();
         await fresh.Store.InitializeAsync();
         Check(await fresh.ScalarAsync("PRAGMA user_version;") == LauncherLess.Desktop.Infrastructure.DatabaseMigrations.CurrentVersion && (await fresh.Store.GetProfileAsync()).GamesTotal == 0, "Instalación nueva utilizable");
-        await fresh.SqlAsync("DROP INDEX IX_PlaySessions_Copy_State_Duration; DROP TABLE DownloadJobs; DROP TABLE DownloadEngineProfiles; ALTER TABLE GameCopies DROP COLUMN InstallBackend; PRAGMA user_version=10;");
+        await fresh.SqlAsync("DROP INDEX IX_PlaySessions_Copy_State_Duration; DROP TABLE DownloadJobs; DROP TABLE DownloadEngineProfiles; DROP TABLE ManagedInstallReceipts; DROP TABLE RetiredCopies; ALTER TABLE GameCopies DROP COLUMN InstallBackend; ALTER TABLE GameCopies DROP COLUMN IsRetired; ALTER TABLE GameCopies DROP COLUMN RetiredAtUtc; ALTER TABLE GameCopyOwnership DROP COLUMN LastPlayedAtUtc; ALTER TABLE PlaySessions DROP COLUMN ProviderAccountExternalId; ALTER TABLE PlaySessions DROP COLUMN Provider; ALTER TABLE PlaySessions DROP COLUMN LibraryIdentity; PRAGMA user_version=10;");
         await fresh.Store.InitializeAsync();
         Check(await fresh.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='IX_PlaySessions_Copy_State_Duration';") == 1
             && Directory.GetFiles(Path.Combine(fresh.Root, "Backups"), "*.db").Length == 1,
             "La migración desde v10 crea el índice de sesiones y conserva una copia previa");
         var combined = await library.Store.GetGamesAsync("", "includingHidden", "Todas las colecciones");
-        Check(combined.Count == 3 && combined.Count(game => game.IsHidden) == 1,
+        Check(combined.Count == 4 && combined.Count(game => game.IsHidden) == 1,
             "La lectura única para refrescar incluye juegos visibles y ocultos sin duplicarlos");
     }
 

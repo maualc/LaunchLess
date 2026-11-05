@@ -51,8 +51,9 @@ public sealed class MetadataImageStore : IDisposable
 
             var format = await ValidateImageAsync(stagingPath, cancellationToken);
             var extension = format switch { "png" => ".png", "jpeg" => ".jpg", "bmp" => ".bmp", "gif" => ".gif", _ => throw new InvalidDataException("El formato de imagen no está permitido.") };
-            await using var staged = new FileStream(stagingPath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            var contentHash = Convert.ToHexString(await SHA256.HashDataAsync(staged, cancellationToken)).ToLowerInvariant();
+            string contentHash;
+            await using (var staged = new FileStream(stagingPath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                contentHash = Convert.ToHexString(await SHA256.HashDataAsync(staged, cancellationToken)).ToLowerInvariant();
             var finalPath = Path.Combine(_root, contentHash + extension);
             if (File.Exists(finalPath)) TryDelete(stagingPath);
             else File.Move(stagingPath, finalPath, overwrite: false);

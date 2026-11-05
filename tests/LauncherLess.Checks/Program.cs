@@ -40,6 +40,7 @@ internal static partial class Program
         if (args.Contains("--startup")) return RunStartupChecks();
         if (args.Contains("--localized-selectors")) return RunStartupChecks(localizationOnly: true);
         if (args.Contains("--storefronts")) return RunStorefrontUiChecks();
+        if (args.Contains("--storefront-rendering")) return RunStorefrontUiChecks(renderingOnly: true);
         if (args.Contains("--performance"))
         {
             try { RunPerformanceChecksAsync().GetAwaiter().GetResult(); return 0; }
