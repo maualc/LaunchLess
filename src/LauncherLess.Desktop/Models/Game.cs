@@ -128,6 +128,7 @@ public sealed record GameCopy(
         "Epic" => "Epic Games",
         "Amazon" => "Amazon Games",
         "EA" => "EA app",
+        "Ubisoft" => "Ubisoft Connect",
         "Rockstar" => "Rockstar Games",
         "Emulador" => "Emulador",
         _ => Store
@@ -156,6 +157,7 @@ public sealed record GameCopy(
             _ => "Cuenta sin conexión · acceso sin verificar"
         },
         "EA" => IsInstalled ? "Installed through EA app" : "Local EA installation not found",
+        "Ubisoft" => IsInstalled ? "Installed through Ubisoft Connect" : "Local Ubisoft installation not found",
         "Epic" => IsInstalled ? "Instalado en Epic Games" : OwnershipStatus switch
         {
             "CurrentAccount" => "Adquirido en Epic · no instalado",

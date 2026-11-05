@@ -155,6 +155,26 @@ internal static partial class Program
         Check(eaReport.AddedGames == 1 && eaRepeat.UpdatedCopies == 1
             && await eaLibrary.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Store='EA' AND ExternalId='ea:EA.Game.123'") == 1,
             "La detección repetida de instalaciones EA conserva una copia estable");
+        using var ubiLibrary = new TemporaryLibrary(); await ubiLibrary.Store.InitializeAsync();
+        var ubiRoot = Path.Combine(ubiLibrary.Root, "Ubisoft Game"); Directory.CreateDirectory(ubiRoot);
+        var ubiClientRoot = Path.Combine(ubiLibrary.Root, "Ubisoft Client"); Directory.CreateDirectory(ubiClientRoot);
+        var ubiClient = Path.Combine(ubiClientRoot, "upc.exe"); await File.WriteAllTextAsync(ubiClient, "fixture");
+        var ubiExe = Path.Combine(ubiRoot, "TestGame.exe"); await File.WriteAllTextAsync(ubiExe, "fixture");
+        var ubiEntry = new InstalledStoreScanner.InstalledApplicationEntry(
+            "Uplay Install 42", "Ubisoft Entertainment", "Test Game", ubiRoot,
+            $"\"{ubiClient}\" uplay://uninstall/42", $"\"{ubiExe}\"");
+        var ubiImport = UbisoftInstalledGameScanner.Parse(ubiEntry);
+        Check(ubiImport is { Store: "Ubisoft", ExternalId: "uplay:42", Name: "Test Game" } && ubiImport.LaunchTarget == ubiExe,
+            "Ubisoft valida el id de desinstalación y limita el ejecutable a la carpeta registrada");
+        Check(UbisoftInstalledGameScanner.Parse(ubiEntry with { UninstallString = $"\"{ubiClient}\" uplay://uninstall/43" }) is null
+            && UbisoftInstalledGameScanner.Parse(ubiEntry with { Publisher = "Steam" }) is null
+            && UbisoftInstalledGameScanner.Parse(ubiEntry with { DisplayIcon = "C:\\outside.exe" }) is null,
+            "Ubisoft descarta ids discordantes, otros publicadores y ejecutables fuera de la instalación");
+        var ubiReport = await ubiLibrary.Store.UpsertInstalledGamesAsync([ubiImport!]);
+        var ubiRepeat = await ubiLibrary.Store.UpsertInstalledGamesAsync([ubiImport!]);
+        Check(ubiReport.AddedGames == 1 && ubiRepeat.UpdatedCopies == 1
+            && await ubiLibrary.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Store='Ubisoft' AND ExternalId='uplay:42'") == 1,
+            "La detección repetida de Ubisoft conserva una copia estable");
         var first = new AccountLibrarySnapshot("GOG", "42", "GOG account", [new("1", "Shared game", "goggalaxy://openGameView/1", 100)]);
         await library.Store.ApplyAccountLibraryAsync(first);
         var repeated = await library.Store.ApplyAccountLibraryAsync(first);

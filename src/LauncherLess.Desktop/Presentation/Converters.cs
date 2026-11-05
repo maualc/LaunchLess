@@ -43,6 +43,7 @@ public sealed class CollectionLabelConverter : IValueConverter
         LauncherLess.Desktop.ViewModels.MainViewModel.EpicSourceFilter => "Epic Games",
         LauncherLess.Desktop.ViewModels.MainViewModel.GogSourceFilter => "GOG",
         LauncherLess.Desktop.ViewModels.MainViewModel.EaSourceFilter => "EA",
+        LauncherLess.Desktop.ViewModels.MainViewModel.UbisoftSourceFilter => "Ubisoft Connect",
         LauncherLess.Desktop.ViewModels.MainViewModel.RockstarSourceFilter => "Rockstar Games",
         LauncherLess.Desktop.ViewModels.MainViewModel.AmazonSourceFilter => "Amazon Games",
         _ => value

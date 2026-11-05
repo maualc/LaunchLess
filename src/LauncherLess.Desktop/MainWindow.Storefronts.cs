@@ -148,6 +148,7 @@ public partial class MainWindow
         var launcher = provider switch
         {
             "EA" => Services.AccountLibraries.InstalledLauncherScanner.FindEaClient(),
+            "Ubisoft" => Services.AccountLibraries.UbisoftInstalledGameScanner.FindClient(),
             _ => null
         };
         if (!string.IsNullOrWhiteSpace(launcher) && File.Exists(launcher))
@@ -163,6 +164,7 @@ public partial class MainWindow
         var downloadPage = provider switch
         {
             "EA" => "https://www.ea.com/ea-app",
+            "Ubisoft" => "https://ubisoftconnect.com/",
             _ => throw new ArgumentException("Cliente oficial no compatible.", nameof(provider))
         };
         Process.Start(new ProcessStartInfo(downloadPage) { UseShellExecute = true })?.Dispose();

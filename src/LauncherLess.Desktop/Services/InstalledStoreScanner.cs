@@ -14,6 +14,7 @@ public sealed class InstalledStoreScanner
         return ScanEpicGames()
             .Concat(ScanGogGames())
             .Concat(new AccountLibraries.EaInstalledGameScanner().Scan())
+            .Concat(new AccountLibraries.UbisoftInstalledGameScanner().Scan())
             .Concat(new AccountLibraries.InstalledLauncherScanner().Scan())
             .GroupBy(game => $"{game.Store}:{game.ExternalId}", StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())

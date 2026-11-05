@@ -3642,10 +3642,13 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_6f59ad8c61ccc5a010b7" xml:space="preserve"><value>Open client</value></data>
   <data name="T_9f8a9e29b61d1ac9bc7e" xml:space="preserve"><value>Opening official client…</value></data>
   <data name="T_e12c16ad520768421e61" xml:space="preserve"><value>Opened the official {0} client. Scan installed games from Library.</value></data>
-  <data name="T_49e0f060ac94a073a53e" xml:space="preserve"><value>Searching for installed games from Epic, GOG, EA, and Rockstar…</value></data>
-  <data name="T_6189125ea72b257e6e02" xml:space="preserve"><value>No Epic, GOG, EA, or Rockstar installations were found on this computer.</value></data>
+  <data name="T_7b7f6db26aeab8a17d61" xml:space="preserve"><value>Searching for installed games from Epic, GOG, EA, Ubisoft Connect, and Rockstar…</value></data>
+  <data name="T_ea37230ea9d4f1c85dc4" xml:space="preserve"><value>No Epic, GOG, EA, Ubisoft Connect, or Rockstar installations were found on this computer.</value></data>
   <data name="T_3bfa2d7dda180fe3b7c4" xml:space="preserve"><value>EA app</value></data>
   <data name="T_a178fe41c36f74de2151" xml:space="preserve"><value>Installed through EA app</value></data>
   <data name="T_5fe723057b951f17d898" xml:space="preserve"><value>Local EA installation not found</value></data>
   <data name="T_ef6af43dd46478f5e549" xml:space="preserve"><value>Origin: EA</value></data>
+  <data name="T_ed129655ed9b2432d0b8" xml:space="preserve"><value>Installed through Ubisoft Connect</value></data>
+  <data name="T_7859734aa759679c8b19" xml:space="preserve"><value>Local Ubisoft installation not found</value></data>
+  <data name="T_b10a0f6eb481f38bb929" xml:space="preserve"><value>Origin: Ubisoft Connect</value></data>
 </root>
