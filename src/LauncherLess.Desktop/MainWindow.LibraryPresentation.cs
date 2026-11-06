@@ -19,6 +19,27 @@ public partial class MainWindow
     private bool _checkingInstallation;
     private long? _detailGameId;
     private int _detailViewGeneration;
+
+    private void LibraryCoverArtwork_MouseEnter(object sender, MouseEventArgs e) => UpdateLibraryCoverDownloadButton(sender);
+
+    private void LibraryCoverArtwork_MouseLeave(object sender, MouseEventArgs e) => UpdateLibraryCoverDownloadButton(sender);
+
+    private void LibraryCoverArtwork_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => UpdateLibraryCoverDownloadButton(sender);
+
+    private void LibraryCoverArtwork_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => UpdateLibraryCoverDownloadButton(sender);
+
+    private static void UpdateLibraryCoverDownloadButton(object sender)
+    {
+        if (sender is not Grid artworkArea) return;
+        var downloadButton = artworkArea.Children.OfType<Button>()
+            .FirstOrDefault(button => button.Name == "LibraryCoverDownloadButton");
+        if (downloadButton is null) return;
+
+        var shouldShow = artworkArea.IsMouseOver || artworkArea.IsKeyboardFocusWithin;
+        var canDownload = artworkArea.DataContext is Game game && game.HasDownloadableEpicOrGogCopy;
+        downloadButton.Visibility = shouldShow && canDownload ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void SelectedGameScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (sender is not ScrollViewer scroll || e.Delta == 0) return;
