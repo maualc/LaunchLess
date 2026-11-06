@@ -323,6 +323,57 @@ public sealed partial class LibraryStore(string databasePath)
         transaction.Commit();
     }
 
+    public async Task RecordManagedLaunchAsync(long gameId, long gameCopyId, string store,
+        string expectedAccountExternalId, string expectedLibraryIdentity, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        long accountId;
+        await using (var account = connection.CreateCommand())
+        {
+            account.Transaction = (SqliteTransaction)transaction;
+            account.CommandText = """
+                SELECT a.Id
+                FROM ProviderAccounts a
+                WHERE a.Provider=$store AND a.ExternalAccountId=$account AND a.IsActive=1
+                  AND COALESCE((SELECT Value FROM Preferences WHERE Key='metadata.libraryIdentity'),'')=$library
+                  AND EXISTS(SELECT 1 FROM GameCopies c WHERE c.Id=$copy AND c.GameId=$game AND c.Store=$store)
+                LIMIT 1;
+                """;
+            account.Parameters.AddWithValue("$store", store);
+            account.Parameters.AddWithValue("$account", expectedAccountExternalId);
+            account.Parameters.AddWithValue("$library", expectedLibraryIdentity);
+            account.Parameters.AddWithValue("$copy", gameCopyId);
+            account.Parameters.AddWithValue("$game", gameId);
+            var result = await account.ExecuteScalarAsync(cancellationToken);
+            if (result is null or DBNull)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return;
+            }
+            accountId = Convert.ToInt64(result, CultureInfo.InvariantCulture);
+        }
+
+        var playedAt = UtcNow();
+        await using (var update = connection.CreateCommand())
+        {
+            update.Transaction = (SqliteTransaction)transaction;
+            update.CommandText = """
+                UPDATE GameCopies SET LastPlayedAtUtc=$played
+                WHERE Id=$copy AND GameId=$game AND Store=$store;
+                UPDATE GameCopyOwnership SET LastPlayedAtUtc=$played
+                WHERE AccountId=$account AND GameCopyId=$copy;
+                """;
+            update.Parameters.AddWithValue("$played", playedAt);
+            update.Parameters.AddWithValue("$copy", gameCopyId);
+            update.Parameters.AddWithValue("$game", gameId);
+            update.Parameters.AddWithValue("$store", store);
+            update.Parameters.AddWithValue("$account", accountId);
+            await update.ExecuteNonQueryAsync(cancellationToken);
+        }
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public Task<long> StartSessionAsync(long gameId, long gameCopyId, CancellationToken cancellationToken = default) =>
         StartSessionAsync(gameId, gameCopyId, null, null, cancellationToken);
 

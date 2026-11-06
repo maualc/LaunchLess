@@ -12,6 +12,9 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms</value>
   </resheader>
+  <data name="T_5463cd0e293002f5d997" xml:space="preserve">
+    <value>Descargar juego</value>
+  </data>
   <data name="T_81289f7b51b4eba047a1" xml:space="preserve">
     <value>
 
@@ -3677,8 +3680,6 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_019b1f75b5cd1e2141e8" xml:space="preserve"><value>Elige cuándo puede empezar esta descarga.</value></data>
   <data name="T_99c40ab405926cb5ad1d" xml:space="preserve"><value>Fecha</value></data>
   <data name="T_33b93476cf597a333065" xml:space="preserve"><value>Hora</value></data>
-  <data name="T_d743070540a1268e32cc" xml:space="preserve"><value>Confirmación</value></data>
-  <data name="T_8507dfa6c044eeea89c5" xml:space="preserve"><value>La descarga se añadirá a la cola el {0}.</value></data>
   <data name="T_e8d7e5993572c01fdcba" xml:space="preserve"><value>Confirmar programación</value></data>
   <data name="T_7cd905f3ea2b2d1b9918" xml:space="preserve"><value>Elige una fecha para esta descarga.</value></data>
   <data name="T_e11a909dfde5ea570d6d" xml:space="preserve"><value>Escribe una hora en formato de 24 horas HH:mm.</value></data>
@@ -3745,4 +3746,113 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
 
   <data name="T_584a7bb49bfdd4004b81" xml:space="preserve"><value>{0} · {1}%</value></data>
   <data name="T_bb8ab12b89c626ebcaf4" xml:space="preserve"><value>Se conservarán el token y el historial de LauncherLess.</value></data>
+  <data name="T_a70f2880127fc76839cc" xml:space="preserve"><value>Inicio rápido</value></data>
+  <data name="T_1c60d1a6c722162cc604" xml:space="preserve"><value>Inicio rápido (5 recientes)</value></data>
+  <data name="T_725f518b49a4f63319d3" xml:space="preserve"><value>Contenido de la barra lateral</value></data>
+  <data name="T_00955014b8010431d761" xml:space="preserve"><value>Elige qué juegos aparecen en el espacio de la barra lateral.</value></data>
+  <data name="T_ec0a12073a7e90ec117f" xml:space="preserve"><value>Añade juegos a tu biblioteca para verlos aquí.</value></data>
+  <data name="T_403abe3f55185243263c" xml:space="preserve"><value>Juega algún título para que aparezca aquí.</value></data>
+
+  <data name="T_3907fa7f80722a6fc58c" xml:space="preserve"><value>Apariencia</value></data>
+  <data name="T_dc20b3d5d2cddf82fad3" xml:space="preserve"><value>Biblioteca</value></data>
+  <data name="T_62bb7f960b9b34f6bddf" xml:space="preserve"><value>Tiendas y cuentas</value></data>
+  <data name="T_733736e784bf6c3b0730" xml:space="preserve"><value>Sincronización</value></data>
+  <data name="T_e98bf0e26046c00ddc2c" xml:space="preserve"><value>Ofertas</value></data>
+  <data name="T_d5fdc1af021e2d360ff8" xml:space="preserve"><value>Descargas</value></data>
+  <data name="T_1e508fcd84a7f99083e6" xml:space="preserve"><value>Almacenamiento y copias</value></data>
+  <data name="T_0f29e9feb7469fa64640" xml:space="preserve"><value>Consola y mando</value></data>
+  <data name="T_d3368cbffe23c98da887" xml:space="preserve"><value>Accesibilidad</value></data>
+  <data name="T_788011833a5a0f22db90" xml:space="preserve"><value>Notificaciones</value></data>
+  <data name="T_8cbab9ea826fbc01a2f2" xml:space="preserve"><value>Administra el idioma, el inicio y las preferencias de la aplicación.</value></data>
+  <data name="T_1ae3e0def6f3c9da8b35" xml:space="preserve"><value>Elige el tema, los colores y el diseño de la barra lateral.</value></data>
+  <data name="T_795a911f5f391de4e6d7" xml:space="preserve"><value>Elige cómo aparecen los juegos y la información de la biblioteca.</value></data>
+  <data name="T_ebd29758897ef8cefac6" xml:space="preserve"><value>Administra las cuentas de tiendas y las integraciones locales compatibles.</value></data>
+  <data name="T_42b99392f6e9aa144cf8" xml:space="preserve"><value>Configura la sincronización automática de la biblioteca y los logros.</value></data>
+  <data name="T_d14be1ad98a0e017ed91" xml:space="preserve"><value>Configura las fuentes de ofertas, la región y las alertas de precios.</value></data>
+  <data name="T_7c1cfa692227d66a5100" xml:space="preserve"><value>Controla la cola de descargas y su límite de velocidad.</value></data>
+  <data name="T_186ad83945c14890a0ff" xml:space="preserve"><value>Elige las carpetas de instalación y administra las copias locales.</value></data>
+  <data name="T_b681fbe6233e064c46d0" xml:space="preserve"><value>Configura el inicio y la respuesta del modo Consola.</value></data>
+  <data name="T_3e557e2d96399c45fb7b" xml:space="preserve"><value>Ajusta la legibilidad, el contraste y la navegación del modo Consola.</value></data>
+  <data name="T_ddc5c119fcc622c3166b" xml:space="preserve"><value>Elige qué eventos locales pueden mostrar notificaciones de Windows.</value></data>
+  <data name="T_f5bb10ae4176532ccb93" xml:space="preserve"><value>Idioma e inicio</value></data>
+  <data name="T_4c0d26d4dfdcfb42a4f1" xml:space="preserve"><value>Tema y navegación</value></data>
+  <data name="T_31719d25776ea1cf6ee1" xml:space="preserve"><value>Presentación de la biblioteca</value></data>
+  <data name="T_246eb530f9cb0844ea57" xml:space="preserve"><value>Tiendas conectadas</value></data>
+  <data name="T_45f2ed363a871838c4be" xml:space="preserve"><value>Sincronización automática</value></data>
+  <data name="T_633f3e9584a1bdfc5343" xml:space="preserve"><value>Fuentes de ofertas</value></data>
+  <data name="T_27a04c4aff4f4a936786" xml:space="preserve"><value>Cola de descargas</value></data>
+  <data name="T_df521d9f2e6442ec799c" xml:space="preserve"><value>Instalación y copias de seguridad</value></data>
+  <data name="T_c5eedaed8402f272a055" xml:space="preserve"><value>Modo Consola</value></data>
+  <data name="T_8f6e032d3bd2d03fbf4a" xml:space="preserve"><value>Texto y foco</value></data>
+  <data name="T_31524fda6f08a553a606" xml:space="preserve"><value>Notificaciones de Windows</value></data>
+  <data name="T_5e0cbb28e635e741f1d9" xml:space="preserve"><value>Carpeta de instalación predeterminada</value></data>
+  <data name="T_0eb4a70f0097a4103716" xml:space="preserve"><value>Cambiar carpeta</value></data>
+  <data name="T_245eaa5cb5db20a3ead2" xml:space="preserve"><value>Idioma predeterminado del contenido de GOG</value></data>
+  <data name="T_5e591ef393d22b50be57" xml:space="preserve"><value>Ubicación de la base de datos de la aplicación</value></data>
+  <data name="T_c1c2adb84a9b4f0feef7" xml:space="preserve"><value>Abrir Descargas</value></data>
+  <data name="T_cadfaac7241e3651a773" xml:space="preserve"><value>Administrar conexiones</value></data>
+  <data name="T_0ec263e5e484c5c5beb2" xml:space="preserve"><value>Mostrar los juegos en cuadrícula</value></data>
+  <data name="T_59ea7473c9630426315a" xml:space="preserve"><value>Mostrar los juegos en lista</value></data>
+  <data name="T_700178fdc62427944411" xml:space="preserve"><value>Mostrar los juegos recientes</value></data>
+  <data name="T_72e77348a7ec66777709" xml:space="preserve"><value>Mostrar la fila destacada</value></data>
+  <data name="T_7f2bbe5068fdfd7dcf56" xml:space="preserve"><value>Mostrar estadísticas de la biblioteca</value></data>
+  <data name="T_0a0c0cfe36dc03b6f69e" xml:space="preserve"><value>Importar solo los juegos instalados de Epic</value></data>
+  <data name="T_d95b2eb8b5803b5b6fd5" xml:space="preserve"><value>Administrar filtros guardados</value></data>
+  <data name="T_0ba3e47fa2b9f3fdfcd5" xml:space="preserve"><value>Administrar metadatos e imágenes</value></data>
+  <data name="T_c9b6e275061a450d610c" xml:space="preserve"><value>Iniciar en modo Consola</value></data>
+  <data name="T_e5f6e96ddc90655e4b13" xml:space="preserve"><value>Abrir el modo Consola</value></data>
+  <data name="T_4a8c4e72890f442e0615" xml:space="preserve"><value>Símbolos de los botones</value></data>
+  <data name="T_7e5c07393888228343a9" xml:space="preserve"><value>Repetición de navegación</value></data>
+  <data name="T_d68761cc1eb296478531" xml:space="preserve"><value>Tamaño del texto</value></data>
+  <data name="T_235024e00fcf66300d96" xml:space="preserve"><value>Texto en negrita</value></data>
+  <data name="T_415a8336713e6a3bb616" xml:space="preserve"><value>Alto contraste</value></data>
+  <data name="T_decb4ad4a904d4c91c3b" xml:space="preserve"><value>Estilo del indicador de foco</value></data>
+  <data name="T_bd654cb3cc2ab2138d52" xml:space="preserve"><value>Color del indicador de foco</value></data>
+  <data name="T_7fd67d2116afb1f78888" xml:space="preserve"><value>Resaltar el borde del foco</value></data>
+  <data name="T_297ef4c79b4b21dd8fe7" xml:space="preserve"><value>Reducir movimiento</value></data>
+  <data name="T_3611dcb43c04f0e80518" xml:space="preserve"><value>Ampliar la carátula enfocada</value></data>
+  <data name="T_d814be2ded399e95d32d" xml:space="preserve"><value>Avisar cuando haya que volver a conectar una cuenta</value></data>
+  <data name="T_6bf162fb5d7d90a417c5" xml:space="preserve"><value>Avisar sobre las alertas de precios</value></data>
+  <data name="T_ac918ff4c0b55c469c6f" xml:space="preserve"><value>Avisar al terminar las descargas</value></data>
+  <data name="T_2ab52c322c1a4e182696" xml:space="preserve"><value>Avisar si falla una descarga</value></data>
+  <data name="T_e46734ee38ec304dbba8" xml:space="preserve"><value>Aplicar estos ajustes al modo Consola.</value></data>
+  <data name="T_09e337705ae0adfa5dfe" xml:space="preserve"><value>Un límite de velocidad de 0 significa que no hay límite.</value></data>
+  <data name="T_1741257e526dc546b9d2" xml:space="preserve"><value>La carpeta seleccionada se usará para las nuevas instalaciones gestionadas.</value></data>
+  <data name="T_dff62fca194c4c5fa06a" xml:space="preserve"><value>Minimizar en la bandeja del sistema al cerrar</value></data>
+  <data name="T_7166dd0aa1ae0141337f" xml:space="preserve"><value>Las cuentas conectadas y las partidas guardadas permanecen en este equipo.</value></data>
+  <data name="T_efb52e7172b77731d996" xml:space="preserve"><value>Tema</value></data>
+  <data name="T_baeefbad50a33e7c7cc3" xml:space="preserve"><value>Color de acento</value></data>
+  <data name="T_1d25b2659aa826eaa429" xml:space="preserve"><value>Color de acento personalizado (hexadecimal)</value></data>
+  <data name="T_99f94f039d6a9fb4c012" xml:space="preserve"><value>Tamaño de las carátulas</value></data>
+  <data name="T_801b2ef098741ad59752" xml:space="preserve"><value>Densidad de la barra lateral</value></data>
+  <data name="T_bf6504258fbc6500e696" xml:space="preserve"><value>Contenido de la barra lateral</value></data>
+  <data name="T_8cc59264b941d22b0743" xml:space="preserve"><value>Ordenar juegos por</value></data>
+  <data name="T_065ebcfec628e5be07e3" xml:space="preserve"><value>Vista de la biblioteca</value></data>
+  <data name="T_a5aeec20db81acdddcb7" xml:space="preserve"><value>Límite de velocidad de descarga</value></data>
+  <data name="T_da8b1e41dac66845c1cd" xml:space="preserve"><value>Establece una velocidad máxima de descarga.</value></data>
+  <data name="T_64f0e106a5f11ad623de" xml:space="preserve"><value>Establecer límite de velocidad</value></data>
+  <data name="T_a47de6b608a9cba8073f" xml:space="preserve"><value>Espacio libre en {0}: {1} GB</value></data>
+  <data name="T_8a9020610e74b7382c6a" xml:space="preserve"><value>Descarga completada</value></data>
+  <data name="T_eae34ccbc4432c1358da" xml:space="preserve"><value>Descarga fallida</value></data>
+  <data name="T_09d5b8c3d43800e57d8f" xml:space="preserve"><value>Descarga completada: {0}</value></data>
+  <data name="T_7f3601875ec37c14ea70" xml:space="preserve"><value>Error en la descarga: {0}</value></data>
+  <data name="T_d461a493a3753877c948" xml:space="preserve"><value>Automático</value></data>
+  <data name="T_ddf86762d24951aa96ee" xml:space="preserve"><value>Sin repetición</value></data>
+  <data name="T_4b2bebbf33aeb7aea11c" xml:space="preserve"><value>Lenta</value></data>
+  <data name="T_6c582b62e0e5aa056473" xml:space="preserve"><value>Rápida</value></data>
+  <data name="T_d0b50e064a4f8d9438c9" xml:space="preserve"><value>Marco</value></data>
+  <data name="T_ea2b8a878841df5955c7" xml:space="preserve"><value>Fondo</value></data>
+  <data name="T_ec7d56a01607001e6401" xml:space="preserve"><value>Azul</value></data>
+  <data name="T_3495e757855a5c678add" xml:space="preserve"><value>Blanco</value></data>
+  <data name="T_0d5adda3cdccf937bd9c" xml:space="preserve"><value>Gris</value></data>
+  <data name="T_be8e200a88e8a1a86484" xml:space="preserve"><value>Animar el fondo de la consola</value></data>
+  <data name="T_885e8f48bd70af10c21e" xml:space="preserve"><value>Sincronizar ahora</value></data>
+  <data name="T_81b5c3f3db491b3df269" xml:space="preserve"><value>Pausar sincronización automática</value></data>
+  <data name="T_fb6bde710e1e3eb977a8" xml:space="preserve"><value>Elige los precios de tu región.</value></data>
+  <data name="T_9761b4f659e339606556" xml:space="preserve"><value>Configura el idioma predeterminado de las instalaciones de GOG.</value></data>
+  <data name="T_d62f03d8ff007ce589e6" xml:space="preserve"><value>Almacenamiento local</value></data>
+  <data name="T_17e1178e73185c531136" xml:space="preserve"><value>Cargar metadatos e imágenes adicionales para la biblioteca.</value></data>
+  <data name="T_55ba3883557172ce8ca9" xml:space="preserve"><value>Buscar instalaciones de juegos.</value></data>
+  <data name="T_e4c25652e111da64ef31" xml:space="preserve"><value>Elige la carpeta predeterminada para las instalaciones gestionadas.</value></data>
+  <data name="T_39f8a439dec8c6d979b5" xml:space="preserve"><value>No se pudo cambiar la carpeta</value></data>
 </root>

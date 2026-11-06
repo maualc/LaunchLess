@@ -142,6 +142,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public ObservableCollection<Game> Games { get; } = new ResettableObservableCollection<Game>();
     public ObservableCollection<Game> GalleryGames { get; } = new ResettableObservableCollection<Game>();
+    public ObservableCollection<Game> DesktopSidebarGames { get; } = new ResettableObservableCollection<Game>();
+    public ObservableCollection<object> DesktopSidebarEntries { get; } = new ResettableObservableCollection<object>();
+    public ObservableCollection<Game> DesktopQuickLaunchGames { get; } = new ResettableObservableCollection<Game>();
     public ICollectionView SidebarGames { get; }
     public const string SteamSourceFilter = "__source_steam";
     public const string EpicSourceFilter = "__source_epic";
@@ -161,6 +164,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<ActivityBar> ActivityWeeks { get; } = [];
     public ObservableCollection<GameAchievement> SelectedAchievements { get; } = [];
     public ObservableCollection<GameAchievement> VisibleAchievements { get; } = [];
+    public Game? FindLibraryGame(long gameId) => _libraryGames.FirstOrDefault(game => game.Id == gameId);
+
     public ObservableCollection<LocalizedOption> CollectionFilters { get; } = new ResettableObservableCollection<LocalizedOption>
     {
         new(LibraryStore.AllCollectionsId, LocalizationService.Translate("Todas las colecciones"))
@@ -686,11 +691,20 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             cancellationToken.ThrowIfCancellationRequested();
             if (_disposed || generation != _refreshGeneration) return false;
             _libraryGames = snapshot.Games;
+            var visibleLibraryGames = _libraryGames.Where(game => !game.IsHidden).ToArray();
+            Replace(DesktopSidebarGames, visibleLibraryGames
+                .OrderByDescending(game => game.IsFavorite)
+                .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase));
+            Replace(DesktopQuickLaunchGames, visibleLibraryGames
+                .Where(game => game.LastPlayedAtUtc is not null)
+                .OrderByDescending(game => game.LastPlayedAtUtc)
+                .Take(5));
             if (_controllerPreset is not null)
                 _controllerPresetGames = await new ControllerLibraryService(_store).LoadAsync(await _store.GetPreferenceAsync("controller.partial") != "false", _controllerPreset);
             _collectionMemberships = snapshot.Memberships;
             _sidebarCollections = snapshot.Groups;
             LoadCollapsedGroups(snapshot.Collapsed);
+            RebuildDesktopSidebarGroups(visibleLibraryGames);
             Profile = snapshot.Profile;
             _applyingLibrary = true;
             try
@@ -879,6 +893,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedAchievementStatus)); OnPropertyChanged(nameof(AchievementQueueStatus));
         foreach (var card in ConnectionCards) card.RefreshLocalization();
         (SidebarGames as ICollectionView)?.Refresh();
+        RebuildDesktopSidebarGroups(DesktopSidebarGames.ToArray());
     }
 
     public void SetStatusMessage(string message) => StatusMessage = message;

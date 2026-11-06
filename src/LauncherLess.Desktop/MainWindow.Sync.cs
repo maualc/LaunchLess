@@ -20,6 +20,8 @@ public partial class MainWindow
 
     private void UpdateSyncPresentation(SyncCoordinatorStatus status)
     {
+        if (SyncPauseToggle is not null && SyncPauseToggle.IsChecked != status.IsManuallyPaused)
+            SyncPauseToggle.IsChecked = status.IsManuallyPaused;
         if (_syncPauseMenuItem is { } pauseMenu)
         {
             pauseMenu.Checked = status.IsManuallyPaused;

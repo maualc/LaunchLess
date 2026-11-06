@@ -329,13 +329,23 @@ public partial class DownloadSetupWindow : Window
     private void Schedule_Click(object sender, RoutedEventArgs e)
     {
         if (!_estimateLoaded || !ScheduleButton.IsEnabled) return;
-        var schedule = new DownloadScheduleWindow(_game.Title) { Owner = this };
+        var schedule = new DownloadScheduleWindow { Owner = this };
         if (schedule.ShowDialog() != true) return;
         _isScheduling = true;
         ScheduledForUtc = schedule.ScheduledForUtc;
         Continue_Click(sender, e);
         if (DialogResult != true) { _isScheduling = false; ScheduledForUtc = null; }
     }
+
+    private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+
+    private void MaximizeWindow_Click(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
+    }
+
+    private void CloseWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
 
     private static string FormatBytes(long bytes)
     {

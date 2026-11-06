@@ -3,9 +3,14 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:LauncherLess.Desktop.Presentation"
         xmlns:views="clr-namespace:LauncherLess.Desktop.Presentation"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="{loc:Loc Key=T_675299c2d94548a3935b}" Width="760" Height="680" MinWidth="620" MinHeight="540"
-        WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip" Background="{DynamicResource CanvasBrush}"
+        WindowStartupLocation="CenterOwner" WindowStyle="None" ResizeMode="CanResize"
+        Background="{DynamicResource CanvasBrush}"
         Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI" AutomationProperties.Name="{loc:Loc Key=T_ee63978fc3b6d11af108}">
+  <shell:WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False" />
+  </shell:WindowChrome.WindowChrome>
   <Window.Resources>
     <views:FileImageConverter x:Key="FileImage" />
     <DataTemplate x:Key="DriveOptionTemplate">
@@ -36,9 +41,54 @@
       </DataTemplate.Triggers>
     </DataTemplate>
   </Window.Resources>
-  <Grid Margin="24">
-    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Border Grid.Row="0" Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}"
+            BorderThickness="0,0,0,1">
+      <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Style="{StaticResource WindowCaptionButton}" ToolTip="{loc:Loc Key=T_3fc5f90b27f1acbcb89e}"
+                  Click="MinimizeWindow_Click">
+            <Path Data="M0,5 L10,5" Width="10" Height="10"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" />
+          </Button>
+          <Button Click="MaximizeWindow_Click">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource WindowCaptionButton}">
+                <Setter Property="ToolTip" Value="{loc:Loc Key=T_092b9ccfbf63a6ee5346}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                    <Setter Property="ToolTip" Value="{loc:Loc Key=T_eda02893d340c1be7e6b}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+            <Path Width="10" Height="10"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1">
+              <Path.Style>
+                <Style TargetType="Path">
+                  <Setter Property="Data" Value="M0,0 H10 V10 H0 Z" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                      <Setter Property="Data" Value="M2,2 V0 H10 V8 H8 M0,2 H8 V10 H0 Z" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Path.Style>
+            </Path>
+          </Button>
+          <Button Style="{StaticResource CloseWindowButton}" ToolTip="{loc:Loc Key=T_aeccae342e4bd0a70ded}"
+                  Click="CloseWindow_Click">
+            <Path Data="M0,0 L10,10 M10,0 L0,10" Width="10" Height="10"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" />
+          </Button>
+        </StackPanel>
+        <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                   Margin="24,0,0,0" Foreground="{DynamicResource TextBrush}" FontSize="13" FontWeight="SemiBold"
+                   VerticalAlignment="Center" />
+      </DockPanel>
+    </Border>
+    <ScrollViewer Grid.Row="1" Margin="24,14,24,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="0,0,12,8">
         <TextBlock x:Name="OperationTitleText" Text="{loc:Loc Key=T_675299c2d94548a3935b}"
                    FontSize="22" FontWeight="SemiBold" Margin="0,0,0,14" />
@@ -130,7 +180,7 @@
         </Expander>
       </StackPanel>
     </ScrollViewer>
-    <Grid Grid.Row="1" Margin="0,14,0,0">
+    <Grid Grid.Row="2" Margin="24,14,24,24">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
       <Button Content="{loc:Loc Key=T_bb9dbb406dcbd5248bab}" MinHeight="46" Padding="14,8" Margin="0,0,7,0"
               Style="{StaticResource SecondaryButton}" IsCancel="True" />

@@ -62,6 +62,57 @@ public partial class MainWindow
         target.ContextMenu = menu; menu.IsOpen = true;
     }
 
+    private void LibraryCoverDownload_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: Game game } button) return;
+        e.Handled = true;
+        var currentGame = _viewModel.FindLibraryGame(game.Id);
+        if (currentGame is null) return;
+
+        var copies = currentGame.Copies.Where(copy => copy.CanBeInstalledFromLibraryCover)
+            .OrderBy(copy => copy.Store == "Epic" ? 0 : 1)
+            .ThenBy(copy => copy.DisplayLabel, StringComparer.CurrentCultureIgnoreCase)
+            .ToArray();
+        if (copies.Length == 0 || currentGame.IsInstalled) return;
+        if (copies.Length == 1)
+        {
+            RequestLibraryCoverDownload(currentGame.Id, copies[0].Id);
+            return;
+        }
+
+        var menu = new ContextMenu { Padding = new Thickness(1) };
+        foreach (var copy in copies)
+        {
+            var item = new MenuItem
+            {
+                Header = copy.DisplayLabel,
+                Icon = CreateLibraryContextMenuIcon("Descargas")
+            };
+            item.Click += (_, _) => RequestLibraryCoverDownload(currentGame.Id, copy.Id);
+            menu.Items.Add(item);
+        }
+        menu.PlacementTarget = button;
+        menu.Placement = PlacementMode.Top;
+        button.ContextMenu = menu;
+        menu.IsOpen = true;
+    }
+
+    private void RequestLibraryCoverDownload(long gameId, long copyId)
+    {
+        var game = _viewModel.FindLibraryGame(gameId);
+        var copy = game?.Copies.FirstOrDefault(candidate => candidate.Id == copyId && candidate.CanBeInstalledFromLibraryCover);
+        if (game is null || game.IsInstalled || copy is null) return;
+        if (_viewModel.DownloadJobs.Any(job => job.GameCopyId == copy.Id
+            && job.State is "Queued" or "Downloading" or "Paused" or "NeedsAccount" or "NeedsReview" or "SetupPending" or "Failed" or "Canceled"))
+        {
+            _viewModel.SelectedPageIndex = 6;
+            return;
+        }
+        _viewModel.SelectedGame = game;
+        _viewModel.SelectedGameCopy = copy;
+        _viewModel.RequestDownload(game, copy);
+    }
+
     private async void LibraryListGameMenu_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: Game game } target) return;
@@ -84,7 +135,7 @@ public partial class MainWindow
             {
                 try
                 {
-                    var current = _viewModel.Games.FirstOrDefault(candidate => candidate.Id == game.Id);
+                    var current = _viewModel.FindLibraryGame(game.Id);
                     if (current is null) throw new InvalidOperationException(LocalizationService.Translate("El juego ya no está en esta vista. Actualiza la biblioteca."));
                     _viewModel.SelectedGame = current;
                     await action(current);
@@ -113,7 +164,7 @@ public partial class MainWindow
                 ToolTipService.SetShowOnDisabled(item, true);
                 item.Click += async (_, _) =>
                 {
-                    var current = _viewModel.Games.FirstOrDefault(candidate => candidate.Id == game.Id);
+                    var current = _viewModel.FindLibraryGame(game.Id);
                     var selectedCopy = current?.Copies.FirstOrDefault(candidate => candidate.Id == copy.Id);
                     if (current is null || selectedCopy is null) { _viewModel.SetStatusMessage(LocalizationService.Translate("La copia ya no está disponible.")); return; }
                     _viewModel.SelectedGame = current; _viewModel.SelectedGameCopy = selectedCopy;
@@ -137,7 +188,7 @@ public partial class MainWindow
             ToolTipService.SetShowOnDisabled(item, true);
             item.Click += async (_, _) =>
             {
-                var current = _viewModel.Games.FirstOrDefault(candidate => candidate.Id == game.Id);
+                var current = _viewModel.FindLibraryGame(game.Id);
                 var selectedCopy = current?.Copies.FirstOrDefault(candidate => candidate.Id == copy.Id);
                 if (current is null || selectedCopy is null) { _viewModel.SetStatusMessage(LocalizationService.Translate("La copia ya no está disponible.")); return; }
                 _viewModel.SelectedGame = current; _viewModel.SelectedGameCopy = selectedCopy;

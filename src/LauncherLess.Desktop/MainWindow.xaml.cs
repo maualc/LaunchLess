@@ -21,6 +21,8 @@ namespace LauncherLess.Desktop;
 
 public partial class MainWindow : Window
 {
+    private const double MaxConnectionContentWidth = 1200;
+    private const double TwoColumnConnectionBreakpoint = 1000;
     private readonly MainViewModel _viewModel;
     private readonly SteamWebApiClient _steamApi;
     private readonly LibraryStore _store;
@@ -31,6 +33,11 @@ public partial class MainWindow : Window
     private bool _synchronizingLanguageSelection;
     private bool _profileIconReady;
     private bool _desktopSidebarCollapsed;
+    private string _desktopSidebarContentMode = "all";
+    private bool _closeToTrayOnWindowClose = true;
+    private ConsoleAccessibilitySettings _consoleAccessibilitySettings = new();
+    private readonly Dictionary<string, string> _downloadNotificationStates = new(StringComparer.Ordinal);
+    private readonly object _downloadNotificationGate = new();
     public Task Initialization { get; private set; } = Task.CompletedTask;
     private readonly CancellationTokenSource _exitCancellation = new();
     private readonly Forms.NotifyIcon _trayIcon;
@@ -82,6 +89,7 @@ public partial class MainWindow : Window
             new EpicPromotionsOffersProvider());
         _offerPriceWatch = new OfferPriceWatchService(store, _offersCache, _offersCredentials, new IsThereAnyDealOffersProvider());
         _viewModel = new MainViewModel(store, new GameLaunchService(store), steam, steamCredentials, databasePath, offersService);
+        _viewModel.DownloadJobChanged += Downloads_JobChanged;
         InitializeStorefronts();
         LocalizationService.LanguageChanged += LocalizationService_LanguageChanged;
         _viewModel.OffersFeedUpdated += feed => _ = Dispatcher.BeginInvoke(new Action(() => _viewModel.ApplyOffersFeed(feed)));
@@ -113,8 +121,7 @@ public partial class MainWindow : Window
             canSyncAchievements: provider => (provider == "Steam" ? _viewModel.IsSteamConnected : _viewModel.IsEpicConnected));
         _viewModel.OffersManuallyRefreshed += items => _ = RecordManualOfferRefreshAsync(items);
         _trayIcon = CreateTrayIcon();
-        _syncCoordinator.ReconnectRequired += provider => Dispatcher.BeginInvoke(new Action(() =>
-            _trayIcon.ShowBalloonTip(5000, LocalizationService.Translate("Vuelve a conectar tu cuenta"), LocalizationService.Format("La sincronización de {0} necesita que conectes la cuenta.", provider), Forms.ToolTipIcon.Warning)));
+        _syncCoordinator.ReconnectRequired += provider => _ = ShowReconnectNotificationAsync(provider);
         _syncCoordinator.StatusChanged += SyncCoordinator_StatusChanged;
         _syncTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         _syncTimer.Tick += async (_, _) =>
@@ -156,6 +163,7 @@ public partial class MainWindow : Window
             _syncCoordinator.StatusChanged -= SyncCoordinator_StatusChanged;
             LocalizationService.LanguageChanged -= LocalizationService_LanguageChanged;
             _viewModel.OfferEditorialViewAllRequested -= OfferEditorialViewAllRequested;
+            _viewModel.DownloadJobChanged -= Downloads_JobChanged;
             _viewModel.DownloadSetupRequested -= ViewModel_DownloadSetupRequested;
             _viewModel.DownloadScheduleRequested -= ViewModel_DownloadScheduleRequested;
             _viewModel.GogAuthenticationRequested -= ViewModel_GogAuthenticationRequested;
@@ -274,7 +282,7 @@ public partial class MainWindow : Window
     {
         var job = _viewModel.DownloadJobs.FirstOrDefault(candidate => candidate.Id == e.JobId);
         if (job is null) return;
-        var dialog = new DownloadScheduleWindow(job.Title, job.ScheduledForUtc) { Owner = this };
+        var dialog = new DownloadScheduleWindow(job.ScheduledForUtc) { Owner = this };
         if (dialog.ShowDialog() != true) return;
         try { await _viewModel.Downloads.ScheduleAsync(job.Id, dialog.ScheduledForUtc, _exitCancellation.Token); }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
@@ -326,6 +334,7 @@ public partial class MainWindow : Window
         try
         {
             _syncCoordinator.IsPaused = string.Equals(await _store.GetPreferenceAsync("sync.paused"), "true", StringComparison.OrdinalIgnoreCase);
+            SyncPauseToggle.IsChecked = _syncCoordinator.IsPaused;
             if (_syncPauseMenuItem is { } pauseMenu)
             {
                 pauseMenu.Checked = _syncCoordinator.IsPaused;
@@ -337,15 +346,308 @@ public partial class MainWindow : Window
             LanguageCombo.SelectedValue = LocalizationService.NormalizeCode(savedLanguage ?? LocalizationService.CurrentCode);
             StartWithWindowsToggle.IsChecked = StartupRegistryService.IsEnabled();
             StartInTrayToggle.IsChecked = string.Equals(await _store.GetPreferenceAsync("startup.tray"), "true", StringComparison.OrdinalIgnoreCase);
+            _closeToTrayOnWindowClose = !string.Equals(await _store.GetPreferenceAsync("startup.closeToTray"), "false", StringComparison.OrdinalIgnoreCase);
+            CloseToTrayToggle.IsChecked = _closeToTrayOnWindowClose;
+            var sidebarContentMode = await _store.GetPreferenceAsync("desktop.sidebarContent");
+            _desktopSidebarContentMode = string.Equals(sidebarContentMode, "quick", StringComparison.OrdinalIgnoreCase) ? "quick" : "all";
+            DesktopSidebarContentModeCombo.SelectedValue = _desktopSidebarContentMode;
+            SetDesktopSidebarContentMode(_desktopSidebarContentMode);
+
+            InstallFolderInput.Text = await _store.GetPreferenceAsync("downloads.installRoot")
+                ?? Services.Downloads.DownloadQueueManager.DefaultInstallRoot;
+            GogContentLanguageCombo.ItemsSource = DownloadContentLanguage.SupportedCodes.OrderBy(code => code, StringComparer.Ordinal).ToArray();
+            GogContentLanguageCombo.SelectedItem = DownloadContentLanguage.RequireSupported(
+                await _store.GetPreferenceAsync("downloads.language") ?? DownloadContentLanguage.DefaultCode);
+
+            ConsoleStartupToggle.IsChecked = string.Equals(await _store.GetPreferenceAsync("controller.startup"), "true", StringComparison.OrdinalIgnoreCase);
+            var labels = await _store.GetPreferenceAsync("controller.labels");
+            SelectComboItemByTag(ControllerLabelsCombo, string.IsNullOrWhiteSpace(labels) ? "automatic" : labels);
+            _consoleAccessibilitySettings = await ConsoleAccessibilitySettings.LoadAsync(_store);
+            SelectComboItemByTag(NavigationRepeatCombo, ConsoleAccessibilitySettings.RepeatValue(_consoleAccessibilitySettings.NavigationRepeat));
+            SelectComboItemByTag(ConsoleTextScaleCombo, _consoleAccessibilitySettings.TextScale.ToString(CultureInfo.InvariantCulture));
+            SelectComboItemByTag(ConsoleFocusStyleCombo, ConsoleAccessibilitySettings.FocusStyleValue(_consoleAccessibilitySettings.FocusStyle));
+            SelectComboItemByTag(ConsoleFocusColorCombo, ConsoleAccessibilitySettings.FocusColorValue(_consoleAccessibilitySettings.FocusColor));
+            ConsoleBoldTextToggle.IsChecked = _consoleAccessibilitySettings.BoldText;
+            ConsoleHighContrastToggle.IsChecked = _consoleAccessibilitySettings.HighContrast;
+            ConsoleStrongFocusToggle.IsChecked = _consoleAccessibilitySettings.StrongFocus;
+            ConsoleFocusCoverZoomToggle.IsChecked = _consoleAccessibilitySettings.FocusCoverZoom;
+            ConsoleAnimateBackgroundToggle.IsChecked = _consoleAccessibilitySettings.AnimateBackground;
+            ConsoleReducedMotionToggle.IsChecked = string.Equals(await _store.GetPreferenceAsync("controller.reducedMotion"), "true", StringComparison.OrdinalIgnoreCase);
+
+            NotifyReconnectToggle.IsChecked = await ReadBooleanPreferenceAsync("notifications.reconnect", true);
+            NotifyPriceAlertsToggle.IsChecked = await ReadBooleanPreferenceAsync("notifications.priceAlerts", true);
+            NotifyDownloadsCompletedToggle.IsChecked = await ReadBooleanPreferenceAsync("notifications.downloadCompleted", true);
+            NotifyDownloadsFailedToggle.IsChecked = await ReadBooleanPreferenceAsync("notifications.downloadFailed", true);
+            lock (_downloadNotificationGate)
+            {
+                foreach (var job in _viewModel.Downloads.Jobs)
+                    _downloadNotificationStates[job.Id] = job.State;
+            }
+            SettingsCategoryList.SelectedIndex = 0;
+            UpdateSettingsCategoryPage();
+            UpdateInstallStorageSummary();
+            UpdateSettingsConnectionCardLayout();
         }
         finally { _loadingSettings = false; }
+    }
+
+    private void SettingsCategoryList_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateSettingsCategoryPage();
+
+    private void UpdateSettingsCategoryPage()
+    {
+        if (SettingsCategoryPages is null || SettingsCategoryList?.SelectedItem is not ListBoxItem { Tag: string selectedTag }) return;
+        foreach (var page in SettingsCategoryPages.Children.OfType<FrameworkElement>())
+            page.Visibility = string.Equals(page.Tag as string, selectedTag, StringComparison.Ordinal)
+                ? Visibility.Visible : Visibility.Collapsed;
+        SettingsScroll?.ScrollToTop();
+        if (selectedTag == "stores") UpdateSettingsConnectionCardLayout();
+    }
+
+    private void SettingsScroll_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateSettingsConnectionCardLayout();
+
+    private void SettingsConnectionCardsList_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateSettingsConnectionCardLayout();
+
+    private void UpdateSettingsConnectionCardLayout()
+    {
+        if (_viewModel is null || SettingsScroll is null) return;
+        var viewportWidth = SettingsScroll.ViewportWidth > 0 ? SettingsScroll.ViewportWidth : SettingsScroll.ActualWidth;
+        if (double.IsNaN(viewportWidth) || double.IsInfinity(viewportWidth) || viewportWidth <= 0) return;
+        var margin = (Thickness)FindResource("ConnectionCardMargin");
+        _viewModel.ConnectionToolColumns = 1;
+        _viewModel.ConnectionCardWidth = Math.Max(260, Math.Min(900, viewportWidth - margin.Left - margin.Right - 8));
+    }
+
+    private static void SelectComboItemByTag(ComboBox comboBox, string tag)
+    {
+        foreach (var item in comboBox.Items.OfType<ComboBoxItem>())
+        {
+            if (!string.Equals(item.Tag?.ToString(), tag, StringComparison.OrdinalIgnoreCase)) continue;
+            comboBox.SelectedItem = item;
+            return;
+        }
+    }
+
+    private async Task<bool> ReadBooleanPreferenceAsync(string key, bool defaultValue)
+    {
+        var value = await _store.GetPreferenceAsync(key);
+        return value is null ? defaultValue : string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task SaveSettingPreferenceAsync(string key, string value)
+    {
+        try { await _store.SetPreferenceAsync(key, value, _exitCancellation.Token); }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch { _viewModel.SetStatusMessage("No se pudo guardar uno de los ajustes."); }
+    }
+
+    private async void CloseToTrayToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _loadingSettings) return;
+        _closeToTrayOnWindowClose = CloseToTrayToggle.IsChecked == true;
+        await SaveSettingPreferenceAsync("startup.closeToTray", _closeToTrayOnWindowClose ? "true" : "false");
+    }
+
+    private async void SyncPauseToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _loadingSettings) return;
+        _syncCoordinator.IsPaused = SyncPauseToggle.IsChecked == true;
+        if (_syncPauseMenuItem is { } pauseMenu)
+        {
+            pauseMenu.Checked = _syncCoordinator.IsPaused;
+            pauseMenu.Text = LocalizationService.Translate(_syncCoordinator.IsPaused
+                ? "Reanudar sincronización automática" : "Pausar sincronización automática");
+        }
+        await SaveSettingPreferenceAsync("sync.paused", _syncCoordinator.IsPaused ? "true" : "false");
+    }
+
+    private async void SyncNow_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await _syncCoordinator.SyncNowAsync(_exitCancellation.Token);
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo completar la sincronización: {0}", LocalizationService.Translate(error.Message)));
+        }
+    }
+
+    private void ManageConnections_Click(object sender, RoutedEventArgs e) => _viewModel.SelectedPageIndex = 3;
+
+    private void OpenDownloads_Click(object sender, RoutedEventArgs e) => _viewModel.SelectedPageIndex = 6;
+
+    private async void ChangeInstallRoot_Click(object sender, RoutedEventArgs e)
+    {
+        using var dialog = new Forms.FolderBrowserDialog
+        {
+            Description = LocalizationService.Translate("Choose the default folder for managed installs."),
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = true
+        };
+        try
+        {
+            if (Directory.Exists(InstallFolderInput.Text)) dialog.SelectedPath = InstallFolderInput.Text;
+            if (dialog.ShowDialog() != Forms.DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath)) return;
+            var selectedPath = Path.GetFullPath(dialog.SelectedPath);
+            InstallFolderInput.Text = selectedPath;
+            await SaveSettingPreferenceAsync("downloads.installRoot", selectedPath);
+            UpdateInstallStorageSummary();
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, error.Message, LocalizationService.Translate("Could not change folder"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void UpdateInstallStorageSummary()
+    {
+        if (InstallStorageSummary is null) return;
+        try
+        {
+            var path = Path.GetFullPath(InstallFolderInput.Text);
+            var root = Path.GetPathRoot(path);
+            if (string.IsNullOrWhiteSpace(root)) { InstallStorageSummary.Text = ""; return; }
+            var freeGigabytes = new DriveInfo(root).AvailableFreeSpace / 1073741824d;
+            InstallStorageSummary.Text = LocalizationService.Format("Free space on {0}: {1} GB",
+                root.TrimEnd(Path.DirectorySeparatorChar), freeGigabytes.ToString("0.##", CultureInfo.CurrentCulture));
+        }
+        catch (Exception)
+        {
+            InstallStorageSummary.Text = "";
+        }
+    }
+
+    private async void GogContentLanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _loadingSettings || GogContentLanguageCombo.SelectedItem is not string language) return;
+        await SaveSettingPreferenceAsync("downloads.language", language);
+    }
+
+    private async void ConsoleStartupToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _loadingSettings) return;
+        await SaveSettingPreferenceAsync("controller.startup", ConsoleStartupToggle.IsChecked == true ? "true" : "false");
+    }
+
+    private async void ControllerSettingsCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _loadingSettings || sender is not ComboBox comboBox
+            || comboBox.SelectedItem is not ComboBoxItem { Tag: not null } selected) return;
+        var key = comboBox.Name switch
+        {
+            nameof(ControllerLabelsCombo) => "controller.labels",
+            nameof(NavigationRepeatCombo) => ConsoleAccessibilitySettings.NavigationRepeatKey,
+            _ => null
+        };
+        if (key is not null) await SaveSettingPreferenceAsync(key, selected.Tag.ToString() ?? "");
+    }
+
+    private async void ConsoleAccessibilityCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _loadingSettings || sender is not ComboBox comboBox
+            || comboBox.SelectedItem is not ComboBoxItem { Tag: not null } selected) return;
+        var value = selected.Tag.ToString() ?? "";
+        var key = comboBox.Name switch
+        {
+            nameof(ConsoleTextScaleCombo) => ConsoleAccessibilitySettings.TextScaleKey,
+            nameof(ConsoleFocusStyleCombo) => ConsoleAccessibilitySettings.FocusStyleKey,
+            nameof(ConsoleFocusColorCombo) => ConsoleAccessibilitySettings.FocusColorKey,
+            _ => null
+        };
+        if (key is null) return;
+        _consoleAccessibilitySettings = comboBox.Name switch
+        {
+            nameof(ConsoleTextScaleCombo) when int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var scale)
+                => _consoleAccessibilitySettings with { TextScale = ConsoleAccessibilitySettings.ParseTextScale(scale.ToString(CultureInfo.InvariantCulture)) },
+            nameof(ConsoleFocusStyleCombo) => _consoleAccessibilitySettings with { FocusStyle = ConsoleAccessibilitySettings.ParseFocusStyle(value) },
+            nameof(ConsoleFocusColorCombo) => _consoleAccessibilitySettings with { FocusColor = ConsoleAccessibilitySettings.ParseFocusColor(value) },
+            _ => _consoleAccessibilitySettings
+        };
+        await SaveSettingPreferenceAsync(key, value);
+    }
+
+    private async void ConsoleAccessibilityToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _loadingSettings || sender is not CheckBox checkBox) return;
+        var value = checkBox.IsChecked == true;
+        var key = checkBox.Name switch
+        {
+            nameof(ConsoleBoldTextToggle) => ConsoleAccessibilitySettings.BoldTextKey,
+            nameof(ConsoleHighContrastToggle) => ConsoleAccessibilitySettings.HighContrastKey,
+            nameof(ConsoleStrongFocusToggle) => ConsoleAccessibilitySettings.StrongFocusKey,
+            nameof(ConsoleFocusCoverZoomToggle) => ConsoleAccessibilitySettings.FocusCoverZoomKey,
+            nameof(ConsoleAnimateBackgroundToggle) => ConsoleAccessibilitySettings.AnimateBackgroundKey,
+            nameof(ConsoleReducedMotionToggle) => "controller.reducedMotion",
+            _ => null
+        };
+        if (key is null) return;
+        _consoleAccessibilitySettings = checkBox.Name switch
+        {
+            nameof(ConsoleBoldTextToggle) => _consoleAccessibilitySettings with { BoldText = value },
+            nameof(ConsoleHighContrastToggle) => _consoleAccessibilitySettings with { HighContrast = value },
+            nameof(ConsoleStrongFocusToggle) => _consoleAccessibilitySettings with { StrongFocus = value },
+            nameof(ConsoleFocusCoverZoomToggle) => _consoleAccessibilitySettings with { FocusCoverZoom = value },
+            nameof(ConsoleAnimateBackgroundToggle) => _consoleAccessibilitySettings with { AnimateBackground = value },
+            _ => _consoleAccessibilitySettings
+        };
+        await SaveSettingPreferenceAsync(key, value ? "true" : "false");
+    }
+
+    private async void NotificationToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _loadingSettings || sender is not CheckBox checkBox) return;
+        var key = checkBox.Name switch
+        {
+            nameof(NotifyReconnectToggle) => "notifications.reconnect",
+            nameof(NotifyPriceAlertsToggle) => "notifications.priceAlerts",
+            nameof(NotifyDownloadsCompletedToggle) => "notifications.downloadCompleted",
+            nameof(NotifyDownloadsFailedToggle) => "notifications.downloadFailed",
+            _ => null
+        };
+        if (key is not null) await SaveSettingPreferenceAsync(key, checkBox.IsChecked == true ? "true" : "false");
+    }
+
+    private async Task ShowReconnectNotificationAsync(string provider)
+    {
+        if (!await ReadBooleanPreferenceAsync("notifications.reconnect", true) || _exitCancellation.IsCancellationRequested) return;
+        await Dispatcher.InvokeAsync(() => _trayIcon.ShowBalloonTip(5000,
+            LocalizationService.Translate("Vuelve a conectar tu cuenta"),
+            LocalizationService.Format("La sincronización de {0} necesita que conectes la cuenta.", provider),
+            Forms.ToolTipIcon.Warning));
+    }
+
+    private void Downloads_JobChanged(DownloadJob job)
+    {
+        string? previous;
+        lock (_downloadNotificationGate)
+        {
+            _downloadNotificationStates.TryGetValue(job.Id, out previous);
+            _downloadNotificationStates[job.Id] = job.State;
+        }
+        if (previous is null || previous == job.State) return;
+        if (job.State == "Completed" && previous is "Queued" or "Downloading" or "SetupPending")
+            _ = ShowDownloadNotificationAsync(job.Title, completed: true);
+        else if (job.State == "Failed" && previous is "Queued" or "Downloading" or "Paused" or "SetupPending")
+            _ = ShowDownloadNotificationAsync(job.Title, completed: false);
+    }
+
+    private async Task ShowDownloadNotificationAsync(string title, bool completed)
+    {
+        var key = completed ? "notifications.downloadCompleted" : "notifications.downloadFailed";
+        if (!await ReadBooleanPreferenceAsync(key, true) || _exitCancellation.IsCancellationRequested) return;
+        await Dispatcher.InvokeAsync(() => _trayIcon.ShowBalloonTip(6000,
+            LocalizationService.Translate(completed ? "Download finished" : "Download failed"),
+            LocalizationService.Format(completed ? "Download finished: {0}" : "Download failed: {0}", title),
+            completed ? Forms.ToolTipIcon.Info : Forms.ToolTipIcon.Error));
     }
 
     private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (_allowExit && _sessionsStopped) return;
         e.Cancel = true;
-        if (!_allowExit) { Hide(); UpdateOfferCarouselTimer(); return; }
+        if (!_allowExit && _closeToTrayOnWindowClose) { Hide(); UpdateOfferCarouselTimer(); return; }
+        _allowExit = true;
         if (_closingSessions) return;
         _closingSessions = true;
         Dispatcher.BeginInvoke(new Action(async () =>
@@ -412,6 +714,8 @@ public partial class MainWindow : Window
             _storefrontView.ActivatePresentation();
             _ = _storefrontView.EnsureInitialPageAsync();
         }
+        if (_viewModel.SelectedPageIndex == 3) UpdateConnectionCardLayout();
+        if (_viewModel.SelectedPageIndex == 2) UpdateSettingsConnectionCardLayout();
         UpdateOfferCarouselTimer();
     }
 
@@ -634,6 +938,15 @@ public partial class MainWindow : Window
         if (IsLoaded && !_loadingSettings && SyncIntervalCombo.SelectedItem is string hours) await _store.SetPreferenceAsync("sync.intervalHours", hours);
     }
 
+    private async void DesktopSidebarContentMode_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _loadingSettings || DesktopSidebarContentModeCombo.SelectedValue is not string mode) return;
+        SetDesktopSidebarContentMode(mode);
+        try { await _store.SetPreferenceAsync("desktop.sidebarContent", _desktopSidebarContentMode, _exitCancellation.Token); }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch { _viewModel.SetStatusMessage("No se pudo guardar uno de los ajustes."); }
+    }
+
     private async void LanguageCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (!IsLoaded || _loadingSettings || _synchronizingLanguageSelection || LanguageCombo.SelectedValue is not string code) return;
@@ -696,10 +1009,34 @@ public partial class MainWindow : Window
         _viewModel.DensityPreference = "comfortable";
         _viewModel.SelectedSort = "alphabetical";
         _viewModel.ShowRecent = _viewModel.ShowShelf = _viewModel.ShowStats = true;
+        DesktopSidebarContentModeCombo.SelectedValue = "all";
+        SetDesktopSidebarContentMode("all");
         AutoSyncToggle.IsChecked = true; SyncIntervalCombo.SelectedItem = "4";
         StartWithWindowsToggle.IsChecked = false; StartInTrayToggle.IsChecked = false;
+        CloseToTrayToggle.IsChecked = true; _closeToTrayOnWindowClose = true;
         _syncCoordinator.IsPaused = false;
+        SyncPauseToggle.IsChecked = false;
         if (_syncPauseMenuItem is { } pauseMenu) { pauseMenu.Checked = false; pauseMenu.Text = LocalizationService.Translate("Pausar sincronización automática"); }
+        ConsoleStartupToggle.IsChecked = false;
+        _consoleAccessibilitySettings = new ConsoleAccessibilitySettings();
+        SelectComboItemByTag(ControllerLabelsCombo, "automatic");
+        SelectComboItemByTag(NavigationRepeatCombo, "normal");
+        SelectComboItemByTag(ConsoleTextScaleCombo, "100");
+        SelectComboItemByTag(ConsoleFocusStyleCombo, "frame");
+        SelectComboItemByTag(ConsoleFocusColorCombo, "blue");
+        ConsoleBoldTextToggle.IsChecked = false;
+        ConsoleHighContrastToggle.IsChecked = false;
+        ConsoleStrongFocusToggle.IsChecked = false;
+        ConsoleReducedMotionToggle.IsChecked = false;
+        ConsoleFocusCoverZoomToggle.IsChecked = true;
+        ConsoleAnimateBackgroundToggle.IsChecked = true;
+        NotifyReconnectToggle.IsChecked = true;
+        NotifyPriceAlertsToggle.IsChecked = true;
+        NotifyDownloadsCompletedToggle.IsChecked = true;
+        NotifyDownloadsFailedToggle.IsChecked = true;
+        InstallFolderInput.Text = Services.Downloads.DownloadQueueManager.DefaultInstallRoot;
+        GogContentLanguageCombo.SelectedItem = DownloadContentLanguage.DefaultCode;
+        _viewModel.EpicOnlyInstalled = false;
         _loadingSettings = false;
         try { StartupRegistryService.SetEnabled(false, false); }
         catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo cambiar el inicio de Windows", MessageBoxButton.OK, MessageBoxImage.Warning); }
@@ -708,6 +1045,29 @@ public partial class MainWindow : Window
         await _store.SetPreferenceAsync("sync.paused", "false");
         await _store.SetPreferenceAsync("startup.enabled", "false");
         await _store.SetPreferenceAsync("startup.tray", "false");
+        await _store.SetPreferenceAsync("startup.closeToTray", "true");
+        await _store.SetPreferenceAsync("desktop.sidebarContent", "all");
+        await _store.SetPreferenceAsync("controller.startup", "false");
+        await _store.SetPreferenceAsync("controller.labels", "automatic");
+        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.TextScaleKey, "100");
+        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.BoldTextKey, "false");
+        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.HighContrastKey, "false");
+        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.StrongFocusKey, "false");
+        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.FocusCoverZoomKey, "true");
+        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.AnimateBackgroundKey, "true");
+        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.NavigationRepeatKey, "normal");
+        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.FocusStyleKey, "frame");
+        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.FocusColorKey, "blue");
+        await _store.SetPreferenceAsync("controller.reducedMotion", "false");
+        await _store.SetPreferenceAsync("notifications.reconnect", "true");
+        await _store.SetPreferenceAsync("notifications.priceAlerts", "true");
+        await _store.SetPreferenceAsync("notifications.downloadCompleted", "true");
+        await _store.SetPreferenceAsync("notifications.downloadFailed", "true");
+        await _store.SetPreferenceAsync("downloads.installRoot", Services.Downloads.DownloadQueueManager.DefaultInstallRoot);
+        await _store.SetPreferenceAsync("downloads.language", DownloadContentLanguage.DefaultCode);
+        await _viewModel.Downloads.SetQueuePausedAsync(false);
+        await _viewModel.Downloads.SetMaxDownloadBytesPerSecondAsync(0);
+        UpdateInstallStorageSummary();
         _viewModel.SetStatusMessage("Se restauraron los ajustes predeterminados.");
     }
 
@@ -843,6 +1203,35 @@ public partial class MainWindow : Window
         Grid.SetColumn(DesktopDownloadsButton, 0);
         Grid.SetColumnSpan(DesktopDownloadsButton, collapsed ? 3 : 1);
         DesktopSidebarActionSeparator.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        SetDesktopSidebarContentMode(_desktopSidebarContentMode);
+    }
+
+    private void SetDesktopSidebarContentMode(string? mode)
+    {
+        _desktopSidebarContentMode = string.Equals(mode, "quick", StringComparison.OrdinalIgnoreCase) ? "quick" : "all";
+        var visible = !_desktopSidebarCollapsed;
+        DesktopSidebarAllGamesPanel.Visibility = visible && _desktopSidebarContentMode == "all" ? Visibility.Visible : Visibility.Collapsed;
+        DesktopSidebarQuickLaunchPanel.Visibility = visible && _desktopSidebarContentMode == "quick" ? Visibility.Visible : Visibility.Collapsed;
+        DesktopSidebarCollapsedRecentPanel.Visibility = _desktopSidebarCollapsed ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void DesktopQuickLaunch_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not FrameworkElement { DataContext: Game game }) return;
+        var current = _viewModel.FindLibraryGame(game.Id);
+        var copy = current?.Copies
+            .OrderByDescending(candidate => candidate.IsInstalled)
+            .ThenByDescending(candidate => candidate.LastPlayedAtUtc)
+            .FirstOrDefault();
+        if (current is null || copy is null)
+        {
+            _viewModel.SetStatusMessage(LocalizationService.Translate("No available copy"));
+            return;
+        }
+        _viewModel.SelectedGame = current;
+        _viewModel.SelectedGameCopy = copy;
+        await _viewModel.LaunchGameCommand.ExecuteAsync();
     }
 
     private void ClearOfferSearch_Click(object sender, RoutedEventArgs e)
@@ -1192,10 +1581,29 @@ public partial class MainWindow : Window
 
     private void ConnectionsScroll_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var available = Math.Min(1200, e.NewSize.Width);
-        var columns = available >= 1000 ? 2 : 1;
+        UpdateConnectionCardLayout();
+    }
+
+    private void ConnectionsScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, ConnectionsScroll) && e.ViewportWidthChange != 0)
+            UpdateConnectionCardLayout();
+    }
+
+    private void UpdateConnectionCardLayout()
+    {
+        var viewportWidth = ConnectionsScroll.ViewportWidth > 0
+            ? ConnectionsScroll.ViewportWidth
+            : ConnectionsScroll.ActualWidth;
+        if (double.IsNaN(viewportWidth) || double.IsInfinity(viewportWidth) || viewportWidth <= 0) return;
+
+        var available = Math.Min(MaxConnectionContentWidth, viewportWidth);
+        var columns = available >= TwoColumnConnectionBreakpoint ? 2 : 1;
+        var cardMargin = (Thickness)FindResource("ConnectionCardMargin");
+        var horizontalMargins = cardMargin.Left + cardMargin.Right;
+        var cardWidth = (available - horizontalMargins * columns) / columns;
         _viewModel.ConnectionToolColumns = columns;
-        _viewModel.ConnectionCardWidth = Math.Max(260, columns == 2 ? (available - 28) / 2 : available - 14);
+        _viewModel.ConnectionCardWidth = Math.Max(260, cardWidth);
     }
 
     private async void DisconnectSteam_Click(object sender, RoutedEventArgs e)

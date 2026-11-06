@@ -176,6 +176,7 @@ public sealed partial class MainViewModel
     public event EventHandler<DownloadSetupRequestedEventArgs>? DownloadSetupRequested;
     public event EventHandler? GogAuthenticationRequested;
     public event EventHandler<DownloadScheduleRequestedEventArgs>? DownloadScheduleRequested;
+    public event Action<DownloadJob>? DownloadJobChanged;
 
     public async Task InitializeDownloadsAsync(CancellationToken ct = default)
     {
@@ -379,6 +380,7 @@ public sealed partial class MainViewModel
 
     private void Downloads_JobChanged(DownloadJob job)
     {
+        DownloadJobChanged?.Invoke(job);
         void Apply()
         {
             var existing = DownloadJobs.FirstOrDefault(candidate => candidate.Id == job.Id);

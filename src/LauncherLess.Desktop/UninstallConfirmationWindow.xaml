@@ -5,7 +5,8 @@
         xmlns:automation="clr-namespace:System.Windows.Automation;assembly=PresentationCore"
         Title="{loc:Loc Key=T_a2dc151a810a0a189dce}" Width="520" MinWidth="480" SizeToContent="Height" MaxHeight="620"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" UseLayoutRounding="True"
+        Foreground="{DynamicResource TextBrush}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        FontFamily="Segoe UI" UseLayoutRounding="True"
         SnapsToDevicePixels="True" AutomationProperties.Name="{loc:Loc Key=T_a2dc151a810a0a189dce}"
         Loaded="Window_Loaded" PreviewKeyDown="Window_PreviewKeyDown">
   <Window.Resources>

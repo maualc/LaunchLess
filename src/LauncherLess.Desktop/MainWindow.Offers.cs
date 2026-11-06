@@ -95,14 +95,18 @@ public partial class MainWindow
         try
         {
             var pending = await _offerPriceWatch.GetPendingNotificationsAsync(cancellationToken);
+            var notificationsEnabled = await ReadBooleanPreferenceAsync("notifications.priceAlerts", true);
             await Dispatcher.InvokeAsync(async () =>
             {
                 foreach (var notification in pending)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var title = TruncateBalloon(notification.Title, 63);
-                    var message = TruncateBalloon(notification.Message, 240);
-                    _trayIcon.ShowBalloonTip(7000, title, message, Forms.ToolTipIcon.Info);
+                    if (notificationsEnabled)
+                    {
+                        var title = TruncateBalloon(notification.Title, 63);
+                        var message = TruncateBalloon(notification.Message, 240);
+                        _trayIcon.ShowBalloonTip(7000, title, message, Forms.ToolTipIcon.Info);
+                    }
                     await _offerPriceWatch.MarkNotificationDeliveredAsync(notification, cancellationToken);
                 }
             }).Task.Unwrap();

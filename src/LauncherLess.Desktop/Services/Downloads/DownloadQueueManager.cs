@@ -744,6 +744,10 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             }
             finally { if (engine == "Legendary") await SyncLegendarySessionAsync(directory, CancellationToken.None); }
             if (exit != 0) throw new InvalidOperationException("El motor no pudo iniciar el juego.");
+            // A managed launcher can hand the game to a process that is outside the tracked tree.
+            // Persist the successful launch as recent even when that prevents session observation.
+            await _store.RecordManagedLaunchAsync(game.Id, copy.Id, copy.Store, receipt.AccountExternalId,
+                receipt.LibraryIdentity, ct);
             return true;
         }, ct);
     }

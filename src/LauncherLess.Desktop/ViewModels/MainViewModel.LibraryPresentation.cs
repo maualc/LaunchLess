@@ -97,11 +97,30 @@ public sealed partial class MainViewModel
         Replace(SidebarCategories, groups);
         RefreshSidebarEntries();
     }
+    private void RebuildDesktopSidebarGroups(IReadOnlyList<Game> games)
+    {
+        var groups = new List<SidebarCategory>
+        {
+            new("favorites", LocalizationService.Translate("Favoritos"), games.Where(game => game.IsFavorite).ToArray(), !_collapsedGroups.Contains("favorites"), DesktopGroupExpandedChanged),
+            new("all", LocalizationService.Translate("Todos"), games, !_collapsedGroups.Contains("all"), DesktopGroupExpandedChanged)
+        };
+        Replace(DesktopSidebarEntries, groups.SelectMany(group => new object[] { group }.Concat(group.IsExpanded ? group.Games.Cast<object>() : [])));
+    }
+    private void DesktopGroupExpandedChanged(string key, bool expanded)
+    {
+        if (expanded) _collapsedGroups.Remove(key); else _collapsedGroups.Add(key);
+        RebuildDesktopSidebarGroups(DesktopSidebarGames.ToArray());
+        PersistCollapsedGroups();
+    }
     private void RefreshSidebarEntries() => Replace(SidebarEntries, SidebarCategories.SelectMany(group => new object[] { group }.Concat(group.IsExpanded ? group.Games.Cast<object>() : [])));
     private void GroupExpandedChanged(string key, bool expanded)
     {
         if (expanded) _collapsedGroups.Remove(key); else _collapsedGroups.Add(key);
         RefreshSidebarEntries();
+        PersistCollapsedGroups();
+    }
+    private void PersistCollapsedGroups()
+    {
         var json = JsonSerializer.Serialize(_collapsedGroups);
         _groupSave = SaveGroupsAfterAsync(_groupSave, json);
     }
