@@ -72,6 +72,8 @@ public sealed partial class MainViewModel
 
     public DownloadQueueManager Downloads => _downloads;
     public GameInstallCapability GetCopyActionCapability(GameCopy copy) => _gameActions.GetActionCapability(copy);
+    public LibraryCoverAction GetLibraryCoverAction(GameCopy copy, string title) => _gameActions.GetLibraryCoverAction(copy, title);
+    public Task OpenLibraryCoverTargetAsync(LibraryCoverAction action, CancellationToken cancellationToken = default) => _gameActions.OpenLibraryCoverTargetAsync(action, cancellationToken);
     private bool CanLaunchSelectedAction() => SelectedGame is not null && SelectedGameCopy is { } copy
         && _gameActions.GetActionCapability(copy).Available;
     public ObservableCollection<DownloadJob> DownloadJobs { get; } = [];

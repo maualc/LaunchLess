@@ -15,6 +15,12 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Contains("--game-install"))
+        {
+            try { RunGameInstallChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} game installation checks."); return 0; }
+            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
+        if (args.Contains("--cover-actions-ui")) return RunCoverActionUiChecks();
         if (args.Contains("--amazon-validation")) return RunAmazonValidation();
         if (args.Contains("--amazon-downloads"))
         {

@@ -20,26 +20,6 @@ public partial class MainWindow
     private long? _detailGameId;
     private int _detailViewGeneration;
 
-    private void LibraryCoverArtwork_MouseEnter(object sender, MouseEventArgs e) => UpdateLibraryCoverDownloadButton(sender);
-
-    private void LibraryCoverArtwork_MouseLeave(object sender, MouseEventArgs e) => UpdateLibraryCoverDownloadButton(sender);
-
-    private void LibraryCoverArtwork_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => UpdateLibraryCoverDownloadButton(sender);
-
-    private void LibraryCoverArtwork_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => UpdateLibraryCoverDownloadButton(sender);
-
-    private static void UpdateLibraryCoverDownloadButton(object sender)
-    {
-        if (sender is not Grid artworkArea) return;
-        var downloadButton = artworkArea.Children.OfType<Button>()
-            .FirstOrDefault(button => button.Name == "LibraryCoverDownloadButton");
-        if (downloadButton is null) return;
-
-        var shouldShow = artworkArea.IsMouseOver || artworkArea.IsKeyboardFocusWithin;
-        var canDownload = artworkArea.DataContext is Game game && game.HasDownloadableEpicOrGogCopy;
-        downloadButton.Visibility = shouldShow && canDownload ? Visibility.Visible : Visibility.Collapsed;
-    }
-
     private void SelectedGameScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (sender is not ScrollViewer scroll || e.Delta == 0) return;
@@ -83,6 +63,21 @@ public partial class MainWindow
         target.ContextMenu = menu; menu.IsOpen = true;
     }
 
+    private void LibraryCoverDownload_ToolTipOpening(object sender, ToolTipEventArgs e)
+    {
+        if (sender is not Button { DataContext: Game game } button) return;
+        var copies = game.Copies.Where(copy => !copy.IsRetired && !copy.IsInstalled).ToArray();
+        var label = copies.Length switch
+        {
+            0 => "Edit game source",
+            1 when _viewModel.DownloadJobs.Any(job => job.GameCopyId == copies[0].Id && job.State is "Queued" or "Downloading" or "Paused" or "NeedsAccount" or "NeedsReview" or "SetupPending" or "Failed") => "Open Downloads",
+            1 => _viewModel.GetLibraryCoverAction(copies[0], game.Title).Label,
+            _ => "Choose installation platform"
+        };
+        button.ToolTip = LocalizationService.Translate(label);
+        System.Windows.Automation.AutomationProperties.SetName(button, LocalizationService.Translate(label));
+    }
+
     private void LibraryCoverDownload_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: Game game } button) return;
@@ -90,14 +85,21 @@ public partial class MainWindow
         var currentGame = _viewModel.FindLibraryGame(game.Id);
         if (currentGame is null) return;
 
-        var copies = currentGame.Copies.Where(copy => copy.CanBeInstalledFromLibraryCover)
-            .OrderBy(copy => copy.Store == "Epic" ? 0 : 1)
+        var copies = currentGame.Copies.Where(copy => !copy.IsRetired && !copy.IsInstalled)
+            .OrderBy(copy => _viewModel.GetLibraryCoverAction(copy, currentGame.Title).Kind is "managed" or "reconnect" ? 0 : 1)
             .ThenBy(copy => copy.DisplayLabel, StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
-        if (copies.Length == 0 || currentGame.IsInstalled) return;
+        if (currentGame.IsInstalled) return;
+        if (copies.Length == 0)
+        {
+            _viewModel.SelectedGame = currentGame;
+            MessageBox.Show(this, LocalizationService.Format("No download destination is available for {0}. Edit the game source.", currentGame.Title), LocalizationService.Translate("Edit game source"), MessageBoxButton.OK, MessageBoxImage.Information);
+            _viewModel.EditGameCommand.Execute(null);
+            return;
+        }
         if (copies.Length == 1)
         {
-            RequestLibraryCoverDownload(currentGame.Id, copies[0].Id);
+            _ = RequestLibraryCoverDownloadAsync(currentGame.Id, copies[0].Id);
             return;
         }
 
@@ -106,32 +108,60 @@ public partial class MainWindow
         {
             var item = new MenuItem
             {
-                Header = copy.DisplayLabel,
+                Header = copy.DisplayLabel + " · " + LocalizationService.Translate(_viewModel.GetLibraryCoverAction(copy, currentGame.Title).Label),
                 Icon = CreateLibraryContextMenuIcon("Descargas")
             };
-            item.Click += (_, _) => RequestLibraryCoverDownload(currentGame.Id, copy.Id);
+            item.Click += async (_, _) => await RequestLibraryCoverDownloadAsync(currentGame.Id, copy.Id);
             menu.Items.Add(item);
         }
         menu.PlacementTarget = button;
         menu.Placement = PlacementMode.Top;
         button.ContextMenu = menu;
         menu.IsOpen = true;
+        if (menu.Items[0] is MenuItem first) first.Focus();
     }
 
-    private void RequestLibraryCoverDownload(long gameId, long copyId)
+    private async Task RequestLibraryCoverDownloadAsync(long gameId, long copyId)
     {
         var game = _viewModel.FindLibraryGame(gameId);
-        var copy = game?.Copies.FirstOrDefault(candidate => candidate.Id == copyId && candidate.CanBeInstalledFromLibraryCover);
+        var copy = game?.Copies.FirstOrDefault(candidate => candidate.Id == copyId && !candidate.IsRetired && !candidate.IsInstalled);
         if (game is null || game.IsInstalled || copy is null) return;
         if (_viewModel.DownloadJobs.Any(job => job.GameCopyId == copy.Id
-            && job.State is "Queued" or "Downloading" or "Paused" or "NeedsAccount" or "NeedsReview" or "SetupPending" or "Failed" or "Canceled"))
+            && job.State is "Queued" or "Downloading" or "Paused" or "NeedsAccount" or "NeedsReview" or "SetupPending" or "Failed"))
         {
             _viewModel.SelectedPageIndex = 6;
             return;
         }
-        _viewModel.SelectedGame = game;
-        _viewModel.SelectedGameCopy = copy;
-        _viewModel.RequestDownload(game, copy);
+        try
+        {
+            _viewModel.SelectedGame = game;
+            _viewModel.SelectedGameCopy = copy;
+            var action = _viewModel.GetLibraryCoverAction(copy, game.Title);
+            switch (action.Kind)
+            {
+                case "managed": _viewModel.RequestDownload(game, copy); break;
+                case "external": await _viewModel.OpenLibraryCoverTargetAsync(action, _exitCancellation.Token); break;
+                case "reconnect":
+                    _viewModel.SelectedPageIndex = 3;
+                    _viewModel.SetStatusMessage(LocalizationService.Translate("Reconnect the account to install this game."));
+                    break;
+                case "edit": _viewModel.EditGameCommand.Execute(null); break;
+                case "client" when action.Provider is "EA" or "EA app" or "Ubisoft" or "Rockstar" or "Rockstar Games":
+                    MessageBox.Show(this, LocalizationService.Format("Find {0} in the platform library.", game.Title), LocalizationService.Translate("Open platform library"), MessageBoxButton.OK, MessageBoxImage.Information);
+                    await OpenOfficialStoreClientAsync(action.Provider switch { "Rockstar Games" => "Rockstar", "EA app" => "EA", _ => action.Provider });
+                    break;
+                case "client" when action.Target is not null:
+                    MessageBox.Show(this, LocalizationService.Format("Find {0} in the platform library.", game.Title), LocalizationService.Translate("Open platform library"), MessageBoxButton.OK, MessageBoxImage.Information);
+                    await _viewModel.OpenLibraryCoverTargetAsync(action, _exitCancellation.Token);
+                    break;
+                default:
+                    MessageBox.Show(this, LocalizationService.Format("No download destination is available for {0}. Edit the game source.", game.Title), LocalizationService.Translate("Edit game source"), MessageBoxButton.OK, MessageBoxImage.Information);
+                    _viewModel.EditGameCommand.Execute(null);
+                    break;
+            }
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error) { MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("Descargas"), MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     private async void LibraryListGameMenu_Click(object sender, RoutedEventArgs e)

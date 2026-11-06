@@ -80,13 +80,15 @@
       <Setter Property="Visibility" Value="Collapsed" />
       <Setter Property="ToolTip" Value="{loc:Loc Key=T_5463cd0e293002f5d997}" />
       <Setter Property="AutomationProperties.Name" Value="{loc:Loc Key=T_5463cd0e293002f5d997}" />
+      <Style.Triggers>
+        <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding IsInstalled}" Value="False" /><Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger>
+        <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding IsInstalled}" Value="False" /><Condition Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger>
+      </Style.Triggers>
     </Style>
     <DataTemplate x:Key="CoverCard" DataType="{x:Type models:Game}">
       <Grid Width="{DynamicResource LibraryCoverWidth}" Margin="0,0,16,20">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-        <Grid Grid.Row="0" Height="{DynamicResource LibraryCoverHeight}"
-              MouseEnter="LibraryCoverArtwork_MouseEnter" MouseLeave="LibraryCoverArtwork_MouseLeave"
-              GotKeyboardFocus="LibraryCoverArtwork_GotKeyboardFocus" LostKeyboardFocus="LibraryCoverArtwork_LostKeyboardFocus">
+        <Grid Grid.Row="0" Height="{DynamicResource LibraryCoverHeight}" Background="Transparent">
           <Button Style="{StaticResource NavigationButton}" Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
                   Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ContextMenuOpening="SidebarGame_ContextMenuOpening">
             <Border Height="{DynamicResource LibraryCoverHeight}" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" CornerRadius="2">
@@ -97,9 +99,9 @@
               </Grid>
             </Border>
           </Button>
-          <Button x:Name="LibraryCoverDownloadButton" Style="{StaticResource LibraryCoverDownloadButton}" Click="LibraryCoverDownload_Click" ContextMenuOpening="SidebarGame_ContextMenuOpening" Panel.ZIndex="1">
+          <Button x:Name="LibraryCoverDownloadButton" Style="{StaticResource LibraryCoverDownloadButton}" Click="LibraryCoverDownload_Click" ToolTipOpening="LibraryCoverDownload_ToolTipOpening" ContextMenuOpening="SidebarGame_ContextMenuOpening" Panel.ZIndex="1">
             <Path Data="M12,2 L12,14 M7,9 L12,14 L17,9 M4,17 L4,21 L20,21 L20,17" Width="18" Height="18"
-                  Stretch="Uniform" Stroke="{DynamicResource TextBrush}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                  Stretch="Uniform" Stroke="#F2F5F8" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
           </Button>
         </Grid>
         <Button Grid.Row="1" Style="{StaticResource NavigationButton}" Padding="0" Margin="0,8,0,0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
@@ -114,8 +116,7 @@
     <DataTemplate x:Key="LibraryGridCoverCard" DataType="{x:Type models:Game}">
       <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-        <Grid Grid.Row="0" MouseEnter="LibraryCoverArtwork_MouseEnter" MouseLeave="LibraryCoverArtwork_MouseLeave"
-              GotKeyboardFocus="LibraryCoverArtwork_GotKeyboardFocus" LostKeyboardFocus="LibraryCoverArtwork_LostKeyboardFocus">
+        <Grid Grid.Row="0" Background="Transparent">
           <Button Style="{StaticResource NavigationButton}" Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
                   Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ContextMenuOpening="SidebarGame_ContextMenuOpening">
             <layout:CoverAspectBorder HeightToWidthRatio="1.5" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" CornerRadius="2">
@@ -127,9 +128,9 @@
               </Grid>
             </layout:CoverAspectBorder>
           </Button>
-          <Button x:Name="LibraryCoverDownloadButton" Style="{StaticResource LibraryCoverDownloadButton}" Click="LibraryCoverDownload_Click" ContextMenuOpening="SidebarGame_ContextMenuOpening" Panel.ZIndex="1">
+          <Button x:Name="LibraryCoverDownloadButton" Style="{StaticResource LibraryCoverDownloadButton}" Click="LibraryCoverDownload_Click" ToolTipOpening="LibraryCoverDownload_ToolTipOpening" ContextMenuOpening="SidebarGame_ContextMenuOpening" Panel.ZIndex="1">
             <Path Data="M12,2 L12,14 M7,9 L12,14 L17,9 M4,17 L4,21 L20,21 L20,17" Width="18" Height="18"
-                  Stretch="Uniform" Stroke="{DynamicResource TextBrush}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                  Stretch="Uniform" Stroke="#F2F5F8" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
           </Button>
         </Grid>
         <Button Grid.Row="1" Style="{StaticResource NavigationButton}" Padding="0" Margin="0,8,0,0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"

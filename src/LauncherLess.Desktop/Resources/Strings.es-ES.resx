@@ -3870,4 +3870,17 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_83091a9df0935089ff14" xml:space="preserve"><value>Unidad de instalación predeterminada</value></data>
   <data name="T_5ce65b872ce007bc726d" xml:space="preserve"><value>Los tamaños de carpeta son estimados; puede que se omitan archivos sin acceso.</value></data>
   <data name="T_50254cb15e48547fa207" xml:space="preserve"><value>Tamaño de carpeta</value></data>
+  <data name="T_e3365623100d40e54acf" xml:space="preserve"><value>Editar origen del juego</value></data>
+  <data name="T_bdb7a3d169df90201fed" xml:space="preserve"><value>Descargar con LauncherLess</value></data>
+  <data name="T_8e44ffb1e3130dce694b" xml:space="preserve"><value>Reconectar cuenta</value></data>
+  <data name="T_a23fe096791c139a8c76" xml:space="preserve"><value>Instalar en Steam</value></data>
+  <data name="T_64a44b2098899f17950e" xml:space="preserve"><value>Abrir juego en Steam</value></data>
+  <data name="T_32a7a9ba60fd8d6de6b6" xml:space="preserve"><value>Abrir juego en GOG Galaxy</value></data>
+  <data name="T_4aad582d0fa6bac0996a" xml:space="preserve"><value>Buscar juego</value></data>
+  <data name="T_9b84eda7259bff66421f" xml:space="preserve"><value>Abrir biblioteca de la plataforma</value></data>
+  <data name="T_e0c93f645642d5387d52" xml:space="preserve"><value>Reconecta la cuenta para instalar este juego.</value></data>
+  <data name="T_791d2d998978690f77e3" xml:space="preserve"><value>Busca {0} en la biblioteca de la plataforma.</value></data>
+  <data name="T_7812a1d53fbdfc96aa8b" xml:space="preserve"><value>No hay un destino de descarga para {0}. Edita el origen del juego.</value></data>
+  <data name="T_9958d1679940a6d74daf" xml:space="preserve"><value>El juego no tiene un destino disponible.</value></data>
+  <data name="T_31b465f5531b4b02921a" xml:space="preserve"><value>Elegir plataforma de instalación</value></data>
 </root>

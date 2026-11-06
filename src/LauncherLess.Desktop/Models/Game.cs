@@ -67,8 +67,6 @@ public sealed record Game(
         ? Copies.Any(copy => copy.IsInstalled)
         : File.Exists(ExecutablePath);
 
-    public bool HasDownloadableEpicOrGogCopy => !IsInstalled && Copies.Any(copy => copy.CanBeInstalledFromLibraryCover);
-
     public bool HasSteamCopy => Copies.Any(copy => copy.Store == "Steam");
 
     public string AvailabilityLabel => LocalizationService.Translate(IsInstalled
@@ -194,14 +192,6 @@ public sealed record GameCopy(
         _ => File.Exists(LaunchTarget)
     });
 
-    public bool CanBeInstalledFromLibraryCover => (Store is "Epic" or "GOG")
-        && !IsRetired
-        && !IsInstalled
-        && OwnershipStatus == "CurrentAccount"
-        && !string.IsNullOrWhiteSpace(ExternalId)
-        && (Store != "Epic" || (string.IsNullOrWhiteSpace(ManagedBy)
-            && !string.IsNullOrWhiteSpace(ProviderNamespace)
-            && !string.IsNullOrWhiteSpace(CatalogItemId)));
 }
 
 public sealed record GameAchievement(

@@ -9,6 +9,8 @@ namespace LauncherLess.Desktop.Services;
 public sealed record GameInstallCapability(bool Available, string Label, string Reason, Uri? Target, bool IsInstallRequest,
     bool OpensStorePage = false, string ActionId = "unavailable", string Destination = "none", string? RequiredFile = null);
 
+public sealed record LibraryCoverAction(string Kind, string Label, Uri? Target = null, string? Provider = null);
+
 public interface IGameInstallEnvironment
 {
     bool IsProtocolAvailable(string scheme);
@@ -23,6 +25,51 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
 {
     private readonly IGameInstallEnvironment _environment = environment ?? new WindowsGameInstallEnvironment();
     private readonly IGameInstallRunner _runner = runner ?? new WindowsGameInstallRunner();
+
+    public LibraryCoverAction GetLibraryCoverAction(GameCopy copy, string title)
+    {
+        if (copy.Store is "Equipo" or "Emulador") return new("edit", "Edit game source");
+        var managedStore = copy.Store is "Epic" or "GOG" or "Amazon";
+        var managedIdentity = !string.IsNullOrWhiteSpace(copy.ExternalId) && (copy.Store != "Epic"
+            || (string.IsNullOrWhiteSpace(copy.ManagedBy) && !string.IsNullOrWhiteSpace(copy.ProviderNamespace) && !string.IsNullOrWhiteSpace(copy.CatalogItemId)));
+        if (managedStore && managedIdentity && copy.OwnershipStatus == "CurrentAccount" && downloads is not null)
+            return new("managed", "Download with LauncherLess");
+        if (managedStore && managedIdentity && copy.OwnershipStatus is "Disconnected" or "Local")
+            return new("reconnect", "Reconnect account");
+
+        if (copy.Store == "Steam" && uint.TryParse(copy.ExternalId, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) && appId > 0)
+        {
+            if (!OwnershipCannotBeInstalled(copy.OwnershipStatus) && _environment.IsProtocolAvailable("steam"))
+                return new("external", "Install in Steam", new Uri($"steam://install/{appId}"));
+            return new("external", "Open game in Steam", new Uri($"https://store.steampowered.com/app/{appId}/"));
+        }
+
+        if (copy.Store == "GOG" && !string.IsNullOrWhiteSpace(copy.ExternalId) && Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var gog)
+            && gog.Scheme == "goggalaxy" && gog.Host == "opengameview" && string.IsNullOrEmpty(gog.Query) && string.IsNullOrEmpty(gog.Fragment)
+            && string.Equals(Uri.UnescapeDataString(gog.AbsolutePath.Trim('/')), copy.ExternalId, StringComparison.Ordinal)
+            && _environment.IsProtocolAvailable("goggalaxy"))
+            return new("external", "Open game in GOG Galaxy", gog);
+
+        var provider = copy.Store == "Epic" && !string.IsNullOrWhiteSpace(copy.ManagedBy) ? copy.ManagedBy : copy.Store;
+        if (provider == "Amazon") return new("client", "Open platform library", new Uri("https://gaming.amazon.com/"), provider);
+        var query = Uri.EscapeDataString(title);
+        var search = provider switch
+        {
+            "Steam" => $"https://store.steampowered.com/search/?term={query}",
+            "Epic" => $"https://store.epicgames.com/en-US/browse?q={query}",
+            "GOG" => $"https://www.gog.com/en/games?query={query}",
+            "Ubisoft" or "Ubisoft Connect" => $"https://store.ubisoft.com/us/search?q={query}",
+            _ => null
+        };
+        return search is not null ? new("external", "Search for game", new Uri(search))
+            : new("client", "Open platform library", Provider: provider);
+    }
+
+    public Task OpenLibraryCoverTargetAsync(LibraryCoverAction action, CancellationToken cancellationToken = default)
+    {
+        if (action.Target is null) throw new InvalidOperationException("The game does not have an available destination.");
+        return _runner.OpenAsync(action.Target, cancellationToken);
+    }
 
     public GameInstallCapability GetActionCapability(GameCopy copy)
     {
