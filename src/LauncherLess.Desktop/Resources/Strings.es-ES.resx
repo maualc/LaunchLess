@@ -3759,7 +3759,7 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_733736e784bf6c3b0730" xml:space="preserve"><value>Sincronización</value></data>
   <data name="T_e98bf0e26046c00ddc2c" xml:space="preserve"><value>Ofertas</value></data>
   <data name="T_d5fdc1af021e2d360ff8" xml:space="preserve"><value>Descargas</value></data>
-  <data name="T_1e508fcd84a7f99083e6" xml:space="preserve"><value>Almacenamiento y copias</value></data>
+  <data name="T_1e508fcd84a7f99083e6" xml:space="preserve"><value>Almacenamiento</value></data>
   <data name="T_0f29e9feb7469fa64640" xml:space="preserve"><value>Consola y mando</value></data>
   <data name="T_d3368cbffe23c98da887" xml:space="preserve"><value>Accesibilidad</value></data>
   <data name="T_788011833a5a0f22db90" xml:space="preserve"><value>Notificaciones</value></data>
@@ -3770,7 +3770,7 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_42b99392f6e9aa144cf8" xml:space="preserve"><value>Configura la sincronización automática de la biblioteca y los logros.</value></data>
   <data name="T_d14be1ad98a0e017ed91" xml:space="preserve"><value>Configura las fuentes de ofertas, la región y las alertas de precios.</value></data>
   <data name="T_7c1cfa692227d66a5100" xml:space="preserve"><value>Controla la cola de descargas y su límite de velocidad.</value></data>
-  <data name="T_186ad83945c14890a0ff" xml:space="preserve"><value>Elige las carpetas de instalación y administra las copias locales.</value></data>
+  <data name="T_186ad83945c14890a0ff" xml:space="preserve"><value>Consulta el espacio disponible y el tamaño de los juegos instalados por unidad.</value></data>
   <data name="T_b681fbe6233e064c46d0" xml:space="preserve"><value>Configura el inicio y la respuesta del modo Consola.</value></data>
   <data name="T_3e557e2d96399c45fb7b" xml:space="preserve"><value>Ajusta la legibilidad, el contraste y la navegación del modo Consola.</value></data>
   <data name="T_ddc5c119fcc622c3166b" xml:space="preserve"><value>Elige qué eventos locales pueden mostrar notificaciones de Windows.</value></data>
@@ -3781,7 +3781,7 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_45f2ed363a871838c4be" xml:space="preserve"><value>Sincronización automática</value></data>
   <data name="T_633f3e9584a1bdfc5343" xml:space="preserve"><value>Fuentes de ofertas</value></data>
   <data name="T_27a04c4aff4f4a936786" xml:space="preserve"><value>Cola de descargas</value></data>
-  <data name="T_df521d9f2e6442ec799c" xml:space="preserve"><value>Instalación y copias de seguridad</value></data>
+  <data name="T_df521d9f2e6442ec799c" xml:space="preserve"><value>Almacenamiento</value></data>
   <data name="T_c5eedaed8402f272a055" xml:space="preserve"><value>Modo Consola</value></data>
   <data name="T_8f6e032d3bd2d03fbf4a" xml:space="preserve"><value>Texto y foco</value></data>
   <data name="T_31524fda6f08a553a606" xml:space="preserve"><value>Notificaciones de Windows</value></data>
@@ -3855,4 +3855,19 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_55ba3883557172ce8ca9" xml:space="preserve"><value>Buscar instalaciones de juegos.</value></data>
   <data name="T_e4c25652e111da64ef31" xml:space="preserve"><value>Elige la carpeta predeterminada para las instalaciones gestionadas.</value></data>
   <data name="T_39f8a439dec8c6d979b5" xml:space="preserve"><value>No se pudo cambiar la carpeta</value></data>
+  <data name="T_60a902706665e14944d8" xml:space="preserve"><value>Juegos instalados</value></data>
+  <data name="T_f456eff6850debc2c9e5" xml:space="preserve"><value>Otros archivos</value></data>
+  <data name="T_64cd989efc140a8204f3" xml:space="preserve"><value>Espacio libre</value></data>
+  <data name="T_77b1d625f17b43b417d6" xml:space="preserve"><value>{0} libres de {1}</value></data>
+  <data name="T_07726fb3dc76bd394304" xml:space="preserve"><value>{0} elementos</value></data>
+  <data name="T_83f3004b7c5c25059871" xml:space="preserve"><value>No se encontraron juegos instalados en esta unidad.</value></data>
+  <data name="T_eb3c564d6f582f61b554" xml:space="preserve"><value>Calculando el tamaño de los juegos instalados…</value></data>
+  <data name="T_3b0ae50e63ca8faa7361" xml:space="preserve"><value>No se pudo calcular el almacenamiento de esta unidad.</value></data>
+  <data name="T_a6dbef7e004c6a277cd9" xml:space="preserve"><value>Actualizar tamaños</value></data>
+  <data name="T_7f42fa129d2ecc403687" xml:space="preserve"><value>Unidad local ({0})</value></data>
+  <data name="T_46a91ea87b46e9ef4b48" xml:space="preserve"><value>Unidad extraíble ({0})</value></data>
+  <data name="T_85c5428123e81e02f943" xml:space="preserve"><value>Unidad de red ({0})</value></data>
+  <data name="T_83091a9df0935089ff14" xml:space="preserve"><value>Unidad de instalación predeterminada</value></data>
+  <data name="T_5ce65b872ce007bc726d" xml:space="preserve"><value>Los tamaños de carpeta son estimados; puede que se omitan archivos sin acceso.</value></data>
+  <data name="T_50254cb15e48547fa207" xml:space="preserve"><value>Tamaño de carpeta</value></data>
 </root>

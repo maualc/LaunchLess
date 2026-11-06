@@ -1180,7 +1180,6 @@
                   <ListBoxItem Tag="general" Content="{loc:Loc Key=T_c910d474dcd724bff83d}" />
                   <ListBoxItem Tag="appearance" Content="{loc:Loc Key=T_3907fa7f80722a6fc58c}" />
                   <ListBoxItem Tag="library" Content="{loc:Loc Key=T_dc20b3d5d2cddf82fad3}" />
-                  <ListBoxItem Tag="stores" Content="{loc:Loc Key=T_62bb7f960b9b34f6bddf}" />
                   <ListBoxItem Tag="sync" Content="{loc:Loc Key=T_733736e784bf6c3b0730}" />
                   <ListBoxItem Tag="offers" Content="{loc:Loc Key=T_e98bf0e26046c00ddc2c}" />
                   <ListBoxItem Tag="downloads" Content="{loc:Loc Key=T_d5fdc1af021e2d360ff8}" />
@@ -1192,7 +1191,7 @@
               </DockPanel>
             </Border>
             <ScrollViewer Grid.Column="1" x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto"
-                          HorizontalScrollBarVisibility="Disabled" SizeChanged="SettingsScroll_SizeChanged">
+                          HorizontalScrollBarVisibility="Disabled">
               <StackPanel x:Name="SettingsCategoryPages" Margin="0,4,10,20">
                 <StackPanel Tag="general">
                   <TextBlock Text="{loc:Loc Key=T_f5bb10ae4176532ccb93}" FontSize="26" FontWeight="SemiBold" />
@@ -1261,22 +1260,6 @@
                       <TextBlock Text="{loc:Loc Key=T_17e1178e73185c531136}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,8" />
                       <Button Content="{loc:Loc Key=T_0ba3e47fa2b9f3fdfcd5}" Style="{StaticResource SecondaryButton}" Click="OpenMetadata_Click" HorizontalAlignment="Left" Margin="0,3,0,5" />
                       <Button Content="{loc:Loc Key=T_d95b2eb8b5803b5b6fd5}" Style="{StaticResource SecondaryButton}" Click="SavedFilters_Click" HorizontalAlignment="Left" />
-                    </StackPanel>
-                  </Border>
-                </StackPanel>
-                <StackPanel Tag="stores" Visibility="Collapsed">
-                  <TextBlock Text="{loc:Loc Key=T_246eb530f9cb0844ea57}" FontSize="26" FontWeight="SemiBold" />
-                  <TextBlock Text="{loc:Loc Key=T_ebd29758897ef8cefac6}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,5" />
-                  <TextBlock Text="{loc:Loc Key=T_7166dd0aa1ae0141337f}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
-                  <ItemsControl x:Name="SettingsConnectionCardsList" ItemsSource="{Binding ConnectionCards}" ItemTemplate="{StaticResource ConnectionCardTemplate}" SizeChanged="SettingsConnectionCardsList_SizeChanged">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><layout:CenteredItemsPanel Columns="{Binding DataContext.ConnectionToolColumns, RelativeSource={RelativeSource AncestorType=Window}}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                  </ItemsControl>
-                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,10,0,0">
-                    <StackPanel>
-                      <TextBlock Text="{loc:Loc Key=T_469f68b5b6d652874677}" FontSize="17" FontWeight="SemiBold" />
-                      <TextBlock Text="{loc:Loc Key=T_55ba3883557172ce8ca9}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,10" />
-                      <Button Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=T_6a72877e833be6d5d5ef}" Click="ScanInstalledStores_Click" HorizontalAlignment="Left" IsEnabled="{Binding CanScanInstalledGames}" />
-                      <TextBlock Text="{Binding InstalledScanStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,9,0,0" />
                     </StackPanel>
                   </Border>
                 </StackPanel>
@@ -1355,10 +1338,122 @@
                       <Button Content="{loc:Loc Key=T_c1c2adb84a9b4f0feef7}" Click="OpenDownloads_Click" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,13,0,0" />
                     </StackPanel>
                   </Border>
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,12,0,0">
+                    <StackPanel>
+                      <TextBlock Text="{loc:Loc Key=T_245eaa5cb5db20a3ead2}" FontWeight="SemiBold" Margin="0,0,0,6" />
+                      <ComboBox x:Name="GogContentLanguageCombo" Width="220" HorizontalAlignment="Left" SelectionChanged="GogContentLanguageCombo_SelectionChanged" />
+                      <TextBlock Text="{loc:Loc Key=T_9761b4f659e339606556}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" />
+                    </StackPanel>
+                  </Border>
                 </StackPanel>
                 <StackPanel Tag="storage" Visibility="Collapsed">
                   <TextBlock Text="{loc:Loc Key=T_df521d9f2e6442ec799c}" FontSize="26" FontWeight="SemiBold" />
                   <TextBlock Text="{loc:Loc Key=T_186ad83945c14890a0ff}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,18" />
+                  <ProgressBar x:Name="StorageScanProgress" Height="3" IsIndeterminate="True" Visibility="Collapsed" Margin="0,0,0,8" />
+                  <TextBlock x:Name="StorageStatusText" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,0,0,8" />
+                  <ComboBox x:Name="StorageDriveCombo" ItemsSource="{Binding StorageDrives, RelativeSource={RelativeSource AncestorType=Window}}" MinHeight="66" Margin="0,0,0,10">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate>
+                        <Grid Margin="5,4">
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="27" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                          <Path Data="M2,5 L22,5 L25,10 L25,21 L1,21 L1,10 Z M4,11 L22,11 L22,18 L4,18 Z M6,15 L8,15 L8,17 L6,17 Z M10,15 L12,15 L12,17 L10,17 Z" Fill="{DynamicResource MutedBrush}" Width="22" Height="19" Stretch="Uniform" VerticalAlignment="Center" />
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
+                            <TextBlock Text="{Binding DriveKindLabel}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                            <Path Data="M10,0 L12.8,6.6 L20,7.4 L14.7,12.1 L16.2,19.2 L10,15.5 L3.8,19.2 L5.3,12.1 L0,7.4 L7.2,6.6 Z" Fill="{DynamicResource AccentBrush}" Width="13" Height="13" Stretch="Uniform" Margin="0,0,6,0" Visibility="{Binding IsDefault, Converter={StaticResource BooleanToVisibility}}" />
+                            <TextBlock Text="{Binding SpaceLabel}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Grid>
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <Border DataContext="{Binding SelectedItem, ElementName=StorageDriveCombo}" Visibility="{Binding SelectedItem, ElementName=StorageDriveCombo, Converter={StaticResource NotNullToVisibility}}" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
+                      <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock Text="{Binding DriveKindLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
+                          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,0,0">
+                            <TextBlock Text="{Binding DisplayName}" FontSize="18" FontWeight="SemiBold" />
+                            <Border Background="{DynamicResource SelectedBrush}" CornerRadius="4" Padding="6,3" Margin="9,0,0,0" Visibility="{Binding IsDefault, Converter={StaticResource BooleanToVisibility}}">
+                              <TextBlock Text="{Binding DefaultLabel}" Foreground="{DynamicResource AccentBrush}" FontSize="10" FontWeight="SemiBold" />
+                            </Border>
+                          </StackPanel>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                          <TextBlock Text="{Binding SpaceLabel}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
+                          <Button Click="RefreshStorage_Click" Style="{StaticResource SecondaryButton}" Width="36" Height="34" Padding="8" ToolTip="{loc:Loc Key=T_a6dbef7e004c6a277cd9}" AutomationProperties.Name="{loc:Loc Key=T_a6dbef7e004c6a277cd9}">
+                            <Path Data="M20,11 A8,8 0 1 0 21,15 M20,4 L20,11 L13,11" Fill="Transparent" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.8" StrokeLineJoin="Round" Width="18" Height="18" Stretch="Uniform" />
+                          </Button>
+                        </StackPanel>
+                      </Grid>
+                      <TextBlock Text="{Binding Root}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,6,0,10" />
+                      <Border Background="{DynamicResource RaisedBrush}" CornerRadius="5" Padding="2" ClipToBounds="True">
+                        <Grid Height="14">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="{Binding InstalledWidth}" />
+                            <ColumnDefinition Width="{Binding OtherWidth}" />
+                            <ColumnDefinition Width="{Binding FreeWidth}" />
+                          </Grid.ColumnDefinitions>
+                          <Border Grid.Column="0" Background="{DynamicResource AccentBrush}" CornerRadius="3,0,0,3" />
+                          <Border Grid.Column="1" Background="{DynamicResource LineBrush}" />
+                          <Border Grid.Column="2" Background="{DynamicResource RaisedBrush}" CornerRadius="0,3,3,0" />
+                        </Grid>
+                      </Border>
+                      <WrapPanel Margin="0,10,0,0">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,5">
+                          <Ellipse Width="9" Height="9" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                          <TextBlock Text="{loc:Loc Key=T_60a902706665e14944d8}" FontWeight="SemiBold" />
+                          <TextBlock Text="{Binding InstalledSizeLabel, StringFormat=' {0}'}" Foreground="{DynamicResource MutedBrush}" Margin="4,0,0,0" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,18,5">
+                          <Ellipse Width="9" Height="9" Fill="{DynamicResource LineBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                          <TextBlock Text="{loc:Loc Key=T_f456eff6850debc2c9e5}" FontWeight="SemiBold" />
+                          <TextBlock Text="{Binding OtherSizeLabel, StringFormat=' {0}'}" Foreground="{DynamicResource MutedBrush}" Margin="4,0,0,0" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                          <Ellipse Width="9" Height="9" Fill="{DynamicResource RaisedBrush}" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1" VerticalAlignment="Center" Margin="0,0,6,0" />
+                          <TextBlock Text="{loc:Loc Key=T_64cd989efc140a8204f3}" FontWeight="SemiBold" />
+                          <TextBlock Text="{Binding FreeSizeLabel, StringFormat=' {0}'}" Foreground="{DynamicResource MutedBrush}" Margin="4,0,0,0" />
+                        </StackPanel>
+                      </WrapPanel>
+                      <TextBlock Text="{loc:Loc Key=T_5ce65b872ce007bc726d}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0" />
+                      <Grid Margin="0,18,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <TextBlock Text="{loc:Loc Key=T_60a902706665e14944d8}" FontSize="17" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="1" Text="{loc:Loc Key=T_50254cb15e48547fa207}" Foreground="{DynamicResource MutedBrush}" FontSize="11" VerticalAlignment="Center" />
+                      </Grid>
+                      <TextBlock Text="{Binding GamesCountLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,2,0,4" />
+                      <TextBlock Text="{loc:Loc Key=T_83f3004b7c5c25059871}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,10,0,0">
+                        <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding Games.Count}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                      </TextBlock>
+                      <ItemsControl ItemsSource="{Binding Games}">
+                        <ItemsControl.Style><Style TargetType="ItemsControl"><Setter Property="Visibility" Value="Visible" /><Style.Triggers><DataTrigger Binding="{Binding Games.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers></Style></ItemsControl.Style>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                              <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="76" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <Border Width="72" Height="42" Background="{DynamicResource RaisedBrush}" CornerRadius="4" ClipToBounds="True" VerticalAlignment="Center">
+                                  <Grid>
+                                    <TextBlock Text="{Binding Game.Initials}" Foreground="{DynamicResource MutedBrush}" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <Image Source="{Binding Game.ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=128}" Stretch="UniformToFill" />
+                                  </Grid>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,8,0">
+                                  <TextBlock Text="{Binding Game.Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                  <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Text="{Binding SizeLabel}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="{Binding InstallPath}" />
+                              </Grid>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
                     <StackPanel>
                       <TextBlock Text="{loc:Loc Key=T_5e0cbb28e635e741f1d9}" FontWeight="SemiBold" />
@@ -1367,10 +1462,6 @@
                         <Button DockPanel.Dock="Right" Content="{loc:Loc Key=T_0eb4a70f0097a4103716}" Click="ChangeInstallRoot_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" />
                         <TextBox x:Name="InstallFolderInput" IsReadOnly="True" VerticalContentAlignment="Center" />
                       </DockPanel>
-                      <TextBlock x:Name="InstallStorageSummary" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,7,0,0" />
-                      <TextBlock Text="{loc:Loc Key=T_245eaa5cb5db20a3ead2}" Margin="0,14,0,5" />
-                      <ComboBox x:Name="GogContentLanguageCombo" Width="220" HorizontalAlignment="Left" SelectionChanged="GogContentLanguageCombo_SelectionChanged" />
-                      <TextBlock Text="{loc:Loc Key=T_9761b4f659e339606556}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0" />
                     </StackPanel>
                   </Border>
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18">

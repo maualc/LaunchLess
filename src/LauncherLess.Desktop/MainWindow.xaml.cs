@@ -26,6 +26,8 @@ public partial class MainWindow : Window
     private readonly MainViewModel _viewModel;
     private readonly SteamWebApiClient _steamApi;
     private readonly LibraryStore _store;
+    private readonly StorageInventoryService _storageInventoryService = new();
+    private CancellationTokenSource? _storageRefreshCancellation;
     private bool _closingSessions;
     private bool _sessionsStopped;
     private bool _allowExit;
@@ -54,6 +56,8 @@ public partial class MainWindow : Window
     private readonly LibraryOperationGate _libraryOperationGate = new();
     private readonly StoreAuthenticationCoordinator _storeAuthenticationCoordinator = new();
     private Forms.ToolStripMenuItem? _syncPauseMenuItem;
+
+    public System.Collections.ObjectModel.ObservableCollection<StorageDriveSummary> StorageDrives { get; } = [];
 
     public MainWindow() : this(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "library.db"))
@@ -385,8 +389,6 @@ public partial class MainWindow : Window
             }
             SettingsCategoryList.SelectedIndex = 0;
             UpdateSettingsCategoryPage();
-            UpdateInstallStorageSummary();
-            UpdateSettingsConnectionCardLayout();
         }
         finally { _loadingSettings = false; }
     }
@@ -400,21 +402,7 @@ public partial class MainWindow : Window
             page.Visibility = string.Equals(page.Tag as string, selectedTag, StringComparison.Ordinal)
                 ? Visibility.Visible : Visibility.Collapsed;
         SettingsScroll?.ScrollToTop();
-        if (selectedTag == "stores") UpdateSettingsConnectionCardLayout();
-    }
-
-    private void SettingsScroll_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateSettingsConnectionCardLayout();
-
-    private void SettingsConnectionCardsList_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateSettingsConnectionCardLayout();
-
-    private void UpdateSettingsConnectionCardLayout()
-    {
-        if (_viewModel is null || SettingsScroll is null) return;
-        var viewportWidth = SettingsScroll.ViewportWidth > 0 ? SettingsScroll.ViewportWidth : SettingsScroll.ActualWidth;
-        if (double.IsNaN(viewportWidth) || double.IsInfinity(viewportWidth) || viewportWidth <= 0) return;
-        var margin = (Thickness)FindResource("ConnectionCardMargin");
-        _viewModel.ConnectionToolColumns = 1;
-        _viewModel.ConnectionCardWidth = Math.Max(260, Math.Min(900, viewportWidth - margin.Left - margin.Right - 8));
+        if (selectedTag == "storage") _ = RefreshStorageInventoryAsync();
     }
 
     private static void SelectComboItemByTag(ComboBox comboBox, string tag)
@@ -492,7 +480,7 @@ public partial class MainWindow : Window
             var selectedPath = Path.GetFullPath(dialog.SelectedPath);
             InstallFolderInput.Text = selectedPath;
             await SaveSettingPreferenceAsync("downloads.installRoot", selectedPath);
-            UpdateInstallStorageSummary();
+            await RefreshStorageInventoryAsync();
         }
         catch (Exception error)
         {
@@ -500,23 +488,50 @@ public partial class MainWindow : Window
         }
     }
 
-    private void UpdateInstallStorageSummary()
+    private async Task RefreshStorageInventoryAsync()
     {
-        if (InstallStorageSummary is null) return;
+        _storageRefreshCancellation?.Cancel();
+        var refresh = CancellationTokenSource.CreateLinkedTokenSource(_exitCancellation.Token);
+        _storageRefreshCancellation = refresh;
+        StorageScanProgress.Visibility = Visibility.Visible;
+        StorageStatusText.Text = LocalizationService.Translate("Calculating installed game sizes…");
+        StorageStatusText.Visibility = Visibility.Visible;
+
         try
         {
-            var path = Path.GetFullPath(InstallFolderInput.Text);
-            var root = Path.GetPathRoot(path);
-            if (string.IsNullOrWhiteSpace(root)) { InstallStorageSummary.Text = ""; return; }
-            var freeGigabytes = new DriveInfo(root).AvailableFreeSpace / 1073741824d;
-            InstallStorageSummary.Text = LocalizationService.Format("Free space on {0}: {1} GB",
-                root.TrimEnd(Path.DirectorySeparatorChar), freeGigabytes.ToString("0.##", CultureInfo.CurrentCulture));
+            var drives = await _storageInventoryService.ScanAsync(_store, InstallFolderInput.Text, refresh.Token);
+            if (!ReferenceEquals(_storageRefreshCancellation, refresh)) return;
+
+            StorageDrives.Clear();
+            foreach (var drive in drives) StorageDrives.Add(drive);
+            StorageDriveCombo.SelectedItem = drives.FirstOrDefault(drive => drive.IsDefault)
+                ?? drives.FirstOrDefault(drive => drive.Games.Count > 0)
+                ?? drives.FirstOrDefault();
+            StorageStatusText.Text = drives.Count == 0
+                ? LocalizationService.Translate("Unable to calculate storage for this drive.")
+                : string.Empty;
+            StorageStatusText.Visibility = drives.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
+        catch (OperationCanceledException) when (refresh.IsCancellationRequested) { }
         catch (Exception)
         {
-            InstallStorageSummary.Text = "";
+            if (!ReferenceEquals(_storageRefreshCancellation, refresh)) return;
+            StorageStatusText.Text = LocalizationService.Translate("Unable to calculate storage for this drive.");
+            StorageStatusText.Visibility = Visibility.Visible;
+        }
+        finally
+        {
+            if (ReferenceEquals(_storageRefreshCancellation, refresh))
+            {
+                _storageRefreshCancellation = null;
+                StorageScanProgress.Visibility = Visibility.Collapsed;
+                if (string.IsNullOrEmpty(StorageStatusText.Text)) StorageStatusText.Visibility = Visibility.Collapsed;
+            }
+            refresh.Dispose();
         }
     }
+
+    private async void RefreshStorage_Click(object sender, RoutedEventArgs e) => await RefreshStorageInventoryAsync();
 
     private async void GogContentLanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -715,7 +730,6 @@ public partial class MainWindow : Window
             _ = _storefrontView.EnsureInitialPageAsync();
         }
         if (_viewModel.SelectedPageIndex == 3) UpdateConnectionCardLayout();
-        if (_viewModel.SelectedPageIndex == 2) UpdateSettingsConnectionCardLayout();
         UpdateOfferCarouselTimer();
     }
 
@@ -1067,7 +1081,8 @@ public partial class MainWindow : Window
         await _store.SetPreferenceAsync("downloads.language", DownloadContentLanguage.DefaultCode);
         await _viewModel.Downloads.SetQueuePausedAsync(false);
         await _viewModel.Downloads.SetMaxDownloadBytesPerSecondAsync(0);
-        UpdateInstallStorageSummary();
+        if (SettingsCategoryList.SelectedItem is ListBoxItem { Tag: "storage" })
+            await RefreshStorageInventoryAsync();
         _viewModel.SetStatusMessage("Se restauraron los ajustes predeterminados.");
     }
 

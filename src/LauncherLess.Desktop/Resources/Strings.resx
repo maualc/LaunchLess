@@ -3759,7 +3759,7 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_733736e784bf6c3b0730" xml:space="preserve"><value>Synchronization</value></data>
   <data name="T_e98bf0e26046c00ddc2c" xml:space="preserve"><value>Offers</value></data>
   <data name="T_d5fdc1af021e2d360ff8" xml:space="preserve"><value>Downloads</value></data>
-  <data name="T_1e508fcd84a7f99083e6" xml:space="preserve"><value>Storage and backups</value></data>
+  <data name="T_1e508fcd84a7f99083e6" xml:space="preserve"><value>Storage</value></data>
   <data name="T_0f29e9feb7469fa64640" xml:space="preserve"><value>Console and controller</value></data>
   <data name="T_d3368cbffe23c98da887" xml:space="preserve"><value>Accessibility</value></data>
   <data name="T_788011833a5a0f22db90" xml:space="preserve"><value>Notifications</value></data>
@@ -3770,7 +3770,7 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_42b99392f6e9aa144cf8" xml:space="preserve"><value>Set automatic library and achievement synchronization.</value></data>
   <data name="T_d14be1ad98a0e017ed91" xml:space="preserve"><value>Configure offer sources, region and price alerts.</value></data>
   <data name="T_7c1cfa692227d66a5100" xml:space="preserve"><value>Control the download queue and its speed limit.</value></data>
-  <data name="T_186ad83945c14890a0ff" xml:space="preserve"><value>Choose installation folders and manage local backups.</value></data>
+  <data name="T_186ad83945c14890a0ff" xml:space="preserve"><value>Review disk space and installed game sizes by drive.</value></data>
   <data name="T_b681fbe6233e064c46d0" xml:space="preserve"><value>Set how Console mode starts and responds.</value></data>
   <data name="T_3e557e2d96399c45fb7b" xml:space="preserve"><value>Adjust readability, contrast and navigation in Console mode.</value></data>
   <data name="T_ddc5c119fcc622c3166b" xml:space="preserve"><value>Choose which local events can show Windows notifications.</value></data>
@@ -3781,7 +3781,7 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_45f2ed363a871838c4be" xml:space="preserve"><value>Automatic synchronization</value></data>
   <data name="T_633f3e9584a1bdfc5343" xml:space="preserve"><value>Offer sources</value></data>
   <data name="T_27a04c4aff4f4a936786" xml:space="preserve"><value>Download queue</value></data>
-  <data name="T_df521d9f2e6442ec799c" xml:space="preserve"><value>Installation and backups</value></data>
+  <data name="T_df521d9f2e6442ec799c" xml:space="preserve"><value>Storage</value></data>
   <data name="T_c5eedaed8402f272a055" xml:space="preserve"><value>Console mode</value></data>
   <data name="T_8f6e032d3bd2d03fbf4a" xml:space="preserve"><value>Text and focus</value></data>
   <data name="T_31524fda6f08a553a606" xml:space="preserve"><value>Windows notifications</value></data>
@@ -3855,4 +3855,19 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_55ba3883557172ce8ca9" xml:space="preserve"><value>Browse for game installs.</value></data>
   <data name="T_e4c25652e111da64ef31" xml:space="preserve"><value>Choose the default folder for managed installs.</value></data>
   <data name="T_39f8a439dec8c6d979b5" xml:space="preserve"><value>Could not change folder</value></data>
+  <data name="T_60a902706665e14944d8" xml:space="preserve"><value>Installed games</value></data>
+  <data name="T_f456eff6850debc2c9e5" xml:space="preserve"><value>Other files</value></data>
+  <data name="T_64cd989efc140a8204f3" xml:space="preserve"><value>Free space</value></data>
+  <data name="T_77b1d625f17b43b417d6" xml:space="preserve"><value>{0} free of {1}</value></data>
+  <data name="T_07726fb3dc76bd394304" xml:space="preserve"><value>{0} items</value></data>
+  <data name="T_83f3004b7c5c25059871" xml:space="preserve"><value>No installed games were found on this drive.</value></data>
+  <data name="T_eb3c564d6f582f61b554" xml:space="preserve"><value>Calculating installed game sizes…</value></data>
+  <data name="T_3b0ae50e63ca8faa7361" xml:space="preserve"><value>Unable to calculate storage for this drive.</value></data>
+  <data name="T_a6dbef7e004c6a277cd9" xml:space="preserve"><value>Refresh sizes</value></data>
+  <data name="T_7f42fa129d2ecc403687" xml:space="preserve"><value>Local drive ({0})</value></data>
+  <data name="T_46a91ea87b46e9ef4b48" xml:space="preserve"><value>Removable drive ({0})</value></data>
+  <data name="T_85c5428123e81e02f943" xml:space="preserve"><value>Network drive ({0})</value></data>
+  <data name="T_83091a9df0935089ff14" xml:space="preserve"><value>Default installation drive</value></data>
+  <data name="T_5ce65b872ce007bc726d" xml:space="preserve"><value>Folder sizes are estimates; files without access may be omitted.</value></data>
+  <data name="T_50254cb15e48547fa207" xml:space="preserve"><value>Folder size</value></data>
 </root>
