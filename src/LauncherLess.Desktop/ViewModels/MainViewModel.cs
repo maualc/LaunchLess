@@ -10,6 +10,8 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows;
 using System.Windows.Threading;
 
 namespace LauncherLess.Desktop.ViewModels;
@@ -42,6 +44,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private bool _showRecent = true;
     private bool _showShelf = true;
     private bool _showStats = true;
+    private bool _showCardTitles = true;
+    private bool _showCardStores = true;
+    private bool _showCardPlaytime;
+    private bool _showInstalledBadge = true;
+    private bool _showFavoriteBadge = true;
+    private string _coverImageFit = "contain";
+    private bool _showDetailPlaytime = true;
+    private bool _showDetailLastPlayed = true;
+    private bool _showDetailAchievements = true;
+    private string _heroDimming = "standard";
     private Game? _selectedGame;
     private GameCopy? _selectedCopy;
     private ProfileData _profile = new(0, 0, 0, 0, [], [], []);
@@ -150,7 +162,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public const string AmazonSourceFilter = "__source_amazon";
     private const string AllFilterId = "all";
     private const string FavoritesFilterId = "favorites";
+    private const string RecentFilterId = "recent";
     private const string HiddenFilterId = "hidden";
+    private const string InstalledFilterId = "installed";
     public RelayCommand LoadMoreGamesCommand { get; }
     public bool HasMoreGalleryGames => GalleryGames.Count < Games.Count;
     public ObservableCollection<Game> RecentlyPlayed { get; } = [];
@@ -195,10 +209,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             card.IsOperationBlocked = IsLoading || card.Provider == "Epic" && IsEpicBusy;
     }
 
-    public IReadOnlyList<LocalizedOption> Filters { get; private set; } = Options(("all", "Todos"), ("favorites", "Favoritos"), ("hidden", "Ocultos"));
+    public IReadOnlyList<LocalizedOption> Filters { get; private set; } = Options(("all", "Todos"), ("recent", "Recientes"), ("favorites", "Favoritos"), ("installed", "Instalados"), ("hidden", "Ocultos"));
     public IReadOnlyList<LocalizedOption> SortOptions { get; private set; } = Options(("alphabetical", "Orden alfabético"), ("recent", "Jugados recientemente"), ("playtime", "Tiempo jugado"));
     public IReadOnlyList<LocalizedOption> CoverSizeOptions { get; private set; } = Options(("small", "Pequeño"), ("medium", "Mediano"), ("large", "Grande"));
     public IReadOnlyList<LocalizedOption> DensityOptions { get; private set; } = Options(("compact", "Compacta"), ("comfortable", "Cómoda"));
+    public IReadOnlyList<LocalizedOption> CoverImageFitOptions { get; private set; } = Options(("contain", "Imagen completa"), ("cover", "Rellenar el marco"));
     public IReadOnlyList<string> SyncIntervalOptions { get; } = ["1", "4", "12", "24"];
     public IReadOnlyList<LocalizedOption> AchievementFilters { get; private set; } = Options(("all", "Todos"), ("unlocked", "Conseguidos"), ("pending", "Pendientes"), ("secret", "Secretos"));
     public IReadOnlyList<LocalizedOption> AchievementSortOptions { get; private set; } = Options(("status", "Por estado"), ("recent", "Fecha reciente"), ("name", "Nombre"));
@@ -497,6 +512,33 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public bool ShowRecent { get => _showRecent; set { if (_showRecent == value) return; _showRecent = value; OnPropertyChanged(); _ = SaveSettingAsync("library.showRecent", value ? "true" : "false"); } }
     public bool ShowShelf { get => _showShelf; set { if (_showShelf == value) return; _showShelf = value; OnPropertyChanged(); _ = SaveSettingAsync("library.showShelf", value ? "true" : "false"); } }
     public bool ShowStats { get => _showStats; set { if (_showStats == value) return; _showStats = value; OnPropertyChanged(); _ = SaveSettingAsync("library.showStats", value ? "true" : "false"); } }
+    public bool ShowCardTitles { get => _showCardTitles; set { if (_showCardTitles == value) return; _showCardTitles = value; OnPropertyChanged(); _ = SaveSettingAsync("library.cards.showTitles", value ? "true" : "false"); } }
+    public bool ShowCardStores { get => _showCardStores; set { if (_showCardStores == value) return; _showCardStores = value; OnPropertyChanged(); _ = SaveSettingAsync("library.cards.showStores", value ? "true" : "false"); } }
+    public bool ShowCardPlaytime { get => _showCardPlaytime; set { if (_showCardPlaytime == value) return; _showCardPlaytime = value; OnPropertyChanged(); _ = SaveSettingAsync("library.cards.showPlaytime", value ? "true" : "false"); } }
+    public bool ShowInstalledBadge { get => _showInstalledBadge; set { if (_showInstalledBadge == value) return; _showInstalledBadge = value; OnPropertyChanged(); _ = SaveSettingAsync("library.cards.showInstalled", value ? "true" : "false"); } }
+    public bool ShowFavoriteBadge { get => _showFavoriteBadge; set { if (_showFavoriteBadge == value) return; _showFavoriteBadge = value; OnPropertyChanged(); _ = SaveSettingAsync("library.cards.showFavorite", value ? "true" : "false"); } }
+    public string CoverImageFit { get => _coverImageFit; set { var id = value == "cover" ? "cover" : "contain"; if (_coverImageFit == id) return; _coverImageFit = id; OnPropertyChanged(); OnPropertyChanged(nameof(CoverImageStretch)); _ = SaveSettingAsync("library.cards.imageFit", id); } }
+    public Stretch CoverImageStretch => CoverImageFit == "cover" ? Stretch.UniformToFill : Stretch.Uniform;
+    public IReadOnlyList<LocalizedOption> HeroDimmingOptions { get; private set; } = Options(("soft", "Suave"), ("standard", "Estándar"), ("intense", "Intenso"));
+    public string HeroDimming { get => _heroDimming; set { var id = value is "soft" or "intense" ? value : "standard"; if (_heroDimming == id) return; _heroDimming = id; OnPropertyChanged(); OnPropertyChanged(nameof(HeroScrimBrush)); _ = SaveSettingAsync("gameDetails.heroDimming", id); } }
+    public Brush HeroScrimBrush
+    {
+        get
+        {
+            var stops = HeroDimming switch
+            {
+                "soft" => new GradientStopCollection { new(Color.FromArgb(8, 0, 0, 0), 0), new(Color.FromArgb(24, 0, 0, 0), .4), new(Color.FromArgb(220, 21, 21, 21), 1) },
+                "intense" => new GradientStopCollection { new(Color.FromArgb(45, 0, 0, 0), 0), new(Color.FromArgb(85, 0, 0, 0), .4), new(Color.FromArgb(255, 21, 21, 21), 1) },
+                _ => new GradientStopCollection { new(Color.FromArgb(16, 0, 0, 0), 0), new(Color.FromArgb(48, 0, 0, 0), .4), new(Color.FromArgb(242, 21, 21, 21), 1) }
+            };
+            var brush = new LinearGradientBrush(stops, new Point(0, 0), new Point(0, 1));
+            brush.Freeze();
+            return brush;
+        }
+    }
+    public bool ShowDetailPlaytime { get => _showDetailPlaytime; set { if (_showDetailPlaytime == value) return; _showDetailPlaytime = value; OnPropertyChanged(); _ = SaveSettingAsync("gameDetails.showPlaytime", value ? "true" : "false"); } }
+    public bool ShowDetailLastPlayed { get => _showDetailLastPlayed; set { if (_showDetailLastPlayed == value) return; _showDetailLastPlayed = value; OnPropertyChanged(); _ = SaveSettingAsync("gameDetails.showLastPlayed", value ? "true" : "false"); } }
+    public bool ShowDetailAchievements { get => _showDetailAchievements; set { if (_showDetailAchievements == value) return; _showDetailAchievements = value; OnPropertyChanged(); _ = SaveSettingAsync("gameDetails.showAchievements", value ? "true" : "false"); } }
 
     public string StatusMessage
     {
@@ -616,9 +658,24 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _showRecent = !string.Equals(await _store.GetPreferenceAsync("library.showRecent", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
             _showShelf = !string.Equals(await _store.GetPreferenceAsync("library.showShelf", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
             _showStats = !string.Equals(await _store.GetPreferenceAsync("library.showStats", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
+            _showCardTitles = !string.Equals(await _store.GetPreferenceAsync("library.cards.showTitles", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
+            _showCardStores = !string.Equals(await _store.GetPreferenceAsync("library.cards.showStores", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
+            _showCardPlaytime = string.Equals(await _store.GetPreferenceAsync("library.cards.showPlaytime", cancellationToken), "true", StringComparison.OrdinalIgnoreCase);
+            _showInstalledBadge = !string.Equals(await _store.GetPreferenceAsync("library.cards.showInstalled", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
+            _showFavoriteBadge = !string.Equals(await _store.GetPreferenceAsync("library.cards.showFavorite", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
+            _coverImageFit = await _store.GetPreferenceAsync("library.cards.imageFit", cancellationToken) == "cover" ? "cover" : "contain";
+            _showDetailPlaytime = !string.Equals(await _store.GetPreferenceAsync("gameDetails.showPlaytime", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
+            _showDetailLastPlayed = !string.Equals(await _store.GetPreferenceAsync("gameDetails.showLastPlayed", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
+            _showDetailAchievements = !string.Equals(await _store.GetPreferenceAsync("gameDetails.showAchievements", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
+            _heroDimming = await _store.GetPreferenceAsync("gameDetails.heroDimming", cancellationToken) switch { "soft" => "soft", "intense" => "intense", _ => "standard" };
             OnPropertyChanged(nameof(CoverSizePreference));
             OnPropertyChanged(nameof(DensityPreference)); OnPropertyChanged(nameof(SelectedSort)); OnPropertyChanged(nameof(IsLibraryListView)); OnPropertyChanged(nameof(IsLibraryGridView)); OnPropertyChanged(nameof(ShowRecent));
             OnPropertyChanged(nameof(ShowShelf)); OnPropertyChanged(nameof(ShowStats));
+            OnPropertyChanged(nameof(ShowCardTitles)); OnPropertyChanged(nameof(ShowCardStores)); OnPropertyChanged(nameof(ShowCardPlaytime));
+            OnPropertyChanged(nameof(ShowInstalledBadge)); OnPropertyChanged(nameof(ShowFavoriteBadge));
+            OnPropertyChanged(nameof(CoverImageFit)); OnPropertyChanged(nameof(CoverImageStretch));
+            OnPropertyChanged(nameof(ShowDetailPlaytime)); OnPropertyChanged(nameof(ShowDetailLastPlayed)); OnPropertyChanged(nameof(ShowDetailAchievements));
+            OnPropertyChanged(nameof(HeroDimming)); OnPropertyChanged(nameof(HeroScrimBrush));
             CoverSizeChanged?.Invoke(CoverSizePreference); DensityChanged?.Invoke(DensityPreference);
 
             await LoadSteamConnectionStateAsync(cancellationToken);
@@ -729,6 +786,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         var query = SearchText.Trim();
         IEnumerable<Game> games = (_controllerPresetGames ?? _libraryGames).Where(game => _controllerPreset?.Hidden == true || SelectedFilter == HiddenFilterId ? game.IsHidden : !game.IsHidden);
         if (SelectedFilter == FavoritesFilterId) games = games.Where(game => game.IsFavorite);
+        if (SelectedFilter == InstalledFilterId) games = games.Where(game => game.IsInstalled);
+        if (SelectedFilter == RecentFilterId) games = games.Where(game => game.LastPlayedAtUtc.HasValue)
+            .OrderByDescending(game => game.LastPlayedAtUtc).Take(20);
         if (SelectedCollection == SteamSourceFilter)
             games = games.Where(game => game.Copies.Any(copy => copy.Store == "Steam"));
         else if (SelectedCollection == EpicSourceFilter)
@@ -750,7 +810,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 || game.Platform.Contains(query, StringComparison.CurrentCultureIgnoreCase)
                 || game.Tags.Contains(query, StringComparison.CurrentCultureIgnoreCase)
                 || game.Collections.Contains(query, StringComparison.CurrentCultureIgnoreCase));
-        games = SelectedSort switch
+        games = SelectedFilter == RecentFilterId ? games.OrderByDescending(game => game.LastPlayedAtUtc)
+            : SelectedSort switch
         {
             "recent" => games.OrderByDescending(game => game.LastPlayedAtUtc).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
             "playtime" => games.OrderByDescending(game => game.PlaytimeSeconds).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase),
@@ -799,10 +860,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public void RefreshLocalizedPresentation()
     {
-        RefreshOptionLabels(Filters, Options(("all", "Todos"), ("favorites", "Favoritos"), ("hidden", "Ocultos")));
+        RefreshOptionLabels(Filters, Options(("all", "Todos"), ("recent", "Recientes"), ("favorites", "Favoritos"), ("installed", "Instalados"), ("hidden", "Ocultos")));
         RefreshOptionLabels(SortOptions, Options(("alphabetical", "Orden alfabético"), ("recent", "Jugados recientemente"), ("playtime", "Tiempo jugado")));
         RefreshOptionLabels(CoverSizeOptions, Options(("small", "Pequeño"), ("medium", "Mediano"), ("large", "Grande")));
         RefreshOptionLabels(DensityOptions, Options(("compact", "Compacta"), ("comfortable", "Cómoda")));
+        RefreshOptionLabels(CoverImageFitOptions, Options(("contain", "Imagen completa"), ("cover", "Rellenar el marco")));
+        RefreshOptionLabels(HeroDimmingOptions, Options(("soft", "Suave"), ("standard", "Estándar"), ("intense", "Intenso")));
         RefreshOptionLabels(AchievementFilters, Options(("all", "Todos"), ("unlocked", "Conseguidos"), ("pending", "Pendientes"), ("secret", "Secretos")));
         RefreshOptionLabels(AchievementSortOptions, Options(("status", "Por estado"), ("recent", "Fecha reciente"), ("name", "Nombre")));
 
@@ -811,6 +874,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SortOptions));
         OnPropertyChanged(nameof(CoverSizeOptions));
         OnPropertyChanged(nameof(DensityOptions));
+        OnPropertyChanged(nameof(CoverImageFitOptions));
+        OnPropertyChanged(nameof(HeroDimmingOptions));
         OnPropertyChanged(nameof(AchievementFilters));
         OnPropertyChanged(nameof(AchievementSortOptions));
         OnPropertyChanged(nameof(SelectedGameSourcesLabel));
@@ -898,6 +963,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedSort));
         OnPropertyChanged(nameof(CoverSizePreference));
         OnPropertyChanged(nameof(DensityPreference));
+        OnPropertyChanged(nameof(CoverImageFit));
         OnPropertyChanged(nameof(SelectedAchievementFilter));
         OnPropertyChanged(nameof(SelectedAchievementSort));
         OnPropertyChanged(nameof(SelectedActivityPeriodId));

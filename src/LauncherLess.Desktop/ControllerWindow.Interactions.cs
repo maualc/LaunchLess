@@ -15,7 +15,7 @@ namespace LauncherLess.Desktop;
 
 public sealed partial class ControllerWindow
 {
-    private int LibraryColumns => Math.Clamp((int)((Width - 80) / 250), 2, 7);
+    private int LibraryColumns => Math.Clamp((int)((Width - 80) / 250) + (_consoleGridSize switch { "more" => 1, "large" => -1, _ => 0 }), 3, 10);
     private double LibraryTextScale => _accessibilitySettings.TextScale / 100d;
     private double LibraryViewportHeight
     {

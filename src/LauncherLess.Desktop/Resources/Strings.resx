@@ -3478,7 +3478,7 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_2ef3af8cc9ae27d67dc1" xml:space="preserve"><value>Speed limit applies to game downloads and dependencies: no limit.</value></data>
   <data name="T_67a926f7008e2b0e7f2b" xml:space="preserve"><value>Not available</value></data>
   <data name="T_663dab371b074155d157" xml:space="preserve"><value>Sizes are estimates. The download engine checks the final requirement before writing.</value></data>
-  <data name="T_1eb59c444681da6eb4e0" xml:space="preserve"><value>Checked by the download engine</value></data>
+  <data name="T_1eb59c444681da6eb4e0" xml:space="preserve"><value>Checked before download</value></data>
   <data name="T_a743f66d4d39e03ee025" xml:space="preserve"><value>Select a destination drive.</value></data>
   <data name="T_75736fe2b141119e1c20" xml:space="preserve"><value>The selected drive is unavailable.</value></data>
   <data name="T_b419451475c7780c0df3" xml:space="preserve"><value>The selected folder is not valid.</value></data>
@@ -3671,7 +3671,7 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_09321491b4c72809b619" xml:space="preserve"><value>This local time does not exist because the clocks move forward. Choose another time.</value></data>
   <data name="T_a64d6b246085714e4086" xml:space="preserve"><value>This local time occurs twice because the clocks move back. Choose another time.</value></data>
   <data name="T_7fd7bbf4882674839d93" xml:space="preserve"><value>Choose a time in the future.</value></data>
-  <data name="T_10e27907a8fd98782661" xml:space="preserve"><value>Schedule…</value></data>
+  <data name="T_10e27907a8fd98782661" xml:space="preserve"><value>Schedule</value></data>
   <data name="T_0c97389b93f83e4f047e" xml:space="preserve"><value>Manage GOG downloads</value></data>
   <data name="T_d47d7cb0e4f8fd2be5ee" xml:space="preserve"><value>More</value></data>
   <data name="T_e268c297c037bf629dae" xml:space="preserve"><value>Activity details</value></data>
@@ -3864,4 +3864,90 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_7812a1d53fbdfc96aa8b" xml:space="preserve"><value>No download destination is available for {0}. Edit the game source.</value></data>
   <data name="T_9958d1679940a6d74daf" xml:space="preserve"><value>The game does not have an available destination.</value></data>
   <data name="T_31b465f5531b4b02921a" xml:space="preserve"><value>Choose installation platform</value></data>
+  <data name="T_77ba8fa7e6dd27529bdc" xml:space="preserve"><value>Application background</value></data>
+  <data name="T_f74bdc8e4d19435b0881" xml:space="preserve"><value>Charcoal</value></data>
+  <data name="T_6723390ac7c7cfce386f" xml:space="preserve"><value>Black</value></data>
+  <data name="T_3301defbe55de973f1f5" xml:space="preserve"><value>Soft gray</value></data>
+  <data name="T_c782e1fe3ddb015efd42" xml:space="preserve"><value>Midnight blue</value></data>
+  <data name="T_638486dd5d04613e5b55" xml:space="preserve"><value>Warm charcoal</value></data>
+  <data name="T_7069e90c206b0e2d349c" xml:space="preserve"><value>Red</value></data>
+  <data name="T_9fe4e3079d1a58665505" xml:space="preserve"><value>Windows color</value></data>
+  <data name="T_166fb1c0e41e69e07322" xml:space="preserve"><value>Game details</value></data>
+  <data name="T_dc3f706188187c01fbb9" xml:space="preserve"><value>Header dimming</value></data>
+  <data name="T_e8c62d33aa3016ba241c" xml:space="preserve"><value>Soft</value></data>
+  <data name="T_51db4780cd4e5d712d77" xml:space="preserve"><value>Standard</value></data>
+  <data name="T_38220d74ab36c43c61c1" xml:space="preserve"><value>Intense</value></data>
+  <data name="T_fcd1060654ae26909f1f" xml:space="preserve"><value>Show playtime</value></data>
+  <data name="T_2b7429a0fce86861ab39" xml:space="preserve"><value>Show last played</value></data>
+  <data name="T_e0bcb5a4465b6aa863dd" xml:space="preserve"><value>Show achievement progress</value></data>
+  <data name="T_c5341f198fc2f4f847b0" xml:space="preserve"><value>Preview</value></data>
+  <data name="T_407d35c1f6ed543e9e3b" xml:space="preserve"><value>Selected item</value></data>
+  <data name="T_ea7c204f46937f611583" xml:space="preserve"><value>Primary action</value></data>
+  <data name="T_a7677a84cfde1b7d52d6" xml:space="preserve"><value>Secondary action</value></data>
+  <data name="T_ecff00fad4d9f182df72" xml:space="preserve"><value>Library presentation</value></data>
+  <data name="T_25d3fd7fd1346eb7cdbf" xml:space="preserve"><value>Apply a prepared combination of cover size, density, and card details.</value></data>
+  <data name="T_c406421c2b35a533caa2" xml:space="preserve"><value>Current</value></data>
+  <data name="T_36f4bf650fe3371ac854" xml:space="preserve"><value>Minimal</value></data>
+  <data name="T_5339f9bf4b64a9b71993" xml:space="preserve"><value>Collector</value></data>
+  <data name="T_399810b42cbddb50563f" xml:space="preserve"><value>Custom</value></data>
+  <data name="T_da0a0b3dafdd3b42727d" xml:space="preserve"><value>Saved presentations</value></data>
+  <data name="T_5006dd32899c1ff0f7c7" xml:space="preserve"><value>Save current</value></data>
+  <data name="T_67dd01965d005dfc2ec9" xml:space="preserve"><value>Cover details</value></data>
+  <data name="T_cf38860d8bdce064c255" xml:space="preserve"><value>Show titles</value></data>
+  <data name="T_13670bec279535e349f3" xml:space="preserve"><value>Show store or copies</value></data>
+  <data name="T_ade879584e354d28de3a" xml:space="preserve"><value>Show installed badge</value></data>
+  <data name="T_8082985a342be26cd132" xml:space="preserve"><value>Show favorite badge</value></data>
+  <data name="T_d43a8a906dbf0045905e" xml:space="preserve"><value>Cover image fit</value></data>
+  <data name="T_a749b5ddceb6d43643df" xml:space="preserve"><value>Fit entire image</value></data>
+  <data name="T_ee5c6c89faaea5556f36" xml:space="preserve"><value>Fill the frame</value></data>
+  <data name="T_117cbc0bebc1ba412e6a" xml:space="preserve"><value>Desktop high contrast</value></data>
+  <data name="T_68eb2709a287da75b772" xml:space="preserve"><value>Uses opaque surfaces and clearly separates text, selection, and focus.</value></data>
+  <data name="T_9123685a0d2a98ba9db4" xml:space="preserve"><value>Balanced</value></data>
+  <data name="T_f403f3f379860f70cf31" xml:space="preserve"><value>More games</value></data>
+  <data name="T_0e26a66ccc26b39b8fdd" xml:space="preserve"><value>Larger covers</value></data>
+  <data name="T_99d789c1270da95fa225" xml:space="preserve"><value>Use desktop colors</value></data>
+  <data name="T_a47c36dc1b8de1ff8187" xml:space="preserve"><value>Shares the palette and accent color with the desktop app.</value></data>
+  <data name="T_0c0b9af241e29f2b79ab" xml:space="preserve"><value>Interface background</value></data>
+  <data name="T_dea80dfbe170efdea0e6" xml:space="preserve"><value>Choose the surface palette used in Console mode.</value></data>
+  <data name="T_bbe4a7a7a1ed09a3300d" xml:space="preserve"><value>Choose the color used for selection, focus, and actions.</value></data>
+  <data name="T_3fe33ca02326b08a48ba" xml:space="preserve"><value>Background intensity</value></data>
+  <data name="T_c65864185087812da545" xml:space="preserve"><value>Adjust how prominent the ambient background is behind the interface.</value></data>
+  <data name="T_b3ab2c23a27695f99ff7" xml:space="preserve"><value>Subtle</value></data>
+  <data name="T_4da1ad7c22fb08bc14a1" xml:space="preserve"><value>Intense</value></data>
+  <data name="T_a525d631eb32f99463e7" xml:space="preserve"><value>Background particles</value></data>
+  <data name="T_f7c395fe1f7cae1da07a" xml:space="preserve"><value>Reduce or remove decorative particles.</value></data>
+  <data name="T_265a0222634a7a2e8a9b" xml:space="preserve"><value>None</value></data>
+  <data name="T_b3a423d418f2b0b6fd58" xml:space="preserve"><value>Reduced</value></data>
+  <data name="T_867e88cc541c3bd2cd53" xml:space="preserve"><value>Normal</value></data>
+  <data name="T_9b7ec9ebd0b096fed3cf" xml:space="preserve"><value>Enter a name for the presentation.</value></data>
+  <data name="T_3ac09483cbd8a9c4e383" xml:space="preserve"><value>Save presentation</value></data>
+  <data name="T_e8137721ee8cb0a2ccb7" xml:space="preserve"><value>The name must contain 1 to 40 characters.</value></data>
+  <data name="T_4bb3bbaf1997e269e897" xml:space="preserve"><value>A presentation with that name already exists.</value></data>
+  <data name="T_f66c61f89476cb299d37" xml:space="preserve"><value>Delete presentation</value></data>
+  <data name="T_7953e8398aaa7860af57" xml:space="preserve"><value>Delete the {0} presentation?</value></data>
+  <data name="T_d870879e749ec88d65a6" xml:space="preserve"><value>Reset all settings? Saved library presentations will also be deleted.</value></data>
+  <data name="T_21680b8dccaf95f33eec" xml:space="preserve"><value>Could not save the setting: {0}</value></data>
+  <data name="T_1a6ca00022afbd6a338b" xml:space="preserve"><value>Select application palette</value></data>
+  <data name="T_6547d1cdd44ba56aaf43" xml:space="preserve"><value>Installed</value></data>
+  <data name="T_5e0bc50209a34191facd" xml:space="preserve"><value>Open library to</value></data>
+  <data name="T_77bc8ba240c8b19e3c56" xml:space="preserve"><value>Home sections</value></data>
+  <data name="T_1f963523541b707c906d" xml:space="preserve"><value>Full library</value></data>
+  <data name="T_7eaffa6256e71c38201b" xml:space="preserve"><value>Remember last view</value></data>
+  <data name="T_05ca30cc907c1568e9f5" xml:space="preserve"><value>Always use grid</value></data>
+  <data name="T_077b206ec5bf83b7ef3c" xml:space="preserve"><value>Always use list</value></data>
+  <data name="T_f3f812dbefc6e5324e0d" xml:space="preserve"><value>Remember filters and collection</value></data>
+  <data name="T_2871fa4feeb18d85d004" xml:space="preserve"><value>Remember search</value></data>
+  <data name="T_f90e7342be82ef1ad362" xml:space="preserve"><value>Save filters and collection when closing.</value></data>
+  <data name="T_3fc186a3a3c47c8c8613" xml:space="preserve"><value>View on startup</value></data>
+  <data name="T_2a731b52293f60a4b9fe" xml:space="preserve"><value>Recent</value></data>
+  <data name="T_2af0a02c62e2792ae2d2" xml:space="preserve"><value>Background type</value></data>
+  <data name="T_738797e5924bef5e64c7" xml:space="preserve"><value>Use the ambient background, the selected game artwork, or a solid surface.</value></data>
+  <data name="T_fbda467f58c5bdafabc4" xml:space="preserve"><value>Ambient background</value></data>
+  <data name="T_9e4398292f19eb613101" xml:space="preserve"><value>Solid color</value></data>
+  <data name="T_d4754da72bd259eef742" xml:space="preserve"><value>Game artwork</value></data>
+  <data name="T_6fbf8787aebeaf8b2f6b" xml:space="preserve"><value>Cover size</value></data>
+  <data name="T_66019fc1d7e6a843cb87" xml:space="preserve"><value>Choose between seeing more games or larger cover art.</value></data>
+  <data name="T_a4464f8e814e5b69f76c" xml:space="preserve"><value>Restore the application's default settings?</value></data>
+  <data name="T_117157a91c81228d2a02" xml:space="preserve"><value>Desktop mode text size</value></data>
+  <data name="T_6d845b5a24caefb8f031" xml:space="preserve"><value>Console mode text size</value></data>
 </root>

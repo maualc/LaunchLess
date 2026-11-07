@@ -109,8 +109,9 @@ public sealed partial class ControllerWindow
             {
                 ConsoleFocusColor.White => "Blanco",
                 ConsoleFocusColor.Gray => "Gris",
+                ConsoleFocusColor.Accent => "Color de énfasis",
                 _ => "Blanco"
-            }), "Accesibilidad", [("white", "Blanco"), ("gray", "Gris")], async value =>
+            }), "Accesibilidad", [("white", "Blanco"), ("gray", "Gris"), ("accent", "Color de énfasis")], async value =>
             {
                 var color = ConsoleAccessibilitySettings.ParseFocusColor(value);
                 return await SaveControllerPreferenceAsync(ConsoleAccessibilitySettings.FocusColorKey, value,
@@ -133,6 +134,71 @@ public sealed partial class ControllerWindow
 
     private void BuildDisplaySettings(Panel page)
     {
+        AddSettingsChoice(page, "background-mode", "Tipo de fondo", "Usa el fondo ambiental, la carátula del juego seleccionado o una superficie sólida.",
+            LocalizationService.Translate(_ambientMode switch { "ambient" => "Fondo ambiental", "solid" => "Color sólido", _ => "Imagen del juego" }),
+            "Pantalla", [("ambient", "Fondo ambiental"), ("game", "Imagen del juego"), ("solid", "Color sólido")], async value =>
+            {
+                try { await _store.SetPreferenceAsync("controller.background.mode", value); _ambientMode = value; UpdateAmbientBackground(); return true; }
+                catch (Exception error) { Fail(error); return false; }
+            }, selectedId: _ambientMode);
+        AddSettingsToggle(page, "link-colors", "Usar colores del escritorio", "Comparte la paleta y el color de énfasis con la aplicación de escritorio.",
+            _consolePaletteLinked, "controller.appearance.linked", settings => settings, async value =>
+            {
+                if (value)
+                {
+                    if (!await SaveControllerPreferenceAsync("controller.appearance.linked", "true", settings => settings)) return false;
+                    _consolePaletteLinked = true;
+                    ApplyAccessibilityAppearance();
+                }
+                else
+                {
+                    try
+                    {
+                        await _store.SetPreferenceAsync("controller.appearance.surface", AppearancePaletteService.SurfacePalette);
+                        await _store.SetPreferenceAsync("controller.appearance.accent", AppearancePaletteService.AccentPalette);
+                        await _store.SetPreferenceAsync("controller.appearance.linked", "false");
+                        _consoleSurfacePalette = AppearancePaletteService.SurfacePalette;
+                        _consoleAccentPalette = AppearancePaletteService.AccentPalette;
+                        _consolePaletteLinked = false;
+                        ApplyConsolePalette();
+                    }
+                    catch (Exception error) { Fail(error); return false; }
+                }
+                return true;
+            }, icon: "Pantalla");
+        AddSettingsChoice(page, "console-surface", "Fondo de la interfaz", "Elige la paleta de superficies usada en modo consola.",
+            LocalizationService.Translate(_consoleSurfacePalette switch { "oled" => "Negro", "soft" => "Gris oscuro", "midnight" => "Azul noche", "warm" => "Carbón cálido", _ => "Carbón" }),
+            "Pantalla", [("charcoal", "Carbón"), ("oled", "Negro"), ("soft", "Gris oscuro"), ("midnight", "Azul noche"), ("warm", "Carbón cálido")], async value =>
+            {
+                try
+                {
+                    await _store.SetPreferenceAsync("controller.appearance.surface", value);
+                    await _store.SetPreferenceAsync("controller.appearance.linked", "false");
+                    _consoleSurfacePalette = AppearancePaletteService.NormalizeSurface(value);
+                    _consolePaletteLinked = false;
+                    ApplyConsolePalette();
+                    ApplyAccessibilityAppearance();
+                    return true;
+                }
+                catch (Exception error) { Fail(error); return false; }
+            }, selectedId: _consoleSurfacePalette);
+        AddSettingsChoice(page, "console-accent", "Color de énfasis", "Elige el color que señala selección, foco y acciones.",
+            LocalizationService.Translate(_consoleAccentPalette switch { "blue" => "Azul", "violet" => "Violeta", "green" => "Verde", "amber" => "Ámbar", "red" => "Rojo", "windows" => "Color de Windows", _ => "Gris" }),
+            "Pantalla", [("neutral", "Gris"), ("blue", "Azul"), ("violet", "Violeta"), ("green", "Verde"), ("amber", "Ámbar"), ("red", "Rojo"), ("windows", "Color de Windows")], async value =>
+            {
+                try
+                {
+                    await _store.SetPreferenceAsync("controller.appearance.accent", value);
+                    await _store.SetPreferenceAsync("controller.appearance.linked", "false");
+                    _consoleAccentPalette = AppearancePaletteService.NormalizeAccent(value);
+                    _consolePaletteLinked = false;
+                    ApplyConsolePalette();
+                    ApplyAccessibilityAppearance();
+                    return true;
+                }
+                catch (Exception error) { Fail(error); return false; }
+            }, selectedId: _consoleAccentPalette);
+
         var currentScreen = Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
         var screens = Forms.Screen.AllScreens
             .OrderByDescending(screen => screen.Primary)
@@ -181,6 +247,26 @@ public sealed partial class ControllerWindow
         AddSettingsToggle(page, "animate-background", "Animar fondo", "Permite detener el movimiento decorativo sin cambiar las demás transiciones.",
             _accessibilitySettings.AnimateBackground, ConsoleAccessibilitySettings.AnimateBackgroundKey,
             settings => settings with { AnimateBackground = !settings.AnimateBackground }, icon: "Pantalla");
+        AddSettingsChoice(page, "background-intensity", "Intensidad del fondo", "Ajusta cuánto destaca el fondo ambiental detrás de la interfaz.",
+            LocalizationService.Translate(_ambientIntensity switch { "subtle" => "Discreta", "intense" => "Intensa", _ => "Normal" }),
+            "Pantalla", [("subtle", "Discreta"), ("normal", "Normal"), ("intense", "Intensa")], async value =>
+            {
+                try { await _store.SetPreferenceAsync("controller.background.intensity", value); _ambientIntensity = value; UpdateAmbientBackground(); return true; }
+                catch (Exception error) { Fail(error); return false; }
+            }, selectedId: _ambientIntensity);
+        AddSettingsChoice(page, "background-particles", "Partículas del fondo", "Reduce o elimina las partículas decorativas.",
+            LocalizationService.Translate(_ambientVisual.ParticleDensity switch { 0 => "Ninguna", < .75 => "Reducidas", _ => "Normales" }),
+            "Pantalla", [("none", "Ninguna"), ("reduced", "Reducidas"), ("normal", "Normales")], async value =>
+            {
+                try
+                {
+                    await _store.SetPreferenceAsync("controller.background.particles", value);
+                    _ambientVisual.ParticleDensity = value switch { "none" => 0, "reduced" => .5, _ => 1 };
+                    UpdateAmbientBackground();
+                    return true;
+                }
+                catch (Exception error) { Fail(error); return false; }
+            }, selectedId: _ambientVisual.ParticleDensity switch { 0 => "none", < .75 => "reduced", _ => "normal" });
     }
 
     private static IReadOnlyDictionary<string, string> GetMonitorFriendlyNames()
@@ -392,6 +478,20 @@ public sealed partial class ControllerWindow
 
     private void BuildLibrarySettings(Panel page)
     {
+        AddSettingsChoice(page, "library-grid", "Tamaño de las carátulas", "Elige entre ver más juegos o carátulas de mayor tamaño.",
+            LocalizationService.Translate(_consoleGridSize switch { "more" => "Más juegos", "large" => "Carátulas grandes", _ => "Equilibrado" }),
+            "Biblioteca", [("more", "Más juegos"), ("balanced", "Equilibrado"), ("large", "Carátulas grandes")], async value =>
+            {
+                try
+                {
+                    await _store.SetPreferenceAsync("controller.library.gridSize", value);
+                    _consoleGridSize = NormalizeConsoleGrid(value);
+                    var focusedIndex = _games.FindIndex(game => game.Id == _focusedGame);
+                    if (focusedIndex >= 0) _page = focusedIndex / LibraryPageSize;
+                    return true;
+                }
+                catch (Exception error) { Fail(error); return false; }
+            }, selectedId: _consoleGridSize);
         AddSettingsToggle(page, "partial-support", "Incluir juegos con soporte parcial", "Incluye juegos cuya compatibilidad con mando está confirmada como parcial.",
             _partial, "controller.partial", settings => settings, async value =>
             {
@@ -764,11 +864,12 @@ public sealed partial class ControllerWindow
     private void ApplyAccessibilityAppearance()
     {
         if (_closed) return;
-        ApplyConsoleContrastPalette(_accessibilitySettings.HighContrast);
+        var highContrast = _accessibilitySettings.HighContrast || SystemParameters.HighContrast;
+        ApplyConsoleContrastPalette(highContrast);
         ConsoleFontScaling.Apply(this, _accessibilitySettings.TextScale / 100d, _accessibilitySettings.BoldText);
         ApplyConsoleFocusAppearance();
         _consoleFocus.CornerRadius = UsesModernConsoleFocusPresentation ? new CornerRadius(0) : new CornerRadius(6);
-        if (_accessibilitySettings.HighContrast)
+        if (highContrast)
         {
             _background.Opacity = 0;
             _ambientBackground.Visibility = Visibility.Collapsed;

@@ -25,7 +25,11 @@ public sealed partial class ControllerWindow
         [ConsoleFocusColor.White] = FreezeBrush(Colors.White),
         [ConsoleFocusColor.Gray] = FreezeBrush(Color.FromRgb(0xB3, 0xB3, 0xB3))
     };
-    private SolidColorBrush CurrentConsoleFocusBrush => ConsoleFocusBrushes[_accessibilitySettings.FocusColor];
+    private SolidColorBrush CurrentConsoleFocusBrush => (_accessibilitySettings.HighContrast || SystemParameters.HighContrast)
+        ? ConsoleFocusBrushes[ConsoleFocusColor.White]
+        : _accessibilitySettings.FocusColor == ConsoleFocusColor.Accent
+            ? Resources["AccentBrush"] as SolidColorBrush ?? ConsoleFocusBrushes[ConsoleFocusColor.White]
+            : ConsoleFocusBrushes[_accessibilitySettings.FocusColor];
 
     private static SolidColorBrush FreezeBrush(Color color)
     {
@@ -122,7 +126,7 @@ public sealed partial class ControllerWindow
     private void UpdateAmbientBackground()
     {
         if (_closed) return;
-        if (_accessibilitySettings.HighContrast)
+        if (_accessibilitySettings.HighContrast || SystemParameters.HighContrast)
         {
             _ambientBackground.Visibility = Visibility.Collapsed;
             _ambientVisual.SetPlaybackEnabled(false);
@@ -131,10 +135,25 @@ public sealed partial class ControllerWindow
         var showingGameArtwork = _detail is not null || (_screen == "Inicio" && _focusedGame.HasValue);
         var showingOfferArtwork = _screen == "Ofertas" && _storeRoute == ControllerStoreRoute.Detail && _background.Source is not null;
         var coveredByBrowser = _screen is "Navegador" or "Tiendas";
-        var showAmbient = !showingGameArtwork && !showingOfferArtwork && !coveredByBrowser;
+        if (showingGameArtwork && !showingOfferArtwork)
+        {
+            if (_ambientMode == "ambient" || _ambientMode == "solid")
+            {
+                _background.Opacity = 0;
+                _scrim.Opacity = 0;
+            }
+            else
+            {
+                _background.Opacity = _detail is not null ? .96 : 1;
+                _scrim.Opacity = _detail is not null ? .42 : 1;
+            }
+        }
+        var showAmbient = !showingOfferArtwork && !coveredByBrowser && _ambientMode != "solid"
+            && (_ambientMode == "ambient" || !showingGameArtwork);
+        _ambientBackground.Opacity = _ambientIntensity switch { "subtle" => .62, "intense" => 1, _ => .82 };
         _ambientBackground.Visibility = showAmbient ? Visibility.Visible : Visibility.Collapsed;
         _ambientVisual.SetPlaybackEnabled(showAmbient && MotionEnabled && _accessibilitySettings.AnimateBackground
-            && !_accessibilitySettings.HighContrast && IsActive && WindowState != WindowState.Minimized);
+            && !_accessibilitySettings.HighContrast && !SystemParameters.HighContrast && IsActive && WindowState != WindowState.Minimized);
     }
 
     private void StopAmbientBackground() => _ambientVisual.Dispose();

@@ -40,8 +40,8 @@ public sealed partial class ControllerWindow
         SetNextPreviewArtwork();
         var isDetail = _detail is not null;
         var home = _screen == "Inicio" && !isDetail;
-        _background.Opacity = _accessibilitySettings.HighContrast ? 0 : isDetail ? .96 : home ? 1 : .12;
-        _scrim.Opacity = _accessibilitySettings.HighContrast ? 0 : isDetail ? .42 : home ? 1 : 0;
+        _background.Opacity = (_accessibilitySettings.HighContrast || SystemParameters.HighContrast) ? 0 : isDetail ? .96 : home ? 1 : .12;
+        _scrim.Opacity = (_accessibilitySettings.HighContrast || SystemParameters.HighContrast) ? 0 : isDetail ? .42 : home ? 1 : 0;
         AnimateGamePreview();
         _notice.Text = "";
 

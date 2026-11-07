@@ -44,6 +44,16 @@ public partial class AddGameWindow : Window
 
     public GameDraft? Draft { get; private set; }
 
+    private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+
+    private void MaximizeWindow_Click(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
+    }
+
+    private void CloseWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
+
     private void BrowseExecutable_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog

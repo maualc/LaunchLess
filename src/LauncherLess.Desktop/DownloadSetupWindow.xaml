@@ -96,7 +96,7 @@
         <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                 BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,0,0,18">
           <Grid>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition Width="*"/><ColumnDefinition Width="190"/></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition Width="*"/><ColumnDefinition Width="230"/></Grid.ColumnDefinitions>
             <Border Width="56" Height="72" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}"
                     BorderThickness="1" CornerRadius="3" VerticalAlignment="Center" ClipToBounds="True">
               <Grid>
@@ -111,14 +111,13 @@
               <TextBlock x:Name="StoreLabelText" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" />
             </StackPanel>
             <Grid Grid.Column="2" VerticalAlignment="Center">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
               <TextBlock Text="{loc:Loc Key=T_b3f2bab6f8da517b4d98}" Foreground="{DynamicResource MutedBrush}"
-                         Margin="0,0,8,5" />
-              <TextBlock x:Name="TransferEstimateText" Grid.Column="1" Text="—" TextAlignment="Right" Margin="0,0,0,5" />
-              <TextBlock Grid.Row="1" Text="{loc:Loc Key=T_46553aefdfc79f0cbc7b}" Foreground="{DynamicResource MutedBrush}"
-                         Margin="0,0,8,0" />
-              <TextBlock x:Name="RequiredEstimateText" Grid.Row="1" Grid.Column="1" Text="—" TextAlignment="Right" />
+                         FontSize="11" TextWrapping="Wrap" TextAlignment="Right" />
+              <TextBlock x:Name="TransferEstimateText" Grid.Row="1" Text="—" TextAlignment="Right" TextWrapping="Wrap" Margin="0,1,0,5" />
+              <TextBlock Grid.Row="2" Text="{loc:Loc Key=T_46553aefdfc79f0cbc7b}" Foreground="{DynamicResource MutedBrush}"
+                         FontSize="11" TextWrapping="Wrap" TextAlignment="Right" />
+              <TextBlock x:Name="RequiredEstimateText" Grid.Row="3" Text="—" TextAlignment="Right" TextWrapping="Wrap" Margin="0,1,0,0" />
             </Grid>
           </Grid>
         </Border>

@@ -19,7 +19,8 @@ public enum ConsoleFocusStyle
 public enum ConsoleFocusColor
 {
     White,
-    Gray
+    Gray,
+    Accent
 }
 
 /// <summary>Controller-mode presentation and accessibility preferences stored in the existing local preferences table.</summary>
@@ -102,6 +103,7 @@ public sealed record ConsoleAccessibilitySettings(
     {
         "white" => ConsoleFocusColor.White,
         "gray" => ConsoleFocusColor.Gray,
+        "accent" => ConsoleFocusColor.Accent,
         _ => ConsoleFocusColor.White
     };
 
@@ -109,6 +111,7 @@ public sealed record ConsoleAccessibilitySettings(
     {
         ConsoleFocusColor.White => "white",
         ConsoleFocusColor.Gray => "gray",
+        ConsoleFocusColor.Accent => "accent",
         _ => "white"
     };
 

@@ -8,6 +8,7 @@ using LauncherLess.Desktop.ViewModels;
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.ComponentModel;
+using System.Text.Json;
 using System.Globalization;
 using System.Windows.Navigation;
 using System.Windows;
@@ -33,6 +34,18 @@ public partial class MainWindow : Window
     private bool _sessionsStopped;
     private bool _allowExit;
     private bool _loadingSettings;
+    private bool _applyingLibraryPresentation;
+    private bool _libraryPresentationSettingsReady;
+    private int _desktopTextScale = 100;
+    private bool _desktopBoldText;
+    private bool _desktopStrongFocus;
+    private bool _desktopReducedMotion;
+    private bool _loadingDesktopAccessibility;
+    private string _libraryHomeStart = "home";
+    private string _libraryViewOnOpen = "remember";
+    private bool _rememberLibraryFilters;
+    private bool _rememberLibrarySearch;
+    private readonly List<LibraryPresentationPreset> _savedLibraryPresentations = [];
     private bool _synchronizingLanguageSelection;
     private bool _profileIconReady;
     private bool _desktopSidebarCollapsed;
@@ -72,6 +85,7 @@ public partial class MainWindow : Window
     internal MainWindow(string databasePath, LibraryStore initializedStore)
     {
         InitializeComponent();
+        SystemParameters.StaticPropertyChanged += SystemParameters_StaticPropertyChanged;
         InitializeDesktopWindowBounds();
         var store = _store = initializedStore;
         _backupService = new LibraryBackupService(store);
@@ -147,6 +161,7 @@ public partial class MainWindow : Window
             _viewModel.MoveFeaturedOffer(1);
         };
         _viewModel.PropertyChanged += OffersViewModel_PropertyChanged;
+        _viewModel.PropertyChanged += LibraryPresentation_PropertyChanged;
         DataContext = _viewModel;
         PreviewKeyDown += (_, e) => { if (e.Key == Key.F11) { OpenControllerMode(); e.Handled = true; } };
         InitializeLibraryPresentation();
@@ -157,6 +172,7 @@ public partial class MainWindow : Window
         Closing += Window_Closing;
         Closed += async (_, _) =>
         {
+            SystemParameters.StaticPropertyChanged -= SystemParameters_StaticPropertyChanged;
             _exitCancellation.Cancel();
             _controllerWindow?.Close();
             _storefrontView.Dispose();
@@ -336,6 +352,55 @@ public partial class MainWindow : Window
         _loadingSettings = true;
         try
         {
+            await AppearancePaletteService.LoadAsync(_store);
+            SelectComboItemByTag(AppearanceSurfaceCombo, AppearancePaletteService.SurfacePalette);
+            SelectComboItemByTag(AppearanceAccentCombo, AppearancePaletteService.AccentPalette);
+            DesktopHighContrastToggle.IsChecked = AppearancePaletteService.HighContrast;
+            _desktopTextScale = int.TryParse(await _store.GetPreferenceAsync("desktop.accessibility.textScale"), out var desktopScale) && desktopScale is 125 or 150 ? desktopScale : 100;
+            _desktopBoldText = await ReadBooleanPreferenceAsync("desktop.accessibility.boldText", false);
+            _desktopStrongFocus = await ReadBooleanPreferenceAsync("desktop.accessibility.strongFocus", false);
+            _desktopReducedMotion = await ReadBooleanPreferenceAsync("desktop.accessibility.reducedMotion", false);
+            SelectComboItemByTag(DesktopTextScaleCombo, _desktopTextScale.ToString(CultureInfo.InvariantCulture));
+            DesktopBoldTextToggle.IsChecked = _desktopBoldText;
+            DesktopStrongFocusToggle.IsChecked = _desktopStrongFocus;
+            DesktopReducedMotionToggle.IsChecked = _desktopReducedMotion;
+            var savedPresentations = await _store.GetPreferenceAsync("library.presentation.saved");
+            try
+            {
+                _savedLibraryPresentations.Clear();
+                var loadedPresentations = JsonSerializer.Deserialize<List<LibraryPresentationPreset>>(savedPresentations ?? "[]") ?? [];
+                var seenIds = new HashSet<string>(StringComparer.Ordinal);
+                var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var item in loadedPresentations)
+                {
+                    if (string.IsNullOrWhiteSpace(item.Id) || item.Name is null || item.Name.Trim().Length is < 1 or > 40
+                        || !seenIds.Add(item.Id) || !seenNames.Add(item.Name.Trim())) continue;
+                    _savedLibraryPresentations.Add(item with
+                    {
+                        Name = item.Name.Trim(),
+                        CoverSize = item.CoverSize is "small" or "large" ? item.CoverSize : "medium",
+                        Density = item.Density == "compact" ? "compact" : "comfortable",
+                        ImageFit = item.ImageFit == "cover" ? "cover" : "contain"
+                    });
+                }
+            }
+            catch (JsonException) { _savedLibraryPresentations.Clear(); }
+            SavedLibraryPresentationCombo.ItemsSource = null;
+            SavedLibraryPresentationCombo.ItemsSource = _savedLibraryPresentations;
+            var activePresentation = await _store.GetPreferenceAsync("library.presentation.active") ?? "actual";
+            if (activePresentation.StartsWith("user:", StringComparison.Ordinal))
+                SavedLibraryPresentationCombo.SelectedItem = _savedLibraryPresentations.FirstOrDefault(item => item.Id == activePresentation[5..]);
+            else SelectComboItemByTag(LibraryPresentationPresetCombo, activePresentation);
+            var savedHomeStart = await _store.GetPreferenceAsync("library.homeStart");
+            _libraryHomeStart = savedHomeStart is "recent" or "favorites" or "installed" or "all" ? savedHomeStart : "home";
+            var savedViewOnOpen = await _store.GetPreferenceAsync("library.viewOnOpen");
+            _libraryViewOnOpen = savedViewOnOpen is "grid" or "list" ? savedViewOnOpen : "remember";
+            _rememberLibraryFilters = await ReadBooleanPreferenceAsync("library.rememberFilters", false);
+            _rememberLibrarySearch = await ReadBooleanPreferenceAsync("library.rememberSearch", false);
+            SelectComboItemByTag(LibraryHomeStartCombo, _libraryHomeStart);
+            SelectComboItemByTag(LibraryViewOnOpenCombo, _libraryViewOnOpen);
+            LibraryRememberFiltersToggle.IsChecked = _rememberLibraryFilters;
+            LibraryRememberSearchToggle.IsChecked = _rememberLibrarySearch;
             _syncCoordinator.IsPaused = string.Equals(await _store.GetPreferenceAsync("sync.paused"), "true", StringComparison.OrdinalIgnoreCase);
             SyncPauseToggle.IsChecked = _syncCoordinator.IsPaused;
             if (_syncPauseMenuItem is { } pauseMenu)
@@ -388,11 +453,20 @@ public partial class MainWindow : Window
             }
             SettingsCategoryList.SelectedIndex = 0;
             UpdateSettingsCategoryPage();
+            _libraryPresentationSettingsReady = true;
+            await ApplyLibraryStartupPreferencesAsync();
+            ApplyDesktopAccessibility();
         }
         finally { _loadingSettings = false; }
     }
 
     private void SettingsCategoryList_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateSettingsCategoryPage();
+
+    private void SystemParameters_StaticPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not ("HighContrast" or "WindowGlassColor")) return;
+        Dispatcher.BeginInvoke(new Action(AppearancePaletteService.Refresh));
+    }
 
     private void UpdateSettingsCategoryPage()
     {
@@ -414,10 +488,266 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void AppearancePalette_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingSettings || sender is not ComboBox combo || combo.SelectedItem is not ComboBoxItem { Tag: string value }) return;
+        try
+        {
+            if (ReferenceEquals(combo, AppearanceSurfaceCombo)) await AppearancePaletteService.SetSurfaceAsync(_store, value);
+            else await AppearancePaletteService.SetAccentAsync(_store, value);
+        }
+        catch (Exception error)
+        {
+            _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el ajuste: {0}", error.Message));
+            await AppearancePaletteService.LoadAsync(_store);
+            SelectComboItemByTag(AppearanceSurfaceCombo, AppearancePaletteService.SurfacePalette);
+            SelectComboItemByTag(AppearanceAccentCombo, AppearancePaletteService.AccentPalette);
+        }
+    }
+
+    private async void LibraryPresentationPreset_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingSettings || LibraryPresentationPresetCombo.SelectedItem is not ComboBoxItem { Tag: string preset } || preset == "custom") return;
+        _applyingLibraryPresentation = true;
+        try
+        {
+            switch (preset)
+            {
+                case "minimalist":
+                    _viewModel.CoverSizePreference = "large"; _viewModel.DensityPreference = "comfortable";
+                    _viewModel.ShowCardTitles = true; _viewModel.ShowCardStores = false; _viewModel.ShowCardPlaytime = false;
+                    _viewModel.ShowInstalledBadge = false; _viewModel.ShowFavoriteBadge = false; break;
+                case "collector":
+                    _viewModel.CoverSizePreference = "medium"; _viewModel.DensityPreference = "comfortable";
+                    _viewModel.ShowCardTitles = true; _viewModel.ShowCardStores = true; _viewModel.ShowCardPlaytime = true;
+                    _viewModel.ShowInstalledBadge = true; _viewModel.ShowFavoriteBadge = true; break;
+                case "compact":
+                    _viewModel.CoverSizePreference = "small"; _viewModel.DensityPreference = "compact";
+                    _viewModel.ShowCardTitles = true; _viewModel.ShowCardStores = true; _viewModel.ShowCardPlaytime = false;
+                    _viewModel.ShowInstalledBadge = true; _viewModel.ShowFavoriteBadge = true; break;
+                default:
+                    _viewModel.CoverSizePreference = "medium"; _viewModel.DensityPreference = "comfortable";
+                    _viewModel.ShowCardTitles = true; _viewModel.ShowCardStores = true; _viewModel.ShowCardPlaytime = false;
+                    _viewModel.ShowInstalledBadge = true; _viewModel.ShowFavoriteBadge = true; break;
+            }
+            await _store.SetPreferenceAsync("library.presentation.active", preset);
+        }
+        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el ajuste: {0}", error.Message)); }
+        finally { _applyingLibraryPresentation = false; }
+    }
+
+    private void LibraryPresentation_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!_libraryPresentationSettingsReady || _loadingSettings || _applyingLibraryPresentation) return;
+        if (e.PropertyName is not (nameof(MainViewModel.CoverSizePreference) or nameof(MainViewModel.DensityPreference) or nameof(MainViewModel.CoverImageFit)
+            or nameof(MainViewModel.ShowCardTitles) or nameof(MainViewModel.ShowCardStores) or nameof(MainViewModel.ShowCardPlaytime)
+            or nameof(MainViewModel.ShowInstalledBadge) or nameof(MainViewModel.ShowFavoriteBadge))) return;
+        SelectComboItemByTag(LibraryPresentationPresetCombo, "custom");
+        _ = _store.SetPreferenceAsync("library.presentation.active", "custom");
+    }
+
+    private async void LibraryPersistence_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings || !IsLoaded) return;
+        try
+        {
+            if (ReferenceEquals(sender, LibraryHomeStartCombo)
+                && LibraryHomeStartCombo.SelectedItem is ComboBoxItem { Tag: string start })
+            {
+                _libraryHomeStart = start is "recent" or "favorites" or "installed" or "all" ? start : "home";
+                await _store.SetPreferenceAsync("library.homeStart", _libraryHomeStart);
+            }
+            else if (ReferenceEquals(sender, LibraryViewOnOpenCombo)
+                && LibraryViewOnOpenCombo.SelectedItem is ComboBoxItem { Tag: string view })
+            {
+                _libraryViewOnOpen = view is "grid" or "list" ? view : "remember";
+                await _store.SetPreferenceAsync("library.viewOnOpen", _libraryViewOnOpen);
+                if (_libraryViewOnOpen == "grid") _viewModel.IsLibraryListView = false;
+                else if (_libraryViewOnOpen == "list") _viewModel.IsLibraryListView = true;
+            }
+            else if (ReferenceEquals(sender, LibraryRememberFiltersToggle))
+            {
+                _rememberLibraryFilters = LibraryRememberFiltersToggle.IsChecked == true;
+                await _store.SetPreferenceAsync("library.rememberFilters", _rememberLibraryFilters ? "true" : "false");
+            }
+            else if (ReferenceEquals(sender, LibraryRememberSearchToggle))
+            {
+                _rememberLibrarySearch = LibraryRememberSearchToggle.IsChecked == true;
+                await _store.SetPreferenceAsync("library.rememberSearch", _rememberLibrarySearch ? "true" : "false");
+            }
+        }
+        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el ajuste: {0}", error.Message)); }
+    }
+
+    private async void SavedLibraryPresentation_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingSettings || SavedLibraryPresentationCombo.SelectedItem is not LibraryPresentationPreset preset) return;
+        _applyingLibraryPresentation = true;
+        try
+        {
+            _viewModel.CoverSizePreference = preset.CoverSize;
+            _viewModel.DensityPreference = preset.Density;
+            _viewModel.CoverImageFit = preset.ImageFit;
+            _viewModel.ShowCardTitles = preset.ShowTitles;
+            _viewModel.ShowCardStores = preset.ShowStores;
+            _viewModel.ShowCardPlaytime = preset.ShowPlaytime;
+            _viewModel.ShowInstalledBadge = preset.ShowInstalled;
+            _viewModel.ShowFavoriteBadge = preset.ShowFavorite;
+            SelectComboItemByTag(LibraryPresentationPresetCombo, "custom");
+            await _store.SetPreferenceAsync("library.presentation.active", "user:" + preset.Id);
+        }
+        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el ajuste: {0}", error.Message)); }
+        finally { _applyingLibraryPresentation = false; }
+    }
+
+    private async void SaveLibraryPresentation_Click(object sender, RoutedEventArgs e)
+    {
+        var name = Microsoft.VisualBasic.Interaction.InputBox(LocalizationService.Translate("Escribe un nombre para la presentación."), LocalizationService.Translate("Guardar presentación"), "Mi presentación").Trim();
+        if (name.Length is < 1 or > 40) { if (name.Length > 0) _viewModel.SetStatusMessage(LocalizationService.Translate("El nombre debe tener entre 1 y 40 caracteres.")); return; }
+        if (_savedLibraryPresentations.Any(item => string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase)))
+        { _viewModel.SetStatusMessage(LocalizationService.Translate("Ya existe una presentación con ese nombre.")); return; }
+        var preset = CaptureLibraryPresentation(Guid.NewGuid().ToString("N"), name);
+        _savedLibraryPresentations.Add(preset);
+        if (!await SaveLibraryPresentationsAsync()) { _savedLibraryPresentations.Remove(preset); return; }
+        SavedLibraryPresentationCombo.ItemsSource = null;
+        SavedLibraryPresentationCombo.ItemsSource = _savedLibraryPresentations;
+        SavedLibraryPresentationCombo.SelectedItem = preset;
+    }
+
+    private async void RenameLibraryPresentation_Click(object sender, RoutedEventArgs e)
+    {
+        if (SavedLibraryPresentationCombo.SelectedItem is not LibraryPresentationPreset preset) return;
+        var name = Microsoft.VisualBasic.Interaction.InputBox(LocalizationService.Translate("Escribe un nombre para la presentación."), LocalizationService.Translate("Cambiar nombre"), preset.Name).Trim();
+        if (name.Length is < 1 or > 40) { if (name.Length > 0) _viewModel.SetStatusMessage(LocalizationService.Translate("El nombre debe tener entre 1 y 40 caracteres.")); return; }
+        if (_savedLibraryPresentations.Any(item => item.Id != preset.Id && string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase)))
+        { _viewModel.SetStatusMessage(LocalizationService.Translate("Ya existe una presentación con ese nombre.")); return; }
+        var index = _savedLibraryPresentations.FindIndex(item => item.Id == preset.Id);
+        _savedLibraryPresentations[index] = preset with { Name = name };
+        if (!await SaveLibraryPresentationsAsync()) { _savedLibraryPresentations[index] = preset; return; }
+        SavedLibraryPresentationCombo.ItemsSource = null;
+        SavedLibraryPresentationCombo.ItemsSource = _savedLibraryPresentations;
+        SavedLibraryPresentationCombo.SelectedItem = _savedLibraryPresentations[index];
+    }
+
+    private async void DeleteLibraryPresentation_Click(object sender, RoutedEventArgs e)
+    {
+        if (SavedLibraryPresentationCombo.SelectedItem is not LibraryPresentationPreset preset) return;
+        if (MessageBox.Show(this, LocalizationService.Format("¿Eliminar la presentación {0}?", preset.Name), LocalizationService.Translate("Eliminar presentación"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        var index = _savedLibraryPresentations.FindIndex(item => item.Id == preset.Id);
+        _savedLibraryPresentations.RemoveAt(index);
+        if (!await SaveLibraryPresentationsAsync()) { _savedLibraryPresentations.Insert(index, preset); return; }
+        SavedLibraryPresentationCombo.ItemsSource = null;
+        SavedLibraryPresentationCombo.ItemsSource = _savedLibraryPresentations;
+        SavedLibraryPresentationCombo.SelectedItem = null;
+        if (await _store.GetPreferenceAsync("library.presentation.active") == "user:" + preset.Id)
+            await _store.SetPreferenceAsync("library.presentation.active", "custom");
+    }
+
+    private LibraryPresentationPreset CaptureLibraryPresentation(string id, string name) => new(
+        id, name, _viewModel.CoverSizePreference, _viewModel.DensityPreference, _viewModel.CoverImageFit,
+        _viewModel.ShowCardTitles, _viewModel.ShowCardStores, _viewModel.ShowCardPlaytime, _viewModel.ShowInstalledBadge, _viewModel.ShowFavoriteBadge);
+
+    private async Task<bool> SaveLibraryPresentationsAsync()
+    {
+        try { await _store.SetPreferenceAsync("library.presentation.saved", JsonSerializer.Serialize(_savedLibraryPresentations)); return true; }
+        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el ajuste: {0}", error.Message)); return false; }
+    }
+
+    private async void DesktopHighContrast_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings || !IsLoaded) return;
+        try { await AppearancePaletteService.SetHighContrastAsync(_store, DesktopHighContrastToggle.IsChecked == true); }
+        catch (Exception error)
+        {
+            _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el ajuste: {0}", error.Message));
+            DesktopHighContrastToggle.IsChecked = AppearancePaletteService.HighContrast;
+        }
+    }
+
+    private async void DesktopAccessibility_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings || _loadingDesktopAccessibility || !IsLoaded) return;
+        string key;
+        string value;
+        if (ReferenceEquals(sender, DesktopTextScaleCombo))
+        {
+            if (DesktopTextScaleCombo.SelectedItem is not ComboBoxItem { Tag: string scaleValue }) return;
+            _desktopTextScale = int.TryParse(scaleValue, out var parsed) && parsed is 125 or 150 ? parsed : 100;
+            key = "desktop.accessibility.textScale";
+            value = _desktopTextScale.ToString(CultureInfo.InvariantCulture);
+        }
+        else if (ReferenceEquals(sender, DesktopBoldTextToggle)) { _desktopBoldText = DesktopBoldTextToggle.IsChecked == true; key = "desktop.accessibility.boldText"; value = _desktopBoldText ? "true" : "false"; }
+        else if (ReferenceEquals(sender, DesktopStrongFocusToggle)) { _desktopStrongFocus = DesktopStrongFocusToggle.IsChecked == true; key = "desktop.accessibility.strongFocus"; value = _desktopStrongFocus ? "true" : "false"; }
+        else { _desktopReducedMotion = DesktopReducedMotionToggle.IsChecked == true; key = "desktop.accessibility.reducedMotion"; value = _desktopReducedMotion ? "true" : "false"; }
+        try
+        {
+            await _store.SetPreferenceAsync(key, value);
+            ApplyDesktopAccessibility();
+        }
+        catch (Exception error)
+        {
+            _viewModel.SetStatusMessage(LocalizationService.Format("No se pudo guardar el ajuste: {0}", error.Message));
+            await LoadDesktopAccessibilitySettingsAsync();
+        }
+    }
+
+    private async Task LoadDesktopAccessibilitySettingsAsync()
+    {
+        _loadingDesktopAccessibility = true;
+        try
+        {
+            _desktopTextScale = int.TryParse(await _store.GetPreferenceAsync("desktop.accessibility.textScale"), out var scale) && scale is 125 or 150 ? scale : 100;
+            _desktopBoldText = await ReadBooleanPreferenceAsync("desktop.accessibility.boldText", false);
+            _desktopStrongFocus = await ReadBooleanPreferenceAsync("desktop.accessibility.strongFocus", false);
+            _desktopReducedMotion = await ReadBooleanPreferenceAsync("desktop.accessibility.reducedMotion", false);
+            SelectComboItemByTag(DesktopTextScaleCombo, _desktopTextScale.ToString(CultureInfo.InvariantCulture));
+            DesktopBoldTextToggle.IsChecked = _desktopBoldText;
+            DesktopStrongFocusToggle.IsChecked = _desktopStrongFocus;
+            DesktopReducedMotionToggle.IsChecked = _desktopReducedMotion;
+        }
+        finally { _loadingDesktopAccessibility = false; }
+        ApplyDesktopAccessibility();
+    }
+
+    private void ApplyDesktopAccessibility()
+    {
+        if (!IsInitialized) return;
+        DesktopAccessibilityService.Apply(this, _desktopTextScale, _desktopBoldText, _desktopStrongFocus);
+        UpdateOfferCarouselTimer();
+    }
+
     private async Task<bool> ReadBooleanPreferenceAsync(string key, bool defaultValue)
     {
         var value = await _store.GetPreferenceAsync(key);
         return value is null ? defaultValue : string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task ApplyLibraryStartupPreferencesAsync()
+    {
+        var destination = _libraryHomeStart switch { "recent" => "recent", "favorites" => "favorites", "installed" => "installed", "all" => "all", _ => "all" };
+        _viewModel.SelectedFilter = destination;
+        _viewModel.IsLibraryHome = true;
+        if (_rememberLibraryFilters)
+        {
+            var savedFilter = await _store.GetPreferenceAsync("library.lastFilter");
+            if (_viewModel.Filters.Any(option => option.Id == savedFilter)) _viewModel.SelectedFilter = savedFilter!;
+            var savedCollection = await _store.GetPreferenceAsync("library.lastCollection");
+            if (_viewModel.CollectionFilters.Any(option => option.Id == savedCollection)) _viewModel.SelectedCollection = savedCollection!;
+        }
+        if (_rememberLibrarySearch)
+            _viewModel.SearchText = await _store.GetPreferenceAsync("library.lastSearch") ?? string.Empty;
+        if (_libraryViewOnOpen == "grid") _viewModel.IsLibraryListView = false;
+        else if (_libraryViewOnOpen == "list") _viewModel.IsLibraryListView = true;
+    }
+
+    private async Task SaveLibraryStartupStateAsync()
+    {
+        if (_rememberLibraryFilters)
+        {
+            await _store.SetPreferenceAsync("library.lastFilter", _viewModel.SelectedFilter);
+            await _store.SetPreferenceAsync("library.lastCollection", _viewModel.SelectedCollection);
+        }
+        if (_rememberLibrarySearch) await _store.SetPreferenceAsync("library.lastSearch", _viewModel.SearchText);
     }
 
     private async Task SaveSettingPreferenceAsync(string key, string value)
@@ -668,6 +998,7 @@ public partial class MainWindow : Window
         {
             try
             {
+                    await SaveLibraryStartupStateAsync();
                 try { _exitCancellation.Cancel(); }
                 catch { }
                 _viewModel.CancelEpicSync();
@@ -853,7 +1184,7 @@ public partial class MainWindow : Window
     private void UpdateOfferCarouselTimer()
     {
         if (!IsInitialized || _offerCarouselTimer is null || _viewModel is null) return;
-        var mayRotate = IsVisible && IsActive && OffersTab.IsSelected && _viewModel.CanMoveFeaturedOffers
+        var mayRotate = !_desktopReducedMotion && IsVisible && IsActive && OffersTab.IsSelected && _viewModel.CanMoveFeaturedOffers
             && !_offerHeroMouseWithin && !_offerHeroKeyboardFocusWithin && SystemParameters.ClientAreaAnimation;
         if (mayRotate)
         {
@@ -1014,12 +1345,34 @@ public partial class MainWindow : Window
 
     private async void ResetSettings_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this, LocalizationService.Translate("Restaurar los ajustes predeterminados de la aplicación?"), LocalizationService.Translate("Restaurar ajustes"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        var resetMessage = _savedLibraryPresentations.Count > 0
+            ? "¿Restaurar todos los ajustes? También se eliminarán las presentaciones de biblioteca guardadas."
+            : "¿Restaurar los ajustes predeterminados de la aplicación?";
+        if (MessageBox.Show(this, LocalizationService.Translate(resetMessage), LocalizationService.Translate("Restaurar ajustes"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         _loadingSettings = true;
         _viewModel.CoverSizePreference = "medium";
         _viewModel.DensityPreference = "comfortable";
         _viewModel.SelectedSort = "alphabetical";
         _viewModel.ShowRecent = _viewModel.ShowShelf = _viewModel.ShowStats = true;
+        _viewModel.ShowCardTitles = _viewModel.ShowCardStores = _viewModel.ShowInstalledBadge = _viewModel.ShowFavoriteBadge = true;
+        _viewModel.ShowCardPlaytime = false;
+        _viewModel.CoverImageFit = "contain";
+        _viewModel.ShowDetailPlaytime = _viewModel.ShowDetailLastPlayed = _viewModel.ShowDetailAchievements = true;
+        _viewModel.HeroDimming = "standard";
+        _libraryHomeStart = "home"; _libraryViewOnOpen = "remember"; _rememberLibraryFilters = _rememberLibrarySearch = false;
+        SelectComboItemByTag(LibraryHomeStartCombo, "home"); SelectComboItemByTag(LibraryViewOnOpenCombo, "remember");
+        LibraryRememberFiltersToggle.IsChecked = false; LibraryRememberSearchToggle.IsChecked = false;
+        SelectComboItemByTag(LibraryPresentationPresetCombo, "actual");
+        await AppearancePaletteService.SetSurfaceAsync(_store, "charcoal");
+        await AppearancePaletteService.SetAccentAsync(_store, "neutral");
+        await AppearancePaletteService.SetHighContrastAsync(_store, false);
+        SelectComboItemByTag(AppearanceSurfaceCombo, "charcoal");
+        SelectComboItemByTag(AppearanceAccentCombo, "neutral");
+        DesktopHighContrastToggle.IsChecked = false;
+        _desktopTextScale = 100; _desktopBoldText = _desktopStrongFocus = _desktopReducedMotion = false;
+        SelectComboItemByTag(DesktopTextScaleCombo, "100");
+        DesktopBoldTextToggle.IsChecked = false; DesktopStrongFocusToggle.IsChecked = false; DesktopReducedMotionToggle.IsChecked = false;
+        ApplyDesktopAccessibility();
         DesktopSidebarContentModeCombo.SelectedValue = "all";
         SetDesktopSidebarContentMode("all");
         AutoSyncToggle.IsChecked = true; SyncIntervalCombo.SelectedItem = "4";
@@ -1058,7 +1411,39 @@ public partial class MainWindow : Window
         await _store.SetPreferenceAsync("startup.tray", "false");
         await _store.SetPreferenceAsync("startup.closeToTray", "true");
         await _store.SetPreferenceAsync("desktop.sidebarContent", "all");
+        await _store.SetPreferenceAsync("library.homeStart", "home");
+        await _store.SetPreferenceAsync("library.viewOnOpen", "remember");
+        await _store.SetPreferenceAsync("library.rememberFilters", "false");
+        await _store.SetPreferenceAsync("library.rememberSearch", "false");
+        await _store.SetPreferenceAsync("library.lastFilter", "all");
+        await _store.SetPreferenceAsync("library.lastCollection", Infrastructure.LibraryStore.AllCollectionsId);
+        await _store.SetPreferenceAsync("library.lastSearch", string.Empty);
+        await _store.SetPreferenceAsync("desktop.accessibility.textScale", "100");
+        await _store.SetPreferenceAsync("desktop.accessibility.boldText", "false");
+        await _store.SetPreferenceAsync("desktop.accessibility.strongFocus", "false");
+        await _store.SetPreferenceAsync("desktop.accessibility.reducedMotion", "false");
         await _store.SetPreferenceAsync("controller.startup", "false");
+        await _store.SetPreferenceAsync("controller.appearance.linked", "true");
+        await _store.SetPreferenceAsync("controller.appearance.surface", "charcoal");
+        await _store.SetPreferenceAsync("controller.appearance.accent", "neutral");
+        await _store.SetPreferenceAsync("controller.library.gridSize", "balanced");
+        await _store.SetPreferenceAsync("controller.background.mode", "game");
+        await _store.SetPreferenceAsync("controller.background.intensity", "normal");
+        await _store.SetPreferenceAsync("controller.background.particles", "normal");
+        await _store.SetPreferenceAsync("library.cards.showTitles", "true");
+        await _store.SetPreferenceAsync("library.cards.showStores", "true");
+        await _store.SetPreferenceAsync("library.cards.showPlaytime", "false");
+        await _store.SetPreferenceAsync("library.cards.showInstalled", "true");
+        await _store.SetPreferenceAsync("library.cards.showFavorite", "true");
+        await _store.SetPreferenceAsync("library.presentation.active", "actual");
+        await _store.SetPreferenceAsync("library.cards.imageFit", "contain");
+        await _store.SetPreferenceAsync("gameDetails.showPlaytime", "true");
+        await _store.SetPreferenceAsync("gameDetails.showLastPlayed", "true");
+        await _store.SetPreferenceAsync("gameDetails.showAchievements", "true");
+        await _store.SetPreferenceAsync("gameDetails.heroDimming", "standard");
+        _savedLibraryPresentations.Clear();
+        await SaveLibraryPresentationsAsync();
+        SavedLibraryPresentationCombo.ItemsSource = null;
         await _store.SetPreferenceAsync("controller.labels", "automatic");
         await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.TextScaleKey, "100");
         await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.BoldTextKey, "false");

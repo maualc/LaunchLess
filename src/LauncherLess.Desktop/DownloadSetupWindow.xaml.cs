@@ -102,7 +102,8 @@ public partial class DownloadSetupWindow : Window
         Estimate = estimate;
         _estimateLoaded = estimate is not null;
         TransferEstimateText.Text = estimate?.DownloadBytes is long transfer
-            ? FormatBytes(transfer) : LocalizationService.Translate("Not available");
+            ? FormatBytes(transfer)
+            : LocalizationService.Translate(estimate is null ? "Calculating…" : "Not available");
         InstalledEstimateText.Text = estimate?.InstalledBytes is long installed
             ? "≈ " + FormatBytes(installed) : LocalizationService.Translate("Not available");
         if (estimate?.RequiredFreeBytes is long required)

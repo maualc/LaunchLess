@@ -61,6 +61,12 @@ public sealed partial class ControllerWindow : Window
     private int _page, _generation;
     private bool _partial = true, _closed, _launching, _refreshing, _reducedMotion;
     private bool _startInConsole;
+    private bool _consolePaletteLinked = true;
+    private string _consoleSurfacePalette = "charcoal";
+    private string _consoleAccentPalette = "neutral";
+    private string _consoleGridSize = "balanced";
+    private string _ambientIntensity = "normal";
+    private string _ambientMode = "game";
     private ConsoleAccessibilitySettings _accessibilitySettings = new();
     private readonly SemaphoreSlim _settingsSave = new(1, 1);
     private string _settingsCategory = "";
@@ -81,6 +87,7 @@ public sealed partial class ControllerWindow : Window
         _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store);
         _gameInstall = new(downloads: vm.Downloads);
         ApplyConsolePalette();
+        AppearancePaletteService.Changed += DesktopPaletteChanged;
         Resources.MergedDictionaries.Add(new ResourceDictionary
         { Source = new Uri("/LauncherLess;component/Presentation/ConsoleStyles.xaml", UriKind.Relative) });
         Title = LocalizationService.Translate("LauncherLess · Modo consola"); WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
@@ -209,6 +216,17 @@ public sealed partial class ControllerWindow : Window
                 _startInConsole = await _store.GetPreferenceAsync("controller.startup") == "true";
                 _reducedMotion = await _store.GetPreferenceAsync("controller.reducedMotion") == "true";
                 _accessibilitySettings = await ConsoleAccessibilitySettings.LoadAsync(_store);
+                _consolePaletteLinked = await _store.GetPreferenceAsync("controller.appearance.linked") != "false";
+                _consoleSurfacePalette = AppearancePaletteService.NormalizeSurface(await _store.GetPreferenceAsync("controller.appearance.surface"));
+                _consoleAccentPalette = AppearancePaletteService.NormalizeAccent(await _store.GetPreferenceAsync("controller.appearance.accent"));
+                _consoleGridSize = NormalizeConsoleGrid(await _store.GetPreferenceAsync("controller.library.gridSize"));
+                var savedAmbientMode = await _store.GetPreferenceAsync("controller.background.mode");
+                _ambientMode = savedAmbientMode is "ambient" or "solid" ? savedAmbientMode : "game";
+                var savedIntensity = await _store.GetPreferenceAsync("controller.background.intensity");
+                _ambientIntensity = savedIntensity is "subtle" or "intense" ? savedIntensity : "normal";
+                var savedParticles = await _store.GetPreferenceAsync("controller.background.particles");
+                _ambientVisual.ParticleDensity = savedParticles switch { "none" => 0, "reduced" => .5, _ => 1 };
+                ApplyConsolePalette();
                 ApplyAccessibilityAppearance();
                 _shell.Visibility = Visibility.Visible;
                 _input.NavigationRepeat = _accessibilitySettings.NavigationRepeat;
@@ -234,7 +252,7 @@ public sealed partial class ControllerWindow : Window
                 _storefrontView.ControllerContentChanged -= ScheduleAccessibilityAppearance;
                 _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
             }
-            _closed = true; StopHomeCoverFocusFollow(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            _closed = true; AppearancePaletteService.Changed -= DesktopPaletteChanged; StopHomeCoverFocusFollow(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
@@ -255,6 +273,11 @@ public sealed partial class ControllerWindow : Window
     private void Fail(Exception error) => _notice.Text = LocalizationService.Translate(error.Message);
     private void ApplyConsolePalette()
     {
+        if (!_consolePaletteLinked)
+        {
+            AppearancePaletteService.Apply(Resources, _accessibilitySettings.HighContrast || SystemParameters.HighContrast, _consoleSurfacePalette, _consoleAccentPalette);
+            return;
+        }
         foreach (var key in new[]
         {
             "CanvasBrush", "SidebarBrush", "SurfaceBrush", "DetailSurfaceBrush", "RaisedBrush", "LineBrush",
@@ -263,6 +286,19 @@ public sealed partial class ControllerWindow : Window
         })
             Resources[key] = Application.Current.Resources[key];
     }
+
+    private void DesktopPaletteChanged(object? sender, EventArgs e)
+    {
+        if (_closed) return;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            ApplyConsolePalette();
+            _appliedConsoleHighContrast = null;
+            ApplyAccessibilityAppearance();
+        }));
+    }
+
+    private static string NormalizeConsoleGrid(string? value) => value is "more" or "large" ? value : "balanced";
 
     private bool UsesModernConsolePresentation => _screen != "Inicio" || _detail is not null || _achievementPage;
     private bool UsesModernConsoleFocusPresentation => UsesModernConsolePresentation || _modal is not null;
@@ -615,8 +651,8 @@ public sealed partial class ControllerWindow : Window
         }
         if (_detail is not null)
         {
-            _background.Opacity = _accessibilitySettings.HighContrast ? 0 : .84;
-            _scrim.Opacity = _accessibilitySettings.HighContrast ? 0 : .62;
+            _background.Opacity = (_accessibilitySettings.HighContrast || SystemParameters.HighContrast) ? 0 : .84;
+            _scrim.Opacity = (_accessibilitySettings.HighContrast || SystemParameters.HighContrast) ? 0 : .62;
             UpdateAmbientBackground();
             if (_achievementPage) Achievements(); else Details(_detail);
             return;

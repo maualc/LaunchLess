@@ -503,8 +503,8 @@ public sealed partial class ControllerWindow
     private void RenderControllerStoreDetail(ControllerStoreItem item)
     {
         _background.Source = ResolveArtwork(item.Offer.HeroImageUrl ?? item.Offer.ImageUrl);
-        _background.Opacity = _accessibilitySettings.HighContrast ? 0 : .92;
-        _scrim.Opacity = _accessibilitySettings.HighContrast ? 0 : .62;
+        _background.Opacity = (_accessibilitySettings.HighContrast || SystemParameters.HighContrast) ? 0 : .92;
+        _scrim.Opacity = (_accessibilitySettings.HighContrast || SystemParameters.HighContrast) ? 0 : .62;
         UpdateAmbientBackground();
 
         var back = StoreButton("Volver a las ofertas", BackControllerStore); back.Tag = "store:detail:back"; _storeContent.Children.Add(back);

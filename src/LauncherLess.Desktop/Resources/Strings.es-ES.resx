@@ -3478,7 +3478,7 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_2ef3af8cc9ae27d67dc1" xml:space="preserve"><value>Límite para juegos y dependencias: sin límite.</value></data>
   <data name="T_67a926f7008e2b0e7f2b" xml:space="preserve"><value>No disponible</value></data>
   <data name="T_663dab371b074155d157" xml:space="preserve"><value>Los tamaños son estimaciones. El motor comprobará el espacio definitivo antes de escribir.</value></data>
-  <data name="T_1eb59c444681da6eb4e0" xml:space="preserve"><value>Lo comprobará el motor antes de descargar</value></data>
+  <data name="T_1eb59c444681da6eb4e0" xml:space="preserve"><value>Se comprobará al descargar</value></data>
   <data name="T_a743f66d4d39e03ee025" xml:space="preserve"><value>Selecciona una unidad de destino.</value></data>
   <data name="T_75736fe2b141119e1c20" xml:space="preserve"><value>La unidad seleccionada no está disponible.</value></data>
   <data name="T_b419451475c7780c0df3" xml:space="preserve"><value>La carpeta seleccionada no es válida.</value></data>
@@ -3671,7 +3671,7 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_09321491b4c72809b619" xml:space="preserve"><value>Esta hora local no existe por el adelanto del reloj. Elige otra hora.</value></data>
   <data name="T_a64d6b246085714e4086" xml:space="preserve"><value>Esta hora local se repite por el atraso del reloj. Elige otra hora.</value></data>
   <data name="T_7fd7bbf4882674839d93" xml:space="preserve"><value>Elige una hora futura.</value></data>
-  <data name="T_10e27907a8fd98782661" xml:space="preserve"><value>Programar…</value></data>
+  <data name="T_10e27907a8fd98782661" xml:space="preserve"><value>Programar</value></data>
   <data name="T_0c97389b93f83e4f047e" xml:space="preserve"><value>Gestionar descargas de GOG</value></data>
   <data name="T_d47d7cb0e4f8fd2be5ee" xml:space="preserve"><value>Más opciones</value></data>
   <data name="T_e268c297c037bf629dae" xml:space="preserve"><value>Detalles de actividad</value></data>
@@ -3864,4 +3864,90 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_7812a1d53fbdfc96aa8b" xml:space="preserve"><value>No hay un destino de descarga para {0}. Edita el origen del juego.</value></data>
   <data name="T_9958d1679940a6d74daf" xml:space="preserve"><value>El juego no tiene un destino disponible.</value></data>
   <data name="T_31b465f5531b4b02921a" xml:space="preserve"><value>Elegir plataforma de instalación</value></data>
+  <data name="T_77ba8fa7e6dd27529bdc" xml:space="preserve"><value>Fondo de la aplicación</value></data>
+  <data name="T_f74bdc8e4d19435b0881" xml:space="preserve"><value>Carbón</value></data>
+  <data name="T_6723390ac7c7cfce386f" xml:space="preserve"><value>Negro</value></data>
+  <data name="T_3301defbe55de973f1f5" xml:space="preserve"><value>Gris oscuro</value></data>
+  <data name="T_c782e1fe3ddb015efd42" xml:space="preserve"><value>Azul noche</value></data>
+  <data name="T_638486dd5d04613e5b55" xml:space="preserve"><value>Carbón cálido</value></data>
+  <data name="T_7069e90c206b0e2d349c" xml:space="preserve"><value>Rojo</value></data>
+  <data name="T_9fe4e3079d1a58665505" xml:space="preserve"><value>Color de Windows</value></data>
+  <data name="T_166fb1c0e41e69e07322" xml:space="preserve"><value>Ficha del juego</value></data>
+  <data name="T_dc3f706188187c01fbb9" xml:space="preserve"><value>Oscurecimiento de la cabecera</value></data>
+  <data name="T_e8c62d33aa3016ba241c" xml:space="preserve"><value>Suave</value></data>
+  <data name="T_51db4780cd4e5d712d77" xml:space="preserve"><value>Estándar</value></data>
+  <data name="T_38220d74ab36c43c61c1" xml:space="preserve"><value>Intenso</value></data>
+  <data name="T_fcd1060654ae26909f1f" xml:space="preserve"><value>Mostrar tiempo jugado</value></data>
+  <data name="T_2b7429a0fce86861ab39" xml:space="preserve"><value>Mostrar última sesión</value></data>
+  <data name="T_e0bcb5a4465b6aa863dd" xml:space="preserve"><value>Mostrar progreso de logros</value></data>
+  <data name="T_c5341f198fc2f4f847b0" xml:space="preserve"><value>Vista previa</value></data>
+  <data name="T_407d35c1f6ed543e9e3b" xml:space="preserve"><value>Elemento seleccionado</value></data>
+  <data name="T_ea7c204f46937f611583" xml:space="preserve"><value>Acción principal</value></data>
+  <data name="T_a7677a84cfde1b7d52d6" xml:space="preserve"><value>Acción secundaria</value></data>
+  <data name="T_ecff00fad4d9f182df72" xml:space="preserve"><value>Presentación de biblioteca</value></data>
+  <data name="T_25d3fd7fd1346eb7cdbf" xml:space="preserve"><value>Aplica una combinación preparada de tamaño, densidad y datos de las carátulas.</value></data>
+  <data name="T_c406421c2b35a533caa2" xml:space="preserve"><value>Actual</value></data>
+  <data name="T_36f4bf650fe3371ac854" xml:space="preserve"><value>Minimalista</value></data>
+  <data name="T_5339f9bf4b64a9b71993" xml:space="preserve"><value>Coleccionista</value></data>
+  <data name="T_399810b42cbddb50563f" xml:space="preserve"><value>Personalizada</value></data>
+  <data name="T_da0a0b3dafdd3b42727d" xml:space="preserve"><value>Presentaciones guardadas</value></data>
+  <data name="T_5006dd32899c1ff0f7c7" xml:space="preserve"><value>Guardar la actual</value></data>
+  <data name="T_67dd01965d005dfc2ec9" xml:space="preserve"><value>Contenido de las carátulas</value></data>
+  <data name="T_cf38860d8bdce064c255" xml:space="preserve"><value>Mostrar títulos</value></data>
+  <data name="T_13670bec279535e349f3" xml:space="preserve"><value>Mostrar tienda o copias</value></data>
+  <data name="T_ade879584e354d28de3a" xml:space="preserve"><value>Mostrar distintivo de instalado</value></data>
+  <data name="T_8082985a342be26cd132" xml:space="preserve"><value>Mostrar distintivo de favorito</value></data>
+  <data name="T_d43a8a906dbf0045905e" xml:space="preserve"><value>Ajuste de imagen de carátula</value></data>
+  <data name="T_a749b5ddceb6d43643df" xml:space="preserve"><value>Imagen completa</value></data>
+  <data name="T_ee5c6c89faaea5556f36" xml:space="preserve"><value>Rellenar el marco</value></data>
+  <data name="T_117cbc0bebc1ba412e6a" xml:space="preserve"><value>Contraste alto en escritorio</value></data>
+  <data name="T_68eb2709a287da75b772" xml:space="preserve"><value>Usa fondos opacos y separa con claridad el texto, la selección y el foco.</value></data>
+  <data name="T_9123685a0d2a98ba9db4" xml:space="preserve"><value>Equilibrado</value></data>
+  <data name="T_f403f3f379860f70cf31" xml:space="preserve"><value>Más juegos</value></data>
+  <data name="T_0e26a66ccc26b39b8fdd" xml:space="preserve"><value>Carátulas grandes</value></data>
+  <data name="T_99d789c1270da95fa225" xml:space="preserve"><value>Usar colores del escritorio</value></data>
+  <data name="T_a47c36dc1b8de1ff8187" xml:space="preserve"><value>Comparte la paleta y el color de énfasis con la aplicación de escritorio.</value></data>
+  <data name="T_0c0b9af241e29f2b79ab" xml:space="preserve"><value>Fondo de la interfaz</value></data>
+  <data name="T_dea80dfbe170efdea0e6" xml:space="preserve"><value>Elige la paleta de superficies usada en modo consola.</value></data>
+  <data name="T_bbe4a7a7a1ed09a3300d" xml:space="preserve"><value>Elige el color que señala selección, foco y acciones.</value></data>
+  <data name="T_3fe33ca02326b08a48ba" xml:space="preserve"><value>Intensidad del fondo</value></data>
+  <data name="T_c65864185087812da545" xml:space="preserve"><value>Ajusta cuánto destaca el fondo ambiental detrás de la interfaz.</value></data>
+  <data name="T_b3ab2c23a27695f99ff7" xml:space="preserve"><value>Discreta</value></data>
+  <data name="T_4da1ad7c22fb08bc14a1" xml:space="preserve"><value>Intensa</value></data>
+  <data name="T_a525d631eb32f99463e7" xml:space="preserve"><value>Partículas del fondo</value></data>
+  <data name="T_f7c395fe1f7cae1da07a" xml:space="preserve"><value>Reduce o elimina las partículas decorativas.</value></data>
+  <data name="T_265a0222634a7a2e8a9b" xml:space="preserve"><value>Ninguna</value></data>
+  <data name="T_b3a423d418f2b0b6fd58" xml:space="preserve"><value>Reducidas</value></data>
+  <data name="T_867e88cc541c3bd2cd53" xml:space="preserve"><value>Normales</value></data>
+  <data name="T_9b7ec9ebd0b096fed3cf" xml:space="preserve"><value>Escribe un nombre para la presentación.</value></data>
+  <data name="T_3ac09483cbd8a9c4e383" xml:space="preserve"><value>Guardar presentación</value></data>
+  <data name="T_e8137721ee8cb0a2ccb7" xml:space="preserve"><value>El nombre debe tener entre 1 y 40 caracteres.</value></data>
+  <data name="T_4bb3bbaf1997e269e897" xml:space="preserve"><value>Ya existe una presentación con ese nombre.</value></data>
+  <data name="T_f66c61f89476cb299d37" xml:space="preserve"><value>Eliminar presentación</value></data>
+  <data name="T_7953e8398aaa7860af57" xml:space="preserve"><value>¿Eliminar la presentación {0}?</value></data>
+  <data name="T_d870879e749ec88d65a6" xml:space="preserve"><value>¿Restaurar todos los ajustes? También se eliminarán las presentaciones de biblioteca guardadas.</value></data>
+  <data name="T_21680b8dccaf95f33eec" xml:space="preserve"><value>No se pudo guardar el ajuste: {0}</value></data>
+  <data name="T_1a6ca00022afbd6a338b" xml:space="preserve"><value>Seleccionar paleta de la aplicación</value></data>
+  <data name="T_6547d1cdd44ba56aaf43" xml:space="preserve"><value>Instalados</value></data>
+  <data name="T_5e0bc50209a34191facd" xml:space="preserve"><value>Abrir biblioteca en</value></data>
+  <data name="T_77bc8ba240c8b19e3c56" xml:space="preserve"><value>Inicio con secciones</value></data>
+  <data name="T_1f963523541b707c906d" xml:space="preserve"><value>Toda la biblioteca</value></data>
+  <data name="T_7eaffa6256e71c38201b" xml:space="preserve"><value>Recordar última vista</value></data>
+  <data name="T_05ca30cc907c1568e9f5" xml:space="preserve"><value>Siempre cuadrícula</value></data>
+  <data name="T_077b206ec5bf83b7ef3c" xml:space="preserve"><value>Siempre lista</value></data>
+  <data name="T_f3f812dbefc6e5324e0d" xml:space="preserve"><value>Recordar filtros y colección</value></data>
+  <data name="T_2871fa4feeb18d85d004" xml:space="preserve"><value>Recordar búsqueda</value></data>
+  <data name="T_f90e7342be82ef1ad362" xml:space="preserve"><value>Guardar filtros y colección al cerrar.</value></data>
+  <data name="T_3fc186a3a3c47c8c8613" xml:space="preserve"><value>Vista al iniciar</value></data>
+  <data name="T_2a731b52293f60a4b9fe" xml:space="preserve"><value>Recientes</value></data>
+  <data name="T_2af0a02c62e2792ae2d2" xml:space="preserve"><value>Tipo de fondo</value></data>
+  <data name="T_738797e5924bef5e64c7" xml:space="preserve"><value>Usa el fondo ambiental, la carátula del juego seleccionado o una superficie sólida.</value></data>
+  <data name="T_fbda467f58c5bdafabc4" xml:space="preserve"><value>Fondo ambiental</value></data>
+  <data name="T_9e4398292f19eb613101" xml:space="preserve"><value>Color sólido</value></data>
+  <data name="T_d4754da72bd259eef742" xml:space="preserve"><value>Imagen del juego</value></data>
+  <data name="T_6fbf8787aebeaf8b2f6b" xml:space="preserve"><value>Tamaño de las carátulas</value></data>
+  <data name="T_66019fc1d7e6a843cb87" xml:space="preserve"><value>Elige entre ver más juegos o carátulas de mayor tamaño.</value></data>
+  <data name="T_a4464f8e814e5b69f76c" xml:space="preserve"><value>¿Restaurar los ajustes predeterminados de la aplicación?</value></data>
+  <data name="T_117157a91c81228d2a02" xml:space="preserve"><value>Tamaño del texto en modo escritorio</value></data>
+  <data name="T_6d845b5a24caefb8f031" xml:space="preserve"><value>Tamaño del texto en modo consola</value></data>
 </root>

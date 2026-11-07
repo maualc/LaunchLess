@@ -47,6 +47,7 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private readonly Brush _vignette = Vignette();
     private bool _playbackEnabled, _disposed;
     private string _styleId = DefaultStyle;
+    private double _particleDensity = 1;
     private readonly Point[] _ribbonUpper = new Point[RibbonSegments + 1];
     private readonly Point[] _ribbonLower = new Point[RibbonSegments + 1];
     private BitmapSource? _starBackdrop;
@@ -58,6 +59,12 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     {
         get => _styleId;
         set { var style = NormalizeStyle(value); if (_styleId == style) return; _styleId = style; InvalidateVisual(); }
+    }
+
+    public double ParticleDensity
+    {
+        get => _particleDensity;
+        set { var normalized = double.IsFinite(value) ? Math.Clamp(value, 0, 1) : 1; if (Math.Abs(_particleDensity - normalized) < .001) return; _particleDensity = normalized; InvalidateVisual(); }
     }
 
     public static string NormalizeStyle(string? value) => value is "blue-waves" or "pink-waves" or "red-waves" or "black-stars" ? value : DefaultStyle;
@@ -157,6 +164,7 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         var particles = stars ? _stars : _waveParticles;
         for (var i = 0; i < particles.Length; i++)
         {
+            if (ParticleDensity <= 0 || ParticleDensity < .75 && i % 2 != 0 || ParticleDensity < .25 && i % 4 != 0) continue;
             var p = particles[i];
             var x = (p.X + (stars ? .009 : .025) * Math.Sin((palette.FluidMotion || stars ? 1 : p.Frequency) * t + p.Phase)) * 1280;
             var baseline = !palette.FluidMotion && !stars && i >= 112 ? .52 + .13 * Math.Sin(p.X * 5.2 + p.Phase * .15) + (p.Y - .5) * .32 : p.Y;
@@ -183,8 +191,11 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
             dc.DrawEllipse(stars ? _whiteDot : palette.Dot, null, center, p.Radius, p.Radius);
             dc.Pop();
         }
-        DrawMeteor(dc, seconds, 10.5, .82, .14, stars ? Colors.White : palette.MeteorColor, stars);
-        DrawMeteor(dc, seconds, 34.2, .60, .22, stars ? Colors.White : palette.MeteorColor, stars);
+        if (ParticleDensity > 0)
+        {
+            DrawMeteor(dc, seconds, 10.5, .82, .14, stars ? Colors.White : palette.MeteorColor, stars);
+            if (ParticleDensity >= .75) DrawMeteor(dc, seconds, 34.2, .60, .22, stars ? Colors.White : palette.MeteorColor, stars);
+        }
         dc.DrawImage(GetWaveVignette(), new Rect(0, 0, 1280, 720));
         dc.Pop();
     }
@@ -223,8 +234,10 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
 
         dc.PushTransform(new ScaleTransform(RenderSize.Width / 1280, RenderSize.Height / 720));
         dc.DrawImage(_starBackdrop, new Rect(0, 0, 1280, 720));
-        foreach (var p in _stars)
+        for (var i = 0; i < _stars.Length; i++)
         {
+            if (ParticleDensity <= 0 || ParticleDensity < .75 && i % 2 != 0 || ParticleDensity < .25 && i % 4 != 0) continue;
+            var p = _stars[i];
             var x = (p.X + .009 * Math.Sin(t + p.Phase)) * 1280;
             var y = (p.Y + .012 * Math.Cos(t + p.Phase)) * 720;
             var pulse = (1 + Math.Sin(t * p.Frequency + p.Phase)) / 2;
@@ -242,8 +255,11 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
             DrawTexture(dc, _starDots, x, y, p.Radius * 8 / 6,
                 (p.Bright ? Math.Min(.95, opacity * 1.7) : opacity) * attenuation);
         }
-        DrawMeteor(dc, seconds, 10.5, .82, .14, Colors.White, true);
-        DrawMeteor(dc, seconds, 34.2, .60, .22, Colors.White, true);
+        if (ParticleDensity > 0)
+        {
+            DrawMeteor(dc, seconds, 10.5, .82, .14, Colors.White, true);
+            if (ParticleDensity >= .75) DrawMeteor(dc, seconds, 34.2, .60, .22, Colors.White, true);
+        }
         dc.Pop();
     }
 
