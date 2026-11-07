@@ -37,9 +37,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private string _selectedFilter = "all";
     private string _selectedCollection = LibraryStore.AllCollectionsId;
     private string _statusMessage = LocalizationService.Translate("Tu biblioteca se guarda en este equipo.");
-    private string _themePreference = "dark";
-    private string _accentPreference = "steam";
-    private string _customAccentHex = "#66C0F4";
     private string _coverSizePreference = "medium";
     private string _densityPreference = "comfortable";
     private bool _showRecent = true;
@@ -132,8 +129,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public event EventHandler? AddGameRequested;
     public event EventHandler? EditGameRequested;
     public event EventHandler? ManageGroupsRequested;
-    public event Action<string>? ThemeChanged;
-    public event Action<string>? AccentChanged;
     public event Action<string>? CoverSizeChanged;
     public event Action<string>? DensityChanged;
     public event Action<OfferFeedSnapshot>? OffersFeedUpdated;
@@ -191,8 +186,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public IReadOnlyList<LocalizedOption> Filters { get; private set; } = Options(("all", "Todos"), ("favorites", "Favoritos"), ("hidden", "Ocultos"));
     public IReadOnlyList<LocalizedOption> SortOptions { get; private set; } = Options(("alphabetical", "Orden alfabético"), ("recent", "Jugados recientemente"), ("playtime", "Tiempo jugado"));
-    public IReadOnlyList<LocalizedOption> ThemeOptions { get; private set; } = Options(("dark", "Oscuro"), ("light", "Claro"), ("system", "Sistema"));
-    public IReadOnlyList<LocalizedOption> AccentOptions { get; private set; } = Options(("steam", "Steam"), ("green", "Verde"), ("violet", "Violeta"), ("amber", "Ámbar"), ("custom", "Personalizado"));
     public IReadOnlyList<LocalizedOption> CoverSizeOptions { get; private set; } = Options(("small", "Pequeño"), ("medium", "Mediano"), ("large", "Grande"));
     public IReadOnlyList<LocalizedOption> DensityOptions { get; private set; } = Options(("compact", "Compacta"), ("comfortable", "Cómoda"));
     public IReadOnlyList<string> SyncIntervalOptions { get; } = ["1", "4", "12", "24"];
@@ -488,27 +481,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    public string ThemePreference
-    {
-        get => _themePreference;
-        set
-        {
-            if (string.IsNullOrWhiteSpace(value)) return;
-            var id = ResolveOption(value, ThemeOptions, "dark");
-            if (_themePreference == id)
-            {
-                return;
-            }
-
-            _themePreference = id;
-            OnPropertyChanged();
-            ThemeChanged?.Invoke(id);
-            _ = SaveThemeAsync(id);
-        }
-    }
-
-    public string AccentPreference { get => _accentPreference; set { if (string.IsNullOrWhiteSpace(value)) return; var id = ResolveOption(value, AccentOptions, "steam"); if (_accentPreference == id) return; _accentPreference = id; OnPropertyChanged(); AccentChanged?.Invoke(id); _ = SaveSettingAsync("appearance.accent", id); } }
-    public string CustomAccentHex { get => _customAccentHex; set { if (_customAccentHex == value) return; _customAccentHex = value; OnPropertyChanged(); if (AccentPreference == "custom") AccentChanged?.Invoke(value); _ = SaveSettingAsync("appearance.customAccent", value); } }
     public string CoverSizePreference { get => _coverSizePreference; set { if (string.IsNullOrWhiteSpace(value)) return; var id = ResolveOption(value, CoverSizeOptions, "medium"); if (_coverSizePreference == id) return; _coverSizePreference = id; OnPropertyChanged(); CoverSizeChanged?.Invoke(id); _ = SaveSettingAsync("library.coverSize", id); } }
     public string DensityPreference { get => _densityPreference; set { if (string.IsNullOrWhiteSpace(value)) return; var id = ResolveOption(value, DensityOptions, "comfortable"); if (_densityPreference == id) return; _densityPreference = id; OnPropertyChanged(); DensityChanged?.Invoke(id); _ = SaveSettingAsync("library.density", id); } }
     public bool ShowRecent { get => _showRecent; set { if (_showRecent == value) return; _showRecent = value; OnPropertyChanged(); _ = SaveSettingAsync("library.showRecent", value ? "true" : "false"); } }
@@ -626,14 +598,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             await Task.Run(() => _store.InitializeAsync(cancellationToken), cancellationToken);
             await LoadOffersAsync(cancellationToken);
-            var savedTheme = await _store.GetPreferenceAsync("appearance", cancellationToken);
-            _themePreference = ResolveOption(savedTheme ?? _themePreference, ThemeOptions, "dark");
-            OnPropertyChanged(nameof(ThemePreference));
-            ThemeChanged?.Invoke(_themePreference);
-
-            var accent = await _store.GetPreferenceAsync("appearance.accent", cancellationToken);
-            _accentPreference = ResolveOption(accent ?? _accentPreference, AccentOptions, "steam");
-            _customAccentHex = await _store.GetPreferenceAsync("appearance.customAccent", cancellationToken) ?? _customAccentHex;
             _coverSizePreference = ResolveOption(await _store.GetPreferenceAsync("library.coverSize", cancellationToken) ?? _coverSizePreference, CoverSizeOptions, "medium");
             _densityPreference = ResolveOption(await _store.GetPreferenceAsync("library.density", cancellationToken) ?? _densityPreference, DensityOptions, "comfortable");
             _selectedSort = ResolveOption(await _store.GetPreferenceAsync("library.defaultSort", cancellationToken) ?? _selectedSort, SortOptions, "alphabetical");
@@ -641,10 +605,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _showRecent = !string.Equals(await _store.GetPreferenceAsync("library.showRecent", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
             _showShelf = !string.Equals(await _store.GetPreferenceAsync("library.showShelf", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
             _showStats = !string.Equals(await _store.GetPreferenceAsync("library.showStats", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
-            OnPropertyChanged(nameof(AccentPreference)); OnPropertyChanged(nameof(CustomAccentHex)); OnPropertyChanged(nameof(CoverSizePreference));
+            OnPropertyChanged(nameof(CoverSizePreference));
             OnPropertyChanged(nameof(DensityPreference)); OnPropertyChanged(nameof(SelectedSort)); OnPropertyChanged(nameof(IsLibraryListView)); OnPropertyChanged(nameof(IsLibraryGridView)); OnPropertyChanged(nameof(ShowRecent));
             OnPropertyChanged(nameof(ShowShelf)); OnPropertyChanged(nameof(ShowStats));
-            AccentChanged?.Invoke(AccentPreference);
             CoverSizeChanged?.Invoke(CoverSizePreference); DensityChanged?.Invoke(DensityPreference);
 
             await LoadSteamConnectionStateAsync(cancellationToken);
@@ -817,8 +780,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         RefreshOptionLabels(Filters, Options(("all", "Todos"), ("favorites", "Favoritos"), ("hidden", "Ocultos")));
         RefreshOptionLabels(SortOptions, Options(("alphabetical", "Orden alfabético"), ("recent", "Jugados recientemente"), ("playtime", "Tiempo jugado")));
-        RefreshOptionLabels(ThemeOptions, Options(("dark", "Oscuro"), ("light", "Claro"), ("system", "Sistema")));
-        RefreshOptionLabels(AccentOptions, Options(("steam", "Steam"), ("green", "Verde"), ("violet", "Violeta"), ("amber", "Ámbar"), ("custom", "Personalizado")));
         RefreshOptionLabels(CoverSizeOptions, Options(("small", "Pequeño"), ("medium", "Mediano"), ("large", "Grande")));
         RefreshOptionLabels(DensityOptions, Options(("compact", "Compacta"), ("comfortable", "Cómoda")));
         RefreshOptionLabels(AchievementFilters, Options(("all", "Todos"), ("unlocked", "Conseguidos"), ("pending", "Pendientes"), ("secret", "Secretos")));
@@ -827,8 +788,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(string.Empty);
         OnPropertyChanged(nameof(Filters));
         OnPropertyChanged(nameof(SortOptions));
-        OnPropertyChanged(nameof(ThemeOptions));
-        OnPropertyChanged(nameof(AccentOptions));
         OnPropertyChanged(nameof(CoverSizeOptions));
         OnPropertyChanged(nameof(DensityOptions));
         OnPropertyChanged(nameof(AchievementFilters));
@@ -916,8 +875,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedCollection));
         OnPropertyChanged(nameof(SelectedCollectionOption));
         OnPropertyChanged(nameof(SelectedSort));
-        OnPropertyChanged(nameof(ThemePreference));
-        OnPropertyChanged(nameof(AccentPreference));
         OnPropertyChanged(nameof(CoverSizePreference));
         OnPropertyChanged(nameof(DensityPreference));
         OnPropertyChanged(nameof(SelectedAchievementFilter));
@@ -1566,18 +1523,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public Task StopSessionTrackingAsync() => _launcher.StopTrackingAsync();
 
-    private async Task SaveThemeAsync(string value)
-    {
-        try
-        {
-            await _store.SetPreferenceAsync("appearance", value);
-        }
-        catch (Exception exception)
-        {
-            StatusMessage = LocalizationService.Format("No se pudo guardar la apariencia: {0}", LocalizationService.Translate(exception.Message));
-        }
-    }
-
     private async Task SaveSettingAsync(string key, string value)
     {
         try { await _store.SetPreferenceAsync(key, value); }
@@ -1686,8 +1631,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         ["Todos"] = "all", ["Favoritos"] = "favorites", ["Ocultos"] = "hidden",
         ["Orden alfabético"] = "alphabetical", ["Jugados recientemente"] = "recent", ["Tiempo jugado"] = "playtime",
-        ["Oscuro"] = "dark", ["Claro"] = "light", ["Sistema"] = "system",
-        ["Steam"] = "steam", ["Verde"] = "green", ["Violeta"] = "violet", ["Ámbar"] = "amber", ["Personalizado"] = "custom",
         ["Pequeño"] = "small", ["Mediano"] = "medium", ["Grande"] = "large",
         ["Compacta"] = "compact", ["Cómoda"] = "comfortable",
         ["Conseguidos"] = "unlocked", ["Pendientes"] = "pending", ["Secretos"] = "secret",

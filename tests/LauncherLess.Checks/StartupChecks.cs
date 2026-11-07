@@ -79,10 +79,9 @@ internal static partial class Program
                 LocalizationService.SetLanguage(language);
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
                 window.UpdateLayout();
-                Check(vm.ThemeOptions.Single(option => option.Id == "light").Label == LocalizationService.Translate("Claro")
-                    && vm.CoverSizeOptions.Single(option => option.Id == "large").Label == LocalizationService.Translate("Grande")
+                Check(vm.CoverSizeOptions.Single(option => option.Id == "large").Label == LocalizationService.Translate("Grande")
                     && vm.Filters.Single(option => option.Id == "hidden").Label == LocalizationService.Translate("Ocultos"),
-                    "Las etiquetas de apariencia y categorías se traducen al idioma activo");
+                    "Las etiquetas de preferencias y categorías se traducen al idioma activo");
                 foreach (var selection in selections)
                 {
                     Check(ReferenceEquals(selection.Items, selection.Combo.ItemsSource)

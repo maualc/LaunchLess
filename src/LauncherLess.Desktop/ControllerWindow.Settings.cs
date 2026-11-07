@@ -104,13 +104,13 @@ public sealed partial class ControllerWindow
                     settings => settings with { FocusStyle = style });
             }, selectedId: ConsoleAccessibilitySettings.FocusStyleValue(_accessibilitySettings.FocusStyle));
         AddSettingsChoice(page, "focus-color", "Color del indicador",
-            "Elige azul, blanco o gris para el indicador de selección.",
+            "Elige blanco o gris para el indicador de selección.",
             LocalizationService.Translate(_accessibilitySettings.FocusColor switch
             {
                 ConsoleFocusColor.White => "Blanco",
                 ConsoleFocusColor.Gray => "Gris",
-                _ => "Azul"
-            }), "Accesibilidad", [("blue", "Azul"), ("white", "Blanco"), ("gray", "Gris")], async value =>
+                _ => "Blanco"
+            }), "Accesibilidad", [("white", "Blanco"), ("gray", "Gris")], async value =>
             {
                 var color = ConsoleAccessibilitySettings.ParseFocusColor(value);
                 return await SaveControllerPreferenceAsync(ConsoleAccessibilitySettings.FocusColorKey, value,
@@ -783,25 +783,21 @@ public sealed partial class ControllerWindow
     {
         if (_appliedConsoleHighContrast == highContrast) return;
         _appliedConsoleHighContrast = highContrast;
-        var colors = highContrast
-            ? new Dictionary<string, string>
-            {
-                ["CanvasBrush"] = "#000000", ["SidebarBrush"] = "#000000", ["SurfaceBrush"] = "#000000", ["DetailSurfaceBrush"] = "#000000",
-                ["RaisedBrush"] = "#111111", ["LineBrush"] = "#FFFFFF", ["TextBrush"] = "#FFFFFF",
-                ["MutedBrush"] = "#FFFFFF", ["AccentBrush"] = "#FFFF00", ["AccentTextBrush"] = "#000000",
-                ["DownloadReadBrush"] = "#00FF7F", ["DownloadWriteBrush"] = "#FF66FF",
-                ["PlayBrush"] = "#000000", ["PlayTextBrush"] = "#FFFFFF", ["ErrorBrush"] = "#FF8080",
-                ["HoverBrush"] = "#333300", ["SelectedBrush"] = "#333300"
-            }
-            : new Dictionary<string, string>
-            {
-                ["CanvasBrush"] = "#1B2838", ["SidebarBrush"] = "#171D25", ["SurfaceBrush"] = "#202B3B", ["DetailSurfaceBrush"] = "#AD202B3B",
-                ["RaisedBrush"] = "#2A3749", ["LineBrush"] = "#3C4B5F", ["TextBrush"] = "#E7ECF2",
-                ["MutedBrush"] = "#ADBACA", ["AccentBrush"] = "#66C0F4", ["AccentTextBrush"] = "#10283C",
-                ["DownloadReadBrush"] = "#50C878", ["DownloadWriteBrush"] = "#C08AE8",
-                ["PlayBrush"] = "#4C8018", ["PlayTextBrush"] = "#FFFFFF", ["ErrorBrush"] = "#F28B82",
-                ["HoverBrush"] = "#35465C", ["SelectedBrush"] = "#324D69"
-            };
+        if (!highContrast)
+        {
+            ApplyConsolePalette();
+            return;
+        }
+
+        var colors = new Dictionary<string, string>
+        {
+            ["CanvasBrush"] = "#000000", ["SidebarBrush"] = "#000000", ["SurfaceBrush"] = "#000000", ["DetailSurfaceBrush"] = "#000000",
+            ["RaisedBrush"] = "#111111", ["LineBrush"] = "#FFFFFF", ["TextBrush"] = "#FFFFFF",
+            ["MutedBrush"] = "#FFFFFF", ["AccentBrush"] = "#FFFFFF", ["AccentTextBrush"] = "#000000",
+            ["DownloadReadBrush"] = "#FFFFFF", ["DownloadWriteBrush"] = "#B3B3B3",
+            ["PlayBrush"] = "#FFFFFF", ["PlayTextBrush"] = "#000000", ["ErrorBrush"] = "#FFFFFF",
+            ["HoverBrush"] = "#333333", ["SelectedBrush"] = "#4A4A4A"
+        };
         foreach (var (key, color) in colors)
         {
             var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));

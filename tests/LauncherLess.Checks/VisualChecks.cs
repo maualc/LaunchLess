@@ -85,29 +85,25 @@ internal static partial class Program
                 await VerifyLibraryPresentationUiAsync(window, vm, library, tabs);
                 tabs.SelectedItem = tabs.Items.OfType<System.Windows.Controls.TabItem>().Single(item => Equals(item.Header, "Logros") || Equals(item.Header, "Achievements"));
                 Directory.CreateDirectory("artifacts/achievement-ui");
-                foreach (var theme in new[] { "Oscuro", "Claro" })
+                foreach (var size in new[] { (1080, 700), (1440, 900) })
                 {
-                    vm.ThemePreference = theme;
-                    foreach (var size in new[] { (1080, 700), (1440, 900) })
-                    {
-                        vm.SelectedPageIndex = 0;
-                        window.Width = size.Item1; window.Height = size.Item2;
-                        tabs.BringIntoView();
-                        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
-                        var root = (FrameworkElement)window.Content;
-                        var image = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(root);
-                        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
-                        using var output = File.Create($"artifacts/achievement-ui/{theme}-{size.Item1}.png"); encoder.Save(output);
-                        vm.SelectedPageIndex = 3;
-                        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
-                        var connections = (System.Windows.Controls.ScrollViewer)window.FindName("ConnectionsScroll");
-                        connections.ScrollToEnd();
-                        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
-                        if (connections.ScrollableHeight <= 0) throw new Exception("Las conexiones nuevas no permiten desplazar la página");
-                        var connectionImage = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32); connectionImage.Render(root);
-                        var connectionEncoder = new PngBitmapEncoder(); connectionEncoder.Frames.Add(BitmapFrame.Create(connectionImage));
-                        using var connectionOutput = File.Create($"artifacts/achievement-ui/connections-{theme}-{size.Item1}.png"); connectionEncoder.Save(connectionOutput);
-                    }
+                    vm.SelectedPageIndex = 0;
+                    window.Width = size.Item1; window.Height = size.Item2;
+                    tabs.BringIntoView();
+                    await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
+                    var root = (FrameworkElement)window.Content;
+                    var image = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(root);
+                    var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
+                    using var output = File.Create($"artifacts/achievement-ui/dark-{size.Item1}.png"); encoder.Save(output);
+                    vm.SelectedPageIndex = 3;
+                    await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
+                    var connections = (System.Windows.Controls.ScrollViewer)window.FindName("ConnectionsScroll");
+                    connections.ScrollToEnd();
+                    await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
+                    if (connections.ScrollableHeight <= 0) throw new Exception("Las conexiones nuevas no permiten desplazar la página");
+                    var connectionImage = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32); connectionImage.Render(root);
+                    var connectionEncoder = new PngBitmapEncoder(); connectionEncoder.Frames.Add(BitmapFrame.Create(connectionImage));
+                    using var connectionOutput = File.Create($"artifacts/achievement-ui/connections-dark-{size.Item1}.png"); connectionEncoder.Save(connectionOutput);
                 }
                 var maximize = (System.Windows.Controls.Button)window.FindName("MaximizeWindowButton");
                 maximize.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
@@ -166,9 +162,6 @@ internal static partial class Program
                 vm.SelectedPageIndex=3;
                 await Capture("connections-wide",1440,900,true);
                 await Capture("connections-compact",1080,700,true);
-                vm.ThemePreference="Claro";
-                await Capture("connections-light",1080,700,true);
-                vm.ThemePreference="Oscuro";
                 vm.ShowLibraryHomeCommand.Execute(null);
                 await Capture("library-wide",1440,900);
                 var game=vm.Games.First(g=>g.Copies.Any(c=>c.Store=="Epic" && !c.IsInstalled && c.PlaytimeState=="Unknown"));

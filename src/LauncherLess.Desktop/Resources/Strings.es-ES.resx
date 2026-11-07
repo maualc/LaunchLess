@@ -562,9 +562,6 @@ Conservando el primero: {5}</value>
   <data name="T_5d4bca945e656651bff9" xml:space="preserve">
     <value>Cerrar ventana</value>
   </data>
-  <data name="T_2f3e8dcc246498504bc7" xml:space="preserve">
-    <value>Claro</value>
-  </data>
   <data name="T_2da61ba36c4a10716954" xml:space="preserve">
     <value>Clave cifrada guardada en este equipo.</value>
   </data>
@@ -1716,9 +1713,6 @@ Se conservarán títulos, portadas y grupos actuales en los juegos coincidentes.
   <data name="T_9526aae38ae86d3addeb" xml:space="preserve">
     <value>No se pudo guardar la alerta de precio: {0}</value>
   </data>
-  <data name="T_2609fb603cafc29b6e86" xml:space="preserve">
-    <value>No se pudo guardar la apariencia: {0}</value>
-  </data>
   <data name="T_89300f24e883282efcff" xml:space="preserve">
     <value>No se pudo guardar la biblioteca de {0}. Los juegos guardados se conservan.</value>
   </data>
@@ -1838,9 +1832,6 @@ Se conservarán títulos, portadas y grupos actuales en los juegos coincidentes.
   </data>
   <data name="T_ceb9a79eeb374206271b" xml:space="preserve">
     <value>Origen: Steam</value>
-  </data>
-  <data name="T_1b1c27c397aee60cfa87" xml:space="preserve">
-    <value>Oscuro</value>
   </data>
   <data name="T_5b3359652e1e091676c3" xml:space="preserve">
     <value>Página {0} / {1} · {2} ofertas</value>
@@ -1989,8 +1980,8 @@ Se conservarán títulos, portadas y grupos actuales en los juegos coincidentes.
   <data name="T_bf8c108026f8d269906c" xml:space="preserve">
     <value>Restaurar copia de seguridad</value>
   </data>
-  <data name="T_ebb705baca25d0a9d1b9" xml:space="preserve">
-    <value>Restaurar el tema, el color, la biblioteca y la sincronización automática a sus valores iniciales?</value>
+  <data name="T_5b30e4b641f0093d1446" xml:space="preserve">
+    <value>Restaurar los ajustes predeterminados de la aplicación?</value>
   </data>
   <data name="T_19fef6b93ad6b095c82c" xml:space="preserve">
     <value>Restaurar o combinar copia</value>
@@ -2279,9 +2270,6 @@ Etiquetas: {4} · {5}</value>
   </data>
   <data name="T_ed2bffb0e1f5d1c81862" xml:space="preserve">
     <value>Sincronizar logros</value>
-  </data>
-  <data name="T_f150afd3c5994d185052" xml:space="preserve">
-    <value>Sistema</value>
   </data>
   <data name="T_84aac65eb6d1eaaec6ed" xml:space="preserve">
     <value>Solicitud de desinstalación enviada. Se comprobará la instalación al regresar a LauncherLess.</value>
@@ -3410,7 +3398,7 @@ Etiquetas: {4} · {5}</value>
   <data name="T_68e1b46c69e8e7a22698" xml:space="preserve"><value>Estilo de selección</value></data>
   <data name="T_89326a1d0947e18ee126" xml:space="preserve"><value>Elige entre marco y fondo; solo se usa uno a la vez.</value></data>
   <data name="T_c3166c67bd4e7cff1043" xml:space="preserve"><value>Color del indicador</value></data>
-  <data name="T_9bc6ac0a3c697f990379" xml:space="preserve"><value>Elige azul, blanco o gris para el indicador de selección.</value></data>
+  <data name="T_57b4aac2de44a8093aae" xml:space="preserve"><value>Elige blanco o gris para el indicador de selección.</value></data>
   <data name="T_669017e1461557903e78" xml:space="preserve"><value>Marco</value></data>
   <data name="T_8c069b2a2ba075d6de6d" xml:space="preserve"><value>Fondo</value></data>
   <data name="T_b0bf526b23af19619a57" xml:space="preserve"><value>Azul</value></data>
@@ -3764,7 +3752,7 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_d3368cbffe23c98da887" xml:space="preserve"><value>Accesibilidad</value></data>
   <data name="T_788011833a5a0f22db90" xml:space="preserve"><value>Notificaciones</value></data>
   <data name="T_8cbab9ea826fbc01a2f2" xml:space="preserve"><value>Administra el idioma, el inicio y las preferencias de la aplicación.</value></data>
-  <data name="T_1ae3e0def6f3c9da8b35" xml:space="preserve"><value>Elige el tema, los colores y el diseño de la barra lateral.</value></data>
+  <data name="T_1ae3e0def6f3c9da8b35" xml:space="preserve"><value>Elige el tamaño de las carátulas, la densidad y la distribución de la barra lateral.</value></data>
   <data name="T_795a911f5f391de4e6d7" xml:space="preserve"><value>Elige cómo aparecen los juegos y la información de la biblioteca.</value></data>
   <data name="T_ebd29758897ef8cefac6" xml:space="preserve"><value>Administra las cuentas de tiendas y las integraciones locales compatibles.</value></data>
   <data name="T_42b99392f6e9aa144cf8" xml:space="preserve"><value>Configura la sincronización automática de la biblioteca y los logros.</value></data>
@@ -3775,7 +3763,7 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_3e557e2d96399c45fb7b" xml:space="preserve"><value>Ajusta la legibilidad, el contraste y la navegación del modo Consola.</value></data>
   <data name="T_ddc5c119fcc622c3166b" xml:space="preserve"><value>Elige qué eventos locales pueden mostrar notificaciones de Windows.</value></data>
   <data name="T_f5bb10ae4176532ccb93" xml:space="preserve"><value>Idioma e inicio</value></data>
-  <data name="T_4c0d26d4dfdcfb42a4f1" xml:space="preserve"><value>Tema y navegación</value></data>
+  <data name="T_4c0d26d4dfdcfb42a4f1" xml:space="preserve"><value>Presentación y navegación</value></data>
   <data name="T_31719d25776ea1cf6ee1" xml:space="preserve"><value>Presentación de la biblioteca</value></data>
   <data name="T_246eb530f9cb0844ea57" xml:space="preserve"><value>Tiendas conectadas</value></data>
   <data name="T_45f2ed363a871838c4be" xml:space="preserve"><value>Sincronización automática</value></data>
@@ -3820,9 +3808,6 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_1741257e526dc546b9d2" xml:space="preserve"><value>La carpeta seleccionada se usará para las nuevas instalaciones gestionadas.</value></data>
   <data name="T_dff62fca194c4c5fa06a" xml:space="preserve"><value>Minimizar en la bandeja del sistema al cerrar</value></data>
   <data name="T_7166dd0aa1ae0141337f" xml:space="preserve"><value>Las cuentas conectadas y las partidas guardadas permanecen en este equipo.</value></data>
-  <data name="T_efb52e7172b77731d996" xml:space="preserve"><value>Tema</value></data>
-  <data name="T_baeefbad50a33e7c7cc3" xml:space="preserve"><value>Color de acento</value></data>
-  <data name="T_1d25b2659aa826eaa429" xml:space="preserve"><value>Color de acento personalizado (hexadecimal)</value></data>
   <data name="T_99f94f039d6a9fb4c012" xml:space="preserve"><value>Tamaño de las carátulas</value></data>
   <data name="T_801b2ef098741ad59752" xml:space="preserve"><value>Densidad de la barra lateral</value></data>
   <data name="T_bf6504258fbc6500e696" xml:space="preserve"><value>Contenido de la barra lateral</value></data>
@@ -3842,7 +3827,6 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_6c582b62e0e5aa056473" xml:space="preserve"><value>Rápida</value></data>
   <data name="T_d0b50e064a4f8d9438c9" xml:space="preserve"><value>Marco</value></data>
   <data name="T_ea2b8a878841df5955c7" xml:space="preserve"><value>Fondo</value></data>
-  <data name="T_ec7d56a01607001e6401" xml:space="preserve"><value>Azul</value></data>
   <data name="T_3495e757855a5c678add" xml:space="preserve"><value>Blanco</value></data>
   <data name="T_0d5adda3cdccf937bd9c" xml:space="preserve"><value>Gris</value></data>
   <data name="T_be8e200a88e8a1a86484" xml:space="preserve"><value>Animar el fondo de la consola</value></data>

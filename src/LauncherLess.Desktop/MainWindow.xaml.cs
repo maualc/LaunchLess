@@ -5,14 +5,12 @@ using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.Connectivity;
 using LauncherLess.Desktop.Services.Offers;
 using LauncherLess.Desktop.ViewModels;
-using Microsoft.Win32;
 using System.Diagnostics;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows.Navigation;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
@@ -104,8 +102,6 @@ public partial class MainWindow : Window
         _viewModel.GogAuthenticationRequested += ViewModel_GogAuthenticationRequested;
         _viewModel.EditGameRequested += EditGameRequested;
         _viewModel.ManageGroupsRequested += ManageGroupsRequested;
-        _viewModel.ThemeChanged += ApplyTheme;
-        _viewModel.AccentChanged += ApplyAccent;
         _viewModel.CoverSizeChanged += ApplyCoverSize;
         _viewModel.DensityChanged += ApplyDensity;
         _syncCoordinator = new SyncCoordinator(store,
@@ -934,12 +930,6 @@ public partial class MainWindow : Window
                 TimeZoneInfo.ClearCachedData();
                 _viewModel.Downloads.NotifySystemTimeChanged();
             }));
-        if (e.Category is Microsoft.Win32.UserPreferenceCategory.General or Microsoft.Win32.UserPreferenceCategory.Color)
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                if (_viewModel.ThemePreference == "system") ApplyTheme("system");
-                UpdateOfferCarouselTimer();
-            }));
     }
 
     private async void AutoSyncToggle_Changed(object sender, RoutedEventArgs e)
@@ -1014,11 +1004,8 @@ public partial class MainWindow : Window
 
     private async void ResetSettings_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this, LocalizationService.Translate("Restaurar el tema, el color, la biblioteca y la sincronización automática a sus valores iniciales?"), LocalizationService.Translate("Restaurar ajustes"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (MessageBox.Show(this, LocalizationService.Translate("Restaurar los ajustes predeterminados de la aplicación?"), LocalizationService.Translate("Restaurar ajustes"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         _loadingSettings = true;
-        _viewModel.ThemePreference = "dark";
-        _viewModel.AccentPreference = "steam";
-        _viewModel.CustomAccentHex = "#66C0F4";
         _viewModel.CoverSizePreference = "medium";
         _viewModel.DensityPreference = "comfortable";
         _viewModel.SelectedSort = "alphabetical";
@@ -1037,7 +1024,7 @@ public partial class MainWindow : Window
         SelectComboItemByTag(NavigationRepeatCombo, "normal");
         SelectComboItemByTag(ConsoleTextScaleCombo, "100");
         SelectComboItemByTag(ConsoleFocusStyleCombo, "frame");
-        SelectComboItemByTag(ConsoleFocusColorCombo, "blue");
+        SelectComboItemByTag(ConsoleFocusColorCombo, "white");
         ConsoleBoldTextToggle.IsChecked = false;
         ConsoleHighContrastToggle.IsChecked = false;
         ConsoleStrongFocusToggle.IsChecked = false;
@@ -1071,7 +1058,7 @@ public partial class MainWindow : Window
         await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.AnimateBackgroundKey, "true");
         await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.NavigationRepeatKey, "normal");
         await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.FocusStyleKey, "frame");
-        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.FocusColorKey, "blue");
+        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.FocusColorKey, "white");
         await _store.SetPreferenceAsync("controller.reducedMotion", "false");
         await _store.SetPreferenceAsync("notifications.reconnect", "true");
         await _store.SetPreferenceAsync("notifications.priceAlerts", "true");
@@ -1677,83 +1664,6 @@ public partial class MainWindow : Window
         catch { _viewModel.SetStatusMessage("No se pudo desconectar Epic. Vuelve a intentarlo."); }
     }
 
-    private static void ApplyTheme(string theme)
-    {
-        var useLight = theme switch
-        {
-            "light" => true,
-            "system" => IsWindowsLightTheme(),
-            _ => false
-        };
-
-        var palette = useLight
-            ? new Dictionary<string, string>
-            {
-                ["CanvasBrush"] = "#EDF1F6",
-                ["SidebarBrush"] = "#E1E7EF",
-                ["SurfaceBrush"] = "#FFFFFF",
-                ["RaisedBrush"] = "#F6F8FB",
-                ["LineBrush"] = "#BAC6D4",
-                ["TextBrush"] = "#182B40",
-                ["MutedBrush"] = "#50627A",
-                ["AccentBrush"] = "#0B5F98",
-                ["DownloadReadBrush"] = "#218052",
-                ["DownloadWriteBrush"] = "#7351A8",
-                ["AccentTextBrush"] = "#FFFFFF",
-                ["PlayBrush"] = "#426F16",
-                ["PlayTextBrush"] = "#FFFFFF",
-                ["ErrorBrush"] = "#9A2424",
-                ["HoverBrush"] = "#D6E2EE",
-                ["SelectedBrush"] = "#C7DFF0"
-            }
-            : new Dictionary<string, string>
-            {
-                ["CanvasBrush"] = "#1B2838",
-                ["SidebarBrush"] = "#171D25",
-                ["SurfaceBrush"] = "#202B3B",
-                ["RaisedBrush"] = "#2A3749",
-                ["LineBrush"] = "#3C4B5F",
-                ["TextBrush"] = "#E7ECF2",
-                ["MutedBrush"] = "#ADBACA",
-                ["AccentBrush"] = "#66C0F4",
-                ["DownloadReadBrush"] = "#50C878",
-                ["DownloadWriteBrush"] = "#C08AE8",
-                ["AccentTextBrush"] = "#10283C",
-                ["PlayBrush"] = "#4C8018",
-                ["PlayTextBrush"] = "#FFFFFF",
-                ["ErrorBrush"] = "#F28B82",
-                ["HoverBrush"] = "#35465C",
-                ["SelectedBrush"] = "#324D69"
-            };
-
-        foreach (var (key, color) in palette)
-        {
-            Application.Current.Resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
-        }
-    }
-
-    private static void ApplyAccent(string value)
-    {
-        var custom = Application.Current.MainWindow is MainWindow window ? window._viewModel.CustomAccentHex : "#66C0F4";
-        var hex = value switch
-        {
-            "steam" => "#66C0F4",
-            "green" => "#83C55B",
-            "violet" => "#B59CFF",
-            "amber" => "#E8AB4A",
-            "custom" => custom,
-            _ => value
-        };
-        try
-        {
-            var color = (Color)ColorConverter.ConvertFromString(hex);
-            Application.Current.Resources["AccentBrush"] = new SolidColorBrush(color);
-            var luminance = (0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B) / 255d;
-            Application.Current.Resources["AccentTextBrush"] = new SolidColorBrush(luminance > 0.56 ? Colors.Black : Colors.White);
-        }
-        catch (FormatException) { }
-    }
-
     private static void ApplyCoverSize(string size)
     {
         var (width, height) = size switch { "small" => (120d, 180d), "large" => (190d, 285d), _ => (154d, 231d) };
@@ -1765,16 +1675,4 @@ public partial class MainWindow : Window
     private static void ApplyDensity(string density) =>
         Application.Current.Resources["LibraryRowPadding"] = density == "compact" ? new Thickness(3, 2, 3, 2) : new Thickness(7, 5, 7, 5);
 
-    private static bool IsWindowsLightTheme()
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-            return key?.GetValue("AppsUseLightTheme") is int value && value == 1;
-        }
-        catch (Exception)
-        {
-            return false;
-        }
-    }
 }

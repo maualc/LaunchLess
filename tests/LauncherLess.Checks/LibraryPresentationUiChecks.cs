@@ -222,48 +222,40 @@ internal static partial class Program
         var editorTabs = Descendants(editor).OfType<TabControl>().Single();
         Check(editorTabs.Items.Count == 3,"Editor individual ofrece información, metadatos y organización");
         Directory.CreateDirectory("artifacts/library-presentation");
-        foreach (var theme in new[] { "Oscuro","Claro" })
+        foreach (var scale in new[] { 1d,1.25,1.5 })
         {
-            vm.ThemePreference = theme;
-            foreach (var scale in new[] { 1d,1.25,1.5 })
+            vm.NavigateCommand.Execute(0); ((ScrollViewer)window.FindName("LibraryHomeScroll")).ScrollToTop();
+            await window.Dispatcher.InvokeAsync(() => { },DispatcherPriority.ApplicationIdle); window.UpdateLayout();
+            SavePresentationImage((FrameworkElement)window.Content,$"artifacts/library-presentation/dark-library-{scale:0.00}.png",scale);
+            for (var page = 1; page <= 2; page++)
             {
-                vm.NavigateCommand.Execute(0); ((ScrollViewer)window.FindName("LibraryHomeScroll")).ScrollToTop();
-                await window.Dispatcher.InvokeAsync(() => { },DispatcherPriority.ApplicationIdle); window.UpdateLayout();
-                SavePresentationImage((FrameworkElement)window.Content,$"artifacts/library-presentation/{theme}-library-{scale:0.00}.png",scale);
-                for (var page = 1; page <= 2; page++)
-                {
-                    vm.SelectedPageIndex=page; if (page == 2) ((ScrollViewer)window.FindName("SettingsScroll")).ScrollToEnd(); await window.Dispatcher.InvokeAsync(() => { },DispatcherPriority.ApplicationIdle); window.UpdateLayout();
-                    SavePresentationImage((FrameworkElement)window.Content,$"artifacts/library-presentation/{theme}-page-{page}-{scale:0.00}.png",scale);
-                }
-                for (var tab = 0; tab < 3; tab++)
-                {
-                    editorTabs.SelectedIndex=tab; editor.UpdateLayout();
-                    SavePresentationImage(editor,$"artifacts/library-presentation/{theme}-editor-{tab}-{scale:0.00}.png",scale);
-                }
+                vm.SelectedPageIndex=page; if (page == 2) ((ScrollViewer)window.FindName("SettingsScroll")).ScrollToEnd(); await window.Dispatcher.InvokeAsync(() => { },DispatcherPriority.ApplicationIdle); window.UpdateLayout();
+                SavePresentationImage((FrameworkElement)window.Content,$"artifacts/library-presentation/dark-page-{page}-{scale:0.00}.png",scale);
+            }
+            for (var tab = 0; tab < 3; tab++)
+            {
+                editorTabs.SelectedIndex=tab; editor.UpdateLayout();
+                SavePresentationImage(editor,$"artifacts/library-presentation/dark-editor-{tab}-{scale:0.00}.png",scale);
             }
         }
         var sidebarToggleForRender = (Button)window.FindName("DesktopSidebarToggleButton");
-        foreach (var theme in new[] { "Oscuro", "Claro" })
+        foreach (var size in new[] { (1080, 700), (1440, 900) })
         {
-            vm.ThemePreference = theme;
-            foreach (var size in new[] { (1080, 700), (1440, 900) })
-            {
-                window.WindowState = WindowState.Normal;
-                window.Width = size.Item1; window.Height = size.Item2;
-                vm.NavigateCommand.Execute(0);
-                ((ScrollViewer)window.FindName("LibraryHomeScroll")).ScrollToTop();
-                sidebarToggleForRender.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, sidebarToggleForRender));
-                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-                window.UpdateLayout();
-                Check(Math.Abs(sidebar.ActualWidth - 64) <= 1 && search.ActualWidth >= 250,
-                    "La barra plegada y la búsqueda caben en las ventanas mínimas y estándar");
-                SavePresentationImage((FrameworkElement)window.Content, $"artifacts/library-presentation/{theme}-collapsed-{size.Item1}.png", 1);
-                sidebarToggleForRender.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, sidebarToggleForRender));
-                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
-            }
+            window.WindowState = WindowState.Normal;
+            window.Width = size.Item1; window.Height = size.Item2;
+            vm.NavigateCommand.Execute(0);
+            ((ScrollViewer)window.FindName("LibraryHomeScroll")).ScrollToTop();
+            sidebarToggleForRender.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, sidebarToggleForRender));
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            window.UpdateLayout();
+            Check(Math.Abs(sidebar.ActualWidth - 64) <= 1 && search.ActualWidth >= 250,
+                "La barra plegada y la búsqueda caben en las ventanas mínimas y estándar");
+            SavePresentationImage((FrameworkElement)window.Content, $"artifacts/library-presentation/dark-collapsed-{size.Item1}.png", 1);
+            sidebarToggleForRender.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, sidebarToggleForRender));
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         }
         editor.Close(); vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id==1)); tabs.SelectedIndex=1;
-        Console.WriteLine("PASS: desktop sidebar, library navigation, activity, selected tabs and individual editor; theme/DPI render matrix.");
+        Console.WriteLine("PASS: desktop sidebar, library navigation, activity, selected tabs and individual editor; DPI render matrix.");
     }
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {

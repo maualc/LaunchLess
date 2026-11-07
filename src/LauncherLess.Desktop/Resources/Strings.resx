@@ -562,9 +562,6 @@ Keeping the first one: {5}</value>
   <data name="T_5d4bca945e656651bff9" xml:space="preserve">
     <value>Close window</value>
   </data>
-  <data name="T_2f3e8dcc246498504bc7" xml:space="preserve">
-    <value>Sure</value>
-  </data>
   <data name="T_2da61ba36c4a10716954" xml:space="preserve">
     <value>Encrypted key saved on this computer.</value>
   </data>
@@ -1716,9 +1713,6 @@ Combine this copy?</value>
   <data name="T_9526aae38ae86d3addeb" xml:space="preserve">
     <value>Failed to save price alert: {0}</value>
   </data>
-  <data name="T_2609fb603cafc29b6e86" xml:space="preserve">
-    <value>Failed to save appearance: {0}</value>
-  </data>
   <data name="T_89300f24e883282efcff" xml:space="preserve">
     <value>Failed to save library {0}. Saved games are preserved.</value>
   </data>
@@ -1838,9 +1832,6 @@ Combine this copy?</value>
   </data>
   <data name="T_ceb9a79eeb374206271b" xml:space="preserve">
     <value>Origin: Steam</value>
-  </data>
-  <data name="T_1b1c27c397aee60cfa87" xml:space="preserve">
-    <value>Dark</value>
   </data>
   <data name="T_5b3359652e1e091676c3" xml:space="preserve">
     <value>Page {0} / {1} · {2} offers</value>
@@ -1989,8 +1980,8 @@ Combine this copy?</value>
   <data name="T_bf8c108026f8d269906c" xml:space="preserve">
     <value>Restore backup</value>
   </data>
-  <data name="T_ebb705baca25d0a9d1b9" xml:space="preserve">
-    <value>Restore theme, color, library and auto-sync to their initial values?</value>
+  <data name="T_5b30e4b641f0093d1446" xml:space="preserve">
+    <value>Restore the application's default settings?</value>
   </data>
   <data name="T_19fef6b93ad6b095c82c" xml:space="preserve">
     <value>Restore or Merge Copy</value>
@@ -2279,9 +2270,6 @@ Tags: {4} · {5}</value>
   </data>
   <data name="T_ed2bffb0e1f5d1c81862" xml:space="preserve">
     <value>Sync Achievements</value>
-  </data>
-  <data name="T_f150afd3c5994d185052" xml:space="preserve">
-    <value>System</value>
   </data>
   <data name="T_84aac65eb6d1eaaec6ed" xml:space="preserve">
     <value>Uninstall request submitted. The installation will be checked when you return to LauncherLess.</value>
@@ -3410,7 +3398,7 @@ Tags: {4} · {5}</value>
   <data name="T_68e1b46c69e8e7a22698" xml:space="preserve"><value>Focus style</value></data>
   <data name="T_89326a1d0947e18ee126" xml:space="preserve"><value>Choose an outline or a background; only one is used at a time.</value></data>
   <data name="T_c3166c67bd4e7cff1043" xml:space="preserve"><value>Indicator color</value></data>
-  <data name="T_9bc6ac0a3c697f990379" xml:space="preserve"><value>Choose blue, white, or gray for the selection indicator.</value></data>
+  <data name="T_57b4aac2de44a8093aae" xml:space="preserve"><value>Choose white or gray for the selection indicator.</value></data>
   <data name="T_669017e1461557903e78" xml:space="preserve"><value>Outline</value></data>
   <data name="T_8c069b2a2ba075d6de6d" xml:space="preserve"><value>Background</value></data>
   <data name="T_b0bf526b23af19619a57" xml:space="preserve"><value>Blue</value></data>
@@ -3764,7 +3752,7 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_d3368cbffe23c98da887" xml:space="preserve"><value>Accessibility</value></data>
   <data name="T_788011833a5a0f22db90" xml:space="preserve"><value>Notifications</value></data>
   <data name="T_8cbab9ea826fbc01a2f2" xml:space="preserve"><value>Manage language, startup and application preferences.</value></data>
-  <data name="T_1ae3e0def6f3c9da8b35" xml:space="preserve"><value>Choose the theme, colors and sidebar layout.</value></data>
+  <data name="T_1ae3e0def6f3c9da8b35" xml:space="preserve"><value>Choose the cover size, sidebar density and layout.</value></data>
   <data name="T_795a911f5f391de4e6d7" xml:space="preserve"><value>Choose how games and library information appear.</value></data>
   <data name="T_ebd29758897ef8cefac6" xml:space="preserve"><value>Manage supported storefront accounts and local integrations.</value></data>
   <data name="T_42b99392f6e9aa144cf8" xml:space="preserve"><value>Set automatic library and achievement synchronization.</value></data>
@@ -3775,7 +3763,7 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_3e557e2d96399c45fb7b" xml:space="preserve"><value>Adjust readability, contrast and navigation in Console mode.</value></data>
   <data name="T_ddc5c119fcc622c3166b" xml:space="preserve"><value>Choose which local events can show Windows notifications.</value></data>
   <data name="T_f5bb10ae4176532ccb93" xml:space="preserve"><value>Language and startup</value></data>
-  <data name="T_4c0d26d4dfdcfb42a4f1" xml:space="preserve"><value>Theme and navigation</value></data>
+  <data name="T_4c0d26d4dfdcfb42a4f1" xml:space="preserve"><value>Presentation and navigation</value></data>
   <data name="T_31719d25776ea1cf6ee1" xml:space="preserve"><value>Library presentation</value></data>
   <data name="T_246eb530f9cb0844ea57" xml:space="preserve"><value>Connected storefronts</value></data>
   <data name="T_45f2ed363a871838c4be" xml:space="preserve"><value>Automatic synchronization</value></data>
@@ -3820,9 +3808,6 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_1741257e526dc546b9d2" xml:space="preserve"><value>The selected folder will be used for new managed installs.</value></data>
   <data name="T_dff62fca194c4c5fa06a" xml:space="preserve"><value>Minimize to the system tray when closing</value></data>
   <data name="T_7166dd0aa1ae0141337f" xml:space="preserve"><value>Connected accounts and saved games stay on this PC.</value></data>
-  <data name="T_efb52e7172b77731d996" xml:space="preserve"><value>Theme</value></data>
-  <data name="T_baeefbad50a33e7c7cc3" xml:space="preserve"><value>Accent color</value></data>
-  <data name="T_1d25b2659aa826eaa429" xml:space="preserve"><value>Custom accent color (hex)</value></data>
   <data name="T_99f94f039d6a9fb4c012" xml:space="preserve"><value>Cover size</value></data>
   <data name="T_801b2ef098741ad59752" xml:space="preserve"><value>Sidebar density</value></data>
   <data name="T_bf6504258fbc6500e696" xml:space="preserve"><value>Sidebar content</value></data>
@@ -3842,7 +3827,6 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_6c582b62e0e5aa056473" xml:space="preserve"><value>Fast</value></data>
   <data name="T_d0b50e064a4f8d9438c9" xml:space="preserve"><value>Frame</value></data>
   <data name="T_ea2b8a878841df5955c7" xml:space="preserve"><value>Background</value></data>
-  <data name="T_ec7d56a01607001e6401" xml:space="preserve"><value>Blue</value></data>
   <data name="T_3495e757855a5c678add" xml:space="preserve"><value>White</value></data>
   <data name="T_0d5adda3cdccf937bd9c" xml:space="preserve"><value>Gray</value></data>
   <data name="T_be8e200a88e8a1a86484" xml:space="preserve"><value>Animate the console background</value></data>

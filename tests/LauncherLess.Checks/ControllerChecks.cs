@@ -663,9 +663,8 @@ internal static partial class Program
         var applyFocusAppearance = typeof(ControllerWindow).GetMethod("ApplyConsoleFocusAppearance", flags)!;
         var focusColors = new (ConsoleFocusColor Color, Color Value)[]
         {
-            (ConsoleFocusColor.Blue, Color.FromRgb(0x66, 0xC0, 0xF4)),
             (ConsoleFocusColor.White, Colors.White),
-            (ConsoleFocusColor.Gray, Color.FromRgb(0xAD, 0xBA, 0xCA))
+            (ConsoleFocusColor.Gray, Color.FromRgb(0xB3, 0xB3, 0xB3))
         };
         foreach (var style in Enum.GetValues<ConsoleFocusStyle>())
         foreach (var focusColor in focusColors)
@@ -1084,7 +1083,7 @@ internal static partial class Program
         var returnedNavButtons = (Dictionary<string, System.Windows.Controls.Button>)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!;
         var offersIcon = ControllerDescendants(returnedNavButtons["Ofertas"]).OfType<System.Windows.Shapes.Path>().First();
         var browserIcon = ControllerDescendants(returnedNavButtons["Navegador"]).OfType<System.Windows.Shapes.Path>().First();
-        Check(offersIcon.Stroke is SolidColorBrush selectedIconBrush && selectedIconBrush.Color == (Color)ColorConverter.ConvertFromString("#66C0F4")!
+        Check(offersIcon.Stroke is SolidColorBrush selectedIconBrush && selectedIconBrush.Color == (Color)ColorConverter.ConvertFromString("#E6E6E6")!
                 && browserIcon.Stroke is SolidColorBrush unselectedIconBrush && unselectedIconBrush.Color != selectedIconBrush.Color,
             "La selección superior coincide con la pantalla al salir del navegador");
         CaptureInteraction("navigation-offers");

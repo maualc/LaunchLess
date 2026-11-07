@@ -68,7 +68,7 @@ internal static partial class Program
             INSERT INTO ProviderAccounts(Provider,ExternalAccountId,DisplayName,IsActive) VALUES('Steam','76561198000000000','Cuenta backup',1);
             INSERT INTO ProviderSessions(AccountId,ProtectedSession,UpdatedAtUtc) VALUES(1,x'010203','2026-01-02T00:00:00Z');
             INSERT INTO DownloadEngineProfiles(Engine,ProtectedPayload,UpdatedAtUtc) VALUES('Gogdl',x'010203','2026-01-02T00:00:00Z');
-            INSERT INTO Preferences(Key,Value) VALUES('steam.apiKey.protected','SECRET_DO_NOT_EXPORT'),('steam.webSession.protected.v1','WEB_SECRET_DO_NOT_EXPORT'),('steam.libraryAuth.method','web'),('steam.id','76561198000000000'),('appearance','Oscuro'),('startup.tray','true'),('ui.language','es-ES');
+            INSERT INTO Preferences(Key,Value) VALUES('steam.apiKey.protected','SECRET_DO_NOT_EXPORT'),('steam.webSession.protected.v1','WEB_SECRET_DO_NOT_EXPORT'),('steam.libraryAuth.method','web'),('steam.id','76561198000000000'),('startup.tray','true'),('ui.language','es-ES');
             """.Replace("$cover", $"'{cover.Replace("'", "''", StringComparison.Ordinal)}'", StringComparison.Ordinal));
         var backup = Path.Combine(source.Root, "library.llbackup");
         await new LibraryBackupService(source.Store).ExportAsync(backup);

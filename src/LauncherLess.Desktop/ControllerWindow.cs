@@ -47,7 +47,7 @@ public sealed partial class ControllerWindow : Window
     private readonly Border _footerSeparator = new() { Height = 1, Margin = new Thickness(0, 0, 0, 10), Visibility = Visibility.Collapsed };
     private readonly Image _background = new() { Stretch = Stretch.UniformToFill };
     private readonly Canvas _ambientBackground = new() { IsHitTestVisible = false, ClipToBounds = true, Visibility = Visibility.Collapsed };
-    private readonly Border _scrim = new() { IsHitTestVisible = false, Background = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(190, 8, 14, 24), 0), new(Color.FromArgb(100, 8, 14, 24), .5), new(Color.FromArgb(15, 8, 14, 24), 1) }, new Point(0, 1), new Point(1, 0)) };
+    private readonly Border _scrim = new() { IsHitTestVisible = false, Background = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(190, 0, 0, 0), 0), new(Color.FromArgb(100, 0, 0, 0), .5), new(Color.FromArgb(15, 0, 0, 0), 1) }, new Point(0, 1), new Point(1, 0)) };
     private readonly TextBlock _clock = new() { Foreground = Brushes.White, FontSize = 21, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 12) };
     private readonly FileImageConverter _images = new();
     private readonly List<Button> _covers = [];
@@ -255,33 +255,13 @@ public sealed partial class ControllerWindow : Window
     private void Fail(Exception error) => _notice.Text = LocalizationService.Translate(error.Message);
     private void ApplyConsolePalette()
     {
-        var palette = new Dictionary<string, string>
+        foreach (var key in new[]
         {
-            ["CanvasBrush"] = "#1B2838",
-            ["SidebarBrush"] = "#171D25",
-            ["SurfaceBrush"] = "#202B3B",
-            ["DetailSurfaceBrush"] = "#AD202B3B",
-            ["RaisedBrush"] = "#2A3749",
-            ["LineBrush"] = "#3C4B5F",
-            ["TextBrush"] = "#E7ECF2",
-            ["MutedBrush"] = "#ADBACA",
-            ["PlayBrush"] = "#4C8018",
-            ["PlayTextBrush"] = "#FFFFFF",
-            ["ErrorBrush"] = "#F28B82",
-            ["HoverBrush"] = "#35465C",
-            ["SelectedBrush"] = "#324D69",
-            ["AccentBrush"] = "#66C0F4",
-            ["DownloadReadBrush"] = "#50C878",
-            ["DownloadWriteBrush"] = "#C08AE8",
-            ["AccentTextBrush"] = "#10283C"
-        };
-
-        foreach (var (key, color) in palette)
-        {
-            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
-            brush.Freeze();
-            Resources[key] = brush;
-        }
+            "CanvasBrush", "SidebarBrush", "SurfaceBrush", "DetailSurfaceBrush", "RaisedBrush", "LineBrush",
+            "TextBrush", "MutedBrush", "AccentBrush", "AccentTextBrush", "PlayBrush", "PlayTextBrush",
+            "ErrorBrush", "HoverBrush", "SelectedBrush", "DownloadReadBrush", "DownloadWriteBrush"
+        })
+            Resources[key] = Application.Current.Resources[key];
     }
 
     private bool UsesModernConsolePresentation => _screen != "Inicio" || _detail is not null || _achievementPage;

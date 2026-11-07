@@ -60,8 +60,8 @@ public sealed class DownloadActivityChart : FrameworkElement
         var maximum = samples.SelectMany(sample => new[] { sample.DownloadMiBPerSecond, sample.ReadMiBPerSecond, sample.WriteMiBPerSecond })
             .Where(value => value is double rate && double.IsFinite(rate)).Select(value => value!.Value).DefaultIfEmpty(0).Max();
         var scale = NiceMaximum(maximum);
-        var gridBrush = ResourceBrush("LineBrush", Color.FromArgb(45, 145, 155, 170));
-        var labelBrush = ResourceBrush("MutedBrush", Color.FromRgb(136, 145, 158));
+        var gridBrush = ResourceBrush("LineBrush", Color.FromArgb(45, 128, 128, 128));
+        var labelBrush = ResourceBrush("MutedBrush", Color.FromRgb(179, 179, 179));
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
 
         for (var tick = 0; tick <= 4; tick++)
@@ -123,7 +123,7 @@ public sealed class DownloadActivityChart : FrameworkElement
     }
 
     private Brush SeriesBrush(int index) => ResourceBrush(index switch { 0 => "AccentBrush", 1 => "DownloadReadBrush", _ => "DownloadWriteBrush" },
-        index switch { 0 => Color.FromRgb(53, 177, 245), 1 => Color.FromRgb(83, 190, 120), _ => Color.FromRgb(181, 132, 222) });
+        index switch { 0 => Color.FromRgb(230, 230, 230), 1 => Color.FromRgb(179, 179, 179), _ => Color.FromRgb(119, 119, 119) });
 
     private Brush ResourceBrush(string key, Color fallback) => TryFindResource(key) as Brush ?? new SolidColorBrush(fallback);
 

@@ -22,9 +22,8 @@ public sealed partial class ControllerWindow
 {
     private static readonly IReadOnlyDictionary<ConsoleFocusColor, SolidColorBrush> ConsoleFocusBrushes = new Dictionary<ConsoleFocusColor, SolidColorBrush>
     {
-        [ConsoleFocusColor.Blue] = FreezeBrush(Color.FromRgb(0x66, 0xC0, 0xF4)),
         [ConsoleFocusColor.White] = FreezeBrush(Colors.White),
-        [ConsoleFocusColor.Gray] = FreezeBrush(Color.FromRgb(0xAD, 0xBA, 0xCA))
+        [ConsoleFocusColor.Gray] = FreezeBrush(Color.FromRgb(0xB3, 0xB3, 0xB3))
     };
     private SolidColorBrush CurrentConsoleFocusBrush => ConsoleFocusBrushes[_accessibilitySettings.FocusColor];
 
@@ -372,7 +371,7 @@ public sealed partial class ControllerWindow
         void Refresh()
         {
             tiers.Children.Clear();
-            foreach (var tier in new[] { ("Platinum", "Platino", "#8FDFFF"), ("Gold", "Oro", "#F3CB68"), ("Silver", "Plata", "#CCD7E3"), ("Bronze", "Bronce", "#D9A482") })
+            foreach (var tier in new[] { ("Platinum", "Platino", "#F2F2F2"), ("Gold", "Oro", "#BDBDBD"), ("Silver", "Plata", "#8C8C8C"), ("Bronze", "Bronce", "#595959") })
             {
                 var known = _vm.SelectedAchievements.Where(a => a.IsVerified && string.Equals(a.Tier, tier.Item1, StringComparison.OrdinalIgnoreCase)).ToArray();
                 if (known.Length == 0) continue;
@@ -423,10 +422,10 @@ public sealed partial class ControllerWindow
                     Width="34" Height="34" Stretch="Uniform" StrokeThickness="1.6">
                 <Path.Style><Style TargetType="Path"><Setter Property="Stroke" Value="{DynamicResource MutedBrush}"/>
                   <Style.Triggers>
-                    <DataTrigger Binding="{Binding Tier}" Value="Gold"><Setter Property="Stroke" Value="#F3CB68"/></DataTrigger>
-                    <DataTrigger Binding="{Binding Tier}" Value="Silver"><Setter Property="Stroke" Value="#CCD7E3"/></DataTrigger>
-                    <DataTrigger Binding="{Binding Tier}" Value="Bronze"><Setter Property="Stroke" Value="#D9A482"/></DataTrigger>
-                    <DataTrigger Binding="{Binding Tier}" Value="Platinum"><Setter Property="Stroke" Value="#8FDFFF"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Tier}" Value="Gold"><Setter Property="Stroke" Value="#BDBDBD"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Tier}" Value="Silver"><Setter Property="Stroke" Value="#8C8C8C"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Tier}" Value="Bronze"><Setter Property="Stroke" Value="#595959"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Tier}" Value="Platinum"><Setter Property="Stroke" Value="#F2F2F2"/></DataTrigger>
                   </Style.Triggers>
                 </Style></Path.Style>
               </Path>

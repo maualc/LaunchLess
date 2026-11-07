@@ -18,7 +18,6 @@ public enum ConsoleFocusStyle
 
 public enum ConsoleFocusColor
 {
-    Blue,
     White,
     Gray
 }
@@ -33,7 +32,7 @@ public sealed record ConsoleAccessibilitySettings(
     bool AnimateBackground = true,
     ControllerNavigationRepeat NavigationRepeat = ControllerNavigationRepeat.Normal,
     ConsoleFocusStyle FocusStyle = ConsoleFocusStyle.Frame,
-    ConsoleFocusColor FocusColor = ConsoleFocusColor.Blue)
+    ConsoleFocusColor FocusColor = ConsoleFocusColor.White)
 {
     public const string TextScaleKey = "controller.textScale";
     public const string BoldTextKey = "controller.boldText";
@@ -103,14 +102,14 @@ public sealed record ConsoleAccessibilitySettings(
     {
         "white" => ConsoleFocusColor.White,
         "gray" => ConsoleFocusColor.Gray,
-        _ => ConsoleFocusColor.Blue
+        _ => ConsoleFocusColor.White
     };
 
     public static string FocusColorValue(ConsoleFocusColor value) => value switch
     {
         ConsoleFocusColor.White => "white",
         ConsoleFocusColor.Gray => "gray",
-        _ => "blue"
+        _ => "white"
     };
 
     private static async Task<bool> ReadBooleanAsync(LibraryStore store, string key, bool defaultValue)

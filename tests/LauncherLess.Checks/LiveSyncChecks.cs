@@ -44,7 +44,6 @@ internal static partial class Program
             if(prepareRender)
             {
                 Directory.CreateDirectory("artifacts/epic-ui");
-                await library.Store.SetPreferenceAsync("appearance","Oscuro");
                 await using var original=new SqliteConnection($"Data Source={library.DatabasePath};Pooling=False");
                 await using var destination=new SqliteConnection("Data Source=artifacts/epic-ui/library.db;Pooling=False");
                 await original.OpenAsync();await destination.OpenAsync();original.BackupDatabase(destination);

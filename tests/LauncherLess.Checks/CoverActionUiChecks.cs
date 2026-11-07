@@ -54,9 +54,9 @@ internal static partial class Program
                 var gallery = Descendants(window).OfType<ItemsControl>().First(control => ReferenceEquals(control.ItemsSource, vm.GalleryGames));
                 var recent = (ScrollViewer)window.FindName("RecentGamesScroll");
                 Directory.CreateDirectory("artifacts/cover-actions-ui");
-                foreach (var (width, height, theme, language) in new[] { (1080, 700, "Oscuro", "en-US"), (1440, 900, "Claro", "es-ES") })
+                foreach (var (width, height, language) in new[] { (1080, 700, "en-US"), (1440, 900, "es-ES") })
                 {
-                  window.Width = width; window.Height = height; vm.ThemePreference = theme; LocalizationService.SetLanguage(language);
+                  window.Width = width; window.Height = height; LocalizationService.SetLanguage(language);
                   await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
                   foreach (var (container, label) in new (DependencyObject, string)[] { (gallery, "all"), (recent, "recent") })
                   {
