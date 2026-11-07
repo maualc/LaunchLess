@@ -724,8 +724,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _libraryGames = snapshot.Games;
             var visibleLibraryGames = _libraryGames.Where(game => !game.IsHidden).ToArray();
             Replace(DesktopSidebarGames, visibleLibraryGames
-                .OrderByDescending(game => game.IsFavorite)
-                .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase));
+                .OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase));
             Replace(DesktopQuickLaunchGames, visibleLibraryGames
                 .Where(game => game.LastPlayedAtUtc is not null)
                 .OrderByDescending(game => game.LastPlayedAtUtc)

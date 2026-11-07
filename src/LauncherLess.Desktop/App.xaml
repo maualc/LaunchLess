@@ -26,7 +26,12 @@
     <sys:Double x:Key="LibraryCoverWidth">154</sys:Double>
     <sys:Double x:Key="LibraryCoverHeight">231</sys:Double>
     <sys:Double x:Key="LibraryGridCoverWidth">190</sys:Double>
-    <Thickness x:Key="LibraryRowPadding">8</Thickness>
+    <Thickness x:Key="LibraryRowPadding">6,3</Thickness>
+    <sys:Double x:Key="DesktopSidebarGameMinHeight">40</sys:Double>
+    <sys:Double x:Key="DesktopSidebarArtworkWidth">24</sys:Double>
+    <sys:Double x:Key="DesktopSidebarArtworkHeight">34</sys:Double>
+    <GridLength x:Key="DesktopSidebarArtworkColumnWidth">31</GridLength>
+    <Thickness x:Key="DesktopSidebarCategoryMargin">0,7,0,2</Thickness>
     <SolidColorBrush x:Key="CloseWindowHoverBrush" Color="#333333" />
 
     <Style x:Key="WindowCaptionButton" TargetType="Button">

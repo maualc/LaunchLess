@@ -680,7 +680,7 @@
               <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
               <ListBox.Resources>
                 <DataTemplate DataType="{x:Type models:SidebarCategory}">
-                  <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}" Margin="0,7,0,2" HorizontalContentAlignment="Stretch">
+                  <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}" Margin="{DynamicResource DesktopSidebarCategoryMargin}" HorizontalContentAlignment="Stretch">
                     <Expander.Header>
                       <DockPanel MinWidth="170" Margin="7,0,6,0">
                         <TextBlock Text="{Binding Count}" DockPanel.Dock="Right" Foreground="{DynamicResource MutedBrush}" Margin="10,0,0,0" />
@@ -690,7 +690,7 @@
                   </Expander>
                 </DataTemplate>
                 <DataTemplate DataType="{x:Type models:Game}">
-                  <Button Padding="6,3" Margin="0,0,0,1" MinHeight="40" HorizontalContentAlignment="Stretch"
+                  <Button Padding="{DynamicResource LibraryRowPadding}" Margin="0,0,0,1" MinHeight="{DynamicResource DesktopSidebarGameMinHeight}" HorizontalContentAlignment="Stretch"
                           Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                           CommandParameter="{Binding}" ContextMenuOpening="SidebarGame_ContextMenuOpening"
                           ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}">
@@ -712,8 +712,8 @@
                       </Style>
                     </Button.Style>
                     <Grid>
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="31" /><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /></Grid.ColumnDefinitions>
-                      <Border Width="24" Height="34" Background="{DynamicResource RaisedBrush}" CornerRadius="2" ClipToBounds="True" VerticalAlignment="Center">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="{DynamicResource DesktopSidebarArtworkColumnWidth}" /><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /></Grid.ColumnDefinitions>
+                      <Border Width="{DynamicResource DesktopSidebarArtworkWidth}" Height="{DynamicResource DesktopSidebarArtworkHeight}" Background="{DynamicResource RaisedBrush}" CornerRadius="2" ClipToBounds="True" VerticalAlignment="Center">
                         <Grid>
                           <TextBlock Text="{Binding Initials}" Foreground="{DynamicResource AccentBrush}" FontSize="8"
                                      HorizontalAlignment="Center" VerticalAlignment="Center" />

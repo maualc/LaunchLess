@@ -2086,7 +2086,16 @@ public partial class MainWindow : Window
         Application.Current.Resources["LibraryGridCoverWidth"] = size switch { "small" => 150d, "large" => 230d, _ => 190d };
     }
 
-    private static void ApplyDensity(string density) =>
-        Application.Current.Resources["LibraryRowPadding"] = density == "compact" ? new Thickness(3, 2, 3, 2) : new Thickness(7, 5, 7, 5);
+    private static void ApplyDensity(string density)
+    {
+        var compact = density == "compact";
+        var resources = Application.Current.Resources;
+        resources["LibraryRowPadding"] = compact ? new Thickness(4, 1, 4, 1) : new Thickness(6, 3, 6, 3);
+        resources["DesktopSidebarGameMinHeight"] = compact ? 32d : 40d;
+        resources["DesktopSidebarArtworkWidth"] = compact ? 20d : 24d;
+        resources["DesktopSidebarArtworkHeight"] = compact ? 28d : 34d;
+        resources["DesktopSidebarArtworkColumnWidth"] = new GridLength(compact ? 27 : 31);
+        resources["DesktopSidebarCategoryMargin"] = compact ? new Thickness(0, 3, 0, 1) : new Thickness(0, 7, 0, 2);
+    }
 
 }
