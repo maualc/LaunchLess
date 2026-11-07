@@ -169,6 +169,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private static ObservableCollection<ConnectionCardViewModel> CreateConnectionCards()
     {
         return new(LauncherLess.Desktop.Services.Storefronts.ConnectionProviderRegistry.All
+            .OrderBy(provider => provider.Id switch
+            {
+                "Steam" => 0,
+                "Epic" => 1,
+                "GOG" => 2,
+                "Amazon" => 3,
+                "Ubisoft" => 4,
+                "Rockstar" => 5,
+                "EA" => 6,
+                _ => int.MaxValue
+            })
             .Select(provider => new ConnectionCardViewModel(provider.Id, provider.Name, provider.LogoAsset, provider.Capabilities)));
     }
     private double _connectionCardWidth = 560;
