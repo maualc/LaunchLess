@@ -39,7 +39,6 @@ public partial class MainWindow : Window
     private int _desktopTextScale = 100;
     private bool _desktopBoldText;
     private bool _desktopStrongFocus;
-    private bool _desktopReducedMotion;
     private bool _loadingDesktopAccessibility;
     private string _libraryHomeStart = "home";
     private string _libraryViewOnOpen = "remember";
@@ -359,11 +358,9 @@ public partial class MainWindow : Window
             _desktopTextScale = int.TryParse(await _store.GetPreferenceAsync("desktop.accessibility.textScale"), out var desktopScale) && desktopScale is 125 or 150 ? desktopScale : 100;
             _desktopBoldText = await ReadBooleanPreferenceAsync("desktop.accessibility.boldText", false);
             _desktopStrongFocus = await ReadBooleanPreferenceAsync("desktop.accessibility.strongFocus", false);
-            _desktopReducedMotion = await ReadBooleanPreferenceAsync("desktop.accessibility.reducedMotion", false);
             SelectComboItemByTag(DesktopTextScaleCombo, _desktopTextScale.ToString(CultureInfo.InvariantCulture));
             DesktopBoldTextToggle.IsChecked = _desktopBoldText;
             DesktopStrongFocusToggle.IsChecked = _desktopStrongFocus;
-            DesktopReducedMotionToggle.IsChecked = _desktopReducedMotion;
             var savedPresentations = await _store.GetPreferenceAsync("library.presentation.saved");
             try
             {
@@ -678,7 +675,7 @@ public partial class MainWindow : Window
         }
         else if (ReferenceEquals(sender, DesktopBoldTextToggle)) { _desktopBoldText = DesktopBoldTextToggle.IsChecked == true; key = "desktop.accessibility.boldText"; value = _desktopBoldText ? "true" : "false"; }
         else if (ReferenceEquals(sender, DesktopStrongFocusToggle)) { _desktopStrongFocus = DesktopStrongFocusToggle.IsChecked == true; key = "desktop.accessibility.strongFocus"; value = _desktopStrongFocus ? "true" : "false"; }
-        else { _desktopReducedMotion = DesktopReducedMotionToggle.IsChecked == true; key = "desktop.accessibility.reducedMotion"; value = _desktopReducedMotion ? "true" : "false"; }
+        else return;
         try
         {
             await _store.SetPreferenceAsync(key, value);
@@ -699,11 +696,9 @@ public partial class MainWindow : Window
             _desktopTextScale = int.TryParse(await _store.GetPreferenceAsync("desktop.accessibility.textScale"), out var scale) && scale is 125 or 150 ? scale : 100;
             _desktopBoldText = await ReadBooleanPreferenceAsync("desktop.accessibility.boldText", false);
             _desktopStrongFocus = await ReadBooleanPreferenceAsync("desktop.accessibility.strongFocus", false);
-            _desktopReducedMotion = await ReadBooleanPreferenceAsync("desktop.accessibility.reducedMotion", false);
             SelectComboItemByTag(DesktopTextScaleCombo, _desktopTextScale.ToString(CultureInfo.InvariantCulture));
             DesktopBoldTextToggle.IsChecked = _desktopBoldText;
             DesktopStrongFocusToggle.IsChecked = _desktopStrongFocus;
-            DesktopReducedMotionToggle.IsChecked = _desktopReducedMotion;
         }
         finally { _loadingDesktopAccessibility = false; }
         ApplyDesktopAccessibility();
@@ -1184,7 +1179,7 @@ public partial class MainWindow : Window
     private void UpdateOfferCarouselTimer()
     {
         if (!IsInitialized || _offerCarouselTimer is null || _viewModel is null) return;
-        var mayRotate = !_desktopReducedMotion && IsVisible && IsActive && OffersTab.IsSelected && _viewModel.CanMoveFeaturedOffers
+        var mayRotate = IsVisible && IsActive && OffersTab.IsSelected && _viewModel.CanMoveFeaturedOffers
             && !_offerHeroMouseWithin && !_offerHeroKeyboardFocusWithin && SystemParameters.ClientAreaAnimation;
         if (mayRotate)
         {
@@ -1369,9 +1364,9 @@ public partial class MainWindow : Window
         SelectComboItemByTag(AppearanceSurfaceCombo, "charcoal");
         SelectComboItemByTag(AppearanceAccentCombo, "neutral");
         DesktopHighContrastToggle.IsChecked = false;
-        _desktopTextScale = 100; _desktopBoldText = _desktopStrongFocus = _desktopReducedMotion = false;
+        _desktopTextScale = 100; _desktopBoldText = _desktopStrongFocus = false;
         SelectComboItemByTag(DesktopTextScaleCombo, "100");
-        DesktopBoldTextToggle.IsChecked = false; DesktopStrongFocusToggle.IsChecked = false; DesktopReducedMotionToggle.IsChecked = false;
+        DesktopBoldTextToggle.IsChecked = false; DesktopStrongFocusToggle.IsChecked = false;
         ApplyDesktopAccessibility();
         DesktopSidebarContentModeCombo.SelectedValue = "all";
         SetDesktopSidebarContentMode("all");
@@ -1421,7 +1416,6 @@ public partial class MainWindow : Window
         await _store.SetPreferenceAsync("desktop.accessibility.textScale", "100");
         await _store.SetPreferenceAsync("desktop.accessibility.boldText", "false");
         await _store.SetPreferenceAsync("desktop.accessibility.strongFocus", "false");
-        await _store.SetPreferenceAsync("desktop.accessibility.reducedMotion", "false");
         await _store.SetPreferenceAsync("controller.startup", "false");
         await _store.SetPreferenceAsync("controller.appearance.linked", "true");
         await _store.SetPreferenceAsync("controller.appearance.surface", "charcoal");
