@@ -1479,9 +1479,6 @@ Se conservarán títulos, portadas y grupos actuales en los juegos coincidentes.
   <data name="T_7e10716e15dcb6119686" xml:space="preserve">
     <value>Mostrar en biblioteca</value>
   </data>
-  <data name="T_de18e786573d133faafc" xml:space="preserve">
-    <value>Mostrar más juegos</value>
-  </data>
   <data name="T_d2638f4a8ee76b516f53" xml:space="preserve">
     <value>Mostrar una notificación de Windows al cruzar el precio</value>
   </data>

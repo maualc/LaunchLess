@@ -93,6 +93,10 @@ public sealed class DownloadIndicator : FrameworkElement
         dc.PushTransform(new ScaleTransform(scale, scale));
         var pen = new Pen(Stroke, 1.7) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
         var phase = (double)GetValue(PhaseProperty);
+        // The active glyph reserves room for its progress ring. At rest, use that
+        // space for the glyph itself so it matches the other navigation icons.
+        if (_job is null)
+            dc.PushTransform(new MatrixTransform(new Matrix(1.45, 0, 0, 1.45, -7.2, -7.2)));
         if (_job is not null)
         {
             dc.PushOpacity(.25);
@@ -111,6 +115,7 @@ public sealed class DownloadIndicator : FrameworkElement
         }
         else DrawArrow(dc, pen, 0);
         dc.Pop();
+        if (_job is null) dc.Pop();
         dc.Pop();
         dc.Pop();
     }

@@ -120,7 +120,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         RefreshCommand = new AsyncRelayCommand(() => RefreshAsync(), () => !IsLoading);
         SyncAchievementsCommand = new AsyncRelayCommand(SyncSelectedAchievementsAsync, () => CanSyncSelectedCopy);
         SyncAllAchievementsCommand = new AsyncRelayCommand(SyncAllAchievementsAsync, () => CanSyncAllAchievements && !IsAchievementQueueBusy);
-        LoadMoreGamesCommand = new RelayCommand(() => { _galleryLimit += 32; UpdateGallery(); });
+        LoadMoreGamesCommand = new RelayCommand(LoadMoreGalleryGames);
         ManageGroupsCommand = new RelayCommand(() => ManageGroupsRequested?.Invoke(this, EventArgs.Empty), () => SelectedGame is not null);
         InitializeOffers();
     }
@@ -765,6 +765,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private void UpdateGallery()
     {
         Replace(GalleryGames, Games.Take(_galleryLimit));
+        OnPropertyChanged(nameof(HasMoreGalleryGames));
+    }
+
+    private void LoadMoreGalleryGames()
+    {
+        if (!HasMoreGalleryGames) return;
+        _galleryLimit = (int)Math.Min(Games.Count, (long)_galleryLimit + 32);
+        // Keep existing containers, artwork and keyboard focus when extending the shelf.
+        for (var index = GalleryGames.Count; index < _galleryLimit; index++)
+            GalleryGames.Add(Games[index]);
         OnPropertyChanged(nameof(HasMoreGalleryGames));
     }
 

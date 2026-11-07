@@ -811,7 +811,7 @@
       <TabItem>
         <Grid>
           <Grid>
-            <ScrollViewer x:Name="LibraryHomeScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource BooleanToVisibility}}">
+            <ScrollViewer x:Name="LibraryHomeScroll" ScrollChanged="LibraryHomeScroll_ScrollChanged" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource BooleanToVisibility}}">
               <StackPanel Margin="28,25,12,20">
                 <Grid Margin="0,0,16,24">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -848,7 +848,8 @@
                   <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="{Binding SelectedFilterLabel}" FontSize="19" /><TextBlock Text="{Binding Games.Count, StringFormat= ' ({0})'}" Foreground="{DynamicResource MutedBrush}" FontSize="19" /></StackPanel>
                 </DockPanel>
                 <StackPanel Visibility="{Binding ShowShelf, Converter={StaticResource BooleanToVisibility}}">
-                  <ItemsControl ItemsSource="{Binding GalleryGames}" ItemTemplate="{StaticResource LibraryGridCoverCard}" Visibility="{Binding IsLibraryGridView, Converter={StaticResource BooleanToVisibility}}">
+                  <ItemsControl ItemTemplate="{StaticResource LibraryGridCoverCard}" Visibility="{Binding IsLibraryGridView, Converter={StaticResource BooleanToVisibility}}">
+                    <ItemsControl.Style><Style TargetType="ItemsControl"><Style.Triggers><DataTrigger Binding="{Binding IsLibraryGridView}" Value="True"><Setter Property="ItemsSource" Value="{Binding GalleryGames}" /></DataTrigger></Style.Triggers></Style></ItemsControl.Style>
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><layout:JustifiedCoverPanel MinimumItemWidth="{DynamicResource LibraryGridCoverWidth}" ItemSpacing="16" RowSpacing="20" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   </ItemsControl>
                   <StackPanel Visibility="{Binding IsLibraryListView, Converter={StaticResource BooleanToVisibility}}">
@@ -858,11 +859,11 @@
                       <TextBlock Grid.Column="2" Text="{loc:Loc Key=T_40ddd75194c58b7e8bc0}" Foreground="{DynamicResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
                       <TextBlock Grid.Column="3" Text="{loc:Loc Key=T_a5a787f1e8a01c74c600}" Foreground="{DynamicResource MutedBrush}" FontSize="11" FontWeight="SemiBold" />
                     </Grid>
-                    <ItemsControl ItemsSource="{Binding GalleryGames}" ItemTemplate="{StaticResource LibraryListRow}" AutomationProperties.Name="{loc:Loc Key=T_4c08a5d5feb22ce293c0}">
+                    <ItemsControl ItemTemplate="{StaticResource LibraryListRow}" AutomationProperties.Name="{loc:Loc Key=T_4c08a5d5feb22ce293c0}">
+                      <ItemsControl.Style><Style TargetType="ItemsControl"><Style.Triggers><DataTrigger Binding="{Binding IsLibraryListView}" Value="True"><Setter Property="ItemsSource" Value="{Binding GalleryGames}" /></DataTrigger></Style.Triggers></Style></ItemsControl.Style>
                       <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     </ItemsControl>
                   </StackPanel>
-                  <Button Content="{loc:Loc Key=T_de18e786573d133faafc}" Command="{Binding LoadMoreGamesCommand}" HorizontalAlignment="Center" Style="{StaticResource SecondaryButton}" Margin="0,0,16,16" />
                 </StackPanel>
                 <StackPanel Margin="30,60,46,60" HorizontalAlignment="Center" MaxWidth="380" Visibility="{Binding HasGames, Converter={StaticResource InverseBooleanToVisibility}}">
                   <TextBlock Text="{Binding EmptyStateTitle}" FontSize="23" TextAlignment="Center" />

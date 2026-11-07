@@ -20,6 +20,7 @@ namespace LauncherLess.Desktop;
 
 public partial class MainWindow : Window
 {
+    private const double GalleryLoadAheadDistance = 360;
     private const double MaxConnectionContentWidth = 1200;
     private const double TwoColumnConnectionBreakpoint = 1000;
     private readonly MainViewModel _viewModel;
@@ -28,6 +29,7 @@ public partial class MainWindow : Window
     private readonly StorageInventoryService _storageInventoryService = new();
     private CancellationTokenSource? _storageRefreshCancellation;
     private bool _closingSessions;
+    private bool _galleryLoadPending;
     private bool _sessionsStopped;
     private bool _allowExit;
     private bool _loadingSettings;
@@ -712,7 +714,10 @@ public partial class MainWindow : Window
         if (!storefrontPopupIsActive) _storefrontView.Deactivate();
     }
 
-    private void Window_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateOffersHeroLayout();
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (OffersTab.IsSelected) UpdateOffersHeroLayout();
+    }
 
     private void MainPages_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
@@ -720,7 +725,11 @@ public partial class MainWindow : Window
         if (!ReferenceEquals(e.OriginalSource, MainPages)) return;
         if (!StorefrontsTab.IsSelected && _storefrontView is not null)
             _storefrontView.ReleaseBrowserViews();
-        if (OffersTab.IsSelected) _viewModel.RefreshOfferExpiry();
+        if (OffersTab.IsSelected)
+        {
+            _viewModel.RefreshOfferExpiry();
+            UpdateOffersHeroLayout();
+        }
         if (StorefrontsTab.IsSelected && _storefrontView is not null)
         {
             _storefrontView.ActivatePresentation();
@@ -1262,6 +1271,25 @@ public partial class MainWindow : Window
         else
             LibraryHomeScroll.ScrollToVerticalOffset(LibraryHomeScroll.VerticalOffset - e.Delta);
         e.Handled = true;
+    }
+
+    private void LibraryHomeScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, LibraryHomeScroll) || _galleryLoadPending
+            || !LibraryHomeScroll.IsVisible || !_viewModel.HasMoreGalleryGames
+            || (e.VerticalChange <= 0 && e.ExtentHeightChange <= 0))
+            return;
+
+        var remaining = e.ExtentHeight - e.ViewportHeight - e.VerticalOffset;
+        if (remaining > GalleryLoadAheadDistance) return;
+        _galleryLoadPending = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            _galleryLoadPending = false;
+            if (LibraryHomeScroll.IsVisible && _viewModel.HasMoreGalleryGames
+                && LibraryHomeScroll.ScrollableHeight - LibraryHomeScroll.VerticalOffset <= GalleryLoadAheadDistance)
+                _viewModel.LoadMoreGamesCommand.Execute(null);
+        }));
     }
 
     private async void AddGameRequested(object? sender, EventArgs e)

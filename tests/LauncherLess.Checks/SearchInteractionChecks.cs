@@ -143,8 +143,18 @@ internal static partial class Program
             vm.SelectedCollection = "Todas las colecciones";
             await Task.Delay(300);
             phase = "gallery paging";
+            var galleryResets = 0;
+            System.Collections.Specialized.NotifyCollectionChangedEventHandler galleryChanged = (_, e) =>
+            {
+                if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset) galleryResets++;
+            };
+            vm.GalleryGames.CollectionChanged += galleryChanged;
+            var firstGalleryGame = vm.GalleryGames[0];
             vm.LoadMoreGamesCommand.Execute(null);
+            vm.GalleryGames.CollectionChanged -= galleryChanged;
             if (vm.GalleryGames.Count != 64) throw new Exception("Mostrar más no aumenta el bloque de portadas");
+            Check(galleryResets == 0 && ReferenceEquals(firstGalleryGame, vm.GalleryGames[0]),
+                "Ampliar la biblioteca conserva las tarjetas anteriores sin reiniciar la colección");
             phase = "concurrent refresh";
             var collectionFilterCount = vm.CollectionFilters.Count;
             await Task.WhenAll(vm.RefreshAsync(), vm.RefreshAsync());
