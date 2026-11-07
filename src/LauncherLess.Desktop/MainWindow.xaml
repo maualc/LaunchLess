@@ -80,7 +80,19 @@
       <Setter Property="Visibility" Value="Collapsed" />
       <Setter Property="ToolTip" Value="{loc:Loc Key=T_5463cd0e293002f5d997}" />
       <Setter Property="AutomationProperties.Name" Value="{loc:Loc Key=T_5463cd0e293002f5d997}" />
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="18">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource HoverBrush}" /></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource TextBrush}" /></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.75" /></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.45" /></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
       <Style.Triggers>
+        <DataTrigger Binding="{Binding Content.HasJob, RelativeSource={RelativeSource Self}}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
         <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding IsInstalled}" Value="False" /><Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger>
         <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding IsInstalled}" Value="False" /><Condition Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger>
       </Style.Triggers>
@@ -100,8 +112,9 @@
             </Border>
           </Button>
           <Button x:Name="LibraryCoverDownloadButton" Style="{StaticResource LibraryCoverDownloadButton}" Click="LibraryCoverDownload_Click" ToolTipOpening="LibraryCoverDownload_ToolTipOpening" ContextMenuOpening="SidebarGame_ContextMenuOpening" Panel.ZIndex="1">
-            <Path Data="M12,2 L12,14 M7,9 L12,14 L17,9 M4,17 L4,21 L20,21 L20,17" Width="18" Height="18"
-                  Stretch="Uniform" Stroke="#F2F2F2" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+            <layout:DownloadIndicator Width="32" Height="32" GameId="{Binding Id}"
+                                      Jobs="{Binding DataContext.DownloadJobs, RelativeSource={RelativeSource AncestorType=Window}}"
+                                      Stroke="{DynamicResource TextBrush}" />
           </Button>
         </Grid>
         <Button Grid.Row="1" Style="{StaticResource NavigationButton}" Padding="0" Margin="0,8,0,0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
@@ -129,8 +142,9 @@
             </layout:CoverAspectBorder>
           </Button>
           <Button x:Name="LibraryCoverDownloadButton" Style="{StaticResource LibraryCoverDownloadButton}" Click="LibraryCoverDownload_Click" ToolTipOpening="LibraryCoverDownload_ToolTipOpening" ContextMenuOpening="SidebarGame_ContextMenuOpening" Panel.ZIndex="1">
-            <Path Data="M12,2 L12,14 M7,9 L12,14 L17,9 M4,17 L4,21 L20,21 L20,17" Width="18" Height="18"
-                  Stretch="Uniform" Stroke="#F2F2F2" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+            <layout:DownloadIndicator Width="32" Height="32" GameId="{Binding Id}"
+                                      Jobs="{Binding DataContext.DownloadJobs, RelativeSource={RelativeSource AncestorType=Window}}"
+                                      Stroke="{DynamicResource TextBrush}" />
           </Button>
         </Grid>
         <Button Grid.Row="1" Style="{StaticResource NavigationButton}" Padding="0" Margin="0,8,0,0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
@@ -480,7 +494,7 @@
       </Grid>
     </DataTemplate>
     <DataTemplate x:Key="ConnectionCardTemplate">
-      <Border Width="{Binding DataContext.ConnectionCardWidth, RelativeSource={RelativeSource AncestorType=Window}}" MinHeight="188"
+      <Border Width="{Binding DataContext.ConnectionCardWidth, RelativeSource={RelativeSource AncestorType=Window}}"
               Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="9" Padding="18" Margin="{StaticResource ConnectionCardMargin}">
         <StackPanel>
           <Grid>
@@ -787,7 +801,7 @@
             </Button>
             <Border x:Name="DesktopSidebarActionSeparator" Grid.Row="2" Grid.Column="1" Width="1" Height="28" Background="{DynamicResource LineBrush}" VerticalAlignment="Center" />
             <Button x:Name="DesktopDownloadsButton" Grid.Row="2" Grid.Column="0" Width="48" Style="{StaticResource DesktopDownloadsButton}" Command="{Binding NavigateCommand}" CommandParameter="6" AutomationProperties.Name="{loc:Loc Key=T_8f99192c60b4c6654fc0}">
-              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><Path Data="M12,2 V16 M6,11 L12,17 L18,11 M3,20 H21 V23 H3 Z" Width="20" Height="20" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" /><TextBlock x:Name="DesktopDownloadsLabel" Grid.Column="1" Text="{loc:Loc Key=T_8f99192c60b4c6654fc0}" Visibility="Collapsed" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions><layout:DownloadIndicator Width="24" Height="24" Jobs="{Binding DownloadJobs}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" /><TextBlock x:Name="DesktopDownloadsLabel" Grid.Column="1" Text="{loc:Loc Key=T_8f99192c60b4c6654fc0}" Visibility="Collapsed" VerticalAlignment="Center" Margin="9,0,0,0" TextTrimming="CharacterEllipsis" /></Grid>
             </Button>
           </Grid>
         </Grid>

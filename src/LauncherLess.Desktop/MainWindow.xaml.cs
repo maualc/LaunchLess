@@ -5,6 +5,7 @@ using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.Connectivity;
 using LauncherLess.Desktop.Services.Offers;
 using LauncherLess.Desktop.ViewModels;
+using Microsoft.Win32;
 using System.Diagnostics;
 using System.ComponentModel;
 using System.Globalization;

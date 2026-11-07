@@ -173,6 +173,11 @@
       <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
       <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /></Trigger></Style.Triggers>
     </Style>
+    <Style TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+      <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
+      <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /></Trigger></Style.Triggers>
+    </Style>
     <Style x:Key="ConsoleSettingsRowToggle" TargetType="CheckBox">
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
       <Setter Property="Background" Value="Transparent" />

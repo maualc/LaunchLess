@@ -67,7 +67,8 @@ public partial class MainWindow
     {
         if (sender is not Button { DataContext: Game game } button) return;
         var copies = game.Copies.Where(copy => !copy.IsRetired && !copy.IsInstalled).ToArray();
-        var label = copies.Length switch
+        var label = _viewModel.DownloadJobs.Any(job => job.GameId == game.Id && job.State is "Downloading" or "Paused")
+            ? "Open Downloads" : copies.Length switch
         {
             0 => "Edit game source",
             1 when _viewModel.DownloadJobs.Any(job => job.GameCopyId == copies[0].Id && job.State is "Queued" or "Downloading" or "Paused" or "NeedsAccount" or "NeedsReview" or "SetupPending" or "Failed") => "Open Downloads",
@@ -84,6 +85,11 @@ public partial class MainWindow
         e.Handled = true;
         var currentGame = _viewModel.FindLibraryGame(game.Id);
         if (currentGame is null) return;
+        if (_viewModel.DownloadJobs.Any(job => job.GameId == game.Id && job.State is "Downloading" or "Paused"))
+        {
+            _viewModel.SelectedPageIndex = 6;
+            return;
+        }
 
         var copies = currentGame.Copies.Where(copy => !copy.IsRetired && !copy.IsInstalled)
             .OrderBy(copy => _viewModel.GetLibraryCoverAction(copy, currentGame.Title).Kind is "managed" or "reconnect" ? 0 : 1)

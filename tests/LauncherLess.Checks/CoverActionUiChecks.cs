@@ -92,7 +92,27 @@ internal static partial class Program
                     if (!button.IsVisible) throw new Exception($"The download button is not available on keyboard focus in {label}.");
                   }
                 }
-                Console.WriteLine("PASS: cover hover, position and copy selector in All and Recent.");
+                Keyboard.ClearFocus();
+                var activeButton = Descendants(gallery).OfType<Button>().First(item => item.Name == "LibraryCoverDownloadButton" && item.DataContext is Game { Id: 1 });
+                activeButton.BringIntoView();
+                var indicator = (LauncherLess.Desktop.Presentation.DownloadIndicator)activeButton.Content;
+                DownloadJob Fixture(string state) => new("indicator-fixture", 1, 1, "Epic", "fixture", "112 Operator", library.Root, library.Root, "en", state: state, progressPercent: 50, progressPhase: "Downloading");
+                var fixture = Fixture("Downloading");
+                vm.DownloadJobs.Add(fixture);
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                window.UpdateLayout();
+                if (!indicator.HasJob || !activeButton.IsVisible) throw new Exception("An active cover download must stay visible without hover or focus.");
+                if (SystemParameters.ClientAreaAnimation && !indicator.HasAnimatedProperties) throw new Exception("An active download must animate when Windows allows motion.");
+                SavePresentationImage((FrameworkElement)window.Content, "artifacts/cover-actions-ui/active-download.png", 1);
+                vm.DownloadJobs[vm.DownloadJobs.IndexOf(fixture)] = fixture = Fixture("Paused");
+                window.UpdateLayout();
+                if (!indicator.HasJob || indicator.HasAnimatedProperties) throw new Exception("A paused download must retain its ring and stop motion.");
+                activeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, activeButton));
+                if (vm.SelectedPageIndex != 6) throw new Exception("A paused cover download must open Downloads directly.");
+                vm.DownloadJobs[vm.DownloadJobs.IndexOf(fixture)] = Fixture("Completed");
+                if (indicator.HasJob || indicator.HasAnimatedProperties) throw new Exception("Completion must clear active download feedback.");
+                vm.DownloadJobs.Clear();
+                Console.WriteLine("PASS: cover hover, position, copy selector, active download, pause and completion in All and Recent.");
             }
             catch (Exception error) { Console.Error.WriteLine(error); result = 1; }
             finally
