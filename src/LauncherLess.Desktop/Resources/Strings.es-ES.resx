@@ -3734,7 +3734,6 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_a70f2880127fc76839cc" xml:space="preserve"><value>Inicio rápido</value></data>
   <data name="T_1c60d1a6c722162cc604" xml:space="preserve"><value>Inicio rápido (5 recientes)</value></data>
   <data name="T_725f518b49a4f63319d3" xml:space="preserve"><value>Contenido de la barra lateral</value></data>
-  <data name="T_00955014b8010431d761" xml:space="preserve"><value>Elige qué juegos aparecen en el espacio de la barra lateral.</value></data>
   <data name="T_ec0a12073a7e90ec117f" xml:space="preserve"><value>Añade juegos a tu biblioteca para verlos aquí.</value></data>
   <data name="T_403abe3f55185243263c" xml:space="preserve"><value>Juega algún título para que aparezca aquí.</value></data>
 

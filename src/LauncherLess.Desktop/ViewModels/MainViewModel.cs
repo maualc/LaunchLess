@@ -1534,17 +1534,22 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private async Task ToggleFavoriteAsync()
     {
-        var selected = SelectedGame;
-        if (selected is null) return;
-        var isFavorite = !selected.IsFavorite;
-        try { await _store.SetFavoriteAsync(selected.Id, isFavorite); }
+        await ToggleFavoriteForGameAsync(SelectedGame);
+    }
+
+    public async Task ToggleFavoriteForGameAsync(Game? game)
+    {
+        if (game is null) return;
+        var isFavorite = !game.IsFavorite;
+        try { await _store.SetFavoriteAsync(game.Id, isFavorite); }
         catch (Exception error)
         {
             StatusMessage = LocalizationService.Format("Could not save this change: {0}", LocalizationService.Translate(error.Message));
             return;
         }
 
-        ApplyCommittedGameUpdate(selected with { IsFavorite = isFavorite });
+        var preserveHomeSelection = IsLibraryHome && SelectedGame?.Id == game.Id;
+        ApplyCommittedGameUpdate(game with { IsFavorite = isFavorite }, updateSelectedGame: !preserveHomeSelection);
         try
         {
             if (!await RefreshAsync())
@@ -1581,11 +1586,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    private void ApplyCommittedGameUpdate(Game updated)
+    private void ApplyCommittedGameUpdate(Game updated, bool updateSelectedGame = true)
     {
         var index = Games.ToList().FindIndex(game => game.Id == updated.Id);
         if (index >= 0) Games[index] = updated;
-        if (SelectedGame?.Id == updated.Id) SelectedGame = updated;
+        if (updateSelectedGame && SelectedGame?.Id == updated.Id) SelectedGame = updated;
     }
 
     private void ReportAsyncCommandFailure(Exception error) =>

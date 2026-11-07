@@ -1256,7 +1256,6 @@
                       <ComboBox x:Name="DesktopSidebarContentModeCombo" Width="260" HorizontalAlignment="Left" SelectedValuePath="Tag" SelectionChanged="DesktopSidebarContentMode_SelectionChanged">
                         <ComboBoxItem Content="{loc:Loc Key=T_d5b32e74afa864615dcc}" Tag="all" /><ComboBoxItem Content="{loc:Loc Key=T_1c60d1a6c722162cc604}" Tag="quick" />
                       </ComboBox>
-                      <TextBlock Text="{loc:Loc Key=T_00955014b8010431d761}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" MaxWidth="560" Margin="0,6,0,0" />
                       <Separator Margin="0,16,0,8" />
                       <TextBlock Text="{loc:Loc Key=T_77ba8fa7e6dd27529bdc}" FontWeight="SemiBold" Margin="0,4,0,5" />
                       <ComboBox x:Name="AppearanceSurfaceCombo" Width="260" HorizontalAlignment="Left" SelectionChanged="AppearancePalette_SelectionChanged">

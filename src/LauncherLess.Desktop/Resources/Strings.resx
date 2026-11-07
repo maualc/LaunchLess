@@ -3734,7 +3734,6 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_a70f2880127fc76839cc" xml:space="preserve"><value>Quick start</value></data>
   <data name="T_1c60d1a6c722162cc604" xml:space="preserve"><value>Quick start (5 recent)</value></data>
   <data name="T_725f518b49a4f63319d3" xml:space="preserve"><value>Sidebar content</value></data>
-  <data name="T_00955014b8010431d761" xml:space="preserve"><value>Choose which games appear in the sidebar.</value></data>
   <data name="T_ec0a12073a7e90ec117f" xml:space="preserve"><value>Add games to your library to see them here.</value></data>
   <data name="T_403abe3f55185243263c" xml:space="preserve"><value>Play a game to see it here.</value></data>
 

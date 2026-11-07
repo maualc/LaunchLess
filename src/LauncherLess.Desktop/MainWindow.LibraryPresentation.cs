@@ -185,7 +185,7 @@ public partial class MainWindow
     private async Task<ContextMenu> BuildGameContextMenuAsync(Game game)
     {
         var menu = new ContextMenu { Padding = new Thickness(1) };
-        void Action(string title, string iconName, Func<Game, Task> action)
+        void Action(string title, string iconName, Func<Game, Task> action, bool selectGame = true)
         {
             var item = new MenuItem { Header = LocalizationService.Translate(title), Icon = CreateLibraryContextMenuIcon(iconName) };
             item.Click += async (_, _) =>
@@ -194,7 +194,7 @@ public partial class MainWindow
                 {
                     var current = _viewModel.FindLibraryGame(game.Id);
                     if (current is null) throw new InvalidOperationException(LocalizationService.Translate("El juego ya no está en esta vista. Actualiza la biblioteca."));
-                    _viewModel.SelectedGame = current;
+                    if (selectGame) _viewModel.SelectedGame = current;
                     await action(current);
                 }
                 catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
@@ -255,7 +255,8 @@ public partial class MainWindow
         }
         else Action("Iniciar", "Jugar", _ => _viewModel.LaunchGameCommand.ExecuteAsync());
         Action("Editar", "Editar", _ => { _viewModel.EditGameCommand.Execute(null); return Task.CompletedTask; });
-        Action(game.IsFavorite ? "Quitar de favoritos" : "Añadir a favoritos", game.IsFavorite ? "Quitar favorito" : "Favorito", _ => _viewModel.ToggleFavoriteCommand.ExecuteAsync());
+        Action(game.IsFavorite ? "Quitar de favoritos" : "Añadir a favoritos", game.IsFavorite ? "Quitar favorito" : "Favorito",
+            current => _viewModel.ToggleFavoriteForGameAsync(current), selectGame: false);
         Action(game.IsHidden ? "Mostrar en biblioteca" : "Ocultar", game.IsHidden ? "Mostrar" : "Ocultar", _ => _viewModel.ToggleHiddenCommand.ExecuteAsync());
         var uninstall = new MenuItem
         {
