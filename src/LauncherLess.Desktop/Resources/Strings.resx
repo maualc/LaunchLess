@@ -3949,4 +3949,6 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_a4464f8e814e5b69f76c" xml:space="preserve"><value>Restore the application's default settings?</value></data>
   <data name="T_117157a91c81228d2a02" xml:space="preserve"><value>Desktop mode text size</value></data>
   <data name="T_6d845b5a24caefb8f031" xml:space="preserve"><value>Console mode text size</value></data>
+  <data name="T_f635399cd66eeb1d72d7" xml:space="preserve"><value>Animation when entering console mode</value></data>
+  <data name="T_979a99e4637b20244673" xml:space="preserve"><value>Shows the controller animation for five seconds when entering from desktop mode.</value></data>
 </root>

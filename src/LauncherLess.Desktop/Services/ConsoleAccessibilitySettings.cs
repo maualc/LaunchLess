@@ -33,7 +33,8 @@ public sealed record ConsoleAccessibilitySettings(
     bool AnimateBackground = true,
     ControllerNavigationRepeat NavigationRepeat = ControllerNavigationRepeat.Normal,
     ConsoleFocusStyle FocusStyle = ConsoleFocusStyle.Frame,
-    ConsoleFocusColor FocusColor = ConsoleFocusColor.White)
+    ConsoleFocusColor FocusColor = ConsoleFocusColor.White,
+    bool EntryAnimation = true)
 {
     public const string TextScaleKey = "controller.textScale";
     public const string BoldTextKey = "controller.boldText";
@@ -41,6 +42,7 @@ public sealed record ConsoleAccessibilitySettings(
     public const string StrongFocusKey = "controller.strongFocus";
     public const string FocusCoverZoomKey = "controller.focusCoverZoom";
     public const string AnimateBackgroundKey = "controller.animateBackground";
+    public const string EntryAnimationKey = "controller.entryAnimation";
     public const string NavigationRepeatKey = "controller.navigationRepeat";
     public const string FocusStyleKey = "controller.focusStyle";
     public const string FocusColorKey = "controller.focusColor";
@@ -60,7 +62,8 @@ public sealed record ConsoleAccessibilitySettings(
             await ReadBooleanAsync(store, AnimateBackgroundKey, true),
             ParseRepeat(repeat),
             ParseFocusStyle(focusStyle),
-            ParseFocusColor(focusColor));
+            ParseFocusColor(focusColor),
+            await ReadBooleanAsync(store, EntryAnimationKey, true));
     }
 
     public static int ParseTextScale(string? value) => value switch

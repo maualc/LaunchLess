@@ -244,6 +244,9 @@ public sealed partial class ControllerWindow
                 UpdateAmbientBackground();
                 return true;
             }, selectedId: _ambientStyle);
+        AddSettingsToggle(page, "entry-animation", "Animación al entrar en modo consola", "Muestra la animación del mando durante cinco segundos al entrar desde el escritorio.",
+            _accessibilitySettings.EntryAnimation, ConsoleAccessibilitySettings.EntryAnimationKey,
+            settings => settings with { EntryAnimation = !settings.EntryAnimation }, icon: "Pantalla");
         AddSettingsToggle(page, "animate-background", "Animar fondo", "Permite detener el movimiento decorativo sin cambiar las demás transiciones.",
             _accessibilitySettings.AnimateBackground, ConsoleAccessibilitySettings.AnimateBackgroundKey,
             settings => settings with { AnimateBackground = !settings.AnimateBackground }, icon: "Pantalla");

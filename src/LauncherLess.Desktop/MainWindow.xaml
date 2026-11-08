@@ -1612,6 +1612,7 @@
                       <CheckBox x:Name="ConsoleStrongFocusToggle" Content="{loc:Loc Key=T_7fd67d2116afb1f78888}" Margin="0,12,0,0" Checked="ConsoleAccessibilityToggle_Changed" Unchecked="ConsoleAccessibilityToggle_Changed" />
                       <CheckBox x:Name="ConsoleReducedMotionToggle" Content="{loc:Loc Key=T_297ef4c79b4b21dd8fe7}" Margin="0,7,0,0" Checked="ConsoleAccessibilityToggle_Changed" Unchecked="ConsoleAccessibilityToggle_Changed" />
                       <CheckBox x:Name="ConsoleFocusCoverZoomToggle" Content="{loc:Loc Key=T_3611dcb43c04f0e80518}" Margin="0,7,0,0" Checked="ConsoleAccessibilityToggle_Changed" Unchecked="ConsoleAccessibilityToggle_Changed" />
+                      <CheckBox x:Name="ConsoleEntryAnimationToggle" Content="{loc:Loc Key=T_f635399cd66eeb1d72d7}" Margin="0,7,0,0" Checked="ConsoleAccessibilityToggle_Changed" Unchecked="ConsoleAccessibilityToggle_Changed" />
                       <CheckBox x:Name="ConsoleAnimateBackgroundToggle" Content="{loc:Loc Key=T_be8e200a88e8a1a86484}" Margin="0,7,0,0" Checked="ConsoleAccessibilityToggle_Changed" Unchecked="ConsoleAccessibilityToggle_Changed" />
                     </StackPanel>
                   </Border>

@@ -81,7 +81,7 @@ public sealed partial class ControllerWindow : Window
     private Game? _detail;
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly CancellationTokenSource _discoveryCancellation = new();
-    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null)
+    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false)
     {
         _storefrontView = storefronts;
         _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store);
@@ -179,7 +179,7 @@ public sealed partial class ControllerWindow : Window
             _storefrontView.ControllerContentChanged += ScheduleAccessibilityAppearance;
         }
         _contentHost.Children.Add(_storefrontRoot);
-        _input = new(new SdlGamepadBackend()) { OwnsFocus = () => IsActive && IsVisible && !_launching };
+        _input = new(new SdlGamepadBackend()) { OwnsFocus = () => IsActive && IsVisible && !_launching && _entryOverlay is null };
         _notice.Foreground = Brushes.White;
         UpdateControllerHints();
         _input.Action += Input;
@@ -228,7 +228,6 @@ public sealed partial class ControllerWindow : Window
                 _ambientVisual.ParticleDensity = savedParticles switch { "none" => 0, "reduced" => .5, _ => 1 };
                 ApplyConsolePalette();
                 ApplyAccessibilityAppearance();
-                _shell.Visibility = Visibility.Visible;
                 _input.NavigationRepeat = _accessibilitySettings.NavigationRepeat;
                 _ambientStyle = ConsoleAmbientBackground.NormalizeStyle(await _store.GetPreferenceAsync(ConsoleAmbientBackground.PreferenceKey));
                 _ambientVisual.StyleId = _ambientStyle;
@@ -238,13 +237,25 @@ public sealed partial class ControllerWindow : Window
                 var monitor = await _store.GetPreferenceAsync("controller.monitor");
                 SetMonitor(Forms.Screen.AllScreens.FirstOrDefault(s => s.DeviceName == monitor) ?? Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
                 Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
-                await ReloadAsync(); _refresh.Start();
+                var entryAnimation = playEntryAnimation ? PlayEntryAnimationAsync() : Task.CompletedTask;
+                await ReloadAsync();
+                await entryAnimation;
+                if (_closed) return;
+                _shell.Visibility = Visibility.Visible;
+                FinishEntryAnimation();
+                Render();
+                _refresh.Start();
                 _ = DiscoverCompatibilityAsync();
             }
-            catch (Exception error) { _shell.Visibility = Visibility.Visible; Fail(error); }
+            catch (Exception error)
+            {
+                FinishEntryAnimation();
+                if (!_closed) { _shell.Visibility = Visibility.Visible; Fail(error); }
+            }
         };
         Closed += (_, _) =>
         {
+            FinishEntryAnimation();
             _input.Sampled -= StorefrontSampled;
             if (_storefrontView is not null)
             {
@@ -1226,6 +1237,7 @@ public sealed partial class ControllerWindow : Window
     }
     private void KeyInput(object sender, KeyEventArgs e)
     {
+        if (_entryOverlay is not null) { e.Handled = true; return; }
         if (_searchOpen && HandleInlineSearchKey(e)) return;
         if (_screen == "Tiendas" && _modal is null) { if (e.Key == Key.F11) { Close(); e.Handled = true; } return; }
         if (_screen == "Navegador" && _modal is null && HandleBrowserPhysicalKey(e)) return;
@@ -1240,6 +1252,7 @@ public sealed partial class ControllerWindow : Window
     }
     private void Input(ControllerAction action)
     {
+        if (_entryOverlay is not null) return;
         var physicalConfirm = action == ControllerAction.Confirm;
         Mouse.OverrideCursor = Cursors.None;
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");

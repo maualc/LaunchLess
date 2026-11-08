@@ -12,7 +12,7 @@ using System.Windows.Threading;
 
 internal static partial class Program
 {
-    private static int RunControllerHomeFocusChecks(bool navigationOnly = false, bool accessibilityOnly = false)
+    private static int RunControllerHomeFocusChecks(bool navigationOnly = false, bool accessibilityOnly = false, bool entryAnimationOnly = false)
     {
         Application? app = null;
         try
@@ -21,10 +21,10 @@ internal static partial class Program
             var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
             var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
             app.Resources = (ResourceDictionary)XamlReader.Parse(
-                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">"
+                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">"
                 + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var task = RunControllerHomeFocusChecksAsync(navigationOnly, accessibilityOnly);
+            var task = RunControllerHomeFocusChecksAsync(navigationOnly, accessibilityOnly, entryAnimationOnly);
             while (!task.IsCompleted)
             {
                 var frame = new DispatcherFrame();
@@ -32,14 +32,14 @@ internal static partial class Program
                 Dispatcher.PushFrame(frame);
             }
             task.GetAwaiter().GetResult();
-            Console.WriteLine($"PASS: {_checks} comprobaciones de {(accessibilityOnly ? "accesibilidad en consola" : navigationOnly ? "navegación entre Perfil y Ajustes" : "foco de carátulas en Inicio")}.");
+            Console.WriteLine($"PASS: {_checks} comprobaciones de {(entryAnimationOnly ? "animación de entrada en consola" : accessibilityOnly ? "accesibilidad en consola" : navigationOnly ? "navegación entre Perfil y Ajustes" : "foco de carátulas en Inicio")}.");
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         finally { app?.Shutdown(); }
     }
 
-    private static async Task RunControllerHomeFocusChecksAsync(bool navigationOnly, bool accessibilityOnly)
+    private static async Task RunControllerHomeFocusChecksAsync(bool navigationOnly, bool accessibilityOnly, bool entryAnimationOnly)
     {
         using var library = new TemporaryLibrary();
         await library.Store.InitializeAsync();
@@ -56,6 +56,11 @@ internal static partial class Program
         using var steam = new SteamWebApiClient(steamHttp);
         var vm = new MainViewModel(library.Store, new GameLaunchService(library.Store),
             new SteamIntegrationService(library.Store, steam), new SteamCredentialStore(library.Store), library.DatabasePath);
+        if (entryAnimationOnly)
+        {
+            await CheckControllerEntryAnimationAsync(library.Store, vm);
+            return;
+        }
         var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { });
         if (accessibilityOnly)
         {

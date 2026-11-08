@@ -13,7 +13,7 @@ public partial class MainWindow
     }
     private void SavedFilters_Click(object sender, RoutedEventArgs e) => new SavedFiltersWindow(_store, _viewModel) { Owner = this }.ShowDialog();
     private void ControllerMode_Click(object sender, RoutedEventArgs e) => OpenControllerMode();
-    private void OpenControllerMode()
+    private void OpenControllerMode(bool playEntryAnimation = true)
     {
         if (_controllerWindow is not null) { _controllerWindow.Activate(); return; }
         _storefrontView.ReleaseBrowserViews();
@@ -22,7 +22,7 @@ public partial class MainWindow
         _controllerWindow = new ControllerWindow(_store, _viewModel, page =>
         {
             _controllerWindow?.Close(); _viewModel.NavigateCommand.Execute(page);
-        }, OpenTrustedOfferFromController, _storefrontView);
+        }, OpenTrustedOfferFromController, _storefrontView, playEntryAnimation);
         _controllerWindow.Closed += (_, _) =>
         {
             _controllerWindow = null;

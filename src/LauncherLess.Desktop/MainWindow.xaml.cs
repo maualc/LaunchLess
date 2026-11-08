@@ -233,7 +233,7 @@ public partial class MainWindow : Window
         UpdateOfferCarouselTimer();
         UpdateSyncPresentation(_syncCoordinator.Status);
         _ = _syncCoordinator.TickAsync();
-        if (await _store.GetPreferenceAsync("controller.startup") == "true" && IsVisible) OpenControllerMode();
+        if (await _store.GetPreferenceAsync("controller.startup") == "true" && IsVisible) OpenControllerMode(playEntryAnimation: false);
     }
 
     private async void ViewModel_DownloadSetupRequested(object? sender, DownloadSetupRequestedEventArgs e)
@@ -437,6 +437,7 @@ public partial class MainWindow : Window
             ConsoleStrongFocusToggle.IsChecked = _consoleAccessibilitySettings.StrongFocus;
             ConsoleFocusCoverZoomToggle.IsChecked = _consoleAccessibilitySettings.FocusCoverZoom;
             ConsoleAnimateBackgroundToggle.IsChecked = _consoleAccessibilitySettings.AnimateBackground;
+            ConsoleEntryAnimationToggle.IsChecked = _consoleAccessibilitySettings.EntryAnimation;
             ConsoleReducedMotionToggle.IsChecked = string.Equals(await _store.GetPreferenceAsync("controller.reducedMotion"), "true", StringComparison.OrdinalIgnoreCase);
 
             NotifyReconnectToggle.IsChecked = await ReadBooleanPreferenceAsync("notifications.reconnect", true);
@@ -917,6 +918,7 @@ public partial class MainWindow : Window
             nameof(ConsoleStrongFocusToggle) => ConsoleAccessibilitySettings.StrongFocusKey,
             nameof(ConsoleFocusCoverZoomToggle) => ConsoleAccessibilitySettings.FocusCoverZoomKey,
             nameof(ConsoleAnimateBackgroundToggle) => ConsoleAccessibilitySettings.AnimateBackgroundKey,
+            nameof(ConsoleEntryAnimationToggle) => ConsoleAccessibilitySettings.EntryAnimationKey,
             nameof(ConsoleReducedMotionToggle) => "controller.reducedMotion",
             _ => null
         };
@@ -928,6 +930,7 @@ public partial class MainWindow : Window
             nameof(ConsoleStrongFocusToggle) => _consoleAccessibilitySettings with { StrongFocus = value },
             nameof(ConsoleFocusCoverZoomToggle) => _consoleAccessibilitySettings with { FocusCoverZoom = value },
             nameof(ConsoleAnimateBackgroundToggle) => _consoleAccessibilitySettings with { AnimateBackground = value },
+            nameof(ConsoleEntryAnimationToggle) => _consoleAccessibilitySettings with { EntryAnimation = value },
             _ => _consoleAccessibilitySettings
         };
         await SaveSettingPreferenceAsync(key, value ? "true" : "false");
@@ -1389,6 +1392,7 @@ public partial class MainWindow : Window
         ConsoleReducedMotionToggle.IsChecked = false;
         ConsoleFocusCoverZoomToggle.IsChecked = true;
         ConsoleAnimateBackgroundToggle.IsChecked = true;
+        ConsoleEntryAnimationToggle.IsChecked = true;
         NotifyReconnectToggle.IsChecked = true;
         NotifyPriceAlertsToggle.IsChecked = true;
         NotifyDownloadsCompletedToggle.IsChecked = true;
@@ -1445,6 +1449,7 @@ public partial class MainWindow : Window
         await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.StrongFocusKey, "false");
         await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.FocusCoverZoomKey, "true");
         await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.AnimateBackgroundKey, "true");
+        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.EntryAnimationKey, "true");
         await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.NavigationRepeatKey, "normal");
         await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.FocusStyleKey, "frame");
         await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.FocusColorKey, "white");
