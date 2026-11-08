@@ -14,6 +14,74 @@ public sealed partial class MainViewModel
     private List<string> _desktopSidebarOrder = [];
     private bool _sidebarOrderLoaded;
     private bool _savingSidebarOrder;
+    private Dictionary<string, string> _sidebarGroupNames = new(StringComparer.Ordinal);
+    private HashSet<string> _hiddenSidebarGroups = new(StringComparer.Ordinal);
+    private bool _sidebarGroupCustomizationLoaded;
+    private static readonly string[] BuiltInSidebarGroupKeys = ["favorites", "all"];
+
+    public IReadOnlyList<(string Key, string Name)> HiddenDefaultSidebarCategories => BuiltInSidebarGroupKeys
+        .Where(_hiddenSidebarGroups.Contains)
+        .Select(key => (Key: key, Name: SidebarGroupDisplayName(key)))
+        .ToArray();
+
+    private void LoadSidebarGroupCustomization(string? namesJson, string? hiddenJson)
+    {
+        if (_sidebarGroupCustomizationLoaded) return;
+        _sidebarGroupCustomizationLoaded = true;
+        try
+        {
+            var names = JsonSerializer.Deserialize<Dictionary<string, string>>(namesJson ?? "{}") ?? [];
+            foreach (var key in BuiltInSidebarGroupKeys)
+                if (names.TryGetValue(key, out var name) && !string.IsNullOrWhiteSpace(name))
+                {
+                    var normalized = name.Trim();
+                    if (normalized.Length <= 80) _sidebarGroupNames[key] = normalized;
+                }
+        }
+        catch (JsonException) { _sidebarGroupNames.Clear(); }
+        try
+        {
+            var hidden = JsonSerializer.Deserialize<HashSet<string>>(hiddenJson ?? "[]");
+            if (hidden is not null)
+                foreach (var key in BuiltInSidebarGroupKeys)
+                    if (hidden.Contains(key)) _hiddenSidebarGroups.Add(key);
+        }
+        catch (JsonException) { _hiddenSidebarGroups.Clear(); }
+    }
+
+    private string SidebarGroupDisplayName(string key) => _sidebarGroupNames.TryGetValue(key, out var name)
+        ? name
+        : LocalizationService.Translate(key == "favorites" ? "Favoritos" : "Todos");
+
+    public async Task RenameSidebarGroupAsync(string key, string name)
+    {
+        if (!BuiltInSidebarGroupKeys.Contains(key, StringComparer.Ordinal)) throw new ArgumentOutOfRangeException(nameof(key));
+        var normalized = name.Trim();
+        if (normalized.Length is < 1 or > 80) throw new ArgumentException("Enter a category name between 1 and 80 characters.", nameof(name));
+        var updated = new Dictionary<string, string>(_sidebarGroupNames, StringComparer.Ordinal) { [key] = normalized };
+        await _store.SetPreferenceAsync("library.sidebarGroupNames", JsonSerializer.Serialize(updated));
+        _sidebarGroupNames = updated;
+        RebuildDesktopSidebarGroups(DesktopSidebarGames.ToArray());
+    }
+
+    public async Task HideSidebarGroupAsync(string key)
+    {
+        if (!BuiltInSidebarGroupKeys.Contains(key, StringComparer.Ordinal)) throw new ArgumentOutOfRangeException(nameof(key));
+        var updated = new HashSet<string>(_hiddenSidebarGroups, StringComparer.Ordinal) { key };
+        await _store.SetPreferenceAsync("library.hiddenSidebarGroups", JsonSerializer.Serialize(updated));
+        _hiddenSidebarGroups = updated;
+        RebuildDesktopSidebarGroups(DesktopSidebarGames.ToArray());
+    }
+
+    public async Task RestoreSidebarGroupAsync(string key)
+    {
+        if (!BuiltInSidebarGroupKeys.Contains(key, StringComparer.Ordinal)) throw new ArgumentOutOfRangeException(nameof(key));
+        var updated = new HashSet<string>(_hiddenSidebarGroups, StringComparer.Ordinal);
+        updated.Remove(key);
+        await _store.SetPreferenceAsync("library.hiddenSidebarGroups", JsonSerializer.Serialize(updated));
+        _hiddenSidebarGroups = updated;
+        RebuildDesktopSidebarGroups(DesktopSidebarGames.ToArray());
+    }
 
     private void LoadSidebarOrder(string? value)
     {
@@ -127,11 +195,11 @@ public sealed partial class MainViewModel
     }
     private void RebuildDesktopSidebarGroups(IReadOnlyList<Game> games)
     {
-        var groups = new List<SidebarCategory>
-        {
-            new("favorites", LocalizationService.Translate("Favoritos"), games.Where(game => game.IsFavorite).ToArray(), !_collapsedGroups.Contains("favorites"), DesktopGroupExpandedChanged),
-            new("all", LocalizationService.Translate("Todos"), games, !_collapsedGroups.Contains("all"), DesktopGroupExpandedChanged)
-        };
+        var groups = new List<SidebarCategory>();
+        if (!_hiddenSidebarGroups.Contains("favorites"))
+            groups.Add(new("favorites", SidebarGroupDisplayName("favorites"), games.Where(game => game.IsFavorite).ToArray(), !_collapsedGroups.Contains("favorites"), DesktopGroupExpandedChanged));
+        if (!_hiddenSidebarGroups.Contains("all"))
+            groups.Add(new("all", SidebarGroupDisplayName("all"), games, !_collapsedGroups.Contains("all"), DesktopGroupExpandedChanged));
         foreach (var collection in _sidebarCollections)
         {
             var key = "collection:" + collection.Id;

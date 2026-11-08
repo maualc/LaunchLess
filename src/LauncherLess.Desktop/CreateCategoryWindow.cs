@@ -12,11 +12,17 @@ namespace LauncherLess.Desktop;
 
 internal sealed class CreateCategoryWindow : Window
 {
-    public CreateCategoryWindow(LibraryStore store) : this(store, null) { }
+    public CreateCategoryWindow(LibraryStore store) : this(store, null, null, null) { }
 
-    public CreateCategoryWindow(LibraryStore store, SidebarCollection? category)
+    public CreateCategoryWindow(LibraryStore store, SidebarCollection? category) : this(store, category, null, null) { }
+
+    public CreateCategoryWindow(string categoryName, Func<string, Task> saveCategoryName)
+        : this(null, null, categoryName, saveCategoryName) { }
+
+    private CreateCategoryWindow(LibraryStore? store, SidebarCollection? category, string? initialName, Func<string, Task>? saveCategoryName)
     {
-        Title = LocalizationService.Translate(category is null ? "Nueva categoría" : "Rename category");
+        var isRenaming = category is not null || saveCategoryName is not null;
+        Title = LocalizationService.Translate(isRenaming ? "Rename category" : "Nueva categoría");
         Width = 420;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
@@ -33,7 +39,7 @@ internal sealed class CreateCategoryWindow : Window
 
         var panel = new StackPanel { Margin = new Thickness(20) };
         var label = new TextBlock { Text = LocalizationService.Translate("Category name"), Margin = new Thickness(0, 0, 0, 8) };
-        var name = new System.Windows.Controls.TextBox { MaxLength = 80, MinWidth = 280, Text = category?.Name ?? "" };
+        var name = new System.Windows.Controls.TextBox { MaxLength = 80, MinWidth = 280, Text = category?.Name ?? initialName ?? "" };
         AutomationProperties.SetName(name, label.Text);
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 10, 0, 0) };
         error.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
@@ -41,7 +47,7 @@ internal sealed class CreateCategoryWindow : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
         var cancel = new System.Windows.Controls.Button { Content = LocalizationService.Translate("Cancelar"), IsCancel = true, Margin = new Thickness(0, 0, 8, 0) };
         cancel.SetResourceReference(StyleProperty, "SecondaryButton");
-        var create = new System.Windows.Controls.Button { Content = LocalizationService.Translate(category is null ? "Create category" : "Guardar cambios"),
+        var create = new System.Windows.Controls.Button { Content = LocalizationService.Translate(isRenaming ? "Guardar cambios" : "Create category"),
             IsDefault = true, IsEnabled = !string.IsNullOrWhiteSpace(name.Text) };
         create.SetResourceReference(StyleProperty, "PrimaryButton");
         var saving = false;
@@ -54,8 +60,9 @@ internal sealed class CreateCategoryWindow : Window
             error.Visibility = Visibility.Collapsed;
             try
             {
-                if (category is null) await store.CreateCollectionAsync(name.Text);
-                else await store.RenameCollectionAsync(category.Id, name.Text);
+                if (category is not null) await store!.RenameCollectionAsync(category.Id, name.Text);
+                else if (saveCategoryName is not null) await saveCategoryName(name.Text);
+                else await store!.CreateCollectionAsync(name.Text);
                 DialogResult = true;
             }
             catch (Exception exception)
@@ -101,6 +108,6 @@ internal sealed class CreateCategoryWindow : Window
         root.Children.Add(titleBar);
         root.Children.Add(panel);
         Content = root;
-        Loaded += (_, _) => { name.Focus(); if (category is not null) name.SelectAll(); };
+        Loaded += (_, _) => { name.Focus(); if (isRenaming) name.SelectAll(); };
     }
 }

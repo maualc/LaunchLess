@@ -691,11 +691,12 @@
               <ListBox.Resources>
                 <DataTemplate DataType="{x:Type models:SidebarCategory}">
                   <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}" Margin="{DynamicResource DesktopSidebarCategoryMargin}" HorizontalContentAlignment="Stretch"
-                            PreviewMouseMove="SidebarCategory_PreviewMouseMove" ContextMenuOpening="SidebarCategory_ContextMenuOpening">
+                            PreviewMouseMove="SidebarCategory_PreviewMouseMove">
                     <Expander.Header>
                       <Border Background="Transparent" BorderBrush="Transparent" BorderThickness="0,1,0,1" AllowDrop="True"
                               PreviewMouseLeftButtonDown="SidebarCategory_PreviewMouseLeftButtonDown"
-                              DragOver="SidebarCategory_DragOver" DragLeave="SidebarCategory_DragLeave" Drop="SidebarCategory_Drop">
+                              DragOver="SidebarCategory_DragOver" DragLeave="SidebarCategory_DragLeave" Drop="SidebarCategory_Drop"
+                              ContextMenuOpening="SidebarCategory_ContextMenuOpening">
                       <DockPanel Margin="7,0,12,0">
                         <TextBlock Text="{Binding Count}" DockPanel.Dock="Right" Foreground="{DynamicResource MutedBrush}" Margin="10,0,0,0" />
                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />

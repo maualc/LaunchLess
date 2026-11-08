@@ -13,6 +13,7 @@ using System.Globalization;
 using System.Windows.Navigation;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
@@ -1711,6 +1712,44 @@ public partial class MainWindow : Window
     }
 
     private async void CreateSidebarCategory_Click(object sender, RoutedEventArgs e)
+    {
+        var hiddenCategories = _viewModel.HiddenDefaultSidebarCategories;
+        if (hiddenCategories.Count > 0 && sender is FrameworkElement target)
+        {
+            var menu = new ContextMenu { Padding = new Thickness(1) };
+            var create = new MenuItem
+            {
+                Header = LocalizationService.Translate("Create category"),
+                Icon = CreateLibraryContextMenuIcon("Nueva pestaña")
+            };
+            create.Click += async (_, _) => await CreateSidebarCategoryAsync();
+            menu.Items.Add(create);
+            menu.Items.Add(new Separator());
+            foreach (var hidden in hiddenCategories)
+            {
+                var restore = new MenuItem
+                {
+                    Header = $"{LocalizationService.Translate("Mostrar")} {hidden.Name}",
+                    Icon = CreateLibraryContextMenuIcon("Mostrar")
+                };
+                restore.Click += async (_, _) =>
+                {
+                    try { await _viewModel.RestoreSidebarGroupAsync(hidden.Key); }
+                    catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
+                };
+                menu.Items.Add(restore);
+            }
+            ApplyCompactSidebarMenuItemStyle(menu);
+            target.ContextMenu = menu;
+            menu.PlacementTarget = target;
+            menu.Placement = PlacementMode.Bottom;
+            menu.IsOpen = true;
+            return;
+        }
+        await CreateSidebarCategoryAsync();
+    }
+
+    private async Task CreateSidebarCategoryAsync()
     {
         var dialog = new CreateCategoryWindow(_store) { Owner = this };
         if (dialog.ShowDialog() == true)

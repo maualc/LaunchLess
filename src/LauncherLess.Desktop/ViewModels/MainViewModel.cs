@@ -718,7 +718,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 var groups = await _store.GetSidebarCollectionsAsync(cancellationToken);
                 var collapsed = await _store.GetPreferenceAsync("library.collapsedGroups", cancellationToken);
                 var sidebarOrder = await _store.GetPreferenceAsync("library.sidebarOrder", cancellationToken);
-                return (Games: games.ToArray(), Collections: collections, Profile: profile, Memberships: memberships, Groups: groups, Collapsed: collapsed, SidebarOrder: sidebarOrder);
+                var sidebarGroupNames = await _store.GetPreferenceAsync("library.sidebarGroupNames", cancellationToken);
+                var hiddenSidebarGroups = await _store.GetPreferenceAsync("library.hiddenSidebarGroups", cancellationToken);
+                return (Games: games.ToArray(), Collections: collections, Profile: profile, Memberships: memberships, Groups: groups,
+                    Collapsed: collapsed, SidebarOrder: sidebarOrder, SidebarGroupNames: sidebarGroupNames, HiddenSidebarGroups: hiddenSidebarGroups);
             }, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (_disposed || generation != _refreshGeneration) return false;
@@ -736,6 +739,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             _sidebarCollections = snapshot.Groups;
             LoadCollapsedGroups(snapshot.Collapsed);
             LoadSidebarOrder(snapshot.SidebarOrder);
+            LoadSidebarGroupCustomization(snapshot.SidebarGroupNames, snapshot.HiddenSidebarGroups);
             RebuildDesktopSidebarGroups(DesktopSidebarGames.ToArray());
             Profile = snapshot.Profile;
             _applyingLibrary = true;
