@@ -11,6 +11,34 @@ public sealed partial class MainViewModel
     private HashSet<string> _collapsedGroups = [];
     private bool _collapsedGroupsLoaded;
     private Task _groupSave = Task.CompletedTask;
+    private List<string> _desktopSidebarOrder = [];
+    private bool _sidebarOrderLoaded;
+    private bool _savingSidebarOrder;
+
+    private void LoadSidebarOrder(string? value)
+    {
+        if (_sidebarOrderLoaded) return;
+        _sidebarOrderLoaded = true;
+        try { _desktopSidebarOrder = JsonSerializer.Deserialize<List<string>>(value ?? "[]") ?? []; }
+        catch (JsonException) { _desktopSidebarOrder = []; }
+    }
+
+    public async Task MoveSidebarCategoryAsync(string source, string target, bool after)
+    {
+        if (_savingSidebarOrder || source == target) return;
+        var keys = DesktopSidebarEntries.OfType<SidebarCategory>().Select(category => category.Key).ToList();
+        if (!keys.Contains(source) || !keys.Contains(target)) return;
+        keys.Remove(source);
+        keys.Insert(keys.IndexOf(target) + (after ? 1 : 0), source);
+        _savingSidebarOrder = true;
+        try
+        {
+            await _store.SetPreferenceAsync("library.sidebarOrder", JsonSerializer.Serialize(keys));
+            _desktopSidebarOrder = keys;
+            RebuildDesktopSidebarGroups(DesktopSidebarGames.ToArray());
+        }
+        finally { _savingSidebarOrder = false; }
+    }
     private ActivityPeriod _activityPeriod = ActivityPeriod.Year;
     private int _activityGeneration;
     private int _selectedGameTabIndex;
@@ -104,7 +132,14 @@ public sealed partial class MainViewModel
             new("favorites", LocalizationService.Translate("Favoritos"), games.Where(game => game.IsFavorite).ToArray(), !_collapsedGroups.Contains("favorites"), DesktopGroupExpandedChanged),
             new("all", LocalizationService.Translate("Todos"), games, !_collapsedGroups.Contains("all"), DesktopGroupExpandedChanged)
         };
-        Replace(DesktopSidebarEntries, groups.SelectMany(group => new object[] { group }.Concat(group.IsExpanded ? group.Games.Cast<object>() : [])));
+        foreach (var collection in _sidebarCollections)
+        {
+            var key = "collection:" + collection.Id;
+            groups.Add(new(key, collection.Name, games.Where(game => collection.GameIds.Contains(game.Id)).ToArray(),
+                !_collapsedGroups.Contains(key), DesktopGroupExpandedChanged));
+        }
+        var ordered = groups.OrderBy(group => _desktopSidebarOrder.IndexOf(group.Key) is var index && index >= 0 ? index : int.MaxValue);
+        Replace(DesktopSidebarEntries, ordered.SelectMany(group => new object[] { group }.Concat(group.IsExpanded ? group.Games.Cast<object>() : [])));
     }
     private void DesktopGroupExpandedChanged(string key, bool expanded)
     {

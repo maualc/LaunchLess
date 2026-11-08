@@ -91,6 +91,37 @@ public sealed partial class LibraryStore
         await transaction.CommitAsync(ct);
     }
 
+    public async Task SetGameCollectionMembershipAsync(long gameId, long collectionId, bool included, CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.Parameters.AddWithValue("$game", gameId);
+        command.Parameters.AddWithValue("$collection", collectionId);
+        command.CommandText = "SELECT EXISTS(SELECT 1 FROM Games WHERE Id=$game) AND EXISTS(SELECT 1 FROM Collections WHERE Id=$collection);";
+        if (Convert.ToInt64(await command.ExecuteScalarAsync(ct)) != 1)
+            throw new InvalidOperationException("The game or category is no longer available.");
+        command.CommandText = included
+            ? "INSERT OR IGNORE INTO GameCollections(GameId,CollectionId) VALUES($game,$collection);"
+            : "DELETE FROM GameCollections WHERE GameId=$game AND CollectionId=$collection;";
+        await command.ExecuteNonQueryAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    public async Task CreateCollectionAsync(string name, CancellationToken ct = default)
+    {
+        var normalized = name.Trim();
+        if (normalized.Length is < 1 or > 80 || normalized is AllCollectionsId or "__hidden__")
+            throw new ArgumentException("Enter a category name between 1 and 80 characters.");
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "INSERT INTO Collections(Name) SELECT $name WHERE NOT EXISTS(SELECT 1 FROM Collections WHERE Name=$name COLLATE NOCASE);";
+        command.Parameters.AddWithValue("$name", normalized);
+        if (await command.ExecuteNonQueryAsync(ct) != 1)
+            throw new InvalidOperationException("A category with that name already exists.");
+    }
+
     public async Task RenameCollectionAsync(long collectionId, string name, CancellationToken ct = default)
     {
         var normalized = name.Trim();

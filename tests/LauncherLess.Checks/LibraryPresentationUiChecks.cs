@@ -23,7 +23,7 @@ internal static partial class Program
             var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
             var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
             app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(
-                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">"
+                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">"
                 + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
             System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             var task = RunSidebarMenuDensityChecksAsync();
@@ -60,8 +60,56 @@ internal static partial class Program
             var vm = (MainViewModel)window.DataContext;
             await WaitUntilAsync(() => Task.FromResult(!vm.IsLoading && vm.Games.Count == 1), TimeSpan.FromSeconds(20));
             var game = vm.Games.Single();
+            await library.Store.CreateCollectionAsync("Sidebar destination");
+            await vm.RefreshAsync();
+            var category = (await library.Store.GetSidebarCollectionsAsync()).Single();
+            var categoryKey = "collection:" + category.Id;
+            await vm.MoveSidebarCategoryAsync(categoryKey, "favorites", false);
+            Check(vm.DesktopSidebarEntries.OfType<SidebarCategory>().First().Key == categoryKey
+                && (await library.Store.GetPreferenceAsync("library.sidebarOrder"))!.Contains(categoryKey), "Reordenar mueve la categoría y guarda su ID estable");
+            await vm.RefreshAsync();
+            Check(vm.DesktopSidebarEntries.OfType<SidebarCategory>().First().Key == categoryKey, "Refrescar conserva el orden de categorías");
+            var categoryDialog = (Window)Activator.CreateInstance(typeof(MainWindow).Assembly.GetType("LauncherLess.Desktop.CreateCategoryWindow")!, library.Store)!;
+            Check(categoryDialog.WindowStyle == WindowStyle.None && System.Windows.Shell.WindowChrome.GetWindowChrome(categoryDialog).CaptionHeight == 40,
+                "Crear categoría usa la barra de título integrada y arrastrable");
+            categoryDialog.Close();
+            var renameDialog = (Window)Activator.CreateInstance(typeof(MainWindow).Assembly.GetType("LauncherLess.Desktop.CreateCategoryWindow")!, library.Store, category)!;
+            var nameInput = ((DockPanel)renameDialog.Content).Children.OfType<StackPanel>().Single().Children.OfType<TextBox>().Single();
+            Check(renameDialog.WindowStyle == WindowStyle.None && System.Windows.Shell.WindowChrome.GetWindowChrome(renameDialog).CaptionHeight == 40
+                && nameInput.Text == category.Name && renameDialog.Title == LocalizationService.Translate("Rename category"),
+                "Renombrar precarga el nombre y comparte la barra de título integrada");
+            renameDialog.Close();
+            var categoryMenuBuilder = typeof(MainWindow).GetMethod("BuildSidebarCategoryContextMenu", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var categorySection = vm.DesktopSidebarEntries.OfType<SidebarCategory>().Single(item => item.Key == categoryKey);
+            var categoryMenu = (ContextMenu)categoryMenuBuilder.Invoke(window, [categorySection])!;
+            Check(categoryMenu.Items.OfType<MenuItem>().Select(item => item.Header?.ToString()).SequenceEqual(new[] {
+                LocalizationService.Translate("Rename category"), LocalizationService.Translate("Delete category") }), "La categoría ofrece renombrar y eliminar al pulsar con el botón derecho");
+            Check(categoryMenuBuilder.Invoke(window, [vm.DesktopSidebarEntries.OfType<SidebarCategory>().Single(item => item.Key == "favorites")]) is null
+                && categoryMenuBuilder.Invoke(window, [vm.DesktopSidebarEntries.OfType<SidebarCategory>().Single(item => item.Key == "all")]) is null,
+                "Favoritos y Todos conservan las secciones integradas");
+            await library.Store.RenameCollectionAsync(category.Id, "Renamed sidebar destination");
+            await vm.RefreshAsync();
+            category = (await library.Store.GetSidebarCollectionsAsync()).Single();
+            Check(vm.DesktopSidebarEntries.OfType<SidebarCategory>().First().Key == categoryKey
+                && vm.DesktopSidebarEntries.OfType<SidebarCategory>().First().Name == category.Name, "Renombrar actualiza la barra lateral sin cambiar el orden");
             var build = (Task<ContextMenu>)typeof(MainWindow).GetMethod("BuildGameContextMenuAsync", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [game])!;
             var menu = await build;
+            var addTo = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, LocalizationService.Translate("Add to")));
+            Check(addTo.Items.OfType<MenuItem>().Select(item => item.Header?.ToString()).SequenceEqual(new[] { LocalizationService.Translate("Favoritos"), category.Name }),
+                "Añadir a ofrece Favoritos y las categorías creadas en un submenú");
+            var destination = addTo.Items.OfType<MenuItem>().Last();
+            destination.IsChecked = true;
+            destination.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, destination));
+            await WaitUntilAsync(async () => (await library.Store.GetSidebarCollectionsAsync()).Single().GameIds.Contains(game.Id), TimeSpan.FromSeconds(5));
+            destination.IsChecked = false;
+            destination.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, destination));
+            await WaitUntilAsync(async () => !(await library.Store.GetSidebarCollectionsAsync()).Single().GameIds.Contains(game.Id), TimeSpan.FromSeconds(5));
+            Check(true, "El submenú añade y retira el juego de la categoría");
+            var favorites = addTo.Items.OfType<MenuItem>().First();
+            favorites.IsChecked = true;
+            favorites.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, favorites));
+            await WaitUntilAsync(() => Task.FromResult(vm.FindLibraryGame(game.Id)?.IsFavorite == true), TimeSpan.FromSeconds(5));
+            Check(true, "Añadir a Favoritos conserva la acción existente");
             var items = menu.Items.OfType<MenuItem>().SelectMany(FlattenMenuItems).ToArray();
             Check(menu.Padding == new Thickness(1) && items.Length >= 4
                     && items.All(item => item.Padding == new Thickness(4,0,4,0)

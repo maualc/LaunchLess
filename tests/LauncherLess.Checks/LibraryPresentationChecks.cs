@@ -38,6 +38,37 @@ internal static partial class Program
             && await library.ScalarAsync("SELECT COUNT(*) FROM GameCopies;") == 1, "Editar datos remotos conserva la identidad sin crear copias locales");
         var categories = await library.Store.GetSidebarCollectionsAsync();
         Check(categories.Count == 2 && categories.Single(item => item.Name == "A, B").GameIds.Contains(1), "Categorías usan IDs y conservan comas en sus nombres");
+        await library.Store.CreateCollectionAsync("  Sidebar category  ");
+        var created = (await library.Store.GetSidebarCollectionsAsync()).Single(item => item.Name == "Sidebar category");
+        Check(created.GameIds.Count == 0, "Crear una categoría sin juegos la conserva en la biblioteca");
+        try { await library.Store.CreateCollectionAsync("sidebar CATEGORY"); throw new Exception("Se aceptó una categoría duplicada"); }
+        catch (InvalidOperationException) { Check((await library.Store.GetSidebarCollectionsAsync()).Count == 3, "Duplicados sin distinguir mayúsculas no crean categorías extra"); }
+        foreach (var invalid in new[] { "   ", new string('x', 81), LibraryStore.AllCollectionsId, "__hidden__" })
+        {
+            try { await library.Store.CreateCollectionAsync(invalid); throw new Exception("Se aceptó un nombre de categoría inválido"); }
+            catch (ArgumentException) { Check(true, "Rechaza nombres vacíos, excesivos y reservados"); }
+        }
+        await library.Store.SaveGameDetailsAsync(new(1,"Edited","Windows","co-op",true,false,[1, created.Id],["Another"]));
+        Check((await library.Store.GetSidebarCollectionsAsync()).Single(item => item.Id == created.Id).GameIds.Contains(1), "El editor puede asignar juegos a la categoría creada conservando las anteriores");
+        await library.Store.SetGameCollectionMembershipAsync(1, created.Id, true);
+        await library.Store.SetGameCollectionMembershipAsync(1, created.Id, false);
+        var memberships = await library.Store.GetSidebarCollectionsAsync();
+        Check(!memberships.Single(item => item.Id == created.Id).GameIds.Contains(1) && memberships.Single(item => item.Id == 1).GameIds.Contains(1),
+            "Quitar una categoría conserva las demás membresías y añadir es idempotente");
+        try { await library.Store.SetGameCollectionMembershipAsync(1, long.MaxValue, true); throw new Exception("Se aceptó una categoría eliminada"); }
+        catch (InvalidOperationException) { Check(true, "Una categoría ausente no crea vínculos huérfanos"); }
+        await library.Store.SetGameCollectionMembershipAsync(1, created.Id, true);
+        await library.Store.RenameCollectionAsync(created.Id, "Renamed category");
+        var renamed = (await library.Store.GetSidebarCollectionsAsync()).Single(item => item.Id == created.Id);
+        Check(renamed.Name == "Renamed category" && renamed.GameIds.Contains(1), "Renombrar conserva el ID y los juegos de la categoría");
+        try { await library.Store.RenameCollectionAsync(created.Id, "a, b"); throw new Exception("Se aceptó un nombre duplicado al renombrar"); }
+        catch (InvalidOperationException) { Check((await library.Store.GetSidebarCollectionsAsync()).Single(item => item.Id == created.Id).Name == "Renamed category", "Renombrar rechaza duplicados sin alterar la categoría"); }
+        await library.Store.DeleteCollectionAsync(created.Id);
+        Check((await library.Store.GetSidebarCollectionsAsync()).All(item => item.Id != created.Id)
+            && (await library.Store.GetSidebarCollectionsAsync()).Single(item => item.Id == 1).GameIds.Contains(1)
+            && await library.ScalarAsync("SELECT COUNT(*) FROM Games WHERE Id=1;") == 1
+            && await library.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE GameId=1;") == 1,
+            "Eliminar la categoría conserva juegos, copias y las demás categorías");
         var root = Path.Combine(Path.GetDirectoryName(library.DatabasePath)!, "Uninstall Fixture"); Directory.CreateDirectory(root);
         var executable = Path.Combine(root,"uninstall.exe"); await File.WriteAllTextAsync(executable,"fixture - never execute");
         var environment = new UninstallFixtureEnvironment(root, executable); var runner = new UninstallFixtureRunner();

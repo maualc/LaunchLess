@@ -3951,4 +3951,13 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_6d845b5a24caefb8f031" xml:space="preserve"><value>Console mode text size</value></data>
   <data name="T_f635399cd66eeb1d72d7" xml:space="preserve"><value>Animation when entering console mode</value></data>
   <data name="T_979a99e4637b20244673" xml:space="preserve"><value>Shows the controller animation for five seconds when entering from desktop mode.</value></data>
+  <data name="T_12748aa5d6b5634c8a59" xml:space="preserve"><value>Create category</value></data>
+  <data name="T_73ddd937c98b5494155b" xml:space="preserve"><value>Category name</value></data>
+  <data name="T_9eaf9db6f874872abd2d" xml:space="preserve"><value>Enter a category name between 1 and 80 characters.</value></data>
+  <data name="T_e7e05b0c64c4ff7d6396" xml:space="preserve"><value>A category with that name already exists.</value></data>
+  <data name="T_82b9ffd3cec869998fe5" xml:space="preserve"><value>Add to</value></data>
+  <data name="T_30b1aa49862f33d8ed6c" xml:space="preserve"><value>The game or category is no longer available.</value></data>
+  <data name="T_897993135e2c2e4ae5a2" xml:space="preserve"><value>Rename category</value></data>
+  <data name="T_a91d00879a3d42dfcab3" xml:space="preserve"><value>Delete category</value></data>
+  <data name="T_936d11e922ed7b8e2f93" xml:space="preserve"><value>Delete category “{0}”? Games will remain in your library.</value></data>
 </root>

@@ -1710,6 +1710,13 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void CreateSidebarCategory_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new CreateCategoryWindow(_store) { Owner = this };
+        if (dialog.ShowDialog() == true)
+            await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true);
+    }
+
     private async void ManageGroupsRequested(object? sender, EventArgs e)
     {
         var dialog = new GameGroupManagerWindow(_store, operationGate: _libraryOperationGate) { Owner = this };

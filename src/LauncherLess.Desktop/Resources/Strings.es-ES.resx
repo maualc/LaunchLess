@@ -3951,4 +3951,13 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_6d845b5a24caefb8f031" xml:space="preserve"><value>Tamaño del texto en modo consola</value></data>
   <data name="T_f635399cd66eeb1d72d7" xml:space="preserve"><value>Animación al entrar en modo consola</value></data>
   <data name="T_979a99e4637b20244673" xml:space="preserve"><value>Muestra la animación del mando durante cinco segundos al entrar desde el escritorio.</value></data>
+  <data name="T_12748aa5d6b5634c8a59" xml:space="preserve"><value>Crear categoría</value></data>
+  <data name="T_73ddd937c98b5494155b" xml:space="preserve"><value>Nombre de la categoría</value></data>
+  <data name="T_9eaf9db6f874872abd2d" xml:space="preserve"><value>Escribe un nombre de categoría de entre 1 y 80 caracteres.</value></data>
+  <data name="T_e7e05b0c64c4ff7d6396" xml:space="preserve"><value>Ya existe una categoría con ese nombre.</value></data>
+  <data name="T_82b9ffd3cec869998fe5" xml:space="preserve"><value>Añadir a</value></data>
+  <data name="T_30b1aa49862f33d8ed6c" xml:space="preserve"><value>El juego o la categoría ya no están disponibles.</value></data>
+  <data name="T_897993135e2c2e4ae5a2" xml:space="preserve"><value>Renombrar categoría</value></data>
+  <data name="T_a91d00879a3d42dfcab3" xml:space="preserve"><value>Eliminar categoría</value></data>
+  <data name="T_936d11e922ed7b8e2f93" xml:space="preserve"><value>¿Eliminar la categoría «{0}»? Los juegos se conservarán en tu biblioteca.</value></data>
 </root>

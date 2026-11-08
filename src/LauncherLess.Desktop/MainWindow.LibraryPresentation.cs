@@ -255,8 +255,41 @@ public partial class MainWindow
         }
         else Action("Iniciar", "Jugar", _ => _viewModel.LaunchGameCommand.ExecuteAsync());
         Action("Editar", "Editar", _ => { _viewModel.EditGameCommand.Execute(null); return Task.CompletedTask; });
-        Action(game.IsFavorite ? "Quitar de favoritos" : "Añadir a favoritos", game.IsFavorite ? "Quitar favorito" : "Favorito",
-            current => _viewModel.ToggleFavoriteForGameAsync(current), selectGame: false);
+        var addTo = new MenuItem { Header = LocalizationService.Translate("Add to"), Icon = CreateLibraryContextMenuIcon("Favorito") };
+        void Destination(string title, bool included, Func<Game, bool, Task> update)
+        {
+            var item = new MenuItem { Header = title, IsCheckable = true, IsChecked = included };
+            if (included)
+            {
+                var check = new System.Windows.Shapes.Path { Data = System.Windows.Media.Geometry.Parse("M1,5 L4,8 L11,1"),
+                    Width = 12, Height = 10, Stretch = System.Windows.Media.Stretch.Uniform, StrokeThickness = 1.6 };
+                check.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
+                item.Icon = check;
+            }
+            item.Click += async (_, _) =>
+            {
+                try
+                {
+                    var current = _viewModel.FindLibraryGame(game.Id);
+                    if (current is null) return;
+                    await update(current, item.IsChecked);
+                }
+                catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
+            };
+            addTo.Items.Add(item);
+        }
+        Destination(LocalizationService.Translate("Favoritos"), game.IsFavorite, async (current, included) =>
+        {
+            if (current.IsFavorite != included) await _viewModel.ToggleFavoriteForGameAsync(current);
+        });
+        foreach (var category in await _store.GetSidebarCollectionsAsync(_exitCancellation.Token))
+            Destination(category.Name, category.GameIds.Contains(game.Id), async (current, included) =>
+            {
+                await using var lease = await _libraryOperationGate.EnterAsync(_exitCancellation.Token);
+                await _store.SetGameCollectionMembershipAsync(current.Id, category.Id, included, _exitCancellation.Token);
+                await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true);
+            });
+        menu.Items.Add(addTo);
         Action(game.IsHidden ? "Mostrar en biblioteca" : "Ocultar", game.IsHidden ? "Mostrar" : "Ocultar", _ => _viewModel.ToggleHiddenCommand.ExecuteAsync());
         var uninstall = new MenuItem
         {
