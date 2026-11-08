@@ -1278,11 +1278,11 @@
                         <StackPanel>
                           <TextBlock Text="{loc:Loc Key=T_c5341f198fc2f4f847b0}" FontWeight="SemiBold" Margin="0,0,0,8" />
                           <WrapPanel>
-                            <Border Background="{DynamicResource AccentBrush}" Padding="12,7" Margin="0,0,8,6"><TextBlock Text="{loc:Loc Key=T_407d35c1f6ed543e9e3b}" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" /></Border>
-                            <Button Content="{loc:Loc Key=T_ea7c204f46937f611583}" Style="{StaticResource PlayButton}" Margin="0,0,8,6" />
+                            <Border Background="{DynamicResource SelectedBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Padding="11,6" Margin="0,0,8,6" CornerRadius="2"><TextBlock Text="{loc:Loc Key=T_407d35c1f6ed543e9e3b}" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" /></Border>
+                            <Button Content="{loc:Loc Key=T_ea7c204f46937f611583}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" />
                             <Button Content="{loc:Loc Key=T_a7677a84cfde1b7d52d6}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,6" />
                           </WrapPanel>
-                          <ProgressBar Height="5" Value="64" Maximum="100" />
+                          <ProgressBar Height="5" Value="64" Maximum="100" Background="{DynamicResource RaisedBrush}" Foreground="{DynamicResource AccentBrush}" BorderThickness="0" />
                         </StackPanel>
                       </Border>
                     </StackPanel>
@@ -1595,7 +1595,7 @@
                       </ComboBox>
                       <CheckBox x:Name="DesktopBoldTextToggle" Content="{loc:Loc Key=T_235024e00fcf66300d96}" Margin="0,10,0,0" Checked="DesktopAccessibility_Changed" Unchecked="DesktopAccessibility_Changed" />
                       <CheckBox x:Name="DesktopStrongFocusToggle" Content="{loc:Loc Key=T_7fd67d2116afb1f78888}" Margin="0,7,0,0" Checked="DesktopAccessibility_Changed" Unchecked="DesktopAccessibility_Changed" />
-                      <TextBlock Text="{loc:Loc Key=T_6d845b5a24caefb8f031}" FontWeight="SemiBold" Margin="0,0,0,5" />
+                      <TextBlock Text="{loc:Loc Key=T_6d845b5a24caefb8f031}" FontWeight="SemiBold" Margin="0,16,0,5" />
                       <ComboBox x:Name="ConsoleTextScaleCombo" Width="180" HorizontalAlignment="Left" SelectionChanged="ConsoleAccessibilityCombo_SelectionChanged">
                         <ComboBoxItem Content="75%" Tag="75" /><ComboBoxItem Content="100%" Tag="100" /><ComboBoxItem Content="125%" Tag="125" /><ComboBoxItem Content="150%" Tag="150" />
                       </ComboBox>
