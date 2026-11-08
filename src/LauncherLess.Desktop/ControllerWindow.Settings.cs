@@ -141,6 +141,11 @@ public sealed partial class ControllerWindow
                 try { await _store.SetPreferenceAsync("controller.background.mode", value); _ambientMode = value; UpdateAmbientBackground(); return true; }
                 catch (Exception error) { Fail(error); return false; }
             }, selectedId: _ambientMode);
+        AddSettingsChoice(page, "home-background-mode", "Fondo de Inicio",
+            "Elige si Inicio muestra la imagen del juego seleccionado, el fondo de consola elegido o un color sólido.",
+            LocalizationService.Translate(_homeBackgroundMode switch { "ambient" => "Fondo ambiental", "solid" => "Color sólido", _ => "Imagen del juego" }),
+            "Pantalla", [("game", "Imagen del juego"), ("ambient", "Fondo ambiental"), ("solid", "Color sólido")],
+            SaveHomeBackgroundModeAsync, selectedId: _homeBackgroundMode);
         AddSettingsToggle(page, "link-colors", "Usar colores del escritorio", "Comparte la paleta y el color de énfasis con la aplicación de escritorio.",
             _consolePaletteLinked, "controller.appearance.linked", settings => settings, async value =>
             {
@@ -235,8 +240,8 @@ public sealed partial class ControllerWindow
                 "black-stars" => "Negro estelar",
                 _ => "Ondas negras"
             }), "Pantalla", [
-                ("black-waves", "Ondas negras"), ("blue-waves", "Ondas azules"),
-                ("pink-waves", "Ondas rosas"), ("red-waves", "Ondas rojas"), ("black-stars", "Negro estelar")], async value =>
+                ("black-stars", "Negro estelar"), ("black-waves", "Ondas negras"),
+                ("blue-waves", "Ondas azules"), ("pink-waves", "Ondas rosas"), ("red-waves", "Ondas rojas")], async value =>
             {
                 if (!await SaveControllerPreferenceAsync(ConsoleAmbientBackground.PreferenceKey, value, settings => settings)) return false;
                 _ambientStyle = ConsoleAmbientBackground.NormalizeStyle(value);
@@ -741,6 +746,16 @@ public sealed partial class ControllerWindow
             control.Focus();
             BringConsoleFocusIntoView(control);
         }));
+    }
+
+    private Task<bool> SaveHomeBackgroundModeAsync(string value)
+    {
+        var mode = value is "ambient" or "solid" ? value : "game";
+        return SaveControllerPreferenceAsync(HomeBackgroundPreferenceKey, mode, settings =>
+        {
+            _homeBackgroundMode = mode;
+            return settings;
+        });
     }
 
     private async Task<bool> SaveControllerPreferenceAsync(string key, string value,

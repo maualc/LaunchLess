@@ -12,8 +12,47 @@ using LauncherLess.Desktop.ViewModels;
 
 internal static partial class Program
 {
+    private static void CheckConsoleBackgroundChanges()
+    {
+        var type = typeof(ControllerWindow).Assembly.GetType("LauncherLess.Desktop.Presentation.ConsoleAmbientBackground", true)!;
+        var normalize = type.GetMethod("NormalizeStyle")!;
+        var style = type.GetProperty("StyleId")!;
+        var visual = (FrameworkElement)Activator.CreateInstance(type)!;
+        try
+        {
+            Check(Equals(normalize.Invoke(null, [null]), "black-stars")
+                && Equals(normalize.Invoke(null, ["unknown"]), "black-stars"),
+                "Los fondos sin configurar o desconocidos usan Negro estelar");
+            visual.Measure(new Size(320, 180));
+            visual.Arrange(new Rect(0, 0, 320, 180));
+            byte[] Capture(string id)
+            {
+                style.SetValue(visual, id);
+                visual.UpdateLayout();
+                var bitmap = new RenderTargetBitmap(320, 180, 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(visual);
+                var pixels = new byte[320 * 180 * 4];
+                bitmap.CopyPixels(pixels, 320 * 4, 0);
+                return pixels;
+            }
+
+            var stars = Capture("black-stars");
+            byte[] previous = stars;
+            foreach (var id in new[] { "black-waves", "blue-waves", "pink-waves", "red-waves", "black-stars" })
+            {
+                Check(Equals(normalize.Invoke(null, [id]), id), "Se conserva el fondo seleccionado: " + id);
+                var current = Capture(id);
+                Check(!current.SequenceEqual(previous), "El fondo cambia visualmente sin animación: " + id);
+                previous = current;
+            }
+            Check(previous.SequenceEqual(stars), "Volver a Negro estelar restaura su imagen sin animación");
+        }
+        finally { ((IDisposable)visual).Dispose(); }
+    }
+
     private static async Task CheckControllerEntryAnimationAsync(LibraryStore store, MainViewModel vm)
     {
+        CheckConsoleBackgroundChanges();
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         object? Field(ControllerWindow window, string name) => typeof(ControllerWindow).GetField(name, flags)!.GetValue(window);
         Task Wait(Func<bool> predicate) => WaitUntilAsync(() => Task.FromResult(predicate()), TimeSpan.FromSeconds(15));
@@ -85,6 +124,7 @@ internal static partial class Program
         }
 
         await Run(null);
+        await Run("black-waves");
         await Run("blue-waves");
         await Run("pink-waves", closeEarly: true);
         await Run("red-waves", enabled: false);

@@ -3960,4 +3960,6 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_897993135e2c2e4ae5a2" xml:space="preserve"><value>Renombrar categoría</value></data>
   <data name="T_a91d00879a3d42dfcab3" xml:space="preserve"><value>Eliminar categoría</value></data>
   <data name="T_936d11e922ed7b8e2f93" xml:space="preserve"><value>¿Eliminar la categoría «{0}»? Los juegos se conservarán en tu biblioteca.</value></data>
+  <data name="T_d3bef28c0ceebe734a86" xml:space="preserve"><value>Fondo de Inicio</value></data>
+  <data name="T_b1345374989e65c26605" xml:space="preserve"><value>Elige si Inicio muestra la imagen del juego seleccionado, el fondo de consola elegido o un color sólido.</value></data>
 </root>

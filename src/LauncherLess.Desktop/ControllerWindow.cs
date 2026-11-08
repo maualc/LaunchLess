@@ -67,6 +67,8 @@ public sealed partial class ControllerWindow : Window
     private string _consoleGridSize = "balanced";
     private string _ambientIntensity = "normal";
     private string _ambientMode = "game";
+    private const string HomeBackgroundPreferenceKey = "controller.background.homeMode";
+    private string _homeBackgroundMode = "game";
     private ConsoleAccessibilitySettings _accessibilitySettings = new();
     private readonly SemaphoreSlim _settingsSave = new(1, 1);
     private string _settingsCategory = "";
@@ -222,6 +224,8 @@ public sealed partial class ControllerWindow : Window
                 _consoleGridSize = NormalizeConsoleGrid(await _store.GetPreferenceAsync("controller.library.gridSize"));
                 var savedAmbientMode = await _store.GetPreferenceAsync("controller.background.mode");
                 _ambientMode = savedAmbientMode is "ambient" or "solid" ? savedAmbientMode : "game";
+                var savedHomeBackground = await _store.GetPreferenceAsync(HomeBackgroundPreferenceKey);
+                _homeBackgroundMode = savedHomeBackground is "game" or "ambient" or "solid" ? savedHomeBackground : _ambientMode;
                 var savedIntensity = await _store.GetPreferenceAsync("controller.background.intensity");
                 _ambientIntensity = savedIntensity is "subtle" or "intense" ? savedIntensity : "normal";
                 var savedParticles = await _store.GetPreferenceAsync("controller.background.particles");

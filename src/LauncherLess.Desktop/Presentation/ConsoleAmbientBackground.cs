@@ -67,7 +67,7 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         set { var normalized = double.IsFinite(value) ? Math.Clamp(value, 0, 1) : 1; if (Math.Abs(_particleDensity - normalized) < .001) return; _particleDensity = normalized; InvalidateVisual(); }
     }
 
-    public static string NormalizeStyle(string? value) => value is "blue-waves" or "pink-waves" or "red-waves" or "black-stars" ? value : DefaultStyle;
+    public static string NormalizeStyle(string? value) => value is "black-waves" or "blue-waves" or "pink-waves" or "red-waves" or "black-stars" ? value : DefaultStyle;
 
     public ConsoleAmbientBackground()
     {

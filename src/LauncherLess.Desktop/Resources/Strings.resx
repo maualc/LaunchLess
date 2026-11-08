@@ -3960,4 +3960,6 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_897993135e2c2e4ae5a2" xml:space="preserve"><value>Rename category</value></data>
   <data name="T_a91d00879a3d42dfcab3" xml:space="preserve"><value>Delete category</value></data>
   <data name="T_936d11e922ed7b8e2f93" xml:space="preserve"><value>Delete category “{0}”? Games will remain in your library.</value></data>
+  <data name="T_d3bef28c0ceebe734a86" xml:space="preserve"><value>Home background</value></data>
+  <data name="T_b1345374989e65c26605" xml:space="preserve"><value>Choose whether Home shows the selected game artwork, the chosen console background, or a solid color.</value></data>
 </root>

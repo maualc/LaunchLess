@@ -12,7 +12,7 @@ using System.Windows.Threading;
 
 internal static partial class Program
 {
-    private static int RunControllerHomeFocusChecks(bool navigationOnly = false, bool accessibilityOnly = false, bool entryAnimationOnly = false)
+    private static int RunControllerHomeFocusChecks(bool navigationOnly = false, bool accessibilityOnly = false, bool entryAnimationOnly = false, bool backgroundOnly = false)
     {
         Application? app = null;
         try
@@ -24,7 +24,7 @@ internal static partial class Program
                 "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">"
                 + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var task = RunControllerHomeFocusChecksAsync(navigationOnly, accessibilityOnly, entryAnimationOnly);
+            var task = RunControllerHomeFocusChecksAsync(navigationOnly, accessibilityOnly, entryAnimationOnly, backgroundOnly);
             while (!task.IsCompleted)
             {
                 var frame = new DispatcherFrame();
@@ -32,14 +32,14 @@ internal static partial class Program
                 Dispatcher.PushFrame(frame);
             }
             task.GetAwaiter().GetResult();
-            Console.WriteLine($"PASS: {_checks} comprobaciones de {(entryAnimationOnly ? "animación de entrada en consola" : accessibilityOnly ? "accesibilidad en consola" : navigationOnly ? "navegación entre Perfil y Ajustes" : "foco de carátulas en Inicio")}.");
+            Console.WriteLine($"PASS: {_checks} comprobaciones de {(backgroundOnly ? "fondos de consola" : entryAnimationOnly ? "animación de entrada en consola" : accessibilityOnly ? "accesibilidad en consola" : navigationOnly ? "navegación entre Perfil y Ajustes" : "foco de carátulas en Inicio")}.");
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         finally { app?.Shutdown(); }
     }
 
-    private static async Task RunControllerHomeFocusChecksAsync(bool navigationOnly, bool accessibilityOnly, bool entryAnimationOnly)
+    private static async Task RunControllerHomeFocusChecksAsync(bool navigationOnly, bool accessibilityOnly, bool entryAnimationOnly, bool backgroundOnly)
     {
         using var library = new TemporaryLibrary();
         await library.Store.InitializeAsync();
@@ -80,6 +80,12 @@ internal static partial class Program
             var coversField = typeof(ControllerWindow).GetField("_covers", flags)!;
             await WaitUntilAsync(() => Task.FromResult(((System.Collections.IList)coversField.GetValue(window)!).Count == 2), TimeSpan.FromSeconds(10));
             await Task.Delay(180);
+
+            if (backgroundOnly)
+            {
+                await CheckControllerBackgroundAsync(window, library.Store, vm, library.DatabasePath);
+                return;
+            }
 
             if (accessibilityOnly)
             {

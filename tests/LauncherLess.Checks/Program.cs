@@ -82,6 +82,7 @@ internal static partial class Program
         if (args.Contains("--sidebar-menu-density")) return RunSidebarMenuDensityChecks();
         if (args.Contains("--controller-entry-animation")) return RunControllerHomeFocusChecks(entryAnimationOnly: true);
         if (args.Contains("--controller-accessibility")) return RunControllerHomeFocusChecks(accessibilityOnly: true);
+        if (args.Contains("--controller-background")) return RunControllerHomeFocusChecks(backgroundOnly: true);
         if (args.Contains("--controller-home-focus")) return RunControllerHomeFocusChecks();
         if (args.Contains("--controller-navigation-focus")) return RunControllerHomeFocusChecks(navigationOnly: true);
         if (args.Contains("--store-auth"))

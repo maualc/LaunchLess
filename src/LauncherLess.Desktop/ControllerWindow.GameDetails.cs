@@ -31,7 +31,6 @@ public sealed partial class ControllerWindow
     private void PreviewGame(Game game)
     {
         _focusedGame = game.Id;
-        UpdateAmbientBackground();
         _background.Source = null;
         _previewArtworkCandidates = game.HeroArtworkCandidates.Append(game.ArtworkSource)
             .Where(source => !string.IsNullOrWhiteSpace(source)).Select(source => source!)
@@ -40,8 +39,6 @@ public sealed partial class ControllerWindow
         SetNextPreviewArtwork();
         var isDetail = _detail is not null;
         var home = _screen == "Inicio" && !isDetail;
-        _background.Opacity = (_accessibilitySettings.HighContrast || SystemParameters.HighContrast) ? 0 : isDetail ? .96 : home ? 1 : .12;
-        _scrim.Opacity = (_accessibilitySettings.HighContrast || SystemParameters.HighContrast) ? 0 : isDetail ? .42 : home ? 1 : 0;
         AnimateGamePreview();
         _notice.Text = "";
 
@@ -93,9 +90,11 @@ public sealed partial class ControllerWindow
             var source = ResolveArtwork(_previewArtworkCandidates[_previewArtworkCandidateIndex]);
             if (source is null) continue;
             _background.Source = source;
+            UpdateAmbientBackground();
             return;
         }
         _background.Source = null;
+        UpdateAmbientBackground();
     }
 
     private ImageSource? ResolveArtwork(string? source, int decodeSize = 1600)
