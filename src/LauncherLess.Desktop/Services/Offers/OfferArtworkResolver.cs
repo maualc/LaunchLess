@@ -7,7 +7,7 @@ public static class OfferArtworkResolver
 {
     public static IReadOnlyList<string> GetHeroSources(GameOffer offer, string? curatedSteamAppId = null)
     {
-        var sources = new List<string>(2);
+        var sources = new List<string>(3);
         var steamAppId = offer.Provider.Equals("SteamStore", StringComparison.OrdinalIgnoreCase)
             && string.Equals(offer.StoreProductType, "app", StringComparison.OrdinalIgnoreCase)
             && uint.TryParse(offer.StoreProductId, out _)
@@ -21,6 +21,10 @@ public static class OfferArtworkResolver
         // Steam offers use the library hero above; other stores can provide their own wide art.
         if (!offer.Provider.Equals("SteamStore", StringComparison.OrdinalIgnoreCase))
             Add(offer.HeroImageUrl);
+
+        // Some deal feeds put horizontal artwork in ImageUrl instead of exposing a banner field.
+        // The image control checks its real dimensions before choosing the hero or cover slot.
+        Add(offer.ImageUrl);
 
         return sources;
 

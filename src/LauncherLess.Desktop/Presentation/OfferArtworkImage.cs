@@ -6,6 +6,13 @@ using System.Windows.Media.Imaging;
 
 namespace LauncherLess.Desktop.Presentation;
 
+public enum OfferArtworkOrientation
+{
+    Any,
+    PortraitOrSquare,
+    Landscape
+}
+
 public sealed class OfferArtworkImage : Image
 {
     public static readonly DependencyProperty SourcesProperty = DependencyProperty.Register(
@@ -21,6 +28,14 @@ public sealed class OfferArtworkImage : Image
         new FrameworkPropertyMetadata(480, OnSourcesChanged),
         value => value is int width && width is >= 24 and <= 1600);
 
+    public static readonly DependencyProperty ExpectedOrientationProperty = DependencyProperty.Register(
+        nameof(ExpectedOrientation), typeof(OfferArtworkOrientation), typeof(OfferArtworkImage),
+        new FrameworkPropertyMetadata(OfferArtworkOrientation.Any, OnSourcesChanged));
+
+    public static readonly DependencyProperty AllowUpscalingProperty = DependencyProperty.Register(
+        nameof(AllowUpscaling), typeof(bool), typeof(OfferArtworkImage),
+        new FrameworkPropertyMetadata(false, OnSourcesChanged));
+
     private static readonly DependencyPropertyKey HasLoadedImagePropertyKey = DependencyProperty.RegisterReadOnly(
         nameof(HasLoadedImage), typeof(bool), typeof(OfferArtworkImage), new FrameworkPropertyMetadata(false));
     public static readonly DependencyProperty HasLoadedImageProperty = HasLoadedImagePropertyKey.DependencyProperty;
@@ -29,7 +44,8 @@ public sealed class OfferArtworkImage : Image
     private int _generation;
     private int _nextSource;
     private BitmapImage? _activeBitmap;
-    private bool _downloadHandlersAttached;
+    private EventHandler? _downloadCompletedHandler;
+    private EventHandler<ExceptionEventArgs>? _downloadFailedHandler;
 
     public OfferArtworkImage()
     {
@@ -53,6 +69,18 @@ public sealed class OfferArtworkImage : Image
     {
         get => (int)GetValue(DecodePixelWidthProperty);
         set => SetValue(DecodePixelWidthProperty, value);
+    }
+
+    public OfferArtworkOrientation ExpectedOrientation
+    {
+        get => (OfferArtworkOrientation)GetValue(ExpectedOrientationProperty);
+        set => SetValue(ExpectedOrientationProperty, value);
+    }
+
+    public bool AllowUpscaling
+    {
+        get => (bool)GetValue(AllowUpscalingProperty);
+        set => SetValue(AllowUpscalingProperty, value);
     }
 
     public bool HasLoadedImage => (bool)GetValue(HasLoadedImageProperty);
@@ -88,58 +116,64 @@ public sealed class OfferArtworkImage : Image
 
             if (imageSource is not BitmapImage bitmap)
             {
+                if (ExpectedOrientation != OfferArtworkOrientation.Any) continue;
                 Source = imageSource;
                 SetValue(HasLoadedImagePropertyKey, true);
                 return;
             }
 
             _activeBitmap = bitmap;
-            bitmap.DownloadCompleted += CandidateDownloadCompleted;
-            bitmap.DownloadFailed += CandidateDownloadFailed;
-            _downloadHandlersAttached = true;
-            Source = bitmap;
-            if (bitmap.IsDownloading || bitmap.PixelWidth == 0 || bitmap.PixelHeight == 0) return;
-            DetachDownloadHandlers();
-            if (!HasEnoughResolution(bitmap))
+            if (!bitmap.IsFrozen && bitmap.IsDownloading)
+            {
+                _downloadCompletedHandler = (_, _) => CandidateDownloadCompleted(bitmap, generation);
+                _downloadFailedHandler = (_, _) => CandidateDownloadFailed(bitmap, generation);
+                bitmap.DownloadCompleted += _downloadCompletedHandler;
+                bitmap.DownloadFailed += _downloadFailedHandler;
+                return;
+            }
+            if (!IsSuitableImage(bitmap))
             {
                 _activeBitmap = null;
                 Source = null;
                 continue;
             }
 
-            SetValue(HasLoadedImagePropertyKey, true);
+            Source = bitmap;
+            if (generation == _generation && ReferenceEquals(_activeBitmap, bitmap))
+                SetValue(HasLoadedImagePropertyKey, true);
             return;
         }
     }
 
     private void OnImageFailed(object? sender, ExceptionRoutedEventArgs args)
     {
+        args.Handled = true;
         if (_activeBitmap is null || !ReferenceEquals(Source, _activeBitmap)) return;
         MoveToNextSource();
     }
 
-    private void CandidateDownloadCompleted(object? sender, EventArgs args)
+    private void CandidateDownloadCompleted(BitmapImage bitmap, int generation)
     {
-        if (sender is not BitmapImage bitmap) return;
         Dispatcher.BeginInvoke(new Action(() =>
         {
-            if (!ReferenceEquals(_activeBitmap, bitmap)) return;
+            if (generation != _generation || !ReferenceEquals(_activeBitmap, bitmap)) return;
             DetachDownloadHandlers();
-            if (HasEnoughResolution(bitmap))
+            if (IsSuitableImage(bitmap))
             {
-                SetValue(HasLoadedImagePropertyKey, true);
+                Source = bitmap;
+                if (generation == _generation && ReferenceEquals(_activeBitmap, bitmap))
+                    SetValue(HasLoadedImagePropertyKey, true);
                 return;
             }
             MoveToNextSource();
         }));
     }
 
-    private void CandidateDownloadFailed(object? sender, ExceptionEventArgs args)
+    private void CandidateDownloadFailed(BitmapImage bitmap, int generation)
     {
-        if (sender is not BitmapImage bitmap) return;
         Dispatcher.BeginInvoke(new Action(() =>
         {
-            if (ReferenceEquals(_activeBitmap, bitmap)) MoveToNextSource();
+            if (generation == _generation && ReferenceEquals(_activeBitmap, bitmap)) MoveToNextSource();
         }));
     }
 
@@ -147,7 +181,7 @@ public sealed class OfferArtworkImage : Image
     {
         if (_activeBitmap is { IsDownloading: false } bitmap
             && ReferenceEquals(Source, bitmap)
-            && !HasEnoughResolution(bitmap))
+            && !IsSuitableImage(bitmap))
         {
             MoveToNextSource();
         }
@@ -161,6 +195,23 @@ public sealed class OfferArtworkImage : Image
         Source = null;
         SetValue(HasLoadedImagePropertyKey, false);
         LoadNextSource(generation);
+    }
+
+    private bool IsSuitableImage(BitmapSource bitmap) =>
+        bitmap.PixelWidth > 0 && bitmap.PixelHeight > 0
+        && MatchesExpectedOrientation(bitmap) && (AllowUpscaling || HasEnoughResolution(bitmap));
+
+    private bool MatchesExpectedOrientation(BitmapSource bitmap)
+    {
+        if (ExpectedOrientation == OfferArtworkOrientation.Any || bitmap.PixelWidth <= 0 || bitmap.PixelHeight <= 0) return true;
+
+        var isLandscape = (double)bitmap.PixelWidth / bitmap.PixelHeight >= 1.2;
+        return ExpectedOrientation switch
+        {
+            OfferArtworkOrientation.Landscape => isLandscape,
+            OfferArtworkOrientation.PortraitOrSquare => !isLandscape,
+            _ => true
+        };
     }
 
     private bool HasEnoughResolution(BitmapSource bitmap)
@@ -185,9 +236,12 @@ public sealed class OfferArtworkImage : Image
 
     private void DetachDownloadHandlers()
     {
-        if (!_downloadHandlersAttached || _activeBitmap is null) return;
-        _activeBitmap.DownloadCompleted -= CandidateDownloadCompleted;
-        _activeBitmap.DownloadFailed -= CandidateDownloadFailed;
-        _downloadHandlersAttached = false;
+        if (_activeBitmap is { IsFrozen: false } bitmap)
+        {
+            if (_downloadCompletedHandler is not null) bitmap.DownloadCompleted -= _downloadCompletedHandler;
+            if (_downloadFailedHandler is not null) bitmap.DownloadFailed -= _downloadFailedHandler;
+        }
+        _downloadCompletedHandler = null;
+        _downloadFailedHandler = null;
     }
 }

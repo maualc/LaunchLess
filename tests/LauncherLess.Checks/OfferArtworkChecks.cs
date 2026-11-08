@@ -1,0 +1,72 @@
+using LauncherLess.Desktop.Presentation;
+using System.IO;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+internal static partial class Program
+{
+    private static void RunOfferArtworkChecks()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "LauncherLess-artwork-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var fifth = CreateArtwork("fifth.png", 160, 90, Colors.Red);
+            var sixth = CreateArtwork("sixth.png", 160, 90, Colors.Blue);
+            var portrait = CreateArtwork("portrait.png", 90, 160, Colors.Green);
+            var missing = Path.Combine(root, "missing.png");
+            var converter = new FileImageConverter();
+            var image = new OfferArtworkImage
+            {
+                SourceConverter = converter,
+                ExpectedOrientation = OfferArtworkOrientation.Landscape,
+                AllowUpscaling = true
+            };
+            image.Sources = new[] { fifth };
+            Check(image.Source is BitmapImage { IsFrozen: true } && image.HasLoadedImage,
+                "Local frozen artwork loads without subscribing to mutable download events");
+            var fifthBitmap = image.Source;
+            image.Sources = new[] { missing };
+            Check(image.Source is null && !image.HasLoadedImage, "Missing sixth artwork clears the fifth image and loaded state");
+            image.Sources = new[] { missing, portrait, sixth };
+            Check(image.Source is BitmapImage && !ReferenceEquals(image.Source, fifthBitmap) && image.HasLoadedImage,
+                "Missing and portrait candidates are skipped before loading sixth landscape artwork");
+            var sixthBitmap = image.Source;
+            for (var index = 0; index < 10; index++)
+            {
+                image.Sources = new[] { fifth };
+                image.Sources = new[] { sixth };
+                Check(ReferenceEquals(image.Source, sixthBitmap) && image.HasLoadedImage,
+                    "Repeated selection safely reuses frozen cached images");
+            }
+            image.Sources = Array.Empty<string>();
+            Check(image.Source is null && !image.HasLoadedImage, "Empty candidates never retain previous artwork");
+            image.ExpectedOrientation = OfferArtworkOrientation.PortraitOrSquare;
+            image.Sources = new[] { sixth, portrait };
+            Check(image.Source is BitmapImage bitmap && bitmap.PixelHeight > bitmap.PixelWidth && image.HasLoadedImage,
+                "Cover slot skips landscape images and accepts portrait artwork");
+
+            string CreateArtwork(string name, int width, int height, Color color)
+            {
+                var pixels = new byte[width * height * 4];
+                for (var offset = 0; offset < pixels.Length; offset += 4)
+                {
+                    pixels[offset] = color.B; pixels[offset + 1] = color.G;
+                    pixels[offset + 2] = color.R; pixels[offset + 3] = 255;
+                }
+                var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                var path = Path.Combine(root, name);
+                using var stream = File.Create(path);
+                encoder.Save(stream);
+                return path;
+            }
+        }
+        finally
+        {
+            foreach (var file in Directory.EnumerateFiles(root)) File.Delete(file);
+            Directory.Delete(root);
+        }
+    }
+}

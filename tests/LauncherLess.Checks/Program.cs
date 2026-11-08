@@ -15,6 +15,11 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Contains("--offer-artwork"))
+        {
+            try { RunOfferArtworkChecks(); Console.WriteLine($"PASS: {_checks} offer artwork checks."); return 0; }
+            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
         if (args.Contains("--library-presentation"))
         {
             try { RunLibraryPresentationChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} library presentation checks."); return 0; }
