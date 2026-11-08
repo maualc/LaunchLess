@@ -4,12 +4,15 @@ using LauncherLess.Desktop.Services.Downloads;
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using Forms = System.Windows.Forms;
 
 namespace LauncherLess.Desktop;
 
 public partial class DownloadSetupWindow : Window
 {
+    private const int SystemCommandMessage = 0x0112;
+    private const long MaximizeSystemCommand = 0xF030;
     private static readonly LanguageOption[] DownloadLanguages =
     [
         new("en-US", "English"), new("es-ES", "Español"), new("pt-PT", "Português (Portugal)"),
@@ -24,6 +27,7 @@ public partial class DownloadSetupWindow : Window
     private bool _updatingDriveSelection;
     private bool _isScheduling;
     private DownloadStorageAssessment? _storage;
+    private HwndSource? _windowSource;
 
     public DownloadSizeEstimate? Estimate { get; private set; }
     public DateTimeOffset? ScheduledForUtc { get; private set; }
@@ -93,6 +97,27 @@ public partial class DownloadSetupWindow : Window
 
         UpdateOperationPresentation();
         UpdateSpace();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        _windowSource = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
+        _windowSource?.AddHook(PreventMaximize);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _windowSource?.RemoveHook(PreventMaximize);
+        _windowSource = null;
+        base.OnClosed(e);
+    }
+
+    private static IntPtr PreventMaximize(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (message == SystemCommandMessage && (wParam.ToInt64() & 0xFFF0) == MaximizeSystemCommand)
+            handled = true;
+        return IntPtr.Zero;
     }
 
     private ObservableCollection<DriveOption> DriveOptions { get; } = [];
@@ -339,12 +364,6 @@ public partial class DownloadSetupWindow : Window
     }
 
     private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
-
-    private void MaximizeWindow_Click(object sender, RoutedEventArgs e)
-    {
-        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
-        else SystemCommands.MaximizeWindow(this);
-    }
 
     private void CloseWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
 

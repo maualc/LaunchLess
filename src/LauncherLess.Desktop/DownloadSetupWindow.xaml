@@ -52,31 +52,6 @@
             <Path Data="M0,5 L10,5" Width="10" Height="10"
                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" />
           </Button>
-          <Button Click="MaximizeWindow_Click">
-            <Button.Style>
-              <Style TargetType="Button" BasedOn="{StaticResource WindowCaptionButton}">
-                <Setter Property="ToolTip" Value="{loc:Loc Key=T_092b9ccfbf63a6ee5346}" />
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
-                    <Setter Property="ToolTip" Value="{loc:Loc Key=T_eda02893d340c1be7e6b}" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </Button.Style>
-            <Path Width="10" Height="10"
-                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1">
-              <Path.Style>
-                <Style TargetType="Path">
-                  <Setter Property="Data" Value="M0,0 H10 V10 H0 Z" />
-                  <Style.Triggers>
-                    <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
-                      <Setter Property="Data" Value="M2,2 V0 H10 V8 H8 M0,2 H8 V10 H0 Z" />
-                    </DataTrigger>
-                  </Style.Triggers>
-                </Style>
-              </Path.Style>
-            </Path>
-          </Button>
           <Button Style="{StaticResource CloseWindowButton}" ToolTip="{loc:Loc Key=T_aeccae342e4bd0a70ded}"
                   Click="CloseWindow_Click">
             <Path Data="M0,0 L10,10 M10,0 L0,10" Width="10" Height="10"

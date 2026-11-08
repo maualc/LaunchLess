@@ -10,6 +10,14 @@
 - Antes de preparar cambios, revisar `git status --short` y los diffs, incluidos los archivos nuevos. Añadir rutas explícitas y revisadas; no usar `git add .`, `git add -A` ni `git add --all`.
 - Si no está claro si un archivo es necesario o apropiado para publicar, dejarlo fuera y consultarlo antes de incluirlo.
 
+## Diálogos de la aplicación
+
+- Todo popup o diálogo nuevo debe integrarse visualmente en LauncherLess y respetar su tema, tipografía, botones, foco y navegación por teclado. Para flujos propios de la aplicación, no usar `MessageBox` nativo de Windows.
+
+## Instaladores
+
+- Generar y guardar todos los instaladores en `artifacts/installer`, junto con sus manifiestos correspondientes.
+
 ## Publicación de instaladores en la web
 
 - Cuando el usuario pida subir un installer/EXE de LauncherLess a la web, usar el Site público existente `LauncherLess | Descargas`, slug `launcherless-downloads`, en ChatGPT Sites. Buscarlo por nombre/slug y reutilizarlo; no crear otro Site ni guardar su ID en este repositorio.
@@ -27,6 +35,12 @@
 ## Plan reservado para la versión 1.0.0: plataformas, Conexiones e imágenes
 
 Este plan queda aplazado al hito **1.0.0** por decisión del usuario. Consultarlo al preparar esa versión y usarlo como alcance acordado; no comenzar su implementación en versiones anteriores salvo petición expresa del usuario. Guardar el plan no autoriza su ejecución, cambios de versión, commits ni publicaciones. Al retomarlo, comprobar el estado real del código y de los servicios externos: las referencias siguientes describen la investigación inicial y no acreditan validación con cuentas reales.
+
+### Fondo de auroras boreales (aplazado a 1.0.0)
+
+- El usuario pidió retirar la integración de auroras de la versión actual porque el resultado no se parecía a su referencia. No volver a incluir una opción, imagen ni código de auroras en versiones anteriores a **1.0.0**, salvo petición expresa.
+- Al preparar 1.0.0, retomar la idea desde cero usando como referencia la imagen del usuario: cortinas verdes y turquesas suaves sobre cielo azul muy oscuro, con horizonte ártico bajo. Revisar una vista previa dentro de Console antes de cerrar el diseño.
+- El recurso generado para la integración anterior se eliminó. Si la imagen original ya no está accesible al retomar el trabajo, pedir al usuario que la vuelva a adjuntar.
 
 ### Objetivo y decisiones acordadas
 

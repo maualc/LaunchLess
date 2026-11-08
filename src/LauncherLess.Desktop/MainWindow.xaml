@@ -75,18 +75,17 @@
     <Style x:Key="LibraryCoverDownloadButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
       <Setter Property="Width" Value="36" /><Setter Property="Height" Value="36" /><Setter Property="MinWidth" Value="0" />
       <Setter Property="Padding" Value="0" /><Setter Property="HorizontalAlignment" Value="Right" /><Setter Property="VerticalAlignment" Value="Bottom" />
-      <Setter Property="Margin" Value="0,0,8,8" /><Setter Property="Background" Value="#E6151515" />
-      <Setter Property="BorderBrush" Value="#A6F2F2F2" /><Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Margin" Value="0,0,8,8" /><Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" /><Setter Property="BorderThickness" Value="0" />
       <Setter Property="Visibility" Value="Collapsed" />
       <Setter Property="ToolTip" Value="{loc:Loc Key=T_5463cd0e293002f5d997}" />
       <Setter Property="AutomationProperties.Name" Value="{loc:Loc Key=T_5463cd0e293002f5d997}" />
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="18">
+        <Border x:Name="Surface" Background="Transparent" BorderBrush="Transparent" BorderThickness="0">
           <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource HoverBrush}" /></Trigger>
-          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource TextBrush}" /></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter TargetName="Surface" Property="BorderThickness" Value="1" /></Trigger>
           <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.75" /></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.45" /></Trigger>
         </ControlTemplate.Triggers>
@@ -941,8 +940,8 @@
                     </Border>
                     <Border Background="{DynamicResource SurfaceBrush}" Padding="30,20">
                       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                        <Button Style="{StaticResource LaunchActionButton}" Command="{Binding DataContext.LaunchGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"><StackPanel Orientation="Horizontal"><Path Data="M0,0 L0,16 13,8 Z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="13" Height="16" Margin="0,0,14,0" VerticalAlignment="Center" Visibility="{Binding DataContext.IsLauncherOpenAction, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" /><TextBlock Text="{Binding DataContext.SelectedLaunchLabel, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="18" FontWeight="SemiBold" /></StackPanel></Button>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="26,0,18,0" Visibility="{Binding DataContext.ShowDetailPlaytime, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}"><TextBlock Text="{loc:Loc Key=T_98d91383048664a3b628}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding DataContext.SelectedGamePlaytimeLabel, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="20" Margin="0,5,0,0" /><TextBlock Text="{Binding DataContext.SelectedCopyPlaytimeStatus, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0" /></StackPanel>
+                        <Button Style="{StaticResource LaunchActionButton}" VerticalAlignment="Top" Margin="0,6,0,0" Command="{Binding DataContext.LaunchGameCommand, RelativeSource={RelativeSource AncestorType=Window}}"><StackPanel Orientation="Horizontal"><Path Data="M0,0 L0,16 13,8 Z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="13" Height="16" Margin="0,0,14,0" VerticalAlignment="Center" Visibility="{Binding DataContext.IsLauncherOpenAction, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" /><TextBlock Text="{Binding DataContext.SelectedLaunchLabel, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" FontSize="18" FontWeight="SemiBold" /></StackPanel></Button>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Top" Margin="26,6,18,0" Visibility="{Binding DataContext.ShowDetailPlaytime, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}"><TextBlock Text="{loc:Loc Key=T_98d91383048664a3b628}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding DataContext.SelectedGamePlaytimeLabel, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="20" Margin="0,5,0,0" /><TextBlock Text="{Binding DataContext.SelectedCopyPlaytimeStatus, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0" /></StackPanel>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center"><TextBlock Text="{loc:Loc Key=T_9bcd8f7ba714e27f68d7}" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" /><ComboBox Width="200" ItemsSource="{Binding Copies}" SelectedItem="{Binding DataContext.SelectedGameCopy, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}" AutomationProperties.Name="{loc:Loc Key=T_0b3536fc2c81c1cbee9b}"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding DisplayLabel}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox><TextBlock Text="{Binding DataContext.SelectedCopyStatus, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Width="200" TextWrapping="Wrap" Margin="0,6,0,0" /></StackPanel>
                       </Grid>
                     </Border>

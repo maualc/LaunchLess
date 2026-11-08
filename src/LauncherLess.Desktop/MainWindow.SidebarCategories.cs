@@ -52,8 +52,8 @@ public partial class MainWindow
             {
                 var current = (await _store.GetSidebarCollectionsAsync(_exitCancellation.Token)).FirstOrDefault(item => item.Id == id);
                 if (current is null) return;
-                if (MessageBox.Show(this, LocalizationService.Format("Delete category “{0}”? Games will remain in your library.", current.Name),
-                    LocalizationService.Translate("Delete category"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+                var confirmation = new DeleteCategoryConfirmationWindow(current.Name) { Owner = this };
+                if (confirmation.ShowDialog() != true) return;
                 await using var lease = await _libraryOperationGate.EnterAsync(_exitCancellation.Token);
                 await _store.DeleteCollectionAsync(id, _exitCancellation.Token);
                 await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true);
@@ -84,8 +84,8 @@ public partial class MainWindow
         {
             try
             {
-                if (MessageBox.Show(this, LocalizationService.Format("Delete category “{0}”? Games will remain in your library.", category.Name),
-                    LocalizationService.Translate("Delete category"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+                var confirmation = new DeleteCategoryConfirmationWindow(category.Name) { Owner = this };
+                if (confirmation.ShowDialog() != true) return;
                 await _viewModel.HideSidebarGroupAsync(category.Key);
             }
             catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
