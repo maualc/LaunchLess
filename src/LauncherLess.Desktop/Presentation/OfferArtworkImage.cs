@@ -21,6 +21,10 @@ public sealed class OfferArtworkImage : Image
         new FrameworkPropertyMetadata(480, OnSourcesChanged),
         value => value is int width && width is >= 24 and <= 1600);
 
+    private static readonly DependencyPropertyKey HasLoadedImagePropertyKey = DependencyProperty.RegisterReadOnly(
+        nameof(HasLoadedImage), typeof(bool), typeof(OfferArtworkImage), new FrameworkPropertyMetadata(false));
+    public static readonly DependencyProperty HasLoadedImageProperty = HasLoadedImagePropertyKey.DependencyProperty;
+
     private static readonly FileImageConverter DefaultConverter = new();
     private int _generation;
     private int _nextSource;
@@ -51,6 +55,8 @@ public sealed class OfferArtworkImage : Image
         set => SetValue(DecodePixelWidthProperty, value);
     }
 
+    public bool HasLoadedImage => (bool)GetValue(HasLoadedImageProperty);
+
     private static void OnSourcesChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args) =>
         ((OfferArtworkImage)sender).ResetSources();
 
@@ -61,6 +67,7 @@ public sealed class OfferArtworkImage : Image
         DetachDownloadHandlers();
         _activeBitmap = null;
         Source = null;
+        SetValue(HasLoadedImagePropertyKey, false);
         LoadNextSource(_generation);
     }
 
@@ -82,6 +89,7 @@ public sealed class OfferArtworkImage : Image
             if (imageSource is not BitmapImage bitmap)
             {
                 Source = imageSource;
+                SetValue(HasLoadedImagePropertyKey, true);
                 return;
             }
 
@@ -99,6 +107,7 @@ public sealed class OfferArtworkImage : Image
                 continue;
             }
 
+            SetValue(HasLoadedImagePropertyKey, true);
             return;
         }
     }
@@ -116,7 +125,11 @@ public sealed class OfferArtworkImage : Image
         {
             if (!ReferenceEquals(_activeBitmap, bitmap)) return;
             DetachDownloadHandlers();
-            if (HasEnoughResolution(bitmap)) return;
+            if (HasEnoughResolution(bitmap))
+            {
+                SetValue(HasLoadedImagePropertyKey, true);
+                return;
+            }
             MoveToNextSource();
         }));
     }
@@ -146,6 +159,7 @@ public sealed class OfferArtworkImage : Image
         DetachDownloadHandlers();
         _activeBitmap = null;
         Source = null;
+        SetValue(HasLoadedImagePropertyKey, false);
         LoadNextSource(generation);
     }
 

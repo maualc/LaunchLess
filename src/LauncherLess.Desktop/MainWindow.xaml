@@ -1748,11 +1748,9 @@
                     <Border Grid.Column="0" CornerRadius="0" ClipToBounds="True">
                       <Grid Background="{DynamicResource RaisedBrush}">
                         <TextBlock Text="{Binding SelectedFeaturedOffer.Offer.Title}" Foreground="{DynamicResource MutedBrush}" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="48" />
-                        <Image Source="{Binding SelectedFeaturedOffer.HeroImageUrl, Converter={StaticResource FileImage}, ConverterParameter=1400}" Stretch="UniformToFill">
-                          <Image.Style><Style TargetType="Image"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SelectedFeaturedOffer.HasWideHeroImage}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></Image.Style>
-                        </Image>
+                        <layout:OfferArtworkImage x:Name="FeaturedHeroImage" SourceConverter="{StaticResource FileImage}" DecodePixelWidth="1600" Stretch="UniformToFill" Sources="{Binding SelectedFeaturedOffer.HeroImageSources}" />
                         <layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="480" Width="210" Height="300" Stretch="Uniform" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,20,68,20" Sources="{Binding SelectedFeaturedOffer.CoverImageSources}">
-                          <Image.Style><Style TargetType="Image"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SelectedFeaturedOffer.HasWideHeroImage}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></Image.Style>
+                          <Image.Style><Style TargetType="Image"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding HasLoadedImage, ElementName=FeaturedHeroImage}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></Image.Style>
                         </layout:OfferArtworkImage>
                         <Border Background="{StaticResource HeroImageScrim}" />
                         <Grid Margin="36,30,36,22" VerticalAlignment="Bottom" MaxWidth="590" HorizontalAlignment="Left">

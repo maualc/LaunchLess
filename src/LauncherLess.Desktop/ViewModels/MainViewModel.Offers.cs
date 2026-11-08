@@ -770,7 +770,7 @@ public sealed partial class MainViewModel
                 ? $"canonical:{offer.CanonicalGameId}"
                 : $"title:{OfferPopularityCatalog.NormalizeTitle(offer.Title)}";
         return new OfferListing(offer, _trackedOfferKeys.Contains(OfferTrackingKey(offer.Provider, offer.OfferId, offer.CountryCode)),
-            linkedGameId, linkedTitle, identity?.ReviewRank, editorialKey);
+            linkedGameId, linkedTitle, identity?.ReviewRank, editorialKey, identity?.SteamAppId);
     }
     private static bool MatchesSelectedStore(string offerStore, string filter) => filter switch
     {
@@ -821,24 +821,19 @@ public sealed class OfferCountry(string code, string sourceName) : INotifyProper
 }
 
 public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGameId, string? linkedGameTitle,
-    int? popularityRank = null, string? editorialIdentityKey = null) : INotifyPropertyChanged
+    int? popularityRank = null, string? editorialIdentityKey = null, string? artworkSteamAppId = null) : INotifyPropertyChanged
 {
     private bool _isTracked = isTracked;
     private long? _linkedGameId = linkedGameId;
     private string? _linkedGameTitle = linkedGameTitle;
     public GameOffer Offer { get; } = offer;
     public IReadOnlyList<string> CoverImageSources { get; } = OfferArtworkResolver.GetCoverSources(offer);
+    public IReadOnlyList<string> HeroImageSources { get; } = OfferArtworkResolver.GetHeroSources(offer, artworkSteamAppId);
     public int? PopularityRank { get; } = popularityRank;
     public string EditorialIdentityKey { get; } = editorialIdentityKey ?? OfferPopularityCatalog.NormalizeTitle(offer.Title);
     public string PopularityLabel => PopularityRank is { } rank
         ? LocalizationService.Format("Entre los más populares · n.º {0}", rank)
         : LocalizationService.Translate("Juego recomendado");
-    public string HeroImageUrl => Offer.HeroImageUrl
-        ?? (Offer.Provider == "SteamStore" && Offer.StoreProductType == "app" && uint.TryParse(Offer.StoreProductId, out var appId)
-            ? $"https://cdn.akamai.steamstatic.com/steam/apps/{appId}/header.jpg"
-            : Offer.ImageUrl ?? string.Empty);
-    public bool HasWideHeroImage => !string.IsNullOrWhiteSpace(Offer.HeroImageUrl)
-        || Offer.Provider == "SteamStore" && Offer.StoreProductType == "app" && uint.TryParse(Offer.StoreProductId, out _);
     public string FeaturedSummary
     {
         get
