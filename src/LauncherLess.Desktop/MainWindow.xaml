@@ -472,7 +472,7 @@
       <Border Width="252" Height="276" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" ClipToBounds="True">
         <Grid>
           <TextBlock Text="{Binding Offer.Title}" Foreground="{DynamicResource MutedBrush}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20" />
-          <Image Source="{Binding HeroImageUrl, Converter={StaticResource FileImage}, ConverterParameter=640}" Stretch="UniformToFill" />
+          <layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="640" AllowUpscaling="True" Stretch="UniformToFill" Sources="{Binding HeroImageSources}" />
           <Border VerticalAlignment="Bottom" Padding="13" Background="{DynamicResource HeroOverlayBrush}">
             <StackPanel>
               <TextBlock Text="{Binding Offer.Title}" FontSize="17" FontWeight="Bold" TextWrapping="Wrap" MaxHeight="48" ToolTip="{Binding Offer.Title}" />
