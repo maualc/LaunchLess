@@ -3,6 +3,7 @@ using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models.Offers;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Offers;
+using LauncherLess.Desktop.Presentation;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Automation;
@@ -263,7 +264,7 @@ public sealed partial class ControllerWindow
             };
             foreach (var item in selection.Items)
             {
-                var card = CreateControllerStoreFeaturedCard(snapshot, item, cardHeight);
+                var card = CreateControllerStoreFeaturedCard(item, cardHeight);
                 cards.Children.Add(card);
                 _storeItemButtons.Add(card);
             }
@@ -281,8 +282,7 @@ public sealed partial class ControllerWindow
         if (selection.Items.Count == 0) AddControllerStoreShelf("Todas las ofertas", snapshot.All, ControllerStoreCategory.All);
     }
 
-    private Button CreateControllerStoreFeaturedCard(
-        ControllerStoreSnapshot snapshot, ControllerStoreItem item, double height)
+    private Button CreateControllerStoreFeaturedCard(ControllerStoreItem item, double height)
     {
         var accessibleName = $"{item.Offer.Title} · {item.Offer.Store} · {StoreDiscountText(item.Offer)} · {item.Offer.CardPriceLabel}";
         var button = RawStoreButton(accessibleName, () => OpenControllerStoreDetail(item));
@@ -297,7 +297,7 @@ public sealed partial class ControllerWindow
         AutomationProperties.SetName(button, accessibleName);
         button.GotKeyboardFocus += (_, _) => _storeReturnFocusKey = item.OfferKey;
 
-        var coverWidth = Math.Clamp(height * .62, 148, 205);
+        var coverWidth = Math.Clamp(height * .70, 170, 245);
         var card = new Grid { ClipToBounds = true };
         card.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
         card.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(coverWidth) });
@@ -306,13 +306,7 @@ public sealed partial class ControllerWindow
         var cover = new Grid { ClipToBounds = true };
         cover.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush");
         cover.Children.Add(StorePlaceholder(item.Offer.Title, 36));
-        var coverImage = new Image
-        {
-            Stretch = Stretch.Uniform,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch
-        };
-        SetStoreFeaturedCover(coverImage, ResolveStoreFeaturedCoverSources(snapshot, item));
+        var coverImage = StoreOfferImage(item.Offer, 640, Stretch.Uniform);
         cover.Children.Add(coverImage);
         Grid.SetColumn(cover, 0);
         card.Children.Add(cover);
@@ -382,52 +376,6 @@ public sealed partial class ControllerWindow
         return button;
     }
 
-    private static IReadOnlyList<string> ResolveStoreFeaturedCoverSources(
-        ControllerStoreSnapshot snapshot, ControllerStoreItem item)
-    {
-        var sameProduct = snapshot.All
-            .Where(candidate => string.Equals(candidate.ProductKey, item.ProductKey, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(candidate => candidate.OfferKey, StringComparer.Ordinal)
-            .ToArray();
-        var sources = new List<string?> { item.Offer.ImageUrl };
-        sources.AddRange(sameProduct.Select(candidate => candidate.Offer.ImageUrl));
-        sources.Add(SteamFeaturedCover(item.Offer));
-        sources.AddRange(sameProduct.Select(candidate => SteamFeaturedCover(candidate.Offer)));
-        sources.Add(item.Offer.HeroImageUrl);
-        sources.AddRange(sameProduct.Select(candidate => candidate.Offer.HeroImageUrl));
-        return sources.Where(source => !string.IsNullOrWhiteSpace(source))
-            .Select(source => source!)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-    }
-
-    private void SetStoreFeaturedCover(Image image, IReadOnlyList<string> sources)
-    {
-        var index = 0;
-        image.ImageFailed += (_, _) => LoadNext();
-        LoadNext();
-
-        void LoadNext()
-        {
-            while (index < sources.Count)
-            {
-                var source = sources[index++];
-                if (_images.Convert(source, typeof(ImageSource), 500, System.Globalization.CultureInfo.CurrentCulture) is ImageSource imageSource)
-                {
-                    image.Source = imageSource;
-                    return;
-                }
-            }
-            image.Source = null;
-        }
-    }
-
-    private static string? SteamFeaturedCover(GameOffer offer) =>
-        offer.Provider.Equals("SteamStore", StringComparison.OrdinalIgnoreCase)
-        && string.Equals(offer.StoreProductType, "app", StringComparison.OrdinalIgnoreCase)
-            ? GameArtworkResolver.ForSteamApp(offer.StoreProductId, "library_600x900.jpg")
-            : null;
-
     private void AddControllerStoreShelf(string title, IReadOnlyList<ControllerStoreItem> items, ControllerStoreCategory category)
     {
         if (items.Count == 0) return;
@@ -486,7 +434,7 @@ public sealed partial class ControllerWindow
         var art = new Grid { Height = Math.Clamp(_storeRoot.ActualHeight * .30, 115, 200), ClipToBounds = true };
         art.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
         art.Children.Add(StorePlaceholder(item.Offer.Title, 34));
-        art.Children.Add(StoreImage(item.Offer.ImageUrl ?? item.Offer.HeroImageUrl, 420, Stretch.Uniform));
+        art.Children.Add(StoreOfferImage(item.Offer, 420, Stretch.Uniform));
         stack.Children.Add(art);
         var title = new TextBlock { Text = item.Offer.Title, FontSize = 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 52, Margin = new Thickness(1, 7, 1, 2) };
         stack.Children.Add(title);
@@ -513,7 +461,7 @@ public sealed partial class ControllerWindow
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var artwork = new Grid { Background = Brushes.Transparent };
         artwork.Children.Add(StorePlaceholder(item.Offer.Title, 48));
-        artwork.Children.Add(StoreImage(item.Offer.ImageUrl, 720, Stretch.Uniform));
+        artwork.Children.Add(StoreOfferImage(item.Offer, 720, Stretch.Uniform));
         var art = new Border { Background = Brushes.Transparent, Child = artwork };
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(art, UsesModernConsolePresentation);
         Grid.SetColumn(art, 0); grid.Children.Add(art);
@@ -569,12 +517,17 @@ public sealed partial class ControllerWindow
         offer.GetPromotionState(DateTimeOffset.UtcNow) is not (OfferPromotionState.Ended or OfferPromotionState.Upcoming)
         && offer.Url is { } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) && OfferUrlPolicy.IsTrustedOfferUrl(uri);
 
-    private Image StoreImage(string? source, int width, Stretch stretch)
+    private OfferArtworkImage StoreOfferImage(GameOffer offer, int width, Stretch stretch)
     {
-        var image = new Image { Stretch = stretch, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
-        if (!string.IsNullOrWhiteSpace(source))
-            image.Source = _images.Convert(source, typeof(ImageSource), width, System.Globalization.CultureInfo.CurrentCulture) as ImageSource;
-        return image;
+        return new OfferArtworkImage
+        {
+            SourceConverter = _images,
+            DecodePixelWidth = width,
+            Stretch = stretch,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Sources = OfferArtworkResolver.GetCoverSources(offer)
+        };
     }
 
     private TextBlock StorePlaceholder(string title, int size)

@@ -310,8 +310,13 @@
           <Grid>
             <Grid.RowDefinitions><RowDefinition Height="222" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <Grid Grid.Row="0" Background="{DynamicResource RaisedBrush}" ClipToBounds="True">
-              <TextBlock Text="{Binding Offer.Title}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14" FontSize="14" Foreground="{DynamicResource MutedBrush}" />
-              <Image Source="{Binding Offer.ImageUrl, Converter={StaticResource FileImage}, ConverterParameter=420}" Stretch="UniformToFill" />
+              <layout:CoverAspectBorder Width="126" HeightToWidthRatio="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        Background="{DynamicResource RaisedBrush}" ClipToBounds="True" CornerRadius="3">
+                <Grid>
+                  <TextBlock Text="{Binding Offer.Title}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="10" FontSize="14" Foreground="{DynamicResource MutedBrush}" />
+                  <layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="480" Stretch="Uniform" Sources="{Binding CoverImageSources}" />
+                </Grid>
+              </layout:CoverAspectBorder>
               <Border Background="#D9151515" CornerRadius="3" Padding="6,3" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="7" Visibility="{Binding Offer.ProductKindLabel, Converter={StaticResource NotNullToVisibility}}">
                 <TextBlock Text="{Binding Offer.ProductKindLabel}" Foreground="#F2F2F2" FontSize="10" FontWeight="SemiBold" />
               </Border>
@@ -356,7 +361,7 @@
           <Grid.ColumnDefinitions><ColumnDefinition Width="70" /><ColumnDefinition Width="14" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
           <Grid Width="70" Height="82" Background="{DynamicResource RaisedBrush}" ClipToBounds="True">
             <TextBlock Text="{Binding Offer.Title}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" FontSize="10" Margin="5" Foreground="{DynamicResource MutedBrush}" />
-            <Image Source="{Binding Offer.ImageUrl, Converter={StaticResource FileImage}, ConverterParameter=180}" Stretch="UniformToFill" />
+            <layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="320" Stretch="Uniform" Sources="{Binding CoverImageSources}" />
             <Border Background="{DynamicResource PlayBrush}" CornerRadius="2" Padding="3,2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="3"><TextBlock Text="{Binding Offer.ShortKindLabel}" Foreground="{DynamicResource PlayTextBrush}" FontSize="9" FontWeight="Bold" /></Border>
           </Grid>
           <StackPanel Grid.Column="2" VerticalAlignment="Center">
@@ -393,7 +398,7 @@
       <Grid Height="{Binding DataContext.FeaturedSideItemHeight, RelativeSource={RelativeSource AncestorType={x:Type Window}}}">
         <Grid.ColumnDefinitions><ColumnDefinition Width="49" /><ColumnDefinition Width="9" /><ColumnDefinition Width="*" /><ColumnDefinition Width="5" /></Grid.ColumnDefinitions>
         <Border Background="{DynamicResource RaisedBrush}" CornerRadius="3" ClipToBounds="True">
-          <Grid><TextBlock Text="{Binding Offer.Title}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" FontSize="8" Foreground="{DynamicResource MutedBrush}" Margin="3" /><Image Source="{Binding Offer.ImageUrl, Converter={StaticResource FileImage}, ConverterParameter=120}" Stretch="UniformToFill" /></Grid>
+          <Grid><TextBlock Text="{Binding Offer.Title}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" FontSize="8" Foreground="{DynamicResource MutedBrush}" Margin="3" /><layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="240" Stretch="Uniform" Sources="{Binding CoverImageSources}" /></Grid>
         </Border>
         <StackPanel Grid.Column="2" VerticalAlignment="Center">
           <TextBlock Text="{Binding Offer.Title}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" MaxHeight="34" TextWrapping="Wrap" ToolTip="{Binding Offer.Title}" />
@@ -419,7 +424,7 @@
       <Grid Width="156" Height="62">
         <Grid.ColumnDefinitions><ColumnDefinition Width="43" /><ColumnDefinition Width="7" /><ColumnDefinition Width="*" /><ColumnDefinition Width="5" /></Grid.ColumnDefinitions>
         <Border Background="{DynamicResource RaisedBrush}" CornerRadius="3" ClipToBounds="True">
-          <Grid><TextBlock Text="{Binding Offer.Title}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" FontSize="7" Foreground="{DynamicResource MutedBrush}" Margin="2" /><Image Source="{Binding Offer.ImageUrl, Converter={StaticResource FileImage}, ConverterParameter=100}" Stretch="UniformToFill" /></Grid>
+          <Grid><TextBlock Text="{Binding Offer.Title}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" FontSize="7" Foreground="{DynamicResource MutedBrush}" Margin="2" /><layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="200" Stretch="Uniform" Sources="{Binding CoverImageSources}" /></Grid>
         </Border>
         <StackPanel Grid.Column="2" VerticalAlignment="Center">
           <TextBlock Text="{Binding Offer.Title}" FontWeight="SemiBold" FontSize="10" TextTrimming="CharacterEllipsis" MaxHeight="30" TextWrapping="Wrap" ToolTip="{Binding Offer.Title}" />
@@ -444,10 +449,10 @@
     <DataTemplate x:Key="OfferEditorialCompactCardTemplate">
       <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="5" Padding="8" Margin="0,0,9,8" ClipToBounds="True" ToolTip="{Binding Offer.Conditions}">
         <Grid>
-          <Grid.ColumnDefinitions><ColumnDefinition Width="55" /><ColumnDefinition Width="9" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-          <Border Background="{DynamicResource RaisedBrush}" CornerRadius="3" ClipToBounds="True">
-            <Grid><TextBlock Text="{Binding Offer.Title}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" FontSize="8" Foreground="{DynamicResource MutedBrush}" Margin="3" /><Image Source="{Binding Offer.ImageUrl, Converter={StaticResource FileImage}, ConverterParameter=120}" Stretch="UniformToFill" /></Grid>
-          </Border>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="76" /><ColumnDefinition Width="9" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+          <layout:CoverAspectBorder Width="76" HeightToWidthRatio="1.5" Background="{DynamicResource RaisedBrush}" CornerRadius="3" ClipToBounds="True">
+            <Grid><TextBlock Text="{Binding Offer.Title}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" FontSize="8" Foreground="{DynamicResource MutedBrush}" Margin="3" /><layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="320" Stretch="Uniform" Sources="{Binding CoverImageSources}" /></Grid>
+          </layout:CoverAspectBorder>
           <StackPanel Grid.Column="2" VerticalAlignment="Center">
             <TextBlock Text="{Binding Offer.Title}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" MaxHeight="34" TextWrapping="Wrap" ToolTip="{Binding Offer.Title}" />
             <TextBlock Text="{Binding Offer.StoreAndPlatformLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="9" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
@@ -1746,9 +1751,9 @@
                         <Image Source="{Binding SelectedFeaturedOffer.HeroImageUrl, Converter={StaticResource FileImage}, ConverterParameter=1400}" Stretch="UniformToFill">
                           <Image.Style><Style TargetType="Image"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SelectedFeaturedOffer.HasWideHeroImage}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></Image.Style>
                         </Image>
-                        <Image Source="{Binding SelectedFeaturedOffer.Offer.ImageUrl, Converter={StaticResource FileImage}, ConverterParameter=320}" Width="210" Height="300" Stretch="Uniform" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,20,68,20">
+                        <layout:OfferArtworkImage SourceConverter="{StaticResource FileImage}" DecodePixelWidth="480" Width="210" Height="300" Stretch="Uniform" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,20,68,20" Sources="{Binding SelectedFeaturedOffer.CoverImageSources}">
                           <Image.Style><Style TargetType="Image"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding SelectedFeaturedOffer.HasWideHeroImage}" Value="False"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></Image.Style>
-                        </Image>
+                        </layout:OfferArtworkImage>
                         <Border Background="{StaticResource HeroImageScrim}" />
                         <Grid Margin="36,30,36,22" VerticalAlignment="Bottom" MaxWidth="590" HorizontalAlignment="Left">
                           <StackPanel>

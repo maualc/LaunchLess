@@ -827,6 +827,7 @@ public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGa
     private long? _linkedGameId = linkedGameId;
     private string? _linkedGameTitle = linkedGameTitle;
     public GameOffer Offer { get; } = offer;
+    public IReadOnlyList<string> CoverImageSources { get; } = OfferArtworkResolver.GetCoverSources(offer);
     public int? PopularityRank { get; } = popularityRank;
     public string EditorialIdentityKey { get; } = editorialIdentityKey ?? OfferPopularityCatalog.NormalizeTitle(offer.Title);
     public string PopularityLabel => PopularityRank is { } rank
