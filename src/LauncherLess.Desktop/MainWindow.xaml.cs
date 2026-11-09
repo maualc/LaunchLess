@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private readonly MainViewModel _viewModel;
     private readonly SteamWebApiClient _steamApi;
     private readonly LibraryStore _store;
+    private readonly TaskbarJumpListService _taskbarJumpList;
     private readonly StorageInventoryService _storageInventoryService = new();
     private CancellationTokenSource? _storageRefreshCancellation;
     private bool _closingSessions;
@@ -57,6 +58,8 @@ public partial class MainWindow : Window
     public Task Initialization { get; private set; } = Task.CompletedTask;
     private readonly CancellationTokenSource _exitCancellation = new();
     private readonly Forms.NotifyIcon _trayIcon;
+    private Forms.ContextMenuStrip? _trayContextMenu;
+    private readonly List<System.Drawing.Image> _trayMenuImages = [];
     private readonly SyncCoordinator _syncCoordinator;
     private readonly DispatcherTimer _syncTimer;
     private readonly DispatcherTimer _offerCarouselTimer;
@@ -69,7 +72,6 @@ public partial class MainWindow : Window
     private readonly OffersCatalogService _offersService;
     private readonly LibraryOperationGate _libraryOperationGate = new();
     private readonly StoreAuthenticationCoordinator _storeAuthenticationCoordinator = new();
-    private Forms.ToolStripMenuItem? _syncPauseMenuItem;
 
     public System.Collections.ObjectModel.ObservableCollection<StorageDriveSummary> StorageDrives { get; } = [];
 
@@ -108,9 +110,13 @@ public partial class MainWindow : Window
             new EpicPromotionsOffersProvider());
         _offerPriceWatch = new OfferPriceWatchService(store, _offersCache, _offersCredentials, new IsThereAnyDealOffersProvider());
         _viewModel = new MainViewModel(store, new GameLaunchService(store), steam, steamCredentials, databasePath, offersService);
+        _taskbarJumpList = new TaskbarJumpListService();
+        _viewModel.DesktopQuickLaunchGames.CollectionChanged += DesktopQuickLaunchGames_CollectionChanged;
+        RefreshTaskbarJumpList();
         _viewModel.DownloadJobChanged += Downloads_JobChanged;
         InitializeStorefronts();
         LocalizationService.LanguageChanged += LocalizationService_LanguageChanged;
+        AppearancePaletteService.Changed += AppearancePalette_Changed;
         _viewModel.OffersFeedUpdated += feed => _ = Dispatcher.BeginInvoke(new Action(() => _viewModel.ApplyOffersFeed(feed)));
         _viewModel.OfferEditorialViewAllRequested += OfferEditorialViewAllRequested;
         _viewModel.AddGameRequested += AddGameRequested;
@@ -181,6 +187,8 @@ public partial class MainWindow : Window
             _offerCarouselElapsed.Stop();
             _syncCoordinator.StatusChanged -= SyncCoordinator_StatusChanged;
             LocalizationService.LanguageChanged -= LocalizationService_LanguageChanged;
+            AppearancePaletteService.Changed -= AppearancePalette_Changed;
+            _viewModel.DesktopQuickLaunchGames.CollectionChanged -= DesktopQuickLaunchGames_CollectionChanged;
             _viewModel.OfferEditorialViewAllRequested -= OfferEditorialViewAllRequested;
             _viewModel.DownloadJobChanged -= Downloads_JobChanged;
             _viewModel.DownloadSetupRequested -= ViewModel_DownloadSetupRequested;
@@ -194,6 +202,8 @@ public partial class MainWindow : Window
             _exitCancellation.Dispose();
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
+            _trayContextMenu?.Dispose();
+            DisposeTrayContextMenuImages();
             Microsoft.Win32.SystemEvents.PowerModeChanged -= SystemEvents_PowerModeChanged;
             Microsoft.Win32.SystemEvents.TimeChanged -= SystemEvents_TimeChanged;
             Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
@@ -401,11 +411,6 @@ public partial class MainWindow : Window
             LibraryRememberSearchToggle.IsChecked = _rememberLibrarySearch;
             _syncCoordinator.IsPaused = string.Equals(await _store.GetPreferenceAsync("sync.paused"), "true", StringComparison.OrdinalIgnoreCase);
             SyncPauseToggle.IsChecked = _syncCoordinator.IsPaused;
-            if (_syncPauseMenuItem is { } pauseMenu)
-            {
-                pauseMenu.Checked = _syncCoordinator.IsPaused;
-                pauseMenu.Text = LocalizationService.Translate(_syncCoordinator.IsPaused ? "Reanudar sincronización automática" : "Pausar sincronización automática");
-            }
             AutoSyncToggle.IsChecked = !string.Equals(await _store.GetPreferenceAsync("sync.enabled"), "false", StringComparison.OrdinalIgnoreCase);
             SyncIntervalCombo.SelectedItem = await _store.GetPreferenceAsync("sync.intervalHours") ?? "4";
             var savedLanguage = await _store.GetPreferenceAsync(LocalizationService.PreferenceKey);
@@ -765,12 +770,6 @@ public partial class MainWindow : Window
     {
         if (!IsLoaded || _loadingSettings) return;
         _syncCoordinator.IsPaused = SyncPauseToggle.IsChecked == true;
-        if (_syncPauseMenuItem is { } pauseMenu)
-        {
-            pauseMenu.Checked = _syncCoordinator.IsPaused;
-            pauseMenu.Text = LocalizationService.Translate(_syncCoordinator.IsPaused
-                ? "Reanudar sincronización automática" : "Pausar sincronización automática");
-        }
         await SaveSettingPreferenceAsync("sync.paused", _syncCoordinator.IsPaused ? "true" : "false");
     }
 
@@ -1203,27 +1202,11 @@ public partial class MainWindow : Window
     private Forms.NotifyIcon CreateTrayIcon()
     {
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add(LocalizationService.Translate("Abrir LauncherLess"), null, (_, _) => BringToFront());
-        menu.Items.Add(LocalizationService.Translate("Sincronizar ahora"), null, async (_, _) => await _syncCoordinator.SyncNowAsync());
-        _syncStatusMenuItem = new Forms.ToolStripMenuItem(LocalizationService.Translate("Sincronización lista")) { Enabled = false };
-        menu.Items.Add(_syncStatusMenuItem);
-        _cancelPendingSyncMenuItem = new Forms.ToolStripMenuItem(LocalizationService.Translate("Cancelar sincronización pendiente")) { Enabled = false };
-        _cancelPendingSyncMenuItem.Click += (_, _) => _syncCoordinator.CancelPendingManualSync();
-        menu.Items.Add(_cancelPendingSyncMenuItem);
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        var pause = new Forms.ToolStripMenuItem(LocalizationService.Translate("Pausar sincronización automática")) { CheckOnClick = true };
-        _syncPauseMenuItem = pause;
-        pause.CheckedChanged += async (_, _) =>
-        {
-            if (_syncCoordinator.IsPaused == pause.Checked) return;
-            _syncCoordinator.IsPaused = pause.Checked;
-            await _store.SetPreferenceAsync("sync.paused", pause.Checked ? "true" : "false");
-            pause.Text = LocalizationService.Translate(pause.Checked ? "Reanudar sincronización automática" : "Pausar sincronización automática");
-        };
-        menu.Items.Add(pause);
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add(LocalizationService.Translate("Salir"), null, async (_, _) => await ExitFromTrayAsync());
-        var icon = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Application, Text = LocalizationService.Translate("LauncherLess está en ejecución"), ContextMenuStrip = menu, Visible = true };
+        _trayContextMenu = menu;
+        menu.ShowImageMargin = true;
+        menu.ImageScalingSize = new System.Drawing.Size(32, 32);
+        RefreshTrayContextMenu();
+        var icon = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Application, Text = "LauncherLess", ContextMenuStrip = menu, Visible = true };
         icon.DoubleClick += (_, _) => BringToFront();
         return icon;
     }
@@ -1315,6 +1298,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        RefreshTaskbarJumpList();
         _viewModel.RefreshLocalizedPresentation();
         _storefrontView.RefreshLocalization();
         if (IsLoaded) SetDesktopSidebarCollapsed(_desktopSidebarCollapsed);
@@ -1379,7 +1363,6 @@ public partial class MainWindow : Window
         CloseToTrayToggle.IsChecked = true; _closeToTrayOnWindowClose = true;
         _syncCoordinator.IsPaused = false;
         SyncPauseToggle.IsChecked = false;
-        if (_syncPauseMenuItem is { } pauseMenu) { pauseMenu.Checked = false; pauseMenu.Text = LocalizationService.Translate("Pausar sincronización automática"); }
         ConsoleStartupToggle.IsChecked = false;
         _consoleAccessibilitySettings = new ConsoleAccessibilitySettings();
         SelectComboItemByTag(ControllerLabelsCombo, "automatic");

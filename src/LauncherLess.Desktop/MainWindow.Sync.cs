@@ -1,13 +1,10 @@
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Connectivity;
-using Forms = System.Windows.Forms;
 
 namespace LauncherLess.Desktop;
 
 public partial class MainWindow
 {
-    private Forms.ToolStripMenuItem? _syncStatusMenuItem;
-    private Forms.ToolStripMenuItem? _cancelPendingSyncMenuItem;
     private string? _lastSyncPresentationKey;
     private SyncCoordinatorStatus? _lastSyncCoordinatorStatus;
 
@@ -22,14 +19,6 @@ public partial class MainWindow
     {
         if (SyncPauseToggle is not null && SyncPauseToggle.IsChecked != status.IsManuallyPaused)
             SyncPauseToggle.IsChecked = status.IsManuallyPaused;
-        if (_syncPauseMenuItem is { } pauseMenu)
-        {
-            pauseMenu.Checked = status.IsManuallyPaused;
-            pauseMenu.Text = LocalizationService.Translate(status.IsManuallyPaused ? "Reanudar sincronización automática" : "Pausar sincronización automática");
-        }
-        if (_cancelPendingSyncMenuItem is { } cancelMenu)
-            cancelMenu.Enabled = status.HasPendingManualRequest;
-
         var trayText = LocalizationService.Translate(status.Connectivity == ConnectivityState.Unavailable
             ? "Sin conexión; sincronización pendiente"
             : status.IsWaitingForNetwork
@@ -46,8 +35,6 @@ public partial class MainWindow
         if (status.IsRunning) trayText += $" ({status.Percentage}%)";
         _trayIcon.Text = $"LauncherLess · {trayText}";
         if (_controllerWindow is not null) _controllerWindow.SyncStatus = trayText;
-        if (_syncStatusMenuItem is { } statusMenu) statusMenu.Text = trayText;
-
         var presentationKey = status.Connectivity == ConnectivityState.Unavailable ? "offline"
             : status.IsWaitingForNetwork ? "reconnecting"
             : status.IsInMaintenance ? "maintenance"

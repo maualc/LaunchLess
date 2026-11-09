@@ -1,4 +1,7 @@
 using System.Threading;
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Text;
 using System.Windows;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services;
@@ -10,10 +13,14 @@ public partial class App : Application
 {
     private const string InstanceName = "Local\\LauncherLess.MainInstance.v1";
     private const string ActivateName = "Local\\LauncherLess.ActivateWindow.v1";
+    private static readonly string TaskbarCommandPipeName =
+        $"LauncherLess.MainInstance.TaskbarCommands.{Process.GetCurrentProcess().SessionId}.v1";
     private Mutex? _instanceMutex;
     private EventWaitHandle? _activateEvent;
     private RegisteredWaitHandle? _activateRegistration;
     private bool _ownsMutex;
+    private readonly CancellationTokenSource _taskbarCommandCancellation = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _pendingTaskbarCommands = new();
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -27,9 +34,15 @@ public partial class App : Application
 
     private async Task StartAsync(StartupEventArgs e)
     {
+        var startupTaskbarCommand = TaskbarJumpListService.FindCommandArgument(e.Args);
         _instanceMutex = new Mutex(true, InstanceName, out _ownsMutex);
         if (!_ownsMutex)
         {
+            if (startupTaskbarCommand is not null && await ForwardTaskbarCommandAsync(startupTaskbarCommand))
+            {
+                Shutdown();
+                return;
+            }
             using (var activate = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateName)) activate.Set();
             Shutdown();
             return;
@@ -39,6 +52,7 @@ public partial class App : Application
         _activateRegistration = ThreadPool.RegisterWaitForSingleObject(_activateEvent,
             (_, _) => Dispatcher.BeginInvoke(new Action(ActivateMainWindow)), null, Timeout.Infinite, false);
         base.OnStartup(e);
+        _ = Task.Run(() => RunTaskbarCommandPipeAsync(_taskbarCommandCancellation.Token));
         var providerCulture = System.Globalization.CultureInfo.CurrentCulture;
         var databasePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "library.db");
         var store = new LibraryStore(databasePath);
@@ -50,6 +64,13 @@ public partial class App : Application
         LocalizationService.SetLanguage(language, providerCulture);
         var window = new MainWindow(databasePath, store);
         MainWindow = window;
+        while (_pendingTaskbarCommands.TryDequeue(out var pendingCommand))
+        {
+            var command = pendingCommand;
+            _ = Dispatcher.BeginInvoke(new Action(() => _ = window.HandleTaskbarCommandAsync(command)));
+        }
+        if (startupTaskbarCommand is not null)
+            window.Loaded += (_, _) => _ = window.HandleTaskbarCommandAsync(startupTaskbarCommand);
         window.Show();
         if (e.Args.Any(argument => string.Equals(argument, "--tray", StringComparison.OrdinalIgnoreCase))) window.Hide();
     }
@@ -63,12 +84,69 @@ public partial class App : Application
         window.Activate();
     }
 
+    private async Task RunTaskbarCommandPipeAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await using var pipe = new NamedPipeServerStream(TaskbarCommandPipeName, PipeDirection.In, 1,
+                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                await pipe.WaitForConnectionAsync(cancellationToken);
+                using var reader = new StreamReader(pipe, new UTF8Encoding(false), detectEncodingFromByteOrderMarks: false,
+                    bufferSize: 1024, leaveOpen: true);
+                var command = await reader.ReadLineAsync(cancellationToken);
+                if (command is not null && TaskbarJumpListService.TryParseCommandArgument(command, out _, out _))
+                    DispatchTaskbarCommand(command);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }
+            catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested) { return; }
+            catch (IOException)
+            {
+                if (cancellationToken.IsCancellationRequested) return;
+                await Task.Delay(100);
+            }
+        }
+    }
+
+    private void DispatchTaskbarCommand(string command)
+    {
+        _ = Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (MainWindow is MainWindow window)
+                _ = window.HandleTaskbarCommandAsync(command);
+            else
+                _pendingTaskbarCommands.Enqueue(command);
+        }));
+    }
+
+    private static async Task<bool> ForwardTaskbarCommandAsync(string command)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        try
+        {
+            await using var pipe = new NamedPipeClientStream(".", TaskbarCommandPipeName, PipeDirection.Out,
+                PipeOptions.Asynchronous);
+            await pipe.ConnectAsync(timeout.Token);
+            using var writer = new StreamWriter(pipe, new UTF8Encoding(false), bufferSize: 1024, leaveOpen: true);
+            await writer.WriteLineAsync(command);
+            await writer.FlushAsync();
+            return true;
+        }
+        catch (Exception error) when (error is IOException or TimeoutException or OperationCanceledException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        _taskbarCommandCancellation.Cancel();
         _activateRegistration?.Unregister(null);
         _activateEvent?.Dispose();
         if (_ownsMutex) _instanceMutex?.ReleaseMutex();
         _instanceMutex?.Dispose();
+        _taskbarCommandCancellation.Dispose();
         base.OnExit(e);
     }
 }
