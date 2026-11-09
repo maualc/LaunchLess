@@ -85,8 +85,8 @@ internal sealed class ConsoleEntryAnimation : FrameworkElement, IDisposable
         var angle = orbit * Math.PI * 2;
         var excursion = 11 * Math.Sin(Math.PI * orbit);
         DrawStick(dc, new Point(112,106), new Vector(Math.Cos(angle) * excursion, Math.Sin(angle) * excursion));
-        DrawStick(dc, new Point(278,155), new Vector());
-        dc.DrawGeometry(null, Line, Geometry.Parse("M 150,139 L 164,139 L 164,151 L 176,151 L 176,165 L 164,165 L 164,177 L 150,177 L 150,165 L 138,165 L 138,151 L 150,151 Z"));
+        DrawStick(dc, new Point(270,143), new Vector());
+        dc.DrawGeometry(null, Line, Geometry.Parse("M 162,131 L 176,131 L 176,143 L 188,143 L 188,157 L 176,157 L 176,169 L 162,169 L 162,157 L 150,157 L 150,143 L 162,143 Z"));
 
         DrawButton(dc, new Point(334,80), 0, 0);
         DrawButton(dc, new Point(311,103), 0, 0);
