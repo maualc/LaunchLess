@@ -554,8 +554,9 @@ public sealed partial class ControllerWindow
                     _focusedTrophyGame = game.Id;
                     _achievementFromTrophyLibrary = true;
                     _detail = game;
+                    _achievementPage = true;
                     _vm.SelectLibraryGameCommand.Execute(game);
-                    Achievements();
+                    Render();
                 });
                 LauncherLess.Desktop.Presentation.ConsoleComponents.StyleCardButton(button, UsesModernConsolePresentation);
                 button.Tag = game.Id;

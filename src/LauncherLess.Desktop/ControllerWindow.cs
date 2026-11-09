@@ -671,6 +671,12 @@ public sealed partial class ControllerWindow : Window
         }
         if (_detail is not null)
         {
+            if (_achievementPage)
+            {
+                _background.Source = null;
+                _previewArtworkCandidates = [];
+                _previewArtworkCandidateIndex = -1;
+            }
             _background.Opacity = (_accessibilitySettings.HighContrast || SystemParameters.HighContrast) ? 0 : .84;
             _scrim.Opacity = (_accessibilitySettings.HighContrast || SystemParameters.HighContrast) ? 0 : .62;
             UpdateAmbientBackground();

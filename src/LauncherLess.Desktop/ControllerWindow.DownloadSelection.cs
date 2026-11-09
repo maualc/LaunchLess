@@ -240,7 +240,7 @@ public sealed partial class ControllerWindow
         leftFooter.Children.Add(proceed);
         selectionCount.VerticalAlignment = VerticalAlignment.Center;
         selectionCount.LineHeight = 25;
-        selectionCount.Margin = new Thickness(14, 0, 0, 0);
+        selectionCount.Margin = new Thickness(14, -6, 0, 0);
         leftFooter.Children.Add(selectionCount); UpdateCount();
         footer.Children.Add(leftFooter);
         var paging = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -249,7 +249,8 @@ public sealed partial class ControllerWindow
         previous.BorderThickness = new Thickness(0);
         previous.Width = 58; previous.Height = 58; previous.IsEnabled = _downloadPage > 0;
         var pageLabel = RawText($"{_downloadPage + 1} / {pages}", 22);
-        pageLabel.MinWidth = 74; pageLabel.TextAlignment = TextAlignment.Center; pageLabel.Margin = new Thickness(0); pageLabel.VerticalAlignment = VerticalAlignment.Center;
+        pageLabel.MinWidth = 74; pageLabel.TextAlignment = TextAlignment.Center; pageLabel.Margin = new Thickness(0, -6, 0, 0); pageLabel.VerticalAlignment = VerticalAlignment.Center;
+        pageLabel.RenderTransform = new TranslateTransform(-4, -3);
         var next = DownloadSelectionIconButton("download-select:next", "Next page", new System.Windows.Shapes.Path
         {
             Data = System.Windows.Media.Geometry.Parse("M5,12 H19 M19,12 L12,5 M19,12 L12,19"),
