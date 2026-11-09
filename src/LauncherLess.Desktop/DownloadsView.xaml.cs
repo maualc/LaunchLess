@@ -8,6 +8,12 @@ public partial class DownloadsView : UserControl
 {
     public DownloadsView() => InitializeComponent();
 
+    private async void SelectDownloads_Click(object sender, System.Windows.RoutedEventArgs e)
+    {
+        if (System.Windows.Window.GetWindow(this) is MainWindow window)
+            await window.OpenDownloadSelectionAsync();
+    }
+
     private void ActiveMenu_Click(object sender, System.Windows.RoutedEventArgs e)
     {
         if (sender is System.Windows.Controls.Button { ContextMenu: { } menu })

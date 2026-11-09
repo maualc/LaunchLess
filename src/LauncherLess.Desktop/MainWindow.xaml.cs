@@ -246,6 +246,28 @@ public partial class MainWindow : Window
     }
 
     private async void ViewModel_DownloadSetupRequested(object? sender, DownloadSetupRequestedEventArgs e)
+        => await ShowDownloadSetupAsync(e);
+
+    internal async Task OpenDownloadSelectionAsync()
+    {
+        try
+        {
+            var selector = new DownloadSelectionWindow(_viewModel.DesktopSidebarGames) { Owner = this };
+            if (selector.ShowDialog() != true) return;
+            foreach (var (game, copy) in selector.SelectedCopies)
+            {
+                if (_exitCancellation.IsCancellationRequested) return;
+                await ShowDownloadSetupAsync(new DownloadSetupRequestedEventArgs(game, copy, copy.IsInstalled ? "Update" : "Install"));
+            }
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message));
+        }
+    }
+
+    private async Task ShowDownloadSetupAsync(DownloadSetupRequestedEventArgs e)
     {
         try
         {
