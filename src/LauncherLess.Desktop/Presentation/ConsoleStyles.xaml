@@ -51,6 +51,17 @@
     </Setter>
   </Style>
 
+  <Style x:Key="DownloadSelectionButton" TargetType="Button" BasedOn="{StaticResource ConsoleKeyboardKey}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Style.Triggers>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
   <Style x:Key="ConsoleNavigationButton" TargetType="Button" BasedOn="{StaticResource ConsoleButton}">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />

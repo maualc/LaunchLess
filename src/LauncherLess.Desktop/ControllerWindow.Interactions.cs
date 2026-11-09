@@ -133,7 +133,7 @@ public sealed partial class ControllerWindow
         Dismiss(); _returnFocus = offers ? System.Windows.Input.Keyboard.FocusedElement : _searchButton;
         _searchOpen = true; _searchingOffers = offers;
         _inlineSearch.BorderThickness = new Thickness(0);
-        _inlineSearch.Text = offers ? _storeQuery.Search : _filter.Search; _inlineSearch.Select(_inlineSearch.Text.Length, 0);
+        _inlineSearch.Text = _downloadSelectorOpen ? _downloadSearch : offers ? _storeQuery.Search : _filter.Search; _inlineSearch.Select(_inlineSearch.Text.Length, 0);
         AutomationProperties.SetName(_inlineSearch, LocalizationService.Translate(offers ? "Buscar ofertas" : "Buscar juego"));
         var searchBounds = _searchButton.TransformToAncestor(_headerOverlayHost).TransformBounds(new Rect(_searchButton.RenderSize));
         var navigationBounds = _navigationItems.TransformToAncestor(_headerOverlayHost).TransformBounds(new Rect(_navigationItems.RenderSize));
@@ -204,7 +204,9 @@ public sealed partial class ControllerWindow
 
     private void AcceptInlineSearch()
     {
-        var query = _inlineSearch.Text.Trim(); Dismiss();
+        var query = _inlineSearch.Text.Trim();
+        if (_downloadSelectorOpen) { Dismiss(); _downloadSearch = query; _downloadPage = 0; Render(); return; }
+        Dismiss();
         if (_searchingOffers)
         { _storeQuery = _storeQuery with { Search = query }; _storePage = 0; RenderControllerStore(); return; }
         _filter = _filter with { Search = query }; _keepAcceptedSearch = true; Go("Biblioteca");
@@ -214,6 +216,15 @@ public sealed partial class ControllerWindow
     {
         if (!_searchOpen) return;
         _inlineSearch.Clear();
+        if (_downloadSelectorOpen)
+        {
+            _searchOpen = false; _searchExpansion.BeginAnimation(WidthProperty, null);
+            _searchExpansion.Visibility = Visibility.Collapsed;
+            _navigationItems.Visibility = Visibility.Visible; _leftNavigationShoulder.Visibility = Visibility.Visible;
+            _rightNavigationShoulder.Visibility = Visibility.Visible; _searchButton.Visibility = Visibility.Visible;
+            UpdateControllerHints(browser: false);
+            return;
+        }
         if (_searchingOffers) _storeQuery = _storeQuery with { Search = "" };
         else _filter = _filter with { Search = "" };
         var generation = _generation;

@@ -160,18 +160,18 @@
       </StackPanel>
       <WrapPanel VerticalAlignment="Center" HorizontalAlignment="Left" Margin="0,10,0,0">
         <Button Content="{Binding DownloadQueuePauseLabel}" Command="{Binding ToggleDownloadQueuePauseCommand}"
-                Style="{StaticResource SecondaryButton}" Padding="10,7" Margin="0,0,6,0" />
+                Style="{StaticResource DownloadsToolbarButton}" />
         <Button x:Name="RateOptionsButton" Content="{Binding DownloadRateLimitLabel}" Command="{Binding ToggleDownloadRateOptionsCommand}"
-                Style="{StaticResource SecondaryButton}" Padding="10,7" Margin="0,0,6,0"
+                Style="{StaticResource DownloadsToolbarButton}"
                 automation:AutomationProperties.Name="{loc:Loc Key=T_91a527c580217a36baf2}" />
         <Button Content="{Binding GogDisconnectButtonLabel}" Command="{Binding DisconnectGogDownloadCommand}"
                 Visibility="{Binding IsGogDownloadConnected, Converter={StaticResource BoolVisibility}}"
-                Style="{StaticResource SecondaryButton}" Padding="10,7" Margin="0,0,6,0"
+                Style="{StaticResource DownloadsToolbarButton}"
                 automation:AutomationProperties.Name="{loc:Loc Key=T_9d3e75f8132394d45907}" />
         <Button Content="{loc:Loc Key=T_e707bb63440ffe8127c2}" Click="SelectDownloads_Click"
-                Style="{StaticResource PrimaryButton}" Padding="11,7" Margin="0,0,6,0" />
+                Style="{StaticResource DownloadsToolbarButton}" />
         <Button Content="{loc:Loc Key=T_c9145f93eb79434faaa6}" Command="{Binding RepairSelectedDownloadCommand}"
-                Style="{StaticResource SecondaryButton}" Padding="11,7" />
+                Style="{StaticResource DownloadsToolbarButton}" />
       </WrapPanel>
     </StackPanel>
     <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"

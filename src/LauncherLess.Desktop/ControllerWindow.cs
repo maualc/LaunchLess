@@ -542,6 +542,7 @@ public sealed partial class ControllerWindow : Window
         if (screen == "Ofertas") _notice.Text = "";
         _trophyPagingFocus = 0; _achievementPage = false; _achievementFromHome = false; _achievementFromTrophyLibrary = false;
         if (screen != "Logros") { _focusedTrophyGame = null; _restoreTrophyFocus = false; }
+        _downloadSelectorOpen = false;
         _screen = screen; _detail = null; _page = 0;
         if (screen == "Tiendas") { Render(); _storefrontView?.ActivatePresentation(); if (_storefrontView is not null) await Safe(() => _storefrontView.OpenAsync(_storefrontView.SelectedProvider)); return; }
         if (screen == "Navegador") { Mouse.OverrideCursor = Cursors.None; Render(); ActivateControllerBrowser(); return; }
@@ -894,17 +895,22 @@ public sealed partial class ControllerWindow : Window
 
     private void Search()
     {
+        if (_screen == "Descargas" && _downloadSelectorOpen)
+        {
+            Keyboard("Buscar juegos", _downloadSearch, value => { _downloadSearch = value; _downloadPage = 0; Render(); });
+            return;
+        }
         if (_screen == "Ofertas") { SearchControllerStore(); return; }
         OpenInlineSearch();
     }
-    private void Keyboard(string title, string value, Action<string> accept)
+    private void Keyboard(string title, string value, Action<string> accept, string extraCharacters = "")
     {
         var panel = new StackPanel(); panel.Children.Add(Text(title, 32));
         var input = new TextBox { Text = value, FontSize = 26, MinHeight = 56 }; panel.Children.Add(input);
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTextBox(input, UsesModernConsolePresentation);
         var keys = new UniformGrid { Columns = 10, Margin = new Thickness(0, 15, 0, 10) };
         var keyboardCharacters = LocalizationService.CurrentCode == "es-ES" ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ÁÉÍÓÚÑ" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-        foreach (var key in keyboardCharacters) { var ch = key; keys.Children.Add(Button(ch.ToString(), () => input.Text += ch)); }
+        foreach (var key in (keyboardCharacters + extraCharacters).Distinct()) { var ch = key; keys.Children.Add(Button(ch.ToString(), () => input.Text += ch)); }
         panel.Children.Add(keys);
         var actions = new WrapPanel(); actions.Children.Add(Button("Espacio", () => input.Text += " ")); actions.Children.Add(Button("Borrar", () => { if (input.Text.Length > 0) input.Text = input.Text[..^1]; })); actions.Children.Add(Button("Limpiar", () => input.Clear()));
         actions.Children.Add(Button("Aceptar", () => { Dismiss(); accept(input.Text.Trim()); })); panel.Children.Add(actions); ShowModal(panel);
@@ -1305,6 +1311,7 @@ public sealed partial class ControllerWindow : Window
     private void Back()
     {
         if (_modal is not null) { Dismiss(); return; }
+        if (_screen == "Descargas" && _downloadSelectorOpen) { CloseConsoleDownloadSelection(); return; }
         if (_screen == "Ajustes" && BackSettings()) return;
         if (_screen == "Ofertas") { BackControllerStore(); return; }
         if (_achievementPage)
@@ -1513,19 +1520,19 @@ public sealed partial class ControllerWindow : Window
             if (!_closed && _screen == "Logros" && _detail is null && _modal is null) Render();
         }
         if (e.PropertyName == nameof(MainViewModel.StatusMessage)) _notice.Text = _vm.StatusMessage.Contains("automática está lista", StringComparison.OrdinalIgnoreCase) ? "" : _vm.StatusMessage;
-        if (!_closed && _screen == "Descargas" && _modal is null
+        if (!_closed && _screen == "Descargas" && !_downloadSelectorOpen && _modal is null
             && e.PropertyName is nameof(MainViewModel.IsDownloadQueuePaused) or nameof(MainViewModel.DownloadRateLimitLabel)
                 or nameof(MainViewModel.DownloadQueueSummary) or nameof(MainViewModel.DownloadRateLimitInput))
         { RememberDownloadFocus(); Render(); }
     }
 
     private void DownloadJobs_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
-    { if (!_closed && _screen == "Descargas" && _modal is null) { RememberDownloadFocus(); Render(); } }
+    { if (!_closed && _screen == "Descargas" && !_downloadSelectorOpen && _modal is null) { RememberDownloadFocus(); Render(); } }
 
     private void DownloadQueue_JobChanged(Models.DownloadJob job)
     { if (!_closed && _screen == "Descargas") _ = Dispatcher.BeginInvoke(new Action(() =>
         {
-            if (_closed || _screen != "Descargas" || _modal is not null) return;
+            if (_closed || _screen != "Descargas" || _downloadSelectorOpen || _modal is not null) return;
             if (_downloadProgressViews.TryGetValue(job.Id, out var view) && view.Signature == DownloadViewSignature(job))
             {
                 view.State.Text = job.StateLabel;
@@ -1553,22 +1560,22 @@ public sealed partial class ControllerWindow : Window
     private void RenderDownloads()
     {
         _downloadProgressViews.Clear();
+        if (_downloadSelectorOpen) { RenderConsoleDownloadSelection(); return; }
         _body.Children.Add(Text("Descargas", 34));
-        BoundText(_body, nameof(MainViewModel.DownloadStatus), 19);
-        BoundText(_body, nameof(MainViewModel.DownloadQueueSummary), 17);
-        var queueActions = new StackPanel { Margin = new Thickness(0, 4, 0, 12) };
-        void AddQueueAction(string id, string title, string icon, Action action)
+
+        var queueActions = new WrapPanel { Margin = new Thickness(0, 4, 0, 12) };
+        void AddQueueAction(string id, string title, Action action)
         {
-            queueActions.Children.Add(CreateConsoleActionButton(id, title, icon, action));
-            var divider = new Border { Height = 1, Margin = new Thickness(48, 0, 0, 0) };
-            divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
-            queueActions.Children.Add(divider);
+            var button = DownloadToolbarButton(title, action);
+            button.Tag = id;
+            queueActions.Children.Add(button);
         }
-        if (_vm.IsGogDownloadConnected)
-            AddQueueAction("downloads:gog-disconnect", "Disconnect download access", "Conexiones",
-                () => _vm.DisconnectGogDownloadCommand.Execute(null));
-        AddQueueAction("downloads:pause-queue", _vm.IsDownloadQueuePaused ? "Reanudar cola" : "Pausar cola", "Descargas",
+        AddQueueAction("downloads:pause-queue", _vm.IsDownloadQueuePaused ? "Reanudar cola" : "Pausar cola",
             () => _vm.ToggleDownloadQueuePauseCommand.Execute(null));
+        var downloadButton = DownloadToolbarButton("Descargar o actualizar juego", OpenConsoleDownloadSelection);
+        downloadButton.Width = 270;
+        downloadButton.Tag = "downloads:queue";
+        queueActions.Children.Add(downloadButton);
         var speedOptions = new List<(string Id, string Label)>
         {
             ("0", "Sin límite"), ("1", "1 MiB/s"), ("5", "5 MiB/s"), ("10", "10 MiB/s"), ("25", "25 MiB/s"), ("custom", "Límite personalizado")
@@ -1588,13 +1595,11 @@ public sealed partial class ControllerWindow : Window
                 });
                 else if (value != "current-custom") _vm.SetDownloadRateLimitPresetCommand.Execute(value);
             });
+        StyleDownloadValueSelector(speedSelector.Row, "Límite de velocidad");
         queueActions.Children.Add(speedSelector.Row);
-        queueActions.Children.Add(new Border { Height = 1, Margin = new Thickness(48, 0, 0, 0), Background = (Brush)FindResource("LineBrush") });
-        AddQueueAction("downloads:queue", "Descargar o actualizar juego", "Descargas",
-            () => _vm.QueueSelectedDownloadCommand.Execute(null));
-        AddQueueAction("downloads:repair", "Reparar juego", "Ajustes",
-            () => _vm.RepairSelectedDownloadCommand.Execute(null));
         _body.Children.Add(queueActions);
+        BoundText(_body, nameof(MainViewModel.DownloadQueueSummary), 17);
+        BoundText(_body, nameof(MainViewModel.DownloadStatus), 19);
         if (_vm.DownloadJobs.Count == 0)
         {
             _body.Children.Add(Text("The queue is empty. Select an Epic, GOG, or Amazon Games copy in your library to get started.", 20));
@@ -1657,7 +1662,7 @@ public sealed partial class ControllerWindow : Window
         var restoreTag = _downloadFocusTag;
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
-            if (_closed || _screen != "Descargas" || _modal is not null) return;
+            if (_closed || _screen != "Descargas" || _downloadSelectorOpen || _modal is not null) return;
             var target = restoreTag is null ? null : Descendants(_body).OfType<Control>().FirstOrDefault(control => Equals(control.Tag, restoreTag) && control.IsEnabled && control.IsVisible);
             if (target is not null && target.Focus()) return;
             if (restoreTag is not null && TryGetDownloadFocusJobId(restoreTag) is { } jobId)

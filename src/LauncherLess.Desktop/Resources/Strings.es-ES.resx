@@ -3962,4 +3962,25 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_936d11e922ed7b8e2f93" xml:space="preserve"><value>¿Eliminar la categoría «{0}»? Los juegos se conservarán en tu biblioteca.</value></data>
   <data name="T_d3bef28c0ceebe734a86" xml:space="preserve"><value>Fondo de Inicio</value></data>
   <data name="T_b1345374989e65c26605" xml:space="preserve"><value>Elige si Inicio muestra la imagen del juego seleccionado, el fondo de consola elegido o un color sólido.</value></data>
+  <data name="T_d778db7887a1a661d95e" xml:space="preserve"><value>{0} seleccionados</value></data>
+  <data name="T_1cc1ea9b7375c6f1eeab" xml:space="preserve"><value>Añadir a la cola</value></data>
+  <data name="T_42f759fc1a2a60f1c2fd" xml:space="preserve"><value>Buscar juegos</value></data>
+  <data name="T_dce688e4a509df3e6325" xml:space="preserve"><value>Conecta el acceso de descargas de GOG desde el escritorio antes de continuar.</value></data>
+  <data name="T_27cc2cafcf9da7d86f99" xml:space="preserve"><value>Configurar descargas</value></data>
+  <data name="T_ea8031721e631caa2908" xml:space="preserve"><value>Descargar o actualizar juegos</value></data>
+  <data name="T_7ae9d418353b399fa1d9" xml:space="preserve"><value>Idioma</value></data>
+  <data name="T_0d8f3891190aa91fad58" xml:space="preserve"><value>Límite de velocidad</value></data>
+  <data name="T_4d2ffb0a0b44692bcb11" xml:space="preserve"><value>Los juegos instalados se actualizarán en su carpeta actual.</value></data>
+  <data name="T_9d63b1f136240602a5bc" xml:space="preserve"><value>No hay juegos que coincidan con los filtros.</value></data>
+  <data name="T_8a35c697f33f21ba28e5" xml:space="preserve"><value>Pausar cola</value></data>
+  <data name="T_6ee038879bfb39c41215" xml:space="preserve"><value>Reanudar cola</value></data>
+  <data name="T_553f5b2ff5d004f1af4f" xml:space="preserve"><value>Sin límite</value></data>
+  <data name="T_ded8ff41a40065bab142" xml:space="preserve"><value>Amazon Games</value></data>
+  <data name="T_d177cdc09a4ea3f377e5" xml:space="preserve"><value>Not installed</value></data>
+  <data name="T_32633ce2ef083f2acb6b" xml:space="preserve"><value>Filter games</value></data>
+  <data name="T_1208ec01f223c616b981" xml:space="preserve"><value>Previous page</value></data>
+  <data name="T_cfc027acf02df68531e6" xml:space="preserve"><value>Search games</value></data>
+  <data name="T_f8b32f4e92bd84ce1fcd" xml:space="preserve"><value>Installed</value></data>
+  <data name="T_c08ac736a5e29c291b68" xml:space="preserve"><value>Next page</value></data>
+  <data name="T_cf2bf152b629652bcc03" xml:space="preserve"><value>All games</value></data>
 </root>
