@@ -1378,6 +1378,7 @@ public sealed partial class ControllerWindow : Window
         { FocusCurrentSection(); return; }
         if (_screen == "Navegador" && _modal is null) { HandleControllerBrowserAction(action); return; }
         if (_screen == "Ofertas" && _modal is null && HandleControllerStoreInput(action)) return;
+        if (_achievementPage && _modal is null && action == ControllerAction.RightTrigger) return;
         if (action == ControllerAction.Back) { Back(); return; }
         if (action == ControllerAction.Menu)
         {
@@ -1436,7 +1437,7 @@ public sealed partial class ControllerWindow : Window
         {
             if (action == ControllerAction.Up && list.SelectedIndex <= 0 && _modal is null) { FocusCurrentSection(); return; }
             list.SelectedIndex = Math.Clamp(list.SelectedIndex + (action == ControllerAction.Down ? 1 : -1), 0, list.Items.Count - 1);
-            if (list.SelectedItem is not null) list.ScrollIntoView(list.SelectedItem); return;
+            if (list.SelectedItem is not null) { list.ScrollIntoView(list.SelectedItem); if (_achievementPage && list.ItemContainerGenerator.ContainerFromItem(list.SelectedItem) is FrameworkElement item) { item.Focus(); item.BringIntoView(); } } return;
         }
         var direction = action switch { ControllerAction.Up => FocusNavigationDirection.Up, ControllerAction.Down => FocusNavigationDirection.Down, ControllerAction.Left => FocusNavigationDirection.Left, _ => FocusNavigationDirection.Right };
         var next = focused?.PredictFocus(direction) as FrameworkElement;
@@ -1483,7 +1484,7 @@ public sealed partial class ControllerWindow : Window
         _hints.Children.Clear();
         AddActionHint(confirmButton, playStation, keyboardVisible ? "Escribir" : browser ? "Clic" : "Aceptar");
         AddActionHint(cancelButton, playStation, keyboardVisible ? "Cerrar" : browser ? "Atrás" : "Volver");
-        if (_screen == "Perfil") AddTextActionHint("R2", "Desplazarse");
+        if (_screen == "Perfil" || _achievementPage && !keyboardVisible) AddTextActionHint("R2", "Desplazarse");
         if (browser || keyboardVisible)
         {
             AddActionHint(2, playStation, keyboardVisible ? "Borrar" : "Controles"); AddActionHint(3, playStation, keyboardVisible ? "Espacio" : "Buscar/teclado");

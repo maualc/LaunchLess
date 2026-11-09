@@ -372,22 +372,32 @@ public sealed partial class ControllerWindow
             _background.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, _background.Opacity, TimeSpan.FromMilliseconds(230)) { FillBehavior = FillBehavior.Stop });
     }
 
-    private void AddTrophySummary(Panel panel)
+    private void AddTrophySummary(Panel panel, FrameworkElement toolbar)
     {
         var summary = new StackPanel { Margin = new Thickness(0, 0, 0, 18) };
         var hideEmptyOrSynchronized = new HideEmptyOrSynchronizedAchievementStatusConverter();
-        var count = Text("", 26);
+        var count = Text("", 26); count.Margin = new Thickness(0, 4, 0, 6);
         count.SetBinding(TextBlock.TextProperty, new Binding("SelectedAchievementCountLabel"));
         count.SetBinding(UIElement.VisibilityProperty, new Binding("SelectedAchievementCountLabel") { Converter = hideEmptyOrSynchronized });
         summary.Children.Add(count);
-        var progressLabel = Text("", 20);
+        var progressLabel = Text("", 20); progressLabel.Margin = new Thickness(0, 0, 0, 10);
         progressLabel.SetBinding(TextBlock.TextProperty, new Binding("SelectedAchievementProgressLabel"));
         progressLabel.SetBinding(UIElement.VisibilityProperty, new Binding("SelectedAchievementProgressLabel") { Converter = hideEmptyOrSynchronized });
         summary.Children.Add(progressLabel);
-        BoundText(summary, "SelectedPlatinumLabel", 22);
-        BoundText(summary, "SelectedOfficialAwardLabel", 18);
-        var progress = new ProgressBar { Maximum = 1, Height = 6, Margin = new Thickness(0, 6, 0, 16) };
-        progress.SetBinding(ProgressBar.ValueProperty, new Binding("SelectedAchievementProgress") { Mode = BindingMode.OneWay }); summary.Children.Add(progress);
+        foreach (var (path, size) in new[] { ("SelectedPlatinumLabel", 22), ("SelectedOfficialAwardLabel", 18) })
+        {
+            var label = Text("", size); label.Margin = new Thickness(0, 0, 0, 6);
+            label.SetBinding(TextBlock.TextProperty, new Binding(path));
+            label.SetBinding(UIElement.VisibilityProperty, new Binding(path) { Converter = hideEmptyOrSynchronized });
+            summary.Children.Add(label);
+        }
+        var progress = new ProgressBar { Maximum = 1, Height = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
+        progress.SetBinding(ProgressBar.ValueProperty, new Binding("SelectedAchievementProgress") { Mode = BindingMode.OneWay });
+        var progressRow = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+        progressRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+        progressRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
+        progressRow.Children.Add(progress);
+        Grid.SetColumn(toolbar, 1); progressRow.Children.Add(toolbar); summary.Children.Add(progressRow);
         void UpdateProgressVisibility() => progress.Visibility = _vm.HasVerifiedAchievementProgress ? Visibility.Visible : Visibility.Collapsed;
         PropertyChangedEventHandler summaryChanged = (_, args) =>
         {
@@ -398,13 +408,13 @@ public sealed partial class ControllerWindow
         void Refresh()
         {
             tiers.Children.Clear();
-            foreach (var tier in new[] { ("Platinum", "Platino", "#F2F2F2"), ("Gold", "Oro", "#BDBDBD"), ("Silver", "Plata", "#8C8C8C"), ("Bronze", "Bronce", "#595959") })
+            foreach (var tier in new[] { ("Platinum", "Platinum", "#F2F2F2"), ("Gold", "Gold", "#D4AF37"), ("Silver", "Silver", "#C0C0C0"), ("Bronze", "Bronze", "#CD7F32") })
             {
                 var known = _vm.SelectedAchievements.Where(a => a.IsVerified && string.Equals(a.Tier, tier.Item1, StringComparison.OrdinalIgnoreCase)).ToArray();
                 if (known.Length == 0) continue;
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 28, 8) };
                 var icon = ControllerIcons.Create("Logros", 28); icon.Stroke = (Brush)new BrushConverter().ConvertFromString(tier.Item3)!;
-                row.Children.Add(icon); row.Children.Add(new TextBlock { Text = $"  {tier.Item2}  {known.Count(a => a.IsUnlocked)} / {known.Length}", FontSize = 21 }); tiers.Children.Add(row);
+                row.Children.Add(icon); row.Children.Add(new TextBlock { Text = $"  {LocalizationService.Translate(tier.Item2)}  {known.Count(a => a.IsUnlocked)} / {known.Length}", FontSize = 21 }); tiers.Children.Add(row);
             }
         }
 
@@ -449,9 +459,9 @@ public sealed partial class ControllerWindow
                     Width="34" Height="34" Stretch="Uniform" StrokeThickness="1.6">
                 <Path.Style><Style TargetType="Path"><Setter Property="Stroke" Value="{DynamicResource MutedBrush}"/>
                   <Style.Triggers>
-                    <DataTrigger Binding="{Binding Tier}" Value="Gold"><Setter Property="Stroke" Value="#BDBDBD"/></DataTrigger>
-                    <DataTrigger Binding="{Binding Tier}" Value="Silver"><Setter Property="Stroke" Value="#8C8C8C"/></DataTrigger>
-                    <DataTrigger Binding="{Binding Tier}" Value="Bronze"><Setter Property="Stroke" Value="#595959"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Tier}" Value="Gold"><Setter Property="Stroke" Value="#D4AF37"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Tier}" Value="Silver"><Setter Property="Stroke" Value="#C0C0C0"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Tier}" Value="Bronze"><Setter Property="Stroke" Value="#CD7F32"/></DataTrigger>
                     <DataTrigger Binding="{Binding Tier}" Value="Platinum"><Setter Property="Stroke" Value="#F2F2F2"/></DataTrigger>
                   </Style.Triggers>
                 </Style></Path.Style>

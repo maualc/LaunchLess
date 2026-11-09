@@ -85,7 +85,7 @@ public sealed partial class ControllerWindow
     private void ControllerProfileSampled(ControllerSample sample)
     {
         var now = DateTime.UtcNow;
-        if (_closed || !IsVisible || !IsActive || _screen != "Perfil" || _modal is not null || _bodyScroll.Visibility != Visibility.Visible)
+        if (_closed || !IsVisible || !IsActive || (_screen != "Perfil" && !_achievementPage) || _modal is not null || _bodyScroll.Visibility != Visibility.Visible)
         {
             _profileLastSampleUtc = default;
             return;
@@ -96,7 +96,7 @@ public sealed partial class ControllerWindow
             : Math.Clamp((now - _profileLastSampleUtc).TotalSeconds, .001, .08);
         _profileLastSampleUtc = now;
 
-        var scroll = BrowserAxis(sample.RightY);
+        var scroll = _achievementPage ? (sample.RightTrigger > 16000 ? 1d : 0d) : BrowserAxis(sample.RightY);
         if (scroll != 0)
             _bodyScroll.ScrollToVerticalOffset(_bodyScroll.VerticalOffset + scroll * 1100 * elapsed);
     }

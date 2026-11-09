@@ -628,9 +628,7 @@ public sealed partial class ControllerWindow
         var panel = new StackPanel();
         panel.Children.Add(Button(_achievementFromHome ? "Volver a Inicio" : "Volver al juego", Back));
         panel.Children.Add(RawText(game.Title + " · " + LocalizationService.Translate("Logros"), 32));
-        AddTrophySummary(panel);
         var controls = new StackPanel();
-        panel.Children.Add(controls);
         if (available.Length > 1)
         {
             var options = available.Select(copy => (copy.Id.ToString(CultureInfo.InvariantCulture), copy.DisplayLabel)).ToArray();
@@ -651,19 +649,36 @@ public sealed partial class ControllerWindow
         var filterOptions = _vm.AchievementFilters.Select(option => (option.Id, option.Label)).ToArray();
         var filter = CreateConsoleValueSelector("achievement-filter", "Filtrar logros", "Elige qué logros se muestran.", "Filtros",
             _vm.SelectedAchievementFilter, filterOptions, value => _vm.SelectedAchievementFilter = value);
-        filter.Row.Margin = new Thickness(0, 0, 0, 10);
-        controls.Children.Add(filter.Row);
         var orderOptions = _vm.AchievementSortOptions.Select(option => (option.Id, option.Label)).ToArray();
         var order = CreateConsoleValueSelector("achievement-sort", "Ordenar logros", "Elige cómo se ordena la lista.", "Biblioteca",
             _vm.SelectedAchievementSort, orderOptions, value => _vm.SelectedAchievementSort = value);
-        order.Row.Margin = new Thickness(0, 0, 0, 10);
-        controls.Children.Add(order.Row);
-        var actions = new WrapPanel();
+        void StyleToolbar(Button button, FrameworkElement icon)
+        {
+            button.SetResourceReference(StyleProperty, "DownloadSelectionButton");
+            button.Background = Brushes.Transparent;
+            button.SetResourceReference(BorderBrushProperty, "LineBrush");
+            button.BorderThickness = new Thickness(1); button.Width = 64; button.Height = 64;
+            button.MinWidth = 0; button.MinHeight = 0; button.Padding = new Thickness(12);
+            button.Margin = new Thickness(6, 0, 0, 0); button.Content = icon;
+            button.HorizontalContentAlignment = HorizontalAlignment.Center;
+            button.VerticalContentAlignment = VerticalAlignment.Center;
+        }
+        var toolbar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var search = DownloadSelectionIconButton("achievement:search", "Buscar logros", DownloadSearchIcon(), () => OpenInlineSearch());
+        StyleToolbar(search, DownloadSearchIcon()); toolbar.Children.Add(search);
         var sync = AsyncButton("Sincronizar logros", () => _vm.SyncAchievementsCommand.ExecuteAsync());
-        sync.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding("CanSyncSelectedCopy")); actions.Children.Add(sync);
-        actions.Children.Add(Button("Buscar logros", () => Keyboard("Buscar logros", _vm.SelectedAchievementSearchText, value => { _vm.SelectedAchievementSearchText = value; RenderGameAchievements(); })));
-        controls.Children.Add(actions);
-        var list = new ListBox { MaxHeight = Math.Max(200, Height * .48), FontSize = 22, ItemsSource = _vm.VisibleAchievements, ItemTemplate = AchievementRowTemplate() };
+        sync.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding("CanSyncSelectedCopy"));
+        var syncIcon = ControllerIcons.Create("Actualizar", 26);
+        syncIcon.SetResourceReference(Shape.StrokeProperty, "TextBrush");
+        StyleToolbar(sync, syncIcon); toolbar.Children.Add(sync);
+        var sortIcon = ControllerIcons.Create("Biblioteca", 26); sortIcon.SetResourceReference(Shape.StrokeProperty, "TextBrush");
+        StyleToolbar(order.Row, sortIcon); toolbar.Children.Add(order.Row);
+        StyleToolbar(filter.Row, DownloadFilterIcon()); toolbar.Children.Add(filter.Row);
+        AddTrophySummary(panel, toolbar);
+        panel.Children.Add(controls);
+        var list = new ListBox { FontSize = 22, ItemsSource = _vm.VisibleAchievements, ItemTemplate = AchievementRowTemplate() };
+        ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleAchievementList(list, UsesModernConsolePresentation);
         AutomationProperties.SetName(list, LocalizationService.Translate("Lista de logros"));
         NotifyCollectionChangedEventHandler visibleChanged = (_, _) => ScheduleAccessibilityAppearance();
