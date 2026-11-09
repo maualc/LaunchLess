@@ -191,6 +191,7 @@ public sealed partial class ControllerWindow : Window
         _input.DeviceChanged += ControllerDeviceChanged;
         _input.Sampled += ControllerBrowserSampled;
         _input.Sampled += ControllerProfileSampled;
+        _input.Sampled += ControllerStoreSampled;
         _input.Sampled += StorefrontSampled;
         PreviewKeyDown += KeyInput;
         PreviewMouseMove += (_, _) => Mouse.OverrideCursor = null;
@@ -271,7 +272,7 @@ public sealed partial class ControllerWindow : Window
                 _storefrontView.ControllerContentChanged -= ScheduleAccessibilityAppearance;
                 _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
             }
-            _closed = true; AppearancePaletteService.Changed -= DesktopPaletteChanged; StopHomeCoverFocusFollow(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            _closed = true; AppearancePaletteService.Changed -= DesktopPaletteChanged; StopHomeCoverFocusFollow(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
@@ -1482,9 +1483,10 @@ public sealed partial class ControllerWindow : Window
         const int confirmButton = 0;
         const int cancelButton = 1;
         _hints.Children.Clear();
+        _hints.HorizontalAlignment = _screen == "Ofertas" ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         AddActionHint(confirmButton, playStation, keyboardVisible ? "Escribir" : browser ? "Clic" : "Aceptar");
         AddActionHint(cancelButton, playStation, keyboardVisible ? "Cerrar" : browser ? "Atrás" : "Volver");
-        if (_screen == "Perfil" || _achievementPage && !keyboardVisible) AddTextActionHint("R2", "Desplazarse");
+        if ((_screen is "Perfil" or "Ofertas" || _achievementPage) && !keyboardVisible) AddTextActionHint("R2", "Desplazarse");
         if (browser || keyboardVisible)
         {
             AddActionHint(2, playStation, keyboardVisible ? "Borrar" : "Controles"); AddActionHint(3, playStation, keyboardVisible ? "Espacio" : "Buscar/teclado");

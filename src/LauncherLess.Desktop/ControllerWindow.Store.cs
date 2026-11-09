@@ -27,7 +27,7 @@ public sealed partial class ControllerWindow
     private readonly DockPanel _storeToolbar = new() { LastChildFill = true, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _storeToolbarActions = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _storeContent = new() { Margin = new Thickness(3, 8, 4, 8) };
-    private readonly ScrollViewer _storeScroller = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = true };
+    private readonly ScrollViewer _storeScroller = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = false };
     private readonly List<Button> _storeMenuButtons = [];
     private readonly List<Button> _storeToolbarButtons = [];
     private readonly List<Button> _storeItemButtons = [];
@@ -48,6 +48,25 @@ public sealed partial class ControllerWindow
     private int _storePage, _storeColumns = 5;
     private long _storeGeneration;
     private bool _storeLoading, _storeRefreshing;
+    private DateTime _storeLastSampleUtc;
+    private bool IsControllerStoreListing => _storeRoute == ControllerStoreRoute.Browse
+        && (_storeQuery.Category != ControllerStoreCategory.Featured || !string.IsNullOrWhiteSpace(_storeQuery.Search));
+
+    private void ControllerStoreSampled(ControllerSample sample)
+    {
+        var now = DateTime.UtcNow;
+        if (_closed || !IsVisible || !IsActive || _screen != "Ofertas" || _modal is not null)
+        {
+            _storeLastSampleUtc = default;
+            return;
+        }
+        var elapsed = _storeLastSampleUtc == default ? 1d / 60
+            : Math.Clamp((now - _storeLastSampleUtc).TotalSeconds, .001, .08);
+        _storeLastSampleUtc = now;
+        var scroll = sample.RightTrigger > 16000 ? 1d : BrowserAxis(sample.RightY);
+        if (scroll != 0)
+            _storeScroller.ScrollToVerticalOffset(_storeScroller.VerticalOffset + scroll * 1100 * elapsed);
+    }
 
     private void InitializeControllerStoreSurface()
     {
@@ -74,7 +93,7 @@ public sealed partial class ControllerWindow
     {
         if (_storeRoot.ActualWidth <= 1) return;
         _storeRoot.Children.Clear(); _storeRoot.RowDefinitions.Clear(); _storeRoot.ColumnDefinitions.Clear();
-        _storeMenuScroller.Content = FocusOutlineViewport(_storeMenu);
+        _storeMenuScroller.Content ??= FocusOutlineViewport(_storeMenu);
         if (_storeRoot.ActualWidth >= 1000)
         {
             _storeRoot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(206) });
@@ -387,7 +406,7 @@ public sealed partial class ControllerWindow
         DockPanel.SetDock(all, Dock.Right); header.Children.Add(all); _storeContent.Children.Add(header);
         header.Children.Add(Text(title, 24));
         var availableWidth = Math.Max(420, _storeRoot.ActualWidth - (_storeRoot.ActualWidth >= 1000 ? 250 : 32));
-        var columns = Math.Clamp((int)(availableWidth / 230), 2, 6);
+        var columns = Math.Clamp((int)(availableWidth / (230 * LibraryTextScale)), 2, 6);
         var shelfCardWidth = (availableWidth - 12 * (columns - 1)) / columns;
         var grid = new UniformGrid { Columns = columns, Margin = new Thickness(0, 4, 0, 12) };
         foreach (var item in items.Take(columns))
@@ -403,7 +422,7 @@ public sealed partial class ControllerWindow
     {
         var results = ControllerStoreCatalogService.Query(snapshot, _storeQuery);
         var availableWidth = Math.Max(420, _storeRoot.ActualWidth - (_storeRoot.ActualWidth >= 1000 ? 250 : 32));
-        _storeColumns = Math.Clamp((int)(availableWidth / 216), 2, 6);
+        _storeColumns = Math.Clamp((int)(availableWidth / (216 * LibraryTextScale)), 2, 6);
         _storeContent.Children.Add(Text(CategoryLabel(_storeQuery.Category), 27));
         if (!string.IsNullOrWhiteSpace(_storeQuery.Search))
             _storeContent.Children.Add(RawText(LocalizationService.Format("Resultados para «{0}»", _storeQuery.Search), 18));
@@ -418,11 +437,36 @@ public sealed partial class ControllerWindow
         var cardWidth = Math.Max(150, (_storeRoot.ActualWidth - (_storeRoot.ActualWidth >= 1000 ? 250 : 36) - 16 * (_storeColumns - 1)) / _storeColumns);
         foreach (var item in results.Skip(_storePage * pageSize).Take(pageSize)) grid.Children.Add(CreateControllerStoreCard(item, _storeColumns, cardWidth));
         _storeContent.Children.Add(grid);
-        var paging = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-        paging.Children.Add(StoreButton("Anterior", () => { _storePage = Math.Max(0, _storePage - 1); _storeReturnFocusKey = results[_storePage * pageSize].OfferKey; RenderControllerStore(); }));
-        paging.Children.Add(Text(LocalizationService.Format("Página {0} / {1} · {2} ofertas", _storePage + 1, (results.Count + pageSize - 1) / pageSize, results.Count), 18));
-        paging.Children.Add(StoreButton("Siguiente", () => { if ((_storePage + 1) * pageSize < results.Count) _storePage++; _storeReturnFocusKey = results[Math.Min(results.Count - 1, _storePage * pageSize)].OfferKey; RenderControllerStore(); }));
+        var paging = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 8, 8, 4) };
+        var previous = IconButton("Página anterior", () => ChangeControllerStorePage(-1));
+        previous.Tag = "store:page:previous"; previous.IsEnabled = _storePage > 0;
+        paging.Children.Add(previous);
+        var pageCount = (results.Count + pageSize - 1) / pageSize;
+        var pageLabel = new TextBlock { Text = $"{_storePage + 1}/{pageCount}", FontSize = 19,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 18, 0) };
+        AutomationProperties.SetName(pageLabel, LocalizationService.Format("Página {0} / {1} · {2} ofertas", _storePage + 1, pageCount, results.Count));
+        paging.Children.Add(pageLabel);
+        var next = IconButton("Página siguiente", () => ChangeControllerStorePage(1));
+        next.Tag = "store:page:next"; next.IsEnabled = _storePage + 1 < pageCount;
+        paging.Children.Add(next);
         _storeContent.Children.Add(paging);
+    }
+
+    private bool ChangeControllerStorePage(int delta, int row = 0, bool fromEdge = false)
+    {
+        if (!IsControllerStoreListing || _storeSnapshot is null) return false;
+        var results = ControllerStoreCatalogService.Query(_storeSnapshot, _storeQuery);
+        var pageSize = Math.Max(4, _storeColumns * 2);
+        var targetPage = _storePage + delta;
+        if (targetPage < 0 || targetPage * pageSize >= results.Count) return false;
+        _storePage = targetPage;
+        var column = fromEdge && delta < 0 ? _storeColumns - 1 : 0;
+        var targetIndex = Math.Min(results.Count - 1, _storePage * pageSize + row * _storeColumns + column);
+        _storeReturnFocusKey = results[targetIndex].OfferKey;
+        _storeScroller.ScrollToTop();
+        RenderControllerStore();
+        return true;
     }
 
     private Button CreateControllerStoreCard(ControllerStoreItem item, int columns, double width = 220)
@@ -438,16 +482,29 @@ public sealed partial class ControllerWindow
         art.Children.Add(StorePlaceholder(item.Offer.Title, 34));
         art.Children.Add(StoreOfferImage(item.Offer, 420, Stretch.Uniform));
         stack.Children.Add(art);
-        var title = new TextBlock { Text = item.Offer.Title, FontSize = 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 52, Margin = new Thickness(1, 7, 1, 2) };
+        var title = new TextBlock { Text = item.Offer.Title, FontSize = 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, Height = 52 * LibraryTextScale, Margin = new Thickness(1, 7, 1, 2) };
         stack.Children.Add(title);
-        if (item.Offer.ProductKindLabel is { } productKind) stack.Children.Add(RawText(productKind, 14));
-        stack.Children.Add(RawText($"{item.Offer.Store} · {StoreDiscountText(item.Offer)}", 15));
-        stack.Children.Add(RawText(item.Offer.CardPriceLabel + (item.Offer.OriginalPrice is { } oldPrice ? "  ·  " + LocalizationService.Translate("Antes: ") + oldPrice.ToDisplayString() : ""), 16));
-        if (item.OwnedGameId.HasValue) stack.Children.Add(Text("En tu biblioteca", 14));
+        var status = new StackPanel { Height = 44 * LibraryTextScale, Margin = new Thickness(1, 0, 1, 6) };
+        if (item.OwnedGameId.HasValue) status.Children.Add(StatusLine("En tu biblioteca"));
         if (item.ControllerSupport is ControllerSupport.Full or ControllerSupport.Partial)
-            stack.Children.Add(Text(item.ControllerSupport == ControllerSupport.Full ? "Compatible con mando" : "Compatible parcialmente", 14));
+            status.Children.Add(StatusLine(item.ControllerSupport == ControllerSupport.Full ? "Compatible con mando" : "Compatible parcialmente"));
+        stack.Children.Add(status);
+        if (item.Offer.ProductKindLabel is { } productKind) stack.Children.Add(CardLine(productKind, 14));
+        stack.Children.Add(CardLine($"{item.Offer.Store} · {StoreDiscountText(item.Offer)}", 15));
+        var prices = new StackPanel { Height = 48 * LibraryTextScale };
+        prices.Children.Add(CardLine(item.Offer.CardPriceLabel, 16));
+        if (item.Offer.OriginalPrice is { } oldPrice)
+            prices.Children.Add(CardLine(LocalizationService.Translate("Antes: ") + oldPrice.ToDisplayString(), 15));
+        stack.Children.Add(prices);
         button.Content = stack; button.GotKeyboardFocus += (_, _) => _storeReturnFocusKey = item.OfferKey;
         _storeItemButtons.Add(button); return button;
+
+        TextBlock CardLine(string text, int size) => new() { Text = text, FontSize = size,
+            TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 40 * LibraryTextScale,
+            Margin = new Thickness(1, 0, 1, 4) };
+        TextBlock StatusLine(string text) => new() { Text = LocalizationService.Translate(text), FontSize = 14,
+            TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis,
+            Height = 22 * LibraryTextScale };
     }
 
     private void RenderControllerStoreDetail(ControllerStoreItem item)
@@ -462,7 +519,6 @@ public sealed partial class ControllerWindow
         artwork.Children.Add(StorePlaceholder(item.Offer.Title, 48));
         artwork.Children.Add(StoreOfferImage(item.Offer, 720, Stretch.Uniform));
         var art = new Border { Background = Brushes.Transparent, Child = artwork };
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(art, UsesModernConsolePresentation);
         Grid.SetColumn(art, 0); grid.Children.Add(art);
         var info = new StackPanel { Margin = new Thickness(30, 0, 15, 12) };
         info.Children.Add(RawText(item.Offer.Title, 34));
@@ -498,9 +554,23 @@ public sealed partial class ControllerWindow
         }));
         _storeItemButtons.Add(back);
         foreach (var action in actions.Children.OfType<Button>()) _storeItemButtons.Add(action);
+        foreach (var action in actions.Children.OfType<Button>())
+        {
+            action.SetResourceReference(StyleProperty, "ConsoleButton");
+            action.FontSize = 18;
+            action.Width = 280 * LibraryTextScale;
+            action.SetBinding(MaxWidthProperty, new System.Windows.Data.Binding(nameof(FrameworkElement.ActualWidth)) { Source = actions });
+            action.Height = 56 * LibraryTextScale;
+            action.Padding = new Thickness(12, 8, 12, 8);
+            action.Margin = new Thickness(0, 0, 12, 12);
+            action.BorderThickness = new Thickness(1);
+            action.SetResourceReference(BorderBrushProperty, "LineBrush");
+            action.HorizontalContentAlignment = HorizontalAlignment.Center;
+            action.VerticalContentAlignment = VerticalAlignment.Center;
+            if (action.Content is TextBlock label) label.FontSize = 18;
+        }
         info.Children.Add(actions);
-        var infoSurface = new Border { Child = info, Padding = new Thickness(22) };
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(infoSurface, UsesModernConsolePresentation);
+        var infoSurface = new Border { Child = info, Padding = new Thickness(22), Background = Brushes.Transparent };
         Grid.SetColumn(infoSurface, 1); grid.Children.Add(infoSurface); _storeContent.Children.Add(grid);
     }
 
@@ -631,7 +701,8 @@ public sealed partial class ControllerWindow
     private void SetControllerStoreCategory(ControllerStoreCategory category)
     {
         _storeQuery = _storeQuery with { Category = category, Search = "" }; _storePage = 0;
-        _storeReturnFocusKey = "store:category:" + category; _storeSelectedItem = null; RenderControllerStore();
+        _storeReturnFocusKey = "store:category:" + category; _storeSelectedItem = null;
+        _storeRoute = ControllerStoreRoute.Browse; _storeScroller.ScrollToTop(); RenderControllerStore();
     }
 
     private void SearchControllerStore() => OpenInlineSearch(offers: true);
@@ -690,6 +761,7 @@ public sealed partial class ControllerWindow
         if (item is null) return;
         _storeReturnFocusKey = item.OfferKey; _storeSelectedItem = item;
         _storeRoute = ControllerStoreRoute.Detail;
+        _storeScroller.ScrollToTop();
         RenderControllerStore();
     }
 
@@ -709,6 +781,7 @@ public sealed partial class ControllerWindow
 
     private bool HandleControllerStoreInput(ControllerAction action)
     {
+        if (action == ControllerAction.RightTrigger) return true;
         if (action == ControllerAction.Back) { BackControllerStore(); return true; }
         if (action is not (ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right)) return false;
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
@@ -721,6 +794,15 @@ public sealed partial class ControllerWindow
         var buttons = focused is not null && IsInside(focused, _storeMenu) ? _storeMenuButtons
             : focused is not null && IsInside(focused, _storeToolbar) ? _storeToolbarButtons : _storeItemButtons;
         var index = buttons.FindIndex(button => button.IsKeyboardFocusWithin);
+        if (index >= 0 && ReferenceEquals(buttons, _storeItemButtons) && IsControllerStoreListing
+            && action is ControllerAction.Left or ControllerAction.Right)
+        {
+            var column = index % _storeColumns;
+            var row = index / _storeColumns;
+            if (action == ControllerAction.Right && (column == _storeColumns - 1 || index == buttons.Count - 1)
+                && ChangeControllerStorePage(1, row, true)) return true;
+            if (action == ControllerAction.Left && column == 0 && ChangeControllerStorePage(-1, row, true)) return true;
+        }
         if (index < 0) return false;
         if (ReferenceEquals(buttons, _storeMenuButtons) && action is ControllerAction.Up or ControllerAction.Down)
         {

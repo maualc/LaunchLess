@@ -86,7 +86,7 @@ internal static partial class Program
             var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
             var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
             app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(
-                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">"
+                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">"
                 + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             var task = RunControllerStoreBannerChecksAsync(navigationOnly);
@@ -181,7 +181,102 @@ internal static partial class Program
                     "Bajar desde Ver todas enfoca el primer juego de la fila y no el más alejado a la derecha");
             }
 
-            if (navigationOnly) return;
+            if (navigationOnly)
+            {
+                var listingItems = Enumerable.Range(0, 29).Select(index =>
+                {
+                    var offer = EditorialDiscount($"Offer {index:00} with a long title for the console grid", 50, now,
+                        offerId: $"listing-{index}", canonicalId: $"listing-game-{index}") with { ImageUrl = coverPath };
+                    return StoreItem(offer, $"listing-product-{index}") with
+                    { OwnedGameId = index % 2 == 0 ? 1 : null, ControllerSupport = index % 3 == 0 ? ControllerSupport.Full : ControllerSupport.Unknown };
+                }).ToArray();
+                snapshotField.SetValue(window, catalog.Create(listingItems, null, false, false, "fixture", now));
+                typeof(ControllerWindow).GetField("_storeItems", flags)!.SetValue(window, listingItems);
+                typeof(ControllerWindow).GetMethod("SetControllerStoreCategory", flags)!.Invoke(window, [ControllerStoreCategory.All]);
+                typeof(ControllerWindow).GetMethod("UpdateControllerHints", flags)!.Invoke(window, [false]);
+                await Task.Delay(80); window.UpdateLayout();
+                var scroller = (System.Windows.Controls.ScrollViewer)typeof(ControllerWindow).GetField("_storeScroller", flags)!.GetValue(window)!;
+                var columns = (int)typeof(ControllerWindow).GetField("_storeColumns", flags)!.GetValue(window)!;
+                var pageField = typeof(ControllerWindow).GetField("_storePage", flags)!;
+                var cardsField = typeof(ControllerWindow).GetField("_storeItemButtons", flags)!;
+                List<System.Windows.Controls.Button> Cards() => (List<System.Windows.Controls.Button>)cardsField.GetValue(window)!;
+                var cards = Cards();
+                var hints = (System.Windows.Controls.WrapPanel)typeof(ControllerWindow).GetField("_hints", flags)!.GetValue(window)!;
+                Check(hints.HorizontalAlignment == HorizontalAlignment.Right
+                    && ControllerDescendants(hints).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == "R2"),
+                    "La ayuda de R2 aparece abajo a la derecha en Ofertas");
+                Check(scroller.VerticalScrollBarVisibility == System.Windows.Controls.ScrollBarVisibility.Hidden
+                    && scroller.ScrollableHeight > 0, "La cuadrícula permite desplazar sin mostrar barra vertical");
+                Check(cards.All(card => Math.Abs(card.ActualHeight - cards[0].ActualHeight) < 1),
+                    "Las tarjetas mantienen cuadros iguales con y sin biblioteca o soporte de mando");
+                var ownedCard = cards.First(card => listingItems.Any(item => Equals(card.Tag, item.OfferKey) && item.OwnedGameId.HasValue));
+                var labels = ControllerDescendants(ownedCard).OfType<System.Windows.Controls.TextBlock>().ToArray();
+                var ownedLabel = labels.Single(text => text.Text == LocalizationService.Translate("En tu biblioteca"));
+                var titleLabel = labels.Single(text => text.Text.StartsWith("Offer ", StringComparison.Ordinal));
+                Check(ownedLabel.TransformToAncestor(ownedCard).Transform(new Point()).Y > titleLabel.TransformToAncestor(ownedCard).Transform(new Point()).Y,
+                    "El estado de biblioteca aparece debajo del título");
+                var originalPrice = labels.Single(text => text.Text.StartsWith(LocalizationService.Translate("Antes: "), StringComparison.Ordinal));
+                Check(originalPrice.ActualHeight > 15 && originalPrice.TransformToAncestor(ownedCard).Transform(new Point()).Y
+                    + originalPrice.ActualHeight <= ownedCard.ActualHeight,
+                    "El precio anterior se muestra completo dentro de la tarjeta");
+                var bottomRight = cards[^1]; bottomRight.Focus();
+                navigateStore.Invoke(window, [ControllerAction.Right]);
+                await Task.Delay(80); window.UpdateLayout();
+                Check((int)pageField.GetValue(window)! == 1 && Cards()[Math.Min(columns, Cards().Count - 1)].IsKeyboardFocused,
+                    "Derecha desde el borde cambia de página conservando la fila");
+                navigateStore.Invoke(window, [ControllerAction.Left]);
+                await Task.Delay(80); window.UpdateLayout();
+                Check((int)pageField.GetValue(window)! == 0 && Cards()[^1].IsKeyboardFocused,
+                    "Izquierda desde el borde vuelve a la columna derecha de la página anterior");
+                scroller.ScrollToBottom(); window.UpdateLayout();
+                typeof(ControllerWindow).GetMethod("ChangeControllerStorePage", flags)!.Invoke(window, [1, 0, false]);
+                await Task.Delay(80); window.UpdateLayout();
+                Check(scroller.VerticalOffset < 1, "Los botones de página restablecen el scroll y evitan una página vacía");
+                window.Activate();
+                var sampleStore = typeof(ControllerWindow).GetMethod("ControllerStoreSampled", flags)!;
+                for (var sample = 0; sample < 8; sample++)
+                {
+                    sampleStore.Invoke(window, [new ControllerSample([], 0, 0, 0, 0, 0, short.MaxValue)]);
+                    await Task.Delay(18); window.UpdateLayout();
+                }
+                Check(scroller.VerticalOffset > 40, "Mantener R2 desplaza las ofertas continuamente");
+                scroller.ScrollToTop(); await Task.Delay(30); window.UpdateLayout();
+                SaveReview("listing");
+                scroller.ScrollToBottom(); await Task.Delay(30); window.UpdateLayout();
+                var pagerNext = ControllerDescendants(scroller).OfType<System.Windows.Controls.Button>()
+                    .Single(button => Equals(button.Tag, "store:page:next"));
+                var pagerBounds = pagerNext.TransformToAncestor(scroller).TransformBounds(new Rect(pagerNext.RenderSize));
+                Check(pagerBounds.Bottom <= scroller.ActualHeight + 1 && pagerBounds.Top > 0,
+                    "Las flechas de página aparecen al final del scroll dentro de la vista");
+                SaveReview("listing-bottom");
+                typeof(ControllerWindow).GetMethod("OpenControllerStoreDetail", flags)!.Invoke(window, [listingItems[0]]);
+                await Task.Delay(80); window.UpdateLayout();
+                var actions = Cards().Skip(1).ToArray();
+                Check(actions.Length == 2 && actions.All(action => action.BorderThickness == new Thickness(1)
+                    && action.FontSize == actions[0].FontSize && action.ActualWidth == actions[0].ActualWidth
+                    && action.ActualHeight == actions[0].ActualHeight),
+                    "Las acciones del detalle tienen borde fino, texto y dimensiones simétricas");
+                var content = (DependencyObject)typeof(ControllerWindow).GetField("_storeContent", flags)!.GetValue(window)!;
+                Check(!ControllerDescendants(content).OfType<System.Windows.Controls.Border>()
+                    .Any(border => border.Style == window.TryFindResource("ConsoleDetailSurface")),
+                    "El detalle conserva el fondo de consola sin superficies opacas");
+                SaveReview("detail");
+                window.WindowState = WindowState.Normal;
+                window.Width = 1280; window.Height = 720;
+                await Task.Delay(80); window.UpdateLayout();
+                SaveReview("detail-1280");
+                return;
+
+                void SaveReview(string name)
+                {
+                    var review = Path.Combine("artifacts", "review", "console-offers");
+                    Directory.CreateDirectory(review);
+                    var bitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                    bitmap.Render(window);
+                    var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    using var file = File.Create(Path.Combine(review, name + ".png")); encoder.Save(file);
+                }
+            }
             snapshotField.SetValue(window, snapshot);
             typeof(ControllerWindow).GetMethod("RenderControllerStore", flags)!.Invoke(window, null);
             window.UpdateLayout();
