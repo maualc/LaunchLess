@@ -22,11 +22,11 @@ namespace LauncherLess.Desktop;
 public sealed partial class ControllerWindow
 {
     private readonly Grid _storeRoot = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 12) };
-    private readonly StackPanel _storeMenu = new() { Margin = new Thickness(0, 8, 20, 8) };
+    private readonly StackPanel _storeMenu = new() { Margin = new Thickness(0, 8, 0, 8) };
     private readonly ScrollViewer _storeMenuScroller = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly DockPanel _storeToolbar = new() { LastChildFill = true, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _storeToolbarActions = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-    private readonly StackPanel _storeContent = new() { Margin = new Thickness(20, 8, 4, 8) };
+    private readonly StackPanel _storeContent = new() { Margin = new Thickness(3, 8, 4, 8) };
     private readonly ScrollViewer _storeScroller = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = true };
     private readonly List<Button> _storeMenuButtons = [];
     private readonly List<Button> _storeToolbarButtons = [];
@@ -74,7 +74,7 @@ public sealed partial class ControllerWindow
     {
         if (_storeRoot.ActualWidth <= 1) return;
         _storeRoot.Children.Clear(); _storeRoot.RowDefinitions.Clear(); _storeRoot.ColumnDefinitions.Clear();
-        _storeMenuScroller.Content = _storeMenu;
+        _storeMenuScroller.Content = FocusOutlineViewport(_storeMenu);
         if (_storeRoot.ActualWidth >= 1000)
         {
             _storeRoot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(206) });
@@ -200,6 +200,7 @@ public sealed partial class ControllerWindow
         foreach (var category in Enum.GetValues<ControllerStoreCategory>())
         {
             var button = StoreButton(CategoryLabel(category), () => SetControllerStoreCategory(category));
+            button.Margin = new Thickness(0, 3, 0, 3);
             button.Tag = "store:category:" + category;
             if (UsesModernConsolePresentation)
             {
@@ -265,6 +266,7 @@ public sealed partial class ControllerWindow
             foreach (var item in selection.Items)
             {
                 var card = CreateControllerStoreFeaturedCard(item, cardHeight);
+                card.Margin = new Thickness(0, 3, 6, 5);
                 cards.Children.Add(card);
                 _storeItemButtons.Add(card);
             }
@@ -450,9 +452,6 @@ public sealed partial class ControllerWindow
 
     private void RenderControllerStoreDetail(ControllerStoreItem item)
     {
-        _background.Source = ResolveArtwork(item.Offer.HeroImageUrl ?? item.Offer.ImageUrl);
-        _background.Opacity = (_accessibilitySettings.HighContrast || SystemParameters.HighContrast) ? 0 : .92;
-        _scrim.Opacity = (_accessibilitySettings.HighContrast || SystemParameters.HighContrast) ? 0 : .62;
         UpdateAmbientBackground();
 
         var back = StoreButton("Volver a las ofertas", BackControllerStore); back.Tag = "store:detail:back"; _storeContent.Children.Add(back);

@@ -30,7 +30,8 @@
 
 - Pedir confirmación al usuario antes de ejecutar cualquier commit. Preparar los cambios y mostrar un resumen concreto antes de solicitarla.
 - No interpretar una petición de investigar, planificar o implementar como autorización para hacer commits.
-- Usar mensajes descriptivos en inglés, sin prefijos como `feat:` o `fix:` a no ser que se pida.
+- Escribir asuntos concretos en inglés, centrados en el cambio funcional principal y la superficie afectada; evitar asuntos genéricos como `Update app`, `Fix issues` o `Changes`, y no incluir detalles auxiliares que no describan el propósito principal.
+- No usar prefijos como `feat:` o `fix:` a no ser que se pida.
 
 ## Plan reservado para la versión 1.0.0: plataformas, Conexiones e imágenes
 

@@ -138,11 +138,12 @@ public sealed partial class ControllerWindow
         }
         var home = _screen == "Inicio" && _detail is null;
         var mode = home ? _homeBackgroundMode : _ambientMode;
+        var offerDetail = _screen == "Ofertas" && _storeRoute == ControllerStoreRoute.Detail;
+        if (offerDetail && mode == "game") mode = "ambient";
         var showingGameArtwork = (_detail is not null || (home && _focusedGame.HasValue))
             && _background.Source is not null && mode == "game";
-        var showingOfferArtwork = _screen == "Ofertas" && _storeRoute == ControllerStoreRoute.Detail && _background.Source is not null;
         var coveredByBrowser = _screen is "Navegador" or "Tiendas";
-        var showArtwork = !coveredByBrowser && (showingGameArtwork || showingOfferArtwork);
+        var showArtwork = !coveredByBrowser && showingGameArtwork;
         _background.Visibility = showArtwork ? Visibility.Visible : Visibility.Collapsed;
         if (!showArtwork)
         {
@@ -152,8 +153,8 @@ public sealed partial class ControllerWindow
         }
         else
         {
-            _background.Opacity = showingOfferArtwork ? .92 : _detail is not null ? .96 : 1;
-            _scrim.Opacity = showingOfferArtwork ? .62 : _detail is not null ? .42 : 1;
+            _background.Opacity = _detail is not null ? .96 : 1;
+            _scrim.Opacity = _detail is not null ? .42 : 1;
         }
         var showAmbient = !showArtwork && !coveredByBrowser && mode != "solid";
         _ambientBackground.Opacity = _ambientIntensity switch { "subtle" => .62, "intense" => 1, _ => .82 };
