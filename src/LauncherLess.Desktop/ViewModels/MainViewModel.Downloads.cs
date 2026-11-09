@@ -39,7 +39,6 @@ public sealed partial class MainViewModel
         _gameActions = new GameInstallService(downloads: _downloads);
         QueueSelectedDownloadCommand = new RelayCommand(() => RequestDownloadSelected(), CanQueueSelectedDownload);
         RepairSelectedDownloadCommand = new RelayCommand(() => RequestDownloadSelected("Repair"), CanRepairSelectedDownload);
-        ConnectGogDownloadCommand = new RelayCommand(() => GogAuthenticationRequested?.Invoke(this, EventArgs.Empty));
         DisconnectGogDownloadCommand = new RelayCommand(() => _ = RunDownloadActionAsync(DisconnectGogDownloadsAsync));
         PauseDownloadCommand = new RelayCommand<string>(id => _ = RunDownloadActionAsync(() => _downloads.PauseAsync(id)));
         ResumeDownloadCommand = new RelayCommand<string>(id => _ = RunDownloadActionAsync(() => _downloads.ResumeAsync(id)));
@@ -90,7 +89,6 @@ public sealed partial class MainViewModel
     };
     public RelayCommand QueueSelectedDownloadCommand { get; private set; } = null!;
     public RelayCommand RepairSelectedDownloadCommand { get; private set; } = null!;
-    public RelayCommand ConnectGogDownloadCommand { get; private set; } = null!;
     public RelayCommand DisconnectGogDownloadCommand { get; private set; } = null!;
     public RelayCommand<string> PauseDownloadCommand { get; private set; } = null!;
     public RelayCommand<string> ResumeDownloadCommand { get; private set; } = null!;
@@ -110,8 +108,7 @@ public sealed partial class MainViewModel
     public RelayCommand<string> ScheduleDownloadCommand { get; private set; } = null!;
     public RelayCommand<string> RemoveDownloadScheduleCommand { get; private set; } = null!;
     public RelayCommand ToggleDownloadRateOptionsCommand { get; private set; } = null!;
-    public bool IsGogDownloadConnected { get => _isGogDownloadConnected; private set { if (_isGogDownloadConnected == value) return; _isGogDownloadConnected = value; OnPropertyChanged(); OnPropertyChanged(nameof(GogDownloadButtonLabel)); } }
-    public string GogDownloadButtonLabel => LocalizationService.Translate(IsGogDownloadConnected ? "Cambiar cuenta GOG" : "Conectar cuenta GOG");
+    public bool IsGogDownloadConnected { get => _isGogDownloadConnected; private set { if (_isGogDownloadConnected == value) return; _isGogDownloadConnected = value; OnPropertyChanged(); } }
     public string GogDisconnectButtonLabel => LocalizationService.Translate("Disconnect download access");
     public string DownloadStatus { get => LocalizationService.Translate(_downloadStatus); private set { _downloadStatus = value; OnPropertyChanged(); } }
     public bool IsDownloadQueuePaused { get => _isDownloadQueuePaused; private set { if (_isDownloadQueuePaused == value) return; _isDownloadQueuePaused = value; OnPropertyChanged(); OnPropertyChanged(nameof(DownloadQueuePauseLabel)); } }
@@ -176,7 +173,6 @@ public sealed partial class MainViewModel
         }
     }
     public event EventHandler<DownloadSetupRequestedEventArgs>? DownloadSetupRequested;
-    public event EventHandler? GogAuthenticationRequested;
     public event EventHandler<DownloadScheduleRequestedEventArgs>? DownloadScheduleRequested;
     public event Action<DownloadJob>? DownloadJobChanged;
 

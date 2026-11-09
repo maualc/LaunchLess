@@ -122,7 +122,6 @@ public partial class MainWindow : Window
         _viewModel.AddGameRequested += AddGameRequested;
         _viewModel.DownloadSetupRequested += ViewModel_DownloadSetupRequested;
         _viewModel.DownloadScheduleRequested += ViewModel_DownloadScheduleRequested;
-        _viewModel.GogAuthenticationRequested += ViewModel_GogAuthenticationRequested;
         _viewModel.EditGameRequested += EditGameRequested;
         _viewModel.ManageGroupsRequested += ManageGroupsRequested;
         _viewModel.CoverSizeChanged += ApplyCoverSize;
@@ -193,7 +192,6 @@ public partial class MainWindow : Window
             _viewModel.DownloadJobChanged -= Downloads_JobChanged;
             _viewModel.DownloadSetupRequested -= ViewModel_DownloadSetupRequested;
             _viewModel.DownloadScheduleRequested -= ViewModel_DownloadScheduleRequested;
-            _viewModel.GogAuthenticationRequested -= ViewModel_GogAuthenticationRequested;
             _viewModel.PropertyChanged -= OffersViewModel_PropertyChanged;
             await _viewModel.Downloads.DisposeAsync();
             await _syncCoordinator.DisposeAsync();
@@ -320,11 +318,6 @@ public partial class MainWindow : Window
             MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("Schedule download"),
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
-    }
-
-    private async void ViewModel_GogAuthenticationRequested(object? sender, EventArgs e)
-    {
-        await ConnectGogDownloadsInteractivelyAsync();
     }
 
     private async Task<bool> ConnectGogDownloadsInteractivelyAsync()

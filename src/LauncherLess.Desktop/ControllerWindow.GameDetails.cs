@@ -161,6 +161,8 @@ public sealed partial class ControllerWindow
 
         var actions = new StackPanel { Margin = new Thickness(0, 0, 0, 20) };
         var selectedCopy = game.Copies.FirstOrDefault(copy => copy.Id == _detailPlayCopyId);
+        if (_screen == "Biblioteca" && !_libraryCompatibleOnly && game.Copies.Count == 0)
+            actions.Children.Add(Text("No hay juegos con compatibilidad verificada para este mando.", 17));
         if (game.Copies.Count > 1)
         {
             var copyOptions = game.Copies.Select(copy => (copy.Id.ToString(CultureInfo.InvariantCulture), copy.DisplayLabel)).ToArray();

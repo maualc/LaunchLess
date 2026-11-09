@@ -60,6 +60,7 @@ public sealed partial class ControllerWindow : Window
     private long? _focusedGame;
     private int _page, _generation;
     private bool _partial = true, _closed, _launching, _refreshing, _reducedMotion;
+    private bool _libraryCompatibleOnly = true;
     private bool _startInConsole;
     private bool _consolePaletteLinked = true;
     private string _consoleSurfacePalette = "charcoal";
@@ -68,7 +69,9 @@ public sealed partial class ControllerWindow : Window
     private string _ambientIntensity = "normal";
     private string _ambientMode = "game";
     private const string HomeBackgroundPreferenceKey = "controller.background.homeMode";
+    private const string LibraryCompatibleOnlyPreferenceKey = "controller.library.compatibleOnly";
     private string _homeBackgroundMode = "game";
+    private bool ControllerCompatibilityFilterForCurrentScreen => _screen != "Biblioteca" || _libraryCompatibleOnly;
     private ConsoleAccessibilitySettings _accessibilitySettings = new();
     private readonly SemaphoreSlim _settingsSave = new(1, 1);
     private string _settingsCategory = "";
@@ -199,7 +202,7 @@ public sealed partial class ControllerWindow : Window
                 if (_detail is { } previous)
                 {
                     await _vm.RefreshAsync();
-                    _detail = (await _library.LoadAsync(_partial, _filter)).FirstOrDefault(g => g.Id == previous.Id);
+                    _detail = (await _library.LoadAsync(_partial, _filter, ControllerCompatibilityFilterForCurrentScreen)).FirstOrDefault(g => g.Id == previous.Id);
                     Render();
                 }
                 else await ReloadAsync();
@@ -215,6 +218,7 @@ public sealed partial class ControllerWindow : Window
             try
             {
                 _partial = await _store.GetPreferenceAsync("controller.partial") != "false";
+                _libraryCompatibleOnly = await _store.GetPreferenceAsync(LibraryCompatibleOnlyPreferenceKey) != "false";
                 _startInConsole = await _store.GetPreferenceAsync("controller.startup") == "true";
                 _reducedMotion = await _store.GetPreferenceAsync("controller.reducedMotion") == "true";
                 _accessibilitySettings = await ConsoleAccessibilitySettings.LoadAsync(_store);
@@ -556,7 +560,7 @@ public sealed partial class ControllerWindow : Window
         _refreshing = true; var generation = ++_generation;
         try
         {
-            var result = await _library.LoadAsync(_partial, _filter);
+            var result = await _library.LoadAsync(_partial, _filter, ControllerCompatibilityFilterForCurrentScreen);
             if (_closed || generation != _generation) return;
             if (_detail is { } openDetail)
             {
@@ -588,7 +592,7 @@ public sealed partial class ControllerWindow : Window
                 }
             }
             _games = result.ToList();
-            var signature = string.Join("|", result.Select(g => $"{g.Id}:{g.Title}:{g.IsFavorite}:{g.PlaytimeSeconds}:{string.Join(',', g.Copies.Select(c => c.Id + c.InstallState))}"));
+            var signature = ControllerCompatibilityFilterForCurrentScreen + "|" + string.Join("|", result.Select(g => $"{g.Id}:{g.Title}:{g.IsFavorite}:{g.PlaytimeSeconds}:{string.Join(',', g.Copies.Select(c => c.Id + c.InstallState))}"));
             if (_games.Count > 0 && signature == _lastSignature && _body.Children.Count > 0) return;
             _lastSignature = signature;
             Render();
@@ -680,6 +684,10 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Ofertas") { RenderControllerStore(); return; }
         if (_screen == "Descargas") { RenderDownloads(); return; }
         var games = home ? _games.OrderByDescending(g => g.LastPlayedAtUtc.HasValue).ThenByDescending(g => g.LastPlayedAtUtc).ThenByDescending(g => g.PlaytimeSeconds).ThenBy(g => g.Title).Take(11).ToList() : _games;
+        var pageSize = home ? 12 : LibraryPageSize;
+        var pageCount = Math.Max(1, (games.Count + pageSize - 1) / pageSize);
+        _page = Math.Clamp(_page, 0, pageCount - 1);
+        Button? libraryFilterButton = _screen == "Biblioteca" ? RenderLibraryPager(games.Count, pageCount) : null;
         Grid? libraryLayout = null;
         var libraryCardsRow = 0;
         if (_screen == "Biblioteca" && games.Count > 0)
@@ -709,13 +717,22 @@ public sealed partial class ControllerWindow : Window
         }
         if (games.Count == 0)
         {
-            _body.Children.Add(Text("No hay juegos compatibles para este filtro."));
+            _body.Children.Add(Text(_screen == "Biblioteca" && !_libraryCompatibleOnly
+                ? "No hay juegos que coincidan"
+                : "No hay juegos compatibles para este filtro."));
             _body.Children.Add(Button("Biblioteca completa", () => Go("Biblioteca")));
             _body.Children.Add(Button("Limpiar filtros", () => { _filter = new("current", "Biblioteca"); Go("Biblioteca"); }));
-            _body.Children.Add(Button("Revisar juegos en el escritorio", () => _desktop(0))); FocusFirst(_body); return;
+            _body.Children.Add(Button("Revisar juegos en el escritorio", () => _desktop(0)));
+            if (libraryFilterButton is not null)
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+                {
+                    if (!_closed && _screen == "Biblioteca" && _games.Count == 0 && _modal is null)
+                        libraryFilterButton.Focus();
+                }));
+            else FocusFirst(_body);
+            return;
         }
         // Only materialize one viewport-sized page; stable IDs preserve focus across pages.
-        var pageSize = home ? 12 : LibraryPageSize; _page = Math.Clamp(_page, 0, (games.Count - 1) / pageSize);
         var homeCoverBase = Math.Clamp(Width * .066, 84, 130) * 1.1;
         var coverExpansion = home ? homeCoverBase * .25 : 0;
         Panel row = _screen == "Inicio" ? new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10 + coverExpansion, 12, 10 + coverExpansion, 12 + coverExpansion) } : new UniformGrid { Columns = LibraryColumns, Rows = LibraryRows, Margin = new Thickness(8, 5, 8, 15) };
@@ -745,7 +762,10 @@ public sealed partial class ControllerWindow : Window
             {
                 var title = new TextBlock { Text = game.Title, FontSize = 21, MinHeight = 32, MaxHeight = 32 * LibraryTextScale, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 8, 4, 2) };
                 Grid.SetRow(title, 1); cardLayout!.Children.Add(title);
-                var metadata = new TextBlock { Text = game.CopiesLabel + " · " + game.PlaytimeLabel, FontSize = 15, MaxHeight = 22 * LibraryTextScale, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 0, 4, 6) };
+                var metadataLabel = string.IsNullOrWhiteSpace(game.CopiesLabel)
+                    ? game.PlaytimeLabel
+                    : game.CopiesLabel + " · " + game.PlaytimeLabel;
+                var metadata = new TextBlock { Text = metadataLabel, FontSize = 15, MaxHeight = 22 * LibraryTextScale, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 0, 4, 6) };
                 metadata.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
                 Grid.SetRow(metadata, 2); cardLayout.Children.Add(metadata);
             }
@@ -777,30 +797,44 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Inicio") _body.Children.Add(new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
         else if (libraryLayout is not null) { Grid.SetRow(row, libraryCardsRow); libraryLayout.Children.Add(row); }
         else _body.Children.Add(row);
-        if (_screen == "Biblioteca")
-        {
-            var paging = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var previous = IconButton("Página anterior", () => ChangeLibraryPage(-1));
-            previous.IsEnabled = _page > 0;
-            paging.Children.Add(previous);
-            var pageLabel = Text(LocalizationService.Format("{0} juegos · página {1} / {2}", games.Count, _page + 1, (games.Count + pageSize - 1) / pageSize), 19);
-            pageLabel.VerticalAlignment = VerticalAlignment.Center; pageLabel.Margin = new Thickness(8, 0, 18, 8);
-            paging.Children.Add(pageLabel);
-            var next = IconButton("Página siguiente", () => ChangeLibraryPage(1));
-            next.IsEnabled = (_page + 1) * pageSize < games.Count;
-            paging.Children.Add(next);
-            _libraryPager.Children.Add(paging); _libraryPager.Visibility = Visibility.Visible;
-        }
         if (home) { _homeInfo.Margin = new Thickness(22, Math.Clamp(Height * .15, 60, 170), 0, 0); _homeInfo.MaxWidth = Math.Max(400, Width * .48); _homeInfo.HorizontalAlignment = HorizontalAlignment.Left; _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White); _body.Children.Add(_homeInfo); }
         var chosen = _covers.FirstOrDefault(c => (long)c.Tag == _focusedGame) ?? _covers[0];
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (!_closed && _modal is null) chosen.Focus(); }));
     }
+
+    private Button RenderLibraryPager(int gameCount, int pageCount)
+    {
+        var paging = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var filters = IconButton("Filtros", ShowControllerLibraryFilters);
+        filters.Tag = "console-library-compatibility-filter";
+        filters.SetResourceReference(ForegroundProperty, _libraryCompatibleOnly ? "AccentBrush" : "TextBrush");
+        AutomationProperties.SetItemStatus(filters, LocalizationService.Translate(_libraryCompatibleOnly ? "Compatible con mando" : "Todos los juegos"));
+        paging.Children.Add(filters);
+
+        var previous = IconButton("Página anterior", () => ChangeLibraryPage(-1));
+        previous.IsEnabled = _page > 0;
+        paging.Children.Add(previous);
+
+        var pageLabel = Text($"{_page + 1}/{pageCount}", 19);
+        pageLabel.VerticalAlignment = VerticalAlignment.Center;
+        pageLabel.Margin = new Thickness(8, 0, 18, 8);
+        AutomationProperties.SetName(pageLabel, LocalizationService.Format("{0} juegos · página {1} / {2}", gameCount, _page + 1, pageCount));
+        paging.Children.Add(pageLabel);
+
+        var next = IconButton("Página siguiente", () => ChangeLibraryPage(1));
+        next.IsEnabled = _page + 1 < pageCount;
+        paging.Children.Add(next);
+        _libraryPager.Children.Add(paging);
+        _libraryPager.Visibility = Visibility.Visible;
+        return filters;
+    }
+
     private void Preview(Game game) => PreviewGame(game);
     private async Task LaunchAsync(Game game, GameCopy copy)
     {
         if (_launching) return;
         if (!ControllerLibraryService.Eligible(await _library.SupportAsync(copy), _partial)) throw new InvalidOperationException("Esta copia ya no tiene compatibilidad confirmada.");
-        var current = (await _library.LoadAsync(_partial, _filter)).FirstOrDefault(g => g.Id == game.Id);
+        var current = (await _library.LoadAsync(_partial, _filter, ControllerCompatibilityFilterForCurrentScreen)).FirstOrDefault(g => g.Id == game.Id);
         var target = current?.Copies.FirstOrDefault(c => c.Id == copy.Id);
         if (current is null || target is null) throw new InvalidOperationException("La copia ha cambiado. Actualiza la biblioteca.");
         _vm.SelectedGame = current; _vm.SelectedGameCopy = target; _launching = true;
@@ -932,6 +966,54 @@ public sealed partial class ControllerWindow : Window
             panel.Children.Add(Button("Limpiar filtros", () => { _filter = new("current", "Biblioteca"); Dismiss(); Go("Biblioteca"); })); ShowModal(panel);
         });
     }
+
+    private void ShowControllerLibraryFilters()
+    {
+        if (_screen != "Biblioteca") return;
+        var panel = new StackPanel();
+        panel.Children.Add(Text("Filtros", 28));
+        Button? selectedOption = null;
+
+        void AddOption(string id, string label, bool compatibleOnly)
+        {
+            var isSelected = _libraryCompatibleOnly == compatibleOnly;
+            var option = Button(LocalizationService.Translate(label) + (isSelected ? "  ✓" : ""),
+                () => _ = Safe(() => SetLibraryCompatibilityFilterAsync(compatibleOnly)), translate: false);
+            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleActionRow(option, UsesModernConsolePresentation);
+            option.MinHeight = 64;
+            option.Margin = new Thickness(0, 0, 0, 8);
+            option.Tag = "library-compatibility-filter:" + id;
+            AutomationProperties.SetName(option, LocalizationService.Translate(label));
+            if (isSelected) selectedOption = option;
+            panel.Children.Add(option);
+        }
+
+        AddOption("all", "Todos los juegos", compatibleOnly: false);
+        AddOption("compatible", "Compatible con mando", compatibleOnly: true);
+        ShowSelectorPopup(panel, System.Windows.Input.Keyboard.FocusedElement as FrameworkElement, selectedOption);
+    }
+
+    private async Task SetLibraryCompatibilityFilterAsync(bool compatibleOnly)
+    {
+        if (_libraryCompatibleOnly == compatibleOnly)
+        {
+            Dismiss();
+            return;
+        }
+
+        await _store.SetPreferenceAsync(LibraryCompatibleOnlyPreferenceKey, compatibleOnly ? "true" : "false");
+        _libraryCompatibleOnly = compatibleOnly;
+        _page = 0;
+        _focusedGame = null;
+        Dismiss();
+        if (_refreshing)
+        {
+            _generation++;
+            _refreshing = false;
+        }
+        await ReloadAsync();
+    }
+
     private Button CreateConsoleBackRow(Action action)
     {
         var button = Button("Volver", action);
@@ -1299,8 +1381,30 @@ public sealed partial class ControllerWindow : Window
         if (_modal is null && focused is Button { Tag: long } cover && _screen == "Biblioteca" && action is ControllerAction.Left or ControllerAction.Right)
         {
             var index = _covers.IndexOf(cover);
-            if (action == ControllerAction.Right && index == _covers.Count - 1 && (_page + 1) * LibraryPageSize < _games.Count) { _page++; _focusedGame = _games[_page * LibraryPageSize].Id; Render(); return; }
-            if (action == ControllerAction.Left && index == 0 && _page > 0) { _page--; _focusedGame = _games[Math.Min(_games.Count - 1, _page * LibraryPageSize + LibraryPageSize - 1)].Id; Render(); return; }
+            if (index >= 0)
+            {
+                var columns = LibraryColumns;
+                var row = index / columns;
+                var column = index % columns;
+                var pageSize = LibraryPageSize;
+                if (action == ControllerAction.Right && (column == columns - 1 || index == _covers.Count - 1)
+                    && (_page + 1) * pageSize < _games.Count)
+                {
+                    _page++;
+                    var targetIndex = Math.Min(_games.Count - 1, _page * pageSize + row * columns);
+                    _focusedGame = _games[targetIndex].Id;
+                    Render();
+                    return;
+                }
+                if (action == ControllerAction.Left && column == 0 && _page > 0)
+                {
+                    _page--;
+                    var targetIndex = Math.Min(_games.Count - 1, _page * pageSize + row * columns + columns - 1);
+                    _focusedGame = _games[targetIndex].Id;
+                    Render();
+                    return;
+                }
+            }
         }
         if (focused is ComboBox selectedCombo && action == ControllerAction.Confirm)
         { selectedCombo.SelectedIndex = (selectedCombo.SelectedIndex + 1) % Math.Max(1, selectedCombo.Items.Count); return; }
@@ -1460,8 +1564,6 @@ public sealed partial class ControllerWindow : Window
             divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
             queueActions.Children.Add(divider);
         }
-        AddQueueAction("downloads:gog", _vm.IsGogDownloadConnected ? "Cambiar cuenta GOG" : "Conectar cuenta GOG", "Conexiones",
-            () => _vm.ConnectGogDownloadCommand.Execute(null));
         if (_vm.IsGogDownloadConnected)
             AddQueueAction("downloads:gog-disconnect", "Disconnect download access", "Conexiones",
                 () => _vm.DisconnectGogDownloadCommand.Execute(null));

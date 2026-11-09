@@ -16,10 +16,10 @@ public sealed class ControllerLibraryService(LibraryStore store)
         return VerifiedControllerCatalog.Resolve(copy, await store.GetControllerPreferencesAsync());
     }
     public static bool Eligible(ControllerSupport support, bool partial) => support == ControllerSupport.Full || partial && support == ControllerSupport.Partial;
-    public Task<IReadOnlyList<Game>> LoadAsync(bool partial, ControllerFilter filter) =>
-        Task.Run(() => LoadCoreAsync(partial, filter));
+    public Task<IReadOnlyList<Game>> LoadAsync(bool partial, ControllerFilter filter, bool compatibleOnly = true) =>
+        Task.Run(() => LoadCoreAsync(partial, filter, compatibleOnly));
 
-    private async Task<IReadOnlyList<Game>> LoadCoreAsync(bool partial, ControllerFilter filter)
+    private async Task<IReadOnlyList<Game>> LoadCoreAsync(bool partial, ControllerFilter filter, bool compatibleOnly)
     {
         var games = await store.GetGamesAsync("", filter.Hidden ? "hidden" : "all", LibraryStore.AllCollectionsId);
         var availableCollections = filter.CollectionId.HasValue
@@ -30,13 +30,18 @@ public sealed class ControllerLibraryService(LibraryStore store)
         foreach (var game in games)
         {
             var copies = new List<GameCopy>();
+            var matchingCopies = 0;
             foreach (var copy in game.Copies)
             {
-                if (copy.IsRetired) continue;
+                if (copy.IsRetired
+                    || filter.Provider.Length > 0 && filter.Provider != copy.Store
+                    || filter.Installed && !copy.IsInstalled) continue;
+                matchingCopies++;
                 var support = VerifiedControllerCatalog.Resolve(copy, preferences);
-                if (Eligible(support, partial) && (filter.Provider.Length == 0 || filter.Provider == copy.Store) && (!filter.Installed || copy.IsInstalled)) copies.Add(copy);
+                if (Eligible(support, partial)) copies.Add(copy);
             }
-            if (copies.Count == 0 || filter.Favorites && !game.IsFavorite || collection is not null && !collection.GameIds.Contains(game.Id)
+            if ((compatibleOnly ? copies.Count == 0 : matchingCopies == 0)
+                || filter.Favorites && !game.IsFavorite || collection is not null && !collection.GameIds.Contains(game.Id)
                 || !game.Title.Contains(filter.Search, StringComparison.CurrentCultureIgnoreCase)) continue;
             result.Add(game with { AvailableCopies = copies });
         }
