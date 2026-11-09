@@ -39,7 +39,12 @@ public sealed class NotNullToVisibilityConverter : IValueConverter
 public sealed class EmptyCollectionToVisibilityConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
-        value is ICollection collection && collection.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        value switch
+        {
+            int count => count > 0 ? Visibility.Collapsed : Visibility.Visible,
+            ICollection collection => collection.Count > 0 ? Visibility.Collapsed : Visibility.Visible,
+            _ => Visibility.Visible
+        };
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
         throw new NotSupportedException();

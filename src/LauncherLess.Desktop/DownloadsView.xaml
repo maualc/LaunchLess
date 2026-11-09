@@ -346,7 +346,7 @@
           <StackPanel>
             <ItemsControl ItemsSource="{Binding HistoryDownloadJobs}" ItemTemplate="{StaticResource HistoryJobTemplate}" />
             <TextBlock Text="{loc:Loc Key=T_a2001fd8952c62e49458}" Foreground="{DynamicResource MutedBrush}" Margin="8,9"
-                       Visibility="{Binding HistoryDownloadJobs, Converter={StaticResource EmptyCollectionVisibility}}" />
+                       Visibility="{Binding HistoryDownloadJobs.Count, Converter={StaticResource EmptyCollectionVisibility}}" />
           </StackPanel>
         </Expander>
       </StackPanel>

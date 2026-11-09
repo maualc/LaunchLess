@@ -1647,8 +1647,9 @@ public sealed partial class ControllerWindow : Window
         foreach (var job in _vm.AttentionDownloadJobs.ToArray()) AddDownloadJobRow(job, "attention");
 
         var historyToggle = Button(LocalizationService.Format(_downloadsHistoryExpanded ? "Hide history ({0})" : "History ({0})", _vm.HistoryDownloadJobs.Count),
-            () => { _downloadsHistoryExpanded = !_downloadsHistoryExpanded; RememberDownloadFocus(); RenderDownloads(); }, translate: false);
+            () => { _downloadsHistoryExpanded = !_downloadsHistoryExpanded; _downloadFocusTag = "downloads:history"; Render(); }, translate: false);
         historyToggle.Tag = "downloads:history";
+        historyToggle.GotKeyboardFocus += (_, _) => _downloadFocusTag = "downloads:history";
         _body.Children.Add(historyToggle);
         if (_downloadsHistoryExpanded)
             foreach (var job in _vm.HistoryDownloadJobs.ToArray()) AddDownloadJobRow(job, "history");

@@ -3722,7 +3722,7 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_7d9eb7acb13e24625c40" xml:space="preserve"><value>Close</value></data>
   <data name="T_c66feb5eb8f217c76bfb" xml:space="preserve"><value>Move up</value></data>
   <data name="T_40bb50da160cdc21d602" xml:space="preserve"><value>Move down</value></data>
-  <data name="T_1e7e62f999a85f84598c" xml:space="preserve"><value>History ({0})</value></data>
+  <data name="T_1e7e62f999a85f84598c" xml:space="preserve"><value>Show history ({0})</value></data>
   <data name="T_93d00740fa7178ef0d1f" xml:space="preserve"><value>Hide history ({0})</value></data>
 
   <data name="T_37b345555d7ea6c1724d" xml:space="preserve"><value>Downloading</value></data>
