@@ -57,13 +57,7 @@ internal sealed class AppDialogWindow : Window
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
-        var close = new Button { Content = "×", Width = 38, Height = 32, ToolTip = LocalizationService.Translate("Cerrar ventana") };
-        AutomationProperties.SetName(close, LocalizationService.Translate("Cerrar ventana"));
-        close.SetResourceReference(StyleProperty, "CloseWindowButton");
-        close.Click += (_, _) => Close();
-        DockPanel.SetDock(close, Dock.Right); header.Children.Add(close);
-        header.Children.Add(new TextBlock { Text = Title, FontSize = 23, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+        var header = DialogWindowAppearance.CreateHeader(Title, Close);
         header.MouseLeftButtonDown += (_, e) => { if (e.ButtonState == MouseButtonState.Pressed && e.OriginalSource is not Button) DragMove(); };
         root.Children.Add(header);
         var text = new TextBlock { Text = LocalizationService.Translate(message), TextWrapping = TextWrapping.Wrap, FontSize = 15, Margin = new Thickness(0, 0, 0, 12) };
