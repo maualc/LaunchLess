@@ -323,7 +323,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception error)
         {
-            MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("Descargas"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("Descargas"), AppDialogButtons.OK, AppDialogKind.Warning);
         }
     }
 
@@ -337,8 +337,8 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception error)
         {
-            MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("Schedule download"),
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("Schedule download"),
+                AppDialogButtons.OK, AppDialogKind.Warning);
         }
     }
 
@@ -354,7 +354,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { return false; }
         catch (Exception error)
         {
-            MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("Conectar cuenta GOG"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("Conectar cuenta GOG"), AppDialogButtons.OK, AppDialogKind.Warning);
             return false;
         }
     }
@@ -651,7 +651,7 @@ public partial class MainWindow : Window
     private async void DeleteLibraryPresentation_Click(object sender, RoutedEventArgs e)
     {
         if (SavedLibraryPresentationCombo.SelectedItem is not LibraryPresentationPreset preset) return;
-        if (MessageBox.Show(this, LocalizationService.Format("¿Eliminar la presentación {0}?", preset.Name), LocalizationService.Translate("Eliminar presentación"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (!DialogService.Confirm(this, LocalizationService.Format("¿Eliminar la presentación {0}?", preset.Name), "Eliminar presentación", "Eliminar")) return;
         var index = _savedLibraryPresentations.FindIndex(item => item.Id == preset.Id);
         _savedLibraryPresentations.RemoveAt(index);
         if (!await SaveLibraryPresentationsAsync()) { _savedLibraryPresentations.Insert(index, preset); return; }
@@ -824,7 +824,7 @@ public partial class MainWindow : Window
         }
         catch (Exception error)
         {
-            MessageBox.Show(this, error.Message, LocalizationService.Translate("Could not change folder"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            DialogService.Show(this, error.Message, LocalizationService.Translate("Could not change folder"), AppDialogButtons.OK, AppDialogKind.Warning);
         }
     }
 
@@ -1301,7 +1301,7 @@ public partial class MainWindow : Window
         catch (Exception error)
         {
             LocalizationService.SetLanguage(previousCode);
-            MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudo guardar el idioma"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudo guardar el idioma"), AppDialogButtons.OK, AppDialogKind.Warning);
         }
     }
 
@@ -1328,7 +1328,7 @@ public partial class MainWindow : Window
     {
         if (!IsLoaded || _loadingSettings) return;
         try { StartupRegistryService.SetEnabled(StartWithWindowsToggle.IsChecked == true, StartInTrayToggle.IsChecked == true); }
-        catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo cambiar el inicio de Windows", MessageBoxButton.OK, MessageBoxImage.Warning); StartWithWindowsToggle.IsChecked = StartupRegistryService.IsEnabled(); }
+        catch (Exception error) { DialogService.Show(this, error.Message, "No se pudo cambiar el inicio de Windows", AppDialogButtons.OK, AppDialogKind.Warning); StartWithWindowsToggle.IsChecked = StartupRegistryService.IsEnabled(); }
         await _store.SetPreferenceAsync("startup.enabled", StartWithWindowsToggle.IsChecked == true ? "true" : "false");
     }
 
@@ -1338,7 +1338,7 @@ public partial class MainWindow : Window
         await _store.SetPreferenceAsync("startup.tray", StartInTrayToggle.IsChecked == true ? "true" : "false");
         if (StartWithWindowsToggle.IsChecked == true)
             try { StartupRegistryService.SetEnabled(true, StartInTrayToggle.IsChecked == true); }
-            catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo actualizar el inicio de Windows", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception error) { DialogService.Show(this, error.Message, "No se pudo actualizar el inicio de Windows", AppDialogButtons.OK, AppDialogKind.Warning); }
     }
 
     private async void ResetSettings_Click(object sender, RoutedEventArgs e)
@@ -1346,7 +1346,7 @@ public partial class MainWindow : Window
         var resetMessage = _savedLibraryPresentations.Count > 0
             ? "¿Restaurar todos los ajustes? También se eliminarán las presentaciones de biblioteca guardadas."
             : "¿Restaurar los ajustes predeterminados de la aplicación?";
-        if (MessageBox.Show(this, LocalizationService.Translate(resetMessage), LocalizationService.Translate("Restaurar ajustes"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (!DialogService.Confirm(this, LocalizationService.Translate(resetMessage), "Restaurar ajustes", "Restaurar ajustes")) return;
         _loadingSettings = true;
         _viewModel.CoverSizePreference = "medium";
         _viewModel.DensityPreference = "comfortable";
@@ -1401,7 +1401,7 @@ public partial class MainWindow : Window
         _viewModel.EpicOnlyInstalled = false;
         _loadingSettings = false;
         try { StartupRegistryService.SetEnabled(false, false); }
-        catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo cambiar el inicio de Windows", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception error) { DialogService.Show(this, error.Message, "No se pudo cambiar el inicio de Windows", AppDialogButtons.OK, AppDialogKind.Warning); }
         await _store.SetPreferenceAsync("sync.enabled", "true");
         await _store.SetPreferenceAsync("sync.intervalHours", "4");
         await _store.SetPreferenceAsync("sync.paused", "false");
@@ -1478,7 +1478,7 @@ public partial class MainWindow : Window
             _viewModel.SetStatusMessage("Copia de seguridad exportada. Incluye juegos, sesiones, logros, preferencias e imágenes personalizadas manuales; las cuentas deben volver a conectarse al restaurarla.");
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error) { MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudo exportar la copia"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception error) { DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudo exportar la copia"), AppDialogButtons.OK, AppDialogKind.Warning); }
     }
 
     private async void ImportBackup_Click(object sender, RoutedEventArgs e)
@@ -1489,19 +1489,19 @@ public partial class MainWindow : Window
         {
             var preview = await _backupService.InspectAsync(dialog.FileName);
             if (_exitCancellation.IsCancellationRequested) return;
-            var details = LocalizationService.Format("Copia {0} · {1}\n{2} juegos · {3} copias · {4} sesiones · {5} logros · esquema {6}.\n\nSí: reemplazar la biblioteca actual.\nNo: combinarla con la biblioteca actual.\nCancelar: no cambiar nada.",
+            var details = LocalizationService.Format("Copia {0} · {1}\n{2} juegos · {3} copias · {4} sesiones · {5} logros · esquema {6}.\n\nElige si quieres reemplazar la biblioteca actual o combinarla con esta copia.",
                 preview.ApplicationVersion, preview.CreatedAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture),
                 preview.Games.ToString("N0", CultureInfo.CurrentCulture), preview.Copies.ToString("N0", CultureInfo.CurrentCulture),
                 preview.Sessions.ToString("N0", CultureInfo.CurrentCulture), preview.Achievements.ToString("N0", CultureInfo.CurrentCulture), preview.SchemaVersion);
-            var choice = MessageBox.Show(this, details, LocalizationService.Translate("Restaurar copia de seguridad"), MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
-            if (choice == MessageBoxResult.Cancel) return;
-            if (choice == MessageBoxResult.No)
+            var choice = DialogService.Show(this, details, LocalizationService.Translate("Restaurar copia de seguridad"), AppDialogButtons.ReplaceMergeCancel, AppDialogKind.Question);
+            if (choice is not (AppDialogResult.Replace or AppDialogResult.Merge)) return;
+            if (choice == AppDialogResult.Merge)
             {
                 var merge = await _backupService.InspectMergeAsync(dialog.FileName);
                 if (_exitCancellation.IsCancellationRequested) return;
                 if (merge.GroupingConflicts > 0)
                 {
-                    MessageBox.Show(this, LocalizationService.Format("La copia contiene {0} juego(s) cuyas copias corresponden a varios grupos de esta biblioteca. No se han cambiado datos; separa o agrupa esas copias y vuelve a revisar el respaldo.", merge.GroupingConflicts), LocalizationService.Translate("Hay grupos incompatibles"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                    DialogService.Show(this, LocalizationService.Format("La copia contiene {0} juego(s) cuyas copias corresponden a varios grupos de esta biblioteca. No se han cambiado datos; separa o agrupa esas copias y vuelve a revisar el respaldo.", merge.GroupingConflicts), LocalizationService.Translate("Hay grupos incompatibles"), AppDialogButtons.OK, AppDialogKind.Warning);
                     return;
                 }
                 var conflictExamples = merge.ExampleTitleConflicts.Count == 0 ? "" : "\n\n" + LocalizationService.Format("Títulos distintos:\n{0}", string.Join("\n", merge.ExampleTitleConflicts));
@@ -1509,13 +1509,13 @@ public partial class MainWindow : Window
                     merge.NewGames.ToString("N0", CultureInfo.CurrentCulture), merge.MatchingGames.ToString("N0", CultureInfo.CurrentCulture),
                     merge.TitleConflicts.ToString("N0", CultureInfo.CurrentCulture), merge.CoverConflicts.ToString("N0", CultureInfo.CurrentCulture),
                     merge.MetadataConflicts.ToString("N0", CultureInfo.CurrentCulture), merge.NewSessions.ToString("N0", CultureInfo.CurrentCulture), conflictExamples);
-                if (MessageBox.Show(this, mergeDetails, LocalizationService.Translate("Vista previa de la combinación"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                if (!DialogService.Confirm(this, mergeDetails, "Vista previa de la combinación", "Combinar")) return;
             }
             await _viewModel.StopDownloadsForLibraryMaintenanceAsync();
             try
             {
                 await using var maintenance = await EnterBackupMaintenanceAsync(_exitCancellation.Token);
-                if (choice == MessageBoxResult.Yes)
+                if (choice == AppDialogResult.Replace)
                 {
                     await _backupService.RestoreReplaceAsync(dialog.FileName);
                     await _viewModel.InvalidateEpicSessionAfterLibraryReplaceAsync(CancellationToken.None);
@@ -1523,14 +1523,14 @@ public partial class MainWindow : Window
                 else await _backupService.RestoreMergeAsync(dialog.FileName);
                 await _viewModel.LoadAsync();
                 await LoadSettingsControlsAsync();
-                _viewModel.SetStatusMessage(choice == MessageBoxResult.Yes
+                _viewModel.SetStatusMessage(choice == AppDialogResult.Replace
                     ? "Biblioteca restaurada. Las cuentas están desconectadas; vuelve a conectarlas y verifica las rutas instaladas. Se creó una copia automática anterior a la restauración."
                     : "Biblioteca combinada. Se conservaron tus cuentas y agrupaciones actuales; se creó una copia automática anterior al cambio.");
             }
             finally { await _viewModel.RestartDownloadsAfterLibraryMaintenanceAsync(CancellationToken.None); }
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo restaurar la copia", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception error) { DialogService.Show(this, error.Message, "No se pudo restaurar la copia", AppDialogButtons.OK, AppDialogKind.Warning); }
     }
 
     private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
@@ -1773,7 +1773,7 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception exception)
         {
-            MessageBox.Show(this, LocalizationService.Translate(exception.Message), LocalizationService.Translate("No se pudo guardar el juego"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            DialogService.Show(this, LocalizationService.Translate(exception.Message), LocalizationService.Translate("No se pudo guardar el juego"), AppDialogButtons.OK, AppDialogKind.Warning);
         }
     }
 

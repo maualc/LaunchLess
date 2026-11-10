@@ -23,10 +23,10 @@
         <Button Content="{loc:Loc Key=T_epic_code_step}" Style="{StaticResource SecondaryButton}" Click="OpenCode_Click" HorizontalAlignment="Left" Margin="0,0,0,8" />
         <PasswordBox x:Name="CodeInput" AutomationProperties.Name="{loc:Loc Key=T_c40245f46cd9294bc552}" />
       </StackPanel>
-      <TextBlock x:Name="StatusText" Text="{loc:Loc Key=T_9d19e59f4f5c8f3a1739}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,9,0,0" />
+      <TextBlock x:Name="StatusText" Text="{loc:Loc Key=T_9d19e59f4f5c8f3a1739}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,9,0,0" AutomationProperties.LiveSetting="Polite" />
     </StackPanel>
     <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
-      <Button Content="{loc:Loc Key=T_bb9dbb406dcbd5248bab}" Style="{StaticResource SecondaryButton}" Click="Cancel_Click" Margin="0,0,10,0" />
+      <Button Content="{loc:Loc Key=T_bb9dbb406dcbd5248bab}" Style="{StaticResource SecondaryButton}" Click="Cancel_Click" IsCancel="True" Margin="0,0,10,0" />
       <Button x:Name="ConnectButton" Content="{loc:Loc Key=T_f55b5b9eb48e88d3d62d}" Style="{StaticResource PrimaryButton}" Click="Connect_Click" IsDefault="True" Visibility="Collapsed" />
     </StackPanel>
   </Grid>

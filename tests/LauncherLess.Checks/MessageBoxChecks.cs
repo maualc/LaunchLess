@@ -1,69 +1,92 @@
 using LauncherLess.Desktop.Services;
-using System.Runtime.InteropServices;
-using System.Text;
+using System.IO;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Threading;
 
 internal static partial class Program
 {
     private static int RunMessageBoxChecks()
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        var owner = new Window { Width = 240, Height = 120, ShowInTaskbar = false };
+        var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
+        var start = xaml.IndexOf("<Application.Resources>", StringComparison.Ordinal) + "<Application.Resources>".Length;
+        app.Resources = (ResourceDictionary)XamlReader.Parse(
+            "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">"
+            + xaml[start..xaml.IndexOf("</Application.Resources>", StringComparison.Ordinal)] + "</ResourceDictionary>");
+        var owner = new Window { Width = 300, Height = 180, ShowInTaskbar = false, Content = new Button { Content = "Owner" } };
         owner.Show();
-        var threadId = GetCurrentThreadId();
+        DesktopAccessibilityService.Apply(owner, 150, true, true);
         try
         {
             foreach (var language in new[] { "en-US", "es-ES" })
             {
                 LocalizationService.SetLanguage(language);
-                var message = "Remove imported games";
-                VerifyDialog(() => LocalizationMessageBox.Show(owner, message), MessageBoxResult.OK);
-                VerifyDialog(() => LocalizationMessageBox.Show(owner, message, message), MessageBoxResult.OK);
-                VerifyDialog(() => LocalizationMessageBox.Show(owner, message, message, MessageBoxButton.YesNo), MessageBoxResult.No);
-                // Exercise both responses of the overload used by Remove imports.
-                foreach (var response in new[] { MessageBoxResult.No, MessageBoxResult.Yes })
-                    VerifyDialog(() => LocalizationMessageBox.Show(owner,
-                        LocalizationService.Format("Remove imported {0} games from the library? Installed files will be kept. Copies from other platforms will remain.", "Steam"),
-                        message, MessageBoxButton.YesNo, MessageBoxImage.Question), response);
-                VerifyDialog(() => LocalizationMessageBox.Show(message, message, MessageBoxButton.OK, MessageBoxImage.Information), MessageBoxResult.OK);
+                VerifyDialog(AppDialogButtons.OK, AppDialogResult.OK, "Aceptar", false);
+                VerifyDialog(AppDialogButtons.YesNo, AppDialogResult.No, "No", false);
+                VerifyDialog(AppDialogButtons.ReplaceMergeCancel, AppDialogResult.Replace, "Reemplazar", false);
+                VerifyDialog(AppDialogButtons.ReplaceMergeCancel, AppDialogResult.Cancel, "", true);
             }
-            Console.WriteLine($"PASS: {_checks} message box checks.");
+            var browser = new Border();
+            var popup = new Window { Owner = owner, Title = "Synthetic browser", Width = 400, Height = 300, ShowInTaskbar = false };
+            popup.Content = DialogWindowAppearance.BrowserSurface(browser, popup.Title, popup.Close);
+            DialogWindowAppearance.Apply(popup);
+            popup.Show(); popup.UpdateLayout();
+            Check(ReferenceEquals(((Grid)popup.Content).Children[1], browser) && popup.Owner == owner,
+                "The browser popup retains its original view inside an owned themed window");
+            Descendants(popup).OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(!popup.IsVisible, "The browser popup close control closes only its own window");
+            Console.WriteLine($"PASS: {_checks} application dialog checks.");
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         finally { owner.Close(); app.Shutdown(); }
 
-        void VerifyDialog(Func<MessageBoxResult> show, MessageBoxResult response)
+        void VerifyDialog(AppDialogButtons buttons, AppDialogResult expected, string label, bool escape)
         {
-            var found = false;
-            Console.WriteLine($"Checking {response} dialog in {LocalizationService.CurrentCode}...");
-            // Native message boxes pump messages while Show blocks the UI thread.
-            // Restrict automation to dialogs on this test's thread.
-            using var timer = new System.Threading.Timer(_ => EnumThreadWindows(threadId, (window, _) =>
+            var observed = false;
+            Button? lateButton = null;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+            timer.Tick += (_, _) =>
             {
-                var className = new StringBuilder(64);
-                GetClassName(window, className, className.Capacity);
-                if (className.ToString() == "#32770")
+                var window = app.Windows.OfType<AppDialogWindow>().SingleOrDefault();
+                if (window is null || !window.IsVisible) return;
+                if (lateButton is null)
                 {
-                    found = true;
-                    PostMessage(GetDlgItem(window, (int)response), 0x00F5, IntPtr.Zero, IntPtr.Zero); // BM_CLICK
+                    lateButton = new Button { Content = "Late control" };
+                    ((Grid)window.Content).Children.OfType<WrapPanel>().Single().Children.Add(lateButton);
+                    window.UpdateLayout();
+                    return;
                 }
-                return true;
-            }, IntPtr.Zero), null, 100, 100);
-            var result = show();
-            Check(found && result == response, $"Native dialog returns {response} in {LocalizationService.CurrentCode}");
+                if (!lateButton.IsLoaded) return;
+                timer.Stop();
+                var controls = Descendants(window).OfType<Button>().ToArray();
+                Check(window.Owner == owner && window.Background is not null && controls.Length > 0,
+                    "The application dialog uses its owner, theme and application controls");
+                Check(controls.All(button => ReferenceEquals(button.FocusVisualStyle, ((Button)owner.Content).FocusVisualStyle)), "Dialog controls inherit reinforced focus: " + string.Join(", ", controls.Where(button => !ReferenceEquals(button.FocusVisualStyle, ((Button)owner.Content).FocusVisualStyle)).Select(button => button.Content)));
+                var heading = Descendants(window).OfType<TextBlock>().Single(text => text.Text == "Synthetic dialog");
+                DesktopAccessibilityService.Apply(owner, 125, false, true);
+                Check(Math.Abs(heading.FontSize - 28.75) < .01, "A secondary window follows accessibility changes while it is open");
+                DesktopAccessibilityService.Apply(owner, 150, true, true);
+                if (buttons == AppDialogButtons.ReplaceMergeCancel)
+                    Check(controls.Single(button => button.IsDefault).Content?.ToString() == LocalizationService.Translate("Cancelar"),
+                        "Restoring a backup defaults to cancellation");
+                observed = true;
+                if (escape)
+                {
+                    var source = PresentationSource.FromVisual(window)!;
+                    window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                }
+                else
+                    controls.Single(button => Equals(button.Content, LocalizationService.Translate(label))).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            };
+            timer.Start();
+            var result = DialogService.Show(owner, "A long synthetic message", "Synthetic dialog", buttons, AppDialogKind.Question);
+            timer.Stop();
+            Check(observed && result == expected, $"The themed dialog returns {expected} in {languageName()}");
         }
+        static string languageName() => LocalizationService.CurrentCode;
     }
-
-    private delegate bool DialogWindowCallback(IntPtr window, IntPtr parameter);
-    [DllImport("kernel32.dll")]
-    private static extern uint GetCurrentThreadId();
-    [DllImport("user32.dll")]
-    private static extern bool EnumThreadWindows(uint threadId, DialogWindowCallback callback, IntPtr parameter);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetClassName(IntPtr window, StringBuilder name, int count);
-    [DllImport("user32.dll")]
-    private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
-    [DllImport("user32.dll")]
-    private static extern IntPtr GetDlgItem(IntPtr dialog, int id);
 }

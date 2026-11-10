@@ -3994,4 +3994,23 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_238fdd54471b7413f92c" xml:space="preserve"><value>The download queue stopped safely. Resolve the issue, then retry the queue.</value></data>
   <data name="T_bbf575cc03e182f390c5" xml:space="preserve"><value>Retry queue</value></data>
   <data name="T_1156b35378d9e9fdb2c6" xml:space="preserve"><value>Download queue storage is still unavailable. Check access and try again.</value></data>
+  <data name="T_739215889580345e7630" xml:space="preserve"><value>Yes</value></data>
+  <data name="T_1ea442a134b2a184bd5d" xml:space="preserve"><value>No</value></data>
+  <data name="T_312b5127825502de22b0" xml:space="preserve"><value>Merge</value></data>
+  <data name="T_74e59f0166de0061bdeb" xml:space="preserve"><value>Replace</value></data>
+  <data name="T_8b184d88220cc5a21a0a" xml:space="preserve"><value>Unknown provider: {0}</value></data>
+  <data name="T_9b4222ce4586817d7bc4" xml:space="preserve"><value>Unknown sort order: {0}</value></data>
+  <data name="T_241bc44bc9f58df6c202" xml:space="preserve"><value>Unknown collection: {0}</value></data>
+  <data name="T_177908841ff4727fc149" xml:space="preserve"><value>Delete the filter {0}?</value></data>
+  <data name="T_be8e93de80995655505e" xml:space="preserve"><value>Delete filter</value></data>
+  <data name="T_635ad2403c338b79a196" xml:space="preserve"><value>Select filter options.</value></data>
+  <data name="T_5027e89fb1a58c74ba51" xml:space="preserve"><value>My filter</value></data>
+  <data name="T_3acd6d59eb0464c15205" xml:space="preserve"><value>Backup {0} · {1}
+{2} games · {3} copies · {4} sessions · {5} achievements · schema {6}.
+
+Choose whether to replace the current library or merge it with this backup.</value></data>
+  <data name="T_1f5e6d240313d9863924" xml:space="preserve"><value>Collection</value></data>
+  <data name="T_7f627aecaa187639f51d" xml:space="preserve"><value>Edit options</value></data>
+  <data name="T_acdbbcfc01aa46024d6f" xml:space="preserve"><value>Group games</value></data>
+  <data name="T_5dd5faa63f19151e7aff" xml:space="preserve"><value>Split</value></data>
 </root>

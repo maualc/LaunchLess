@@ -7,7 +7,7 @@
         Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI">
   <Grid Margin="20">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-    <TextBlock x:Name="StatusText" Text="{loc:Loc Key=T_5d2878fbdf6501fb5abd}" TextWrapping="Wrap" Margin="2,0,2,12" />
+    <TextBlock x:Name="StatusText" Text="{loc:Loc Key=T_5d2878fbdf6501fb5abd}" TextWrapping="Wrap" Margin="2,0,2,12" AutomationProperties.LiveSetting="Polite" />
     <Grid x:Name="BrowserHost" Grid.Row="1" />
     <Button Grid.Row="2" Content="{loc:Loc Key=T_bb9dbb406dcbd5248bab}" HorizontalAlignment="Right" MinWidth="110" Margin="0,12,0,0" Padding="14,8" Style="{StaticResource SecondaryButton}" IsCancel="True" />
   </Grid>

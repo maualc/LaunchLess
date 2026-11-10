@@ -99,7 +99,7 @@ public partial class MainWindow
         if (copies.Length == 0)
         {
             _viewModel.SelectedGame = currentGame;
-            MessageBox.Show(this, LocalizationService.Format("No download destination is available for {0}. Edit the game source.", currentGame.Title), LocalizationService.Translate("Edit game source"), MessageBoxButton.OK, MessageBoxImage.Information);
+            DialogService.Show(this, LocalizationService.Format("No download destination is available for {0}. Edit the game source.", currentGame.Title), LocalizationService.Translate("Edit game source"), AppDialogButtons.OK, AppDialogKind.Information);
             _viewModel.EditGameCommand.Execute(null);
             return;
         }
@@ -153,21 +153,21 @@ public partial class MainWindow
                     break;
                 case "edit": _viewModel.EditGameCommand.Execute(null); break;
                 case "client" when action.Provider is "EA" or "EA app" or "Ubisoft" or "Rockstar" or "Rockstar Games":
-                    MessageBox.Show(this, LocalizationService.Format("Find {0} in the platform library.", game.Title), LocalizationService.Translate("Open platform library"), MessageBoxButton.OK, MessageBoxImage.Information);
+                    DialogService.Show(this, LocalizationService.Format("Find {0} in the platform library.", game.Title), LocalizationService.Translate("Open platform library"), AppDialogButtons.OK, AppDialogKind.Information);
                     await OpenOfficialStoreClientAsync(action.Provider switch { "Rockstar Games" => "Rockstar", "EA app" => "EA", _ => action.Provider });
                     break;
                 case "client" when action.Target is not null:
-                    MessageBox.Show(this, LocalizationService.Format("Find {0} in the platform library.", game.Title), LocalizationService.Translate("Open platform library"), MessageBoxButton.OK, MessageBoxImage.Information);
+                    DialogService.Show(this, LocalizationService.Format("Find {0} in the platform library.", game.Title), LocalizationService.Translate("Open platform library"), AppDialogButtons.OK, AppDialogKind.Information);
                     await _viewModel.OpenLibraryCoverTargetAsync(action, _exitCancellation.Token);
                     break;
                 default:
-                    MessageBox.Show(this, LocalizationService.Format("No download destination is available for {0}. Edit the game source.", game.Title), LocalizationService.Translate("Edit game source"), MessageBoxButton.OK, MessageBoxImage.Information);
+                    DialogService.Show(this, LocalizationService.Format("No download destination is available for {0}. Edit the game source.", game.Title), LocalizationService.Translate("Edit game source"), AppDialogButtons.OK, AppDialogKind.Information);
                     _viewModel.EditGameCommand.Execute(null);
                     break;
             }
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error) { MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("Descargas"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception error) { DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("Descargas"), AppDialogButtons.OK, AppDialogKind.Warning); }
     }
 
     private async void LibraryListGameMenu_Click(object sender, RoutedEventArgs e)

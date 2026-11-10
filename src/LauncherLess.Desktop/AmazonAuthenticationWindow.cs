@@ -37,9 +37,10 @@ public sealed class AmazonAuthenticationWindow : Window
         layout.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
         layout.RowDefinitions.Add(new() { Height = GridLength.Auto });
         _status.Text = LocalizationService.Translate("Inicia sesión en Amazon y completa cualquier verificación requerida.");
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(_status, System.Windows.Automation.AutomationLiveSetting.Polite);
         layout.Children.Add(_status);
         Grid.SetRow(_browser, 1); layout.Children.Add(_browser);
-        var cancel = new Button { Content = LocalizationService.Translate("Cancelar"), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        var cancel = new Button { Content = LocalizationService.Translate("Cancelar"), IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
         cancel.SetResourceReference(StyleProperty, "SecondaryButton");
         cancel.Click += (_, _) => Close();
         Grid.SetRow(cancel, 2); layout.Children.Add(cancel);

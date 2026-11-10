@@ -231,6 +231,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
                 Content = panel, Width = 1000, Height = 760, MinWidth = 480, MinHeight = 360,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner
             };
+            DialogWindowAppearance.Apply(popupWindow);
             popupWindow.Closed += (_, _) => Dispatcher.BeginInvoke(new Action(() => { if (!_disposed) ClosePopup(popup); }));
             _popups.Add((view, popupWindow)); popupWindow.Show();
             // Preserve window.opener and the original profile for federated sign-in.

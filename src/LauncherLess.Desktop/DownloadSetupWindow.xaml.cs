@@ -348,7 +348,7 @@ public partial class DownloadSetupWindow : Window
         catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException
                                       or System.Security.SecurityException or InvalidOperationException)
         {
-            MessageBox.Show(this, LocalizationService.Translate(error.Message), Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            DialogService.Show(this, LocalizationService.Translate(error.Message), Title, AppDialogButtons.OK, AppDialogKind.Warning);
         }
     }
 

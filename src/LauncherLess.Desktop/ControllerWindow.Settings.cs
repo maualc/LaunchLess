@@ -910,6 +910,13 @@ public sealed partial class ControllerWindow
         UpdateConsoleFocus();
     }
 
+    internal void ApplyPopupAppearance(Window popup)
+    {
+        foreach (var key in new[] { "CanvasBrush", "SidebarBrush", "SurfaceBrush", "DetailSurfaceBrush", "RaisedBrush", "LineBrush", "TextBrush", "MutedBrush", "AccentBrush", "AccentTextBrush", "ErrorBrush", "HoverBrush", "SelectedBrush" })
+            if (Resources[key] is { } value) popup.Resources[key] = value;
+        DesktopAccessibilityService.Apply(popup, _accessibilitySettings.TextScale, _accessibilitySettings.BoldText, _accessibilitySettings.StrongFocus);
+    }
+
     private bool? _appliedConsoleHighContrast;
     private void ApplyConsoleContrastPalette(bool highContrast)
     {

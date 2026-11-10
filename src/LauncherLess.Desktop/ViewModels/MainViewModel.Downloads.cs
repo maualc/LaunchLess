@@ -325,7 +325,7 @@ public sealed partial class MainViewModel
     private void ShowDownloadFailureDetails(DownloadJob? job)
     {
         if (job is null || !job.HasFailureDetails || Application.Current?.MainWindow is not { } owner) return;
-        MessageBox.Show(owner, job.SafeFailureDiagnostic, LocalizationService.Translate("Download details"), MessageBoxButton.OK, MessageBoxImage.Information);
+        DialogService.Show(owner, job.SafeFailureDiagnostic, LocalizationService.Translate("Download details"), AppDialogButtons.OK, AppDialogKind.Information);
     }
 
     private void ShowDownloadActivityDetails(DownloadJob? job)
@@ -334,7 +334,7 @@ public sealed partial class MainViewModel
         var details = LocalizationService.Format("{0}\n{1}\n{2}\n{3}\n{4}", job.Title, job.ProgressPhaseLabel,
             job.ProgressLabel, LocalizationService.Format("Destination: {0}", job.InstallPath),
             LocalizationService.Format("Disk read and write: {0}; other applications are included.", _downloadTelemetry?.VolumeLabel ?? LocalizationService.Translate("unavailable")));
-        MessageBox.Show(owner, details, LocalizationService.Translate("Download activity details"), MessageBoxButton.OK, MessageBoxImage.Information);
+        DialogService.Show(owner, details, LocalizationService.Translate("Download activity details"), AppDialogButtons.OK, AppDialogKind.Information);
     }
 
     public void RequestDownload(Game game, GameCopy copy, string operation = "Install") =>
@@ -372,9 +372,9 @@ public sealed partial class MainViewModel
         var job = DownloadJobs.FirstOrDefault(candidate => candidate.Id == id);
         if (job is null) return;
         if (Application.Current?.MainWindow is not { } owner) return;
-        if (MessageBox.Show(owner,
+        if (!DialogService.Confirm(owner,
             LocalizationService.Translate("Se eliminarán los archivos parciales de esta carpeta") + "\n\n" + job.InstallPath,
-            LocalizationService.Translate("Eliminar archivos parciales"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            "Eliminar archivos parciales", "Eliminar archivos parciales")) return;
         _ = RunDownloadActionAsync(() => _downloads.RemoveFromHistoryAsync(id, true));
     }
 

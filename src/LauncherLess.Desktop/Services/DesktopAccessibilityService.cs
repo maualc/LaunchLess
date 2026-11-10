@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace LauncherLess.Desktop.Services;
 
@@ -13,30 +14,75 @@ internal static class DesktopAccessibilityService
         public int TextScale { get; set; } = 100;
         public bool Bold { get; set; }
         public bool StrongFocus { get; set; }
+        public bool LayoutScanQueued { get; set; }
     }
 
     private static readonly ConditionalWeakTable<FrameworkElement, Baseline> Baselines = new();
     private static readonly ConditionalWeakTable<Window, Settings> RootSettings = new();
     private static readonly Style StrongFocusStyle = CreateStrongFocusStyle();
+    private static bool _windowHandlerRegistered;
 
     public static void Apply(Window root, int textScale, bool bold, bool strongFocus)
     {
+        if (!_windowHandlerRegistered)
+        {
+            EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(SecondaryWindowLoaded));
+            EventManager.RegisterClassHandler(typeof(FrameworkElement), FrameworkElement.LoadedEvent, new RoutedEventHandler(ElementLoaded));
+            _windowHandlerRegistered = true;
+        }
         var settings = RootSettings.GetValue(root, window =>
         {
-            window.AddHandler(FrameworkElement.LoadedEvent, new RoutedEventHandler(ElementLoaded), true);
-            return new Settings();
+            var created = new Settings();
+            window.LayoutUpdated += (_, _) => ScheduleNewElements(window, created);
+            return created;
         });
-        settings.TextScale = Math.Clamp(textScale, 100, 150);
+        settings.TextScale = Math.Clamp(textScale, 75, 150);
         settings.Bold = bold;
         settings.StrongFocus = strongFocus;
         foreach (var element in Enumerate(root).OfType<FrameworkElement>())
             ApplyElement(element, settings);
+        if (Application.Current is { } app)
+            foreach (var child in app.Windows.OfType<Window>().Where(window => window.Owner == root).ToArray())
+                Apply(child, settings.TextScale, settings.Bold, settings.StrongFocus);
+    }
+
+    internal static void ApplyToSecondaryWindow(Window window, Window? owner)
+    {
+        for (var current = owner; current is not null; current = current.Owner)
+            if (RootSettings.TryGetValue(current, out var settings))
+            {
+                Apply(window, settings.TextScale, settings.Bold, settings.StrongFocus);
+                return;
+            }
+    }
+
+    private static void SecondaryWindowLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is Window window && ReferenceEquals(e.OriginalSource, window) && window.Owner is { } owner)
+        {
+            ApplyToSecondaryWindow(window, owner);
+            DialogWindowAppearance.Apply(window);
+        }
     }
 
     private static void ElementLoaded(object sender, RoutedEventArgs e)
     {
-        if (sender is Window root && e.OriginalSource is FrameworkElement element && RootSettings.TryGetValue(root, out var settings))
+        if (sender is FrameworkElement element && ReferenceEquals(e.OriginalSource, element)
+            && Window.GetWindow(element) is { } root && RootSettings.TryGetValue(root, out var settings))
             ApplyElement(element, settings);
+    }
+
+    private static void ScheduleNewElements(Window window, Settings settings)
+    {
+        if (window is MainWindow || settings.LayoutScanQueued || !window.IsLoaded) return;
+        settings.LayoutScanQueued = true;
+        _ = window.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            settings.LayoutScanQueued = false;
+            if (!window.IsLoaded) return;
+            foreach (var element in Enumerate(window).OfType<FrameworkElement>())
+                if (!Baselines.TryGetValue(element, out _)) ApplyElement(element, settings);
+        }));
     }
 
     private static void ApplyElement(FrameworkElement element, Settings settings)

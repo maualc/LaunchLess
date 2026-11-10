@@ -47,10 +47,14 @@ public sealed class StoreAccountWindow : Window
                 : "Inicia sesión en el formulario oficial y pulsa Importar biblioteca."),
             FontSize = 17, TextWrapping = TextWrapping.Wrap
         });
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(_status, System.Windows.Automation.AutomationLiveSetting.Polite);
         instructions.Children.Add(_status); grid.Children.Add(instructions);
         Grid.SetRow(_browser, 1); grid.Children.Add(_browser);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-        actions.Children.Add(_reset); actions.Children.Add(_import); Grid.SetRow(actions, 2); grid.Children.Add(actions);
+        var cancel = new Button { Content = LocalizationService.Translate("Cancelar"), IsCancel = true, Margin = new Thickness(0, 0, 8, 0) };
+        cancel.SetResourceReference(StyleProperty, "SecondaryButton");
+        cancel.Click += (_, _) => Close();
+        actions.Children.Add(cancel); actions.Children.Add(_reset); actions.Children.Add(_import); Grid.SetRow(actions, 2); grid.Children.Add(actions);
         _import.SetResourceReference(StyleProperty, "PrimaryButton"); _reset.SetResourceReference(StyleProperty, "SecondaryButton");
         Content = grid;
         Loaded += InitializeAsync; _import.Click += ImportAsync; _reset.Click += ResetAsync;

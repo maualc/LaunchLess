@@ -35,6 +35,7 @@ public sealed class SteamAuthenticationWindow : Window
         _cancellation.CancelAfter(TimeSpan.FromMinutes(10));
         _browser = new StoreWebViewHost("Steam", _profileId);
         _status = new TextBlock { Text = LocalizationService.Translate("Abriendo la página oficial de Steam…"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(_status, System.Windows.Automation.AutomationLiveSetting.Polite);
         _connect = new Button { Content = LocalizationService.Translate("Conectar con esta cuenta"), IsEnabled = false, MinWidth = 190, Margin = new Thickness(8, 0, 0, 0) };
         Title = LocalizationService.Translate("Iniciar sesión en Steam");
         Width = 920; Height = 760; MinWidth = 680; MinHeight = 560;
@@ -64,7 +65,7 @@ public sealed class SteamAuthenticationWindow : Window
         bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bottom.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bottom.Children.Add(_status);
-        var cancel = new Button { Content = LocalizationService.Translate("Cancelar"), MinWidth = 90 };
+        var cancel = new Button { Content = LocalizationService.Translate("Cancelar"), MinWidth = 90, IsCancel = true };
         cancel.SetResourceReference(StyleProperty, "SecondaryButton");
         cancel.Click += (_, _) => { _cancellation.Cancel(); DialogResult = false; };
         Grid.SetColumn(cancel, 1);

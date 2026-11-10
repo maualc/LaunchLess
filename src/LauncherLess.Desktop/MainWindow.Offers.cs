@@ -19,7 +19,7 @@ public partial class MainWindow
         var apiKey = IsThereAnyDealApiKeyInput.Password;
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            MessageBox.Show(this, "Escribe la clave antes de guardarla.", "Clave de IsThereAnyDeal", MessageBoxButton.OK, MessageBoxImage.Information);
+            DialogService.Show(this, "Escribe la clave antes de guardarla.", "Clave de IsThereAnyDeal", AppDialogButtons.OK, AppDialogKind.Information);
             return;
         }
 
@@ -32,7 +32,7 @@ public partial class MainWindow
         }
         catch (Exception error)
         {
-            MessageBox.Show(this, error.Message, "No se pudo guardar la clave", MessageBoxButton.OK, MessageBoxImage.Warning);
+            DialogService.Show(this, error.Message, "No se pudo guardar la clave", AppDialogButtons.OK, AppDialogKind.Warning);
         }
     }
 
@@ -46,7 +46,7 @@ public partial class MainWindow
         }
         catch (Exception error)
         {
-            MessageBox.Show(this, error.Message, "No se pudo eliminar la clave", MessageBoxButton.OK, MessageBoxImage.Warning);
+            DialogService.Show(this, error.Message, "No se pudo eliminar la clave", AppDialogButtons.OK, AppDialogKind.Warning);
         }
     }
 
@@ -56,12 +56,12 @@ public partial class MainWindow
             || !Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri)
             || !IsTrustedOfferUrl(uri))
         {
-            MessageBox.Show(this, "El proveedor devolvió un enlace no válido.", "Enlace de oferta", MessageBoxButton.OK, MessageBoxImage.Warning);
+            DialogService.Show(this, "El proveedor devolvió un enlace no válido.", "Enlace de oferta", AppDialogButtons.OK, AppDialogKind.Warning);
             return;
         }
 
         try { if (Services.Storefronts.StorefrontNavigationService.Resolve(uri) is { } storefront) await OpenStorefrontAsync(storefront.Id, uri); else Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
-        catch (Exception error) { MessageBox.Show(this, error.Message, "No se pudo abrir la oferta", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception error) { DialogService.Show(this, error.Message, "No se pudo abrir la oferta", AppDialogButtons.OK, AppDialogKind.Warning); }
     }
 
     private async Task RecordManualOfferRefreshAsync(int items)

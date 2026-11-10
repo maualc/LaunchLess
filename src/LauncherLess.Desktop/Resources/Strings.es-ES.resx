@@ -3994,4 +3994,23 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_238fdd54471b7413f92c" xml:space="preserve"><value>La cola de descargas se detuvo de forma segura. Resuelve el problema y vuelve a intentarlo.</value></data>
   <data name="T_bbf575cc03e182f390c5" xml:space="preserve"><value>Reintentar cola</value></data>
   <data name="T_1156b35378d9e9fdb2c6" xml:space="preserve"><value>No se pudo recuperar el almacenamiento de descargas. Comprueba el acceso y vuelve a intentarlo.</value></data>
+  <data name="T_739215889580345e7630" xml:space="preserve"><value>Sí</value></data>
+  <data name="T_1ea442a134b2a184bd5d" xml:space="preserve"><value>No</value></data>
+  <data name="T_312b5127825502de22b0" xml:space="preserve"><value>Combinar</value></data>
+  <data name="T_74e59f0166de0061bdeb" xml:space="preserve"><value>Reemplazar</value></data>
+  <data name="T_8b184d88220cc5a21a0a" xml:space="preserve"><value>Proveedor desconocido: {0}</value></data>
+  <data name="T_9b4222ce4586817d7bc4" xml:space="preserve"><value>Orden desconocido: {0}</value></data>
+  <data name="T_241bc44bc9f58df6c202" xml:space="preserve"><value>Colección desconocida: {0}</value></data>
+  <data name="T_177908841ff4727fc149" xml:space="preserve"><value>¿Eliminar el filtro {0}?</value></data>
+  <data name="T_be8e93de80995655505e" xml:space="preserve"><value>Eliminar filtro</value></data>
+  <data name="T_635ad2403c338b79a196" xml:space="preserve"><value>Selecciona las opciones del filtro.</value></data>
+  <data name="T_5027e89fb1a58c74ba51" xml:space="preserve"><value>Mi filtro</value></data>
+  <data name="T_3acd6d59eb0464c15205" xml:space="preserve"><value>Copia {0} · {1}
+{2} juegos · {3} copias · {4} sesiones · {5} logros · esquema {6}.
+
+Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</value></data>
+  <data name="T_1f5e6d240313d9863924" xml:space="preserve"><value>Colección</value></data>
+  <data name="T_7f627aecaa187639f51d" xml:space="preserve"><value>Editar opciones</value></data>
+  <data name="T_acdbbcfc01aa46024d6f" xml:space="preserve"><value>Agrupar</value></data>
+  <data name="T_5dd5faa63f19151e7aff" xml:space="preserve"><value>Separar</value></data>
 </root>

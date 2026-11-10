@@ -154,7 +154,7 @@ public sealed class GameGroupManagerWindow : Window
             _collections.SelectedItem = collections.FirstOrDefault(collection => collection.Id == selectedCollectionId);
             UpdateSplitCopies(); UpdateManagedCopies(); UpdateCollectionName(); UpdateSuggestionPreview();
         }
-        catch (Exception error) { MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudo cargar la biblioteca"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception error) { DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudo cargar la biblioteca"), AppDialogButtons.OK, AppDialogKind.Warning); }
     }
 
     private long OwnerSelectedGameId() => _initialGameId ?? (Owner?.DataContext is LauncherLess.Desktop.ViewModels.MainViewModel vm ? vm.SelectedGame?.Id ?? 0 : 0);
@@ -196,7 +196,7 @@ public sealed class GameGroupManagerWindow : Window
         var preview = copy.IsRetired
             ? LocalizationService.Format("Restaurar «{0}» de {1}?", title, copy.DisplayLabel)
             : LocalizationService.Format("Retirar «{0}» de {1}?\n\nSe conservarán los archivos, las sesiones y el historial. La operación se bloqueará si hay una partida o un trabajo activo.", title, copy.DisplayLabel);
-        if (MessageBox.Show(this, preview, LocalizationService.Translate("Confirmar cambio de copia"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (!DialogService.Confirm(this, preview, "Confirmar cambio de copia", copy.IsRetired ? "Restaurar copia" : "Retirar copia")) return;
         await ExecuteAsync(() => _store.SetGameCopyRetiredAsync(copy.Id, !copy.IsRetired));
         _manageGame.SelectedItem = _games.FirstOrDefault(candidate => candidate.Id == copy.GameId);
         _manageCopies.SelectedItem = (_manageGame.SelectedItem as Game)?.Copies.FirstOrDefault(candidate => candidate.StableId == copy.StableId);
@@ -207,34 +207,34 @@ public sealed class GameGroupManagerWindow : Window
 
     private async Task RenameCollectionAsync()
     {
-        if (_collections.SelectedItem is not SidebarCollection collection) { MessageBox.Show(this, LocalizationService.Translate("Selecciona una colección.")); return; }
+        if (_collections.SelectedItem is not SidebarCollection collection) { DialogService.Show(this, LocalizationService.Translate("Selecciona una colección.")); return; }
         await ExecuteAsync(() => _store.RenameCollectionAsync(collection.Id, _collectionName.Text));
     }
 
     private async Task DeleteCollectionAsync()
     {
-        if (_collections.SelectedItem is not SidebarCollection collection) { MessageBox.Show(this, LocalizationService.Translate("Selecciona una colección.")); return; }
+        if (_collections.SelectedItem is not SidebarCollection collection) { DialogService.Show(this, LocalizationService.Translate("Selecciona una colección.")); return; }
         var preview = LocalizationService.Format("Borrar «{0}»?\n\nSe quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.", collection.Name, collection.GameIds.Count);
-        if (MessageBox.Show(this, preview, LocalizationService.Translate("Confirmar borrado de colección"), MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+        if (!DialogService.Confirm(this, preview, "Confirmar borrado de colección", "Eliminar")) return;
         await ExecuteAsync(() => _store.DeleteCollectionAsync(collection.Id));
     }
 
     private async Task MergeSuggestedAsync()
     {
-        if (_suggestions.SelectedItem is not DuplicateSuggestion suggestion) { MessageBox.Show(this, LocalizationService.Translate("Selecciona una sugerencia para ver su comparación.")); return; }
+        if (_suggestions.SelectedItem is not DuplicateSuggestion suggestion) { DialogService.Show(this, LocalizationService.Translate("Selecciona una sugerencia para ver su comparación.")); return; }
         var preview = LocalizationService.Format("Se conservará «{0}» y se moverán {1} copia(s) de «{2}».\n\nHoras combinadas: {3}\nEtiquetas: {4} · {5}",
             suggestion.First.Title, suggestion.Second.Copies.Count, suggestion.Second.Title,
             Game.FormatDuration(suggestion.First.PlaytimeSeconds + suggestion.Second.PlaytimeSeconds), suggestion.First.Tags, suggestion.Second.Tags);
-        if (MessageBox.Show(this, preview, LocalizationService.Translate("Confirmar agrupación"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (!DialogService.Confirm(this, preview, "Confirmar agrupación", "Agrupar")) return;
         await ExecuteAsync(() => _store.MergeGamesAsync(suggestion.First.Id, suggestion.Second.Id));
     }
 
     private async Task MergeManualAsync()
     {
         if (_first.SelectedItem is not Game first || _second.SelectedItem is not Game second || _canonical.SelectedItem is not Game canonical || first.Id == second.Id || canonical.Id != first.Id && canonical.Id != second.Id)
-        { MessageBox.Show(this, LocalizationService.Translate("Selecciona dos juegos distintos y uno de ellos como principal.")); return; }
+        { DialogService.Show(this, LocalizationService.Translate("Selecciona dos juegos distintos y uno de ellos como principal.")); return; }
         var other = canonical.Id == first.Id ? second : first;
-        if (MessageBox.Show(this, LocalizationService.Format("Fusionar «{0}» dentro de «{1}»?\n\nSe moverán sus copias, horas, sesiones y colecciones. La portada y el título principal se conservarán.", other.Title, canonical.Title), LocalizationService.Translate("Confirmar agrupación"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (!DialogService.Confirm(this, LocalizationService.Format("Fusionar «{0}» dentro de «{1}»?\n\nSe moverán sus copias, horas, sesiones y colecciones. La portada y el título principal se conservarán.", other.Title, canonical.Title), "Confirmar agrupación", "Agrupar")) return;
         await ExecuteAsync(() => _store.MergeGamesAsync(canonical.Id, other.Id));
     }
 
@@ -242,8 +242,8 @@ public sealed class GameGroupManagerWindow : Window
     {
         if (_splitGame.SelectedItem is not Game game) return;
         var copies = _copies.SelectedItems.Cast<GameCopy>().ToArray();
-        if (copies.Length == 0 || copies.Length >= game.Copies.Count) { MessageBox.Show(this, LocalizationService.Translate("Elige al menos una copia y deja otra en el grupo original.")); return; }
-        if (MessageBox.Show(this, LocalizationService.Format("Separar {0} copia(s) de «{1}» como «{2}»?", copies.Length, game.Title, _splitTitle.Text.Trim()), LocalizationService.Translate("Confirmar separación"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (copies.Length == 0 || copies.Length >= game.Copies.Count) { DialogService.Show(this, LocalizationService.Translate("Elige al menos una copia y deja otra en el grupo original.")); return; }
+        if (!DialogService.Confirm(this, LocalizationService.Format("Separar {0} copia(s) de «{1}» como «{2}»?", copies.Length, game.Title, _splitTitle.Text.Trim()), "Confirmar separación", "Separar")) return;
         await ExecuteAsync(async () => await _store.SplitGameCopiesAsync(game.Id, copies.Select(copy => copy.Id).ToArray(), _splitTitle.Text));
     }
 
@@ -264,7 +264,7 @@ public sealed class GameGroupManagerWindow : Window
             }
             await ReloadAsync();
         }
-        catch (Exception error) { MessageBox.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudo cambiar el grupo"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception error) { DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudo cambiar el grupo"), AppDialogButtons.OK, AppDialogKind.Warning); }
     }
 
     private async Task CollectMetadataImagesAsync()

@@ -176,7 +176,7 @@ public sealed class GameEditorWindow : Window
         }
         _metadataPanel.Children.Add(ActionButton("Buscar datos e imágenes del proveedor…", async () =>
         {
-            if (MessageBox.Show(this, LocalizationService.Translate("La búsqueda tiene su propia vista previa y guardado. Se descartarán los cambios de metadatos que aún no hayas guardado en este editor. ¿Continuar?"), LocalizationService.Translate("Buscar metadatos"), MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            if (!DialogService.Confirm(this, "La búsqueda tiene su propia vista previa y guardado. Se descartarán los cambios de metadatos que aún no hayas guardado en este editor. ¿Continuar?", "Buscar metadatos", "Buscar metadatos")) return;
             new MetadataManagerWindow(_store, _metadata, _game.Id, singleGame: true) { Owner = this }.ShowDialog();
             _images.Clear(); await LoadMetadataAsync();
         }));
