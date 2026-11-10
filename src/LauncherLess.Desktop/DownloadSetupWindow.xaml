@@ -127,7 +127,7 @@
                      TextAlignment="Right" Margin="12,0,0,0" VerticalAlignment="Top" />
         </Grid>
         <TextBlock x:Name="MissingSpaceText" Foreground="{DynamicResource ErrorBrush}" FontWeight="SemiBold"
-                   TextWrapping="Wrap" Margin="0,7,0,0" Visibility="Collapsed" />
+                   TextWrapping="Wrap" Margin="0,7,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
 
         <Expander x:Name="AdvancedOptionsExpander" Header="{loc:Loc Key=T_9443ff69463ef46b44b1}" Margin="0,13,0,0">
           <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"

@@ -84,6 +84,7 @@ public sealed class GameEditorWindow : Window
         DockPanel.SetDock(caption, Dock.Top); root.Children.Add(caption);
         var body = new DockPanel { Margin = new Thickness(22) }; body.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush"); root.Children.Add(body);
         var actions = new DockPanel { Margin = new Thickness(0, 14, 0, 0) }; DockPanel.SetDock(actions, Dock.Bottom); body.Children.Add(actions);
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(_status, System.Windows.Automation.AutomationLiveSetting.Polite);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         _save.SetResourceReference(StyleProperty, "PrimaryButton");
         _save.Click += async (_, _) => await SaveAsync(false);

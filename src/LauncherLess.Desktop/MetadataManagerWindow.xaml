@@ -238,7 +238,7 @@
       <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
         <StackPanel>
-          <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
           <TextBlock Text="{Binding PreviewSummary}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
           <ItemsControl ItemsSource="{Binding PreviewItems}" Margin="0,5,0,0" MaxHeight="72">
             <ItemsControl.ItemTemplate>

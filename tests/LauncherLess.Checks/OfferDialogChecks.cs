@@ -135,7 +135,8 @@ internal static partial class Program
             target.Text = new string('9', 100);
             save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(error.Visibility == Visibility.Visible && !error.Text.Equals("", StringComparison.Ordinal)
-                    && watch.TargetPrice is null,
+                    && watch.TargetPrice is null
+                    && System.Windows.Automation.AutomationProperties.GetLiveSetting(error) == System.Windows.Automation.AutomationLiveSetting.Assertive,
                 "La alerta muestra junto al campo el precio fuera de rango sin abrir un mensaje bloqueante");
         }
         finally { watch.Close(); }

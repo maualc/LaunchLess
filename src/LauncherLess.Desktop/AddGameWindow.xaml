@@ -108,7 +108,7 @@
         <TextBox x:Name="TagsInput" Grid.Row="9" Grid.Column="1" Grid.ColumnSpan="2" ToolTip="{loc:Loc Key=T_c4dcf08fd7d91a66662f}" Margin="0,0,0,13" />
 
         <TextBlock x:Name="ErrorMessage" Grid.Row="10" Grid.Column="1" Grid.ColumnSpan="2" Foreground="{DynamicResource ErrorBrush}"
-                   TextWrapping="Wrap" Visibility="Collapsed" Margin="0,0,0,4" />
+                   TextWrapping="Wrap" Visibility="Collapsed" Margin="0,0,0,4" AutomationProperties.LiveSetting="Assertive" />
       </Grid>
     </ScrollViewer>
 

@@ -188,6 +188,7 @@ public sealed class OfferWatchSettingsWindow : Window
             Margin = new Thickness(0, 5, 0, 0)
         };
         _validationError.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(_validationError, System.Windows.Automation.AutomationLiveSetting.Assertive);
         content.Children.Add(_validationError);
         _target.TextChanged += (_, _) => _validationError.Visibility = Visibility.Collapsed;
         _notifications = new CheckBox
