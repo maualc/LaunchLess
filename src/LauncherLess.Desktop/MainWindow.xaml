@@ -8,7 +8,7 @@
         xmlns:loc="clr-namespace:LauncherLess.Desktop.Presentation"
         xmlns:downloads="clr-namespace:LauncherLess.Desktop"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        x:Name="AppWindow" Title="{loc:Loc Key=T_bfc1e7bac617c3d9dde6}" Width="1440" Height="900" MinWidth="1080" MinHeight="700"
+        x:Name="AppWindow" Title="LauncherLess" Icon="Assets/Brand/launcherless.ico" Width="1440" Height="900" MinWidth="1080" MinHeight="700"
         Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI"
         WindowStyle="None" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True" SnapsToDevicePixels="True">
@@ -617,7 +617,7 @@
             </Button>
             <Button x:Name="CloseWindowButton" Style="{StaticResource CloseWindowButton}" ToolTip="{loc:Loc Key=T_aeccae342e4bd0a70ded}" Click="CloseWindow_Click"><Path Data="M0,0 L10,10 M10,0 L0,10" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" /></Button>
           </StackPanel>
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="M0,0 H17 V4 H4 V17 H0 Z M8,8 H17 V12 H8 Z" Fill="{DynamicResource AccentBrush}" Width="17" Height="17" Stretch="Uniform" Margin="0,0,9,0" /><TextBlock Text="LAUNCHERLESS" Foreground="{DynamicResource TextBrush}" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" /></StackPanel>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Image Source="Assets/Brand/launcherless-logo.png" Width="22" Height="22" Stretch="Uniform" Margin="0,0,7,0" SnapsToDevicePixels="True" /><TextBlock Text="LauncherLess" Foreground="{DynamicResource TextBrush}" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" /></StackPanel>
         </DockPanel>
         <DockPanel Grid.Row="1" LastChildFill="False">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,18,0">

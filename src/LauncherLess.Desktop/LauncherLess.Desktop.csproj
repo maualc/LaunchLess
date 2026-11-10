@@ -7,9 +7,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/Brand/launcherless.ico</ApplicationIcon>
     <AssemblyName>LauncherLess</AssemblyName>
     <RootNamespace>LauncherLess.Desktop</RootNamespace>
-    <Version>0.12.10-beta1</Version>
+    <Version>0.12.10-beta2</Version>
     <AssemblyVersion>$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^\d+\.\d+\.\d+').Value).0</AssemblyVersion>
     <FileVersion>$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^\d+\.\d+\.\d+').Value).0</FileVersion>
     <InformationalVersion>$(Version)</InformationalVersion>
@@ -27,6 +28,8 @@
   <ItemGroup>
     <Resource Include="Assets/Connections/*.svg" />
     <Resource Include="Assets/Connections/amazon-games.png" />
+    <Resource Include="Assets/Brand/launcherless-logo.png" />
+    <Resource Include="Assets/Brand/launcherless.ico" />
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />

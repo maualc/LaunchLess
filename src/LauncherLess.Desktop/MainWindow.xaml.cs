@@ -1221,7 +1221,7 @@ public partial class MainWindow : Window
         menu.ShowImageMargin = true;
         menu.ImageScalingSize = new System.Drawing.Size(32, 32);
         RefreshTrayContextMenu();
-        var icon = new Forms.NotifyIcon { Icon = System.Drawing.SystemIcons.Application, Text = "LauncherLess", ContextMenuStrip = menu, Visible = true };
+        var icon = new Forms.NotifyIcon { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? System.Drawing.SystemIcons.Application, Text = "LauncherLess", ContextMenuStrip = menu, Visible = true };
         icon.DoubleClick += (_, _) => BringToFront();
         return icon;
     }

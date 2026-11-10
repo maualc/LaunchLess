@@ -14,6 +14,12 @@
 
 - Todo popup o diálogo nuevo debe integrarse visualmente en LauncherLess y respetar su tema, tipografía, botones, foco y navegación por teclado. Para flujos propios de la aplicación, no usar `MessageBox` nativo de Windows.
 
+## Logo oficial de LauncherLess
+
+- El logo elegido por el usuario es el cohete vertical: punta y cuerpo central negros, dos formas laterales de L (azul a la izquierda y gris a la derecha) y llama negra separada abajo. No sustituirlo por el planeta ni por el cohete inclinado de las exploraciones anteriores.
+- El recurso maestro es `src/LauncherLess.Desktop/Assets/Brand/launcherless-logo.svg`; el PNG transparente derivado para la aplicación es `src/LauncherLess.Desktop/Assets/Brand/launcherless-logo.png`. Mantener las proporciones y los espacios del logo al generar iconos de otros tamaños.
+- El fondo y los huecos entre piezas deben tener transparencia real. Conservar un reborde blanco limpio en todas las piezas para que el cuerpo negro y la llama se vean sobre la interfaz negra. No añadir un recuadro ni un fondo blanco al logo.
+
 ## Instaladores
 
 - Generar y guardar todos los instaladores en `artifacts/installer`, junto con sus manifiestos correspondientes.
