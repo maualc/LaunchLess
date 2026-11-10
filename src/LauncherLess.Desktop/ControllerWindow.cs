@@ -171,6 +171,8 @@ public sealed partial class ControllerWindow : Window
         {
             if (_modal is null && _bodyScroll.Visibility == Visibility.Visible && _screen != "Ajustes")
                 _viewScrollOffsets[CurrentScrollKey] = args.VerticalOffset;
+            if (_screen == "Ajustes" && (args.ExtentHeightChange != 0 || args.ViewportHeightChange != 0))
+                UpdateControllerHints();
         };
         _bodyScroll.PreviewMouseWheel += (_, args) =>
         {
@@ -1562,7 +1564,9 @@ public sealed partial class ControllerWindow : Window
         _hints.HorizontalAlignment = HorizontalAlignment.Left;
         AddActionHint(confirmButton, playStation, keyboardVisible ? "Escribir" : browser ? "Clic" : "Aceptar");
         AddActionHint(cancelButton, playStation, keyboardVisible ? "Cerrar" : browser ? "Atrás" : "Volver");
-        if ((_screen is "Perfil" or "Ofertas" || _achievementPage) && !keyboardVisible) AddTextActionHint("R2", "Desplazarse");
+        if ((_screen is "Perfil" or "Ofertas" or "Tiendas" or "Navegador" || _achievementPage
+            || _screen == "Ajustes" && _bodyScroll.ScrollableHeight > 0) && !keyboardVisible)
+            AddTextActionHint("R2", "Desplazarse");
         if (browser || keyboardVisible)
         {
             AddActionHint(2, playStation, keyboardVisible ? "Borrar" : "Controles"); AddActionHint(3, playStation, keyboardVisible ? "Espacio" : "Buscar/teclado");
