@@ -14,6 +14,7 @@ public sealed class GameLaunchService(LibraryStore store)
     private static readonly TimeSpan ProtocolHandoffTimeout = TimeSpan.FromSeconds(20);
     public event Action? SessionChanged;
     public event Action? TrackingFailed;
+    public bool HasActiveGameSession => !_launcherSessions.IsEmpty;
 
     public Task WhenIdleAsync() => Task.WhenAll(_tracking.Values.ToArray());
     public async Task StopTrackingAsync() { _shutdown.Cancel(); await WhenIdleAsync(); }
@@ -30,6 +31,7 @@ public sealed class GameLaunchService(LibraryStore store)
             {
                 _launcherSessions.TryRemove(copyId, out _);
                 RemoveReservation(reservationKey, reservation);
+                SessionChanged?.Invoke();
             }
         });
         _tracking[copyId] = task;

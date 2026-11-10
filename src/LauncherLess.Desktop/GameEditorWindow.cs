@@ -20,6 +20,7 @@ public sealed class GameEditorWindow : Window
     private readonly Game _game;
     private readonly GameMetadataService _metadata;
     private readonly LibraryOperationGate _gate;
+    private readonly MediaWorkQueue? _mediaJobs;
     private readonly TextBox _title = Input(), _platform = Input(), _tags = Input(), _newCollection = Input();
     private readonly CheckBox _favorite = new() { Content = LocalizationService.Translate("Favorito") }, _hidden = new() { Content = LocalizationService.Translate("Oculto") };
     private readonly List<(SidebarCollection Collection, CheckBox Toggle)> _collections = [];
@@ -35,9 +36,9 @@ public sealed class GameEditorWindow : Window
     private readonly CancellationTokenSource _windowCancellation = new();
     public bool OrganizeCopiesRequested { get; private set; }
 
-    public GameEditorWindow(LibraryStore store, Game game, GameMetadataService metadata, LibraryOperationGate gate)
+    public GameEditorWindow(LibraryStore store, Game game, GameMetadataService metadata, LibraryOperationGate gate, MediaWorkQueue? mediaJobs = null)
     {
-        _store = store; _game = game; _metadata = metadata; _gate = gate;
+        _store = store; _game = game; _metadata = metadata; _gate = gate; _mediaJobs = mediaJobs;
         Title = LocalizationService.Translate("Editar · ") + game.Title; Width = 780; Height = 760; MinWidth = 590; MinHeight = 480;
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.CanResize;
         WindowChrome.SetWindowChrome(this, new WindowChrome
@@ -179,7 +180,7 @@ public sealed class GameEditorWindow : Window
             buttons.Children.Add(ActionButton("Quitar imagen manual", () => { _images[role] = new(MetadataChangeAction.Clear); path.Text = LocalizationService.Translate("Se quitará la imagen manual"); return Task.CompletedTask; }));
             _metadataPanel.Children.Add(buttons);
         }
-        var catalog = new MediaCatalogService(_store);
+        var catalog = new MediaCatalogService(_store, jobs: _mediaJobs);
         var sources = await catalog.GetSourcesAsync(_game.Id, windowToken);
         var media = await catalog.GetPageAsync(_game.Id, 0, 101, windowToken);
         windowToken.ThrowIfCancellationRequested();

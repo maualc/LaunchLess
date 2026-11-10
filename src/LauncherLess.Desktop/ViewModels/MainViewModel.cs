@@ -5,6 +5,7 @@ using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.Achievements;
 using LauncherLess.Desktop.Services.Offers;
+using LauncherLess.Desktop.Services.Media;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
@@ -92,6 +93,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         _store = store;
         _launcher = launcher;
+        MediaPolicy = new MediaPolicyService(store);
+        MediaJobs = new MediaWorkQueue(MediaPolicy, () => _launcher.HasActiveGameSession);
         _launcher.SessionChanged += LauncherSessionChanged;
         _launcher.TrackingFailed += LauncherTrackingFailed;
         _steam = steam;
@@ -218,6 +221,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public IReadOnlyList<LocalizedOption> AchievementSortOptions { get; private set; } = Options(("status", "Por estado"), ("recent", "Fecha reciente"), ("name", "Nombre"));
     public string DatabaseLocation { get; }
     public string ApplicationVersion => "v" + LauncherLess.Desktop.Services.ProductIdentity.VersionLabel;
+    public MediaPolicyService MediaPolicy { get; }
+    public MediaWorkQueue MediaJobs { get; }
 
     public ProfileData Profile
     {
@@ -1621,6 +1626,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private void LauncherSessionChanged()
     {
+        MediaJobs.NotifyGameSessionChanged();
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (_disposed || dispatcher is null || dispatcher.HasShutdownStarted) return;
         dispatcher.BeginInvoke(new Action(async () =>
@@ -1686,6 +1692,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public void Dispose()
     {
         _disposed = true;
+        MediaJobs.CancelAllNetworkWork();
+        _ = MediaJobs.DisposeAsync().AsTask();
         _offerSearchCancellation?.Cancel();
         _offerSearchCancellation?.Dispose();
         _offerFilterSaveCancellation?.Cancel();

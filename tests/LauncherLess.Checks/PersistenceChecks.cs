@@ -30,6 +30,8 @@ internal static partial class Program
             INSERT INTO GameCollections(GameId,CollectionId) VALUES(1,1);
             """);
         await library.Store.InitializeAsync();
+        await new MediaPolicyService(library.Store).SetCategoryAsync(MediaContentCategory.Images,
+            new MediaContentPolicy(MediaNetworkMode.Manual, true, true));
         Check(await library.ScalarAsync("PRAGMA user_version;") == LauncherLess.Desktop.Infrastructure.DatabaseMigrations.CurrentVersion, "Migración v2 al esquema actual");
         await library.SqlAsync("INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,IsManual,UpdatedAtUtc) VALUES(1,'Logo','synthetic.png','Manual',1,'2026-01-01T00:00:00Z');");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameMetadataMedia WHERE GameId=1 AND Role='Logo';") == 1,

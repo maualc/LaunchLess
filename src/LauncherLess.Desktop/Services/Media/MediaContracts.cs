@@ -1,6 +1,6 @@
 namespace LauncherLess.Desktop.Services.Media;
 
-public enum GameMediaKind { PromotionalScreenshot, Trailer, PersonalScreenshot, PersonalClip }
+public enum GameMediaKind { PromotionalScreenshot, Trailer, PersonalScreenshot, PersonalClip, Music }
 public enum MediaStorageKind { Managed, ExternalReference }
 public enum MediaAvailability { RemoteOnly, LocalReady, Missing, Unavailable }
 
@@ -34,6 +34,7 @@ public interface IGameMediaProvider
 public interface IMediaTransferService
 {
     Task<MediaAsset> PrepareAsync(MediaCandidate candidate, CancellationToken cancellationToken);
+    Task<MediaAsset> PrepareAsync(MediaCandidate candidate, MediaRequestTrigger trigger, CancellationToken cancellationToken);
 }
 
 public interface ILocalMediaIndexer

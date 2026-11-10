@@ -3,8 +3,19 @@ using System.Runtime.CompilerServices;
 
 namespace LauncherLess.Desktop.Services.Media;
 
-public sealed class MediaCatalogService(LibraryStore store)
+public sealed class MediaCatalogService
 {
+    private readonly LibraryStore store;
+    private readonly MediaPolicyService policy;
+    private readonly MediaWorkQueue? jobs;
+
+    public MediaCatalogService(LibraryStore store, MediaPolicyService? policy = null, MediaWorkQueue? jobs = null)
+    {
+        this.store = store;
+        this.policy = policy ?? new MediaPolicyService(store);
+        this.jobs = jobs;
+    }
+
     private static readonly ConditionalWeakTable<LibraryStore, QueryCoordinator> QueryCoordinators = new();
 
     public Task<IReadOnlyList<MediaSourceBinding>> GetSourcesAsync(long gameId, CancellationToken cancellationToken = default) =>
@@ -21,8 +32,36 @@ public sealed class MediaCatalogService(LibraryStore store)
 
     public Task<IReadOnlyList<MediaCandidate>> FindCandidatesAsync(
         MediaQueryContext context, IGameMediaProvider provider, CancellationToken cancellationToken = default) =>
-        Task.Run(async () =>
+        FindCandidatesAsync(context, provider, GameMediaKind.PromotionalScreenshot, MediaRequestTrigger.Manual, cancellationToken);
+
+    public Task<IReadOnlyList<MediaCandidate>> FindCandidatesAsync(
+        MediaQueryContext context, IGameMediaProvider provider, GameMediaKind kind, MediaRequestTrigger trigger,
+        CancellationToken cancellationToken = default) => FindCandidatesCoreAsync(context, provider, kind, trigger, cancellationToken);
+
+    private async Task<IReadOnlyList<MediaCandidate>> FindCandidatesCoreAsync(
+        MediaQueryContext context, IGameMediaProvider provider, GameMediaKind kind, MediaRequestTrigger trigger,
+        CancellationToken cancellationToken)
+    {
+        if (jobs is not null)
         {
+            var ticket = await jobs.EnqueueAsync($"{context.Provider} · {context.ExternalProductId}", kind,
+                MediaNetworkOperation.CatalogQuery, trigger, MediaWorkClass.ProviderQuery,
+                async (progress, token) =>
+                {
+                    progress.Report(new MediaWorkProgress(0, null, "MediaJobStageQueryingCatalog"));
+                    return await FindCandidatesDirectAsync(context, provider, kind, trigger, token);
+                }, cancellationToken);
+            return await ticket.Completion;
+        }
+        return await FindCandidatesDirectAsync(context, provider, kind, trigger, cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<MediaCandidate>> FindCandidatesDirectAsync(
+        MediaQueryContext context, IGameMediaProvider provider, GameMediaKind kind, MediaRequestTrigger trigger,
+        CancellationToken cancellationToken) =>
+        await Task.Run(async () =>
+        {
+            await policy.EnsureAllowedAsync(kind, MediaNetworkOperation.CatalogQuery, trigger, cancellationToken);
             await EnsureCurrentAsync(context, cancellationToken);
             var coordinator = QueryCoordinators.GetValue(store, static _ => new QueryCoordinator());
             await coordinator.ProviderQueries.WaitAsync(cancellationToken);

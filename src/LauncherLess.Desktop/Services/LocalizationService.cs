@@ -86,10 +86,17 @@ public static class LocalizationService
         return translated;
     }
 
+    public static string TranslateKey(string key) =>
+        Resources.GetString(key, CultureInfo.GetCultureInfo(CurrentCode)) ?? key;
+
+    public static string FormatKey(string key, params object?[] arguments) =>
+        string.Format(CultureInfo.GetCultureInfo(CurrentCode), TranslateKey(key), arguments);
+
     private static string TranslateCore(string source, CultureInfo culture)
     {
         var key = ResourceKey(source);
         if (Resources.GetString(key, culture) is { } exact) return exact;
+        if (Resources.GetString(source, culture) is { } named) return named;
         foreach (var template in Templates)
         {
             var match = template.Pattern.Match(source);

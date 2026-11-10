@@ -19,21 +19,23 @@ public sealed class MediaFileStore
     private readonly string _thumbnails;
     private readonly SemaphoreSlim _gate;
     private readonly Func<string, Stream> _openStaging;
+    private readonly MediaWorkQueue? _jobs;
 
-    public MediaFileStore(MediaStorageOptions options)
-        : this(options, path => new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan)) { }
+    public MediaFileStore(MediaStorageOptions options, MediaWorkQueue? jobs = null)
+        : this(options, path => new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan), jobs) { }
 
-    internal MediaFileStore(MediaStorageOptions options, Func<string, Stream> openStaging)
+    internal MediaFileStore(MediaStorageOptions options, Func<string, Stream> openStaging, MediaWorkQueue? jobs = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (!Path.IsPathFullyQualified(options.RootPath) || options.MaximumAssetBytes <= 0 || options.MaximumCacheBytes <= 0)
             throw new ArgumentException("La carpeta y los límites de medios deben ser válidos.", nameof(options));
         _options = options;
         _openStaging = openStaging ?? throw new ArgumentNullException(nameof(openStaging));
+        _jobs = jobs;
         _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.RootPath));
         if (string.Equals(_root.TrimEnd(Path.DirectorySeparatorChar), Path.GetPathRoot(_root)?.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("La carpeta de medios no puede ser la raíz de una unidad.", nameof(options));
-        _gate = Gates.GetOrAdd(_root, _ => new SemaphoreSlim(1, 1));
+        _gate = GetGateForRoot(_root);
         _originals = Path.Combine(_root, "Originals");
         _temporary = Path.Combine(_root, "Temporary");
         _thumbnails = Path.Combine(_root, "Thumbnails");
@@ -44,7 +46,9 @@ public sealed class MediaFileStore
 
     internal long MaximumAssetBytes => _options.MaximumAssetBytes;
     internal string StorageRoot => _root;
+    internal static SemaphoreSlim GetGateForRoot(string root) => Gates.GetOrAdd(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)), _ => new SemaphoreSlim(1, 1));
     internal static void ValidateStorageRoot(string path) => EnsureSafeDirectory(path);
+    internal static bool IsSafeExistingStorageRoot(string path) => IsSafeExistingDirectory(path);
     internal string CreateTransferPath()
     {
         EnsureSafeDirectory(_root); EnsureSafeDirectory(_temporary);
@@ -52,7 +56,18 @@ public sealed class MediaFileStore
     }
 
     public Task<string> GetThumbnailAsync(MediaAsset asset, int maximumDimension, CancellationToken cancellationToken = default) =>
-        Task.Run(() => GetThumbnailCoreAsync(asset, maximumDimension, cancellationToken), cancellationToken);
+        _jobs is null
+            ? Task.Run(() => GetThumbnailCoreAsync(asset, maximumDimension, cancellationToken), cancellationToken)
+            : EnqueueThumbnailAsync(asset, maximumDimension, cancellationToken);
+
+    private async Task<string> EnqueueThumbnailAsync(MediaAsset asset, int maximumDimension, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        var ticket = await _jobs!.EnqueueAsync("Miniatura", asset.Kind, MediaNetworkOperation.LocalProcessing,
+            MediaRequestTrigger.Manual, MediaWorkClass.HeavyMedia,
+            (_, token) => GetThumbnailCoreAsync(asset, maximumDimension, token), cancellationToken);
+        return await ticket.Completion;
+    }
 
     public Task<int> CollectUnreferencedAsync(LibraryStore store, CancellationToken cancellationToken = default) =>
         Task.Run(() => CollectUnreferencedCoreAsync(store, cancellationToken), cancellationToken);
@@ -359,6 +374,28 @@ public sealed class MediaFileStore
             if (!Directory.Exists(current)) Directory.CreateDirectory(current);
             if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException("La carpeta de medios no puede atravesar enlaces de sistema de archivos.");
+        }
+    }
+
+    private static bool IsSafeExistingDirectory(string path)
+    {
+        if (!Path.IsPathFullyQualified(path)) return false;
+        try
+        {
+            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            var volumeRoot = Path.GetPathRoot(full);
+            if (volumeRoot is null || string.Equals(full.TrimEnd(Path.DirectorySeparatorChar), volumeRoot.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)) return false;
+            var current = volumeRoot;
+            foreach (var segment in full[volumeRoot.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+            {
+                current = Path.Combine(current, segment);
+                if (!Directory.Exists(current) || (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) return false;
+            }
+            return true;
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException or System.Security.SecurityException or NotSupportedException)
+        {
+            return false;
         }
     }
 }

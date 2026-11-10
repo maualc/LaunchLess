@@ -13,6 +13,7 @@ internal static partial class Program
     private static async Task RunMediaChecksAsync()
     {
         using var library = new TemporaryLibrary(); await library.Store.InitializeAsync();
+        var policy = new MediaPolicyService(library.Store);
         var original = Path.Combine(library.Root, "personal.png");
         await WritePngAsync(original);
         var storageRoot = Path.Combine(library.Root, "managed-media");
@@ -34,6 +35,20 @@ internal static partial class Program
         await File.WriteAllTextAsync(thumbnail, "broken thumbnail");
         Check(await storage.GetThumbnailAsync(reference, 32) == thumbnail && new FileInfo(thumbnail).Length > 16,
             "Una miniatura dañada se regenera desde el original");
+        var thumbnailGameRunning = 1;
+        await using (var thumbnailJobs = new MediaWorkQueue(policy, () => Volatile.Read(ref thumbnailGameRunning) != 0))
+        {
+            var queuedStorage = new MediaFileStore(new MediaStorageOptions(storageRoot, 1024 * 1024, 1024 * 1024), thumbnailJobs);
+            var thumbnailTask = queuedStorage.GetThumbnailAsync(reference, 48);
+            await Task.Delay(100);
+            Check(thumbnailJobs.GetJobs().Single().State == MediaJobState.Paused,
+                "La generación de miniaturas se registra en la cola y espera durante una partida");
+            Volatile.Write(ref thumbnailGameRunning, 0);
+            thumbnailJobs.NotifyGameSessionChanged();
+            Check(File.Exists(await thumbnailTask.WaitAsync(TimeSpan.FromSeconds(5)))
+                && thumbnailJobs.GetJobs().Single().State == MediaJobState.Completed,
+                "La cola reanuda la miniatura local cuando termina la sesión");
+        }
         var newRoot = Path.Combine(library.Root, "new-media-folder"); Directory.CreateDirectory(newRoot);
         await MediaStorageSettings.SetRootAsync(library.Store, newRoot);
         var nextStorage = await MediaStorageSettings.CreateStoreAsync(library.Store);
@@ -95,29 +110,248 @@ internal static partial class Program
             catch (OperationCanceledException) { Check(true, "La importación admite cancelación"); }
         }
         var candidate = new MediaCandidate(GameMediaKind.PromotionalScreenshot, "Fixture", "product", "image", new Uri("https://cdn.test/image.png"), 0);
-        using (var download = new MediaDownloadService(storage, "Fixture", ["cdn.test"], uri => uri.AbsolutePath == "/image.png", new FakeHandler((request, _) =>
+        var networkRequests = 0;
+        using (var blocked = new MediaDownloadService(storage, policy, "Fixture", ["cdn.test"], uri => uri.AbsolutePath == "/image.png",
+            new FakeHandler((_, _) => { networkRequests++; return new HttpResponseMessage(HttpStatusCode.OK); })))
+        {
+            try { await blocked.PrepareAsync(candidate, CancellationToken.None); throw new Exception("Se ignoró la política de red desactivada"); }
+            catch (MediaPolicyDeniedException) { Check(networkRequests == 0, "La política predeterminada bloquea la red antes de abrir una transferencia"); }
+        }
+        var imagePolicy = new MediaContentPolicy(MediaNetworkMode.Manual, false, true);
+        await policy.SetCategoryAsync(MediaContentCategory.Images, imagePolicy);
+        try { await policy.EnsureAllowedAsync(GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.Streaming, MediaRequestTrigger.Manual); }
+        catch (MediaPolicyDeniedException) { Check(true, "El permiso de streaming se mantiene separado de la descarga local"); }
+        try { await policy.EnsureAllowedAsync(GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.CatalogQuery, MediaRequestTrigger.Selection); }
+        catch (MediaPolicyDeniedException) { Check(true, "El modo manual no autoriza consultas automáticas al seleccionar un juego"); }
+        await policy.SetCategoryAsync(MediaContentCategory.Trailers, new MediaContentPolicy(MediaNetworkMode.Manual, false, true));
+        var gameRunning = 0;
+        await using (var jobs = new MediaWorkQueue(policy, () => Volatile.Read(ref gameRunning) != 0))
+        {
+            var twoStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseImages = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var activeImages = 0; var maximumImages = 0;
+            async Task<int> BlockImage(IProgress<MediaWorkProgress> progress, CancellationToken token)
+            {
+                var active = Interlocked.Increment(ref activeImages);
+                while (true)
+                {
+                    var observed = Volatile.Read(ref maximumImages);
+                    if (observed >= active || Interlocked.CompareExchange(ref maximumImages, active, observed) == observed) break;
+                }
+                if (active == 2) twoStarted.TrySetResult();
+                progress.Report(new MediaWorkProgress(50, 100, "Descargando"));
+                try { await releaseImages.Task.WaitAsync(token); return 1; }
+                finally { Interlocked.Decrement(ref activeImages); }
+            }
+            var firstJob = await jobs.EnqueueAsync("Imagen 1", GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.PersistentDownload,
+                MediaRequestTrigger.Manual, MediaWorkClass.ImageTransfer, BlockImage);
+            var secondJob = await jobs.EnqueueAsync("Imagen 2", GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.PersistentDownload,
+                MediaRequestTrigger.Manual, MediaWorkClass.ImageTransfer, BlockImage);
+            var queuedJob = await jobs.EnqueueAsync("Imagen 3", GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.PersistentDownload,
+                MediaRequestTrigger.Manual, MediaWorkClass.ImageTransfer, BlockImage);
+            await twoStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            for (var attempt = 0; attempt < 50 && jobs.GetJobs().Single(job => job.Id == firstJob.Id).BytesCompleted != 50; attempt++)
+                await Task.Delay(10);
+            var progressItem = jobs.GetJobs().Single(job => job.Id == firstJob.Id);
+            Check(maximumImages == 2 && progressItem.BytesCompleted == 50 && progressItem.TotalBytes == 100,
+                "La cola informa progreso y limita las transferencias de imágenes a dos");
+            Check(await jobs.CancelAsync(queuedJob.Id), "La cola permite cancelar una tarea pendiente");
+            try { await queuedJob.Completion; throw new Exception("La tarea cancelada terminó con éxito"); }
+            catch (OperationCanceledException) { Check(jobs.GetJobs().Single(job => job.Id == queuedJob.Id).State == MediaJobState.Cancelled,
+                "La cancelación retira una tarea pendiente sin iniciarla"); }
+            releaseImages.TrySetResult();
+            await Task.WhenAll(firstJob.Completion, secondJob.Completion);
+
+            var providerActive = 0; var maximumProvider = 0;
+            var providersStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseProviders = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            async Task<bool> BlockProvider(IProgress<MediaWorkProgress> progress, CancellationToken token)
+            {
+                var active = Interlocked.Increment(ref providerActive);
+                while (true)
+                {
+                    var observed = Volatile.Read(ref maximumProvider);
+                    if (observed >= active || Interlocked.CompareExchange(ref maximumProvider, active, observed) == observed) break;
+                }
+                if (active == 2) providersStarted.TrySetResult();
+                try { await releaseProviders.Task.WaitAsync(token); return true; }
+                finally { Interlocked.Decrement(ref providerActive); }
+            }
+            var providerJobs = new[]
+            {
+                await jobs.EnqueueAsync("Catálogo 1", GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.CatalogQuery,
+                    MediaRequestTrigger.Manual, MediaWorkClass.ProviderQuery, BlockProvider),
+                await jobs.EnqueueAsync("Catálogo 2", GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.CatalogQuery,
+                    MediaRequestTrigger.Manual, MediaWorkClass.ProviderQuery, BlockProvider),
+                await jobs.EnqueueAsync("Catálogo 3", GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.CatalogQuery,
+                    MediaRequestTrigger.Manual, MediaWorkClass.ProviderQuery, BlockProvider)
+            };
+            await providersStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Check(maximumProvider == 2 && providerActive == 2,
+                "Las consultas de proveedores tienen una concurrencia máxima de dos trabajos");
+            releaseProviders.TrySetResult();
+            await Task.WhenAll(providerJobs.Select(job => job.Completion));
+
+            var heavyActive = 0; var maximumHeavy = 0;
+            var heavyStartedOnce = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseHeavy = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            async Task<bool> BlockHeavy(IProgress<MediaWorkProgress> progress, CancellationToken token)
+            {
+                var active = Interlocked.Increment(ref heavyActive);
+                while (true)
+                {
+                    var observed = Volatile.Read(ref maximumHeavy);
+                    if (observed >= active || Interlocked.CompareExchange(ref maximumHeavy, active, observed) == observed) break;
+                }
+                heavyStartedOnce.TrySetResult();
+                try { await releaseHeavy.Task.WaitAsync(token); return true; }
+                finally { Interlocked.Decrement(ref heavyActive); }
+            }
+            var heavyJobs = new[]
+            {
+                await jobs.EnqueueAsync("Trabajo pesado 1", GameMediaKind.Trailer, MediaNetworkOperation.LocalProcessing,
+                    MediaRequestTrigger.Manual, MediaWorkClass.HeavyMedia, BlockHeavy),
+                await jobs.EnqueueAsync("Trabajo pesado 2", GameMediaKind.Trailer, MediaNetworkOperation.LocalProcessing,
+                    MediaRequestTrigger.Manual, MediaWorkClass.HeavyMedia, BlockHeavy)
+            };
+            await heavyStartedOnce.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await Task.Delay(100);
+            Check(maximumHeavy == 1 && heavyActive == 1,
+                "El procesamiento pesado se limita a una tarea simultánea");
+            releaseHeavy.TrySetResult();
+            await Task.WhenAll(heavyJobs.Select(job => job.Completion));
+
+            var attempts = 0;
+            var retryJob = await jobs.EnqueueAsync("Reintento", GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.PersistentDownload,
+                MediaRequestTrigger.Manual, MediaWorkClass.ImageTransfer, (_, _) =>
+                {
+                    if (Interlocked.Increment(ref attempts) == 1) throw new MediaTransientException("Synthetic transient failure");
+                    return Task.FromResult("ok");
+                });
+            try { await retryJob.Completion; throw new Exception("El trabajo transitorio se completó inesperadamente"); }
+            catch (MediaTransientException) { Check(jobs.GetJobs().Single(job => job.Id == retryJob.Id).CanRetry,
+                "Los errores transitorios ofrecen reintento limitado"); }
+            Check(await jobs.RetryAsync(retryJob.Id) && await jobs.WaitForCurrentAttemptAsync<string>(retryJob.Id).WaitAsync(TimeSpan.FromSeconds(5)) == "ok"
+                && attempts == 2, "El reintento vuelve a ejecutar el trabajo con espera acotada");
+
+            var trailerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var trailerJob = await jobs.EnqueueAsync("Tráiler", GameMediaKind.Trailer, MediaNetworkOperation.PersistentDownload,
+                MediaRequestTrigger.Manual, MediaWorkClass.HeavyMedia, async (_, token) =>
+                {
+                    trailerStarted.TrySetResult(); await Task.Delay(Timeout.InfiniteTimeSpan, token); return true;
+                });
+            await trailerStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var localProcessingStarted = 0;
+            var localProcessingJob = await jobs.EnqueueAsync("Miniatura tras desactivar red", GameMediaKind.Trailer,
+                MediaNetworkOperation.LocalProcessing, MediaRequestTrigger.Manual, MediaWorkClass.HeavyMedia, (_, _) =>
+                { Interlocked.Increment(ref localProcessingStarted); return Task.FromResult(true); });
+            await policy.SetCategoryAsync(MediaContentCategory.Trailers, MediaContentPolicy.Disabled, jobs);
+            try { await trailerJob.Completion; throw new Exception("El trabajo siguió tras desactivar los tráileres"); }
+            catch (OperationCanceledException) { Check(jobs.GetJobs().Single(job => job.Id == trailerJob.Id).State == MediaJobState.Cancelled,
+                "Desactivar una categoría cierra admisión y cancela su trabajo en curso"); }
+            Check(await localProcessingJob.Completion.WaitAsync(TimeSpan.FromSeconds(5)) && localProcessingStarted == 1,
+                "Desactivar el acceso de red no cancela el procesamiento local pendiente de esa categoría");
+            var networkStarted = 0;
+            try
+            {
+                await jobs.EnqueueAsync("No permitido", GameMediaKind.Trailer, MediaNetworkOperation.PersistentDownload,
+                    MediaRequestTrigger.Manual, MediaWorkClass.HeavyMedia, (_, _) =>
+                    { Interlocked.Increment(ref networkStarted); return Task.FromResult(true); });
+                throw new Exception("Se admitió una tarea con la categoría desactivada");
+            }
+            catch (MediaPolicyDeniedException) { Check(networkStarted == 0, "La cola no admite red después de desactivar la categoría"); }
+
+            Volatile.Write(ref gameRunning, 1);
+            var heavyStarted = 0;
+            var heavyJob = await jobs.EnqueueAsync("Miniatura", GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.LocalProcessing,
+                MediaRequestTrigger.Manual, MediaWorkClass.HeavyMedia, (_, _) =>
+                { Interlocked.Increment(ref heavyStarted); return Task.FromResult(true); });
+            await Task.Delay(100);
+            Check(jobs.GetJobs().Single(job => job.Id == heavyJob.Id).State == MediaJobState.Paused && heavyStarted == 0,
+                "Los trabajos pesados nuevos esperan mientras hay una sesión de juego registrada");
+            Volatile.Write(ref gameRunning, 0);
+            Check(await jobs.WaitForCurrentAttemptAsync<bool>(heavyJob.Id).WaitAsync(TimeSpan.FromSeconds(5)) && heavyStarted == 1,
+                "Los trabajos pesados continúan al terminar la sesión");
+
+            var activeHeavyStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var activeHeavyAttempts = 0;
+            var activeHeavyJob = await jobs.EnqueueAsync("Trabajo pesado activo", GameMediaKind.Trailer, MediaNetworkOperation.LocalProcessing,
+                MediaRequestTrigger.Manual, MediaWorkClass.HeavyMedia, async (_, token) =>
+                {
+                    if (Interlocked.Increment(ref activeHeavyAttempts) == 1)
+                    {
+                        activeHeavyStarted.TrySetResult();
+                        await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                    }
+                    return true;
+                });
+            await activeHeavyStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Volatile.Write(ref gameRunning, 1);
+            jobs.NotifyGameSessionChanged();
+            for (var attempt = 0; attempt < 50 && jobs.GetJobs().Single(job => job.Id == activeHeavyJob.Id).State != MediaJobState.Paused; attempt++)
+                await Task.Delay(20);
+            Check(jobs.GetJobs().Single(job => job.Id == activeHeavyJob.Id).State == MediaJobState.Paused
+                && activeHeavyAttempts == 1,
+                "Una sesión nueva pausa y detiene el trabajo pesado cancelable que ya estaba activo");
+            Volatile.Write(ref gameRunning, 0);
+            jobs.NotifyGameSessionChanged();
+            Check(await activeHeavyJob.Completion.WaitAsync(TimeSpan.FromSeconds(5)) && activeHeavyAttempts == 2,
+                "Un trabajo pesado pausado reanuda la operación al finalizar la sesión");
+        }
+        var shutdownStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using (var shutdownJobs = new MediaWorkQueue(policy))
+        {
+            var shutdownJob = await shutdownJobs.EnqueueAsync("Descarga cancelable al cerrar", GameMediaKind.PromotionalScreenshot,
+                MediaNetworkOperation.PersistentDownload, MediaRequestTrigger.Manual, MediaWorkClass.ImageTransfer, async (_, token) =>
+                {
+                    shutdownStarted.TrySetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                    return true;
+                });
+            await shutdownStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await shutdownJobs.DisposeAsync();
+            try { await shutdownJob.Completion; throw new Exception("La cola dejó una transferencia activa al cerrarse"); }
+            catch (OperationCanceledException)
+            {
+                Check(shutdownJobs.GetJobs().Single(job => job.Id == shutdownJob.Id).State == MediaJobState.Cancelled,
+                    "El cierre espera a que termine la cancelación de los trabajos activos");
+            }
+            try
+            {
+                await shutdownJobs.EnqueueAsync("Tras cerrar", GameMediaKind.PromotionalScreenshot, MediaNetworkOperation.PersistentDownload,
+                    MediaRequestTrigger.Manual, MediaWorkClass.ImageTransfer, (_, _) => Task.FromResult(true));
+                throw new Exception("La cola admitió un trabajo tras cerrarse");
+            }
+            catch (ObjectDisposedException) { Check(true, "La cola cerrada rechaza nuevas tareas"); }
+        }
+        await using (var downloadJobs = new MediaWorkQueue(policy))
+        using (var download = new MediaDownloadService(storage, policy, "Fixture", ["cdn.test"], uri => uri.AbsolutePath == "/image.png", new FakeHandler((request, _) =>
         {
             Check(request.Headers.Authorization is null, "La descarga no envía credenciales de tiendas");
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(File.ReadAllBytes(original)) };
-        })))
+        }), downloadJobs))
         {
             var downloaded = await download.PrepareAsync(candidate, CancellationToken.None);
-            Check(downloaded.LocalPath == managed.LocalPath && downloaded.SourceUri is null, "La descarga valida y reutiliza el contenido sin guardar URL temporal");
+            var downloadJob = downloadJobs.GetJobs().Single();
+            Check(downloaded.LocalPath == managed.LocalPath && downloaded.SourceUri is null
+                && downloadJob.Operation == MediaNetworkOperation.PersistentDownload && downloadJob.State == MediaJobState.Completed
+                && downloadJob.BytesCompleted == new FileInfo(original).Length,
+                "La transferencia se registra con progreso, respeta la política y reutiliza el contenido sin guardar la URL temporal");
         }
-        using (var redirect = new MediaDownloadService(storage, "Fixture", ["cdn.test"], uri => uri.AbsolutePath == "/image.png", new FakeHandler((_, _) =>
+        using (var redirect = new MediaDownloadService(storage, policy, "Fixture", ["cdn.test"], uri => uri.AbsolutePath == "/image.png", new FakeHandler((_, _) =>
             new HttpResponseMessage(HttpStatusCode.Redirect) { Headers = { Location = new Uri("https://outside.test/image.png") } })))
         {
             try { await redirect.PrepareAsync(candidate, CancellationToken.None); throw new Exception("Se aceptó una redirección externa"); }
             catch (InvalidDataException) { Check(true, "La descarga rechaza redirecciones fuera de la lista autorizada"); }
         }
-        using (var redirect = new MediaDownloadService(storage, "Fixture", ["cdn.test"], uri => uri.AbsolutePath == "/image.png", new FakeHandler((_, _) =>
+        using (var redirect = new MediaDownloadService(storage, policy, "Fixture", ["cdn.test"], uri => uri.AbsolutePath == "/image.png", new FakeHandler((_, _) =>
             new HttpResponseMessage(HttpStatusCode.Redirect) { Headers = { Location = new Uri("https://cdn.test/private") } })))
         {
             try { await redirect.PrepareAsync(candidate, CancellationToken.None); throw new Exception("Se aceptó una ruta no autorizada"); }
             catch (InvalidDataException) { Check(true, "La descarga aplica la política del proveedor también a las redirecciones del mismo servidor"); }
         }
         using (var cancelTransfer = new CancellationTokenSource())
-        using (var download = new MediaDownloadService(storage, "Fixture", ["cdn.test"], uri => uri.AbsolutePath == "/image.png", new FakeHandler((_, _) =>
+        using (var download = new MediaDownloadService(storage, policy, "Fixture", ["cdn.test"], uri => uri.AbsolutePath == "/image.png", new FakeHandler((_, _) =>
             new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new CancelOnReadStream(cancelTransfer)) })))
         {
             try { await download.PrepareAsync(candidate, cancelTransfer.Token); throw new Exception("Se ignoró la cancelación durante la descarga"); }
@@ -172,6 +406,38 @@ internal static partial class Program
             "La copia explícita actualiza referencias y conserva los archivos anteriores para recuperación");
         Check(relocated.Single(item => item.Asset.Id == "missing-test").Asset.Availability == MediaAvailability.Missing,
             "La consulta indica un archivo local que ya no está disponible");
+
+        await MediaStorageSettings.SetRootAsync(library.Store, storageRoot);
+        var imageVariant = Path.Combine(library.Root, "removable.png");
+        var variantBytes = await File.ReadAllBytesAsync(original);
+        await File.WriteAllBytesAsync(imageVariant, [.. variantBytes, 17, 23]);
+        var removableAsset = await storage.ImportLocalAsync(imageVariant, GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed);
+        var removableThumbnail = await storage.GetThumbnailAsync(removableAsset, 32);
+        await library.Store.SaveMediaAsync(sourceContext, removableAsset,
+            new MediaCandidate(removableAsset.Kind, "Steam", "1", "removable-shot", null, 2), false);
+        var manualImage = Path.Combine(library.Root, "manual-managed.png");
+        await File.WriteAllBytesAsync(manualImage, [.. variantBytes, 41, 53]);
+        var manualAsset = await storage.ImportLocalAsync(manualImage, GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed);
+        var manualSqlPath = manualAsset.LocalPath!.Replace("'", "''", StringComparison.Ordinal);
+        await library.SqlAsync($"INSERT INTO MediaAssets(Id,Kind,StorageKind,LocalPath,ContentHash,MimeType,SizeBytes,CreatedAtUtc,Availability) VALUES('{manualAsset.Id}','PromotionalScreenshot','Managed','{manualSqlPath}','{manualAsset.ContentHash}','{manualAsset.MimeType}',{manualAsset.SizeBytes},'2026-01-01T00:00:00Z','LocalReady'); INSERT INTO GameMediaLinks(GameId,GameCopyId,AssetId,Provider,ExternalProductId,SortOrder,IsPinned,AssociationRevision) VALUES(1,NULL,'{manualAsset.Id}','Manual','',3,0,1);");
+        var externalPath = original.Replace("'", "''", StringComparison.Ordinal);
+        await library.SqlAsync($"INSERT INTO MediaAssets(Id,Kind,StorageKind,LocalPath,CreatedAtUtc,Availability) VALUES('external-promo','PromotionalScreenshot','ExternalReference','{externalPath}','2026-01-01T00:00:00Z','LocalReady'); INSERT INTO GameMediaLinks(GameId,GameCopyId,AssetId,Provider,ExternalProductId,SortOrder,IsPinned,AssociationRevision) VALUES(1,NULL,'external-promo','Manual','',4,0,1);");
+        var inventory = new MediaStorageInventoryService(library.Store);
+        var usage = await inventory.GetUsageAsync();
+        Check(usage.Roots.Any(root => root.RootPath == storageRoot) && usage.AllKnownRootsUsedBytes > 0
+            && usage.ActiveRoot == storageRoot
+            && usage.Roots.Sum(root => root.OriginalBytesByKind.GetValueOrDefault(GameMediaKind.PromotionalScreenshot)) > 0,
+            "El inventario incluye carpetas multimedia conocidas y su uso");
+        var cleanupPreview = await inventory.PreviewCleanupAsync(GameMediaKind.PromotionalScreenshot);
+        Check(cleanupPreview.AssetCount == 1 && cleanupPreview.ProtectedAssetsKept == 2 && cleanupPreview.BytesToFree > 0,
+            "La vista previa estima imágenes eliminables y cuenta las fijadas o manuales que conserva");
+        var cleanup = await inventory.ClearCachedContentAsync(GameMediaKind.PromotionalScreenshot);
+        Check(cleanup.AssetsCleared == 1 && cleanup.FilesDeleted >= 2 && !File.Exists(removableAsset.LocalPath)
+            && !File.Exists(removableThumbnail) && File.Exists(manualAsset.LocalPath) && File.Exists(nextCopy.LocalPath)
+            && File.Exists(original), "La limpieza por tipo elimina solo medios gestionados no protegidos y conserva originales y elementos manuales");
+        Check(await library.ScalarAsync($"SELECT COUNT(*) FROM MediaAssets WHERE Id='{manualAsset.Id}' AND LocalPath IS NOT NULL;") == 1
+            && await library.ScalarAsync("SELECT COUNT(*) FROM MediaAssets WHERE Id='external-promo' AND LocalPath IS NOT NULL;") == 1,
+            "La limpieza conserva las asociaciones manuales y las referencias externas");
         var item = new EpicLibraryItem("ns","cat","app","PUBLIC",null);
         var owned = new EpicOwnedGame(item,"Shared",null);
         var snapshot = new EpicLibrarySnapshot(session.AccountId,[item],[owned],new([],true),0,0);
