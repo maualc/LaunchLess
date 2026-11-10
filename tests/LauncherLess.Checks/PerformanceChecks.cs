@@ -46,6 +46,10 @@ internal static partial class Program
             Check(games.Count == 1000 && games.Sum(game => game.PlaytimeSeconds) == 72000000, "Performance fixture preserves games and playtime");
         });
         await Measure("Profile", async () => { await library.Store.GetProfileAsync(); });
+        await Measure("Profile via background boundary", () => Task.Run(() => library.Store.GetProfileAsync()));
+        var backupService = new LibraryBackupService(library.Store);
+        var backupPath = Path.Combine(library.Root, "synthetic.llbackup");
+        await Measure("Backup export via background boundary", () => Task.Run(() => backupService.ExportAsync(backupPath)));
     }
 
     private static int RunLibraryScaleChecks(int gameCount)

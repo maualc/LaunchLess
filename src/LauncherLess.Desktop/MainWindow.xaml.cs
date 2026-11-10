@@ -1453,7 +1453,7 @@ public partial class MainWindow : Window
         try
         {
             await using var maintenance = await EnterBackupMaintenanceAsync(_exitCancellation.Token);
-            await _backupService.ExportAsync(dialog.FileName);
+            await Task.Run(() => _backupService.ExportAsync(dialog.FileName, _exitCancellation.Token), _exitCancellation.Token);
             _viewModel.SetStatusMessage("Copia de seguridad exportada. Incluye juegos, sesiones, logros, preferencias e imágenes personalizadas manuales; las cuentas deben volver a conectarse al restaurarla.");
         }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
@@ -1466,7 +1466,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            var preview = await _backupService.InspectAsync(dialog.FileName);
+            var preview = await Task.Run(() => _backupService.InspectAsync(dialog.FileName, _exitCancellation.Token), _exitCancellation.Token);
             if (_exitCancellation.IsCancellationRequested) return;
             var details = LocalizationService.Format("Copia {0} · {1}\n{2} juegos · {3} copias · {4} sesiones · {5} logros · esquema {6}.\n\nElige si quieres reemplazar la biblioteca actual o combinarla con esta copia.",
                 preview.ApplicationVersion, preview.CreatedAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture),
@@ -1476,7 +1476,7 @@ public partial class MainWindow : Window
             if (choice is not (AppDialogResult.Replace or AppDialogResult.Merge)) return;
             if (choice == AppDialogResult.Merge)
             {
-                var merge = await _backupService.InspectMergeAsync(dialog.FileName);
+                var merge = await Task.Run(() => _backupService.InspectMergeAsync(dialog.FileName, _exitCancellation.Token), _exitCancellation.Token);
                 if (_exitCancellation.IsCancellationRequested) return;
                 if (merge.GroupingConflicts > 0)
                 {
@@ -1496,10 +1496,10 @@ public partial class MainWindow : Window
                 await using var maintenance = await EnterBackupMaintenanceAsync(_exitCancellation.Token);
                 if (choice == AppDialogResult.Replace)
                 {
-                    await _backupService.RestoreReplaceAsync(dialog.FileName);
+                    await Task.Run(() => _backupService.RestoreReplaceAsync(dialog.FileName, _exitCancellation.Token), _exitCancellation.Token);
                     await _viewModel.InvalidateEpicSessionAfterLibraryReplaceAsync(CancellationToken.None);
                 }
-                else await _backupService.RestoreMergeAsync(dialog.FileName);
+                else await Task.Run(() => _backupService.RestoreMergeAsync(dialog.FileName, _exitCancellation.Token), _exitCancellation.Token);
                 await _viewModel.LoadAsync();
                 await LoadSettingsControlsAsync();
                 _viewModel.SetStatusMessage(choice == AppDialogResult.Replace
