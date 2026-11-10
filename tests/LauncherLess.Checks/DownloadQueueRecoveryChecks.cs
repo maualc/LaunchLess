@@ -92,6 +92,11 @@ internal static partial class Program
         typeof(DownloadQueueManager).GetField("_worker", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(interruptedQueue, interruptedWorker);
         typeof(DownloadQueueManager).GetMethod("SignalWorker", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(interruptedQueue, null);
         await WaitUntilAsync(() => interruptedQueue.HasStorageIssue, TimeSpan.FromSeconds(5));
+        await WaitUntilAsync(() => jobs["storage-close-fixture"].State == "Queued", TimeSpan.FromSeconds(5));
+        try { await interruptedQueue.CancelAsync("storage-close-fixture"); }
+        catch (DownloadQueueStorageException) { }
+        Check(jobs["storage-close-fixture"].State == "Canceled" && interruptedQueue.HasStorageIssue,
+            "Canceling while storage is unavailable keeps the canceled state pending for recovery");
         await interruptedQueue.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
         Check(interruptedWorker.IsCompleted && !interruptedWorker.IsFaulted,
             "Closing while storage recovery is waiting cancels the worker and releases its resources");
