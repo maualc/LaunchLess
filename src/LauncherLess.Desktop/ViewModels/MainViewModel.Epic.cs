@@ -225,6 +225,7 @@ public sealed partial class MainViewModel
 
     private async Task SaveEpicImportOptionAsync(bool value)
     {
+        if (_suppressPreferenceWrites) return;
         try { await _store.SetPreferenceAsync("epic.onlyInstalled", value ? "true" : "false"); }
         catch { EpicStatus = "No se pudo guardar la opción de importación de Epic."; }
     }

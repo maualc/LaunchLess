@@ -51,6 +51,15 @@ internal static class AppearancePaletteService
         Changed?.Invoke(null, EventArgs.Empty);
     }
 
+    public static void ApplyInMemory(string surface, string accent, bool highContrast)
+    {
+        SurfacePalette = NormalizeSurface(surface);
+        AccentPalette = NormalizeAccent(accent);
+        HighContrast = highContrast;
+        Apply(Application.Current.Resources, HighContrast || SystemParameters.HighContrast);
+        Changed?.Invoke(null, EventArgs.Empty);
+    }
+
     public static void Refresh()
     {
         Apply(Application.Current.Resources, HighContrast || SystemParameters.HighContrast);

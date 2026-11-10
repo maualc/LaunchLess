@@ -67,6 +67,7 @@ public partial class MainWindow : Window
     private bool _offerHeroMouseWithin;
     private bool _offerHeroKeyboardFocusWithin;
     private readonly LibraryBackupService _backupService;
+    private readonly SettingsResetService _settingsResetService;
     private readonly IsThereAnyDealCredentialStore _offersCredentials;
     private readonly OffersCatalogService _offersService;
     private readonly LibraryOperationGate _libraryOperationGate = new();
@@ -90,6 +91,7 @@ public partial class MainWindow : Window
         InitializeDesktopWindowBounds();
         var store = _store = initializedStore;
         _backupService = new LibraryBackupService(store);
+        _settingsResetService = new SettingsResetService(store);
         _steamApi = new SteamWebApiClient();
         var steam = new SteamIntegrationService(store, _steamApi);
         var steamCredentials = new SteamCredentialStore(store);
@@ -1346,124 +1348,102 @@ public partial class MainWindow : Window
             ? "¿Restaurar todos los ajustes? También se eliminarán las presentaciones de biblioteca guardadas."
             : "¿Restaurar los ajustes predeterminados de la aplicación?";
         if (!DialogService.Confirm(this, LocalizationService.Translate(resetMessage), "Restaurar ajustes", "Restaurar ajustes")) return;
+
+        try
+        {
+            await Task.Run(() => _settingsResetService.ResetAsync(_exitCancellation.Token), _exitCancellation.Token);
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { return; }
+        catch (Exception error)
+        {
+            _viewModel.SetStatusMessage("No se restauraron los ajustes porque no se pudieron guardar de forma segura.");
+            DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudieron restaurar los ajustes"), AppDialogButtons.OK, AppDialogKind.Warning);
+            return;
+        }
+
         _loadingSettings = true;
-        _viewModel.CoverSizePreference = "medium";
-        _viewModel.DensityPreference = "comfortable";
-        _viewModel.SelectedSort = "alphabetical";
-        _viewModel.ShowRecent = _viewModel.ShowShelf = _viewModel.ShowStats = true;
-        _viewModel.ShowCardTitles = _viewModel.ShowCardStores = _viewModel.ShowInstalledBadge = _viewModel.ShowFavoriteBadge = true;
-        _viewModel.ShowCardPlaytime = false;
-        _viewModel.CoverImageFit = "contain";
-        _viewModel.ShowDetailPlaytime = _viewModel.ShowDetailLastPlayed = _viewModel.ShowDetailAchievements = true;
-        _viewModel.HeroDimming = "standard";
-        _libraryHomeStart = "home"; _libraryViewOnOpen = "remember"; _rememberLibraryFilters = _rememberLibrarySearch = false;
-        SelectComboItemByTag(LibraryHomeStartCombo, "home"); SelectComboItemByTag(LibraryViewOnOpenCombo, "remember");
-        LibraryRememberFiltersToggle.IsChecked = false; LibraryRememberSearchToggle.IsChecked = false;
-        SelectComboItemByTag(LibraryPresentationPresetCombo, "actual");
-        await AppearancePaletteService.SetSurfaceAsync(_store, "charcoal");
-        await AppearancePaletteService.SetAccentAsync(_store, "neutral");
-        await AppearancePaletteService.SetHighContrastAsync(_store, false);
-        SelectComboItemByTag(AppearanceSurfaceCombo, "charcoal");
-        SelectComboItemByTag(AppearanceAccentCombo, "neutral");
-        DesktopHighContrastToggle.IsChecked = false;
-        _desktopTextScale = 100; _desktopBoldText = _desktopStrongFocus = false;
-        SelectComboItemByTag(DesktopTextScaleCombo, "100");
-        DesktopBoldTextToggle.IsChecked = false; DesktopStrongFocusToggle.IsChecked = false;
-        ApplyDesktopAccessibility();
-        DesktopSidebarContentModeCombo.SelectedValue = "all";
-        SetDesktopSidebarContentMode("all");
-        AutoSyncToggle.IsChecked = true; SyncIntervalCombo.SelectedItem = "4";
-        StartWithWindowsToggle.IsChecked = false; StartInTrayToggle.IsChecked = false;
-        CloseToTrayToggle.IsChecked = true; _closeToTrayOnWindowClose = true;
-        _syncCoordinator.IsPaused = false;
-        SyncPauseToggle.IsChecked = false;
-        ConsoleStartupToggle.IsChecked = false;
-        _consoleAccessibilitySettings = new ConsoleAccessibilitySettings();
-        SelectComboItemByTag(ControllerLabelsCombo, "automatic");
-        SelectComboItemByTag(NavigationRepeatCombo, "normal");
-        SelectComboItemByTag(ConsoleTextScaleCombo, "100");
-        SelectComboItemByTag(ConsoleFocusStyleCombo, "frame");
-        SelectComboItemByTag(ConsoleFocusColorCombo, "accent");
-        ConsoleBoldTextToggle.IsChecked = false;
-        ConsoleHighContrastToggle.IsChecked = false;
-        ConsoleStrongFocusToggle.IsChecked = false;
-        ConsoleReducedMotionToggle.IsChecked = false;
-        ConsoleFocusCoverZoomToggle.IsChecked = true;
-        ConsoleAnimateBackgroundToggle.IsChecked = true;
-        ConsoleEntryAnimationToggle.IsChecked = true;
-        NotifyReconnectToggle.IsChecked = true;
-        NotifyPriceAlertsToggle.IsChecked = true;
-        NotifyDownloadsCompletedToggle.IsChecked = true;
-        NotifyDownloadsFailedToggle.IsChecked = true;
-        InstallFolderInput.Text = Services.Downloads.DownloadQueueManager.DefaultInstallRoot;
-        GogContentLanguageCombo.SelectedItem = DownloadContentLanguage.DefaultCode;
-        _viewModel.EpicOnlyInstalled = false;
-        _loadingSettings = false;
+        try
+        {
+            _viewModel.ApplyDefaultSettingsInMemory();
+            _libraryHomeStart = "home"; _libraryViewOnOpen = "remember"; _rememberLibraryFilters = _rememberLibrarySearch = false;
+            SelectComboItemByTag(LibraryHomeStartCombo, "home"); SelectComboItemByTag(LibraryViewOnOpenCombo, "remember");
+            LibraryRememberFiltersToggle.IsChecked = false; LibraryRememberSearchToggle.IsChecked = false;
+            SelectComboItemByTag(LibraryPresentationPresetCombo, "actual");
+            AppearancePaletteService.ApplyInMemory("charcoal", "neutral", false);
+            SelectComboItemByTag(AppearanceSurfaceCombo, "charcoal");
+            SelectComboItemByTag(AppearanceAccentCombo, "neutral");
+            DesktopHighContrastToggle.IsChecked = false;
+            _desktopTextScale = 100; _desktopBoldText = _desktopStrongFocus = false;
+            SelectComboItemByTag(DesktopTextScaleCombo, "100");
+            DesktopBoldTextToggle.IsChecked = false; DesktopStrongFocusToggle.IsChecked = false;
+            ApplyDesktopAccessibility();
+            DesktopSidebarContentModeCombo.SelectedValue = "all";
+            SetDesktopSidebarContentMode("all");
+            AutoSyncToggle.IsChecked = true; SyncIntervalCombo.SelectedItem = "4";
+            StartWithWindowsToggle.IsChecked = false; StartInTrayToggle.IsChecked = false;
+            CloseToTrayToggle.IsChecked = true; _closeToTrayOnWindowClose = true;
+            _syncCoordinator.IsPaused = false;
+            SyncPauseToggle.IsChecked = false;
+            ConsoleStartupToggle.IsChecked = false;
+            _consoleAccessibilitySettings = new ConsoleAccessibilitySettings();
+            SelectComboItemByTag(ControllerLabelsCombo, "automatic");
+            SelectComboItemByTag(NavigationRepeatCombo, "normal");
+            SelectComboItemByTag(ConsoleTextScaleCombo, "100");
+            SelectComboItemByTag(ConsoleFocusStyleCombo, "frame");
+            SelectComboItemByTag(ConsoleFocusColorCombo, "accent");
+            ConsoleBoldTextToggle.IsChecked = false;
+            ConsoleHighContrastToggle.IsChecked = false;
+            ConsoleStrongFocusToggle.IsChecked = false;
+            ConsoleReducedMotionToggle.IsChecked = false;
+            ConsoleFocusCoverZoomToggle.IsChecked = true;
+            ConsoleAnimateBackgroundToggle.IsChecked = true;
+            ConsoleEntryAnimationToggle.IsChecked = true;
+            NotifyReconnectToggle.IsChecked = true;
+            NotifyPriceAlertsToggle.IsChecked = true;
+            NotifyDownloadsCompletedToggle.IsChecked = true;
+            NotifyDownloadsFailedToggle.IsChecked = true;
+            InstallFolderInput.Text = Services.Downloads.DownloadQueueManager.DefaultInstallRoot;
+            GogContentLanguageCombo.SelectedItem = DownloadContentLanguage.DefaultCode;
+            _savedLibraryPresentations.Clear();
+            SavedLibraryPresentationCombo.ItemsSource = null;
+        }
+        catch (Exception error)
+        {
+            _viewModel.SetStatusMessage("Los ajustes predeterminados se guardaron, pero la interfaz no pudo aplicarlos todos.");
+            DialogService.Show(this, LocalizationService.Translate(error.Message), LocalizationService.Translate("No se pudieron aplicar todos los ajustes"), AppDialogButtons.OK, AppDialogKind.Warning);
+            return;
+        }
+        finally { _loadingSettings = false; }
+
+        var additionalErrors = new List<string>();
         try { StartupRegistryService.SetEnabled(false, false); }
-        catch (Exception error) { DialogService.Show(this, error.Message, "No se pudo cambiar el inicio de Windows", AppDialogButtons.OK, AppDialogKind.Warning); }
-        await _store.SetPreferenceAsync("sync.enabled", "true");
-        await _store.SetPreferenceAsync("sync.intervalHours", "4");
-        await _store.SetPreferenceAsync("sync.paused", "false");
-        await _store.SetPreferenceAsync("startup.enabled", "false");
-        await _store.SetPreferenceAsync("startup.tray", "false");
-        await _store.SetPreferenceAsync("startup.closeToTray", "true");
-        await _store.SetPreferenceAsync("desktop.sidebarContent", "all");
-        await _store.SetPreferenceAsync("library.homeStart", "home");
-        await _store.SetPreferenceAsync("library.viewOnOpen", "remember");
-        await _store.SetPreferenceAsync("library.rememberFilters", "false");
-        await _store.SetPreferenceAsync("library.rememberSearch", "false");
-        await _store.SetPreferenceAsync("library.lastFilter", "all");
-        await _store.SetPreferenceAsync("library.lastCollection", Infrastructure.LibraryStore.AllCollectionsId);
-        await _store.SetPreferenceAsync("library.lastSearch", string.Empty);
-        await _store.SetPreferenceAsync("desktop.accessibility.textScale", "100");
-        await _store.SetPreferenceAsync("desktop.accessibility.boldText", "false");
-        await _store.SetPreferenceAsync("desktop.accessibility.strongFocus", "false");
-        await _store.SetPreferenceAsync("controller.startup", "false");
-        await _store.SetPreferenceAsync("controller.appearance.linked", "true");
-        await _store.SetPreferenceAsync("controller.appearance.surface", "charcoal");
-        await _store.SetPreferenceAsync("controller.appearance.accent", "neutral");
-        await _store.SetPreferenceAsync("controller.appearance.iconColor", "white");
-        await _store.SetPreferenceAsync("controller.library.gridSize", "balanced");
-        await _store.SetPreferenceAsync("controller.background.mode", "game");
-        await _store.SetPreferenceAsync("controller.background.intensity", "normal");
-        await _store.SetPreferenceAsync("controller.background.particles", "normal");
-        await _store.SetPreferenceAsync("library.cards.showTitles", "true");
-        await _store.SetPreferenceAsync("library.cards.showStores", "true");
-        await _store.SetPreferenceAsync("library.cards.showPlaytime", "false");
-        await _store.SetPreferenceAsync("library.cards.showInstalled", "true");
-        await _store.SetPreferenceAsync("library.cards.showFavorite", "true");
-        await _store.SetPreferenceAsync("library.presentation.active", "actual");
-        await _store.SetPreferenceAsync("library.cards.imageFit", "contain");
-        await _store.SetPreferenceAsync("gameDetails.showPlaytime", "true");
-        await _store.SetPreferenceAsync("gameDetails.showLastPlayed", "true");
-        await _store.SetPreferenceAsync("gameDetails.showAchievements", "true");
-        await _store.SetPreferenceAsync("gameDetails.heroDimming", "standard");
-        _savedLibraryPresentations.Clear();
-        await SaveLibraryPresentationsAsync();
-        SavedLibraryPresentationCombo.ItemsSource = null;
-        await _store.SetPreferenceAsync("controller.labels", "automatic");
-        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.TextScaleKey, "100");
-        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.BoldTextKey, "false");
-        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.HighContrastKey, "false");
-        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.StrongFocusKey, "false");
-        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.FocusCoverZoomKey, "true");
-        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.AnimateBackgroundKey, "true");
-        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.EntryAnimationKey, "true");
-        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.NavigationRepeatKey, "normal");
-        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.FocusStyleKey, "frame");
-        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.FocusColorKey, "accent");
-        await _store.SetPreferenceAsync("controller.reducedMotion", "false");
-        await _store.SetPreferenceAsync("notifications.reconnect", "true");
-        await _store.SetPreferenceAsync("notifications.priceAlerts", "true");
-        await _store.SetPreferenceAsync("notifications.downloadCompleted", "true");
-        await _store.SetPreferenceAsync("notifications.downloadFailed", "true");
-        await _store.SetPreferenceAsync("downloads.installRoot", Services.Downloads.DownloadQueueManager.DefaultInstallRoot);
-        await _store.SetPreferenceAsync("downloads.language", DownloadContentLanguage.DefaultCode);
-        await _viewModel.Downloads.SetQueuePausedAsync(false);
-        await _viewModel.Downloads.SetMaxDownloadBytesPerSecondAsync(0);
+        catch (Exception error)
+        {
+            additionalErrors.Add("No se pudo cambiar el inicio de Windows: " + error.Message);
+            _loadingSettings = true;
+            try
+            {
+                try { StartWithWindowsToggle.IsChecked = StartupRegistryService.IsEnabled(); }
+                catch { StartWithWindowsToggle.IsChecked = null; }
+            }
+            finally { _loadingSettings = false; }
+        }
+        try
+        {
+            await _viewModel.Downloads.SetQueuePausedAsync(false, _exitCancellation.Token, persistPreference: false);
+            await _viewModel.Downloads.SetMaxDownloadBytesPerSecondAsync(0, _exitCancellation.Token, persistPreference: false);
+        }
+        catch (Exception error) { additionalErrors.Add("No se pudo reanudar completamente la cola de descargas: " + error.Message); }
         if (SettingsCategoryList.SelectedItem is ListBoxItem { Tag: "storage" })
-            await RefreshStorageInventoryAsync();
-        _viewModel.SetStatusMessage("Se restauraron los ajustes predeterminados.");
+        {
+            try { await RefreshStorageInventoryAsync(); }
+            catch (Exception error) { additionalErrors.Add("No se pudo actualizar el inventario de almacenamiento: " + error.Message); }
+        }
+        _viewModel.SetStatusMessage(additionalErrors.Count == 0
+            ? "Se restauraron los ajustes predeterminados."
+            : "Se guardaron los ajustes predeterminados con excepciones en una operación externa.");
+        if (additionalErrors.Count > 0)
+            DialogService.Show(this, string.Join(Environment.NewLine, additionalErrors), LocalizationService.Translate("Ajustes restaurados parcialmente"), AppDialogButtons.OK, AppDialogKind.Warning);
     }
 
     private async void ExportBackup_Click(object sender, RoutedEventArgs e)

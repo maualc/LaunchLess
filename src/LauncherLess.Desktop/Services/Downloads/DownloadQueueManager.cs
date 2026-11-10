@@ -110,23 +110,25 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         NotifyQueueSettingsChanged();
     }
 
-    public async Task SetMaxDownloadBytesPerSecondAsync(long bytesPerSecond, CancellationToken ct = default)
+    public async Task SetMaxDownloadBytesPerSecondAsync(long bytesPerSecond, CancellationToken ct = default, bool persistPreference = true)
     {
         ThrowIfDisposed();
         if (bytesPerSecond < 0) throw new ArgumentOutOfRangeException(nameof(bytesPerSecond));
-        await _store.SetPreferenceAsync("downloads.speedLimitBytesPerSecond", bytesPerSecond.ToString(CultureInfo.InvariantCulture), ct);
+        if (persistPreference)
+            await _store.SetPreferenceAsync("downloads.speedLimitBytesPerSecond", bytesPerSecond.ToString(CultureInfo.InvariantCulture), ct);
         _runner.SetMaxDownloadBytesPerSecond(bytesPerSecond);
         NotifyQueueSettingsChanged();
     }
 
-    public async Task SetQueuePausedAsync(bool paused, CancellationToken ct = default)
+    public async Task SetQueuePausedAsync(bool paused, CancellationToken ct = default, bool persistPreference = true)
     {
         ThrowIfDisposed();
         await _jobsGate.WaitAsync(ct);
         try
         {
             if (_queuePaused == paused) return;
-            await _store.SetPreferenceAsync("downloads.queuePaused", paused ? "true" : "false", ct);
+            if (persistPreference)
+                await _store.SetPreferenceAsync("downloads.queuePaused", paused ? "true" : "false", ct);
             _queuePaused = paused;
             if (paused)
             {
