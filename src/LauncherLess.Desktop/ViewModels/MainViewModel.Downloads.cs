@@ -46,6 +46,7 @@ public sealed partial class MainViewModel
         RetryDownloadCommand = new RelayCommand<string>(id => _ = RunDownloadActionAsync(() => _downloads.RetryAsync(id)));
         RemoveDownloadCommand = new RelayCommand<string>(id => _ = RunDownloadActionAsync(() => _downloads.RemoveFromHistoryAsync(id, false)));
         RemoveDownloadFilesCommand = new RelayCommand<string>(ConfirmRemoveDownloadFiles);
+        RetryDownloadStorageCommand = new RelayCommand(() => _ = RunDownloadActionAsync(() => _downloads.RetryStorageAsync()));
         ToggleDownloadQueuePauseCommand = new RelayCommand(() => _ = RunDownloadActionAsync(() => _downloads.SetQueuePausedAsync(!_downloads.IsQueuePaused)));
         ApplyDownloadRateLimitCommand = new RelayCommand(() => _ = RunDownloadActionAsync(ApplyDownloadRateLimitAsync));
         SetDownloadRateLimitPresetCommand = new RelayCommand<string>(value => _ = RunDownloadActionAsync(() => SetDownloadRateLimitPresetAsync(value)));
@@ -96,6 +97,7 @@ public sealed partial class MainViewModel
     public RelayCommand<string> RetryDownloadCommand { get; private set; } = null!;
     public RelayCommand<string> RemoveDownloadCommand { get; private set; } = null!;
     public RelayCommand<string> RemoveDownloadFilesCommand { get; private set; } = null!;
+    public RelayCommand RetryDownloadStorageCommand { get; private set; } = null!;
     public RelayCommand ToggleDownloadQueuePauseCommand { get; private set; } = null!;
     public RelayCommand ApplyDownloadRateLimitCommand { get; private set; } = null!;
     public RelayCommand<string> SetDownloadRateLimitPresetCommand { get; private set; } = null!;
@@ -111,6 +113,18 @@ public sealed partial class MainViewModel
     public bool IsGogDownloadConnected { get => _isGogDownloadConnected; private set { if (_isGogDownloadConnected == value) return; _isGogDownloadConnected = value; OnPropertyChanged(); } }
     public string GogDisconnectButtonLabel => LocalizationService.Translate("Disconnect download access");
     public string DownloadStatus { get => LocalizationService.Translate(_downloadStatus); private set { _downloadStatus = value; OnPropertyChanged(); } }
+    public bool HasDownloadStorageIssue => _downloads.HasStorageIssue;
+    public string DownloadStorageIssueMessage => _downloads.StorageState switch
+    {
+        DownloadQueueStorageState.TemporarilyUnavailable => LocalizationService.Translate(
+            "Download storage is temporarily unavailable. The queue is paused to prevent duplicate installs. Restore access, then retry."),
+        DownloadQueueStorageState.PersistentFailure => LocalizationService.Translate(
+            "Download storage cannot be updated. The queue is paused to prevent duplicate installs. Repair the database, then retry."),
+        DownloadQueueStorageState.WorkerFailure => LocalizationService.Translate(
+            "The download queue stopped safely. Resolve the issue, then retry the queue."),
+        _ => ""
+    };
+    public string RetryDownloadQueueLabel => LocalizationService.Translate("Retry queue");
     public bool IsDownloadQueuePaused { get => _isDownloadQueuePaused; private set { if (_isDownloadQueuePaused == value) return; _isDownloadQueuePaused = value; OnPropertyChanged(); OnPropertyChanged(nameof(DownloadQueuePauseLabel)); } }
     public string DownloadQueuePauseLabel => LocalizationService.Translate(IsDownloadQueuePaused ? "Resume queue" : "Pause queue");
     public bool IsDownloadRateOptionsOpen { get => _isDownloadRateOptionsOpen; set { if (_isDownloadRateOptionsOpen == value) return; _isDownloadRateOptionsOpen = value; OnPropertyChanged(); } }
@@ -296,6 +310,9 @@ public sealed partial class MainViewModel
             DownloadRateLimitInput = rate == 0 ? "0" : (rate / 1048576m).ToString("0.##", CultureInfo.CurrentCulture);
             OnPropertyChanged(nameof(DownloadRateLimitLabel));
             OnPropertyChanged(nameof(DownloadQueueSummary));
+            OnPropertyChanged(nameof(HasDownloadStorageIssue));
+            OnPropertyChanged(nameof(DownloadStorageIssueMessage));
+            OnPropertyChanged(nameof(RetryDownloadQueueLabel));
             RefreshDownloadPresentation();
         }
         var dispatcher = Application.Current?.Dispatcher;

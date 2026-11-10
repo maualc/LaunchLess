@@ -19,7 +19,7 @@ public static class DownloadJobStateCodec
         new Dictionary<DownloadJobState, HashSet<DownloadJobState>>
         {
             [DownloadJobState.Queued] = [DownloadJobState.Downloading, DownloadJobState.Paused, DownloadJobState.Canceled, DownloadJobState.Failed, DownloadJobState.NeedsAccount, DownloadJobState.NeedsReview],
-            [DownloadJobState.Downloading] = [DownloadJobState.Paused, DownloadJobState.SetupPending, DownloadJobState.Completed, DownloadJobState.Canceled, DownloadJobState.Failed, DownloadJobState.NeedsAccount, DownloadJobState.NeedsReview],
+            [DownloadJobState.Downloading] = [DownloadJobState.Queued, DownloadJobState.Paused, DownloadJobState.SetupPending, DownloadJobState.Completed, DownloadJobState.Canceled, DownloadJobState.Failed, DownloadJobState.NeedsAccount, DownloadJobState.NeedsReview],
             [DownloadJobState.Paused] = [DownloadJobState.Queued, DownloadJobState.Canceled, DownloadJobState.Failed, DownloadJobState.NeedsAccount, DownloadJobState.NeedsReview],
             [DownloadJobState.SetupPending] = [DownloadJobState.Queued, DownloadJobState.Completed, DownloadJobState.Canceled, DownloadJobState.Failed, DownloadJobState.NeedsAccount, DownloadJobState.NeedsReview],
             [DownloadJobState.Completed] = [DownloadJobState.NeedsReview],

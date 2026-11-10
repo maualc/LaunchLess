@@ -2,6 +2,7 @@ using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Epic;
 using LauncherLess.Desktop.Services.Epic;
+using Microsoft.Data.Sqlite;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
@@ -21,15 +22,24 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     private readonly IDownloadEngineProcessRunner _runner;
     private readonly SemaphoreSlim _signal = new(0);
     private readonly SemaphoreSlim _jobsGate = new(1, 1);
+    private readonly SemaphoreSlim _storageRecovery = new(0, 1);
     private readonly ConcurrentDictionary<string, string> _stopReasons = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DownloadJob> _jobs = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, DownloadJob> _pendingStorageWrites = new(StringComparer.Ordinal);
+    private readonly object _storageStateGate = new();
+    private readonly object _activeExecutionGate = new();
     private readonly CancellationTokenSource _shutdown = new();
+    private readonly Func<DownloadJob, CancellationToken, Task>? _persistDownloadJob;
+    private readonly Func<DownloadJob, CancellationToken, Task<DownloadJobValidation>>? _validateDownloadJob;
+    private readonly Func<DownloadJob, CancellationToken, Task>? _executeDownloadJob;
     private Task? _worker;
+    private TaskCompletionSource? _activeExecutionFinished;
     private CancellationTokenSource? _activeCancellation;
     private string? _activeJobId;
     private bool _initialized;
     private bool _disposed;
     private bool _queuePaused;
+    private int _storageState = (int)DownloadQueueStorageState.Ready;
     private int _amazonDisconnecting;
     public event Action<DownloadJob>? JobChanged;
     public event Action<string>? JobRemoved;
@@ -39,11 +49,21 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         : this(store, epicSessions, launcher, new DownloadEngineProcessRunner()) { }
 
     internal DownloadQueueManager(LibraryStore store, EpicSessionManager epicSessions, GameLaunchService? launcher, IDownloadEngineProcessRunner runner)
+        : this(store, epicSessions, launcher, runner, null, null) { }
+
+    internal DownloadQueueManager(LibraryStore store, EpicSessionManager epicSessions, GameLaunchService? launcher,
+        IDownloadEngineProcessRunner runner,
+        Func<DownloadJob, CancellationToken, Task>? persistDownloadJob,
+        Func<DownloadJob, CancellationToken, Task<DownloadJobValidation>>? validateDownloadJob,
+        Func<DownloadJob, CancellationToken, Task>? executeDownloadJob = null)
     {
         _store = store;
         _epicSessions = epicSessions;
         _launcher = launcher;
         _runner = runner;
+        _persistDownloadJob = persistDownloadJob;
+        _validateDownloadJob = validateDownloadJob;
+        _executeDownloadJob = executeDownloadJob;
         _profiles = new DownloadEngineProfileHost(store);
     }
 
@@ -51,6 +71,8 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     public IReadOnlyList<DownloadJob> Jobs => OrderForDisplay(_jobs.Values).ToArray();
     public bool IsQueuePaused => _queuePaused;
     public long MaxDownloadBytesPerSecond => _runner.MaxDownloadBytesPerSecond;
+    public DownloadQueueStorageState StorageState => (DownloadQueueStorageState)Volatile.Read(ref _storageState);
+    public bool HasStorageIssue => StorageState != DownloadQueueStorageState.Ready;
 
     public void NotifySystemTimeChanged()
     {
@@ -85,7 +107,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         _worker = Task.Run(WorkerAsync);
         if (_jobs.Values.Any(job => job.State == "Queued")) SignalWorker();
         foreach (var job in Jobs) Publish(job);
-        QueueSettingsChanged?.Invoke();
+        NotifyQueueSettingsChanged();
     }
 
     public async Task SetMaxDownloadBytesPerSecondAsync(long bytesPerSecond, CancellationToken ct = default)
@@ -94,7 +116,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         if (bytesPerSecond < 0) throw new ArgumentOutOfRangeException(nameof(bytesPerSecond));
         await _store.SetPreferenceAsync("downloads.speedLimitBytesPerSecond", bytesPerSecond.ToString(CultureInfo.InvariantCulture), ct);
         _runner.SetMaxDownloadBytesPerSecond(bytesPerSecond);
-        QueueSettingsChanged?.Invoke();
+        NotifyQueueSettingsChanged();
     }
 
     public async Task SetQueuePausedAsync(bool paused, CancellationToken ct = default)
@@ -126,7 +148,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             }
         }
         finally { _jobsGate.Release(); }
-        QueueSettingsChanged?.Invoke();
+        NotifyQueueSettingsChanged();
         if (!paused) SignalWorker();
     }
 
@@ -507,7 +529,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             if (copy.Store == "Amazon" && Volatile.Read(ref _amazonDisconnecting) != 0)
                 throw new InvalidOperationException("Espera a que termine la desconexión de Amazon antes de añadir descargas.");
             if (_jobs.Values.Any(existing => SamePath(existing.InstallPath, job.InstallPath)
-                && existing.State is "Queued" or "Downloading"))
+                && existing.State is "Queued" or "Downloading" or "Paused" or "NeedsAccount" or "NeedsReview" or "SetupPending"))
                 throw new InvalidOperationException("Ya hay una descarga activa en esa carpeta.");
             job.QueueOrder = NextQueueOrder();
             await _store.CreateDownloadJobAsync(job, ct);
@@ -599,6 +621,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             }
             await _store.RemoveDownloadJobAsync(id, ct);
             _jobs.TryRemove(id, out _);
+            _pendingStorageWrites.TryRemove(id, out _);
         }
         finally { _jobsGate.Release(); }
         PublishRemoved(id);
@@ -670,6 +693,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         {
             await _store.RemoveDownloadJobAsync(pending.Id, ct);
             _jobs.TryRemove(pending.Id, out _);
+            _pendingStorageWrites.TryRemove(pending.Id, out _);
             PublishRemoved(pending.Id);
         }
     }
@@ -754,24 +778,28 @@ public sealed class DownloadQueueManager : IAsyncDisposable
 
     private async Task WorkerAsync()
     {
-        try
+        while (!_shutdown.IsCancellationRequested)
         {
-            while (!_shutdown.IsCancellationRequested)
+            try
             {
+                if (HasStorageIssue)
+                    await _storageRecovery.WaitAsync(_shutdown.Token);
                 await WaitForQueueOrScheduleAsync();
                 while (!_shutdown.IsCancellationRequested)
                 {
+                    if (HasStorageIssue) break;
+                    DownloadJob? candidate = null;
                     DownloadJob? job = null;
                     await _jobsGate.WaitAsync(_shutdown.Token);
                     try
                     {
                         if (_queuePaused) break;
                         var now = DateTimeOffset.UtcNow;
-                        var candidate = _jobs.Values.Where(item => IsEligibleForQueue(item, _queuePaused, now))
+                        candidate = _jobs.Values.Where(item => IsEligibleForQueue(item, _queuePaused, now))
                             .OrderByDescending(item => item.Priority).ThenBy(item => item.QueueOrder)
                             .ThenBy(item => item.CreatedAtUtc).ThenBy(item => item.Id, StringComparer.Ordinal).FirstOrDefault();
                         if (candidate is null) break;
-                        var validation = await _store.ValidateDownloadJobAsync(candidate, _shutdown.Token);
+                        var validation = await ValidateDownloadJobAsync(candidate, _shutdown.Token);
                         if (!validation.IsReady)
                         {
                             candidate.State = validation.Readiness.ToString();
@@ -784,27 +812,58 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                         }
                         job = candidate;
                         job.ScheduledForUtc = null;
-                        _activeJobId = job.Id; _activeCancellation = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
                         job.State = "Downloading"; job.PauseReason = null; job.ErrorMessage = null; job.FailureCode = null;
                         job.FailureDiagnostic = null; job.SpeedBytesPerSecond = 0; job.ProgressPhase = "Preparing";
                         job.PhaseProgressPercent = 0; await PersistAsync(job, CancellationToken.None); Publish(job);
+                        _activeJobId = job.Id;
+                        _activeCancellation = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
+                        BeginActiveExecution();
+                    }
+                    catch (DownloadQueueStorageException error)
+                    {
+                        if (candidate is not null)
+                        {
+                            if (candidate.State == "Downloading") RestoreQueuedAfterStartFailure(candidate);
+                            _pendingStorageWrites[candidate.Id] = candidate;
+                            Publish(candidate);
+                        }
+                        RegisterStorageIssue(error);
+                        break;
                     }
                     finally { _jobsGate.Release(); }
-                    try { await ExecuteJobAsync(job!, _activeCancellation!.Token); }
+                    if (job is null) break;
+                    try
+                    {
+                        if (_executeDownloadJob is { } execute) await execute(job, _activeCancellation!.Token);
+                        else await ExecuteJobAsync(job, _activeCancellation!.Token);
+                    }
+                    catch (DownloadQueueStorageException error) { HandleExecutionStorageFailure(job, error); }
                     catch (Exception error)
                     {
                         job!.State = "Failed"; job.SpeedBytesPerSecond = 0;
                         ApplyFailure(job, error.Message, error);
-                        try { await SaveAndPublishAsync(job); } catch (Exception) { }
+                        try { await SaveAndPublishAsync(job); }
+                        catch (DownloadQueueStorageException storageError) { HandleExecutionStorageFailure(job, storageError); }
+                        catch (Exception saveError) { RegisterWorkerFailure(saveError, job); }
                     }
                     finally
                     {
                         _activeCancellation?.Dispose(); _activeCancellation = null; _activeJobId = null;
+                        EndActiveExecution();
                     }
                 }
             }
+            catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { break; }
+            catch (DownloadQueueStorageException error) { RegisterStorageIssue(error); }
+            catch (Exception error) { RegisterWorkerFailure(error, _activeJobId is { } id && _jobs.TryGetValue(id, out var active) ? active : null); }
         }
-        catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { }
+    }
+
+    private static void RestoreQueuedAfterStartFailure(DownloadJob job)
+    {
+        job.State = "Queued"; job.PauseReason = null; job.ErrorMessage = null; job.FailureCode = null;
+        job.FailureDiagnostic = null; job.SpeedBytesPerSecond = 0; job.ProgressPhase = "Preparing";
+        job.PhaseProgressPercent = 0;
     }
 
     private static bool IsEligibleForQueue(DownloadJob job, bool queuePaused, DateTimeOffset now) =>
@@ -843,7 +902,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     {
         try
         {
-            var readiness = await _store.ValidateDownloadJobAsync(job, ct);
+            var readiness = await ValidateDownloadJobAsync(job, ct);
             if (!readiness.IsReady)
             {
                 job.State = readiness.Readiness.ToString();
@@ -869,7 +928,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             using var progressGate = new SemaphoreSlim(1, 1);
             var exitCode = await _profiles.WithProfileAsync(engine, async directory =>
             {
-                var currentIdentity = await _store.ValidateDownloadJobAsync(job, ct);
+                var currentIdentity = await ValidateDownloadJobAsync(job, ct);
                 if (!currentIdentity.IsReady)
                     throw new DownloadJobValidationException(currentIdentity.Readiness.ToString(), currentIdentity.Message ?? "The game copy or library changed. Review this job before continuing.");
                 IReadOnlyList<string> arguments;
@@ -947,7 +1006,8 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             }
             ct.ThrowIfCancellationRequested();
             if (!Directory.Exists(job.InstallPath)) throw new InvalidOperationException("El motor terminó sin crear la carpeta de instalación.");
-            await _store.SetManagedInstallationAsync(job, "", CancellationToken.None);
+            await RunStorageOperationAsync("save the managed installation", token =>
+                _store.SetManagedInstallationAsync(job, "", token), CancellationToken.None);
             if (engine == "Gogdl")
                 await _profiles.WithProfileAsync(engine, directory => CompleteGogSetupAsync(job, directory, ct), ct);
             ct.ThrowIfCancellationRequested();
@@ -969,8 +1029,22 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             job.UpdatedAtUtc = DateTimeOffset.UtcNow;
             await SaveAndPublishAsync(job);
         }
+        catch (DownloadQueueStorageException) { throw; }
         catch (OperationCanceledException)
         {
+            if (_shutdown.IsCancellationRequested)
+            {
+                job.State = "Paused"; job.PauseReason = "Interrupted"; job.SpeedBytesPerSecond = 0;
+                job.UpdatedAtUtc = DateTimeOffset.UtcNow; Publish(job);
+                return;
+            }
+            if (HasStorageIssue)
+            {
+                _stopReasons.TryRemove(job.Id, out _);
+                job.State = "Paused"; job.PauseReason = "StorageUnavailable"; job.SpeedBytesPerSecond = 0;
+                job.UpdatedAtUtc = DateTimeOffset.UtcNow; _pendingStorageWrites[job.Id] = job; Publish(job);
+                return;
+            }
             var reason = _stopReasons.TryRemove(job.Id, out var requested) ? requested : "Paused";
             await _jobsGate.WaitAsync(CancellationToken.None);
             try
@@ -1181,10 +1255,220 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         try { job.UpdatedAtUtc = DateTimeOffset.UtcNow; await PersistAsync(job, CancellationToken.None); Publish(job); }
         finally { _jobsGate.Release(); }
     }
-    private Task PersistAsync(DownloadJob job, CancellationToken ct) => _store.SaveDownloadJobAsync(job, ct);
+
+    public async Task RetryStorageAsync(CancellationToken ct = default)
+    {
+        ThrowIfDisposed();
+        if (!HasStorageIssue) return;
+        _activeCancellation?.Cancel();
+        await WaitForActiveExecutionAsync().WaitAsync(ct);
+        await _jobsGate.WaitAsync(ct);
+        try
+        {
+            if (!HasStorageIssue) return;
+            var pending = _pendingStorageWrites.Values.OrderBy(job => job.QueueOrder).ThenBy(job => job.Id, StringComparer.Ordinal).ToArray();
+            foreach (var job in pending) await PersistAsync(job, ct);
+            await _store.GetDownloadJobsAsync(ct);
+            if (_pendingStorageWrites.Count != 0)
+                throw new InvalidOperationException("The download queue changed while storage recovery was in progress.");
+            ClearStorageIssue();
+        }
+        catch (Exception error) when (TryWrapStorageError(error, "restore the download queue", out _))
+        {
+            _ = TryWrapStorageError(error, "restore the download queue", out var storageError);
+            RegisterStorageIssue(storageError!);
+            throw new InvalidOperationException(LocalizationService.Translate(
+                "Download queue storage is still unavailable. Check access and try again."), storageError);
+        }
+        finally { _jobsGate.Release(); }
+        ReleaseStorageRecovery();
+        SignalWorker();
+    }
+
+    private async Task PersistAsync(DownloadJob job, CancellationToken ct)
+    {
+        try
+        {
+            if (_persistDownloadJob is { } persist) await persist(job, ct);
+            else await _store.SaveDownloadJobAsync(job, ct);
+            _pendingStorageWrites.TryRemove(job.Id, out _);
+        }
+        catch (Exception error) when (TryWrapStorageError(error, "save a download job", out _))
+        {
+            _ = TryWrapStorageError(error, "save a download job", out var storageError);
+            RegisterStorageIssue(storageError!, job);
+            throw storageError!;
+        }
+    }
+
+    private async Task<DownloadJobValidation> ValidateDownloadJobAsync(DownloadJob job, CancellationToken ct)
+    {
+        try
+        {
+            return _validateDownloadJob is { } validate
+                ? await validate(job, ct)
+                : await _store.ValidateDownloadJobAsync(job, ct);
+        }
+        catch (Exception error) when (TryWrapStorageError(error, "validate a download job", out _))
+        {
+            _ = TryWrapStorageError(error, "validate a download job", out var storageError);
+            RegisterStorageIssue(storageError!, job);
+            throw storageError!;
+        }
+    }
+
+    private async Task RunStorageOperationAsync(string operation, Func<CancellationToken, Task> action, CancellationToken ct)
+    {
+        try { await action(ct); }
+        catch (Exception error) when (TryWrapStorageError(error, operation, out _))
+        {
+            _ = TryWrapStorageError(error, operation, out var storageError);
+            RegisterStorageIssue(storageError!);
+            throw storageError!;
+        }
+    }
+
+    private static bool TryWrapStorageError(Exception error, string operation, out DownloadQueueStorageException? storageError)
+    {
+        if (error is DownloadQueueStorageException existing)
+        {
+            storageError = existing;
+            return true;
+        }
+        if (FindStorageException(error) is { } storageException)
+        {
+            storageError = new(ClassifyStorageError(storageException), operation, storageException);
+            return true;
+        }
+        storageError = null;
+        return false;
+    }
+
+    private static Exception? FindStorageException(Exception error)
+    {
+        for (Exception? current = error; current is not null; current = current.InnerException)
+            if (current is SqliteException or IOException or UnauthorizedAccessException) return current;
+        return null;
+    }
+
+    internal static DownloadQueueStorageState ClassifyStorageError(Exception error)
+    {
+        if (error is DownloadQueueStorageException wrapped) return wrapped.State;
+        var storageException = FindStorageException(error);
+        if (storageException is SqliteException sqlite)
+            return sqlite.SqliteErrorCode is 5 or 6 or 10 or 14 or 15
+                ? DownloadQueueStorageState.TemporarilyUnavailable
+                : DownloadQueueStorageState.PersistentFailure;
+        return storageException is IOException
+            ? DownloadQueueStorageState.TemporarilyUnavailable
+            : DownloadQueueStorageState.PersistentFailure;
+    }
+
+    private void RegisterStorageIssue(DownloadQueueStorageException error, DownloadJob? job = null)
+    {
+        if (job is not null) _pendingStorageWrites[job.Id] = job;
+        SetStorageState(error.State);
+        _activeCancellation?.Cancel();
+    }
+
+    private void RegisterWorkerFailure(Exception error, DownloadJob? job)
+    {
+        Debug.WriteLine($"The download queue worker stopped safely: {error}");
+        if (job is not null)
+        {
+            if (job.State == "Downloading")
+            {
+                job.State = "Paused"; job.PauseReason = "WorkerFailure"; job.SpeedBytesPerSecond = 0;
+                job.UpdatedAtUtc = DateTimeOffset.UtcNow;
+            }
+            _pendingStorageWrites[job.Id] = job;
+            Publish(job);
+        }
+        SetStorageState(DownloadQueueStorageState.WorkerFailure);
+        _activeCancellation?.Cancel();
+    }
+
+    private void HandleExecutionStorageFailure(DownloadJob job, DownloadQueueStorageException error)
+    {
+        if (job.State == "Downloading")
+        {
+            if (error.Operation == "save the managed installation")
+            {
+                job.State = "NeedsReview"; job.PauseReason = null;
+                ApplyFailure(job, "The installation finished, but its library record could not be saved. Review it before trying again.", state: job.State);
+            }
+            else { job.State = "Paused"; job.PauseReason = "StorageUnavailable"; }
+            job.SpeedBytesPerSecond = 0;
+            job.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        }
+        RegisterStorageIssue(error, job);
+        Publish(job);
+    }
+
+    private void SetStorageState(DownloadQueueStorageState state)
+    {
+        lock (_storageStateGate)
+        {
+            var current = (DownloadQueueStorageState)_storageState;
+            if (current == state || current == DownloadQueueStorageState.PersistentFailure
+                && state == DownloadQueueStorageState.TemporarilyUnavailable) return;
+            Volatile.Write(ref _storageState, (int)state);
+        }
+        NotifyQueueSettingsChanged();
+    }
+
+    private void ClearStorageIssue()
+    {
+        lock (_storageStateGate) Volatile.Write(ref _storageState, (int)DownloadQueueStorageState.Ready);
+        NotifyQueueSettingsChanged();
+    }
+
+    private void ReleaseStorageRecovery()
+    {
+        try { _storageRecovery.Release(); } catch (SemaphoreFullException) { }
+    }
+
+    private void BeginActiveExecution()
+    {
+        lock (_activeExecutionGate)
+            _activeExecutionFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    private void EndActiveExecution()
+    {
+        TaskCompletionSource? finished;
+        lock (_activeExecutionGate)
+        {
+            finished = _activeExecutionFinished;
+            _activeExecutionFinished = null;
+        }
+        finished?.TrySetResult();
+    }
+
+    private Task WaitForActiveExecutionAsync()
+    {
+        lock (_activeExecutionGate) return _activeExecutionFinished?.Task ?? Task.CompletedTask;
+    }
+
     private DownloadJob RequireJob(string id) => _jobs.TryGetValue(id, out var job) ? job : throw new InvalidOperationException("No se encuentra la tarea de descarga.");
-    private void Publish(DownloadJob job) => JobChanged?.Invoke(job);
-    private void PublishRemoved(string id) => JobRemoved?.Invoke(id);
+    private void Publish(DownloadJob job)
+    {
+        if (JobChanged is not { } handlers) return;
+        foreach (Action<DownloadJob> handler in handlers.GetInvocationList())
+            try { handler(job); } catch (Exception error) { Debug.WriteLine($"A download job observer failed: {error}"); }
+    }
+    private void PublishRemoved(string id)
+    {
+        if (JobRemoved is not { } handlers) return;
+        foreach (Action<string> handler in handlers.GetInvocationList())
+            try { handler(id); } catch (Exception error) { Debug.WriteLine($"A download removal observer failed: {error}"); }
+    }
+    private void NotifyQueueSettingsChanged()
+    {
+        if (QueueSettingsChanged is not { } handlers) return;
+        foreach (Action handler in handlers.GetInvocationList())
+            try { handler(); } catch (Exception error) { Debug.WriteLine($"A download queue observer failed: {error}"); }
+    }
     private void SignalWorker() { if (!_disposed) try { _signal.Release(); } catch (SemaphoreFullException) { } }
     private static string BackendFor(string store) => store switch { "Epic" => "Legendary", "GOG" => "Gogdl", "Amazon" => "Nile", _ => throw new InvalidOperationException("Tienda no compatible con descargas.") };
 
@@ -1394,7 +1678,13 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     {
         if (_disposed) return;
         _disposed = true; _shutdown.Cancel(); _activeCancellation?.Cancel();
-        try { if (_worker is not null) await _worker; } catch (OperationCanceledException) { }
-        _activeCancellation?.Dispose(); _shutdown.Dispose(); _signal.Dispose(); _jobsGate.Dispose();
+        try { if (_worker is not null) await _worker; }
+        catch (OperationCanceledException) { }
+        catch (Exception error) { Debug.WriteLine($"The download queue worker failed while shutting down: {error}"); }
+        finally
+        {
+            _activeCancellation?.Dispose(); _activeCancellation = null;
+            _shutdown.Dispose(); _signal.Dispose(); _storageRecovery.Dispose(); _jobsGate.Dispose();
+        }
     }
 }

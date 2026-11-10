@@ -158,6 +158,18 @@
         <TextBlock Text="{loc:Loc Key=T_7b31e2574ff46ac64a20}" FontSize="28" FontWeight="SemiBold" />
         <TextBlock Text="{Binding DownloadQueueSummary}" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,0" TextWrapping="Wrap" />
       </StackPanel>
+      <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource ErrorBrush}" BorderThickness="1"
+              CornerRadius="6" Padding="10,8" Margin="0,10,0,0"
+              Visibility="{Binding HasDownloadStorageIssue, Converter={StaticResource BoolVisibility}}"
+              automation:AutomationProperties.LiveSetting="Assertive">
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <TextBlock Text="{Binding DownloadStorageIssueMessage}" Foreground="{DynamicResource ErrorBrush}"
+                     TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0" />
+          <Button Grid.Column="1" Content="{Binding RetryDownloadQueueLabel}" Command="{Binding RetryDownloadStorageCommand}"
+                  Style="{StaticResource SecondaryButton}" Padding="10,5" Margin="0,3,0,3" />
+        </Grid>
+      </Border>
       <WrapPanel VerticalAlignment="Center" HorizontalAlignment="Left" Margin="0,10,0,0">
         <Button Content="{Binding DownloadQueuePauseLabel}" Command="{Binding ToggleDownloadQueuePauseCommand}"
                 Style="{StaticResource DownloadsToolbarButton}" />

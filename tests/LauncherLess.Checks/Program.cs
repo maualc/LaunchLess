@@ -48,6 +48,11 @@ internal static partial class Program
             try { RunDownloadContractChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} download contract checks."); return 0; }
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
+        if (args.Contains("--download-queue-recovery"))
+        {
+            try { RunDownloadQueueRecoveryChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} download queue recovery checks."); return 0; }
+            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
         if (args.Contains("--epic-recents"))
         {
             try { RunEpicRecentChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones de recientes de Epic."); return 0; }
@@ -93,6 +98,7 @@ internal static partial class Program
         {
             return RunIsolatedCheckGroup("ofertas", () => RunInSpanishAndEnglishAsync(RunOfferChecksAsync));
         }
+        if (args.Contains("--offer-dialogs")) return RunOfferDialogChecks();
         if (args.Contains("--offers-live"))
         {
             try { RunOfferLiveChecksAsync().GetAwaiter().GetResult(); return 0; }

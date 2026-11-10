@@ -1611,7 +1611,8 @@ public sealed partial class ControllerWindow : Window
         if (e.PropertyName == nameof(MainViewModel.StatusMessage)) _notice.Text = _vm.StatusMessage.Contains("automática está lista", StringComparison.OrdinalIgnoreCase) ? "" : _vm.StatusMessage;
         if (!_closed && _screen == "Descargas" && !_downloadSelectorOpen && _modal is null
             && e.PropertyName is nameof(MainViewModel.IsDownloadQueuePaused) or nameof(MainViewModel.DownloadRateLimitLabel)
-                or nameof(MainViewModel.DownloadQueueSummary) or nameof(MainViewModel.DownloadRateLimitInput))
+                or nameof(MainViewModel.DownloadQueueSummary) or nameof(MainViewModel.DownloadRateLimitInput)
+                or nameof(MainViewModel.HasDownloadStorageIssue) or nameof(MainViewModel.DownloadStorageIssueMessage))
         { RememberDownloadFocus(); Render(); }
     }
 
@@ -1689,6 +1690,13 @@ public sealed partial class ControllerWindow : Window
         _body.Children.Add(queueActions);
         BoundText(_body, nameof(MainViewModel.DownloadQueueSummary), 17);
         BoundText(_body, nameof(MainViewModel.DownloadStatus), 19);
+        if (_vm.HasDownloadStorageIssue)
+        {
+            BoundText(_body, nameof(MainViewModel.DownloadStorageIssueMessage), 19);
+            var retryQueue = Button(_vm.RetryDownloadQueueLabel, () => _vm.RetryDownloadStorageCommand.Execute(null));
+            retryQueue.Tag = "downloads:retry-storage";
+            _body.Children.Add(retryQueue);
+        }
         if (_vm.DownloadJobs.Count == 0)
         {
             _body.Children.Add(Text("The queue is empty. Select an Epic, GOG, or Amazon Games copy in your library to get started.", 20));
