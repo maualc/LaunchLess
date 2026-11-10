@@ -229,6 +229,10 @@ public sealed class LibraryBackupService(LibraryStore store)
                 DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language');
                 UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END;
                 DELETE FROM GameMetadataMedia WHERE IsManual=0;
+                UPDATE MediaAssets SET LocalPath=NULL,SourceUri=NULL,Availability=CASE
+                    WHEN EXISTS(SELECT 1 FROM GameMediaLinks l WHERE l.AssetId=MediaAssets.Id AND l.ProviderMediaId IS NOT NULL)
+                    THEN 'RemoteOnly' ELSE 'Unavailable' END WHERE StorageKind='Managed';
+                UPDATE MediaAssets SET Availability='Missing' WHERE StorageKind='ExternalReference';
                 """;
             command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O")); await command.ExecuteNonQueryAsync(ct);
         }
@@ -608,6 +612,7 @@ public sealed class LibraryBackupService(LibraryStore store)
             await MergeGamesAsync(connection, (SqliteTransaction)transaction, ct);
             await MergeMetadataAsync(connection, (SqliteTransaction)transaction, ct);
             await MergeCollectionsAndCopiesAsync(connection, (SqliteTransaction)transaction, ct);
+            await MergeGameMediaAsync(connection, (SqliteTransaction)transaction, ct);
             await MergeSessionsAndLegacyAchievementsAsync(connection, (SqliteTransaction)transaction, ct);
             await MergeProviderAchievementsAsync(connection, (SqliteTransaction)transaction, ct);
             await using (var invalidatePreviews = connection.CreateCommand())
@@ -627,6 +632,57 @@ public sealed class LibraryBackupService(LibraryStore store)
         }
         catch { await transaction.RollbackAsync(CancellationToken.None); throw; }
         finally { await using var detach = connection.CreateCommand(); detach.CommandText = "DETACH DATABASE incoming;"; await detach.ExecuteNonQueryAsync(CancellationToken.None); }
+    }
+
+    private static async Task MergeGameMediaAsync(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand(); command.Transaction = tx;
+        command.CommandText = """
+            CREATE TEMP TABLE MediaGameMap AS
+              SELECT ig.Id AS IncomingId,d.Id AS LocalId FROM incoming.Games ig JOIN main.Games d
+                ON d.StableId=ig.StableId OR EXISTS(SELECT 1 FROM incoming.GameCopies ic JOIN main.GameCopies lc
+                  ON lc.Store=ic.Store AND lc.ExternalId=ic.ExternalId AND lc.ProviderNamespace IS ic.ProviderNamespace
+                    AND lc.CatalogItemId IS ic.CatalogItemId WHERE ic.GameId=ig.Id AND lc.GameId=d.Id);
+            CREATE TEMP TABLE MediaCopyMap AS
+              SELECT ic.Id AS IncomingId,lc.Id AS LocalId FROM incoming.GameCopies ic JOIN main.GameCopies lc
+                ON lc.StableId=ic.StableId OR (lc.Store=ic.Store AND lc.ExternalId=ic.ExternalId
+                  AND lc.ProviderNamespace IS ic.ProviderNamespace AND lc.CatalogItemId IS ic.CatalogItemId);
+            CREATE UNIQUE INDEX MediaGameMap_Incoming ON MediaGameMap(IncomingId);
+            CREATE UNIQUE INDEX MediaCopyMap_Incoming ON MediaCopyMap(IncomingId);
+            """;
+        await command.ExecuteNonQueryAsync(ct);
+        command.CommandText = """
+            SELECT (SELECT COUNT(*) FROM incoming.MediaAssets a JOIN main.MediaAssets b ON a.Id=b.Id
+                      WHERE a.Kind<>b.Kind OR a.StorageKind<>b.StorageKind OR a.ContentHash IS NOT b.ContentHash)
+                 + (SELECT COUNT(*) FROM incoming.GameMediaLinks l
+                      LEFT JOIN MediaGameMap gm ON gm.IncomingId=l.GameId
+                      LEFT JOIN MediaCopyMap cm ON cm.IncomingId=l.GameCopyId
+                      LEFT JOIN main.GameCopies c ON c.Id=cm.LocalId
+                      WHERE gm.LocalId IS NULL OR (l.GameCopyId IS NOT NULL AND (cm.LocalId IS NULL OR c.GameId<>gm.LocalId)));
+            """;
+        if (Convert.ToInt64(await command.ExecuteScalarAsync(ct)) != 0)
+            throw new InvalidDataException("La copia contiene medios con identidades o relaciones incompatibles.");
+        command.CommandText = """
+            INSERT OR IGNORE INTO main.MediaAssets SELECT * FROM incoming.MediaAssets;
+            INSERT OR IGNORE INTO main.MediaSourceBindings(GameId,Provider,ExternalProductId,Revision,ConfirmedAtUtc)
+              SELECT map.LocalId,b.Provider,b.ExternalProductId,b.Revision,b.ConfirmedAtUtc
+              FROM incoming.MediaSourceBindings b JOIN MediaGameMap map ON map.IncomingId=b.GameId;
+            UPDATE main.GameMediaLinks AS existing SET IsPinned=MAX(existing.IsPinned,COALESCE((
+              SELECT MAX(l.IsPinned) FROM incoming.GameMediaLinks l JOIN MediaGameMap gm ON gm.IncomingId=l.GameId
+              WHERE gm.LocalId=existing.GameId AND l.Provider=existing.Provider AND l.ExternalProductId=existing.ExternalProductId
+                AND l.ProviderMediaId=existing.ProviderMediaId),0)) WHERE existing.ProviderMediaId IS NOT NULL;
+            INSERT OR IGNORE INTO main.GameMediaLinks(GameId,GameCopyId,AssetId,Provider,ExternalProductId,ProviderMediaId,SortOrder,IsPinned,AssociationRevision)
+              SELECT gm.LocalId,cm.LocalId,l.AssetId,l.Provider,l.ExternalProductId,l.ProviderMediaId,l.SortOrder,l.IsPinned,l.AssociationRevision
+              FROM incoming.GameMediaLinks l JOIN MediaGameMap gm ON gm.IncomingId=l.GameId
+              LEFT JOIN MediaCopyMap cm ON cm.IncomingId=l.GameCopyId
+              WHERE (l.GameCopyId IS NULL OR cm.LocalId IS NOT NULL)
+                AND NOT EXISTS(SELECT 1 FROM main.GameMediaLinks existing WHERE existing.GameId=gm.LocalId
+                  AND existing.AssetId=l.AssetId AND existing.GameCopyId IS cm.LocalId AND existing.Provider=l.Provider
+                  AND existing.ExternalProductId=l.ExternalProductId AND existing.ProviderMediaId IS l.ProviderMediaId);
+            DROP TABLE MediaCopyMap;
+            DROP TABLE MediaGameMap;
+            """;
+        await command.ExecuteNonQueryAsync(ct);
     }
 
     private static async Task MergeGamesAsync(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)

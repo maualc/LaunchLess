@@ -2,6 +2,7 @@ using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Epic;
 using LauncherLess.Desktop.Services.Epic;
+using LauncherLess.Desktop.Services.Media;
 using Microsoft.Data.Sqlite;
 using System.IO;
 
@@ -34,6 +35,29 @@ internal static partial class Program
             "El esquema migrado admite un logo sin alterar los roles existentes");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('MediaAssets','GameMediaLinks','MediaSourceBindings');") == 3,
             "La migración crea las tablas de medios y asociaciones");
+        await library.Store.SetMediaSourceAsync(2, "Steam", "100");
+        var previousSource = await library.Store.CaptureMediaQueryAsync(2, 2, "Steam");
+        await library.Store.SetMediaSourceAsync(2, "Steam", "100");
+        var candidate = new MediaCandidate(GameMediaKind.PromotionalScreenshot, "Steam", "100", "shot-1", null, 0);
+        var asset = new MediaAsset("asset-test", GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed,
+            null, null, null, null, null, null, null, null, DateTimeOffset.UtcNow, MediaAvailability.RemoteOnly);
+        try
+        {
+            await library.Store.SaveMediaAsync(previousSource, asset, candidate, false);
+            throw new Exception("Se aceptó una asociación obsoleta");
+        }
+        catch (InvalidOperationException) { Check(true, "Un cambio de asociación invalida resultados anteriores"); }
+        var currentSource = await library.Store.CaptureMediaQueryAsync(2, 2, "Steam");
+        await library.Store.SaveMediaAsync(currentSource, asset, candidate, true);
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE GameId=2 AND GameCopyId=2 AND IsPinned=1;") == 1,
+            "El catálogo conserva la copia y la selección fijada");
+        await library.Store.SetMediaSourceAsync(1, "Manual", "personal");
+        var otherSource = await library.Store.CaptureMediaQueryAsync(1, null, "Manual");
+        await library.Store.LinkExistingMediaAsync(otherSource, asset.Id,
+            new MediaCandidate(asset.Kind, "Manual", "personal", "shared-1", null, 0), false);
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM MediaAssets WHERE Id='asset-test';") == 1
+            && await library.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE AssetId='asset-test';") == 2,
+            "Un medio compartido conserva un único activo y varios enlaces");
         Check(Directory.GetFiles(Path.Combine(library.Root, "Backups"), "*.db").Length == 1, "Copia consistente antes de migrar");
         await library.Store.InitializeAsync();
         Check(Directory.GetFiles(Path.Combine(library.Root, "Backups"), "*.db").Length == 1, "Migración no se repite");

@@ -196,7 +196,23 @@ public sealed partial class LibraryStore
         await using (var move = connection.CreateCommand())
         {
             move.Transaction = (SqliteTransaction)transaction;
-            move.CommandText = "UPDATE GameCopies SET GameId=$keep WHERE GameId=$merge; UPDATE PlaySessions SET GameId=$keep WHERE GameId=$merge; UPDATE DownloadJobs SET GameId=$keep WHERE GameId=$merge; DELETE FROM Games WHERE Id=$merge;";
+            move.CommandText = """
+                UPDATE GameMediaLinks AS kept SET IsPinned=MAX(IsPinned,COALESCE((
+                    SELECT MAX(incoming.IsPinned) FROM GameMediaLinks incoming
+                    WHERE incoming.GameId=$merge AND incoming.Provider=kept.Provider
+                      AND incoming.ExternalProductId=kept.ExternalProductId AND incoming.ProviderMediaId=kept.ProviderMediaId),0))
+                WHERE kept.GameId=$keep AND kept.ProviderMediaId IS NOT NULL;
+                DELETE FROM GameMediaLinks AS incoming WHERE incoming.GameId=$merge AND incoming.ProviderMediaId IS NOT NULL
+                  AND EXISTS(SELECT 1 FROM GameMediaLinks kept WHERE kept.GameId=$keep AND kept.Provider=incoming.Provider
+                    AND kept.ExternalProductId=incoming.ExternalProductId AND kept.ProviderMediaId=incoming.ProviderMediaId);
+                UPDATE GameCopies SET GameId=$keep WHERE GameId=$merge;
+                UPDATE GameMediaLinks SET GameId=$keep WHERE GameId=$merge;
+                INSERT OR IGNORE INTO MediaSourceBindings(GameId,Provider,ExternalProductId,Revision,ConfirmedAtUtc)
+                    SELECT $keep,Provider,ExternalProductId,Revision,ConfirmedAtUtc FROM MediaSourceBindings WHERE GameId=$merge;
+                UPDATE PlaySessions SET GameId=$keep WHERE GameId=$merge;
+                UPDATE DownloadJobs SET GameId=$keep WHERE GameId=$merge;
+                DELETE FROM Games WHERE Id=$merge;
+                """;
             move.Parameters.AddWithValue("$keep", keepGameId); move.Parameters.AddWithValue("$merge", mergeGameId);
             await move.ExecuteNonQueryAsync(ct);
         }
@@ -270,9 +286,9 @@ public sealed partial class LibraryStore
         await using (var move = connection.CreateCommand())
         {
             move.Transaction = (SqliteTransaction)transaction;
-            move.CommandText = $"UPDATE GameCopies SET GameId=$new WHERE GameId=$old AND Id IN ({string.Join(',', selected.Select((_, i) => "$copy" + i))}); UPDATE PlaySessions SET GameId=$new WHERE GameCopyId IN ({string.Join(',', selected.Select((_, i) => "$session" + i))}); UPDATE DownloadJobs SET GameId=$new WHERE GameCopyId IN ({string.Join(',', selected.Select((_, i) => "$job" + i))});";
+            move.CommandText = $"UPDATE GameCopies SET GameId=$new WHERE GameId=$old AND Id IN ({string.Join(',', selected.Select((_, i) => "$copy" + i))}); UPDATE GameMediaLinks SET GameId=$new WHERE GameId=$old AND GameCopyId IN ({string.Join(',', selected.Select((_, i) => "$media" + i))}); INSERT INTO MediaSourceBindings(GameId,Provider,ExternalProductId,Revision,ConfirmedAtUtc) SELECT $new,Provider,ExternalProductId,Revision,ConfirmedAtUtc FROM MediaSourceBindings WHERE GameId=$old; UPDATE PlaySessions SET GameId=$new WHERE GameCopyId IN ({string.Join(',', selected.Select((_, i) => "$session" + i))}); UPDATE DownloadJobs SET GameId=$new WHERE GameCopyId IN ({string.Join(',', selected.Select((_, i) => "$job" + i))});";
             move.Parameters.AddWithValue("$new", newGameId); move.Parameters.AddWithValue("$old", gameId);
-            for (var i = 0; i < selected.Length; i++) { move.Parameters.AddWithValue("$copy" + i, selected[i]); move.Parameters.AddWithValue("$session" + i, selected[i]); move.Parameters.AddWithValue("$job" + i, selected[i]); }
+            for (var i = 0; i < selected.Length; i++) { move.Parameters.AddWithValue("$copy" + i, selected[i]); move.Parameters.AddWithValue("$media" + i, selected[i]); move.Parameters.AddWithValue("$session" + i, selected[i]); move.Parameters.AddWithValue("$job" + i, selected[i]); }
             await move.ExecuteNonQueryAsync(ct);
         }
         await transaction.CommitAsync(ct);
