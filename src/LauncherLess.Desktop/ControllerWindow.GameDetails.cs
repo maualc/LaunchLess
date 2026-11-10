@@ -31,14 +31,16 @@ public sealed partial class ControllerWindow
     private void PreviewGame(Game game)
     {
         _focusedGame = game.Id;
+        var home = _screen == "Inicio" && _detail is null;
         _background.Source = null;
-        _previewArtworkCandidates = game.HeroArtworkCandidates.Append(game.ArtworkSource)
-            .Where(source => !string.IsNullOrWhiteSpace(source)).Select(source => source!)
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        _previewArtworkCandidates = home
+            ? game.HeroArtworkCandidates.Append(game.ArtworkSource)
+                .Where(source => !string.IsNullOrWhiteSpace(source)).Select(source => source!)
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+            : [];
         _previewArtworkCandidateIndex = -1;
-        SetNextPreviewArtwork();
-        var isDetail = _detail is not null;
-        var home = _screen == "Inicio" && !isDetail;
+        if (home) SetNextPreviewArtwork();
+        else UpdateAmbientBackground();
         AnimateGamePreview();
         _notice.Text = "";
 
@@ -160,8 +162,11 @@ public sealed partial class ControllerWindow
         if (UsesModernConsolePresentation)
         {
             identity.Margin = new Thickness(0);
-            var identitySurface = new Border { Child = identity, Padding = new Thickness(20), Margin = new Thickness(0, 0, 0, 18) };
-            identitySurface.SetResourceReference(BackgroundProperty, "SurfaceBrush");
+            var identitySurface = new Border
+            {
+                Child = identity, Padding = new Thickness(20), Margin = new Thickness(0, 0, 0, 18),
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0)
+            };
             information.Children.Add(identitySurface);
         }
         else information.Children.Add(identity);
@@ -201,6 +206,7 @@ public sealed partial class ControllerWindow
                 _detailPrimaryButton.SetResourceReference(StyleProperty, "ConsoleDetailButton");
             _detailPrimaryButton.FontSize = 25;
             _detailPrimaryButton.MinHeight = 64;
+            _detailPrimaryButton.Height = 64;
             _detailPrimaryButton.Margin = new Thickness(0, 0, 10, 0);
             _detailPrimaryButton.HorizontalAlignment = HorizontalAlignment.Stretch;
             actionRow.Children.Add(_detailPrimaryButton);
@@ -212,6 +218,8 @@ public sealed partial class ControllerWindow
         more.Width = double.NaN;
         more.MinWidth = 78;
         more.MinHeight = 64;
+        more.Height = 64;
+        more.Margin = new Thickness(0);
         more.HorizontalAlignment = HorizontalAlignment.Stretch;
         Grid.SetColumn(more, 1);
         actionRow.Children.Add(more);
@@ -226,6 +234,8 @@ public sealed partial class ControllerWindow
         {
             favorite.SetResourceReference(StyleProperty, "ConsoleDetailCheckBox");
             favorite.MinHeight = 64;
+            favorite.Height = 64;
+            favorite.Margin = new Thickness(0);
         }
         favorite.Click += (_, _) => _ = Safe(() => ToggleDetailFavoriteAsync(game, generation));
         actions.Children.Add(favorite);
@@ -258,7 +268,11 @@ public sealed partial class ControllerWindow
         fullDescription.Visibility = Visibility.Collapsed;
         details.Children.Add(fullDescription);
         var detailsSurface = new Border { Child = details, Padding = new Thickness(18), Margin = new Thickness(0, 16, 0, 0) };
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleSurface(detailsSurface, UsesModernConsolePresentation);
+        if (UsesModernConsolePresentation)
+        {
+            detailsSurface.Background = Brushes.Transparent;
+            detailsSurface.BorderThickness = new Thickness(0);
+        }
         information.Children.Add(detailsSurface);
 
         var informationSurface = new Border { Child = information, Padding = new Thickness(20), Margin = new Thickness(0, 0, 0, 12) };
