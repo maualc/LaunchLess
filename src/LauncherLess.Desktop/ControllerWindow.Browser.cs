@@ -1140,8 +1140,14 @@ public sealed partial class ControllerWindow
         _browserSessionSaveTimer?.Stop();
         ReleaseBrowserMouse(); _browserPointerLayer.Visibility = Visibility.Collapsed;
         SetBrowserReadyState(false);
-        foreach (var tab in _browserTabs) DisposeBrowserTab(tab);
-        _browserTabs.Clear(); _browserPages.Children.Clear(); _browserTabStrip.Children.Clear();
+        foreach (var tab in _browserTabs)
+        {
+            DisposeBrowserTab(tab);
+            _browserTabStrip.Children.Remove(tab.Selector);
+        }
+        // The new-tab button belongs to the persistent browser surface, not to a tab.
+        // Keep it in the strip so reopening can insert tabs before it.
+        _browserTabs.Clear(); _browserPages.Children.Clear();
         _activeBrowserTab = null; _browserEnvironment = null;
     }
 
