@@ -1,6 +1,7 @@
 using LauncherLess.Desktop.Models.Epic;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Epic;
+using LauncherLess.Desktop.Services.Media;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -10,6 +11,30 @@ internal static partial class Program
     private static async Task RunMediaChecksAsync()
     {
         using var library = new TemporaryLibrary(); await library.Store.InitializeAsync();
+        var original = Path.Combine(library.Root, "personal.png");
+        await WritePngAsync(original);
+        var storageRoot = Path.Combine(library.Root, "managed-media");
+        var storage = new MediaFileStore(new MediaStorageOptions(storageRoot, 1024 * 1024, 1024 * 1024));
+        var reference = await storage.ImportLocalAsync(original, GameMediaKind.PersonalScreenshot, MediaStorageKind.ExternalReference);
+        var managed = await storage.ImportLocalAsync(original, GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed);
+        var repeated = await storage.ImportLocalAsync(original, GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed);
+        Check(reference.LocalPath == original && File.Exists(original), "La referencia personal conserva su archivo original");
+        Check(managed.LocalPath == repeated.LocalPath && managed.ContentHash == repeated.ContentHash && File.Exists(managed.LocalPath),
+            "Las copias gestionadas se publican por hash y reutilizan el archivo");
+        var limited = new MediaFileStore(new MediaStorageOptions(Path.Combine(library.Root, "limited-media"), 1024 * 1024, 1));
+        try { await limited.ImportLocalAsync(original, GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed); throw new Exception("Se ignoró la cuota"); }
+        catch (IOException) { Check(true, "La cuota impide publicar archivos sin espacio permitido"); }
+        Check(Directory.GetFiles(Path.Combine(library.Root, "limited-media", "Temporary")).Length == 0, "El fallo de cuota limpia el archivo temporal");
+        var brokenImage = Path.Combine(library.Root, "broken.png"); await File.WriteAllTextAsync(brokenImage, "not an image");
+        try { await storage.ImportLocalAsync(brokenImage, GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed); throw new Exception("Se aceptó un archivo corrupto"); }
+        catch (Exception error) when (error is InvalidDataException or NotSupportedException or System.IO.FileFormatException)
+        { Check(true, "La importación rechaza imágenes corruptas"); }
+        using (var cancelled = new CancellationTokenSource())
+        {
+            cancelled.Cancel();
+            try { await storage.ImportLocalAsync(original, GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed, cancelled.Token); throw new Exception("Se ignoró la cancelación"); }
+            catch (OperationCanceledException) { Check(true, "La importación admite cancelación"); }
+        }
         var session = TestSession(); var vault = new EpicSessionStore(library.Store); await vault.SaveAsync(session);
         await library.SqlAsync("INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Shared','Windows','steam://rungameid/1','2026-01-01T00:00:00Z'); INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,PlaytimeSeconds) VALUES(1,'Steam','1','steam://rungameid/1',300);");
         var item = new EpicLibraryItem("ns","cat","app","PUBLIC",null);
