@@ -99,14 +99,31 @@ internal sealed class LocalProcessTree
             added = false;
             foreach (var entry in entries)
             {
-                if (!_known.TryGetValue(entry.ParentProcessId, out var parentCreationTicks)
-                    || !IsSameProcess(entry.ParentProcessId, parentCreationTicks)) continue;
+                if (!_known.TryGetValue(entry.ParentProcessId, out var parentCreationTicks)) continue;
                 var creationTicks = GetCreationTicks(entry.ProcessId);
                 if (creationTicks is null) continue;
+                if (!IsSameProcess(entry.ParentProcessId, parentCreationTicks)
+                    && !IsOrphanedRootChild(entry.ParentProcessId, creationTicks.Value)) continue;
                 if (_known.TryGetValue(entry.ProcessId, out var existing) && existing == creationTicks.Value) continue;
                 _known[entry.ProcessId] = creationTicks.Value;
                 added = true;
             }
+        }
+    }
+
+    // Toolhelp retains the parent PID after exit. Accept an orphan only when the root PID has
+    // not been reused and the child was created during the lifetime of our original root.
+    private bool IsOrphanedRootChild(uint parentId, long childCreationTicks)
+    {
+        if (parentId != _rootId || GetCreationTicks(parentId) is not null) return false;
+        try
+        {
+            return _root.HasExited && childCreationTicks >= _rootCreationTicks
+                && childCreationTicks <= _root.ExitTime.ToUniversalTime().Ticks;
+        }
+        catch (Exception error) when (error is InvalidOperationException or Win32Exception or NotSupportedException)
+        {
+            return false;
         }
     }
 

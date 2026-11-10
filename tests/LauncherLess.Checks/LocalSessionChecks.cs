@@ -61,6 +61,16 @@ internal static partial class Program
         var childSeconds = await library.ScalarAsync($"SELECT DurationSeconds FROM PlaySessions WHERE GameId={child.Id} AND State='Finished'");
         Check(childSeconds is >= 3 and < 6, "El tiempo continúa cuando el ejecutable inicial deja un proceso hijo del juego");
 
+        var start = new ProcessStartInfo(SessionFixtureExecutable) { UseShellExecute = false, CreateNoWindow = true };
+        start.ArgumentList.Add("--session-fixture-parent"); start.ArgumentList.Add("4500");
+        using (var parent = Process.Start(start) ?? throw new InvalidOperationException("No se pudo iniciar la prueba de proceso hijo."))
+        {
+            await parent.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            var tree = new LocalProcessTree(parent, AppContext.BaseDirectory);
+            await tree.ObserveAsync(_ => Task.CompletedTask, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(8));
+            Check(tree.ElapsedSeconds >= 2, "Se reconoce al hijo aunque la observación comience después de la salida del padre");
+        }
+
         var pidPath = Path.Combine(library.Root, "session worker.pid");
         var interrupted = await AddSessionFixtureAsync(library, $"--session-fixture 4500 \"{pidPath}\"", "Interrupted fixture");
         var stopping = new GameLaunchService(library.Store);
@@ -76,7 +86,7 @@ internal static partial class Program
         await library.Store.SaveGameAsync(new("Broken fixture", "Windows", broken, "", library.Root, null, "", ""));
         var bad = (await library.Store.GetGamesAsync("Broken fixture", "all", "Todas las colecciones")).Single();
         try { await launcher.LaunchAsync(bad, bad.Copies.Single()); throw new Exception("Se inició un archivo inválido"); }
-        catch (System.ComponentModel.Win32Exception) { Check(await library.ScalarAsync("SELECT COUNT(*) FROM PlaySessions WHERE State='Failed'") == 1, "Un lanzamiento fallido no suma tiempo jugado"); }
+        catch (System.ComponentModel.Win32Exception) { Check(await library.ScalarAsync($"SELECT COUNT(*) FROM PlaySessions WHERE GameId={bad.Id} AND (State='Running' OR DurationSeconds > 0)") == 0, "Un lanzamiento fallido no suma tiempo jugado ni deja una sesión activa"); }
     }
 
     private static async Task RunLocalSessionUiChecksAsync(LauncherLess.Desktop.MainWindow window,
