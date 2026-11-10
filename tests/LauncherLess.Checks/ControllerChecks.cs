@@ -401,6 +401,17 @@ internal static partial class Program
         await library.Store.DeletePreferencesAsync(["controller.override.Steam.100"]);
         var preset = new ControllerFilter("id", "Favoritos", Favorites: true, Search: "Compatible");
         await service.SavePresetsAsync([preset]); Check((await service.PresetsAsync()).Single() == preset, "Filtro guardado conserva identidad y opciones");
+        var unknown = preset with { Provider = "UnknownProvider", Sort = "UnknownSort", CollectionId = 999 };
+        await service.SavePresetsAsync([unknown]);
+        Check((await service.PresetsAsync()).Single() == unknown
+            && ControllerLibraryService.ProviderOptions(unknown.Provider).Any(option => option.Id == unknown.Provider)
+            && ControllerLibraryService.SortOptions(unknown.Sort).Any(option => option.Id == unknown.Sort),
+            "Las opciones desconocidas se conservan al editar filtros guardados");
+        Check(new[] { "Steam", "Epic", "GOG", "EA", "Ubisoft", "Rockstar", "Amazon", "Equipo", "Emulador" }
+            .All(id => ControllerLibraryService.ProviderOptions().Any(option => option.Id == id)),
+            "Los filtros incluyen los proveedores actuales y las fuentes locales");
+        try { await service.LoadAsync(false, unknown); throw new Exception("Unknown sort accepted"); }
+        catch (InvalidOperationException) { Check(true, "Una ordenación desconocida no se reemplaza silenciosamente"); }
         try { await service.LoadAsync(false, preset with { CollectionId = 999 }); throw new Exception("Missing collection accepted"); }
         catch (InvalidOperationException) { Check(true, "Colección eliminada no amplía silenciosamente el filtro"); }
         await library.Store.SetPreferenceAsync("library.controllerPresets", "invalid");

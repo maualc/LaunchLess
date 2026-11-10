@@ -333,8 +333,41 @@ internal static partial class Program
             sidebarToggleForRender.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, sidebarToggleForRender));
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         }
-        editor.Close(); vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id==1)); tabs.SelectedIndex=1;
+        editor.Close();
+        await VerifySavedFilterEditorAsync(window, vm, library);
+        vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id==1)); tabs.SelectedIndex=1;
         Console.WriteLine("PASS: desktop sidebar, library navigation, activity, selected tabs and individual editor; DPI render matrix.");
+    }
+    private static async Task VerifySavedFilterEditorAsync(Window owner, MainViewModel vm, TemporaryLibrary library)
+    {
+        var service = new ControllerLibraryService(library.Store);
+        var original = new ControllerFilter("unknown-fixture", "Filter fixture", Provider: "UnknownFixtureProvider", CollectionId: 987654, Sort: "UnknownFixtureSort");
+        await service.SavePresetsAsync([original]);
+        var editor = new SavedFiltersWindow(library.Store, vm) { Owner = owner, ShowActivated = false, ShowInTaskbar = false };
+        editor.Show();
+        try
+        {
+            await WaitUntilAsync(() => Descendants(editor).OfType<Button>().Any(button => Equals(button.Content, LocalizationService.Translate("Editar opciones"))), TimeSpan.FromSeconds(5));
+            var edit = Descendants(editor).OfType<Button>().Single(button => Equals(button.Content, LocalizationService.Translate("Editar opciones")));
+            edit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitUntilAsync(() => Descendants(editor).OfType<ComboBox>().Any(combo => Equals(combo.SelectedValue, original.Provider)), TimeSpan.FromSeconds(5));
+            var combos = Descendants(editor).OfType<ComboBox>().ToArray();
+            Check(combos.Any(combo => Equals(combo.SelectedValue, original.Provider))
+                && combos.Any(combo => Equals(combo.SelectedValue, original.Sort))
+                && combos.Any(combo => combo.SelectedItem is SidebarCollection collection && collection.Id == original.CollectionId),
+                "El editor conserva proveedor, orden y colección desconocidos");
+            var save = Descendants(editor).OfType<Button>().Single(button => Equals(button.Content, LocalizationService.Translate("Guardar filtro")));
+            save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            ControllerFilter? saved;
+            do
+            {
+                await Task.Delay(25);
+                saved = (await service.PresetsAsync()).SingleOrDefault();
+            } while (saved != original && DateTime.UtcNow < deadline);
+            Check(saved == original, "Guardar un filtro no sustituye sus valores desconocidos");
+        }
+        finally { editor.Close(); await library.Store.DeletePreferencesAsync(["library.controllerPresets"]); }
     }
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {

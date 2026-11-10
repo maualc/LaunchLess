@@ -1,6 +1,7 @@
 using System.Text.Json;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Services.Storefronts;
 
 namespace LauncherLess.Desktop.Services;
 
@@ -9,6 +10,29 @@ public sealed record ControllerFilter(string Id, string Name, int Version = 1, s
 
 public sealed class ControllerLibraryService(LibraryStore store)
 {
+    public static IReadOnlyList<LocalizedOption> ProviderOptions(string? selected = null)
+    {
+        var options = new List<LocalizedOption> { new("", LocalizationService.Translate("Todas las tiendas")) };
+        options.AddRange(ConnectionProviderRegistry.All.Select(provider => new LocalizedOption(provider.Id, LocalizationService.Translate(provider.Name))));
+        options.Add(new("Equipo", LocalizationService.Translate("Este equipo")));
+        options.Add(new("Emulador", LocalizationService.Translate("Emulador")));
+        if (!string.IsNullOrEmpty(selected) && options.All(option => option.Id != selected))
+            options.Add(new(selected, LocalizationService.Format("Proveedor desconocido: {0}", selected)));
+        return options;
+    }
+
+    public static IReadOnlyList<LocalizedOption> SortOptions(string? selected = null)
+    {
+        var options = new List<LocalizedOption>
+        {
+            new("Title", LocalizationService.Translate("Orden alfabético")),
+            new("Recent", LocalizationService.Translate("Jugados recientemente")),
+            new("Playtime", LocalizationService.Translate("Tiempo jugado"))
+        };
+        if (!string.IsNullOrEmpty(selected) && options.All(option => option.Id != selected))
+            options.Add(new(selected, LocalizationService.Format("Orden desconocido: {0}", selected)));
+        return options;
+    }
     public static string SupportKey(GameCopy copy) => "controller.support." + copy.Store + "." + copy.ExternalId;
     public static string OverrideKey(GameCopy copy) => "controller.override." + copy.Store + "." + copy.ExternalId;
     public async Task<ControllerSupport> SupportAsync(GameCopy copy)
@@ -21,6 +45,8 @@ public sealed class ControllerLibraryService(LibraryStore store)
 
     private async Task<IReadOnlyList<Game>> LoadCoreAsync(bool partial, ControllerFilter filter, bool compatibleOnly)
     {
+        if (filter.Sort is not ("Title" or "Recent" or "Playtime"))
+            throw new InvalidOperationException(LocalizationService.Format("Orden desconocido: {0}", filter.Sort));
         var games = await store.GetGamesAsync("", filter.Hidden ? "hidden" : "all", LibraryStore.AllCollectionsId);
         var availableCollections = filter.CollectionId.HasValue
             ? await store.GetSidebarCollectionsAsync() : Array.Empty<SidebarCollection>();
@@ -55,11 +81,7 @@ public sealed class ControllerLibraryService(LibraryStore store)
         {
             var presets = (JsonSerializer.Deserialize<List<ControllerFilter>>(await store.GetPreferenceAsync("library.controllerPresets") ?? "[]") ?? [])
                 .Where(p => p.Version == 1 && p.Id.Length <= 64 && p.Name.Length is > 0 and <= 80).Take(100).ToList();
-            var collectionIds = (await store.GetSidebarCollectionsAsync()).Select(collection => collection.Id).ToHashSet();
-            var repaired = presets.Select(preset => preset.CollectionId is { } id && !collectionIds.Contains(id)
-                ? preset with { CollectionId = null } : preset).ToList();
-            if (!presets.SequenceEqual(repaired)) await SavePresetsAsync(repaired);
-            return repaired;
+            return presets;
         }
         catch (JsonException) { throw new InvalidOperationException("Los filtros guardados no se pueden leer. Restáuralos desde una copia de seguridad."); }
     }

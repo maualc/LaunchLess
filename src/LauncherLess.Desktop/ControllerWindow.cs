@@ -957,20 +957,15 @@ public sealed partial class ControllerWindow : Window
             var current = _filter;
             var providers = new ComboBox
             {
-                ItemsSource = new[]
-                {
-                    new LocalizedOption("", LocalizationService.Translate("Todas las tiendas")),
-                    new LocalizedOption("Steam", "Steam"), new LocalizedOption("Epic", "Epic Games"),
-                    new LocalizedOption("GOG", "GOG"), new LocalizedOption("Rockstar", "Rockstar"),
-                    new LocalizedOption("Equipo", LocalizationService.Translate("Equipo")),
-                    new LocalizedOption("Emulador", LocalizationService.Translate("Emulador"))
-                },
+                ItemsSource = ControllerLibraryService.ProviderOptions(current.Provider),
                 DisplayMemberPath = nameof(LocalizedOption.Label), SelectedValuePath = nameof(LocalizedOption.Id),
                 SelectedValue = current.Provider, MinHeight = 56, FontSize = 24
             };
             LauncherLess.Desktop.Presentation.ConsoleComponents.StyleComboBox(providers, UsesModernConsolePresentation);
             panel.Children.Add(Text("Tienda (vacío: todas)", 20)); panel.Children.Add(providers);
-            var categoryItems = new[] { new SidebarCollection(0, LocalizationService.Translate("Todas las colecciones"), new HashSet<long>()) }.Concat(collections).ToArray();
+            var categoryItems = new[] { new SidebarCollection(0, LocalizationService.Translate("Todas las colecciones"), new HashSet<long>()) }.Concat(collections).ToList();
+            if (current.CollectionId is { } missingId && categoryItems.All(item => item.Id != missingId))
+                categoryItems.Add(new SidebarCollection(missingId, LocalizationService.Format("Colección desconocida: {0}", missingId), new HashSet<long>()));
             var category = new ComboBox { ItemsSource = categoryItems, DisplayMemberPath = "Name", SelectedItem = categoryItems.FirstOrDefault(c => c.Id == current.CollectionId) ?? categoryItems[0], MinHeight = 56, FontSize = 24 };
             LauncherLess.Desktop.Presentation.ConsoleComponents.StyleComboBox(category, UsesModernConsolePresentation);
             panel.Children.Add(category);
@@ -981,17 +976,12 @@ public sealed partial class ControllerWindow : Window
             panel.Children.Add(fav); panel.Children.Add(installed); panel.Children.Add(hidden);
             var sort = new ComboBox
             {
-                ItemsSource = new[]
-                {
-                    new LocalizedOption("Title", LocalizationService.Translate("Orden alfabético")),
-                    new LocalizedOption("Recent", LocalizationService.Translate("Jugados recientemente")),
-                    new LocalizedOption("Playtime", LocalizationService.Translate("Tiempo jugado"))
-                },
+                ItemsSource = ControllerLibraryService.SortOptions(current.Sort),
                 DisplayMemberPath = nameof(LocalizedOption.Label), SelectedValuePath = nameof(LocalizedOption.Id),
                 SelectedValue = current.Sort, MinHeight = 56, FontSize = 24
             }; panel.Children.Add(sort);
             LauncherLess.Desktop.Presentation.ConsoleComponents.StyleComboBox(sort, UsesModernConsolePresentation);
-            ControllerFilter Read() => current with { Provider = providers.SelectedValue as string ?? "", CollectionId = category.SelectedItem is SidebarCollection { Id: > 0 } c ? c.Id : null, Favorites = fav.IsChecked == true, Installed = installed.IsChecked == true, Hidden = hidden.IsChecked == true, Sort = sort.SelectedValue as string ?? "Title" };
+            ControllerFilter Read() => current with { Provider = providers.SelectedValue as string ?? current.Provider, CollectionId = category.SelectedItem is SidebarCollection c && c.Id != 0 ? c.Id : null, Favorites = fav.IsChecked == true, Installed = installed.IsChecked == true, Hidden = hidden.IsChecked == true, Sort = sort.SelectedValue as string ?? current.Sort };
             panel.Children.Add(Button("Aplicar", () => { _filter = Read(); Dismiss(); Go("Biblioteca"); }));
             panel.Children.Add(Button("Guardar como…", () => { var preset = Read(); Dismiss(); Keyboard("Nombre del filtro", preset.Name, name => _ = Safe(async () => { if (name.Length is < 1 or > 80) throw new InvalidOperationException("El nombre debe tener entre 1 y 80 caracteres."); var saved = preset with { Id = Guid.NewGuid().ToString("N"), Name = name }; presets.Add(saved); await _library.SavePresetsAsync(presets); _filter = saved; await _store.SetPreferenceAsync("controller.lastPreset", saved.Id); Go("Biblioteca"); })); }));
             foreach (var preset in presets)
@@ -1865,7 +1855,20 @@ public sealed partial class ControllerWindow : Window
                     details.Children.Add(Button("Close", Dismiss));
                     ShowModal(details);
                 });
-                if (job.CanDeletePartial) AddAction("remove-files", "Delete partial files", () => _vm.RemoveDownloadFilesCommand.Execute(job.Id));
+                if (job.CanDeletePartial) AddAction("remove-files", "Delete partial files", () =>
+                {
+                    var confirmation = new StackPanel();
+                    confirmation.Children.Add(Text("Eliminar archivos parciales", 28));
+                    confirmation.Children.Add(Text("Se eliminarán los archivos parciales de esta carpeta", 18));
+                    confirmation.Children.Add(RawText(job.InstallPath, 18));
+                    confirmation.Children.Add(Button("Cancelar", Dismiss));
+                    confirmation.Children.Add(AsyncButton("Eliminar archivos parciales", async () =>
+                    {
+                        await _vm.Downloads.RemoveFromHistoryAsync(job.Id, true);
+                        Dismiss();
+                    }));
+                    ShowModal(confirmation);
+                });
             }
             content.Children.Add(actions);
             var row = new Border { Child = content, Margin = new Thickness(0, 0, 0, 12), Padding = new Thickness(20, 14, 20, 12) };
