@@ -660,6 +660,7 @@ public sealed partial class ControllerWindow
             button.BorderThickness = new Thickness(1); button.Width = 64; button.Height = 64;
             button.MinWidth = 0; button.MinHeight = 0; button.Padding = new Thickness(12);
             button.Margin = new Thickness(6, 0, 0, 0); button.Content = icon;
+            ApplyConsoleIconBrush(button, icon);
             button.HorizontalContentAlignment = HorizontalAlignment.Center;
             button.VerticalContentAlignment = VerticalAlignment.Center;
         }
@@ -669,9 +670,8 @@ public sealed partial class ControllerWindow
         var sync = AsyncButton("Sincronizar logros", () => _vm.SyncAchievementsCommand.ExecuteAsync());
         sync.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding("CanSyncSelectedCopy"));
         var syncIcon = ControllerIcons.Create("Actualizar", 26);
-        syncIcon.SetResourceReference(Shape.StrokeProperty, "TextBrush");
         StyleToolbar(sync, syncIcon); toolbar.Children.Add(sync);
-        var sortIcon = ControllerIcons.Create("Biblioteca", 26); sortIcon.SetResourceReference(Shape.StrokeProperty, "TextBrush");
+        var sortIcon = ControllerIcons.Create("Biblioteca", 26);
         StyleToolbar(order.Row, sortIcon); toolbar.Children.Add(order.Row);
         StyleToolbar(filter.Row, DownloadFilterIcon()); toolbar.Children.Add(filter.Row);
         AddTrophySummary(panel, toolbar);

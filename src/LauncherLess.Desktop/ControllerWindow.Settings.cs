@@ -94,29 +94,6 @@ public sealed partial class ControllerWindow
             _accessibilitySettings.BoldText, ConsoleAccessibilitySettings.BoldTextKey, settings => settings with { BoldText = !settings.BoldText }, icon: "Accesibilidad");
         AddSettingsToggle(page, "high-contrast", "Contraste alto", "Usa superficies opacas y resalta claramente texto, selección y foco.",
             _accessibilitySettings.HighContrast, ConsoleAccessibilitySettings.HighContrastKey, settings => settings with { HighContrast = !settings.HighContrast }, icon: "Accesibilidad");
-        AddSettingsChoice(page, "focus-style", "Estilo de selección",
-            "Elige entre marco y fondo; solo se usa uno a la vez.",
-            LocalizationService.Translate(_accessibilitySettings.FocusStyle == ConsoleFocusStyle.Background ? "Fondo" : "Marco"),
-            "Accesibilidad", [("frame", "Marco"), ("background", "Fondo")], async value =>
-            {
-                var style = ConsoleAccessibilitySettings.ParseFocusStyle(value);
-                return await SaveControllerPreferenceAsync(ConsoleAccessibilitySettings.FocusStyleKey, value,
-                    settings => settings with { FocusStyle = style });
-            }, selectedId: ConsoleAccessibilitySettings.FocusStyleValue(_accessibilitySettings.FocusStyle));
-        AddSettingsChoice(page, "focus-color", "Color del indicador",
-            "Elige blanco o gris para el indicador de selección.",
-            LocalizationService.Translate(_accessibilitySettings.FocusColor switch
-            {
-                ConsoleFocusColor.White => "Blanco",
-                ConsoleFocusColor.Gray => "Gris",
-                ConsoleFocusColor.Accent => "Color de énfasis",
-                _ => "Blanco"
-            }), "Accesibilidad", [("white", "Blanco"), ("gray", "Gris"), ("accent", "Color de énfasis")], async value =>
-            {
-                var color = ConsoleAccessibilitySettings.ParseFocusColor(value);
-                return await SaveControllerPreferenceAsync(ConsoleAccessibilitySettings.FocusColorKey, value,
-                    settings => settings with { FocusColor = color });
-            }, selectedId: ConsoleAccessibilitySettings.FocusColorValue(_accessibilitySettings.FocusColor));
         if (_accessibilitySettings.FocusStyle == ConsoleFocusStyle.Frame)
             AddSettingsToggle(page, "strong-focus", "Foco reforzado", "Aumenta el grosor del marco que señala el control activo.",
                 _accessibilitySettings.StrongFocus, ConsoleAccessibilitySettings.StrongFocusKey, settings => settings with { StrongFocus = !settings.StrongFocus }, icon: "Accesibilidad");
@@ -187,6 +164,42 @@ public sealed partial class ControllerWindow
                 }
                 catch (Exception error) { Fail(error); return false; }
             }, selectedId: _consoleSurfacePalette);
+        AddSettingsChoice(page, "focus-style", "Estilo de selección",
+            "Elige entre marco y fondo; solo se usa uno a la vez.",
+            LocalizationService.Translate(_accessibilitySettings.FocusStyle == ConsoleFocusStyle.Background ? "Fondo" : "Marco"),
+            "Pantalla", [("frame", "Marco"), ("background", "Fondo")], async value =>
+            {
+                var style = ConsoleAccessibilitySettings.ParseFocusStyle(value);
+                return await SaveControllerPreferenceAsync(ConsoleAccessibilitySettings.FocusStyleKey, value,
+                    settings => settings with { FocusStyle = style });
+            }, selectedId: ConsoleAccessibilitySettings.FocusStyleValue(_accessibilitySettings.FocusStyle));
+        AddSettingsChoice(page, "focus-color", "Color del indicador",
+            "Elige el color del indicador de selección.",
+            LocalizationService.Translate(_accessibilitySettings.FocusColor switch
+            {
+                ConsoleFocusColor.White => "Blanco",
+                ConsoleFocusColor.Gray => "Gris",
+                ConsoleFocusColor.Accent => "Color de énfasis",
+                _ => "Blanco"
+            }), "Pantalla", [("white", "Blanco"), ("gray", "Gris"), ("accent", "Color de énfasis")], async value =>
+            {
+                var color = ConsoleAccessibilitySettings.ParseFocusColor(value);
+                return await SaveControllerPreferenceAsync(ConsoleAccessibilitySettings.FocusColorKey, value,
+                    settings => settings with { FocusColor = color });
+            }, selectedId: ConsoleAccessibilitySettings.FocusColorValue(_accessibilitySettings.FocusColor));
+        AddSettingsChoice(page, "console-icon-color", "Color de los iconos", "Elige el color de los iconos de navegación y acciones.",
+            LocalizationService.Translate(_consoleIconColor switch { "accent" => "Color de énfasis", "gray" => "Gris", "blue" => "Azul", "violet" => "Violeta", "green" => "Verde", "amber" => "Ámbar", "red" => "Rojo", "windows" => "Color de Windows", _ => "Blanco" }),
+            "Pantalla", [("white", "Blanco"), ("gray", "Gris"), ("accent", "Color de énfasis"), ("blue", "Azul"), ("violet", "Violeta"), ("green", "Verde"), ("amber", "Ámbar"), ("red", "Rojo"), ("windows", "Color de Windows")], async value =>
+            {
+                try
+                {
+                    await _store.SetPreferenceAsync("controller.appearance.iconColor", value);
+                    _consoleIconColor = NormalizeConsoleIconColor(value);
+                    ApplyConsoleIconColor();
+                    return true;
+                }
+                catch (Exception error) { Fail(error); return false; }
+            }, selectedId: _consoleIconColor);
         AddSettingsChoice(page, "console-accent", "Color de énfasis", "Elige el color que señala selección, foco y acciones.",
             LocalizationService.Translate(_consoleAccentPalette switch { "blue" => "Azul", "violet" => "Violeta", "green" => "Verde", "amber" => "Ámbar", "red" => "Rojo", "windows" => "Color de Windows", _ => "Gris" }),
             "Pantalla", [("neutral", "Gris"), ("blue", "Azul"), ("violet", "Violeta"), ("green", "Verde"), ("amber", "Ámbar"), ("red", "Rojo"), ("windows", "Color de Windows")], async value =>
@@ -923,5 +936,6 @@ public sealed partial class ControllerWindow
             brush.Freeze();
             Resources[key] = brush;
         }
+        ApplyConsoleIconColor();
     }
 }

@@ -1423,6 +1423,7 @@ public partial class MainWindow : Window
         await _store.SetPreferenceAsync("controller.appearance.linked", "true");
         await _store.SetPreferenceAsync("controller.appearance.surface", "charcoal");
         await _store.SetPreferenceAsync("controller.appearance.accent", "neutral");
+        await _store.SetPreferenceAsync("controller.appearance.iconColor", "white");
         await _store.SetPreferenceAsync("controller.library.gridSize", "balanced");
         await _store.SetPreferenceAsync("controller.background.mode", "game");
         await _store.SetPreferenceAsync("controller.background.intensity", "normal");

@@ -65,6 +65,7 @@ public sealed partial class ControllerWindow : Window
     private bool _consolePaletteLinked = true;
     private string _consoleSurfacePalette = "charcoal";
     private string _consoleAccentPalette = "neutral";
+    private string _consoleIconColor = "white";
     private string _consoleGridSize = "balanced";
     private string _ambientIntensity = "normal";
     private string _ambientMode = "game";
@@ -131,7 +132,7 @@ public sealed partial class ControllerWindow : Window
             var button = IconButton(name, () => Go(name));
             var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             FrameworkElement icon = ControllerIcons.Create(name, 23); icon.HorizontalAlignment = HorizontalAlignment.Center;
-            icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
+            icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "ConsoleIconBrush");
             var label = new TextBlock { Text = LocalizationService.Translate(name), FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
             label.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(Foreground)) { Source = button });
             content.Children.Add(icon); content.Children.Add(label);
@@ -226,6 +227,7 @@ public sealed partial class ControllerWindow : Window
                 _consolePaletteLinked = await _store.GetPreferenceAsync("controller.appearance.linked") != "false";
                 _consoleSurfacePalette = AppearancePaletteService.NormalizeSurface(await _store.GetPreferenceAsync("controller.appearance.surface"));
                 _consoleAccentPalette = AppearancePaletteService.NormalizeAccent(await _store.GetPreferenceAsync("controller.appearance.accent"));
+                _consoleIconColor = NormalizeConsoleIconColor(await _store.GetPreferenceAsync("controller.appearance.iconColor"));
                 _consoleGridSize = NormalizeConsoleGrid(await _store.GetPreferenceAsync("controller.library.gridSize"));
                 var savedAmbientMode = await _store.GetPreferenceAsync("controller.background.mode");
                 _ambientMode = savedAmbientMode is "ambient" or "solid" ? savedAmbientMode : "game";
@@ -296,6 +298,7 @@ public sealed partial class ControllerWindow : Window
         if (!_consolePaletteLinked)
         {
             AppearancePaletteService.Apply(Resources, _accessibilitySettings.HighContrast || SystemParameters.HighContrast, _consoleSurfacePalette, _consoleAccentPalette);
+            ApplyConsoleIconColor();
             return;
         }
         foreach (var key in new[]
@@ -305,6 +308,25 @@ public sealed partial class ControllerWindow : Window
             "ErrorBrush", "HoverBrush", "SelectedBrush", "DownloadReadBrush", "DownloadWriteBrush"
         })
             Resources[key] = Application.Current.Resources[key];
+        ApplyConsoleIconColor();
+    }
+
+    private static string NormalizeConsoleIconColor(string? value) => value is "accent" or "gray" or "blue" or "violet" or "green" or "amber" or "red" or "windows" ? value : "white";
+
+    private void ApplyConsoleIconColor()
+    {
+        if (_accessibilitySettings.HighContrast || SystemParameters.HighContrast || _consoleIconColor == "white")
+            Resources["ConsoleIconBrush"] = Brushes.White;
+        else if (_consoleIconColor == "gray")
+            Resources["ConsoleIconBrush"] = Brushes.Silver;
+        else if (_consoleIconColor == "accent")
+            Resources["ConsoleIconBrush"] = Resources["AccentBrush"];
+        else
+        {
+            var palette = new ResourceDictionary();
+            AppearancePaletteService.Apply(palette, false, accentPalette: _consoleIconColor);
+            Resources["ConsoleIconBrush"] = palette["AccentBrush"];
+        }
     }
 
     private void DesktopPaletteChanged(object? sender, EventArgs e)
@@ -407,7 +429,7 @@ public sealed partial class ControllerWindow : Window
     private Button IconButton(string name, Action action)
     {
         var button = Button(name, action);
-        button.SetResourceReference(ForegroundProperty, "AccentBrush");
+        button.SetResourceReference(ForegroundProperty, "ConsoleIconBrush");
         var icon = ControllerIcons.Create(name);
         icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new Binding(nameof(Foreground)) { Source = button });
         button.Content = icon;
@@ -1484,7 +1506,7 @@ public sealed partial class ControllerWindow : Window
         const int confirmButton = 0;
         const int cancelButton = 1;
         _hints.Children.Clear();
-        _hints.HorizontalAlignment = _screen == "Ofertas" ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        _hints.HorizontalAlignment = HorizontalAlignment.Left;
         AddActionHint(confirmButton, playStation, keyboardVisible ? "Escribir" : browser ? "Clic" : "Aceptar");
         AddActionHint(cancelButton, playStation, keyboardVisible ? "Cerrar" : browser ? "Atrás" : "Volver");
         if ((_screen is "Perfil" or "Ofertas" || _achievementPage) && !keyboardVisible) AddTextActionHint("R2", "Desplazarse");
