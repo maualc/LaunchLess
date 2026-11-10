@@ -1,0 +1,45 @@
+namespace LauncherLess.Desktop.Services.Media;
+
+public enum GameMediaKind { PromotionalScreenshot, Trailer, PersonalScreenshot, PersonalClip }
+public enum MediaStorageKind { Managed, ExternalReference }
+public enum MediaAvailability { RemoteOnly, LocalReady, Missing, Unavailable }
+
+public sealed record MediaCandidate(
+    GameMediaKind Kind, string Provider, string ExternalProductId, string? ProviderMediaId,
+    Uri? SourceUri, int SortOrder);
+
+public sealed record MediaAsset(
+    string Id, GameMediaKind Kind, MediaStorageKind StorageKind, string? LocalPath,
+    Uri? SourceUri, string? ContentHash, string? MimeType, long? SizeBytes,
+    int? Width, int? Height, long? DurationMilliseconds, DateTimeOffset CreatedAtUtc,
+    MediaAvailability Availability);
+
+public sealed record GameMediaLink(
+    long Id, long GameId, long? GameCopyId, string AssetId, string Provider,
+    string ExternalProductId, string? ProviderMediaId, int SortOrder, bool IsPinned,
+    long AssociationRevision);
+
+public sealed record MediaQueryContext(
+    string LibraryIdentity, long GameId, long? GameCopyId, string Provider,
+    string ExternalProductId, long AssociationRevision);
+
+public interface IGameMediaProvider
+{
+    Task<IReadOnlyList<MediaCandidate>> FindCandidatesAsync(MediaQueryContext context, CancellationToken cancellationToken);
+}
+
+public interface IMediaTransferService
+{
+    Task<MediaAsset> PrepareAsync(MediaCandidate candidate, CancellationToken cancellationToken);
+}
+
+public interface ILocalMediaIndexer
+{
+    Task<IReadOnlyList<MediaAsset>> IndexAsync(string directory, CancellationToken cancellationToken);
+}
+
+public interface IMediaPlaybackService
+{
+    Task PlayAsync(MediaAsset asset, CancellationToken cancellationToken);
+    Task StopAsync(CancellationToken cancellationToken);
+}
