@@ -57,6 +57,23 @@ internal static partial class Program
         if (args.Contains("--localized-selectors")) return RunStartupChecks(localizationOnly: true);
         if (args.Contains("--storefronts")) return RunStorefrontUiChecks();
         if (args.Contains("--storefront-rendering")) return RunStorefrontUiChecks(renderingOnly: true);
+        var libraryScaleArgument = args.FirstOrDefault(argument => argument.StartsWith("--library-scale=", StringComparison.Ordinal));
+        if (libraryScaleArgument is not null)
+        {
+            var sizeText = libraryScaleArgument["--library-scale=".Length..];
+            if (int.TryParse(sizeText, out var gameCount) && gameCount is 100 or 1000 or 5000)
+                return RunLibraryScaleChecks(gameCount);
+            Console.Error.WriteLine("Usa --library-scale=100, --library-scale=1000 o --library-scale=5000.");
+            return 2;
+        }
+        if (args.Contains("--persistence")) return RunIsolatedCheckGroup("persistence", RunPersistenceChecksAsync);
+        if (args.Contains("--storefront-service")) return RunIsolatedCheckGroup("storefront service", RunStorefrontChecksAsync);
+        if (args.Contains("--organization")) return RunIsolatedCheckGroup("organization", RunOrganizationChecksAsync);
+        if (args.Contains("--backup")) return RunIsolatedCheckGroup("backup", RunBackupChecksAsync);
+        if (args.Contains("--metadata")) return RunIsolatedCheckGroup("metadata", RunMetadataChecksAsync);
+        if (args.Contains("--sync")) return RunIsolatedCheckGroup("sync", RunSyncChecksAsync);
+        if (args.Contains("--local-session")) return RunIsolatedCheckGroup("local sessions", RunLocalSessionChecksAsync);
+        if (args.Contains("--media")) return RunIsolatedCheckGroup("media", RunMediaChecksAsync);
         if (args.Contains("--performance"))
         {
             try { RunPerformanceChecksAsync().GetAwaiter().GetResult(); return 0; }
@@ -74,8 +91,7 @@ internal static partial class Program
         }
         if (args.Contains("--offers"))
         {
-            try { RunOfferChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones de ofertas."); return 0; }
-            catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
+            return RunIsolatedCheckGroup("ofertas", () => RunInSpanishAndEnglishAsync(RunOfferChecksAsync));
         }
         if (args.Contains("--offers-live"))
         {
@@ -101,8 +117,7 @@ internal static partial class Program
         if (args.Contains("--console-keyboard")) return RunConsoleKeyboardChecks();
         if (args.Contains("--resilience"))
         {
-            try { RunResilienceChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones de resiliencia."); return 0; }
-            catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
+            return RunIsolatedCheckGroup("resiliencia", () => RunInSpanishAndEnglishAsync(RunResilienceChecksAsync));
         }
         if (args.Contains("--controller-library")) return ReportControllerLibrary();
         if (args.Length >= 2 && args[0] is "--session-fixture" or "--session-fixture-parent") return RunSessionFixture(args);
@@ -136,62 +151,130 @@ internal static partial class Program
 
     private static async Task RunAsync()
     {
-        RunLocalizationChecks();
-        var collectionLabel = new LauncherLess.Desktop.Presentation.CollectionLabelConverter();
-        Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.SteamSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Steam"), "Etiqueta Steam sin prefijo");
-        Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.EpicSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Epic Games"), "Etiqueta Epic sin prefijo");
-        Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.EaSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "EA"), "Etiqueta EA sin prefijo");
-        Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.UbisoftSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Ubisoft Connect"), "Etiqueta Ubisoft Connect sin prefijo");
-        Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.AmazonSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Amazon Games"), "Etiqueta Amazon sin prefijo");
-        Check(Equals(collectionLabel.Convert("Mi colección", typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Mi colección"), "Etiqueta personalizada conservada");
-        Check(EpicApiClient.ParseAuthorizationCode("{\"authorizationCode\":\"abcdefghijklmnop\"}") == "abcdefghijklmnop", "Código JSON");
-        await RejectAsync(() => Task.FromResult(EpicApiClient.ParseAuthorizationCode("invalid")), EpicFailure.Authentication);
-        await RejectAsync(() => Task.FromResult(EpicApiClient.ParseAuthorizationCode("{\"authorizationCode\":null,\"sid\":null}")), EpicFailure.Authentication);
-        using var handler = new FakeHandler((request, number) =>
+        var failures = new List<string>();
+        async Task RunGroup(string name, Func<Task> action)
         {
-            if (request.RequestUri!.AbsolutePath.EndsWith("/token"))
+            var before = _checks;
+            try
             {
-                Check(request.Headers.Authorization?.Scheme == "Basic", "Autenticación del cliente");
-                return Json("{\"account_id\":\"account-test\",\"displayName\":\"Test\",\"access_token\":\"access-test\",\"refresh_token\":\"refresh-test\",\"expires_at\":\"2050-01-01T00:00:00Z\"}");
+                await action();
+                Console.WriteLine($"PASS [{name}]: {_checks - before} comprobaciones");
             }
-            Check(request.Headers.Authorization?.Scheme == "Bearer", "Sesión en petición");
-            if (request.RequestUri.AbsolutePath.Contains("/account/account-test")) return Json("{\"id\":\"account-test\"}");
-            return request.RequestUri.Query.Contains("cursor=")
-                ? Json("{\"records\":[{\"namespace\":\"n\",\"catalogItemId\":\"c2\",\"appName\":\"app2\"}],\"responseMetadata\":{}}")
-                : Json("{\"records\":[{\"namespace\":\"n\",\"catalogItemId\":\"c\",\"appName\":\"app\"}],\"responseMetadata\":{\"nextCursor\":\"next & page\"}}");
+            catch (Exception error)
+            {
+                failures.Add(name);
+                Console.Error.WriteLine($"FAIL [{name}]: {error}");
+            }
+        }
+
+        await RunGroup("core / Epic protocol", async () =>
+        {
+            RunLocalizationChecks();
+            var collectionLabel = new LauncherLess.Desktop.Presentation.CollectionLabelConverter();
+            Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.SteamSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Steam"), "Etiqueta Steam sin prefijo");
+            Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.EpicSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Epic Games"), "Etiqueta Epic sin prefijo");
+            Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.EaSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "EA"), "Etiqueta EA sin prefijo");
+            Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.UbisoftSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Ubisoft Connect"), "Etiqueta Ubisoft Connect sin prefijo");
+            Check(Equals(collectionLabel.Convert(LauncherLess.Desktop.ViewModels.MainViewModel.AmazonSourceFilter, typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Amazon Games"), "Etiqueta Amazon sin prefijo");
+            Check(Equals(collectionLabel.Convert("Mi colección", typeof(string), null!, System.Globalization.CultureInfo.InvariantCulture), "Mi colección"), "Etiqueta personalizada conservada");
+            Check(EpicApiClient.ParseAuthorizationCode("{\"authorizationCode\":\"abcdefghijklmnop\"}") == "abcdefghijklmnop", "Código JSON");
+            await RejectAsync(() => Task.FromResult(EpicApiClient.ParseAuthorizationCode("invalid")), EpicFailure.Authentication);
+            await RejectAsync(() => Task.FromResult(EpicApiClient.ParseAuthorizationCode("{\"authorizationCode\":null,\"sid\":null}")), EpicFailure.Authentication);
+            using var handler = new FakeHandler((request, number) =>
+            {
+                if (request.RequestUri!.AbsolutePath.EndsWith("/token"))
+                {
+                    Check(request.Headers.Authorization?.Scheme == "Basic", "Autenticación del cliente");
+                    return Json("{\"account_id\":\"account-test\",\"displayName\":\"Test\",\"access_token\":\"access-test\",\"refresh_token\":\"refresh-test\",\"expires_at\":\"2050-01-01T00:00:00Z\"}");
+                }
+                Check(request.Headers.Authorization?.Scheme == "Bearer", "Sesión en petición");
+                if (request.RequestUri.AbsolutePath.Contains("/account/account-test")) return Json("{\"id\":\"account-test\"}");
+                return request.RequestUri.Query.Contains("cursor=")
+                    ? Json("{\"records\":[{\"namespace\":\"n\",\"catalogItemId\":\"c2\",\"appName\":\"app2\"}],\"responseMetadata\":{}}")
+                    : Json("{\"records\":[{\"namespace\":\"n\",\"catalogItemId\":\"c\",\"appName\":\"app\"}],\"responseMetadata\":{\"nextCursor\":\"next & page\"}}");
+            });
+            using var http = new HttpClient(handler);
+            using var api = new EpicApiClient(http);
+            var authenticated = await new EpicAuthenticationService(api).AuthenticateAsync("abcdefghijklmnop");
+            Check(authenticated.Items.Count == 2, "Biblioteca paginada completa");
+            var renewed = await api.RenewSessionAsync(authenticated.Session.RefreshToken);
+            Check(renewed.AccountId == authenticated.Session.AccountId, "Renovación");
+            Check(!renewed.ToString().Contains("refresh-test"), "Sesión no revela credenciales");
+            var protectedSession = EpicSessionProtector.Protect(renewed);
+            Check(!System.Text.Encoding.UTF8.GetString(protectedSession).Contains("access-test"), "Sesión cifrada");
+            Check(EpicSessionProtector.Unprotect(protectedSession).AccountId == renewed.AccountId, "DPAPI restaura sesión");
+            using var looping = new EpicApiClient(new HttpClient(new FakeHandler((_, _) => Json("{\"records\":[],\"responseMetadata\":{\"nextCursor\":\"loop\"}}"))));
+            await RejectAsync(() => looping.GetLibraryAsync(renewed), EpicFailure.Protocol);
+            using var malformed = new EpicApiClient(new HttpClient(new FakeHandler((_, _) => Json("{\"records\":[]}"))));
+            await RejectAsync(() => malformed.GetLibraryAsync(renewed), EpicFailure.Protocol);
+            using var denied = new EpicApiClient(new HttpClient(new FakeHandler((_, _) => new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("token=DO_NOT_LOG") })));
+            await RejectAsync(() => denied.GetLibraryAsync(renewed), EpicFailure.Permission);
+            using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
+            try { await api.GetLibraryAsync(renewed, ct: cancelled.Token); throw new Exception("Cancelación ignorada"); } catch (OperationCanceledException) { Check(true, "Cancelación"); }
         });
-        using var http = new HttpClient(handler);
-        using var api = new EpicApiClient(http);
-        var authenticated = await new EpicAuthenticationService(api).AuthenticateAsync("abcdefghijklmnop");
-        Check(authenticated.Items.Count == 2, "Biblioteca paginada completa");
-        var renewed = await api.RenewSessionAsync(authenticated.Session.RefreshToken);
-        Check(renewed.AccountId == authenticated.Session.AccountId, "Renovación");
-        Check(!renewed.ToString().Contains("refresh-test"), "Sesión no revela credenciales");
-        var protectedSession = EpicSessionProtector.Protect(renewed);
-        Check(!System.Text.Encoding.UTF8.GetString(protectedSession).Contains("access-test"), "Sesión cifrada");
-        Check(EpicSessionProtector.Unprotect(protectedSession).AccountId == renewed.AccountId, "DPAPI restaura sesión");
-        using var looping = new EpicApiClient(new HttpClient(new FakeHandler((_, _) => Json("{\"records\":[],\"responseMetadata\":{\"nextCursor\":\"loop\"}}"))));
-        await RejectAsync(() => looping.GetLibraryAsync(renewed), EpicFailure.Protocol);
-        using var malformed = new EpicApiClient(new HttpClient(new FakeHandler((_, _) => Json("{\"records\":[]}"))));
-        await RejectAsync(() => malformed.GetLibraryAsync(renewed), EpicFailure.Protocol);
-        using var denied = new EpicApiClient(new HttpClient(new FakeHandler((_, _) => new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("token=DO_NOT_LOG") })));
-        await RejectAsync(() => denied.GetLibraryAsync(renewed), EpicFailure.Permission);
-        using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
-        try { await api.GetLibraryAsync(renewed, ct: cancelled.Token); throw new Exception("Cancelación ignorada"); } catch (OperationCanceledException) { Check(true, "Cancelación"); }
-        await RunPersistenceChecksAsync();
-        await RunStoreAuthenticationChecksAsync();
-        await RunStorefrontChecksAsync();
-        await RunOrganizationChecksAsync();
-        await RunBackupChecksAsync();
-        await RunMetadataChecksAsync();
-        await RunLibraryPresentationChecksAsync();
-        await RunSyncChecksAsync();
-        await RunAccountLibraryChecksAsync();
-        await RunLocalSessionChecksAsync();
-        await RunAchievementChecksAsync();
-        await RunMediaChecksAsync();
-        await RunOfferChecksAsync();
-        await RunResilienceChecksAsync();
+        await RunGroup("persistence", RunPersistenceChecksAsync);
+        await RunGroup("store authentication", RunStoreAuthenticationChecksAsync);
+        await RunGroup("storefront service", RunStorefrontChecksAsync);
+        await RunGroup("organization", RunOrganizationChecksAsync);
+        await RunGroup("backup", RunBackupChecksAsync);
+        await RunGroup("metadata", RunMetadataChecksAsync);
+        await RunGroup("library presentation", RunLibraryPresentationChecksAsync);
+        await RunGroup("sync", RunSyncChecksAsync);
+        await RunGroup("account library", RunAccountLibraryChecksAsync);
+        await RunGroup("local sessions", RunLocalSessionChecksAsync);
+        await RunGroup("achievements", RunAchievementChecksAsync);
+        await RunGroup("media", RunMediaChecksAsync);
+        await RunGroup("offers (en-US/es-ES)", () => RunInSpanishAndEnglishAsync(RunOfferChecksAsync));
+        await RunGroup("resilience (en-US/es-ES)", () => RunInSpanishAndEnglishAsync(RunResilienceChecksAsync));
+        Console.WriteLine($"Resumen: {15 - failures.Count}/15 grupos correctos; {_checks} comprobaciones completadas.");
+        if (failures.Count > 0)
+            throw new InvalidOperationException("Grupos con error: " + string.Join(", ", failures) + ". Consulta el diagnóstico de cada grupo.");
+    }
+
+    private static int RunIsolatedCheckGroup(string name, Func<Task> action)
+    {
+        var before = _checks;
+        try
+        {
+            action().GetAwaiter().GetResult();
+            Console.WriteLine($"PASS [{name}]: {_checks - before} comprobaciones");
+            return 0;
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine($"FAIL [{name}]: {error}");
+            return 1;
+        }
+    }
+
+    private static async Task RunInSpanishAndEnglishAsync(Func<Task> action)
+    {
+        var previousLanguage = LocalizationService.CurrentCode;
+        var providerCulture = LocalizationService.ProviderCulture;
+        var failures = new List<Exception>();
+        try
+        {
+            foreach (var language in new[] { "en-US", "es-ES" })
+            {
+                LocalizationService.SetLanguage(language, providerCulture);
+                var before = _checks;
+                try
+                {
+                    await action();
+                    Console.WriteLine($"PASS [locale {language}]: {_checks - before} comprobaciones");
+                }
+                catch (Exception error)
+                {
+                    failures.Add(new InvalidOperationException($"Falló el grupo con el idioma {language}.", error));
+                    Console.Error.WriteLine($"FAIL [locale {language}]: {error}");
+                }
+            }
+        }
+        finally
+        {
+            LocalizationService.SetLanguage(previousLanguage, providerCulture);
+        }
+        if (failures.Count > 0) throw new AggregateException(failures);
     }
 
 
