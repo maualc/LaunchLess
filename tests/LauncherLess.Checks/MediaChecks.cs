@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Models.Epic;
+using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Epic;
 using System.IO;
 using System.Net;
@@ -10,11 +11,14 @@ internal static partial class Program
     {
         using var library = new TemporaryLibrary(); await library.Store.InitializeAsync();
         var session = TestSession(); var vault = new EpicSessionStore(library.Store); await vault.SaveAsync(session);
-        await library.SqlAsync("INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Shared','Steam','steam://rungameid/1','2026-01-01T00:00:00Z'); INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,PlaytimeSeconds) VALUES(1,'Steam','1','steam://rungameid/1',300);");
+        await library.SqlAsync("INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Shared','Windows','steam://rungameid/1','2026-01-01T00:00:00Z'); INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,PlaytimeSeconds) VALUES(1,'Steam','1','steam://rungameid/1',300);");
         var item = new EpicLibraryItem("ns","cat","app","PUBLIC",null);
         var owned = new EpicOwnedGame(item,"Shared",null);
         var snapshot = new EpicLibrarySnapshot(session.AccountId,[item],[owned],new([],true),0,0);
         await library.Store.ApplyEpicSnapshotAsync(snapshot);
+        var imported = await library.Store.GetGamesAsync("", "all", "Todas las colecciones");
+        Check(imported.Count == 2, "Las copias de tiendas distintas se conservan separadas hasta agruparlas");
+        await library.Store.MergeGamesAsync(1, imported.Single(g => g.Copies.Any(c => c.Store == "Epic")).Id);
         await library.Store.ApplyEpicEnrichmentAsync(session.AccountId,new Dictionary<string,long>{{"app",900}},[]);
         var game = (await library.Store.GetGamesAsync("","all","Todas las colecciones")).Single();
         Check(game.PlaytimeSeconds == 1200, "Suma contadores Steam y Epic");
@@ -31,7 +35,7 @@ internal static partial class Program
         Check((await library.Store.GetProfileAsync()).PlaytimeSeconds==400, "Contador de cuenta actual");
         await vault.SaveAsync(session); await library.Store.ApplyEpicSnapshotAsync(snapshot);
         Check((await library.Store.GetProfileAsync()).PlaytimeSeconds==1200, "Volver a cuenta anterior restaura sus horas");
-        Check((await library.Store.GetGamesAsync("","all","Todas las colecciones")).Single().LastPlayedLabel=="Última partida no disponible", "Sin fecha no afirma que nunca se ha jugado");
+        Check((await library.Store.GetGamesAsync("","all","Todas las colecciones")).Single().LastPlayedLabel==LocalizationService.Translate("Última partida no disponible"), "Sin fecha no afirma que nunca se ha jugado");
 
         var png=Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==");
         var requests=0;
