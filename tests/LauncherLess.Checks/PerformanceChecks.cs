@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
 using LauncherLess.Desktop;
 using LauncherLess.Desktop.ViewModels;
 using LauncherLess.Desktop.Services;
@@ -126,6 +127,83 @@ internal static partial class Program
                     + $"imágenes visibles={initialCoverImages}->{coverImagesAfterScroll}; scroll/layout={scrollClock.Elapsed.TotalMilliseconds:F1} ms; "
                     + $"heap={managedBytes / 1024d / 1024d:F1} MiB; working set={process.WorkingSet64 / 1024d / 1024d:F1} MiB; "
                     + $"commit privado={process.PrivateMemorySize64 / 1024d / 1024d:F1} MiB.");
+
+                using var consoleHttp = new HttpClient(new FakeHandler((_, _) => Json("{}")));
+                using var consoleSteam = new SteamWebApiClient(consoleHttp);
+                var consoleViewModel = new MainViewModel(library.Store, new GameLaunchService(library.Store),
+                    new SteamIntegrationService(library.Store, consoleSteam), new SteamCredentialStore(library.Store), library.DatabasePath);
+                ControllerWindow? consoleWindow = null;
+                try
+                {
+                    consoleWindow = new ControllerWindow(library.Store, consoleViewModel, _ => { }, _ => { })
+                    {
+                        Width = 1920,
+                        Height = 1080,
+                        Left = -10000,
+                        Top = -10000,
+                        ShowActivated = false,
+                        ShowInTaskbar = false
+                    };
+                    consoleWindow.Show();
+                    var consoleFlags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                    var screenField = typeof(ControllerWindow).GetField("_screen", consoleFlags)!;
+                    var gamesField = typeof(ControllerWindow).GetField("_games", consoleFlags)!;
+                    var coversField = typeof(ControllerWindow).GetField("_covers", consoleFlags)!;
+                    var go = typeof(ControllerWindow).GetMethod("Go", consoleFlags)!;
+                    var pageSizeProperty = typeof(ControllerWindow).GetProperty("LibraryPageSize", consoleFlags)!;
+                    var shellField = typeof(ControllerWindow).GetField("_shell", consoleFlags)!;
+                    await WaitForPerformanceConditionAsync(() => ((FrameworkElement)shellField.GetValue(consoleWindow)!).Visibility == Visibility.Visible,
+                        TimeSpan.FromSeconds(15), "Console preferences loaded");
+
+                    var consoleLoadClock = Stopwatch.StartNew();
+                    go.Invoke(consoleWindow, ["Biblioteca"]);
+                    await WaitForPerformanceConditionAsync(() => ((System.Collections.ICollection)gamesField.GetValue(consoleWindow)!).Count == gameCount
+                        && Equals(screenField.GetValue(consoleWindow), "Biblioteca")
+                        && ((System.Collections.ICollection)coversField.GetValue(consoleWindow)!).Count > 0,
+                        TimeSpan.FromSeconds(15), "Console library content loaded");
+                    await consoleWindow.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    consoleWindow.UpdateLayout();
+                    consoleLoadClock.Stop();
+
+                    var pageSize = (int)pageSizeProperty.GetValue(consoleWindow)!;
+                    var pageCount = Math.Max(1, (gameCount + pageSize - 1) / pageSize);
+                    var changePage = typeof(ControllerWindow).GetMethod("ChangeLibraryPage", consoleFlags)!;
+                    var pageTimes = new List<double>(Math.Max(0, pageCount - 1));
+                    for (var page = 1; page < pageCount; page++)
+                    {
+                        var pageClock = Stopwatch.StartNew();
+                        changePage.Invoke(consoleWindow, [1]);
+                        await consoleWindow.Dispatcher.InvokeAsync(() => consoleWindow.UpdateLayout(), DispatcherPriority.ApplicationIdle);
+                        pageClock.Stop();
+                        pageTimes.Add(pageClock.Elapsed.TotalMilliseconds);
+                    }
+
+                    var finalPageContainers = ((System.Collections.ICollection)coversField.GetValue(consoleWindow)!).Count;
+                    var finalPageImages = CountLoadedImages(consoleWindow);
+                    var orderedPageTimes = pageTimes.Order().ToArray();
+                    var medianPageTime = orderedPageTimes.Length == 0 ? 0 : orderedPageTimes[orderedPageTimes.Length / 2];
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    var consoleManagedBytes = GC.GetTotalMemory(forceFullCollection: false);
+                    using var consoleProcess = Process.GetCurrentProcess();
+                    consoleProcess.Refresh();
+                    Check(finalPageContainers is > 0 && finalPageContainers <= pageSize,
+                        $"Console materializa una sola página acotada de {gameCount} juegos");
+                    Check(finalPageImages > 0,
+                        $"Console mantiene imágenes visibles en la página actual de {gameCount} juegos");
+                    Console.WriteLine(
+                        $"Console UI ({gameCount} juegos sintéticos): primera página={consoleLoadClock.Elapsed.TotalMilliseconds:F0} ms; "
+                        + $"páginas recorridas={pageCount}; transición mediana={medianPageTime:F1} ms; "
+                        + $"tarjetas/imágenes retenidas={finalPageContainers}/{finalPageImages}; "
+                        + $"heap={consoleManagedBytes / 1024d / 1024d:F1} MiB; working set={consoleProcess.WorkingSet64 / 1024d / 1024d:F1} MiB; "
+                        + $"commit privado={consoleProcess.PrivateMemorySize64 / 1024d / 1024d:F1} MiB.");
+                }
+                finally
+                {
+                    consoleWindow?.Close();
+                    consoleViewModel.Dispose();
+                }
             }
             catch (Exception error)
             {
@@ -192,7 +270,24 @@ internal static partial class Program
             added.Value = "2026-01-01T00:00:00Z";
             command.ExecuteNonQuery();
         }
+        using (var copies = connection.CreateCommand())
+        {
+            copies.Transaction = transaction;
+            copies.CommandText = "INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) SELECT Id,Id,'Synthetic',CAST(Id AS TEXT),'' FROM Games; INSERT OR REPLACE INTO Preferences(Key,Value) VALUES('controller.library.compatibleOnly','false');";
+            copies.ExecuteNonQuery();
+        }
         transaction.Commit();
+    }
+
+    private static async Task WaitForPerformanceConditionAsync(Func<bool> condition, TimeSpan timeout, string stage)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (clock.Elapsed >= timeout)
+                throw new TimeoutException($"Synthetic library performance fixture did not reach: {stage}.");
+            await Task.Delay(50);
+        }
     }
 
     private static ItemsControl? FindGalleryItemsControl(DependencyObject root, System.Collections.ObjectModel.ObservableCollection<LauncherLess.Desktop.Models.Game> games)
