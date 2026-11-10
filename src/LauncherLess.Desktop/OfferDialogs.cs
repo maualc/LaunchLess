@@ -1,10 +1,12 @@
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Offers;
 using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Services.Offers;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 
 namespace LauncherLess.Desktop;
@@ -14,6 +16,7 @@ public sealed class OfferGameLinkWindow : Window
     private readonly ICollectionView _gamesView;
     private readonly ListBox _games;
     private readonly Button _confirm;
+    private Game? _lastVisibleSelection;
 
     public OfferGameLinkWindow(IReadOnlyList<Game> games, bool hasExistingLink)
     {
@@ -26,7 +29,18 @@ public sealed class OfferGameLinkWindow : Window
         SetResourceReference(BackgroundProperty, "CanvasBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
         var gamesView = CollectionViewSource.GetDefaultView(games);
-        var gamesList = new ListBox { ItemsSource = gamesView, DisplayMemberPath = nameof(Game.Title), Margin = new Thickness(0, 12, 0, 0) };
+        var gamesList = new ListBox
+        {
+            ItemsSource = gamesView,
+            DisplayMemberPath = nameof(Game.Title),
+            Margin = new Thickness(0, 12, 0, 0),
+            SelectionMode = SelectionMode.Single
+        };
+        VirtualizingPanel.SetIsVirtualizing(gamesList, true);
+        VirtualizingPanel.SetVirtualizationMode(gamesList, VirtualizationMode.Recycling);
+        gamesList.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
+        gamesList.SetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled);
+        gamesList.SetValue(ScrollViewer.CanContentScrollProperty, true);
         _games = gamesList;
         _gamesView = gamesView;
 
@@ -47,6 +61,12 @@ public sealed class OfferGameLinkWindow : Window
         _confirm.IsEnabled = false;
         _confirm.Click += (_, _) =>
         {
+            if (!UpdateConfirmationState())
+            {
+                SelectedGame = null;
+                DialogResult = false;
+                return;
+            }
             SelectedGame = gamesList.SelectedItem as Game;
             DialogResult = SelectedGame is not null;
         };
@@ -54,20 +74,33 @@ public sealed class OfferGameLinkWindow : Window
         footer.Children.Add(_confirm);
         root.Children.Add(footer);
 
-        var content = new StackPanel();
-        content.Children.Add(new TextBlock { Text = LocalizationService.Translate("Vincular oferta a un juego"), FontSize = 24, FontWeight = FontWeights.SemiBold });
-        content.Children.Add(new TextBlock
+        var content = new Grid();
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var heading = new TextBlock { Text = LocalizationService.Translate("Vincular oferta a un juego"), FontSize = 24, FontWeight = FontWeights.SemiBold };
+        content.Children.Add(heading);
+        var description = new TextBlock
         {
             Text = LocalizationService.Translate("El vínculo es manual y solo se usa para mostrar esta oferta junto al juego seleccionado. No cambia la propiedad ni las copias de la biblioteca."),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 7, 0, 14)
-        });
+        };
+        Grid.SetRow(description, 1);
+        content.Children.Add(description);
         var search = new TextBox { MinHeight = 36, Padding = new Thickness(9, 5, 9, 5), ToolTip = LocalizationService.Translate("Filtrar juegos por título") };
-        search.TextChanged += (_, _) => gamesView.Refresh();
+        Grid.SetRow(search, 2);
         content.Children.Add(search);
         gamesView.Filter = item => item is Game game && game.Title.Contains(search.Text.Trim(), StringComparison.CurrentCultureIgnoreCase);
-        gamesList.SelectionChanged += (_, _) => _confirm.IsEnabled = gamesList.SelectedItem is Game;
+        search.TextChanged += (_, _) => RefreshFilteredGames();
+        gamesList.SelectionChanged += (_, _) =>
+        {
+            if (gamesList.SelectedItem is Game selected) _lastVisibleSelection = selected;
+            UpdateConfirmationState();
+        };
         gamesList.MouseDoubleClick += (_, _) => _confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Grid.SetRow(gamesList, 3);
         content.Children.Add(gamesList);
         root.Children.Add(content);
         Content = root;
@@ -75,6 +108,23 @@ public sealed class OfferGameLinkWindow : Window
 
     public Game? SelectedGame { get; private set; }
     public bool IsUnlinkRequested { get; private set; }
+
+    private void RefreshFilteredGames()
+    {
+        var selected = _games.SelectedItem as Game ?? _lastVisibleSelection;
+        _gamesView.Refresh();
+        if (selected is not null && _gamesView.Contains(selected))
+            _games.SelectedItem = selected;
+        else
+            _games.SelectedItem = null;
+        UpdateConfirmationState();
+    }
+
+    private bool UpdateConfirmationState()
+    {
+        _confirm.IsEnabled = _games.SelectedItem is Game selected && _games.Items.Contains(selected);
+        return _confirm.IsEnabled;
+    }
 
     private Button CreateButton(string label, string style)
     {
@@ -87,6 +137,7 @@ public sealed class OfferGameLinkWindow : Window
 public sealed class OfferWatchSettingsWindow : Window
 {
     private readonly TextBox _target;
+    private readonly TextBlock _validationError;
     private readonly CheckBox _notifications;
     private readonly OfferMoney _currencyReference;
 
@@ -94,21 +145,27 @@ public sealed class OfferWatchSettingsWindow : Window
     {
         _currencyReference = offer.CurrentPrice ?? throw new InvalidOperationException("Esta oferta no tiene un precio verificable.");
         Title = LocalizationService.Translate("Alerta de precio");
-        Width = 500;
-        Height = 350;
-        MinWidth = 440;
-        MinHeight = 320;
+        var workArea = SystemParameters.WorkArea;
+        MaxWidth = Math.Max(1, workArea.Width);
+        MaxHeight = Math.Max(1, workArea.Height);
+        Width = Math.Min(540, MaxWidth);
+        Height = Math.Min(430, MaxHeight);
+        MinWidth = Math.Min(400, Width);
+        MinHeight = Math.Min(320, Height);
+        ResizeMode = ResizeMode.CanResizeWithGrip;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SetResourceReference(BackgroundProperty, "CanvasBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
 
-        var root = new DockPanel { Margin = new Thickness(24) };
-        var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
-        DockPanel.SetDock(footer, Dock.Bottom);
-        var cancel = new Button { Content = LocalizationService.Translate("Cancelar"), MinHeight = 38, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 8, 0) };
+        var root = new Grid { Margin = new Thickness(24) };
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var footer = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        Grid.SetRow(footer, 1);
+        var cancel = new Button { Content = LocalizationService.Translate("Cancelar"), MinHeight = 38, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
         cancel.SetResourceReference(StyleProperty, "SecondaryButton");
         cancel.Click += (_, _) => DialogResult = false;
-        var save = new Button { Content = LocalizationService.Translate("Guardar alerta"), MinHeight = 38, Padding = new Thickness(12, 6, 12, 6) };
+        var save = new Button { Content = LocalizationService.Translate("Guardar alerta"), MinHeight = 38, Padding = new Thickness(12, 6, 12, 6), IsDefault = true };
         save.SetResourceReference(StyleProperty, "PrimaryButton");
         save.Click += Save_Click;
         footer.Children.Add(cancel);
@@ -124,6 +181,15 @@ public sealed class OfferWatchSettingsWindow : Window
             ? previous.Amount : _currencyReference.Amount;
         _target = new TextBox { Text = amount.ToString($"F{_currencyReference.FractionDigits}", CultureInfo.CurrentCulture), MinHeight = 38, Padding = new Thickness(9, 5, 9, 5) };
         content.Children.Add(_target);
+        _validationError = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Visibility = Visibility.Collapsed,
+            Margin = new Thickness(0, 5, 0, 0)
+        };
+        _validationError.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
+        content.Children.Add(_validationError);
+        _target.TextChanged += (_, _) => _validationError.Visibility = Visibility.Collapsed;
         _notifications = new CheckBox
         {
             Content = new TextBlock
@@ -142,7 +208,14 @@ public sealed class OfferWatchSettingsWindow : Window
             Opacity = .78,
             Margin = new Thickness(0, 13, 0, 0)
         });
-        root.Children.Add(content);
+        var scroll = new ScrollViewer
+        {
+            Content = content,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            CanContentScroll = true
+        };
+        root.Children.Add(scroll);
         Content = root;
     }
 
@@ -151,25 +224,15 @@ public sealed class OfferWatchSettingsWindow : Window
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
-        if (!decimal.TryParse(_target.Text.Trim(), NumberStyles.Number, CultureInfo.CurrentCulture, out var amount)
-            && !decimal.TryParse(_target.Text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out amount))
+        if (!OfferTargetPriceParser.TryParse(_target.Text, _currencyReference, CultureInfo.CurrentCulture,
+                out var targetPrice, out var errorMessage))
         {
-            MessageBox.Show(this, LocalizationService.Translate("Escribe un precio válido con los decimales de esta moneda."), LocalizationService.Translate("Precio objetivo"), MessageBoxButton.OK, MessageBoxImage.Information);
+            _validationError.Text = LocalizationService.Translate(errorMessage);
+            _validationError.Visibility = Visibility.Visible;
             return;
         }
-        if (amount < 0)
-        {
-            MessageBox.Show(this, LocalizationService.Translate("El precio objetivo no puede ser negativo."), LocalizationService.Translate("Precio objetivo"), MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        var scale = _currencyReference.FractionDigits switch { 0 => 1m, 1 => 10m, 2 => 100m, 3 => 1000m, _ => throw new InvalidOperationException("La moneda no tiene una precisión compatible.") };
-        var scaled = amount <= long.MaxValue / scale ? amount * scale : -1m;
-        if (scaled < 0 || scaled != decimal.Truncate(scaled) || scaled > long.MaxValue)
-        {
-            MessageBox.Show(this, LocalizationService.Translate("Ese precio tiene más decimales de los permitidos para esta moneda."), LocalizationService.Translate("Precio objetivo"), MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        TargetPrice = new OfferMoney(decimal.ToInt64(scaled), _currencyReference.Currency, _currencyReference.FractionDigits);
+        _validationError.Visibility = Visibility.Collapsed;
+        TargetPrice = targetPrice!;
         DialogResult = true;
     }
 }

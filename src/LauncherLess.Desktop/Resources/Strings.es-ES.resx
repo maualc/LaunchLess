@@ -960,6 +960,9 @@ Cancelar: no cambiar nada.</value>
   <data name="T_3192cd7733efbb77bad0" xml:space="preserve">
     <value>Ese precio tiene más decimales de los permitidos para esta moneda.</value>
   </data>
+  <data name="T_d7e690e2cd5b39196bb5" xml:space="preserve">
+    <value>Ese precio supera el importe máximo admitido para esta moneda.</value>
+  </data>
   <data name="T_cd50fe8f86b020996cc9" xml:space="preserve">
     <value>Espacio</value>
   </data>
@@ -3986,4 +3989,9 @@ Se quitará de {1} juego(s). Los juegos y el contenido guardado se conservarán.
   <data name="T_000611ac402ac3e58fe2" xml:space="preserve"><value>Color de los iconos</value></data>
   <data name="T_f93a05963dea0e06d979" xml:space="preserve"><value>Elige el color de los iconos de navegación y acciones.</value></data>
   <data name="T_e206009aeb1cdc248464" xml:space="preserve"><value>Elige el color del indicador de selección.</value></data>
+  <data name="T_70df7fa7217323948173" xml:space="preserve"><value>El almacenamiento de descargas no está disponible temporalmente. La cola está en pausa para evitar instalaciones duplicadas. Restablece el acceso y vuelve a intentarlo.</value></data>
+  <data name="T_083c05dd9850c32d7853" xml:space="preserve"><value>No se puede actualizar el almacenamiento de descargas. La cola está en pausa para evitar instalaciones duplicadas. Repara la base de datos y vuelve a intentarlo.</value></data>
+  <data name="T_238fdd54471b7413f92c" xml:space="preserve"><value>La cola de descargas se detuvo de forma segura. Resuelve el problema y vuelve a intentarlo.</value></data>
+  <data name="T_bbf575cc03e182f390c5" xml:space="preserve"><value>Reintentar cola</value></data>
+  <data name="T_1156b35378d9e9fdb2c6" xml:space="preserve"><value>No se pudo recuperar el almacenamiento de descargas. Comprueba el acceso y vuelve a intentarlo.</value></data>
 </root>

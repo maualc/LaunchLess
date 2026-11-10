@@ -6,6 +6,7 @@ using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Offers;
 using Microsoft.Data.Sqlite;
 using System.IO;
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -28,6 +29,18 @@ internal static partial class Program
             Check(OfferMoney.FromApi(document.RootElement) is null, "Precio excesivo rechazado antes de multiplicar");
         using (var document = JsonDocument.Parse("{\"amount\":92233720368547758.07,\"currency\":\"EUR\"}"))
             Check(OfferMoney.FromApi(document.RootElement)?.MinorUnits == long.MaxValue, "Precio máximo representable conservado");
+        var euroReference = new OfferMoney(1000, "EUR", 2);
+        Check(OfferTargetPriceParser.TryParse("92233720368547758.07", euroReference, CultureInfo.InvariantCulture,
+                out var maximumTarget, out _) && maximumTarget?.MinorUnits == long.MaxValue,
+            "La alerta acepta el precio máximo representable sin desbordamiento");
+        Check(!OfferTargetPriceParser.TryParse("92233720368547758.08", euroReference, CultureInfo.InvariantCulture, out _, out _)
+                && !OfferTargetPriceParser.TryParse("79228162514264337593543950335", euroReference, CultureInfo.InvariantCulture, out _, out _),
+            "La alerta rechaza importes fuera del rango decimal representable antes de multiplicar");
+        Check(!OfferTargetPriceParser.TryParse("-0.01", euroReference, CultureInfo.InvariantCulture, out _, out var negativeError)
+                && negativeError == "El precio objetivo no puede ser negativo."
+                && !OfferTargetPriceParser.TryParse("1.234", euroReference, CultureInfo.InvariantCulture, out _, out var precisionError)
+                && precisionError == "Ese precio tiene más decimales de los permitidos para esta moneda.",
+            "La alerta conserva las reglas de signo y decimales de la moneda");
 
         RunOfferEditorialSelectorChecks();
         RunControllerStoreBannerSelectionChecks();

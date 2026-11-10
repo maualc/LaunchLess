@@ -960,6 +960,9 @@ Cancel: do not change anything.</value>
   <data name="T_3192cd7733efbb77bad0" xml:space="preserve">
     <value>That price has more decimals than allowed for this currency.</value>
   </data>
+  <data name="T_d7e690e2cd5b39196bb5" xml:space="preserve">
+    <value>That price exceeds the maximum amount supported for this currency.</value>
+  </data>
   <data name="T_cd50fe8f86b020996cc9" xml:space="preserve">
     <value>Space</value>
   </data>
@@ -3986,4 +3989,9 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_000611ac402ac3e58fe2" xml:space="preserve"><value>Icon color</value></data>
   <data name="T_f93a05963dea0e06d979" xml:space="preserve"><value>Choose the color of navigation and action icons.</value></data>
   <data name="T_e206009aeb1cdc248464" xml:space="preserve"><value>Choose the color of the selection indicator.</value></data>
+  <data name="T_70df7fa7217323948173" xml:space="preserve"><value>Download storage is temporarily unavailable. The queue is paused to prevent duplicate installs. Restore access, then retry.</value></data>
+  <data name="T_083c05dd9850c32d7853" xml:space="preserve"><value>Download storage cannot be updated. The queue is paused to prevent duplicate installs. Repair the database, then retry.</value></data>
+  <data name="T_238fdd54471b7413f92c" xml:space="preserve"><value>The download queue stopped safely. Resolve the issue, then retry the queue.</value></data>
+  <data name="T_bbf575cc03e182f390c5" xml:space="preserve"><value>Retry queue</value></data>
+  <data name="T_1156b35378d9e9fdb2c6" xml:space="preserve"><value>Download queue storage is still unavailable. Check access and try again.</value></data>
 </root>
