@@ -64,7 +64,7 @@ public sealed class StorefrontWebViewHost : Grid, IDisposable
     public StorefrontWebViewHost(StorefrontSessionManager sessions, string provider, string profile)
     {
         _sessions = sessions; Store = StorefrontDefinition.Get(provider); ProfileId = profile;
-        _profileLease = WebProfileLifetime.Acquire(provider, profile);
+        _profileLease = WebProfileLifetime.AcquirePath(_sessions.GetProfilePath(provider, profile));
         Children.Add(View);
     }
 

@@ -11,19 +11,26 @@ public static class WebProfileLifetime
 
     public static IDisposable Acquire(string provider, string profile)
     {
-        var path = StorefrontSessionManager.ProfilePath(provider, profile);
+        return AcquirePath(StorefrontSessionManager.ProfilePath(provider, profile));
+    }
+
+    internal static IDisposable AcquirePath(string path)
+    {
+        path = Path.GetFullPath(path);
         lock (Gate) { Pending.Remove(path); Pending.Remove(Path.Combine(path, "Default")); Leases[path] = Leases.GetValueOrDefault(path) + 1; }
         return new Lease(path);
     }
 
-    public static void Retire(string provider, string profile)
+    public static void Retire(string provider, string profile) => _ = RetireAsync(provider, profile);
+
+    public static Task RetireAsync(string provider, string profile, string? profileRoot = null)
     {
         // The legacy UDF contains newer account UDFs: only retire its Chromium Default
         // subdirectory, never the provider root or any sibling account profile.
-        var path = StorefrontSessionManager.ProfilePath(provider, profile);
+        var path = StorefrontSessionManager.ProfilePath(provider, profile, profileRoot);
         if (profile == "default") path = Path.Combine(path, "Default");
         lock (Gate) Pending.Add(path);
-        _ = CleanupAsync(path);
+        return CleanupAsync(path);
     }
 
     private static async Task CleanupAsync(string path)

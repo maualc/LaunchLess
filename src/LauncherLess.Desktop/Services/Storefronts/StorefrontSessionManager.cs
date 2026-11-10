@@ -7,10 +7,11 @@ using System.Text.Json;
 
 namespace LauncherLess.Desktop.Services.Storefronts;
 
-public sealed class StorefrontSessionManager(LibraryStore store) : IDisposable
+public sealed class StorefrontSessionManager(LibraryStore store, string? profileRoot = null) : IDisposable
 {
     private readonly Dictionary<string, StorefrontSession> _sessions = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Task<CoreWebView2Environment>> _environments = new(StringComparer.OrdinalIgnoreCase);
+    private readonly string _profileRoot = Path.GetFullPath(profileRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "WebProfiles"));
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("LauncherLess/StorefrontSessions/v1");
 
     public async Task InitializeAsync(CancellationToken ct = default)
@@ -18,14 +19,16 @@ public sealed class StorefrontSessionManager(LibraryStore store) : IDisposable
         foreach (var definition in StorefrontDefinition.All) await GetAsync(definition.Id, ct);
     }
 
-    public static string ProfilePath(string provider, string profile)
+    public static string ProfilePath(string provider, string profile, string? profileRoot = null)
     {
         var id = StorefrontDefinition.Get(provider).Id;
         if (string.IsNullOrEmpty(profile) || profile.Length > 64 || profile.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_')))
             throw new ArgumentException("Perfil web no válido.", nameof(profile));
-        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "WebProfiles", id);
+        var root = Path.GetFullPath(Path.Combine(profileRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "WebProfiles"), id));
         return Path.GetFullPath(profile == "default" ? root : Path.Combine(root, profile));
     }
+
+    internal string GetProfilePath(string provider, string profile) => ProfilePath(provider, profile, _profileRoot);
 
     public async Task<StorefrontSession> GetAsync(string provider, CancellationToken ct = default)
     {
@@ -63,13 +66,13 @@ public sealed class StorefrontSessionManager(LibraryStore store) : IDisposable
 
     public Task<CoreWebView2Environment> EnvironmentAsync(string provider, string profile)
     {
-        var path = ProfilePath(provider, profile);
+        var path = GetProfilePath(provider, profile);
         if (_environments.TryGetValue(path, out var pending) && !pending.IsFaulted && !pending.IsCanceled) return pending;
         Directory.CreateDirectory(path);
         return _environments[path] = CoreWebView2Environment.CreateAsync(userDataFolder: path);
     }
 
-    public void InvalidateEnvironment(string provider, string profile) => _environments.Remove(ProfilePath(provider, profile));
+    public void InvalidateEnvironment(string provider, string profile) => _environments.Remove(GetProfilePath(provider, profile));
 
     public async Task SelectProfileAsync(string provider, string profile, CancellationToken ct)
     {

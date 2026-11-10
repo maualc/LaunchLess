@@ -195,6 +195,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
         Margin = controller ? new Thickness(0) : new Thickness(16, 8, 16, 8);
         RefreshStoreSelectorAccessibility();
         _toolbar = false; _sampleUtc = default;
+        if (IsVisible) ActivatePresentation();
     }
 
     private Viewbox CreateStoreLogo(string provider, Button button)

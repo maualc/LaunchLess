@@ -32,9 +32,10 @@ internal static partial class Program
             catch (ArgumentException) { Check(true, "Perfil no puede escapar de su directorio"); }
         }
         using var fixture = new TemporaryLibrary(); await fixture.Store.InitializeAsync();
-        var sessions = new StorefrontSessionManager(fixture.Store); await sessions.InitializeAsync();
+        var webProfileRoot = Path.Combine(fixture.Root, "WebProfiles");
+        var sessions = new StorefrontSessionManager(fixture.Store, webProfileRoot); await sessions.InitializeAsync();
         await sessions.SelectProfileAsync("Epic", "shopping-test", default);
-        var reopened = new StorefrontSessionManager(fixture.Store); await reopened.InitializeAsync();
+        var reopened = new StorefrontSessionManager(fixture.Store, webProfileRoot); await reopened.InitializeAsync();
         Check((await reopened.GetAsync("Epic")).ProfileId == "shopping-test", "El perfil de compras se conserva al reiniciar");
         await fixture.SqlAsync("INSERT INTO ProviderAccounts(Provider,ExternalAccountId,DisplayName,IsActive) VALUES('GOG','old-account','Anterior',1),('GOG','new-account','Nueva',0);");
         var original = await fixture.Store.CaptureStorefrontConnectionAsync("GOG", default);
@@ -45,7 +46,7 @@ internal static partial class Program
         Check(protectedValue is not null && !protectedValue.Contains("shopping-test"), "La asociación de perfil se guarda cifrada");
         Check(await fixture.ScalarAsync("SELECT COUNT(*) FROM GameCopyOwnership") == 0, "Las sesiones de compras no inventan compras");
         await fixture.Store.SetPreferenceAsync("steam.webSession.protected.v1", Convert.ToBase64String(new byte[] { 1, 2, 3 }));
-        var damagedLegacy = new StorefrontSessionManager(fixture.Store); await damagedLegacy.InitializeAsync();
+        var damagedLegacy = new StorefrontSessionManager(fixture.Store, webProfileRoot); await damagedLegacy.InitializeAsync();
         Check((await damagedLegacy.GetAsync("Steam")).ProfileId == "default", "Una sesión antigua ilegible no impide abrir la tienda");
     }
 
@@ -58,17 +59,17 @@ internal static partial class Program
             var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
             var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
             app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse("<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">" + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
-            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var task = RunStorefrontRuntimeChecksAsync(renderingOnly);
-            while (!task.IsCompleted)
+            Exception? failure = null;
+            app.Startup += async (_, _) =>
             {
-                var frame = new DispatcherFrame();
-                Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
-                Dispatcher.PushFrame(frame);
-            }
-            task.GetAwaiter().GetResult();
+                try { await RunStorefrontRuntimeChecksAsync(renderingOnly); }
+                catch (Exception error) { failure = error; }
+                finally { app.Shutdown(); }
+            };
+            app.Run();
+            if (failure is not null) throw failure;
             Console.WriteLine($"PASS: {_checks} comprobaciones de tiendas y WebView2.");
-            app.Shutdown(); return 0;
+            return 0;
         }
         catch (Exception e) { Console.Error.WriteLine(e); app?.Shutdown(); return 1; }
     }
@@ -77,7 +78,8 @@ internal static partial class Program
     {
         await RunStorefrontChecksAsync();
         using var fixture = new TemporaryLibrary(); await fixture.Store.InitializeAsync();
-        var sessions = new StorefrontSessionManager(fixture.Store);
+        var webProfileRoot = Path.Combine(fixture.Root, "WebProfiles");
+        var sessions = new StorefrontSessionManager(fixture.Store, webProfileRoot);
         var profile = "checks-" + Guid.NewGuid().ToString("N");
         await sessions.SelectProfileAsync("Steam", profile, default);
         using var steam = new SteamWebApiClient(new HttpClient(new FakeHandler((_, _) => Json("{\"response\":{\"game_count\":0,\"games\":[]}}"))));
@@ -115,6 +117,7 @@ internal static partial class Program
             var pages = (Dictionary<string, StorefrontWebViewHost>)typeof(StorefrontBrowserView).GetField("_pages", flags)!.GetValue(view)!;
             pages["Steam"] = host;
             var environment = await sessions.EnvironmentAsync("Steam", profile);
+            var coreInitialization = "pending";
             void InstallFixture(CoreWebView2 target, CoreWebView2Environment env)
             {
                 target.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
@@ -131,6 +134,7 @@ internal static partial class Program
             }
             host.View.CoreWebView2InitializationCompleted += (_, initialized) =>
             {
+                coreInitialization = initialized.IsSuccess ? "success" : initialized.InitializationException?.GetType().Name ?? "failed without exception";
                 if (initialized.IsSuccess) InstallFixture(host.View.CoreWebView2, environment);
             };
             var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -139,7 +143,7 @@ internal static partial class Program
             if (host.Failed || !host.IsBrowserInitialized)
             {
                 var notice = (TextBlock)typeof(StorefrontBrowserView).GetField("_notice", flags)!.GetValue(view)!;
-                throw new InvalidOperationException($"WebView2 no inicializó la tienda sintética: {notice.Text}");
+                throw new InvalidOperationException($"WebView2 no inicializó la tienda sintética: {notice.Text}; loaded={host.View.IsLoaded}; visible={host.View.IsVisible}; size={host.View.ActualWidth:F0}x{host.View.ActualHeight:F0}; coreEvent={coreInitialization}");
             }
             var core = host.View.CoreWebView2;
             await loaded.Task.WaitAsync(TimeSpan.FromSeconds(20));
@@ -183,7 +187,7 @@ internal static partial class Program
             var epicEnvironment = await sessions.EnvironmentAsync("Epic", delayedProfile);
             var environments = (Dictionary<string, Task<CoreWebView2Environment>>)typeof(StorefrontSessionManager).GetField("_environments", flags)!.GetValue(sessions)!;
             var gate = new TaskCompletionSource<CoreWebView2Environment>(TaskCreationOptions.RunContinuationsAsynchronously);
-            environments[StorefrontSessionManager.ProfilePath("Epic", delayedProfile)] = gate.Task;
+            environments[StorefrontSessionManager.ProfilePath("Epic", delayedProfile, Path.Combine(fixture.Root, "WebProfiles"))] = gate.Task;
             delayedHost.View.CoreWebView2InitializationCompleted += (_, initialized) =>
             {
                 if (initialized.IsSuccess) InstallFixture(delayedHost.View.CoreWebView2, epicEnvironment);
@@ -201,9 +205,9 @@ internal static partial class Program
                 await view.EnsureInitialPageAsync();
                 Check(view.SelectedProvider == "Steam", "La apertura automática no interfiere con una selección explícita");
             }
-            finally { gate.TrySetResult(epicEnvironment); WebProfileLifetime.Retire("Epic", delayedProfile); }
+            finally { gate.TrySetResult(epicEnvironment); await WebProfileLifetime.RetireAsync("Epic", delayedProfile, webProfileRoot); }
             var dialogProfile = "checks-" + Guid.NewGuid().ToString("N");
-            using (var dialogHost = new LauncherLess.Desktop.Services.Authentication.StoreWebViewHost("Steam", dialogProfile))
+            using (var dialogHost = new LauncherLess.Desktop.Services.Authentication.StoreWebViewHost("Steam", dialogProfile, webProfileRoot))
             {
                 var dialog = new Window { Content = dialogHost, Width = 900, Height = 650 };
                 dialog.Show();
@@ -227,9 +231,9 @@ internal static partial class Program
                 }
                 finally { dialog.Close(); }
             }
-            WebProfileLifetime.Retire("Steam", dialogProfile);
+            await WebProfileLifetime.RetireAsync("Steam", dialogProfile, webProfileRoot);
             var epicAuthProfile = "checks-" + Guid.NewGuid().ToString("N");
-            using (var authHost = new StoreWebViewHost("Epic", epicAuthProfile))
+            using (var authHost = new StoreWebViewHost("Epic", epicAuthProfile, webProfileRoot))
             {
                 var authWindow = new Window { Content = authHost, Width = 900, Height = 650 };
                 authWindow.Show();
@@ -286,9 +290,9 @@ internal static partial class Program
                 }
                 finally { authWindow.Close(); }
             }
-            WebProfileLifetime.Retire("Epic", epicAuthProfile);
+            await WebProfileLifetime.RetireAsync("Epic", epicAuthProfile, webProfileRoot);
             var gogAuthProfile = "checks-" + Guid.NewGuid().ToString("N");
-            using (var gogHost = new StoreWebViewHost("GOG", gogAuthProfile))
+            using (var gogHost = new StoreWebViewHost("GOG", gogAuthProfile, webProfileRoot))
             {
                 var gogWindow = new Window { Content = gogHost, Width = 900, Height = 650 };
                 gogWindow.Show();
@@ -318,7 +322,7 @@ internal static partial class Program
                 }
                 finally { gogWindow.Close(); }
             }
-            WebProfileLifetime.Retire("GOG", gogAuthProfile);
+            await WebProfileLifetime.RetireAsync("GOG", gogAuthProfile, webProfileRoot);
             var controller = new Grid();
             desktop.Children.Remove(view); controller.Children.Add(view); window.Content = controller; view.SetControllerMode(true);
             var navigation = (WrapPanel)typeof(StorefrontBrowserView).GetField("_controls", flags)!.GetValue(view)!;
@@ -406,7 +410,13 @@ internal static partial class Program
                 "El navegador recuperado carga y ejecuta contenido en vez de quedar vacío");
             await core.Profile.ClearBrowsingDataAsync();
         }
-        finally { window.Close(); view.Dispose(); WebProfileLifetime.Retire("Steam", profile); }
+        finally
+        {
+            window.Close();
+            view.Dispose();
+            sessions.Dispose();
+            await WebProfileLifetime.RetireAsync("Steam", profile, webProfileRoot);
+        }
     }
 
     private static async Task WaitStorefrontAsync(Func<bool> ready)

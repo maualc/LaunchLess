@@ -17,7 +17,7 @@ public sealed class StoreWebViewHost : Grid, IDisposable
     private CoreWebView2Environment? _environment;
     private readonly Dictionary<WebView2, Window> _popups = [];
 
-    public StoreWebViewHost(string provider, string profileId = "default")
+    public StoreWebViewHost(string provider, string profileId = "default", string? profileRoot = null)
     {
         _provider = provider;
         var safeProvider = provider.ToUpperInvariant() switch
@@ -32,13 +32,13 @@ public sealed class StoreWebViewHost : Grid, IDisposable
             || profileId.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not ('-' or '_')))
             throw new ArgumentException("Identificador de perfil no válido.", nameof(profileId));
 
-        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "WebProfiles", safeProvider);
+        var root = Path.Combine(profileRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "WebProfiles"), safeProvider);
         _profilePath = Path.GetFullPath(profileId == "default" ? root : Path.Combine(root, profileId));
         var normalizedRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         if (profileId != "default" && !_profilePath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("El perfil web debe estar dentro de la carpeta de LauncherLess.", nameof(profileId));
 
-        _profileLease = WebProfileLifetime.Acquire(provider, profileId);
+        _profileLease = WebProfileLifetime.AcquirePath(_profilePath);
         Browser = new WebView2();
         Children.Add(Browser);
     }
