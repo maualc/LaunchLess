@@ -82,7 +82,9 @@ public sealed record OfferMoney(long MinorUnits, string Currency, byte FractionD
         if (!TryReadDecimal(value, "amount", out var amount)) return null;
         if (amount < 0) return null;
 
-        var scaled = amount * DecimalScale(fractionDigits);
+        var scale = DecimalScale(fractionDigits);
+        if (amount > long.MaxValue / scale) return null;
+        var scaled = amount * scale;
         if (scaled != decimal.Truncate(scaled) || scaled > long.MaxValue || scaled < long.MinValue) return null;
         return new OfferMoney(decimal.ToInt64(scaled), currency, fractionDigits);
     }

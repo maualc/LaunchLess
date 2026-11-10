@@ -163,8 +163,8 @@ public sealed class OfferWatchSettingsWindow : Window
             return;
         }
         var scale = _currencyReference.FractionDigits switch { 0 => 1m, 1 => 10m, 2 => 100m, 3 => 1000m, _ => throw new InvalidOperationException("La moneda no tiene una precisión compatible.") };
-        var scaled = amount * scale;
-        if (scaled != decimal.Truncate(scaled) || scaled > long.MaxValue)
+        var scaled = amount <= long.MaxValue / scale ? amount * scale : -1m;
+        if (scaled < 0 || scaled != decimal.Truncate(scaled) || scaled > long.MaxValue)
         {
             MessageBox.Show(this, LocalizationService.Translate("Ese precio tiene más decimales de los permitidos para esta moneda."), LocalizationService.Translate("Precio objetivo"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;

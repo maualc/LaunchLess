@@ -24,6 +24,10 @@ internal static partial class Program
             Check(OfferMoney.FromApi(document.RootElement) is null, "Precio con precisión no representable rechazado sin redondeo");
         using (var document = JsonDocument.Parse("{\"amount\":-1,\"amountInt\":-100,\"currency\":\"EUR\"}"))
             Check(OfferMoney.FromApi(document.RootElement) is null, "Precio negativo rechazado como dato de proveedor inválido");
+        using (var document = JsonDocument.Parse("{\"amount\":79228162514264337593543950335,\"currency\":\"EUR\"}"))
+            Check(OfferMoney.FromApi(document.RootElement) is null, "Precio excesivo rechazado antes de multiplicar");
+        using (var document = JsonDocument.Parse("{\"amount\":92233720368547758.07,\"currency\":\"EUR\"}"))
+            Check(OfferMoney.FromApi(document.RootElement)?.MinorUnits == long.MaxValue, "Precio máximo representable conservado");
 
         RunOfferEditorialSelectorChecks();
         RunControllerStoreBannerSelectionChecks();
