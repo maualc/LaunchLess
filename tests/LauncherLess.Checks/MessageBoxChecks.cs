@@ -46,6 +46,9 @@ internal static partial class Program
 
         void VerifyDialog(AppDialogButtons buttons, AppDialogResult expected, string label, bool escape)
         {
+            owner.Activate();
+            Keyboard.Focus((Button)owner.Content);
+            var previousFocus = Keyboard.FocusedElement;
             var observed = false;
             Button? lateButton = null;
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
@@ -86,6 +89,8 @@ internal static partial class Program
             var result = DialogService.Show(owner, "A long synthetic message", "Synthetic dialog", buttons, AppDialogKind.Question);
             timer.Stop();
             Check(observed && result == expected, $"The themed dialog returns {expected} in {languageName()}");
+            Check(previousFocus is not null && ReferenceEquals(Keyboard.FocusedElement, previousFocus),
+                "Closing an application dialog restores the previous keyboard focus");
         }
         static string languageName() => LocalizationService.CurrentCode;
     }
