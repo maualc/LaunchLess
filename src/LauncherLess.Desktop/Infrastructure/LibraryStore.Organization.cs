@@ -200,11 +200,35 @@ public sealed partial class LibraryStore
                 UPDATE GameMediaLinks AS kept SET IsPinned=MAX(IsPinned,COALESCE((
                     SELECT MAX(incoming.IsPinned) FROM GameMediaLinks incoming
                     WHERE incoming.GameId=$merge AND incoming.Provider=kept.Provider
-                      AND incoming.ExternalProductId=kept.ExternalProductId AND incoming.ProviderMediaId=kept.ProviderMediaId),0))
+                      AND incoming.ExternalProductId=kept.ExternalProductId AND incoming.ProviderMediaId=kept.ProviderMediaId),0)),
+                    SortOrder=MIN(SortOrder,COALESCE((SELECT MIN(incoming.SortOrder) FROM GameMediaLinks incoming
+                      WHERE incoming.GameId=$merge AND incoming.Provider=kept.Provider AND incoming.ExternalProductId=kept.ExternalProductId
+                        AND incoming.ProviderMediaId=kept.ProviderMediaId),SortOrder)),
+                    GameCopyId=COALESCE(GameCopyId,(SELECT incoming.GameCopyId FROM GameMediaLinks incoming
+                      WHERE incoming.GameId=$merge AND incoming.Provider=kept.Provider AND incoming.ExternalProductId=kept.ExternalProductId
+                        AND incoming.ProviderMediaId=kept.ProviderMediaId AND incoming.GameCopyId IS NOT NULL ORDER BY incoming.Id LIMIT 1))
                 WHERE kept.GameId=$keep AND kept.ProviderMediaId IS NOT NULL;
                 DELETE FROM GameMediaLinks AS incoming WHERE incoming.GameId=$merge AND incoming.ProviderMediaId IS NOT NULL
                   AND EXISTS(SELECT 1 FROM GameMediaLinks kept WHERE kept.GameId=$keep AND kept.Provider=incoming.Provider
                     AND kept.ExternalProductId=incoming.ExternalProductId AND kept.ProviderMediaId=incoming.ProviderMediaId);
+                UPDATE GameMediaLinks AS kept SET
+                    IsPinned=MAX(IsPinned,COALESCE((SELECT MAX(incoming.IsPinned) FROM GameMediaLinks incoming
+                      WHERE incoming.GameId=$merge AND incoming.ProviderMediaId IS NULL AND incoming.AssetId=kept.AssetId
+                        AND incoming.Provider=kept.Provider AND incoming.ExternalProductId=kept.ExternalProductId
+                        AND (incoming.GameCopyId IS kept.GameCopyId OR incoming.GameCopyId IS NULL OR kept.GameCopyId IS NULL)),0)),
+                    SortOrder=MIN(SortOrder,COALESCE((SELECT MIN(incoming.SortOrder) FROM GameMediaLinks incoming
+                      WHERE incoming.GameId=$merge AND incoming.ProviderMediaId IS NULL AND incoming.AssetId=kept.AssetId
+                        AND incoming.Provider=kept.Provider AND incoming.ExternalProductId=kept.ExternalProductId
+                        AND (incoming.GameCopyId IS kept.GameCopyId OR incoming.GameCopyId IS NULL OR kept.GameCopyId IS NULL)),SortOrder)),
+                    GameCopyId=COALESCE(GameCopyId,(SELECT incoming.GameCopyId FROM GameMediaLinks incoming
+                      WHERE incoming.GameId=$merge AND incoming.ProviderMediaId IS NULL AND incoming.AssetId=kept.AssetId
+                        AND incoming.Provider=kept.Provider AND incoming.ExternalProductId=kept.ExternalProductId
+                        AND incoming.GameCopyId IS NOT NULL ORDER BY incoming.Id LIMIT 1))
+                WHERE kept.GameId=$keep AND kept.ProviderMediaId IS NULL;
+                DELETE FROM GameMediaLinks AS incoming WHERE incoming.GameId=$merge AND incoming.ProviderMediaId IS NULL
+                  AND EXISTS(SELECT 1 FROM GameMediaLinks kept WHERE kept.GameId=$keep AND kept.ProviderMediaId IS NULL
+                    AND kept.AssetId=incoming.AssetId AND kept.Provider=incoming.Provider AND kept.ExternalProductId=incoming.ExternalProductId
+                    AND (incoming.GameCopyId IS kept.GameCopyId OR incoming.GameCopyId IS NULL OR kept.GameCopyId IS NULL));
                 UPDATE GameCopies SET GameId=$keep WHERE GameId=$merge;
                 UPDATE GameMediaLinks SET GameId=$keep WHERE GameId=$merge;
                 INSERT OR IGNORE INTO MediaSourceBindings(GameId,Provider,ExternalProductId,Revision,ConfirmedAtUtc)

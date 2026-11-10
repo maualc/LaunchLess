@@ -226,13 +226,13 @@ public sealed class LibraryBackupService(LibraryStore store)
                 UPDATE PlaySessions SET State='Interrupted',EndedAtUtc=COALESCE(EndedAtUtc,$now) WHERE State='Running';
                 UPDATE ProviderAccounts SET IsActive=0;
                 DELETE FROM ProviderSessions; DELETE FROM DownloadEngineProfiles; DELETE FROM DownloadJobs;
-                DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language');
+                DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language');
                 UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END;
                 DELETE FROM GameMetadataMedia WHERE IsManual=0;
                 UPDATE MediaAssets SET LocalPath=NULL,SourceUri=NULL,Availability=CASE
                     WHEN EXISTS(SELECT 1 FROM GameMediaLinks l WHERE l.AssetId=MediaAssets.Id AND l.ProviderMediaId IS NOT NULL)
                     THEN 'RemoteOnly' ELSE 'Unavailable' END WHERE StorageKind='Managed';
-                UPDATE MediaAssets SET Availability='Missing' WHERE StorageKind='ExternalReference';
+                UPDATE MediaAssets SET SourceUri=NULL,Availability='Missing' WHERE StorageKind='ExternalReference';
                 """;
             command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O")); await command.ExecuteNonQueryAsync(ct);
         }
@@ -581,7 +581,7 @@ public sealed class LibraryBackupService(LibraryStore store)
     {
         await using var connection = await OpenDatabaseAsync(database, ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA secure_delete=ON; DELETE FROM ProviderSessions; DELETE FROM DownloadEngineProfiles; DELETE FROM DownloadJobs; UPDATE ProviderAccounts SET IsActive=0; DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language'); UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END; VACUUM;";
+        command.CommandText = "PRAGMA secure_delete=ON; DELETE FROM ProviderSessions; DELETE FROM DownloadEngineProfiles; DELETE FROM DownloadJobs; UPDATE ProviderAccounts SET IsActive=0; DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language'); UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END; VACUUM;";
         await command.ExecuteNonQueryAsync(ct);
     }
 
@@ -591,7 +591,7 @@ public sealed class LibraryBackupService(LibraryStore store)
         if (File.Exists(source))
         {
             await using var current = await OpenDatabaseAsync(source, ct);
-            await using var query = current.CreateCommand(); query.CommandText = "SELECT Key,Value FROM Preferences WHERE Key LIKE 'startup.%' OR Key IN ('sync.paused','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language');";
+            await using var query = current.CreateCommand(); query.CommandText = "SELECT Key,Value FROM Preferences WHERE Key LIKE 'startup.%' OR Key IN ('sync.paused','media.storageRoot','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language');";
             await using var reader = await query.ExecuteReaderAsync(ct); while (await reader.ReadAsync(ct)) local[reader.GetString(0)] = reader.GetString(1);
         }
         await using var restored = await OpenDatabaseAsync(target, ct);
@@ -670,14 +670,38 @@ public sealed class LibraryBackupService(LibraryStore store)
             UPDATE main.GameMediaLinks AS existing SET IsPinned=MAX(existing.IsPinned,COALESCE((
               SELECT MAX(l.IsPinned) FROM incoming.GameMediaLinks l JOIN MediaGameMap gm ON gm.IncomingId=l.GameId
               WHERE gm.LocalId=existing.GameId AND l.Provider=existing.Provider AND l.ExternalProductId=existing.ExternalProductId
-                AND l.ProviderMediaId=existing.ProviderMediaId),0)) WHERE existing.ProviderMediaId IS NOT NULL;
+                AND l.ProviderMediaId=existing.ProviderMediaId),0)),
+              SortOrder=MIN(existing.SortOrder,COALESCE((SELECT MIN(l.SortOrder) FROM incoming.GameMediaLinks l
+                JOIN MediaGameMap gm ON gm.IncomingId=l.GameId WHERE gm.LocalId=existing.GameId AND l.Provider=existing.Provider
+                  AND l.ExternalProductId=existing.ExternalProductId AND l.ProviderMediaId=existing.ProviderMediaId),existing.SortOrder)),
+              GameCopyId=COALESCE(existing.GameCopyId,(SELECT cm.LocalId FROM incoming.GameMediaLinks l
+                JOIN MediaGameMap gm ON gm.IncomingId=l.GameId JOIN MediaCopyMap cm ON cm.IncomingId=l.GameCopyId
+                WHERE gm.LocalId=existing.GameId AND l.Provider=existing.Provider AND l.ExternalProductId=existing.ExternalProductId
+                  AND l.ProviderMediaId=existing.ProviderMediaId ORDER BY l.Id LIMIT 1))
+              WHERE existing.ProviderMediaId IS NOT NULL;
+            UPDATE main.GameMediaLinks AS existing SET
+              IsPinned=MAX(existing.IsPinned,COALESCE((SELECT MAX(l.IsPinned) FROM incoming.GameMediaLinks l
+                JOIN MediaGameMap gm ON gm.IncomingId=l.GameId LEFT JOIN MediaCopyMap cm ON cm.IncomingId=l.GameCopyId
+                WHERE gm.LocalId=existing.GameId AND l.ProviderMediaId IS NULL AND l.AssetId=existing.AssetId
+                  AND l.Provider=existing.Provider AND l.ExternalProductId=existing.ExternalProductId
+                  AND (cm.LocalId IS existing.GameCopyId OR cm.LocalId IS NULL OR existing.GameCopyId IS NULL)),0)),
+              SortOrder=MIN(existing.SortOrder,COALESCE((SELECT MIN(l.SortOrder) FROM incoming.GameMediaLinks l
+                JOIN MediaGameMap gm ON gm.IncomingId=l.GameId LEFT JOIN MediaCopyMap cm ON cm.IncomingId=l.GameCopyId
+                WHERE gm.LocalId=existing.GameId AND l.ProviderMediaId IS NULL AND l.AssetId=existing.AssetId
+                  AND l.Provider=existing.Provider AND l.ExternalProductId=existing.ExternalProductId
+                  AND (cm.LocalId IS existing.GameCopyId OR cm.LocalId IS NULL OR existing.GameCopyId IS NULL)),existing.SortOrder)),
+              GameCopyId=COALESCE(existing.GameCopyId,(SELECT cm.LocalId FROM incoming.GameMediaLinks l
+                JOIN MediaGameMap gm ON gm.IncomingId=l.GameId JOIN MediaCopyMap cm ON cm.IncomingId=l.GameCopyId
+                WHERE gm.LocalId=existing.GameId AND l.ProviderMediaId IS NULL AND l.AssetId=existing.AssetId
+                  AND l.Provider=existing.Provider AND l.ExternalProductId=existing.ExternalProductId ORDER BY l.Id LIMIT 1))
+              WHERE existing.ProviderMediaId IS NULL;
             INSERT OR IGNORE INTO main.GameMediaLinks(GameId,GameCopyId,AssetId,Provider,ExternalProductId,ProviderMediaId,SortOrder,IsPinned,AssociationRevision)
               SELECT gm.LocalId,cm.LocalId,l.AssetId,l.Provider,l.ExternalProductId,l.ProviderMediaId,l.SortOrder,l.IsPinned,l.AssociationRevision
               FROM incoming.GameMediaLinks l JOIN MediaGameMap gm ON gm.IncomingId=l.GameId
               LEFT JOIN MediaCopyMap cm ON cm.IncomingId=l.GameCopyId
               WHERE (l.GameCopyId IS NULL OR cm.LocalId IS NOT NULL)
                 AND NOT EXISTS(SELECT 1 FROM main.GameMediaLinks existing WHERE existing.GameId=gm.LocalId
-                  AND existing.AssetId=l.AssetId AND existing.GameCopyId IS cm.LocalId AND existing.Provider=l.Provider
+                  AND existing.AssetId=l.AssetId AND (existing.GameCopyId IS cm.LocalId OR (l.ProviderMediaId IS NULL AND (existing.GameCopyId IS NULL OR cm.LocalId IS NULL))) AND existing.Provider=l.Provider
                   AND existing.ExternalProductId=l.ExternalProductId AND existing.ProviderMediaId IS l.ProviderMediaId);
             DROP TABLE MediaCopyMap;
             DROP TABLE MediaGameMap;

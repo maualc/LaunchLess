@@ -28,11 +28,16 @@ internal static partial class Program
             INSERT INTO MediaAssets(Id,Kind,StorageKind,CreatedAtUtc,Availability) VALUES
               ('steam-shot','PromotionalScreenshot','Managed','2026-01-01T00:00:00Z','RemoteOnly'),
               ('epic-shot','PromotionalScreenshot','Managed','2026-01-01T00:00:00Z','RemoteOnly'),
-              ('shared-shot','PersonalScreenshot','ExternalReference','2026-01-01T00:00:00Z','Missing');
+              ('shared-shot','PersonalScreenshot','ExternalReference','2026-01-01T00:00:00Z','Missing'),
+              ('duplicate-shot','PromotionalScreenshot','Managed','2026-01-01T00:00:00Z','RemoteOnly'),
+              ('epic-prior','PromotionalScreenshot','Managed','2026-01-01T00:00:00Z','RemoteOnly');
             INSERT INTO GameMediaLinks(GameId,GameCopyId,AssetId,Provider,ExternalProductId,ProviderMediaId,SortOrder,IsPinned,AssociationRevision) VALUES
-              (1,1,'steam-shot','Steam','1','shot-1',0,1,1),
+              (1,1,'steam-shot','Steam','1','shot-1',0,0,1),
               (2,2,'epic-shot','Epic','p2','shot-2',1,0,1),
-              (2,NULL,'shared-shot','Manual','','personal',2,1,1);
+              (2,NULL,'shared-shot','Manual','',NULL,2,1,1),
+              (1,NULL,'shared-shot','Manual','',NULL,7,0,1),
+              (2,NULL,'duplicate-shot','Steam','1','shot-1',3,1,1),
+              (1,NULL,'epic-prior','Epic','p2','shot-2',5,0,1);
             INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,State) VALUES(2,2,'2026-01-04T00:00:00Z','Running');
             """);
         try { await library.Store.MergeGamesAsync(1, 2); throw new Exception("La fusión permitió una sesión activa"); }
@@ -42,6 +47,12 @@ internal static partial class Program
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM Games;") == 1, "Fusión explícita conserva un juego principal");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE GameId=1;") == 2, "Fusión conserva todas las copias");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE GameId=1;") == 3, "Fusión conserva los medios de las copias y los medios sin copia");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE GameId=1 AND AssetId='steam-shot' AND IsPinned=1;") == 1,
+            "La fusión deduplica el mismo medio y conserva la selección fijada");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE GameId=1 AND AssetId='epic-prior' AND GameCopyId=2 AND SortOrder=1;") == 1,
+            "La fusión conserva la copia de procedencia y el orden al deduplicar");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE GameId=1 AND AssetId='shared-shot' AND GameCopyId IS NULL AND SortOrder=2 AND IsPinned=1;") == 1,
+            "La fusión deduplica medios compartidos sin identificador de proveedor");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM PlaySessions WHERE GameId=1;") == 4, "Fusión mueve sesiones ligadas y conserva legado");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameCollections gc JOIN Collections c ON c.Id=gc.CollectionId WHERE gc.GameId=1 AND c.Name IN('A','B');") == 2, "Fusión une colecciones");
         Check(await library.ScalarAsync("SELECT IsFavorite*10+IsHidden FROM Games WHERE Id=1;") == 10, "Fusión conserva favoritos y aclara oculto");
@@ -89,6 +100,7 @@ internal static partial class Program
             INSERT INTO Preferences(Key,Value) VALUES('steam.apiKey.protected','SECRET_DO_NOT_EXPORT'),('steam.webSession.protected.v1','WEB_SECRET_DO_NOT_EXPORT'),('steam.libraryAuth.method','web'),('steam.id','76561198000000000'),('startup.tray','true'),('ui.language','es-ES');
             """.Replace("$cover", $"'{cover.Replace("'", "''", StringComparison.Ordinal)}'", StringComparison.Ordinal));
         var backup = Path.Combine(source.Root, "library.llbackup");
+        await source.Store.SetPreferenceAsync("media.storageRoot", Path.Combine(source.Root, "custom-media"));
         await new LibraryBackupService(source.Store).ExportAsync(backup);
         var exportedDb = Path.Combine(source.Root, "exported.db");
         using (var archive = ZipFile.OpenRead(backup)) archive.GetEntry("database/library.db")!.ExtractToFile(exportedDb);
@@ -98,6 +110,8 @@ internal static partial class Program
             await using var secrets = exported.CreateCommand();
             secrets.CommandText = "SELECT COUNT(*) FROM DownloadEngineProfiles;";
             Check(Convert.ToInt64(await secrets.ExecuteScalarAsync()) == 0, "El archivo exportado excluye las credenciales de los motores de descarga");
+            secrets.CommandText = "SELECT COUNT(*) FROM Preferences WHERE Key='media.storageRoot';";
+            Check(Convert.ToInt64(await secrets.ExecuteScalarAsync()) == 0, "El respaldo no exporta la carpeta de medios de este equipo");
         }
         Check(await source.ScalarAsync("SELECT COUNT(*) FROM DownloadEngineProfiles;") == 1, "Exportar conserva las credenciales en la biblioteca original");
         var preview = await new LibraryBackupService(source.Store).InspectAsync(backup);
@@ -105,6 +119,7 @@ internal static partial class Program
 
         using var destination = new TemporaryLibrary(); await destination.Store.InitializeAsync();
         await destination.Store.SetPreferenceAsync(LocalizationService.PreferenceKey, "es-ES");
+        await destination.Store.SetPreferenceAsync("media.storageRoot", Path.Combine(destination.Root, "local-media"));
         var targetBackup = new LibraryBackupService(destination.Store);
         await targetBackup.RestoreReplaceAsync(backup);
         Check((await destination.Store.GetProfileAsync()).GamesTotal == 1, "Restauración completa sustituye la biblioteca mediante staging");
@@ -112,6 +127,7 @@ internal static partial class Program
             && await destination.ScalarAsync("SELECT COUNT(*) FROM MediaAssets WHERE Id='external-test' AND LocalPath IS NOT NULL AND Availability='Missing';") == 1,
             "El respaldo conserva referencias y omite archivos multimedia gestionados grandes");
         Check(await destination.Store.GetPreferenceAsync(LocalizationService.PreferenceKey) == "es-ES", "La restauración conserva el idioma local de la aplicación");
+        Check(await destination.Store.GetPreferenceAsync("media.storageRoot") == Path.Combine(destination.Root, "local-media"), "La restauración conserva la carpeta local de medios");
         Check(await destination.ScalarAsync("SELECT COUNT(*) FROM PlaySessions WHERE State='Interrupted';") == 1, "Sesiones activas del respaldo quedan interrumpidas en la copia restaurada");
         Check(await destination.ScalarAsync("SELECT COUNT(*) FROM ProviderSessions;") == 0
             && await destination.ScalarAsync("SELECT COUNT(*) FROM Preferences WHERE Key IN ('steam.apiKey.protected','steam.webSession.protected.v1','steam.libraryAuth.method','steam.id');") == 0,
@@ -129,7 +145,10 @@ internal static partial class Program
         using var independentTarget = new TemporaryLibrary(); await independentTarget.Store.InitializeAsync();
         await independentSource.SqlAsync("INSERT INTO Games(Title,Platform,ExecutablePath,AddedAtUtc) VALUES('Steam Portal 2','Steam','','2026-01-01T00:00:00Z'); INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,SourceTitle) VALUES(1,'Steam','620','steam://rungameid/620','Steam Portal 2'); INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,DurationSeconds,State) VALUES(1,1,'2026-01-02T00:00:00Z',60,'Finished');");
         await independentSource.SqlAsync("INSERT INTO MediaAssets(Id,Kind,StorageKind,CreatedAtUtc,Availability) VALUES('independent-shot','PromotionalScreenshot','Managed','2026-01-01T00:00:00Z','RemoteOnly'); INSERT INTO GameMediaLinks(GameId,GameCopyId,AssetId,Provider,ExternalProductId,ProviderMediaId,SortOrder,IsPinned,AssociationRevision) VALUES(1,1,'independent-shot','Steam','620','screenshot-1',0,1,1);");
+        await independentSource.SqlAsync("INSERT INTO MediaAssets(Id,Kind,StorageKind,CreatedAtUtc,Availability) VALUES('shared-backup','PersonalScreenshot','ExternalReference','2026-01-01T00:00:00Z','Missing'); INSERT INTO GameMediaLinks(GameId,GameCopyId,AssetId,Provider,ExternalProductId,ProviderMediaId,SortOrder,IsPinned,AssociationRevision) VALUES(1,1,'shared-backup','Manual','',NULL,1,1,1);");
         await independentTarget.SqlAsync("INSERT INTO Games(Title,Platform,ExecutablePath,Tags,IsFavorite,AddedAtUtc) VALUES('Portal 2','Steam','','co-op',1,'2026-01-01T00:00:00Z'); INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,SourceTitle) VALUES(1,'Steam','620','steam://rungameid/620','Portal 2'); INSERT INTO Collections(Name) VALUES('Pendientes');");
+        await independentTarget.SqlAsync("INSERT INTO MediaAssets(Id,Kind,StorageKind,CreatedAtUtc,Availability) VALUES('local-shot','PromotionalScreenshot','Managed','2026-01-01T00:00:00Z','RemoteOnly'); INSERT INTO GameMediaLinks(GameId,GameCopyId,AssetId,Provider,ExternalProductId,ProviderMediaId,SortOrder,IsPinned,AssociationRevision) VALUES(1,NULL,'local-shot','Steam','620','screenshot-1',5,0,1);");
+        await independentTarget.SqlAsync("INSERT INTO MediaAssets(Id,Kind,StorageKind,CreatedAtUtc,Availability) VALUES('shared-backup','PersonalScreenshot','ExternalReference','2026-01-01T00:00:00Z','Missing'); INSERT INTO GameMediaLinks(GameId,GameCopyId,AssetId,Provider,ExternalProductId,ProviderMediaId,SortOrder,IsPinned,AssociationRevision) VALUES(1,NULL,'shared-backup','Manual','',NULL,7,0,1);");
         var independentBackup = Path.Combine(independentSource.Root, "independent.llbackup");
         await new LibraryBackupService(independentSource.Store).ExportAsync(independentBackup);
         var independentService = new LibraryBackupService(independentTarget.Store);
@@ -139,7 +158,11 @@ internal static partial class Program
         await independentService.RestoreMergeAsync(independentBackup);
         Check(await independentTarget.ScalarAsync("SELECT COUNT(*) FROM Games;") == 1 && await independentTarget.ScalarAsync("SELECT COUNT(*) FROM GameCopies;") == 1, "Combinar bibliotecas independientes agrupa copias por identidad de tienda y es idempotente");
         Check(await independentTarget.ScalarAsync("SELECT COUNT(*) FROM PlaySessions;") == 1 && await independentTarget.ScalarAsync("SELECT SUM(DurationSeconds) FROM PlaySessions;") == 60, "La combinación independiente conserva una sesión sin duplicarla");
-        Check(await independentTarget.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE GameId=1 AND GameCopyId=1 AND IsPinned=1;") == 1, "La combinación independiente reasocia medios a la copia equivalente sin duplicados");
+        Check(await independentTarget.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE GameId=1 AND GameCopyId=1 AND IsPinned=1 AND SortOrder=0;") == 1
+            && await independentTarget.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE Provider='Steam';") == 1,
+            "La combinación independiente deduplica y conserva copia, orden y selección fijada");
+        Check(await independentTarget.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE AssetId='shared-backup' AND GameCopyId=1 AND IsPinned=1 AND SortOrder=1;") == 1,
+            "La combinación deduplica activos compartidos sin identificador de proveedor");
         Check(await independentTarget.ScalarAsync("SELECT COUNT(*) FROM Games WHERE Title='Portal 2' AND Tags='co-op' AND IsFavorite=1;") == 1, "La combinación conserva el título local, etiquetas y favoritos");
 
         var corrupt = Path.Combine(source.Root, "corrupt.llbackup"); await File.WriteAllBytesAsync(corrupt, [1, 2, 3, 4]);
