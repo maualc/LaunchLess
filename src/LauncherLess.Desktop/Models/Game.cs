@@ -24,6 +24,8 @@ public sealed record Game(
     public string? MetadataCoverPath { get; init; }
     public string? MetadataBackgroundPath { get; init; }
     public string? MetadataIconPath { get; init; }
+    public string? MetadataLogoPath { get; init; }
+    public string? LogoSource => MetadataLogoPath;
 
     private string? SteamAppId => Copies.FirstOrDefault(copy => copy.Store == "Steam")?.ExternalId;
 

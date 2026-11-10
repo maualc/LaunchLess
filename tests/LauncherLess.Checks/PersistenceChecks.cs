@@ -33,12 +33,20 @@ internal static partial class Program
         await library.SqlAsync("INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,IsManual,UpdatedAtUtc) VALUES(1,'Logo','synthetic.png','Manual',1,'2026-01-01T00:00:00Z');");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameMetadataMedia WHERE GameId=1 AND Role='Logo';") == 1,
             "El esquema migrado admite un logo sin alterar los roles existentes");
+        Check((await library.Store.GetGamesAsync("Legacy Epic", "includingHidden", LibraryStore.AllCollectionsId)).Single().LogoSource == "synthetic.png",
+            "La lectura de biblioteca resuelve el logo guardado");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('MediaAssets','GameMediaLinks','MediaSourceBindings');") == 3,
             "La migración crea las tablas de medios y asociaciones");
         await library.Store.SetMediaSourceAsync(2, "Steam", "100");
         var previousSource = await library.Store.CaptureMediaQueryAsync(2, 2, "Steam");
+        var pausedProvider = new PausedMediaProvider();
+        var pendingQuery = new MediaCatalogService(library.Store).FindCandidatesAsync(previousSource, pausedProvider);
+        await pausedProvider.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await library.Store.SetMediaSourceAsync(2, "Steam", "100");
         var candidate = new MediaCandidate(GameMediaKind.PromotionalScreenshot, "Steam", "100", "shot-1", null, 0);
+        pausedProvider.Result.SetResult([candidate]);
+        try { await pendingQuery; throw new Exception("Se aceptó un resultado de una asociación anterior"); }
+        catch (InvalidOperationException) { Check(true, "Una consulta en curso descarta resultados de una asociación anterior"); }
         var asset = new MediaAsset("asset-test", GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed,
             null, null, null, null, null, null, null, null, DateTimeOffset.UtcNow, MediaAvailability.RemoteOnly);
         try
@@ -115,6 +123,17 @@ internal static partial class Program
         var combined = await library.Store.GetGamesAsync("", "includingHidden", "Todas las colecciones");
         Check(combined.Count == 4 && combined.Count(game => game.IsHidden) == 1,
             "La lectura única para refrescar incluye juegos visibles y ocultos sin duplicarlos");
+    }
+
+    private sealed class PausedMediaProvider : IGameMediaProvider
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<IReadOnlyList<MediaCandidate>> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public async Task<IReadOnlyList<MediaCandidate>> FindCandidatesAsync(MediaQueryContext context, CancellationToken cancellationToken)
+        {
+            Started.TrySetResult();
+            return await Result.Task.WaitAsync(cancellationToken);
+        }
     }
 
     private sealed class TemporaryLibrary : IDisposable

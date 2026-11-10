@@ -1143,7 +1143,8 @@ public sealed partial class LibraryStore(string databasePath)
                     : copy).ToArray(),
                 MetadataCoverPath = images.GetValueOrDefault(MetadataImageRole.Cover),
                 MetadataBackgroundPath = images.GetValueOrDefault(MetadataImageRole.Background),
-                MetadataIconPath = images.GetValueOrDefault(MetadataImageRole.Icon)
+                MetadataIconPath = images.GetValueOrDefault(MetadataImageRole.Icon),
+                MetadataLogoPath = images.GetValueOrDefault(MetadataImageRole.Logo)
             };
         }).ToArray();
     }
