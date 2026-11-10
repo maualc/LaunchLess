@@ -226,7 +226,7 @@ public sealed class LibraryBackupService(LibraryStore store)
                 UPDATE PlaySessions SET State='Interrupted',EndedAtUtc=COALESCE(EndedAtUtc,$now) WHERE State='Running';
                 UPDATE ProviderAccounts SET IsActive=0;
                 DELETE FROM ProviderSessions; DELETE FROM DownloadEngineProfiles; DELETE FROM DownloadJobs;
-                DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language');
+                DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE 'media.policy.%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','media.storageroots','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language');
                 UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END;
                 DELETE FROM GameMetadataMedia WHERE IsManual=0;
                 UPDATE MediaAssets SET LocalPath=NULL,SourceUri=NULL,Availability=CASE
@@ -581,7 +581,7 @@ public sealed class LibraryBackupService(LibraryStore store)
     {
         await using var connection = await OpenDatabaseAsync(database, ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA secure_delete=ON; DELETE FROM ProviderSessions; DELETE FROM DownloadEngineProfiles; DELETE FROM DownloadJobs; UPDATE ProviderAccounts SET IsActive=0; DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language'); UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END; VACUUM;";
+        command.CommandText = "PRAGMA secure_delete=ON; DELETE FROM ProviderSessions; DELETE FROM DownloadEngineProfiles; DELETE FROM DownloadJobs; UPDATE ProviderAccounts SET IsActive=0; DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE 'media.policy.%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','media.storageroots','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language'); UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END; VACUUM;";
         await command.ExecuteNonQueryAsync(ct);
     }
 
@@ -591,7 +591,7 @@ public sealed class LibraryBackupService(LibraryStore store)
         if (File.Exists(source))
         {
             await using var current = await OpenDatabaseAsync(source, ct);
-            await using var query = current.CreateCommand(); query.CommandText = "SELECT Key,Value FROM Preferences WHERE Key LIKE 'startup.%' OR Key IN ('sync.paused','media.storageRoot','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language');";
+            await using var query = current.CreateCommand(); query.CommandText = "SELECT Key,Value FROM Preferences WHERE Key LIKE 'startup.%' OR lower(Key) LIKE 'media.policy.%' OR lower(Key) IN ('sync.paused','media.storageroot','media.storageroots','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language');";
             await using var reader = await query.ExecuteReaderAsync(ct); while (await reader.ReadAsync(ct)) local[reader.GetString(0)] = reader.GetString(1);
         }
         await using var restored = await OpenDatabaseAsync(target, ct);

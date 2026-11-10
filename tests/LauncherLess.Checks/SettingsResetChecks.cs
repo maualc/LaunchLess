@@ -12,6 +12,9 @@ internal static partial class Program
         {
             ["appearance.surfacePalette"] = "warm",
             ["sync.enabled"] = "false",
+            ["media.policy.images.networkMode"] = "selection",
+            ["media.policy.images.persistent"] = "true",
+            ["media.policy.pauseHeavyDuringGame"] = "false",
             ["synthetic.preserved"] = "keep"
         });
 
@@ -30,6 +33,8 @@ internal static partial class Program
         {
             Check(await library.Store.GetPreferenceAsync("appearance.surfacePalette") == "warm"
                 && await library.Store.GetPreferenceAsync("sync.enabled") == "false"
+                && await library.Store.GetPreferenceAsync("media.policy.images.networkMode") == "selection"
+                && await library.Store.GetPreferenceAsync("media.policy.images.persistent") == "true"
                 && await library.Store.GetPreferenceAsync("downloads.installRoot") is null,
                 "Un fallo durante el restablecimiento revierte todas las preferencias previas");
         }
@@ -39,7 +44,10 @@ internal static partial class Program
         Check(await library.Store.GetPreferenceAsync("appearance.surfacePalette") == "charcoal"
             && await library.Store.GetPreferenceAsync("sync.enabled") == "true"
             && await library.Store.GetPreferenceAsync("downloads.speedLimitBytesPerSecond") == "0"
-            && await library.Store.GetPreferenceAsync(MediaStorageSettings.RootPreference) == MediaStorageSettings.DefaultRoot(library.Store),
+            && await library.Store.GetPreferenceAsync(MediaStorageSettings.RootPreference) == MediaStorageSettings.DefaultRoot(library.Store)
+            && await library.Store.GetPreferenceAsync("media.policy.images.networkMode") == "off"
+            && await library.Store.GetPreferenceAsync("media.policy.images.persistent") == "false"
+            && await library.Store.GetPreferenceAsync("media.policy.pauseHeavyDuringGame") == "true",
             "El restablecimiento aplica los valores predeterminados en una transacción");
         Check(await library.Store.GetPreferenceAsync("synthetic.preserved") == "keep"
             && await library.ScalarAsync("SELECT COUNT(*) FROM Games;") == 0,

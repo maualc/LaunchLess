@@ -6,6 +6,9 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 internal sealed record ManagedMediaLocation(string AssetId, GameMediaKind Kind, string? LocalPath, string? ContentHash, MediaAvailability Availability);
 internal sealed record MediaLocationUpdate(string AssetId, string OldPath, string Hash, string NewPath);
+internal sealed record MediaStorageEntry(string AssetId, GameMediaKind Kind, MediaStorageKind StorageKind, string? LocalPath, string? ContentHash, long? SizeBytes, bool IsLinked, bool IsPinned);
+internal sealed record MediaCacheCleanupPreview(int AssetCount, long OriginalBytes, int ProtectedAssetCount);
+internal sealed record MediaCacheCleanupPlan(int AssetCount, IReadOnlySet<string> ThumbnailHashes);
 
 public sealed partial class LibraryStore
 {
@@ -102,6 +105,177 @@ public sealed partial class LibraryStore
         }
         return result;
     }
+
+    internal async Task<IReadOnlyList<MediaStorageEntry>> GetMediaStorageEntriesAsync(CancellationToken ct = default)
+    {
+        var result = new List<MediaStorageEntry>();
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT a.Id,a.Kind,a.StorageKind,a.LocalPath,a.ContentHash,a.SizeBytes,
+                   EXISTS(SELECT 1 FROM GameMediaLinks l WHERE l.AssetId=a.Id),
+                   EXISTS(SELECT 1 FROM GameMediaLinks l WHERE l.AssetId=a.Id AND l.IsPinned=1)
+            FROM MediaAssets a WHERE a.LocalPath IS NOT NULL;
+            """;
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+            result.Add(new MediaStorageEntry(reader.GetString(0), Enum.Parse<GameMediaKind>(reader.GetString(1)),
+                Enum.Parse<MediaStorageKind>(reader.GetString(2)), reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetInt64(5), reader.GetInt64(6) != 0, reader.GetInt64(7) != 0));
+        return result;
+    }
+
+    internal async Task<MediaCacheCleanupPreview> GetMediaCacheCleanupPreviewAsync(GameMediaKind kind,
+        IReadOnlyList<string> managedRoots, CancellationToken ct = default)
+    {
+        ValidateClearableMediaKind(kind);
+        var candidates = await GetMediaCleanupCandidatesAsync(kind, managedRoots, ct);
+        var active = candidates.Where(candidate => !candidate.IsProtected).ToArray();
+        var bytes = 0L;
+        foreach (var path in active.Select(candidate => candidate.LocalPath).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try { if (File.Exists(path)) bytes = checked(bytes + new FileInfo(path).Length); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        }
+        return new MediaCacheCleanupPreview(active.Length, bytes, candidates.Count(candidate => candidate.IsProtected));
+    }
+
+    internal async Task<MediaCacheCleanupPlan> ClearManagedMediaCacheAsync(GameMediaKind kind,
+        IReadOnlyList<string> managedRoots, Func<string, bool> tryDeleteOriginal, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(tryDeleteOriginal);
+        ValidateClearableMediaKind(kind);
+        await using var connection = await OpenAsync(ct);
+        await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        await LockMediaWriterAsync(connection, tx, ct);
+        var candidates = await GetMediaCleanupCandidatesAsync(connection, tx, kind, managedRoots, ct);
+        var removable = candidates.Where(candidate => !candidate.IsProtected).ToArray();
+        var removableIds = removable.Select(candidate => candidate.AssetId).ToHashSet(StringComparer.Ordinal);
+        var retainedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var retainedHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using (var retained = connection.CreateCommand())
+        {
+            retained.Transaction = tx;
+            retained.CommandText = "SELECT Id,LocalPath,ContentHash FROM MediaAssets WHERE LocalPath IS NOT NULL;";
+            await using var reader = await retained.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                if (removableIds.Contains(reader.GetString(0))) continue;
+                var path = reader.GetString(1);
+                if (Path.IsPathFullyQualified(path)) retainedPaths.Add(Path.GetFullPath(path));
+                if (!reader.IsDBNull(2)) retainedHashes.Add(reader.GetString(2));
+            }
+        }
+
+        var deletedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var candidate in removable.GroupBy(candidate => Path.GetFullPath(candidate.LocalPath), StringComparer.OrdinalIgnoreCase)
+                     .Select(group => group.First()))
+        {
+            var path = Path.GetFullPath(candidate.LocalPath);
+            if (retainedPaths.Contains(path)) deletedPaths.Add(path); // Clear only this asset's reference; another asset still owns the file.
+            else if (IsManagedOriginalPath(path, candidate.ContentHash, managedRoots) && tryDeleteOriginal(path)) deletedPaths.Add(path);
+        }
+
+        var removed = 0;
+        foreach (var candidate in removable.Where(candidate => deletedPaths.Contains(Path.GetFullPath(candidate.LocalPath))))
+        {
+            await using var update = connection.CreateCommand(); update.Transaction = tx;
+            update.CommandText = """
+                UPDATE MediaAssets SET LocalPath=NULL,Availability=CASE
+                    WHEN SourceUri IS NOT NULL OR EXISTS(SELECT 1 FROM GameMediaLinks l WHERE l.AssetId=MediaAssets.Id AND l.ProviderMediaId IS NOT NULL)
+                    THEN 'RemoteOnly' ELSE 'Unavailable' END
+                WHERE Id=$id AND Kind=$kind AND StorageKind='Managed' AND LocalPath=$path
+                  AND NOT EXISTS(SELECT 1 FROM GameMediaLinks l WHERE l.AssetId=MediaAssets.Id AND (l.IsPinned=1 OR l.Provider='Manual'));
+                """;
+            update.Parameters.AddWithValue("$id", candidate.AssetId); update.Parameters.AddWithValue("$kind", kind.ToString());
+            update.Parameters.AddWithValue("$path", candidate.LocalPath);
+            removed += await update.ExecuteNonQueryAsync(ct);
+        }
+        var currentHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using (var retained = connection.CreateCommand())
+        {
+            retained.Transaction = tx;
+            retained.CommandText = "SELECT ContentHash FROM MediaAssets WHERE ContentHash IS NOT NULL AND LocalPath IS NOT NULL;";
+            await using var reader = await retained.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) currentHashes.Add(reader.GetString(0));
+        }
+        var hashes = removable.Where(candidate => deletedPaths.Contains(Path.GetFullPath(candidate.LocalPath)))
+            .Select(candidate => candidate.ContentHash).Where(hash => !string.IsNullOrWhiteSpace(hash))
+            .Select(hash => hash!).Distinct(StringComparer.OrdinalIgnoreCase).Where(hash => !currentHashes.Contains(hash)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        await tx.CommitAsync(CancellationToken.None);
+        return new MediaCacheCleanupPlan(removed, hashes);
+    }
+
+    private async Task<List<MediaCleanupCandidate>> GetMediaCleanupCandidatesAsync(GameMediaKind kind,
+        IReadOnlyList<string> managedRoots, CancellationToken ct)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        await FillMediaCleanupQueryAsync(command, null, kind, managedRoots, ct);
+        var result = new List<MediaCleanupCandidate>();
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var path = reader.GetString(1);
+            var hash = reader.IsDBNull(2) ? null : reader.GetString(2);
+            if (!IsManagedOriginalPath(path, hash, managedRoots)) continue;
+            result.Add(new MediaCleanupCandidate(reader.GetString(0), path, hash, reader.GetInt64(3) != 0));
+        }
+        return result;
+    }
+
+    private async Task<List<MediaCleanupCandidate>> GetMediaCleanupCandidatesAsync(SqliteConnection connection,
+        SqliteTransaction tx, GameMediaKind kind, IReadOnlyList<string> managedRoots, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand(); command.Transaction = tx;
+        await FillMediaCleanupQueryAsync(command, tx, kind, managedRoots, ct);
+        var result = new List<MediaCleanupCandidate>();
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var path = reader.GetString(1);
+            var hash = reader.IsDBNull(2) ? null : reader.GetString(2);
+            if (!IsManagedOriginalPath(path, hash, managedRoots)) continue;
+            result.Add(new MediaCleanupCandidate(reader.GetString(0), path, hash, reader.GetInt64(3) != 0));
+        }
+        return result;
+    }
+
+    private static Task FillMediaCleanupQueryAsync(SqliteCommand command, SqliteTransaction? tx, GameMediaKind kind,
+        IReadOnlyList<string> managedRoots, CancellationToken ct)
+    {
+        command.Transaction = tx;
+        command.CommandText = """
+            SELECT a.Id,a.LocalPath,a.ContentHash,EXISTS(SELECT 1 FROM GameMediaLinks l WHERE l.AssetId=a.Id AND (l.IsPinned=1 OR l.Provider='Manual'))
+            FROM MediaAssets a WHERE a.Kind=$kind AND a.StorageKind='Managed' AND a.LocalPath IS NOT NULL
+              AND EXISTS(SELECT 1 FROM GameMediaLinks l WHERE l.AssetId=a.Id);
+            """;
+        command.Parameters.AddWithValue("$kind", kind.ToString());
+        return Task.CompletedTask;
+    }
+
+    private static void ValidateClearableMediaKind(GameMediaKind kind)
+    {
+        if (kind is not (GameMediaKind.PromotionalScreenshot or GameMediaKind.Trailer or GameMediaKind.Music))
+            throw new InvalidOperationException("La limpieza no elimina capturas personales ni clips personales.");
+    }
+
+    private static bool IsManagedOriginalPath(string path, string? contentHash, IReadOnlyList<string> managedRoots)
+    {
+        if (!Path.IsPathFullyQualified(path) || string.IsNullOrWhiteSpace(contentHash)) return false;
+        var full = Path.GetFullPath(path);
+        var parent = Path.GetDirectoryName(full);
+        if (parent is null) return false;
+        var name = Path.GetFileName(full);
+        var stem = Path.GetFileNameWithoutExtension(name);
+        var extension = Path.GetExtension(name);
+        if (stem.Length != 64 || !stem.All(Uri.IsHexDigit) || !string.Equals(stem, contentHash, StringComparison.OrdinalIgnoreCase)
+            || extension is not (".png" or ".jpg" or ".bmp" or ".gif" or ".mp4" or ".webm")) return false;
+        return managedRoots.Any(root => string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(root, "Originals"))),
+            Path.TrimEndingDirectorySeparator(parent), StringComparison.OrdinalIgnoreCase));
+    }
+
+    private sealed record MediaCleanupCandidate(string AssetId, string LocalPath, string? ContentHash, bool IsProtected);
 
     public async Task<long> SetMediaSourceAsync(long gameId, string provider, string productId, CancellationToken ct = default)
     {

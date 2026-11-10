@@ -97,7 +97,7 @@ internal static partial class Program
             INSERT INTO ProviderAccounts(Provider,ExternalAccountId,DisplayName,IsActive) VALUES('Steam','76561198000000000','Cuenta backup',1);
             INSERT INTO ProviderSessions(AccountId,ProtectedSession,UpdatedAtUtc) VALUES(1,x'010203','2026-01-02T00:00:00Z');
             INSERT INTO DownloadEngineProfiles(Engine,ProtectedPayload,UpdatedAtUtc) VALUES('Gogdl',x'010203','2026-01-02T00:00:00Z');
-            INSERT INTO Preferences(Key,Value) VALUES('steam.apiKey.protected','SECRET_DO_NOT_EXPORT'),('steam.webSession.protected.v1','WEB_SECRET_DO_NOT_EXPORT'),('steam.libraryAuth.method','web'),('steam.id','76561198000000000'),('startup.tray','true'),('ui.language','es-ES');
+            INSERT INTO Preferences(Key,Value) VALUES('steam.apiKey.protected','SECRET_DO_NOT_EXPORT'),('steam.webSession.protected.v1','WEB_SECRET_DO_NOT_EXPORT'),('steam.libraryAuth.method','web'),('steam.id','76561198000000000'),('startup.tray','true'),('ui.language','es-ES'),('media.storageRoots','["source-root"]'),('media.policy.images.networkMode','selection'),('media.policy.images.persistent','true');
             """.Replace("$cover", $"'{cover.Replace("'", "''", StringComparison.Ordinal)}'", StringComparison.Ordinal));
         var backup = Path.Combine(source.Root, "library.llbackup");
         await source.Store.SetPreferenceAsync("media.storageRoot", Path.Combine(source.Root, "custom-media"));
@@ -112,6 +112,8 @@ internal static partial class Program
             Check(Convert.ToInt64(await secrets.ExecuteScalarAsync()) == 0, "El archivo exportado excluye las credenciales de los motores de descarga");
             secrets.CommandText = "SELECT COUNT(*) FROM Preferences WHERE Key='media.storageRoot';";
             Check(Convert.ToInt64(await secrets.ExecuteScalarAsync()) == 0, "El respaldo no exporta la carpeta de medios de este equipo");
+            secrets.CommandText = "SELECT COUNT(*) FROM Preferences WHERE Key='media.storageRoots' OR Key LIKE 'media.policy.%';";
+            Check(Convert.ToInt64(await secrets.ExecuteScalarAsync()) == 0, "El respaldo no exporta el historial de carpetas ni la política de red local");
         }
         Check(await source.ScalarAsync("SELECT COUNT(*) FROM DownloadEngineProfiles;") == 1, "Exportar conserva las credenciales en la biblioteca original");
         var preview = await new LibraryBackupService(source.Store).InspectAsync(backup);
@@ -120,6 +122,9 @@ internal static partial class Program
         using var destination = new TemporaryLibrary(); await destination.Store.InitializeAsync();
         await destination.Store.SetPreferenceAsync(LocalizationService.PreferenceKey, "es-ES");
         await destination.Store.SetPreferenceAsync("media.storageRoot", Path.Combine(destination.Root, "local-media"));
+        await destination.Store.SetPreferenceAsync("media.storageRoots", "[\"destination-root\"]");
+        await destination.Store.SetPreferenceAsync("media.policy.images.networkMode", "manual");
+        await destination.Store.SetPreferenceAsync("media.policy.images.persistent", "false");
         var targetBackup = new LibraryBackupService(destination.Store);
         await targetBackup.RestoreReplaceAsync(backup);
         Check((await destination.Store.GetProfileAsync()).GamesTotal == 1, "Restauración completa sustituye la biblioteca mediante staging");
@@ -128,6 +133,10 @@ internal static partial class Program
             "El respaldo conserva referencias y omite archivos multimedia gestionados grandes");
         Check(await destination.Store.GetPreferenceAsync(LocalizationService.PreferenceKey) == "es-ES", "La restauración conserva el idioma local de la aplicación");
         Check(await destination.Store.GetPreferenceAsync("media.storageRoot") == Path.Combine(destination.Root, "local-media"), "La restauración conserva la carpeta local de medios");
+        Check(await destination.Store.GetPreferenceAsync("media.storageRoots") == "[\"destination-root\"]"
+            && await destination.Store.GetPreferenceAsync("media.policy.images.networkMode") == "manual"
+            && await destination.Store.GetPreferenceAsync("media.policy.images.persistent") == "false",
+            "La restauración conserva el historial local y las políticas multimedia del equipo de destino");
         Check(await destination.ScalarAsync("SELECT COUNT(*) FROM PlaySessions WHERE State='Interrupted';") == 1, "Sesiones activas del respaldo quedan interrumpidas en la copia restaurada");
         Check(await destination.ScalarAsync("SELECT COUNT(*) FROM ProviderSessions;") == 0
             && await destination.ScalarAsync("SELECT COUNT(*) FROM Preferences WHERE Key IN ('steam.apiKey.protected','steam.webSession.protected.v1','steam.libraryAuth.method','steam.id');") == 0,

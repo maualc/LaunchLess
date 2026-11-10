@@ -84,6 +84,7 @@ public sealed class SettingsResetService(LibraryStore store)
         {
             [MediaStorageSettings.RootPreference] = MediaStorageSettings.DefaultRoot(store)
         };
+        foreach (var (key, value) in MediaPolicyService.DefaultPreferences) defaults[key] = value;
         return store.SetPreferencesAsync(defaults, cancellationToken);
     }
 }
