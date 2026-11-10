@@ -161,7 +161,7 @@ internal static partial class Program
             var failedRefresh = await catalog.RefreshAsync("ES", new HashSet<string>(["steam", "epic", "gog", "humble"]));
             Check(failedRefresh.HadFailures && failedRefresh.Feed.Offers.Single().Title == "Free Sample",
                 "Un proveedor caído conserva en el catálogo la última lista completa");
-            Check(failedRefresh.Feed.StatusMessage.Contains("se conserva", StringComparison.OrdinalIgnoreCase),
+            Check(failedRefresh.Feed.StatusMessage.Contains(LocalizationService.Translate("Se conservaron los resultados anteriores; algunas fuentes necesitan otra actualización."), StringComparison.Ordinal),
                 "La vista de catálogo explica que sigue mostrando resultados guardados");
             catalog.Dispose();
 

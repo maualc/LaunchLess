@@ -83,10 +83,10 @@ internal static partial class Program
             var vm=new MainViewModel(library.Store,new(library.Store),new(library.Store,steamApi),new(library.Store),library.DatabasePath);
             await vm.LoadAsync();
             var epic=vm.Games.Single().Copies.Single(); vm.SelectedGameCopy=epic;
-            Check(vm.Games.Single().PlaytimeLabel=="Horas sin datos","No presenta una sesión desconocida como cero ni como nunca jugada");
-            Check(vm.IsEpicInstallAction && vm.SelectedLaunchLabel==LocalizationService.Translate("DESCARGAR CON LAUNCHERLESS"),"Copia Epic propia no instalada ofrece la descarga integrada");
+            Check(vm.Games.Single().PlaytimeLabel==LocalizationService.Translate("Horas sin datos"),"No presenta una sesión desconocida como cero ni como nunca jugada");
+            Check(vm.IsEpicInstallAction && vm.SelectedLaunchLabel==LocalizationService.Translate("Descargar con LauncherLess"),"Copia Epic propia no instalada ofrece la descarga integrada");
             var installed=epic with{InstallState="Installed",WorkingDirectory=library.Root}; vm.SelectedGameCopy=installed;
-            Check(!vm.IsEpicInstallAction && vm.SelectedLaunchLabel=="JUGAR","Copia instalada ofrece jugar");
+            Check(!vm.IsEpicInstallAction && vm.SelectedLaunchLabel==LocalizationService.Translate("Jugar"),"Copia instalada ofrece jugar");
             vm.Dispose();
             await library.Store.ReconcileEpicInstallationsAsync(new([new("Epic","app","Game","com.epicgames.launcher://apps/app","",library.Root)],true));
             await library.Store.ReconcileEpicInstallationsAsync(new([],false,1));
