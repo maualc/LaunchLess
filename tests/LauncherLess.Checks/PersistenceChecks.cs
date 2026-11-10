@@ -29,6 +29,11 @@ internal static partial class Program
             """);
         await library.Store.InitializeAsync();
         Check(await library.ScalarAsync("PRAGMA user_version;") == LauncherLess.Desktop.Infrastructure.DatabaseMigrations.CurrentVersion, "Migración v2 al esquema actual");
+        await library.SqlAsync("INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,IsManual,UpdatedAtUtc) VALUES(1,'Logo','synthetic.png','Manual',1,'2026-01-01T00:00:00Z');");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameMetadataMedia WHERE GameId=1 AND Role='Logo';") == 1,
+            "El esquema migrado admite un logo sin alterar los roles existentes");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('MediaAssets','GameMediaLinks','MediaSourceBindings');") == 3,
+            "La migración crea las tablas de medios y asociaciones");
         Check(Directory.GetFiles(Path.Combine(library.Root, "Backups"), "*.db").Length == 1, "Copia consistente antes de migrar");
         await library.Store.InitializeAsync();
         Check(Directory.GetFiles(Path.Combine(library.Root, "Backups"), "*.db").Length == 1, "Migración no se repite");
@@ -78,7 +83,7 @@ internal static partial class Program
         using var fresh = new TemporaryLibrary();
         await fresh.Store.InitializeAsync();
         Check(await fresh.ScalarAsync("PRAGMA user_version;") == LauncherLess.Desktop.Infrastructure.DatabaseMigrations.CurrentVersion && (await fresh.Store.GetProfileAsync()).GamesTotal == 0, "Instalación nueva utilizable");
-        await fresh.SqlAsync("DROP INDEX IX_PlaySessions_Copy_State_Duration; DROP TABLE DownloadJobs; DROP TABLE DownloadEngineProfiles; DROP TABLE ManagedInstallReceipts; DROP TABLE RetiredCopies; ALTER TABLE GameCopies DROP COLUMN InstallBackend; ALTER TABLE GameCopies DROP COLUMN IsRetired; ALTER TABLE GameCopies DROP COLUMN RetiredAtUtc; ALTER TABLE GameCopyOwnership DROP COLUMN LastPlayedAtUtc; ALTER TABLE PlaySessions DROP COLUMN ProviderAccountExternalId; ALTER TABLE PlaySessions DROP COLUMN Provider; ALTER TABLE PlaySessions DROP COLUMN LibraryIdentity; PRAGMA user_version=10;");
+        await fresh.SqlAsync("DROP TABLE GameMediaLinks; DROP TABLE MediaAssets; DROP TABLE MediaSourceBindings; DROP INDEX IX_PlaySessions_Copy_State_Duration; DROP TABLE DownloadJobs; DROP TABLE DownloadEngineProfiles; DROP TABLE ManagedInstallReceipts; DROP TABLE RetiredCopies; ALTER TABLE GameCopies DROP COLUMN InstallBackend; ALTER TABLE GameCopies DROP COLUMN IsRetired; ALTER TABLE GameCopies DROP COLUMN RetiredAtUtc; ALTER TABLE GameCopyOwnership DROP COLUMN LastPlayedAtUtc; ALTER TABLE PlaySessions DROP COLUMN ProviderAccountExternalId; ALTER TABLE PlaySessions DROP COLUMN Provider; ALTER TABLE PlaySessions DROP COLUMN LibraryIdentity; PRAGMA user_version=10;");
         await fresh.Store.InitializeAsync();
         Check(await fresh.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='IX_PlaySessions_Copy_State_Duration';") == 1
             && Directory.GetFiles(Path.Combine(fresh.Root, "Backups"), "*.db").Length == 1,

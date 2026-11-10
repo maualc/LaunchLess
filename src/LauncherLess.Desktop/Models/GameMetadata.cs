@@ -19,7 +19,8 @@ public enum MetadataImageRole
 {
     Cover,
     Background,
-    Icon
+    Icon,
+    Logo
 }
 
 public enum MetadataChangeAction

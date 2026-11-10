@@ -650,6 +650,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         MetadataImageRole.Cover => "Portada",
         MetadataImageRole.Background => "Fondo",
         MetadataImageRole.Icon => "Icono",
+        MetadataImageRole.Logo => "Logo",
         _ => role.ToString()
     });
 

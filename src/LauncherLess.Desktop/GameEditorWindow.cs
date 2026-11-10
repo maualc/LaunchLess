@@ -162,7 +162,7 @@ public sealed class GameEditorWindow : Window
         }
         foreach (var role in Enum.GetValues<MetadataImageRole>())
         {
-            var roleName = role switch { MetadataImageRole.Cover => "Carátula", MetadataImageRole.Background => "Fondo", _ => "Icono" };
+            var roleName = role switch { MetadataImageRole.Cover => "Carátula", MetadataImageRole.Background => "Fondo", MetadataImageRole.Logo => "Logo", _ => "Icono" };
             var path = new TextBlock { Text = snapshot.Images.TryGetValue(role, out var image) ? image.LocalPath : LocalizationService.Translate("Sin imagen manual"), TextWrapping = TextWrapping.Wrap };
             _metadataPanel.Children.Add(Label(roleName)); _metadataPanel.Children.Add(path);
             var buttons = new WrapPanel();

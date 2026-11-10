@@ -5,7 +5,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 20;
+    public const int CurrentVersion = 21;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -727,6 +727,55 @@ public static class DatabaseMigrations
                 await using var scheduledDownloads = Command(connection, transaction);
                 scheduledDownloads.CommandText = "ALTER TABLE DownloadJobs ADD COLUMN ScheduledForUtc TEXT; PRAGMA user_version=20;";
                 await scheduledDownloads.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 21)
+            {
+                await using var media = Command(connection, transaction);
+                media.CommandText = """
+                    DROP INDEX IF EXISTS IX_GameMetadataMedia_Source;
+                    ALTER TABLE GameMetadataMedia RENAME TO GameMetadataMedia_v20;
+                    CREATE TABLE GameMetadataMedia (
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        Role TEXT NOT NULL CHECK(Role IN ('Cover','Background','Icon','Logo')),
+                        LocalPath TEXT NOT NULL,
+                        Source TEXT NOT NULL CHECK(Source IN ('Manual','Igdb','Steam','Epic')),
+                        ProviderUrl TEXT,
+                        IsManual INTEGER NOT NULL DEFAULT 0 CHECK(IsManual IN (0,1)),
+                        UpdatedAtUtc TEXT NOT NULL,
+                        PRIMARY KEY(GameId,Role));
+                    INSERT INTO GameMetadataMedia SELECT * FROM GameMetadataMedia_v20;
+                    DROP TABLE GameMetadataMedia_v20;
+                    CREATE INDEX IX_GameMetadataMedia_Source ON GameMetadataMedia(Source,Role);
+                    CREATE TABLE MediaAssets (
+                        Id TEXT PRIMARY KEY,
+                        Kind TEXT NOT NULL CHECK(Kind IN ('PromotionalScreenshot','Trailer','PersonalScreenshot','PersonalClip')),
+                        StorageKind TEXT NOT NULL CHECK(StorageKind IN ('Managed','ExternalReference')),
+                        LocalPath TEXT, SourceUri TEXT, ContentHash TEXT, MimeType TEXT,
+                        SizeBytes INTEGER CHECK(SizeBytes IS NULL OR SizeBytes >= 0),
+                        Width INTEGER CHECK(Width IS NULL OR Width > 0),
+                        Height INTEGER CHECK(Height IS NULL OR Height > 0),
+                        DurationMilliseconds INTEGER CHECK(DurationMilliseconds IS NULL OR DurationMilliseconds >= 0),
+                        CreatedAtUtc TEXT NOT NULL,
+                        Availability TEXT NOT NULL CHECK(Availability IN ('RemoteOnly','LocalReady','Missing','Unavailable')));
+                    CREATE INDEX IX_MediaAssets_Hash ON MediaAssets(ContentHash) WHERE ContentHash IS NOT NULL;
+                    CREATE TABLE GameMediaLinks (
+                        Id INTEGER PRIMARY KEY,
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        GameCopyId INTEGER REFERENCES GameCopies(Id) ON DELETE CASCADE,
+                        AssetId TEXT NOT NULL REFERENCES MediaAssets(Id) ON DELETE RESTRICT,
+                        Provider TEXT NOT NULL, ExternalProductId TEXT NOT NULL, ProviderMediaId TEXT,
+                        SortOrder INTEGER NOT NULL, IsPinned INTEGER NOT NULL DEFAULT 0 CHECK(IsPinned IN (0,1)),
+                        AssociationRevision INTEGER NOT NULL DEFAULT 0 CHECK(AssociationRevision >= 0));
+                    CREATE INDEX IX_GameMediaLinks_Game ON GameMediaLinks(GameId,SortOrder,Id);
+                    CREATE UNIQUE INDEX IX_GameMediaLinks_ProviderMedia ON GameMediaLinks(GameId,Provider,ExternalProductId,ProviderMediaId) WHERE ProviderMediaId IS NOT NULL;
+                    CREATE TABLE MediaSourceBindings (
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        Provider TEXT NOT NULL, ExternalProductId TEXT NOT NULL,
+                        Revision INTEGER NOT NULL CHECK(Revision > 0), ConfirmedAtUtc TEXT NOT NULL,
+                        PRIMARY KEY(GameId,Provider));
+                    PRAGMA user_version=21;
+                    """;
+                await media.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }
