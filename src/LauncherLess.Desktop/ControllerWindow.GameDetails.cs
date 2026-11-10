@@ -122,8 +122,7 @@ public sealed partial class ControllerWindow
 
         var layout = new Grid
         {
-            Margin = new Thickness(22, Math.Max(24, Height * .055), 22, 24),
-            MinHeight = Math.Max(500, Height * .74)
+            Margin = new Thickness(22, 12, 22, 12)
         };
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
@@ -212,7 +211,7 @@ public sealed partial class ControllerWindow
             actionRow.Children.Add(_detailPrimaryButton);
             _ = RefreshDetailActionAsync(game, selectedCopy, generation);
         }
-        var more = MoreActionsButton(game);
+        var more = MoreActionsButton(game, detailActionsOnly: true);
         if (UsesModernConsolePresentation)
             more.SetResourceReference(StyleProperty, "ConsoleDetailButton");
         more.Width = double.NaN;

@@ -1191,10 +1191,33 @@ public sealed partial class ControllerWindow : Window
         }
     }
 
-    private void Context(Game game, FrameworkElement? anchor = null)
+    private void Context(Game game, FrameworkElement? anchor = null, bool detailActionsOnly = false)
     {
         _vm.SelectLibraryGameCommand.Execute(game);
         var panel = new StackPanel();
+        if (detailActionsOnly)
+        {
+            panel.Children.Add(AsyncButton(game.IsHidden ? "Show in library" : "Hide game", async () =>
+            {
+                _vm.SelectedGame = game;
+                await _vm.ToggleHiddenCommand.ExecuteAsync();
+                Dismiss();
+                await ReloadAsync();
+            }));
+            panel.Children.Add(Button("Edit on desktop", () =>
+            {
+                _vm.SelectedGame = game;
+                _desktop(0);
+                _vm.EditGameCommand.Execute(null);
+            }));
+            var installedCopies = game.Copies.Where(copy => copy.IsInstalled).ToArray();
+            var uninstall = Button("Uninstall", () => ShowDetailUninstallOptions(game, installedCopies));
+            uninstall.IsEnabled = installedCopies.Length > 0;
+            panel.Children.Add(uninstall);
+            ShowActionMenu(panel, anchor ?? System.Windows.Input.Keyboard.FocusedElement as FrameworkElement);
+            return;
+        }
+
         panel.Children.Add(AsyncButton("Ver descripción", async () =>
         {
             var metadata = await _store.GetMetadataSnapshotAsync(game.Id);
@@ -1206,20 +1229,50 @@ public sealed partial class ControllerWindow : Window
         panel.Children.Add(AsyncButton(game.IsFavorite ? "Quitar favorito" : "Añadir favorito", async () => { _vm.SelectedGame = game; await _vm.ToggleFavoriteCommand.ExecuteAsync(); Dismiss(); await ReloadAsync(); }));
         panel.Children.Add(AsyncButton(game.IsHidden ? "Mostrar" : "Ocultar", async () => { _vm.SelectedGame = game; await _vm.ToggleHiddenCommand.ExecuteAsync(); Dismiss(); await ReloadAsync(); }));
         panel.Children.Add(Button("Editar en escritorio", () => { _vm.SelectedGame = game; _desktop(0); _vm.EditGameCommand.Execute(null); }));
-        foreach (var copy in game.Copies.Where(c => c.IsInstalled)) panel.Children.Add(AsyncButton(LocalizationService.Translate("Desinstalar") + " · " + copy.DisplayLabel, async () =>
-        {
-            var service = new GameUninstallService(_store, downloads: _vm.Downloads);
-            var capability = await service.GetCapabilityAsync(copy);
-            if (!capability.Available) throw new InvalidOperationException(capability.Reason);
-            var confirm = new StackPanel(); confirm.Children.Add(RawText(LocalizationService.Format("Uninstall {0}?", game.Title), 32));
-            confirm.Children.Add(RawText(copy.DisplayLabel, 19));
-            confirm.Children.Add(Text("Installation folder", 18));
-            confirm.Children.Add(RawText(capability.Location, 18));
-            confirm.Children.Add(RawText(LocalizationService.Translate(capability.Reason), 18));
-            confirm.Children.Add(Text("Your LauncherLess token and history will be preserved.", 18));
-            confirm.Children.Add(AsyncButton("Confirmar desinstalación", async () => { await service.UninstallAsync(copy); Dismiss(); _notice.Text = LocalizationService.Translate("Se ha solicitado la desinstalación. Actualiza las instalaciones al terminar."); })); ShowModal(confirm);
-        }));
+        foreach (var copy in game.Copies.Where(copy => copy.IsInstalled))
+            panel.Children.Add(AsyncButton(LocalizationService.Translate("Uninstall · ") + copy.DisplayLabel,
+                async () => await ShowUninstallConfirmationAsync(game, copy)));
         ShowActionMenu(panel, anchor ?? System.Windows.Input.Keyboard.FocusedElement as FrameworkElement);
+    }
+
+    private void ShowDetailUninstallOptions(Game game, IReadOnlyList<GameCopy> installedCopies)
+    {
+        if (installedCopies.Count == 1)
+        {
+            _ = Safe(() => ShowUninstallConfirmationAsync(game, installedCopies[0]));
+            return;
+        }
+
+        var panel = new StackPanel();
+        foreach (var copy in installedCopies)
+        {
+            panel.Children.Add(Button(copy.DisplayLabel, () => _ = Safe(async () =>
+            {
+                Dismiss();
+                await ShowUninstallConfirmationAsync(game, copy);
+            })));
+        }
+        ShowModal(panel);
+    }
+
+    private async Task ShowUninstallConfirmationAsync(Game game, GameCopy copy)
+    {
+        var service = new GameUninstallService(_store, downloads: _vm.Downloads);
+        var capability = await service.GetCapabilityAsync(copy);
+        if (!capability.Available) throw new InvalidOperationException(capability.Reason);
+        var confirm = new StackPanel(); confirm.Children.Add(RawText(LocalizationService.Format("Uninstall {0}?", game.Title), 32));
+        confirm.Children.Add(RawText(copy.DisplayLabel, 19));
+        confirm.Children.Add(Text("Installation folder", 18));
+        confirm.Children.Add(RawText(capability.Location, 18));
+        confirm.Children.Add(RawText(LocalizationService.Translate(capability.Reason), 18));
+        confirm.Children.Add(Text("Your LauncherLess token and history will be preserved.", 18));
+        confirm.Children.Add(AsyncButton("Confirmar desinstalación", async () =>
+        {
+            await service.UninstallAsync(copy);
+            Dismiss();
+            _notice.Text = LocalizationService.Translate("Se ha solicitado la desinstalación. Actualiza las instalaciones al terminar.");
+        }));
+        ShowModal(confirm);
     }
     private void ShowModal(Panel content)
     {

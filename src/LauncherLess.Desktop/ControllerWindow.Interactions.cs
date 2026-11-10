@@ -64,10 +64,10 @@ public sealed partial class ControllerWindow
         Render();
     }
 
-    private Button MoreActionsButton(Game game)
+    private Button MoreActionsButton(Game game, bool detailActionsOnly = false)
     {
         Button button = null!;
-        button = Button("Más acciones", () => Context(game, button));
+        button = Button("Más acciones", () => Context(game, button, detailActionsOnly));
         var dots = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         for (var i = 0; i < 3; i++)
         {
