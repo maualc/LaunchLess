@@ -43,7 +43,8 @@ internal static partial class Program
         await retryCoordinator.TickAsync();
         await retryCoordinator.TickAsync();
         var failedJob = await retryLibrary.Store.GetSyncJobAsync("library", "Steam");
-        Check(failures == 1 && failedJob is { State: "Failed", Attempts: 1, LastErrorCategory: "InvalidOperationException" }, "Los fallos quedan en cola con categoría y se reintentan según el intervalo configurado");
+        Check(failures == 1 && failedJob is { State: "Failed", Attempts: 1, LastErrorCategory: "Protocol", DueAtUtc: not null }
+            && failedJob.DueAtUtc > DateTimeOffset.UtcNow, "Los fallos quedan en cola con categoría y se reintentan según el intervalo configurado");
 
         using var offersLibrary = new TemporaryLibrary(); await offersLibrary.Store.InitializeAsync();
         await offersLibrary.Store.SetPreferenceAsync("sync.enabled", "false");
