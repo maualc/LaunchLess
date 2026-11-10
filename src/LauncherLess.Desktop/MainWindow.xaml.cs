@@ -4,6 +4,7 @@ using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.Connectivity;
 using LauncherLess.Desktop.Services.Offers;
+using LauncherLess.Desktop.Services.Media;
 using LauncherLess.Desktop.ViewModels;
 using Microsoft.Win32;
 using System.Diagnostics;
@@ -31,6 +32,7 @@ public partial class MainWindow : Window
     private readonly TaskbarJumpListService _taskbarJumpList;
     private readonly StorageInventoryService _storageInventoryService = new();
     private CancellationTokenSource? _storageRefreshCancellation;
+    private CancellationTokenSource? _mediaRelocationCancellation;
     private bool _closingSessions;
     private bool _sessionsStopped;
     private bool _allowExit;
@@ -442,6 +444,7 @@ public partial class MainWindow : Window
 
             InstallFolderInput.Text = await _store.GetPreferenceAsync("downloads.installRoot")
                 ?? Services.Downloads.DownloadQueueManager.DefaultInstallRoot;
+            MediaFolderInput.Text = await MediaStorageSettings.GetRootAsync(_store, _exitCancellation.Token);
             GogContentLanguageCombo.ItemsSource = DownloadContentLanguage.SupportedCodes.OrderBy(code => code, StringComparer.Ordinal).ToArray();
             GogContentLanguageCombo.SelectedItem = DownloadContentLanguage.RequireSupported(
                 await _store.GetPreferenceAsync("downloads.language") ?? DownloadContentLanguage.DefaultCode);
@@ -827,6 +830,73 @@ public partial class MainWindow : Window
         {
             DialogService.Show(this, error.Message, LocalizationService.Translate("Could not change folder"), AppDialogButtons.OK, AppDialogKind.Warning);
         }
+    }
+
+    private async void ChangeMediaRoot_Click(object sender, RoutedEventArgs e)
+    {
+        using var dialog = new Forms.FolderBrowserDialog
+        {
+            Description = MediaFolderDescription.Text,
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = true
+        };
+        try
+        {
+            if (Directory.Exists(MediaFolderInput.Text)) dialog.SelectedPath = MediaFolderInput.Text;
+            if (dialog.ShowDialog() != Forms.DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath)) return;
+            await MediaStorageSettings.SetRootAsync(_store, dialog.SelectedPath, _exitCancellation.Token);
+            MediaFolderInput.Text = await MediaStorageSettings.GetRootAsync(_store, _exitCancellation.Token);
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            DialogService.Show(this, error.Message, LocalizationService.Translate("Could not change folder"), AppDialogButtons.OK, AppDialogKind.Warning);
+        }
+    }
+
+    private async void CopyExistingMedia_Click(object sender, RoutedEventArgs e)
+    {
+        if (!DialogService.Confirm(this,
+            "Se copiarán los medios gestionados disponibles a la carpeta seleccionada y se actualizarán sus referencias. Los archivos anteriores permanecerán para recuperación y la copia puede ocupar espacio adicional. ¿Continuar?",
+            "Copiar medios existentes", "Copiar medios")) return;
+        CopyExistingMediaButton.IsEnabled = false; ChangeMediaRootButton.IsEnabled = false;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_exitCancellation.Token);
+        _mediaRelocationCancellation = cancellation;
+        CancelMediaCopyButton.Visibility = Visibility.Visible; CancelMediaCopyButton.IsEnabled = true;
+        MediaRelocationStatus.Visibility = Visibility.Visible;
+        MediaRelocationStatus.Text = LocalizationService.Translate("Copiando medios existentes…");
+        try
+        {
+            await using var lease = await _libraryOperationGate.EnterAsync(cancellation.Token);
+            var result = await new MediaRelocationService(_store).CopyExistingAsync(cancellation.Token);
+            MediaRelocationStatus.Text = LocalizationService.Format("Copiados: {0} · Ya estaban en la carpeta: {1} · No disponibles: {2}",
+                result.Copied, result.AlreadyInFolder, result.Unavailable);
+            if (result.PreviousFolders.Count > 0)
+                MediaRelocationStatus.Text += Environment.NewLine + LocalizationService.Translate("Archivos anteriores conservados en:")
+                    + " " + string.Join("; ", result.PreviousFolders);
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            MediaRelocationStatus.Text = LocalizationService.Translate("Copia cancelada; se conservan las referencias anteriores.");
+        }
+        catch (Exception error)
+        {
+            MediaRelocationStatus.Text = LocalizationService.Translate("No se pudieron copiar los medios; las referencias anteriores se conservan.");
+            DialogService.Show(this, error.Message, LocalizationService.Translate("No se pudieron copiar los medios"), AppDialogButtons.OK, AppDialogKind.Warning);
+        }
+        finally
+        {
+            _mediaRelocationCancellation = null;
+            CancelMediaCopyButton.Visibility = Visibility.Collapsed;
+            CopyExistingMediaButton.IsEnabled = true; ChangeMediaRootButton.IsEnabled = true;
+        }
+    }
+
+    private void CancelMediaCopy_Click(object sender, RoutedEventArgs e)
+    {
+        CancelMediaCopyButton.IsEnabled = false;
+        _mediaRelocationCancellation?.Cancel();
     }
 
     private async Task RefreshStorageInventoryAsync()
@@ -1403,6 +1473,7 @@ public partial class MainWindow : Window
             NotifyDownloadsCompletedToggle.IsChecked = true;
             NotifyDownloadsFailedToggle.IsChecked = true;
             InstallFolderInput.Text = Services.Downloads.DownloadQueueManager.DefaultInstallRoot;
+            MediaFolderInput.Text = MediaStorageSettings.DefaultRoot(_store);
             GogContentLanguageCombo.SelectedItem = DownloadContentLanguage.DefaultCode;
             _savedLibraryPresentations.Clear();
             SavedLibraryPresentationCombo.ItemsSource = null;

@@ -5,6 +5,7 @@ using LauncherLess.Desktop.Services.Epic;
 using LauncherLess.Desktop.Services.Media;
 using Microsoft.Data.Sqlite;
 using System.IO;
+using System.Net.Http;
 
 internal static partial class Program
 {
@@ -37,6 +38,9 @@ internal static partial class Program
             "La lectura de biblioteca resuelve el logo guardado");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('MediaAssets','GameMediaLinks','MediaSourceBindings');") == 3,
             "La migración crea las tablas de medios y asociaciones");
+        var confirmedCopy = await library.Store.CaptureMediaQueryAsync(2, 2, "Steam");
+        Check(confirmedCopy.ExternalProductId == "100" && confirmedCopy.AssociationRevision == 0,
+            "La consulta usa la copia Steam confirmada antes de fijar otra fuente");
         await library.Store.SetMediaSourceAsync(2, "Steam", "100");
         var previousSource = await library.Store.CaptureMediaQueryAsync(2, 2, "Steam");
         var pausedProvider = new PausedMediaProvider();
@@ -59,6 +63,10 @@ internal static partial class Program
         await library.Store.SaveMediaAsync(currentSource, asset, candidate, true);
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE GameId=2 AND GameCopyId=2 AND IsPinned=1;") == 1,
             "El catálogo conserva la copia y la selección fijada");
+        var visibleMedia = await library.Store.GetGameMediaPageAsync(2, 0, 100);
+        Check(visibleMedia.Count == 1 && visibleMedia[0].Link.Provider == "Steam" && visibleMedia[0].Link.ExternalProductId == "100"
+            && visibleMedia[0].Asset.Availability == MediaAvailability.RemoteOnly,
+            "La lectura del catálogo conserva procedencia, producto y estado");
         await library.Store.SetMediaSourceAsync(1, "Manual", "personal");
         var otherSource = await library.Store.CaptureMediaQueryAsync(1, null, "Manual");
         await library.Store.LinkExistingMediaAsync(otherSource, asset.Id,
@@ -66,6 +74,43 @@ internal static partial class Program
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM MediaAssets WHERE Id='asset-test';") == 1
             && await library.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE AssetId='asset-test';") == 2,
             "Un medio compartido conserva un único activo y varios enlaces");
+        await library.Store.LinkExistingMediaAsync(currentSource, asset.Id, candidate with { ProviderMediaId = "shot-2", SortOrder = 2 }, false);
+        var secondPage = await library.Store.GetGameMediaPageAsync(2, 1, 1);
+        Check(secondPage.Count == 1 && secondPage[0].Link.ProviderMediaId == "shot-2", "El catálogo pagina los medios conservando su orden");
+        await library.Store.SetMediaSourceAsync(1, "EmptyFixture", "empty-product");
+        var emptyContext = await library.Store.CaptureMediaQueryAsync(1, null, "EmptyFixture");
+        var emptyProvider = new CountingEmptyMediaProvider();
+        var catalog = new MediaCatalogService(library.Store);
+        await catalog.FindCandidatesAsync(emptyContext, emptyProvider);
+        await catalog.FindCandidatesAsync(emptyContext, emptyProvider);
+        Check(emptyProvider.Calls == 1, "La ausencia de medios se recuerda para la asociación vigente");
+        await library.Store.SetMediaSourceAsync(1, "EmptyFixture", "empty-product");
+        var revisedEmptyContext = await library.Store.CaptureMediaQueryAsync(1, null, "EmptyFixture");
+        await catalog.FindCandidatesAsync(revisedEmptyContext, emptyProvider);
+        Check(emptyProvider.Calls == 2, "Un cambio de revisión invalida la caché negativa");
+
+        await library.Store.SetMediaSourceAsync(1, "FlakyFixture", "flaky-product");
+        var flakyContext = await library.Store.CaptureMediaQueryAsync(1, null, "FlakyFixture");
+        var flakyProvider = new FailOnceMediaProvider();
+        try { await catalog.FindCandidatesAsync(flakyContext, flakyProvider); throw new Exception("Se ocultó el primer error del proveedor"); }
+        catch (HttpRequestException) { Check(true, "Un fallo del proveedor no se convierte en ausencia de medios"); }
+        await catalog.FindCandidatesAsync(flakyContext, flakyProvider);
+        Check(flakyProvider.Calls == 2, "Un fallo no se almacena en la caché negativa");
+
+        var concurrentContexts = new[]
+        {
+            await library.Store.CaptureMediaQueryAsync(1, null, "Manual"),
+            await library.Store.CaptureMediaQueryAsync(2, 2, "Steam"),
+            await library.Store.CaptureMediaQueryAsync(2, null, "Steam")
+        };
+        var concurrentProvider = new ConcurrentMediaProvider();
+        var concurrentQueries = concurrentContexts.Select(context => catalog.FindCandidatesAsync(context, concurrentProvider)).ToArray();
+        await concurrentProvider.TwoStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Check(concurrentProvider.Active == 2 && concurrentProvider.MaximumActive == 2,
+            "El catálogo limita a dos las consultas simultáneas por biblioteca");
+        concurrentProvider.Release.TrySetResult();
+        await Task.WhenAll(concurrentQueries);
+
         Check(Directory.GetFiles(Path.Combine(library.Root, "Backups"), "*.db").Length == 1, "Copia consistente antes de migrar");
         await library.Store.InitializeAsync();
         Check(Directory.GetFiles(Path.Combine(library.Root, "Backups"), "*.db").Length == 1, "Migración no se repite");
@@ -123,6 +168,20 @@ internal static partial class Program
         var combined = await library.Store.GetGamesAsync("", "includingHidden", "Todas las colecciones");
         Check(combined.Count == 4 && combined.Count(game => game.IsHidden) == 1,
             "La lectura única para refrescar incluye juegos visibles y ocultos sin duplicarlos");
+        using var interrupted = new TemporaryLibrary(); await interrupted.Store.InitializeAsync();
+        await interrupted.SqlAsync("INSERT INTO Games(Id,Title,ExecutablePath,AddedAtUtc) VALUES(1,'Migration fixture','','2026-01-01'); INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,IsManual,UpdatedAtUtc) VALUES(1,'Cover','keep.png','Manual',1,'2026-01-01'); DROP TABLE GameMediaLinks; DROP TABLE MediaSourceBindings; DROP TABLE MediaAssets; CREATE TABLE MediaAssets(Id TEXT); PRAGMA user_version=20;");
+        try { await interrupted.Store.InitializeAsync(); throw new Exception("La migración ignoró un fallo sintético"); }
+        catch (SqliteException)
+        {
+            Check(await interrupted.ScalarAsync("PRAGMA user_version;") == 20
+                && await interrupted.ScalarAsync("SELECT COUNT(*) FROM GameMetadataMedia WHERE GameId=1 AND Role='Cover' AND LocalPath='keep.png';") == 1,
+                "Un fallo intermedio de migración conserva la versión y los metadatos anteriores");
+        }
+        await interrupted.SqlAsync("DROP TABLE MediaAssets;");
+        await interrupted.Store.InitializeAsync();
+        Check(await interrupted.ScalarAsync("PRAGMA user_version;") == DatabaseMigrations.CurrentVersion
+            && await interrupted.ScalarAsync("SELECT COUNT(*) FROM GameMetadataMedia WHERE GameId=1 AND Role='Cover';") == 1,
+            "La migración puede repetirse tras resolver el fallo sin perder la imagen anterior");
     }
 
     private sealed class PausedMediaProvider : IGameMediaProvider
@@ -133,6 +192,58 @@ internal static partial class Program
         {
             Started.TrySetResult();
             return await Result.Task.WaitAsync(cancellationToken);
+        }
+    }
+
+    private sealed class CountingEmptyMediaProvider : IGameMediaProvider
+    {
+        private int _calls;
+        public int Calls => Volatile.Read(ref _calls);
+        public Task<IReadOnlyList<MediaCandidate>> FindCandidatesAsync(MediaQueryContext context, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Interlocked.Increment(ref _calls);
+            return Task.FromResult<IReadOnlyList<MediaCandidate>>([]);
+        }
+    }
+
+    private sealed class FailOnceMediaProvider : IGameMediaProvider
+    {
+        private int _calls;
+        public int Calls => Volatile.Read(ref _calls);
+        public Task<IReadOnlyList<MediaCandidate>> FindCandidatesAsync(MediaQueryContext context, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Interlocked.Increment(ref _calls) == 1) throw new HttpRequestException("Synthetic provider failure");
+            return Task.FromResult<IReadOnlyList<MediaCandidate>>([]);
+        }
+    }
+
+    private sealed class ConcurrentMediaProvider : IGameMediaProvider
+    {
+        private int _active;
+        private int _maximumActive;
+        public TaskCompletionSource TwoStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Active => Volatile.Read(ref _active);
+        public int MaximumActive => Volatile.Read(ref _maximumActive);
+
+        public async Task<IReadOnlyList<MediaCandidate>> FindCandidatesAsync(MediaQueryContext context, CancellationToken cancellationToken)
+        {
+            var active = Interlocked.Increment(ref _active);
+            int seen;
+            do
+            {
+                seen = Volatile.Read(ref _maximumActive);
+                if (seen >= active) break;
+            } while (Interlocked.CompareExchange(ref _maximumActive, active, seen) != seen);
+            if (active == 2) TwoStarted.TrySetResult();
+            try
+            {
+                await Release.Task.WaitAsync(cancellationToken);
+                return [new MediaCandidate(GameMediaKind.PromotionalScreenshot, context.Provider, context.ExternalProductId, "concurrent", null, 0)];
+            }
+            finally { Interlocked.Decrement(ref _active); }
         }
     }
 

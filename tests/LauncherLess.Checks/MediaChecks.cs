@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Models.Epic;
+using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Epic;
 using LauncherLess.Desktop.Services.Media;
@@ -30,14 +31,63 @@ internal static partial class Program
                 "La miniatura se genera al tamaño solicitado sin modificar el original");
         }
         Check(await storage.GetThumbnailAsync(reference, 32) == thumbnail, "La miniatura se reutiliza por contenido y tamaño");
+        await File.WriteAllTextAsync(thumbnail, "broken thumbnail");
+        Check(await storage.GetThumbnailAsync(reference, 32) == thumbnail && new FileInfo(thumbnail).Length > 16,
+            "Una miniatura dañada se regenera desde el original");
+        var newRoot = Path.Combine(library.Root, "new-media-folder"); Directory.CreateDirectory(newRoot);
+        await MediaStorageSettings.SetRootAsync(library.Store, newRoot);
+        var nextStorage = await MediaStorageSettings.CreateStoreAsync(library.Store);
+        var nextCopy = await nextStorage.ImportLocalAsync(original, GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed);
+        Check(nextCopy.LocalPath!.StartsWith(newRoot, StringComparison.OrdinalIgnoreCase) && File.Exists(managed.LocalPath),
+            "Cambiar de carpeta afecta a nuevas copias y conserva los archivos existentes");
         var limited = new MediaFileStore(new MediaStorageOptions(Path.Combine(library.Root, "limited-media"), 1024 * 1024, 1));
         try { await limited.ImportLocalAsync(original, GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed); throw new Exception("Se ignoró la cuota"); }
         catch (IOException) { Check(true, "La cuota impide publicar archivos sin espacio permitido"); }
         Check(Directory.GetFiles(Path.Combine(library.Root, "limited-media", "Temporary")).Length == 0, "El fallo de cuota limpia el archivo temporal");
+        var fullDiskRoot = Path.Combine(library.Root, "full-disk-media");
+        var fullDisk = new MediaFileStore(new MediaStorageOptions(fullDiskRoot, 1024 * 1024, 1024 * 1024),
+            path => new FailingWriteStream(File.Create(path)));
+        try { await fullDisk.ImportLocalAsync(original, GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed); throw new Exception("Se ignoró el fallo de escritura"); }
+        catch (IOException) { Check(true, "Un fallo de disco durante la copia no publica el archivo"); }
+        Check(Directory.GetFiles(Path.Combine(fullDiskRoot, "Temporary")).Length == 0
+            && Directory.GetFiles(Path.Combine(fullDiskRoot, "Originals")).Length == 0,
+            "El fallo de disco retira el temporal y no altera el original personal");
+        using (var cancelCopy = new CancellationTokenSource())
+        {
+            var cancelledRoot = Path.Combine(library.Root, "cancel-copy-media");
+            var cancelledStore = new MediaFileStore(new MediaStorageOptions(cancelledRoot, 1024 * 1024, 1024 * 1024),
+                path => new CancelOnWriteStream(File.Create(path), cancelCopy));
+            try { await cancelledStore.ImportLocalAsync(original, GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed, cancelCopy.Token); throw new Exception("Se ignoró la cancelación de copia"); }
+            catch (OperationCanceledException) { Check(true, "La cancelación interrumpe una copia en curso"); }
+            Check(Directory.GetFiles(Path.Combine(cancelledRoot, "Temporary")).Length == 0 && File.Exists(original),
+                "Cancelar una copia limpia el temporal y conserva el original");
+        }
         var brokenImage = Path.Combine(library.Root, "broken.png"); await File.WriteAllTextAsync(brokenImage, "not an image");
         try { await storage.ImportLocalAsync(brokenImage, GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed); throw new Exception("Se aceptó un archivo corrupto"); }
         catch (Exception error) when (error is InvalidDataException or NotSupportedException or System.IO.FileFormatException)
         { Check(true, "La importación rechaza imágenes corruptas"); }
+        var truncatedImage = Path.Combine(library.Root, "truncated.png");
+        var imageBytes = await File.ReadAllBytesAsync(original);
+        await File.WriteAllBytesAsync(truncatedImage, imageBytes[..(imageBytes.Length / 2)]);
+        try { await storage.ImportLocalAsync(truncatedImage, GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed); throw new Exception("Se aceptó un PNG truncado"); }
+        catch (Exception error) when (error is InvalidDataException or NotSupportedException or System.IO.FileFormatException)
+        { Check(true, "La importación rechaza un PNG truncado"); }
+        var video = Path.Combine(library.Root, "clip.mp4");
+        await File.WriteAllBytesAsync(video, [0,0,0,16,102,116,121,112,105,115,111,109,0,0,0,0, 0,0,0,9,109,111,111,118,1, 0,0,0,9,109,100,97,116,1]);
+        var clip = await storage.ImportLocalAsync(video, GameMediaKind.PersonalClip, MediaStorageKind.Managed);
+        Check(clip.MimeType == "video/mp4" && File.Exists(clip.LocalPath), "La importación reconoce la estructura básica de un vídeo MP4");
+        var truncatedVideo = Path.Combine(library.Root, "truncated.mp4");
+        await File.WriteAllBytesAsync(truncatedVideo, [0,0,0,16,102,116,121,112,105,115,111,109]);
+        try { await storage.ImportLocalAsync(truncatedVideo, GameMediaKind.PersonalClip, MediaStorageKind.Managed); throw new Exception("Se aceptó un vídeo truncado"); }
+        catch (InvalidDataException) { Check(true, "La importación rechaza un contenedor MP4 truncado"); }
+        var webm = Path.Combine(library.Root, "clip.webm");
+        await File.WriteAllBytesAsync(webm, [0x1a,0x45,0xdf,0xa3,0x87,0x42,0x82,0x84,0x77,0x65,0x62,0x6d,0x18,0x53,0x80,0x67,0x81,0x00]);
+        Check((await storage.ImportLocalAsync(webm, GameMediaKind.PersonalClip, MediaStorageKind.Managed)).MimeType == "video/webm",
+            "La importación reconoce una cabecera y un segmento WebM acotados");
+        var truncatedWebm = Path.Combine(library.Root, "truncated.webm");
+        await File.WriteAllBytesAsync(truncatedWebm, [0x1a,0x45,0xdf,0xa3,0x87,0x42,0x82,0x84,0x77,0x65,0x62,0x6d,0x18,0x53,0x80,0x67,0x82,0x00]);
+        try { await storage.ImportLocalAsync(truncatedWebm, GameMediaKind.PersonalClip, MediaStorageKind.Managed); throw new Exception("Se aceptó un WebM truncado"); }
+        catch (InvalidDataException) { Check(true, "La importación rechaza un segmento WebM truncado"); }
         using (var cancelled = new CancellationTokenSource())
         {
             cancelled.Cancel();
@@ -45,7 +95,7 @@ internal static partial class Program
             catch (OperationCanceledException) { Check(true, "La importación admite cancelación"); }
         }
         var candidate = new MediaCandidate(GameMediaKind.PromotionalScreenshot, "Fixture", "product", "image", new Uri("https://cdn.test/image.png"), 0);
-        using (var download = new MediaDownloadService(storage, ["cdn.test"], new FakeHandler((request, _) =>
+        using (var download = new MediaDownloadService(storage, "Fixture", ["cdn.test"], uri => uri.AbsolutePath == "/image.png", new FakeHandler((request, _) =>
         {
             Check(request.Headers.Authorization is null, "La descarga no envía credenciales de tiendas");
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(File.ReadAllBytes(original)) };
@@ -54,14 +104,20 @@ internal static partial class Program
             var downloaded = await download.PrepareAsync(candidate, CancellationToken.None);
             Check(downloaded.LocalPath == managed.LocalPath && downloaded.SourceUri is null, "La descarga valida y reutiliza el contenido sin guardar URL temporal");
         }
-        using (var redirect = new MediaDownloadService(storage, ["cdn.test"], new FakeHandler((_, _) =>
+        using (var redirect = new MediaDownloadService(storage, "Fixture", ["cdn.test"], uri => uri.AbsolutePath == "/image.png", new FakeHandler((_, _) =>
             new HttpResponseMessage(HttpStatusCode.Redirect) { Headers = { Location = new Uri("https://outside.test/image.png") } })))
         {
             try { await redirect.PrepareAsync(candidate, CancellationToken.None); throw new Exception("Se aceptó una redirección externa"); }
             catch (InvalidDataException) { Check(true, "La descarga rechaza redirecciones fuera de la lista autorizada"); }
         }
+        using (var redirect = new MediaDownloadService(storage, "Fixture", ["cdn.test"], uri => uri.AbsolutePath == "/image.png", new FakeHandler((_, _) =>
+            new HttpResponseMessage(HttpStatusCode.Redirect) { Headers = { Location = new Uri("https://cdn.test/private") } })))
+        {
+            try { await redirect.PrepareAsync(candidate, CancellationToken.None); throw new Exception("Se aceptó una ruta no autorizada"); }
+            catch (InvalidDataException) { Check(true, "La descarga aplica la política del proveedor también a las redirecciones del mismo servidor"); }
+        }
         using (var cancelTransfer = new CancellationTokenSource())
-        using (var download = new MediaDownloadService(storage, ["cdn.test"], new FakeHandler((_, _) =>
+        using (var download = new MediaDownloadService(storage, "Fixture", ["cdn.test"], uri => uri.AbsolutePath == "/image.png", new FakeHandler((_, _) =>
             new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new CancelOnReadStream(cancelTransfer)) })))
         {
             try { await download.PrepareAsync(candidate, cancelTransfer.Token); throw new Exception("Se ignoró la cancelación durante la descarga"); }
@@ -70,6 +126,52 @@ internal static partial class Program
         Check(Directory.GetFiles(Path.Combine(storageRoot, "Temporary")).Length == 0, "La transferencia cancelada limpia sus archivos temporales");
         var session = TestSession(); var vault = new EpicSessionStore(library.Store); await vault.SaveAsync(session);
         await library.SqlAsync("INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Shared','Windows','steam://rungameid/1','2026-01-01T00:00:00Z'); INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,PlaytimeSeconds) VALUES(1,'Steam','1','steam://rungameid/1',300);");
+        await library.Store.SetMediaSourceAsync(1, "Steam", "1");
+        var sourceContext = await library.Store.CaptureMediaQueryAsync(1, 1, "Steam");
+        await library.Store.SaveMediaAsync(sourceContext, managed,
+            new MediaCandidate(managed.Kind, "Steam", "1", "cover-1", null, 0), true);
+        var old = DateTime.UtcNow.AddDays(-31);
+        File.SetLastWriteTimeUtc(managed.LocalPath!, old);
+        File.SetLastWriteTimeUtc(original, old);
+        var orphan = Path.Combine(storageRoot, "Originals", new string('a', 64) + ".png");
+        File.Copy(original, orphan); File.SetLastWriteTimeUtc(orphan, old);
+        File.SetLastWriteTimeUtc(thumbnail, old);
+        var abandoned = Path.Combine(storageRoot, "Temporary", new string('b', 32) + ".part");
+        await File.WriteAllTextAsync(abandoned, "temporary"); File.SetLastWriteTimeUtc(abandoned, old);
+        await library.SqlAsync("INSERT INTO MediaAssets(Id,Kind,StorageKind,LocalPath,CreatedAtUtc,Availability) VALUES('orphan','PromotionalScreenshot','Managed','$path','2026-01-01T00:00:00Z','LocalReady');".Replace("$path", orphan.Replace("'", "''", StringComparison.Ordinal), StringComparison.Ordinal));
+        Check(await storage.CollectUnreferencedAsync(library.Store) == 3 && !File.Exists(orphan) && !File.Exists(thumbnail) && !File.Exists(abandoned)
+            && File.Exists(managed.LocalPath) && File.Exists(original), "La limpieza conserva medios vinculados y originales personales");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM MediaAssets WHERE Id='orphan' AND LocalPath IS NULL AND Availability='Unavailable';") == 1,
+            "La limpieza reconcilia el estado del activo sin enlaces");
+        var unavailablePath = Path.Combine(library.Root, "missing-media.png");
+        await library.SqlAsync("INSERT INTO MediaAssets(Id,Kind,StorageKind,LocalPath,ContentHash,CreatedAtUtc,Availability) VALUES('missing-test','PromotionalScreenshot','Managed','$path','missing-hash','2026-01-01T00:00:00Z','LocalReady'); INSERT INTO GameMediaLinks(GameId,GameCopyId,AssetId,Provider,ExternalProductId,ProviderMediaId,SortOrder,IsPinned,AssociationRevision) VALUES(1,1,'missing-test','Steam','1','missing',1,0,1);".Replace("$path", unavailablePath.Replace("'", "''", StringComparison.Ordinal), StringComparison.Ordinal));
+        var relocationSnapshot = await library.Store.GetManagedMediaForRelocationAsync(CancellationToken.None);
+        try
+        {
+            await library.Store.CommitMediaRelocationAsync(relocationSnapshot.Identity, newRoot,
+                [new MediaLocationUpdate(managed.Id, managed.LocalPath!, managed.ContentHash!, nextCopy.LocalPath!),
+                 new MediaLocationUpdate("unknown", managed.LocalPath!, "wrong-hash", nextCopy.LocalPath!)], CancellationToken.None);
+            throw new Exception("Se aceptó una referencia multimedia obsoleta");
+        }
+        catch (InvalidOperationException)
+        {
+            Check((await library.Store.GetGameMediaPageAsync(1, 0, 10)).Single(item => item.Asset.Id == managed.Id).Asset.LocalPath == managed.LocalPath,
+                "Una copia obsoleta revierte todas las referencias de la biblioteca");
+        }
+        using (var cancelledRelocation = new CancellationTokenSource())
+        {
+            cancelledRelocation.Cancel();
+            try { await new MediaRelocationService(library.Store).CopyExistingAsync(cancelledRelocation.Token); throw new Exception("Se ignoró la cancelación"); }
+            catch (OperationCanceledException) { Check(true, "La copia de medios puede cancelarse antes de cambiar referencias"); }
+        }
+        var relocation = await new MediaRelocationService(library.Store).CopyExistingAsync();
+        var relocated = await library.Store.GetGameMediaPageAsync(1, 0, 10);
+        Check(relocation.Copied == 1 && relocation.Unavailable == 1 && relocation.PreviousFolders.Contains(Path.Combine(storageRoot, "Originals"))
+            && relocated.Single(item => item.Asset.Id == managed.Id).Asset.LocalPath == nextCopy.LocalPath
+            && File.Exists(managed.LocalPath) && File.Exists(nextCopy.LocalPath),
+            "La copia explícita actualiza referencias y conserva los archivos anteriores para recuperación");
+        Check(relocated.Single(item => item.Asset.Id == "missing-test").Asset.Availability == MediaAvailability.Missing,
+            "La consulta indica un archivo local que ya no está disponible");
         var item = new EpicLibraryItem("ns","cat","app","PUBLIC",null);
         var owned = new EpicOwnedGame(item,"Shared",null);
         var snapshot = new EpicLibrarySnapshot(session.AccountId,[item],[owned],new([],true),0,0);
@@ -141,5 +243,44 @@ internal static partial class Program
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         public override void SetLength(long value) => throw new NotSupportedException();
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    private sealed class FailingWriteStream(Stream inner) : Stream
+    {
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() => inner.Flush();
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new IOException("Synthetic disk full");
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
+            ValueTask.FromException(new IOException("Synthetic disk full"));
+        protected override void Dispose(bool disposing) { if (disposing) inner.Dispose(); base.Dispose(disposing); }
+        public override async ValueTask DisposeAsync() { await inner.DisposeAsync(); GC.SuppressFinalize(this); }
+    }
+
+    private sealed class CancelOnWriteStream(Stream inner, CancellationTokenSource cancellation) : Stream
+    {
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() => inner.Flush();
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            cancellation.Cancel();
+            return ValueTask.FromCanceled(cancellation.Token);
+        }
+        protected override void Dispose(bool disposing) { if (disposing) inner.Dispose(); base.Dispose(disposing); }
+        public override async ValueTask DisposeAsync() { await inner.DisposeAsync(); GC.SuppressFinalize(this); }
     }
 }

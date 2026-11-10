@@ -4013,4 +4013,89 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="T_7f627aecaa187639f51d" xml:space="preserve"><value>Edit options</value></data>
   <data name="T_acdbbcfc01aa46024d6f" xml:space="preserve"><value>Group games</value></data>
   <data name="T_5dd5faa63f19151e7aff" xml:space="preserve"><value>Split</value></data>
+  <data name="MediaFolderTitle" xml:space="preserve"><value>Media files folder</value></data>
+  <data name="MediaFolderDescription" xml:space="preserve"><value>New managed media uses this folder. Existing files stay where they are until you copy them. Library backups do not include these media files.</value></data>
+  <data name="MediaCopyExisting" xml:space="preserve"><value>Copy existing media</value></data>
+  <data name="MediaCopyCancel" xml:space="preserve"><value>Cancel copy</value></data>
+  <data name="T_8ed0d9cf84baf42507d6" xml:space="preserve"><value>Media sources</value></data>
+  <data name="T_7d798a839276d7b30e56" xml:space="preserve"><value>IGDB association</value></data>
+  <data name="T_dae409d41e24dc6c88dc" xml:space="preserve"><value>No approved association</value></data>
+  <data name="T_a6488317844df8e69e07" xml:space="preserve"><value>Steam media source</value></data>
+  <data name="T_5b3d271d52a7f91be930" xml:space="preserve"><value>The source is saved when you press the button and used for future requests.</value></data>
+  <data name="T_2791fb0e1f1bb3865ac7" xml:space="preserve"><value>Save Steam source</value></data>
+  <data name="T_a34fb7f000d1f89dbc80" xml:space="preserve"><value>Steam source saved.</value></data>
+  <data name="T_09c00238385688e5fbd1" xml:space="preserve"><value>Linked media</value></data>
+  <data name="T_20a6b1aac1f8feb06ab6" xml:space="preserve"><value>No linked media.</value></data>
+  <data name="T_7b5adb5e7f54955d2a6b" xml:space="preserve"><value>Promotional screenshot</value></data>
+  <data name="T_ee680dc61b432554055a" xml:space="preserve"><value>Trailer</value></data>
+  <data name="T_c3b8cbd624859c73bf93" xml:space="preserve"><value>Personal screenshot</value></data>
+  <data name="T_c74101713272c095714a" xml:space="preserve"><value>Personal clip</value></data>
+  <data name="T_27c5269a9a5083710270" xml:space="preserve"><value>Remote only</value></data>
+  <data name="T_003cb16205827f027fe5" xml:space="preserve"><value>Missing</value></data>
+  <data name="T_b781f6bd9b98e43d557b" xml:space="preserve"><value>Unavailable</value></data>
+  <data name="T_3a7900b566d1cacb7408" xml:space="preserve"><value>Pinned</value></data>
+  <data name="T_73b9189b6c6ef693f13b" xml:space="preserve"><value>Location</value></data>
+  <data name="T_051fec278efa0ace25a6" xml:space="preserve"><value>Icon</value></data>
+  <data name="T_cb3c2700ea37556c0750" xml:space="preserve"><value>Showing the first 100 media items.</value></data>
+  <data name="T_7223040bcf4bb57c8159" xml:space="preserve"><value>Available managed media will be copied to the selected folder and their references updated. Previous files remain for recovery, and copying may use additional space. Continue?</value></data>
+  <data name="T_24df48a314fda39e424f" xml:space="preserve"><value>Copy existing media</value></data>
+  <data name="T_1585d069b9fb261ddcbf" xml:space="preserve"><value>Copy media</value></data>
+  <data name="T_9efb9690e75ed3ecd248" xml:space="preserve"><value>Copying existing media…</value></data>
+  <data name="T_60757b9e8df088640801" xml:space="preserve"><value>Copied: {0} · Already in folder: {1} · Unavailable: {2}</value></data>
+  <data name="T_6c78eeb82a33566f60cb" xml:space="preserve"><value>Media could not be copied; previous references have been preserved.</value></data>
+  <data name="T_8b0be61cb6dbcd16f7e2" xml:space="preserve"><value>Could not copy media</value></data>
+  <data name="T_6a202f9b80d0bc855b75" xml:space="preserve"><value>Copy cancelled; previous references have been preserved.</value></data>
+  <data name="T_9f78f104c0a23699259c" xml:space="preserve"><value>Previous files kept in:</value></data>
+  <data name="T_5996c10b38a0dae93896" xml:space="preserve"><value>The library changed while preparing media.</value></data>
+  <data name="T_0d5ab83850657f00caa3" xml:space="preserve"><value>The library changed while copying media.</value></data>
+  <data name="T_caaeb66f761fa58cc52d" xml:space="preserve"><value>The media folder changed while copying.</value></data>
+  <data name="T_796e643b1cffc2c482c9" xml:space="preserve"><value>A copied media file is missing.</value></data>
+  <data name="T_d6fe8819dce513d86444" xml:space="preserve"><value>A media item changed while copying; try again.</value></data>
+  <data name="T_db926fbafb243e6f087e" xml:space="preserve"><value>The IGDB association is managed in metadata.</value></data>
+  <data name="T_1349fe454577d5108ed4" xml:space="preserve"><value>The product does not match a Steam copy of this game.</value></data>
+  <data name="T_be32bd304e2aa38c1224" xml:space="preserve"><value>The library changed during the request.</value></data>
+  <data name="T_dc6dccd6e2a2929e4fd2" xml:space="preserve"><value>The media item does not match the selected association.</value></data>
+  <data name="T_25bb7d1360cb1609eac8" xml:space="preserve"><value>The local media file is unavailable.</value></data>
+  <data name="T_799a6edbebbebb1d38dd" xml:space="preserve"><value>The library changed while preparing the media item.</value></data>
+  <data name="T_8fd63a0f7ef9fff5f437" xml:space="preserve"><value>The association changed while preparing the media item.</value></data>
+  <data name="T_6e89a02714766003f66a" xml:space="preserve"><value>There is no compatible media item to link.</value></data>
+  <data name="T_b6e7b407f59fa09ca924" xml:space="preserve"><value>The media file is no longer available.</value></data>
+  <data name="T_0d044f5a66e9a642de41" xml:space="preserve"><value>This game has no confirmed media source.</value></data>
+  <data name="T_6a3841abed6297f2f95f" xml:space="preserve"><value>This game has no confirmed Steam copy.</value></data>
+  <data name="T_41eeb19b83301847bb96" xml:space="preserve"><value>Choose a Steam copy to request its media.</value></data>
+  <data name="T_f014b4ca4f41c78c2bd2" xml:space="preserve"><value>The copy no longer belongs to this game or source.</value></data>
+  <data name="T_071cd753e8978235f225" xml:space="preserve"><value>The selected folder does not exist.</value></data>
+  <data name="T_b44c0d7094b7aefa4acb" xml:space="preserve"><value>A media file changed or is damaged; references were not changed.</value></data>
+  <data name="T_228c73cbec4f891e5384" xml:space="preserve"><value>The image content cannot be checked.</value></data>
+  <data name="T_2f33396fc22196330dfb" xml:space="preserve"><value>The file does not contain a valid image.</value></data>
+  <data name="T_64f1eb864f88bc98754b" xml:space="preserve"><value>The image dimensions are not allowed.</value></data>
+  <data name="T_6d66f586d2bf3a0128d7" xml:space="preserve"><value>Use a PNG, JPEG, BMP, or GIF image.</value></data>
+  <data name="T_39ef17c57689449086dc" xml:space="preserve"><value>The configured media quota has no space remaining.</value></data>
+  <data name="T_c7953a1ee63e47db14a2" xml:space="preserve"><value>The file exceeds the allowed limit or is empty.</value></data>
+  <data name="T_09d67b8760293544451f" xml:space="preserve"><value>The file exceeds the allowed limit.</value></data>
+  <data name="T_139da295d9ec60940b4b" xml:space="preserve"><value>The file is empty.</value></data>
+  <data name="T_4894e5f8aa8277ea4f22" xml:space="preserve"><value>The managed file cannot be a filesystem link.</value></data>
+  <data name="T_03e289b61bfad34fefda" xml:space="preserve"><value>The existing managed file does not match its identifier.</value></data>
+  <data name="T_532805c48be4201c0aa4" xml:space="preserve"><value>The media folder contains an unexpected filesystem link.</value></data>
+  <data name="T_fd94bd13066c23a77ed1" xml:space="preserve"><value>The video is incomplete.</value></data>
+  <data name="T_b3284cbca4dfd712593d" xml:space="preserve"><value>The video container is not allowed.</value></data>
+  <data name="T_6a79bbeb65bee6be35d2" xml:space="preserve"><value>The MP4 video has an incomplete structure.</value></data>
+  <data name="T_ca9c81bf9d3fe2605ec3" xml:space="preserve"><value>The MP4 video header is missing.</value></data>
+  <data name="T_ca020d316869c1a7d461" xml:space="preserve"><value>The MP4 video does not contain complete data.</value></data>
+  <data name="T_e1398808fde0f9d50b67" xml:space="preserve"><value>The WebM header is incomplete.</value></data>
+  <data name="T_9852215aae588b9b80eb" xml:space="preserve"><value>The file does not declare the WebM format.</value></data>
+  <data name="T_b00d9532c3422257eac5" xml:space="preserve"><value>The WebM video is incomplete.</value></data>
+  <data name="T_0881e188d52ca77423f4" xml:space="preserve"><value>The WebM video segment is missing.</value></data>
+  <data name="T_5bb2445a7549a25d8ac8" xml:space="preserve"><value>The WebM video segment is incomplete.</value></data>
+  <data name="T_eca6080902467bae9c21" xml:space="preserve"><value>The WebM size is invalid.</value></data>
+  <data name="T_1bddfad678c4f41d91fe" xml:space="preserve"><value>The WebM size is incomplete.</value></data>
+  <data name="T_42c24ad47e3fdbd82e56" xml:space="preserve"><value>The media folder is not an absolute path.</value></data>
+  <data name="T_6dda7f3dddd4708579e0" xml:space="preserve"><value>The media folder cannot traverse filesystem links.</value></data>
+  <data name="T_7f2fb8c7c8fec5191bfc" xml:space="preserve"><value>The game source changed during the request.</value></data>
+  <data name="T_2eea9cb5ddefc3e33fe5" xml:space="preserve"><value>The response contains media for another product.</value></data>
+  <data name="T_931039b64c9ac163b4d5" xml:space="preserve"><value>Too many media redirects.</value></data>
+  <data name="T_7eabe3d6f04ab22faa92" xml:space="preserve"><value>The media file exceeds the allowed limit.</value></data>
+  <data name="T_936a75fcd0a590ea4552" xml:space="preserve"><value>The media file is empty.</value></data>
+  <data name="T_904fc3ddb70284408c7d" xml:space="preserve"><value>The media file could not be downloaded.</value></data>
+  <data name="T_7a41651ea1835b1a8df9" xml:space="preserve"><value>The media address does not belong to an authorized server.</value></data>
 </root>

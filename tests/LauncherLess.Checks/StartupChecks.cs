@@ -60,6 +60,46 @@ internal static partial class Program
         var deadline = DateTime.UtcNow.AddSeconds(20);
         while (vm.IsLoading && DateTime.UtcNow < deadline) await Task.Delay(50);
         Check(window.IsVisible && !vm.IsLoading, "La ventana principal se muestra con una biblioteca vacía");
+        vm.SelectedPageIndex = 2;
+        var settingsPages = (System.Windows.Controls.StackPanel)window.FindName("SettingsCategoryPages");
+        foreach (FrameworkElement page in settingsPages.Children)
+            page.Visibility = Equals(page.Tag, "storage") ? Visibility.Visible : Visibility.Collapsed;
+        var mediaFolder = (System.Windows.Controls.TextBox)window.FindName("MediaFolderInput");
+        var mediaDescription = (System.Windows.Controls.TextBlock)window.FindName("MediaFolderDescription");
+        var copyMedia = (System.Windows.Controls.Button)window.FindName("CopyExistingMediaButton");
+        var cancelMedia = (System.Windows.Controls.Button)window.FindName("CancelMediaCopyButton");
+        var mediaCopyStatus = (System.Windows.Controls.TextBlock)window.FindName("MediaRelocationStatus");
+        Directory.CreateDirectory("artifacts/media-settings");
+        foreach (var (language, width, height) in new[] { ("en-US", 1080, 700), ("es-ES", 1440, 900) })
+        {
+            LocalizationService.SetLanguage(language);
+            window.Width = width; window.Height = height;
+            window.UpdateLayout(); mediaFolder.BringIntoView();
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
+            Check(mediaFolder.IsVisible && mediaFolder.IsReadOnly && !string.IsNullOrWhiteSpace(mediaFolder.Text)
+                && mediaDescription.IsVisible && mediaDescription.Text.Length > 0 && copyMedia.IsVisible && copyMedia.IsEnabled
+                && cancelMedia.Visibility == Visibility.Collapsed,
+                "La carpeta de medios y su explicación están disponibles en " + language);
+            var root = (FrameworkElement)window.Content;
+            var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            image.Render(root);
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+            using var output = File.Create($"artifacts/media-settings/{language}-{width}.png"); encoder.Save(output);
+            if (language == "en-US")
+            {
+                cancelMedia.Visibility = Visibility.Visible; mediaCopyStatus.Visibility = Visibility.Visible;
+                mediaCopyStatus.Text = LocalizationService.Translate("Copiando medios existentes…");
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
+                Check(cancelMedia.IsVisible && cancelMedia.IsTabStop && mediaCopyStatus.IsVisible,
+                    "La copia muestra una acción de cancelación accesible por teclado");
+                var copyingImage = new System.Windows.Media.Imaging.RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                copyingImage.Render(root);
+                var copyingEncoder = new System.Windows.Media.Imaging.PngBitmapEncoder(); copyingEncoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(copyingImage));
+                using var copyingOutput = File.Create("artifacts/media-settings/copying-en-US.png"); copyingEncoder.Save(copyingOutput);
+                cancelMedia.Visibility = Visibility.Collapsed; mediaCopyStatus.Visibility = Visibility.Collapsed;
+            }
+        }
+        LocalizationService.SetLanguage("en-US");
         foreach (var page in new[] { 0, 1, 4 })
         {
             vm.SelectedPageIndex = page;

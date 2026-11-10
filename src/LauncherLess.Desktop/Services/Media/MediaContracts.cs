@@ -19,6 +19,9 @@ public sealed record GameMediaLink(
     string ExternalProductId, string? ProviderMediaId, int SortOrder, bool IsPinned,
     long AssociationRevision);
 
+public sealed record GameMediaEntry(GameMediaLink Link, MediaAsset Asset);
+public sealed record MediaSourceBinding(string Provider, string ExternalProductId, long Revision, DateTimeOffset ConfirmedAtUtc);
+
 public sealed record MediaQueryContext(
     string LibraryIdentity, long GameId, long? GameCopyId, string Provider,
     string ExternalProductId, long AssociationRevision);

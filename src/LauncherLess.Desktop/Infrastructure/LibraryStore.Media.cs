@@ -4,8 +4,105 @@ using System.Globalization;
 
 namespace LauncherLess.Desktop.Infrastructure;
 
+internal sealed record ManagedMediaLocation(string AssetId, GameMediaKind Kind, string? LocalPath, string? ContentHash, MediaAvailability Availability);
+internal sealed record MediaLocationUpdate(string AssetId, string OldPath, string Hash, string NewPath);
+
 public sealed partial class LibraryStore
 {
+    internal async Task<(string Identity, IReadOnlyList<ManagedMediaLocation> Assets)> GetManagedMediaForRelocationAsync(CancellationToken ct)
+    {
+        var identity = await GetMetadataLibraryIdentityAsync(ct);
+        await using var connection = await OpenAsync(ct);
+        await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        if (!string.Equals(identity, await ReadMetadataLibraryIdentityAsync(connection, tx, ct), StringComparison.Ordinal))
+            throw new InvalidOperationException("La biblioteca cambió durante la preparación de los medios.");
+        var assets = new List<ManagedMediaLocation>();
+        await using var query = connection.CreateCommand(); query.Transaction = tx;
+        query.CommandText = "SELECT Id,Kind,LocalPath,ContentHash,Availability FROM MediaAssets a WHERE StorageKind='Managed' AND Availability IN ('LocalReady','Missing') AND EXISTS(SELECT 1 FROM GameMediaLinks l WHERE l.AssetId=a.Id) ORDER BY Id;";
+        await using (var reader = await query.ExecuteReaderAsync(ct))
+            while (await reader.ReadAsync(ct))
+                assets.Add(new ManagedMediaLocation(reader.GetString(0), Enum.Parse<GameMediaKind>(reader.GetString(1)),
+                    reader.IsDBNull(2) ? null : reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3), Enum.Parse<MediaAvailability>(reader.GetString(4))));
+        await tx.CommitAsync(ct);
+        return (identity, assets);
+    }
+
+    internal async Task CommitMediaRelocationAsync(string identity, string destinationRoot, IReadOnlyList<MediaLocationUpdate> updates, CancellationToken ct)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        await LockMediaWriterAsync(connection, tx, ct);
+        if (!string.Equals(identity, await ReadMetadataLibraryIdentityAsync(connection, tx, ct), StringComparison.Ordinal))
+            throw new InvalidOperationException("La biblioteca cambió durante la copia de medios.");
+        var savedRoot = await ScalarAsync(connection, tx, "SELECT Value FROM Preferences WHERE Key=$key;", ct,
+            ("$key", MediaStorageSettings.RootPreference)) as string;
+        var currentRoot = string.IsNullOrWhiteSpace(savedRoot) ? MediaStorageSettings.DefaultRoot(this) : savedRoot;
+        if (!string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(currentRoot)), destinationRoot, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("La carpeta de medios cambió durante la copia.");
+        foreach (var item in updates)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!File.Exists(item.NewPath)) throw new IOException("Falta un archivo multimedia copiado.");
+            await using var update = connection.CreateCommand(); update.Transaction = tx;
+            update.CommandText = "UPDATE MediaAssets SET LocalPath=$new WHERE Id=$id AND LocalPath=$old AND ContentHash=$hash AND StorageKind='Managed' AND Availability='LocalReady' AND EXISTS(SELECT 1 FROM GameMediaLinks l WHERE l.AssetId=MediaAssets.Id);";
+            update.Parameters.AddWithValue("$new", item.NewPath); update.Parameters.AddWithValue("$id", item.AssetId);
+            update.Parameters.AddWithValue("$old", item.OldPath); update.Parameters.AddWithValue("$hash", item.Hash);
+            if (await update.ExecuteNonQueryAsync(ct) != 1) throw new InvalidOperationException("Un medio cambió durante la copia; vuelve a intentarlo.");
+        }
+        ct.ThrowIfCancellationRequested();
+        await tx.CommitAsync(CancellationToken.None);
+    }
+    public async Task<IReadOnlyList<MediaSourceBinding>> GetMediaSourcesAsync(long gameId, CancellationToken ct = default)
+    {
+        var result = new List<MediaSourceBinding>();
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Provider,ExternalProductId,Revision,ConfirmedAtUtc FROM MediaSourceBindings WHERE GameId=$game ORDER BY Provider;";
+        command.Parameters.AddWithValue("$game", gameId);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+            result.Add(new MediaSourceBinding(reader.GetString(0), reader.GetString(1), reader.GetInt64(2), DateTimeOffset.Parse(reader.GetString(3), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)));
+        return result;
+    }
+
+    public async Task<IReadOnlyList<GameMediaEntry>> GetGameMediaPageAsync(long gameId, int offset, int limit, CancellationToken ct = default)
+    {
+        if (offset < 0) throw new ArgumentOutOfRangeException(nameof(offset));
+        if (limit is < 1 or > 101) throw new ArgumentOutOfRangeException(nameof(limit));
+        var result = new List<GameMediaEntry>();
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT l.Id,l.GameId,l.GameCopyId,l.AssetId,l.Provider,l.ExternalProductId,l.ProviderMediaId,l.SortOrder,l.IsPinned,l.AssociationRevision,
+                   a.Kind,a.StorageKind,a.LocalPath,a.SourceUri,a.ContentHash,a.MimeType,a.SizeBytes,a.Width,a.Height,a.DurationMilliseconds,a.CreatedAtUtc,a.Availability
+            FROM GameMediaLinks l JOIN MediaAssets a ON a.Id=l.AssetId WHERE l.GameId=$game ORDER BY l.SortOrder,l.Id LIMIT $limit OFFSET $offset;
+            """;
+        command.Parameters.AddWithValue("$game", gameId);
+        command.Parameters.AddWithValue("$limit", limit); command.Parameters.AddWithValue("$offset", offset);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var link = new GameMediaLink(reader.GetInt64(0), reader.GetInt64(1), reader.IsDBNull(2) ? null : reader.GetInt64(2), reader.GetString(3),
+                reader.GetString(4), reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6), reader.GetInt32(7), reader.GetInt64(8) != 0, reader.GetInt64(9));
+            Uri? uri = null;
+            if (!reader.IsDBNull(13)) Uri.TryCreate(reader.GetString(13), UriKind.Absolute, out uri);
+            var localPath = reader.IsDBNull(12) ? null : reader.GetString(12);
+            var storageKind = Enum.Parse<MediaStorageKind>(reader.GetString(11));
+            var availability = Enum.Parse<MediaAvailability>(reader.GetString(21));
+            if (availability == MediaAvailability.LocalReady && (string.IsNullOrWhiteSpace(localPath) || !File.Exists(localPath)))
+                availability = MediaAvailability.Missing;
+            else if (storageKind == MediaStorageKind.ExternalReference && availability == MediaAvailability.Missing
+                && !string.IsNullOrWhiteSpace(localPath) && File.Exists(localPath)) availability = MediaAvailability.LocalReady;
+            var asset = new MediaAsset(link.AssetId, Enum.Parse<GameMediaKind>(reader.GetString(10)), storageKind,
+                localPath, uri, reader.IsDBNull(14) ? null : reader.GetString(14), reader.IsDBNull(15) ? null : reader.GetString(15),
+                reader.IsDBNull(16) ? null : reader.GetInt64(16), reader.IsDBNull(17) ? null : reader.GetInt32(17), reader.IsDBNull(18) ? null : reader.GetInt32(18),
+                reader.IsDBNull(19) ? null : reader.GetInt64(19), DateTimeOffset.Parse(reader.GetString(20), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                availability);
+            result.Add(new GameMediaEntry(link, asset));
+        }
+        return result;
+    }
+
     public async Task<long> SetMediaSourceAsync(long gameId, string provider, string productId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(provider);
@@ -58,10 +155,11 @@ public sealed partial class LibraryStore
         ArgumentNullException.ThrowIfNull(candidate);
         if (candidate.Kind != asset.Kind || candidate.Provider != context.Provider || candidate.ExternalProductId != context.ExternalProductId)
             throw new ArgumentException("El medio no corresponde a la asociación seleccionada.");
-        if (asset.Availability == MediaAvailability.LocalReady && (string.IsNullOrWhiteSpace(asset.LocalPath) || !Path.IsPathFullyQualified(asset.LocalPath) || !File.Exists(asset.LocalPath)))
-            throw new ArgumentException("El medio local no está disponible.");
         await using var connection = await OpenAsync(ct);
         await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        await LockMediaWriterAsync(connection, tx, ct);
+        if (asset.Availability == MediaAvailability.LocalReady && (string.IsNullOrWhiteSpace(asset.LocalPath) || !Path.IsPathFullyQualified(asset.LocalPath) || !File.Exists(asset.LocalPath)))
+            throw new ArgumentException("El medio local no está disponible.");
         if (!string.Equals(context.LibraryIdentity, await ReadMetadataLibraryIdentityAsync(connection, tx, ct), StringComparison.Ordinal))
             throw new InvalidOperationException("La biblioteca cambió durante la preparación del medio.");
         var (product, revision) = await ReadMediaSourceAsync(connection, tx, context.GameId, context.GameCopyId, context.Provider, ct);
@@ -111,11 +209,22 @@ public sealed partial class LibraryStore
             throw new ArgumentException("El medio no corresponde a la asociación seleccionada.");
         await using var connection = await OpenAsync(ct);
         await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        await LockMediaWriterAsync(connection, tx, ct);
         if (!string.Equals(context.LibraryIdentity, await ReadMetadataLibraryIdentityAsync(connection, tx, ct), StringComparison.Ordinal))
             throw new InvalidOperationException("La biblioteca cambió durante la preparación del medio.");
         var (product, revision) = await ReadMediaSourceAsync(connection, tx, context.GameId, context.GameCopyId, context.Provider, ct);
         if (product != context.ExternalProductId || revision != context.AssociationRevision)
             throw new InvalidOperationException("La asociación cambió durante la preparación del medio.");
+        await using (var readAsset = connection.CreateCommand())
+        {
+            readAsset.Transaction = tx;
+            readAsset.CommandText = "SELECT LocalPath,Availability FROM MediaAssets WHERE Id=$id AND Kind=$kind;";
+            readAsset.Parameters.AddWithValue("$id", assetId); readAsset.Parameters.AddWithValue("$kind", candidate.Kind.ToString());
+            await using var reader = await readAsset.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct)) throw new InvalidOperationException("No existe un medio compatible para vincular.");
+            if (reader.GetString(1) == "LocalReady" && (reader.IsDBNull(0) || !File.Exists(reader.GetString(0))))
+                throw new InvalidOperationException("El archivo del medio ya no está disponible.");
+        }
         await using var insert = connection.CreateCommand(); insert.Transaction = tx;
         insert.CommandText = """
             INSERT INTO GameMediaLinks(GameId,GameCopyId,AssetId,Provider,ExternalProductId,ProviderMediaId,SortOrder,IsPinned,AssociationRevision)
@@ -138,6 +247,42 @@ public sealed partial class LibraryStore
         return Convert.ToInt64(value, CultureInfo.InvariantCulture);
     }
 
+    internal async Task<int> WithManagedMediaReferencesLockedAsync(Func<IReadOnlySet<string>, CancellationToken, IReadOnlyList<string>> collect, CancellationToken ct)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        await LockMediaWriterAsync(connection, tx, ct);
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using (var query = connection.CreateCommand())
+        {
+            query.Transaction = tx;
+            query.CommandText = "SELECT LocalPath FROM MediaAssets a WHERE StorageKind='Managed' AND LocalPath IS NOT NULL AND EXISTS(SELECT 1 FROM GameMediaLinks l WHERE l.AssetId=a.Id);";
+            await using var reader = await query.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                var path = reader.GetString(0);
+                if (Path.IsPathFullyQualified(path)) paths.Add(Path.GetFullPath(path));
+            }
+        }
+        var removed = collect(paths, ct);
+        foreach (var path in removed)
+        {
+            await using var update = connection.CreateCommand(); update.Transaction = tx;
+            update.CommandText = "UPDATE MediaAssets SET LocalPath=NULL,Availability=CASE WHEN SourceUri IS NULL THEN 'Unavailable' ELSE 'RemoteOnly' END WHERE StorageKind='Managed' AND LocalPath=$path AND NOT EXISTS(SELECT 1 FROM GameMediaLinks l WHERE l.AssetId=MediaAssets.Id);";
+            update.Parameters.AddWithValue("$path", path);
+            await update.ExecuteNonQueryAsync(CancellationToken.None);
+        }
+        await tx.CommitAsync(CancellationToken.None);
+        return removed.Count;
+    }
+
+    private static async Task LockMediaWriterAsync(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand(); command.Transaction = tx;
+        command.CommandText = "UPDATE Preferences SET Value=Value WHERE Key='metadata.libraryIdentity';";
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
     private static async Task<(string Product, long Revision)> ReadMediaSourceAsync(SqliteConnection connection, SqliteTransaction tx,
         long gameId, long? copyId, string provider, CancellationToken ct)
     {
@@ -145,12 +290,25 @@ public sealed partial class LibraryStore
         command.Transaction = tx;
         command.CommandText = provider == "IGDB"
             ? "SELECT AssociatedExternalId,Revision FROM GameMetadata WHERE GameId=$game AND AssociatedProvider='IGDB' AND AssociatedExternalId IS NOT NULL;"
-            : "SELECT ExternalProductId,Revision FROM MediaSourceBindings WHERE GameId=$game AND Provider=$provider;";
+            : "SELECT ExternalProductId,Revision FROM MediaSourceBindings b WHERE GameId=$game AND Provider=$provider AND ($provider<>'Steam' OR EXISTS(SELECT 1 FROM GameCopies c WHERE c.GameId=b.GameId AND c.Store='Steam' AND c.ExternalId=b.ExternalProductId AND c.IsRetired=0));";
         command.Parameters.AddWithValue("$game", gameId);
         command.Parameters.AddWithValue("$provider", provider);
         await using var reader = await command.ExecuteReaderAsync(ct);
-        if (!await reader.ReadAsync(ct)) throw new InvalidOperationException("No existe una fuente confirmada para este juego.");
-        var product = reader.GetString(0); var revision = reader.GetInt64(1);
+        string product; long revision;
+        if (await reader.ReadAsync(ct)) { product = reader.GetString(0); revision = reader.GetInt64(1); }
+        else
+        {
+            await reader.DisposeAsync();
+            if (provider != "Steam") throw new InvalidOperationException("No existe una fuente confirmada para este juego.");
+            await using var fallback = connection.CreateCommand(); fallback.Transaction = tx;
+            fallback.CommandText = "SELECT ExternalId FROM GameCopies WHERE GameId=$game AND Store='Steam' AND IsRetired=0 AND ExternalId<>'' AND ($copy IS NULL OR Id=$copy) ORDER BY Id LIMIT 2;";
+            fallback.Parameters.AddWithValue("$game", gameId); fallback.Parameters.AddWithValue("$copy", (object?)copyId ?? DBNull.Value);
+            await using var copies = await fallback.ExecuteReaderAsync(ct);
+            if (!await copies.ReadAsync(ct)) throw new InvalidOperationException("No existe una copia Steam confirmada para este juego.");
+            product = copies.GetString(0);
+            if (await copies.ReadAsync(ct)) throw new InvalidOperationException("Elige una copia Steam para consultar sus medios.");
+            revision = 0;
+        }
         await reader.DisposeAsync();
         if (copyId is not null)
         {

@@ -10,15 +10,20 @@ public sealed class MediaDownloadService : IMediaTransferService, IDisposable
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> TransferGates = new(StringComparer.OrdinalIgnoreCase);
     private readonly MediaFileStore _storage;
     private readonly HashSet<string> _allowedHosts;
+    private readonly string _provider;
+    private readonly Func<Uri, bool> _providerUriPolicy;
     private readonly HttpClient _http;
     private readonly SemaphoreSlim _gate;
 
-    public MediaDownloadService(MediaFileStore storage, IEnumerable<string> allowedHosts)
-        : this(storage, allowedHosts, new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { }
+    public MediaDownloadService(MediaFileStore storage, string provider, IEnumerable<string> allowedHosts, Func<Uri, bool> providerUriPolicy)
+        : this(storage, provider, allowedHosts, providerUriPolicy, new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { }
 
-    internal MediaDownloadService(MediaFileStore storage, IEnumerable<string> allowedHosts, HttpMessageHandler handler)
+    internal MediaDownloadService(MediaFileStore storage, string provider, IEnumerable<string> allowedHosts, Func<Uri, bool> providerUriPolicy, HttpMessageHandler handler)
     {
         _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
+        _provider = provider;
+        _providerUriPolicy = providerUriPolicy ?? throw new ArgumentNullException(nameof(providerUriPolicy));
         _allowedHosts = new HashSet<string>(allowedHosts ?? throw new ArgumentNullException(nameof(allowedHosts)), StringComparer.OrdinalIgnoreCase);
         if (_allowedHosts.Count == 0) throw new ArgumentException("Se requiere al menos un servidor autorizado.", nameof(allowedHosts));
         _http = new HttpClient(handler, disposeHandler: true) { Timeout = TimeSpan.FromSeconds(60) };
@@ -31,6 +36,7 @@ public sealed class MediaDownloadService : IMediaTransferService, IDisposable
     private async Task<MediaAsset> PrepareCoreAsync(MediaCandidate candidate, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(candidate);
+        if (candidate.Provider != _provider) throw new ArgumentException("El medio pertenece a otro proveedor.", nameof(candidate));
         var uri = candidate.SourceUri ?? throw new ArgumentException("El medio no tiene una dirección de descarga.");
         ValidateUri(uri);
         await _gate.WaitAsync(ct);
@@ -77,7 +83,8 @@ public sealed class MediaDownloadService : IMediaTransferService, IDisposable
     private void ValidateUri(Uri uri)
     {
         if (!uri.IsAbsoluteUri || uri.Scheme != Uri.UriSchemeHttps || uri.Port != 443 || uri.HostNameType != UriHostNameType.Dns
-            || !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Fragment) || !_allowedHosts.Contains(uri.IdnHost))
+            || !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Fragment) || !_allowedHosts.Contains(uri.IdnHost)
+            || !_providerUriPolicy(uri))
             throw new InvalidDataException("La dirección de medios no pertenece a un servidor autorizado.");
     }
 

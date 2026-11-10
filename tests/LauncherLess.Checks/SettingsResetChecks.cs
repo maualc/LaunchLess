@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Media;
 using Microsoft.Data.Sqlite;
 
 internal static partial class Program
@@ -37,7 +38,8 @@ internal static partial class Program
         await reset.ResetAsync();
         Check(await library.Store.GetPreferenceAsync("appearance.surfacePalette") == "charcoal"
             && await library.Store.GetPreferenceAsync("sync.enabled") == "true"
-            && await library.Store.GetPreferenceAsync("downloads.speedLimitBytesPerSecond") == "0",
+            && await library.Store.GetPreferenceAsync("downloads.speedLimitBytesPerSecond") == "0"
+            && await library.Store.GetPreferenceAsync(MediaStorageSettings.RootPreference) == MediaStorageSettings.DefaultRoot(library.Store),
             "El restablecimiento aplica los valores predeterminados en una transacción");
         Check(await library.Store.GetPreferenceAsync("synthetic.preserved") == "keep"
             && await library.ScalarAsync("SELECT COUNT(*) FROM Games;") == 0,

@@ -1,23 +1,99 @@
 using LauncherLess.Desktop.Infrastructure;
+using System.Runtime.CompilerServices;
 
 namespace LauncherLess.Desktop.Services.Media;
 
 public sealed class MediaCatalogService(LibraryStore store)
 {
+    private static readonly ConditionalWeakTable<LibraryStore, QueryCoordinator> QueryCoordinators = new();
+
+    public Task<IReadOnlyList<MediaSourceBinding>> GetSourcesAsync(long gameId, CancellationToken cancellationToken = default) =>
+        Task.Run(() => store.GetMediaSourcesAsync(gameId, cancellationToken), cancellationToken);
+
+    public Task<IReadOnlyList<GameMediaEntry>> GetPageAsync(long gameId, int offset, int limit, CancellationToken cancellationToken = default) =>
+        Task.Run(() => store.GetGameMediaPageAsync(gameId, offset, limit, cancellationToken), cancellationToken);
+
+    public Task<long> SetSourceAsync(long gameId, string provider, string productId, CancellationToken cancellationToken = default) =>
+        Task.Run(() => store.SetMediaSourceAsync(gameId, provider, productId, cancellationToken), cancellationToken);
+
+    public Task<MediaQueryContext> CaptureQueryAsync(long gameId, long? copyId, string provider, CancellationToken cancellationToken = default) =>
+        Task.Run(() => store.CaptureMediaQueryAsync(gameId, copyId, provider, cancellationToken), cancellationToken);
+
     public Task<IReadOnlyList<MediaCandidate>> FindCandidatesAsync(
         MediaQueryContext context, IGameMediaProvider provider, CancellationToken cancellationToken = default) =>
         Task.Run(async () =>
         {
-            var candidates = await provider.FindCandidatesAsync(context, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            var current = await store.CaptureMediaQueryAsync(context.GameId, context.GameCopyId, context.Provider, cancellationToken);
-            if (current != context) throw new InvalidOperationException("La fuente del juego cambió durante la consulta.");
-            if (candidates.Any(candidate => candidate.Provider != context.Provider || candidate.ExternalProductId != context.ExternalProductId))
-                throw new InvalidDataException("La respuesta contiene medios de otro producto.");
-            return candidates;
+            await EnsureCurrentAsync(context, cancellationToken);
+            var coordinator = QueryCoordinators.GetValue(store, static _ => new QueryCoordinator());
+            await coordinator.ProviderQueries.WaitAsync(cancellationToken);
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await EnsureCurrentAsync(context, cancellationToken);
+                if (coordinator.HasRecentAbsence(context)) return Array.Empty<MediaCandidate>();
+
+                var candidates = await provider.FindCandidatesAsync(context, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                await EnsureCurrentAsync(context, cancellationToken);
+                if (candidates.Any(candidate => candidate.Provider != context.Provider || candidate.ExternalProductId != context.ExternalProductId))
+                    throw new InvalidDataException("La respuesta contiene medios de otro producto.");
+                if (candidates.Count == 0) coordinator.RememberAbsence(context);
+                return candidates;
+            }
+            finally
+            {
+                coordinator.ProviderQueries.Release();
+            }
         }, cancellationToken);
+
+    private async Task EnsureCurrentAsync(MediaQueryContext context, CancellationToken cancellationToken)
+    {
+        var current = await store.CaptureMediaQueryAsync(context.GameId, context.GameCopyId, context.Provider, cancellationToken);
+        if (current != context) throw new InvalidOperationException("La fuente del juego cambió durante la consulta.");
+    }
 
     public Task<long> SaveAsync(MediaQueryContext context, MediaAsset asset, MediaCandidate candidate, bool pinned,
         CancellationToken cancellationToken = default) =>
         Task.Run(() => store.SaveMediaAsync(context, asset, candidate, pinned, cancellationToken), cancellationToken);
+
+    private sealed class QueryCoordinator
+    {
+        private static readonly TimeSpan NegativeCacheDuration = TimeSpan.FromHours(24);
+        private const int MaximumNegativeEntries = 1024;
+        private readonly object _cacheLock = new();
+        private readonly Dictionary<MediaQueryContext, DateTimeOffset> _negativeCache = [];
+
+        public SemaphoreSlim ProviderQueries { get; } = new(2, 2);
+
+        public bool HasRecentAbsence(MediaQueryContext context)
+        {
+            var now = DateTimeOffset.UtcNow;
+            lock (_cacheLock)
+            {
+                RemoveExpired(now);
+                return _negativeCache.TryGetValue(context, out var expiresAt) && expiresAt > now;
+            }
+        }
+
+        public void RememberAbsence(MediaQueryContext context)
+        {
+            var now = DateTimeOffset.UtcNow;
+            lock (_cacheLock)
+            {
+                RemoveExpired(now);
+                if (_negativeCache.Count >= MaximumNegativeEntries && !_negativeCache.ContainsKey(context))
+                {
+                    var oldest = _negativeCache.MinBy(pair => pair.Value).Key;
+                    _negativeCache.Remove(oldest);
+                }
+                _negativeCache[context] = now + NegativeCacheDuration;
+            }
+        }
+
+        private void RemoveExpired(DateTimeOffset now)
+        {
+            foreach (var key in _negativeCache.Where(pair => pair.Value <= now).Select(pair => pair.Key).ToArray())
+                _negativeCache.Remove(key);
+        }
+    }
 }

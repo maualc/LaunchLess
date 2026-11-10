@@ -1,7 +1,9 @@
 using System.IO;
 using System.Collections.Concurrent;
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Windows.Media.Imaging;
+using LauncherLess.Desktop.Infrastructure;
 
 namespace LauncherLess.Desktop.Services.Media;
 
@@ -16,14 +18,19 @@ public sealed class MediaFileStore
     private readonly string _temporary;
     private readonly string _thumbnails;
     private readonly SemaphoreSlim _gate;
+    private readonly Func<string, Stream> _openStaging;
 
     public MediaFileStore(MediaStorageOptions options)
+        : this(options, path => new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan)) { }
+
+    internal MediaFileStore(MediaStorageOptions options, Func<string, Stream> openStaging)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (!Path.IsPathFullyQualified(options.RootPath) || options.MaximumAssetBytes <= 0 || options.MaximumCacheBytes <= 0)
             throw new ArgumentException("La carpeta y los límites de medios deben ser válidos.", nameof(options));
         _options = options;
-        _root = Path.GetFullPath(options.RootPath);
+        _openStaging = openStaging ?? throw new ArgumentNullException(nameof(openStaging));
+        _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.RootPath));
         if (string.Equals(_root.TrimEnd(Path.DirectorySeparatorChar), Path.GetPathRoot(_root)?.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("La carpeta de medios no puede ser la raíz de una unidad.", nameof(options));
         _gate = Gates.GetOrAdd(_root, _ => new SemaphoreSlim(1, 1));
@@ -37,6 +44,7 @@ public sealed class MediaFileStore
 
     internal long MaximumAssetBytes => _options.MaximumAssetBytes;
     internal string StorageRoot => _root;
+    internal static void ValidateStorageRoot(string path) => EnsureSafeDirectory(path);
     internal string CreateTransferPath()
     {
         EnsureSafeDirectory(_root); EnsureSafeDirectory(_temporary);
@@ -45,6 +53,76 @@ public sealed class MediaFileStore
 
     public Task<string> GetThumbnailAsync(MediaAsset asset, int maximumDimension, CancellationToken cancellationToken = default) =>
         Task.Run(() => GetThumbnailCoreAsync(asset, maximumDimension, cancellationToken), cancellationToken);
+
+    public Task<int> CollectUnreferencedAsync(LibraryStore store, CancellationToken cancellationToken = default) =>
+        Task.Run(() => CollectUnreferencedCoreAsync(store, cancellationToken), cancellationToken);
+
+    private async Task<int> CollectUnreferencedCoreAsync(LibraryStore store, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        await _gate.WaitAsync(ct);
+        try
+        {
+            EnsureSafeDirectory(_root); EnsureSafeDirectory(_originals); EnsureSafeDirectory(_temporary); EnsureSafeDirectory(_thumbnails);
+            var removed = await store.WithManagedMediaReferencesLockedAsync((references, token) =>
+            {
+                var deleted = new List<string>();
+                foreach (var path in Directory.EnumerateFiles(_originals, "*", SearchOption.TopDirectoryOnly))
+                {
+                    if (token.IsCancellationRequested) break;
+                    var name = Path.GetFileNameWithoutExtension(path);
+                    var extension = Path.GetExtension(path);
+                    if (name.Length != 64 || !name.All(Uri.IsHexDigit) || extension is not (".png" or ".jpg" or ".bmp" or ".gif" or ".mp4" or ".webm")
+                        || references.Contains(Path.GetFullPath(path))) continue;
+                    try
+                    {
+                        var info = new FileInfo(path);
+                        if ((info.Attributes & FileAttributes.ReparsePoint) != 0 || info.LastWriteTimeUtc > DateTime.UtcNow.AddDays(-30)) continue;
+                        File.Delete(path); deleted.Add(path);
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+                return deleted;
+            }, ct);
+            ct.ThrowIfCancellationRequested();
+            removed += DeleteExpiredCacheFiles(_thumbnails, TimeSpan.FromDays(30), IsThumbnailName, ct);
+            removed += DeleteExpiredCacheFiles(_temporary, TimeSpan.FromDays(1), IsTemporaryName, ct);
+            return removed;
+        }
+        finally { _gate.Release(); }
+    }
+
+    private static int DeleteExpiredCacheFiles(string directory, TimeSpan age, Func<string, bool> isManagedName, CancellationToken ct)
+    {
+        var removed = 0;
+        foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!isManagedName(Path.GetFileName(path))) continue;
+            try
+            {
+                var file = new FileInfo(path);
+                if ((file.Attributes & FileAttributes.ReparsePoint) != 0 || file.LastWriteTimeUtc > DateTime.UtcNow - age) continue;
+                File.Delete(path); removed++;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        return removed;
+    }
+
+    private static bool IsThumbnailName(string name)
+    {
+        if (!name.EndsWith(".png", StringComparison.Ordinal) || name.Length < 70 || name[64] != '-' || !name.AsSpan(0, 64).ToString().All(Uri.IsHexDigit)) return false;
+        return int.TryParse(name.AsSpan(65, name.Length - 69), out var size) && size is >= 16 and <= 1024;
+    }
+
+    private static bool IsTemporaryName(string name)
+    {
+        var suffix = name.EndsWith(".download.part", StringComparison.Ordinal) ? ".download.part" : ".part";
+        return name.EndsWith(suffix, StringComparison.Ordinal) && name.Length == 32 + suffix.Length && name.AsSpan(0, 32).ToString().All(Uri.IsHexDigit);
+    }
 
     private async Task<string> GetThumbnailCoreAsync(MediaAsset asset, int maximumDimension, CancellationToken ct)
     {
@@ -58,14 +136,23 @@ public sealed class MediaFileStore
         try
         {
             EnsureSafeDirectory(_root); EnsureSafeDirectory(_originals); EnsureSafeDirectory(_temporary); EnsureSafeDirectory(_thumbnails);
-            var info = ValidateContent(asset.LocalPath, asset.Kind, ct);
             await using var source = new FileStream(asset.LocalPath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            var info = MediaImageValidator.Validate(source, ct);
             var hash = Convert.ToHexString(await SHA256.HashDataAsync(source, ct)).ToLowerInvariant();
             var final = Path.Combine(_thumbnails, hash + "-" + maximumDimension + ".png");
             if (File.Exists(final))
             {
                 if ((File.GetAttributes(final) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("La miniatura no puede ser un enlace.");
-                return final;
+                try
+                {
+                    using var cached = File.OpenRead(final);
+                    var decoder = BitmapDecoder.Create(cached, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+                    var frame = decoder.Frames.FirstOrDefault();
+                    if (frame is not null && frame.PixelWidth > 0 && frame.PixelHeight > 0
+                        && frame.PixelWidth <= maximumDimension && frame.PixelHeight <= maximumDimension) return final;
+                }
+                catch (Exception error) when (error is IOException or NotSupportedException or System.IO.FileFormatException) { }
+                File.Delete(final);
             }
             source.Position = 0;
             var image = new BitmapImage(); image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad;
@@ -73,7 +160,7 @@ public sealed class MediaFileStore
             image.StreamSource = source; image.EndInit(); image.Freeze();
             ct.ThrowIfCancellationRequested();
             staging = Path.Combine(_temporary, Guid.NewGuid().ToString("N") + ".part");
-            await using (var output = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous))
+            await using (var output = _openStaging(staging))
             {
                 var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); encoder.Save(output);
                 await output.FlushAsync(ct);
@@ -115,7 +202,7 @@ public sealed class MediaFileStore
             EnsureSafeDirectory(_thumbnails);
             staging = Path.Combine(_temporary, Guid.NewGuid().ToString("N") + ".part");
             await using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan))
-            await using (var output = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            await using (var output = _openStaging(staging))
             {
                 var buffer = new byte[65536]; long total = 0; int read;
                 while ((read = await input.ReadAsync(buffer, ct)) != 0)
@@ -135,10 +222,13 @@ public sealed class MediaFileStore
             if (File.Exists(final))
             {
                 if ((File.GetAttributes(final) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("El archivo gestionado no puede ser un enlace.");
-                await using var existing = File.OpenRead(final);
-                var existingHash = await SHA256.HashDataAsync(existing, ct);
-                if (!CryptographicOperations.FixedTimeEquals(Convert.FromHexString(hash), existingHash))
-                    throw new InvalidDataException("El archivo gestionado existente no coincide con su identificador.");
+                await using (var existing = File.OpenRead(final))
+                {
+                    var existingHash = await SHA256.HashDataAsync(existing, ct);
+                    if (!CryptographicOperations.FixedTimeEquals(Convert.FromHexString(hash), existingHash))
+                        throw new InvalidDataException("El archivo gestionado existente no coincide con su identificador.");
+                }
+                File.SetLastWriteTimeUtc(final, DateTime.UtcNow);
                 File.Delete(staging); staging = null;
             }
             else
@@ -177,23 +267,86 @@ public sealed class MediaFileStore
         ct.ThrowIfCancellationRequested();
         if (kind is GameMediaKind.PromotionalScreenshot or GameMediaKind.PersonalScreenshot)
         {
-            using var stream = File.OpenRead(path);
-            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.None);
-            var frame = decoder.Frames.FirstOrDefault() ?? throw new InvalidDataException("El archivo no contiene una imagen válida.");
-            if (frame.PixelWidth < 32 || frame.PixelHeight < 32 || frame.PixelWidth > 16384 || frame.PixelHeight > 16384 || (long)frame.PixelWidth * frame.PixelHeight > 80000000)
-                throw new InvalidDataException("Las dimensiones de la imagen no están permitidas.");
-            var format = decoder.CodecInfo.FriendlyName.ToLowerInvariant();
-            var (ext, mime) = format.Contains("png") ? (".png", "image/png") : format.Contains("jpeg") || format.Contains("jpg") ? (".jpg", "image/jpeg")
-                : format.Contains("bmp") || format.Contains("bitmap") ? (".bmp", "image/bmp") : format.Contains("gif") ? (".gif", "image/gif")
-                : throw new InvalidDataException("El formato de imagen no está permitido.");
-            return (ext, mime, frame.PixelWidth, frame.PixelHeight);
+            var image = MediaImageValidator.Validate(path, ct);
+            return (image.Extension, image.Mime, image.Width, image.Height);
         }
         if (kind is not (GameMediaKind.Trailer or GameMediaKind.PersonalClip)) throw new ArgumentOutOfRangeException(nameof(kind));
         using var video = File.OpenRead(path); Span<byte> header = stackalloc byte[12];
         if (video.Read(header) < header.Length) throw new InvalidDataException("El vídeo está incompleto.");
-        if (header[4] == (byte)'f' && header[5] == (byte)'t' && header[6] == (byte)'y' && header[7] == (byte)'p') return (".mp4", "video/mp4", null, null);
-        if (header[0] == 0x1a && header[1] == 0x45 && header[2] == 0xdf && header[3] == 0xa3) return (".webm", "video/webm", null, null);
+        video.Position = 0;
+        if (header[4] == (byte)'f' && header[5] == (byte)'t' && header[6] == (byte)'y' && header[7] == (byte)'p')
+        {
+            ValidateMp4(video, ct);
+            return (".mp4", "video/mp4", null, null);
+        }
+        if (header[0] == 0x1a && header[1] == 0x45 && header[2] == 0xdf && header[3] == 0xa3)
+        {
+            ValidateWebM(video);
+            return (".webm", "video/webm", null, null);
+        }
         throw new InvalidDataException("El contenedor de vídeo no está permitido.");
+    }
+
+    private static void ValidateMp4(Stream stream, CancellationToken ct)
+    {
+        var foundType = false; var foundMetadata = false; var foundData = false; var first = true;
+        Span<byte> box = stackalloc byte[16];
+        while (stream.Position < stream.Length)
+        {
+            ct.ThrowIfCancellationRequested();
+            var remaining = stream.Length - stream.Position;
+            if (remaining < 8) throw new InvalidDataException("El vídeo MP4 tiene una estructura incompleta.");
+            stream.ReadExactly(box[..8]);
+            var size = (ulong)BinaryPrimitives.ReadUInt32BigEndian(box[..4]);
+            var headerSize = 8UL;
+            if (size == 1)
+            {
+                if (remaining < 16) throw new InvalidDataException("El vídeo MP4 tiene una estructura incompleta.");
+                stream.ReadExactly(box[8..16]); size = BinaryPrimitives.ReadUInt64BigEndian(box[8..16]); headerSize = 16;
+            }
+            else if (size == 0) size = (ulong)remaining;
+            if (size < headerSize || size > (ulong)remaining) throw new InvalidDataException("El vídeo MP4 tiene una estructura incompleta.");
+            var type = System.Text.Encoding.ASCII.GetString(box[4..8]);
+            if (first && (type != "ftyp" || size < headerSize + 8)) throw new InvalidDataException("Falta la cabecera del vídeo MP4.");
+            foundType |= type == "ftyp"; foundMetadata |= type == "moov" && size > headerSize;
+            foundData |= type == "mdat" && size > headerSize;
+            stream.Position += checked((long)(size - headerSize)); first = false;
+        }
+        if (!foundType || !foundMetadata || !foundData) throw new InvalidDataException("El vídeo MP4 no contiene datos completos.");
+    }
+
+    private static void ValidateWebM(Stream stream)
+    {
+        Span<byte> signature = stackalloc byte[4]; stream.ReadExactly(signature);
+        var headerLength = ReadEbmlSize(stream);
+        if (headerLength is < 1 or > 1048576 || headerLength > (ulong)(stream.Length - stream.Position))
+            throw new InvalidDataException("La cabecera WebM está incompleta.");
+        var header = new byte[(int)headerLength]; stream.ReadExactly(header);
+        if (header.AsSpan().IndexOf("webm"u8) < 0) throw new InvalidDataException("El archivo no declara el formato WebM.");
+        if (stream.Length - stream.Position < 6) throw new InvalidDataException("El vídeo WebM está incompleto.");
+        stream.ReadExactly(signature);
+        if (!signature.SequenceEqual(new byte[] { 0x18, 0x53, 0x80, 0x67 })) throw new InvalidDataException("Falta el segmento de vídeo WebM.");
+        var segmentLength = ReadEbmlSize(stream);
+        if (segmentLength == 0 || stream.Position >= stream.Length
+            || (segmentLength != ulong.MaxValue && segmentLength > (ulong)(stream.Length - stream.Position)))
+            throw new InvalidDataException("El segmento de vídeo WebM está incompleto.");
+    }
+
+    private static ulong ReadEbmlSize(Stream stream)
+    {
+        var first = stream.ReadByte();
+        if (first <= 0) throw new InvalidDataException("El tamaño WebM no es válido.");
+        var mask = 0x80; var length = 1;
+        while ((first & mask) == 0 && length < 8) { mask >>= 1; length++; }
+        if (mask == 0) throw new InvalidDataException("El tamaño WebM no es válido.");
+        ulong value = (uint)(first & (mask - 1));
+        for (var i = 1; i < length; i++)
+        {
+            var next = stream.ReadByte();
+            if (next < 0) throw new InvalidDataException("El tamaño WebM está incompleto.");
+            value = (value << 8) | (byte)next;
+        }
+        return value == ((1UL << (7 * length)) - 1) ? ulong.MaxValue : value;
     }
 
     private static void EnsureSafeDirectory(string path)

@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Services.Media;
 
 namespace LauncherLess.Desktop.Services;
 
@@ -77,6 +78,12 @@ public sealed class SettingsResetService(LibraryStore store)
         ["downloads.speedLimitBytesPerSecond"] = "0"
     };
 
-    public Task ResetAsync(CancellationToken cancellationToken = default) =>
-        store.SetPreferencesAsync(DefaultPreferences, cancellationToken);
+    public Task ResetAsync(CancellationToken cancellationToken = default)
+    {
+        var defaults = new Dictionary<string, string>(DefaultPreferences, StringComparer.Ordinal)
+        {
+            [MediaStorageSettings.RootPreference] = MediaStorageSettings.DefaultRoot(store)
+        };
+        return store.SetPreferencesAsync(defaults, cancellationToken);
+    }
 }

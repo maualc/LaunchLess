@@ -2,6 +2,7 @@ using LauncherLess.Desktop;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Metadata;
+using LauncherLess.Desktop.Services.Media;
 using LauncherLess.Desktop.ViewModels;
 using System.IO;
 using System.Reflection;
@@ -296,11 +297,35 @@ internal static partial class Program
         using var credentialsProvider = new IgdbMetadataProvider(new IgdbCredentialStore(library.Store));
         using var images = new MetadataImageStore(library.Root);
         var metadata = new GameMetadataService(library.Store,credentialsProvider,images,new LibraryOperationGate(),new IgdbCredentialStore(library.Store));
-        var editor = new GameEditorWindow(library.Store,vm.SelectedGame!,metadata,new LibraryOperationGate()) { Owner=window,ShowActivated=false,ShowInTaskbar=false,Left=-10000,Top=-10000 };
+        var selectedForEditor = vm.SelectedGame!;
+        var steamCopy = selectedForEditor.Copies.First(copy => copy.Store == "Steam");
+        var mediaContext = await library.Store.CaptureMediaQueryAsync(selectedForEditor.Id, steamCopy.Id, "Steam");
+        var mediaCandidate = new MediaCandidate(GameMediaKind.PromotionalScreenshot, "Steam", steamCopy.ExternalId, "fixture-shot", null, 0);
+        var mediaAsset = new MediaAsset("ui-media-fixture", GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed, null, null,
+            null, null, null, null, null, null, DateTimeOffset.UtcNow, MediaAvailability.RemoteOnly);
+        await library.Store.SaveMediaAsync(mediaContext, mediaAsset, mediaCandidate, true);
+        var editor = new GameEditorWindow(library.Store,selectedForEditor,metadata,new LibraryOperationGate()) { Owner=window,ShowActivated=false,ShowInTaskbar=false,Left=-10000,Top=-10000 };
         editor.Show(); await Task.Delay(200);
         var editorTabs = Descendants(editor).OfType<TabControl>().Single();
         Check(editorTabs.Items.Count == 3,"Editor individual ofrece información, metadatos y organización");
         Directory.CreateDirectory("artifacts/library-presentation");
+        editorTabs.SelectedIndex = 1;
+        for (var attempt = 0; attempt < 100 && !Descendants(editor).OfType<Button>().Any(button => Equals(button.Content, LocalizationService.Translate("Guardar fuente Steam"))); attempt++) await Task.Delay(50);
+        var sourceButton = Descendants(editor).OfType<Button>().Single(button => Equals(button.Content, LocalizationService.Translate("Guardar fuente Steam")));
+        sourceButton.BringIntoView(); await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); editor.UpdateLayout();
+        Check(sourceButton.IsVisible && sourceButton.IsEnabled, "El editor muestra la selección de fuente Steam con una acción accesible");
+        SavePresentationImage(editor,"artifacts/library-presentation/media-source.png",1d);
+        sourceButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        for (var attempt = 0; attempt < 100 && (await library.Store.GetMediaSourcesAsync(selectedForEditor.Id)).Count == 0; attempt++) await Task.Delay(50);
+        Check((await library.Store.GetMediaSourcesAsync(selectedForEditor.Id)).Any(source => source.Provider == "Steam" && source.ExternalProductId == "100"),
+            "La selección de fuente guarda la identidad confirmada de la copia Steam");
+        var mediaHeading = Descendants(editor).OfType<TextBlock>().Single(text => text.Text == LocalizationService.Translate("Medios asociados"));
+        mediaHeading.BringIntoView(); await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); editor.UpdateLayout();
+        var mediaLabel = Descendants(editor).OfType<TextBlock>().FirstOrDefault(text => text.Text.Contains("Steam · 100", StringComparison.Ordinal)
+            && text.Text.Contains(LocalizationService.Translate("Solo remoto"), StringComparison.Ordinal));
+        Check(mediaLabel is not null, "El editor muestra proveedor, producto y estado del medio");
+        mediaLabel!.BringIntoView(); await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); editor.UpdateLayout();
+        SavePresentationImage(editor,"artifacts/library-presentation/media-provenance.png",1d);
         foreach (var scale in new[] { 1d,1.25,1.5 })
         {
             vm.NavigateCommand.Execute(0); ((ScrollViewer)window.FindName("LibraryHomeScroll")).ScrollToTop();
@@ -334,6 +359,21 @@ internal static partial class Program
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
         }
         editor.Close();
+        var previousLanguage = LocalizationService.CurrentCode;
+        LocalizationService.SetLanguage("es-ES");
+        var spanishEditor = new GameEditorWindow(library.Store, selectedForEditor, metadata, new LibraryOperationGate()) { Owner = window, ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000 };
+        spanishEditor.Show();
+        try
+        {
+            Descendants(spanishEditor).OfType<TabControl>().Single().SelectedIndex = 1;
+            await WaitUntilAsync(() => Descendants(spanishEditor).OfType<Button>().Any(button => Equals(button.Content, "Guardar fuente Steam")), TimeSpan.FromSeconds(5));
+            var spanishMedia = Descendants(spanishEditor).OfType<TextBlock>().Single(text => text.Text.Contains("Steam · 100", StringComparison.Ordinal)
+                && text.Text.Contains("Solo remoto", StringComparison.Ordinal));
+            spanishMedia.BringIntoView(); await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); spanishEditor.UpdateLayout();
+            Check(spanishMedia.IsVisible, "El editor muestra la procedencia de medios en español");
+            SavePresentationImage(spanishEditor, "artifacts/library-presentation/media-provenance-es.png", 1d);
+        }
+        finally { spanishEditor.Close(); LocalizationService.SetLanguage(previousLanguage); }
         await VerifySavedFilterEditorAsync(window, vm, library);
         vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id==1)); tabs.SelectedIndex=1;
         Console.WriteLine("PASS: desktop sidebar, library navigation, activity, selected tabs and individual editor; DPI render matrix.");

@@ -2,6 +2,7 @@ using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Metadata;
+using LauncherLess.Desktop.Services.Media;
 using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
@@ -31,6 +32,7 @@ public sealed class GameEditorWindow : Window
     private readonly Button _save = new() { Content = LocalizationService.Translate("Guardar cambios"), IsDefault = true };
     private bool _saving;
     private readonly List<(GameCopy Copy, ComboBox Support)> _controllerSupport = [];
+    private readonly CancellationTokenSource _windowCancellation = new();
     public bool OrganizeCopiesRequested { get; private set; }
 
     public GameEditorWindow(LibraryStore store, Game game, GameMetadataService metadata, LibraryOperationGate gate)
@@ -139,6 +141,7 @@ public sealed class GameEditorWindow : Window
             catch (Exception error) { _status.Text = LocalizationService.Translate(error.Message); }
         };
         Closing += (_, e) => { if (_saving) e.Cancel = true; };
+        Closed += (_, _) => { _windowCancellation.Cancel(); _windowCancellation.Dispose(); };
     }
     private Button CreateCaptionButton(string label, string geometry, RoutedEventHandler click, bool close = false)
     {
@@ -151,6 +154,7 @@ public sealed class GameEditorWindow : Window
     }
     private async Task LoadMetadataAsync()
     {
+        var windowToken = _windowCancellation.Token;
         var snapshot = await _metadata.GetSnapshotAsync(_game.Id);
         _metadataPanel.Children.Clear(); _fields.Clear(); _originalFields.Clear();
         foreach (var field in Enum.GetValues<GameMetadataField>())
@@ -175,6 +179,43 @@ public sealed class GameEditorWindow : Window
             buttons.Children.Add(ActionButton("Quitar imagen manual", () => { _images[role] = new(MetadataChangeAction.Clear); path.Text = LocalizationService.Translate("Se quitará la imagen manual"); return Task.CompletedTask; }));
             _metadataPanel.Children.Add(buttons);
         }
+        var catalog = new MediaCatalogService(_store);
+        var sources = await catalog.GetSourcesAsync(_game.Id, windowToken);
+        var media = await catalog.GetPageAsync(_game.Id, 0, 101, windowToken);
+        windowToken.ThrowIfCancellationRequested();
+        _metadataPanel.Children.Add(Label("Fuentes de medios"));
+        _metadataPanel.Children.Add(Label(LocalizationService.Translate("Asociación IGDB") + ": " +
+            (snapshot.AssociatedExternalId ?? LocalizationService.Translate("Sin asociación aprobada"))));
+        var steamCopies = _game.Copies.Where(copy => copy.Store == "Steam" && !string.IsNullOrWhiteSpace(copy.ExternalId)).ToArray();
+        if (steamCopies.Length > 0)
+        {
+            var steamSource = sources.FirstOrDefault(source => source.Provider == "Steam");
+            var choices = steamCopies.Select(copy => new MediaSourceChoice(copy,
+                copy.DisplayLabel + " · " + (string.IsNullOrWhiteSpace(copy.SourceTitle) ? _game.Title : copy.SourceTitle) + " · " + copy.ExternalId)).ToArray();
+            var selector = new ComboBox { ItemsSource = choices, DisplayMemberPath = nameof(MediaSourceChoice.Label),
+                SelectedItem = choices.FirstOrDefault(choice => choice.Copy.ExternalId == steamSource?.ExternalProductId) ?? choices[0] };
+            System.Windows.Automation.AutomationProperties.SetName(selector, LocalizationService.Translate("Fuente Steam para medios"));
+            Field(_metadataPanel, "Fuente Steam para medios", selector);
+            _metadataPanel.Children.Add(Label("La fuente se guarda al pulsar el botón y se usa para futuras consultas."));
+            _metadataPanel.Children.Add(ActionButton("Guardar fuente Steam", async () =>
+            {
+                if (selector.SelectedItem is not MediaSourceChoice choice) return;
+                await catalog.SetSourceAsync(_game.Id, "Steam", choice.Copy.ExternalId, windowToken);
+                _status.Text = LocalizationService.Translate("Fuente Steam guardada.");
+            }));
+        }
+        _metadataPanel.Children.Add(Label("Medios asociados"));
+        if (media.Count == 0) _metadataPanel.Children.Add(Label("Sin medios asociados."));
+        foreach (var entry in media.Take(100))
+        {
+            var description = LocalizationService.Translate(MediaKindLabel(entry.Asset.Kind)) + " · " + entry.Link.Provider + " · "
+                + entry.Link.ExternalProductId + " · " + LocalizationService.Translate(MediaAvailabilityLabel(entry.Asset.Availability))
+                + (entry.Link.IsPinned ? " · " + LocalizationService.Translate("Fijado") : "");
+            _metadataPanel.Children.Add(Label(description));
+            if (!string.IsNullOrWhiteSpace(entry.Asset.LocalPath))
+                _metadataPanel.Children.Add(Label(LocalizationService.Translate("Ubicación") + ": " + entry.Asset.LocalPath));
+        }
+        if (media.Count > 100) _metadataPanel.Children.Add(Label("Se muestran los primeros 100 medios."));
         _metadataPanel.Children.Add(ActionButton("Buscar datos e imágenes del proveedor…", async () =>
         {
             if (!DialogService.Confirm(this, "La búsqueda tiene su propia vista previa y guardado. Se descartarán los cambios de metadatos que aún no hayas guardado en este editor. ¿Continuar?", "Buscar metadatos", "Buscar metadatos")) return;
@@ -182,6 +223,21 @@ public sealed class GameEditorWindow : Window
             _images.Clear(); await LoadMetadataAsync();
         }));
     }
+    private static string MediaKindLabel(GameMediaKind kind) => kind switch
+    {
+        GameMediaKind.PromotionalScreenshot => "Captura promocional",
+        GameMediaKind.Trailer => "Tráiler",
+        GameMediaKind.PersonalScreenshot => "Captura personal",
+        _ => "Clip personal"
+    };
+    private static string MediaAvailabilityLabel(MediaAvailability availability) => availability switch
+    {
+        MediaAvailability.LocalReady => "Disponible",
+        MediaAvailability.RemoteOnly => "Solo remoto",
+        MediaAvailability.Missing => "No encontrado",
+        _ => "No disponible"
+    };
+    private sealed record MediaSourceChoice(GameCopy Copy, string Label);
     private async Task SaveAsync(bool organize)
     {
         if (_saving) return;

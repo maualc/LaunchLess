@@ -1578,6 +1578,23 @@
                       </DockPanel>
                     </StackPanel>
                   </Border>
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
+                      <TextBlock Text="{loc:Loc Key=MediaFolderTitle}" FontWeight="SemiBold" />
+                      <TextBlock x:Name="MediaFolderDescription" Text="{loc:Loc Key=MediaFolderDescription}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,8" />
+                      <DockPanel LastChildFill="True">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                          <Button x:Name="CopyExistingMediaButton" Content="{loc:Loc Key=MediaCopyExisting}" Click="CopyExistingMedia_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" />
+                          <Button x:Name="ChangeMediaRootButton" Content="{loc:Loc Key=T_0eb4a70f0097a4103716}" Click="ChangeMediaRoot_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" />
+                        </StackPanel>
+                        <TextBox x:Name="MediaFolderInput" IsReadOnly="True" VerticalContentAlignment="Center" AutomationProperties.Name="{loc:Loc Key=MediaFolderTitle}" />
+                      </DockPanel>
+                      <DockPanel Margin="0,8,0,0">
+                        <Button x:Name="CancelMediaCopyButton" DockPanel.Dock="Right" Content="{loc:Loc Key=MediaCopyCancel}" Click="CancelMediaCopy_Click" Style="{StaticResource SecondaryButton}" Visibility="Collapsed" Margin="8,0,0,0" />
+                        <TextBlock x:Name="MediaRelocationStatus" Visibility="Collapsed" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                      </DockPanel>
+                    </StackPanel>
+                  </Border>
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18">
                     <StackPanel>
                       <TextBlock Text="{loc:Loc Key=T_d62f03d8ff007ce589e6}" FontSize="17" FontWeight="SemiBold" />

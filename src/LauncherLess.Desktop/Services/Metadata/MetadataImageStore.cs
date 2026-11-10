@@ -1,5 +1,6 @@
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Services.Media;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -10,8 +11,6 @@ namespace LauncherLess.Desktop.Services.Metadata;
 public sealed class MetadataImageStore : IDisposable
 {
     public const long MaximumFileBytes = 20L * 1024 * 1024;
-    private const int MaximumDimension = 16_384;
-    private const long MaximumPixels = 80_000_000;
     private readonly string _root;
     private readonly string _dataRoot;
     private readonly string _mediaRoot;
@@ -30,7 +29,10 @@ public sealed class MetadataImageStore : IDisposable
         _http.Timeout = TimeSpan.FromSeconds(30);
     }
 
-    public async Task<PreparedMetadataImage> PrepareAsync(MetadataImageRole role, MetadataImageEdit edit, CancellationToken cancellationToken = default)
+    public Task<PreparedMetadataImage> PrepareAsync(MetadataImageRole role, MetadataImageEdit edit, CancellationToken cancellationToken = default) =>
+        Task.Run(() => PrepareCoreAsync(role, edit, cancellationToken), cancellationToken);
+
+    private async Task<PreparedMetadataImage> PrepareCoreAsync(MetadataImageRole role, MetadataImageEdit edit, CancellationToken cancellationToken)
     {
         if (edit.Action != MetadataChangeAction.Set) throw new ArgumentException("Solo se preparan medios que se van a asignar.", nameof(edit));
         var hasLocalPath = !string.IsNullOrWhiteSpace(edit.LocalPath);
@@ -65,7 +67,10 @@ public sealed class MetadataImageStore : IDisposable
         }
     }
 
-    public async Task<BitmapSource> LoadPreviewAsync(string url, CancellationToken cancellationToken = default, bool allowSteamArtwork = false)
+    public Task<BitmapSource> LoadPreviewAsync(string url, CancellationToken cancellationToken = default, bool allowSteamArtwork = false) =>
+        Task.Run(() => LoadPreviewCoreAsync(url, cancellationToken, allowSteamArtwork), cancellationToken);
+
+    private async Task<BitmapSource> LoadPreviewCoreAsync(string url, CancellationToken cancellationToken, bool allowSteamArtwork)
     {
         EnsureDirectoryLayout();
         var stagingPath = Path.Combine(_stagingRoot, Guid.NewGuid().ToString("N") + ".preview");
@@ -97,7 +102,10 @@ public sealed class MetadataImageStore : IDisposable
         TryDelete(candidate);
     }
 
-    public async Task CollectUnreferencedAsync(LibraryStore store, CancellationToken cancellationToken = default)
+    public Task CollectUnreferencedAsync(LibraryStore store, CancellationToken cancellationToken = default) =>
+        Task.Run(() => CollectUnreferencedCoreAsync(store, cancellationToken), cancellationToken);
+
+    private async Task CollectUnreferencedCoreAsync(LibraryStore store, CancellationToken cancellationToken)
     {
         var references = await store.GetManagedMetadataImageReferencesAsync(cancellationToken);
         var normalizedReferences = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -220,21 +228,10 @@ public sealed class MetadataImageStore : IDisposable
         if (total == 0) throw new InvalidDataException("El archivo de imagen está vacío.");
     }
 
-    private static async Task<string> ValidateImageAsync(string path, CancellationToken cancellationToken)
+    private static Task<string> ValidateImageAsync(string path, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.None);
-        var frame = decoder.Frames.FirstOrDefault() ?? throw new InvalidDataException("El archivo no contiene una imagen válida.");
-        if (frame.PixelWidth < 32 || frame.PixelHeight < 32 || frame.PixelWidth > MaximumDimension || frame.PixelHeight > MaximumDimension
-            || (long)frame.PixelWidth * frame.PixelHeight > MaximumPixels)
-            throw new InvalidDataException("Las dimensiones de la imagen no están permitidas.");
-        var format = decoder.CodecInfo.FriendlyName.ToLowerInvariant();
-        if (format.Contains("png", StringComparison.Ordinal)) return "png";
-        if (format.Contains("jpeg", StringComparison.Ordinal) || format.Contains("jpg", StringComparison.Ordinal)) return "jpeg";
-        if (format.Contains("bmp", StringComparison.Ordinal) || format.Contains("bitmap", StringComparison.Ordinal)) return "bmp";
-        if (format.Contains("gif", StringComparison.Ordinal)) return "gif";
-        throw new InvalidDataException("Usa una imagen PNG, JPEG, BMP o GIF.");
+        var extension = MediaImageValidator.Validate(path, cancellationToken).Extension;
+        return Task.FromResult(extension == ".jpg" ? "jpeg" : extension[1..]);
     }
 
     private static bool IsWithin(string root, string candidate)
