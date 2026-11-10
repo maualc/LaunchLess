@@ -157,7 +157,14 @@ public sealed partial class ControllerWindow
         titleInformation.Children.Add(source);
         Grid.SetColumn(titleInformation, 2);
         identity.Children.Add(titleInformation);
-        information.Children.Add(identity);
+        if (UsesModernConsolePresentation)
+        {
+            identity.Margin = new Thickness(0);
+            var identitySurface = new Border { Child = identity, Padding = new Thickness(20), Margin = new Thickness(0, 0, 0, 18) };
+            identitySurface.SetResourceReference(BackgroundProperty, "SurfaceBrush");
+            information.Children.Add(identitySurface);
+        }
+        else information.Children.Add(identity);
 
         var actions = new StackPanel { Margin = new Thickness(0, 0, 0, 20) };
         var selectedCopy = game.Copies.FirstOrDefault(copy => copy.Id == _detailPlayCopyId);
@@ -190,6 +197,8 @@ public sealed partial class ControllerWindow
             _detailPrimaryButton.Tag = "console-play";
             LauncherLess.Desktop.Presentation.ConsoleComponents.StylePrimaryButton(_detailPrimaryButton, UsesModernConsolePresentation);
             _detailPrimaryButton.SetResourceReference(ForegroundProperty, UsesModernConsolePresentation ? "AccentBrush" : "AccentTextBrush");
+            if (UsesModernConsolePresentation)
+                _detailPrimaryButton.SetResourceReference(StyleProperty, "ConsoleDetailButton");
             _detailPrimaryButton.FontSize = 25;
             _detailPrimaryButton.MinHeight = 64;
             _detailPrimaryButton.Margin = new Thickness(0, 0, 10, 0);
@@ -198,6 +207,9 @@ public sealed partial class ControllerWindow
             _ = RefreshDetailActionAsync(game, selectedCopy, generation);
         }
         var more = MoreActionsButton(game);
+        if (UsesModernConsolePresentation)
+            more.SetResourceReference(StyleProperty, "ConsoleDetailButton");
+        more.Width = double.NaN;
         more.MinWidth = 78;
         more.MinHeight = 64;
         more.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -210,6 +222,11 @@ public sealed partial class ControllerWindow
         AutomationProperties.SetName(favorite, LocalizationService.Translate("Favorito"));
         AutomationProperties.SetHelpText(favorite, LocalizationService.Translate("Añade o quita este juego de tus favoritos."));
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleFilterCheckBox(favorite, UsesModernConsolePresentation);
+        if (UsesModernConsolePresentation)
+        {
+            favorite.SetResourceReference(StyleProperty, "ConsoleDetailCheckBox");
+            favorite.MinHeight = 64;
+        }
         favorite.Click += (_, _) => _ = Safe(() => ToggleDetailFavoriteAsync(game, generation));
         actions.Children.Add(favorite);
         if (_partial) actions.Children.Add(Text("Esta copia puede requerir teclado o ratón.", 17));
@@ -232,6 +249,12 @@ public sealed partial class ControllerWindow
         };
         details.Children.Add(description);
         var fullDescription = Button("Ver descripción", () => ShowFullDescription(game.Title, description.Text));
+        if (UsesModernConsolePresentation)
+        {
+            fullDescription.SetResourceReference(StyleProperty, "ConsoleDetailButton");
+            fullDescription.MinHeight = 64;
+            fullDescription.HorizontalAlignment = HorizontalAlignment.Stretch;
+        }
         fullDescription.Visibility = Visibility.Collapsed;
         details.Children.Add(fullDescription);
         var detailsSurface = new Border { Child = details, Padding = new Thickness(18), Margin = new Thickness(0, 16, 0, 0) };
@@ -239,7 +262,8 @@ public sealed partial class ControllerWindow
         information.Children.Add(detailsSurface);
 
         var informationSurface = new Border { Child = information, Padding = new Thickness(20), Margin = new Thickness(0, 0, 0, 12) };
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(informationSurface, UsesModernConsolePresentation);
+        if (UsesModernConsolePresentation) informationSurface.Padding = new Thickness(0);
+        else LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(informationSurface, false);
         Grid.SetColumn(informationSurface, 0);
         layout.Children.Add(informationSurface);
 
@@ -251,7 +275,8 @@ public sealed partial class ControllerWindow
         achievementSummary.Margin = new Thickness(0);
         trophyContent.Children.Add(achievementSummary);
         var trophySurface = new Border { Child = trophyContent, Padding = new Thickness(22), Margin = new Thickness(0, 0, 0, 12) };
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(trophySurface, UsesModernConsolePresentation);
+        if (UsesModernConsolePresentation) trophySurface.Padding = new Thickness(0);
+        else LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(trophySurface, false);
         Grid.SetColumn(trophySurface, 2);
         layout.Children.Add(trophySurface);
         _body.Children.Add(layout);
