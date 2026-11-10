@@ -43,6 +43,16 @@ internal static partial class Program
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
         if (args.Contains("--message-boxes")) return RunMessageBoxChecks();
+        if (args.Contains("--startup-diagnostics"))
+        {
+            var written = false;
+            var message = StartupDiagnostics.CreateFailureMessage(new InvalidOperationException("synthetic"), "synthetic.log", (path, text) => written = path == "synthetic.log" && text.Contains("synthetic"));
+            Check(written && message.Contains("synthetic.log"), "El diagnóstico de arranque conserva la ruta del registro");
+            var fallback = StartupDiagnostics.CreateFailureMessage(new InvalidOperationException("synthetic"), "synthetic.log", (_, _) => throw new System.IO.IOException());
+            Check(fallback.Contains("could not be written"), "El diagnóstico de arranque conserva una salida cuando falla el registro");
+            Console.WriteLine($"PASS: {_checks} startup diagnostics checks.");
+            return 0;
+        }
         if (args.Length == 1 && args[0] == "--download-contracts")
         {
             try { RunDownloadContractChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} download contract checks."); return 0; }
