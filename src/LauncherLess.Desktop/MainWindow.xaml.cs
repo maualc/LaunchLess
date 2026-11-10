@@ -1384,7 +1384,7 @@ public partial class MainWindow : Window
         SelectComboItemByTag(NavigationRepeatCombo, "normal");
         SelectComboItemByTag(ConsoleTextScaleCombo, "100");
         SelectComboItemByTag(ConsoleFocusStyleCombo, "frame");
-        SelectComboItemByTag(ConsoleFocusColorCombo, "white");
+        SelectComboItemByTag(ConsoleFocusColorCombo, "accent");
         ConsoleBoldTextToggle.IsChecked = false;
         ConsoleHighContrastToggle.IsChecked = false;
         ConsoleStrongFocusToggle.IsChecked = false;
@@ -1451,7 +1451,7 @@ public partial class MainWindow : Window
         await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.EntryAnimationKey, "true");
         await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.NavigationRepeatKey, "normal");
         await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.FocusStyleKey, "frame");
-        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.FocusColorKey, "white");
+        await _store.SetPreferenceAsync(ConsoleAccessibilitySettings.FocusColorKey, "accent");
         await _store.SetPreferenceAsync("controller.reducedMotion", "false");
         await _store.SetPreferenceAsync("notifications.reconnect", "true");
         await _store.SetPreferenceAsync("notifications.priceAlerts", "true");

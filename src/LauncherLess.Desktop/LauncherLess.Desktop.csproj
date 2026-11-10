@@ -30,6 +30,7 @@
     <Resource Include="Assets/Connections/amazon-games.png" />
     <Resource Include="Assets/Brand/launcherless-logo.png" />
     <Resource Include="Assets/Brand/launcherless.ico" />
+    <Resource Include="Assets/Brand/platinum-trophy.png" />
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />

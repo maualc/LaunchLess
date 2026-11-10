@@ -587,10 +587,23 @@ public sealed partial class ControllerWindow
                 art.Children.Add(initials);
                 if (game.ArtworkSource is { } artwork)
                     art.Children.Add(new Image { Source = _images.Convert(artwork, typeof(ImageSource), 240, System.Globalization.CultureInfo.CurrentCulture) as ImageSource, Stretch = Stretch.UniformToFill });
+                var stats = progressByGame[game.Id];
+                if (stats.Total > 0 && stats.Unlocked >= stats.Total && stats.Percent >= 100)
+                {
+                    var trophy = new Image
+                    {
+                        Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Assets/Brand/platinum-trophy.png")),
+                        Width = Width >= 1400 ? 78 : 56,
+                        Margin = new Thickness(10, 0, 0, 0),
+                        Stretch = Stretch.Uniform,
+                        VerticalAlignment = VerticalAlignment.Stretch
+                    };
+                    DockPanel.SetDock(trophy, Dock.Right);
+                    heading.Children.Add(trophy);
+                }
                 heading.Children.Add(new TextBlock { Text = game.Title, FontSize = Width >= 1400 ? 21 : 17,
                     VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis });
                 content.Children.Add(heading);
-                var stats = progressByGame[game.Id];
                 var footer = new StackPanel { Margin = new Thickness(0, 5, 0, 0) };
                 var progress = new ProgressBar { Minimum = 0, Maximum = 100, Value = Math.Max(0, stats.Percent), Height = 4 };
                 progress.SetResourceReference(ForegroundProperty, "AccentBrush"); footer.Children.Add(progress);

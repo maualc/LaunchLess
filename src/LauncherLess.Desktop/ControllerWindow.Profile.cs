@@ -35,6 +35,12 @@ public sealed partial class ControllerWindow
         if (tag == ProfileScopeTag)
         {
             if (action == ControllerAction.Right) return true;
+            if (action == ControllerAction.Down)
+            {
+                var target = FindProfileButton(ProfileChooseImageTag);
+                if (target is not null) FocusProfileButton(target);
+                return true;
+            }
             if (action == ControllerAction.Left)
             {
                 var target = FindProfileButton(_profileScopeReturnTag) ?? FindProfileButton(ProfileChooseImageTag);

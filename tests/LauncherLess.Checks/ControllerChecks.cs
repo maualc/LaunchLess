@@ -700,6 +700,10 @@ internal static partial class Program
             scopeOption.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent)); await Task.Delay(350);
             Check(summaryPanel.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().Count() == 1,
                 "Cambiar el alcance reemplaza las estadísticas sin duplicar bloques");
+            scopeRow.Focus(); inputAction.Invoke(window, [ControllerAction.Down]); await Task.Delay(50);
+            Check(System.Windows.Input.Keyboard.FocusedElement is FrameworkElement profileFocus
+                && Equals(profileFocus.Tag, "profile:choose-image"),
+                "Desde el alcance, abajo devuelve el foco a elegir imagen");
         }
         var avatar = new System.Windows.Controls.Image();
         var initials = new System.Windows.Controls.TextBlock();
@@ -759,7 +763,8 @@ internal static partial class Program
         var focusColors = new (ConsoleFocusColor Color, Color Value)[]
         {
             (ConsoleFocusColor.White, Colors.White),
-            (ConsoleFocusColor.Gray, Color.FromRgb(0xB3, 0xB3, 0xB3))
+            (ConsoleFocusColor.Gray, Color.FromRgb(0xB3, 0xB3, 0xB3)),
+            (ConsoleFocusColor.Accent, ((SolidColorBrush)window.Resources["AccentBrush"]).Color)
         };
         foreach (var style in Enum.GetValues<ConsoleFocusStyle>())
         foreach (var focusColor in focusColors)

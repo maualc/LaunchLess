@@ -33,7 +33,7 @@ public sealed record ConsoleAccessibilitySettings(
     bool AnimateBackground = true,
     ControllerNavigationRepeat NavigationRepeat = ControllerNavigationRepeat.Normal,
     ConsoleFocusStyle FocusStyle = ConsoleFocusStyle.Frame,
-    ConsoleFocusColor FocusColor = ConsoleFocusColor.White,
+    ConsoleFocusColor FocusColor = ConsoleFocusColor.Accent,
     bool EntryAnimation = true)
 {
     public const string TextScaleKey = "controller.textScale";
@@ -107,7 +107,7 @@ public sealed record ConsoleAccessibilitySettings(
         "white" => ConsoleFocusColor.White,
         "gray" => ConsoleFocusColor.Gray,
         "accent" => ConsoleFocusColor.Accent,
-        _ => ConsoleFocusColor.White
+        _ => ConsoleFocusColor.Accent
     };
 
     public static string FocusColorValue(ConsoleFocusColor value) => value switch

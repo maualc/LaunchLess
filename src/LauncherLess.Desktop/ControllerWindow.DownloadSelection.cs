@@ -40,6 +40,11 @@ public sealed partial class ControllerWindow
         button.Width = 64;
         button.Height = 64;
         button.Content = icon;
+        button.SetResourceReference(ForegroundProperty, "AccentBrush");
+        foreach (var shape in Descendants(icon).OfType<System.Windows.Shapes.Shape>())
+            shape.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new Binding(nameof(Foreground)) { Source = button });
+        if (icon is System.Windows.Shapes.Shape rootShape)
+            rootShape.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new Binding(nameof(Foreground)) { Source = button });
         button.Tag = tag;
         button.HorizontalContentAlignment = HorizontalAlignment.Center;
         button.VerticalContentAlignment = VerticalAlignment.Center;

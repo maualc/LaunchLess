@@ -131,7 +131,7 @@ public sealed partial class ControllerWindow : Window
             var button = IconButton(name, () => Go(name));
             var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             FrameworkElement icon = ControllerIcons.Create(name, 23); icon.HorizontalAlignment = HorizontalAlignment.Center;
-            icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new Binding(nameof(Foreground)) { Source = button });
+            icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush");
             var label = new TextBlock { Text = LocalizationService.Translate(name), FontSize = 13, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
             label.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(Foreground)) { Source = button });
             content.Children.Add(icon); content.Children.Add(label);
@@ -407,6 +407,7 @@ public sealed partial class ControllerWindow : Window
     private Button IconButton(string name, Action action)
     {
         var button = Button(name, action);
+        button.SetResourceReference(ForegroundProperty, "AccentBrush");
         var icon = ControllerIcons.Create(name);
         icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new Binding(nameof(Foreground)) { Source = button });
         button.Content = icon;
@@ -659,7 +660,7 @@ public sealed partial class ControllerWindow : Window
             button.BorderThickness = new Thickness(0);
             button.Background = Brushes.Transparent;
             button.BorderBrush = Brushes.Transparent;
-            if (isActive) button.Foreground = CurrentConsoleFocusBrush;
+            if (isActive) button.SetResourceReference(ForegroundProperty, "AccentBrush");
             else button.SetResourceReference(ForegroundProperty, "TextBrush");
         }
         if (_screen == "Tiendas") { _background.Opacity = .12; _scrim.Opacity = 0; UpdateAmbientBackground(); _utilities.Visibility = Visibility.Collapsed; UpdateControllerHints(browser: true); return; }
@@ -815,7 +816,7 @@ public sealed partial class ControllerWindow : Window
         var paging = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var filters = IconButton("Filtros", ShowControllerLibraryFilters);
         filters.Tag = "console-library-compatibility-filter";
-        filters.SetResourceReference(ForegroundProperty, _libraryCompatibleOnly ? "AccentBrush" : "TextBrush");
+        if (_libraryCompatibleOnly) filters.SetResourceReference(BackgroundProperty, "SelectedBrush");
         AutomationProperties.SetItemStatus(filters, LocalizationService.Translate(_libraryCompatibleOnly ? "Compatible con mando" : "Todos los juegos"));
         paging.Children.Add(filters);
 
