@@ -1,6 +1,7 @@
 using LauncherLess.Desktop;
 using LauncherLess.Desktop.ViewModels;
 using System.Diagnostics;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using System.Windows.Input;
@@ -125,7 +126,7 @@ internal static partial class Program
                     await Task.Delay(20);
                 }
                 await Task.Delay(300);
-                if (vm.Games.Count != 1201 || vm.GalleryGames.Count != 32) throw new Exception("Borrar la búsqueda no restaura la biblioteca por bloques");
+                if (vm.Games.Count != 1201 || vm.GalleryRows.Sum(row => row.Games.Count) != 1201) throw new Exception("Borrar la búsqueda no restaura todas las filas de la biblioteca");
             }
             if (!ReferenceEquals(profile, vm.Profile) || collectionChanges != 0)
                 throw new Exception("Escribir provoca una recarga del perfil o de los filtros");
@@ -142,19 +143,10 @@ internal static partial class Program
             }
             vm.SelectedCollection = "Todas las colecciones";
             await Task.Delay(300);
-            phase = "gallery paging";
-            var galleryResets = 0;
-            System.Collections.Specialized.NotifyCollectionChangedEventHandler galleryChanged = (_, e) =>
-            {
-                if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset) galleryResets++;
-            };
-            vm.GalleryGames.CollectionChanged += galleryChanged;
-            var firstGalleryGame = vm.GalleryGames[0];
-            vm.LoadMoreGamesCommand.Execute(null);
-            vm.GalleryGames.CollectionChanged -= galleryChanged;
-            if (vm.GalleryGames.Count != 64) throw new Exception("Mostrar más no aumenta el bloque de portadas");
-            Check(galleryResets == 0 && ReferenceEquals(firstGalleryGame, vm.GalleryGames[0]),
-                "Ampliar la biblioteca conserva las tarjetas anteriores sin reiniciar la colección");
+            phase = "virtualized gallery rows";
+            Check(vm.GalleryRows.Sum(row => row.Games.Count) == vm.Games.Count
+                && vm.GalleryRows.All(row => row.Games.Count is > 0 && row.Games.Count <= vm.GalleryColumns),
+                "La galería presenta todos los juegos en filas limitadas al ancho disponible");
             phase = "concurrent refresh";
             var collectionFilterCount = vm.CollectionFilters.Count;
             await Task.WhenAll(vm.RefreshAsync(), vm.RefreshAsync());
@@ -183,7 +175,7 @@ internal static partial class Program
             if (pageScroll.VerticalOffset <= 0) throw new Exception("La rueda sobre Recientes no desplaza la biblioteca");
         }
         finally { timer.Stop(); }
-        Console.WriteLine($"PASS: WPF typing/deleting, 1201 games, profile unchanged during search, collection binding, paging, concurrent refresh, Steam/Epic filters and wheel routing. Longest input heartbeat gap: {longest.TotalMilliseconds:F0} ms ({slowestPhase}).");
+        Console.WriteLine($"PASS: WPF typing/deleting, 1201 games, profile unchanged during search, collection binding, virtualized rows, concurrent refresh, Steam/Epic filters and wheel routing. Longest input heartbeat gap: {longest.TotalMilliseconds:F0} ms ({slowestPhase}).");
         if (longest > TimeSpan.FromSeconds(1.5)) throw new Exception("El hilo de entrada permanece bloqueado demasiado tiempo");
     }
 }

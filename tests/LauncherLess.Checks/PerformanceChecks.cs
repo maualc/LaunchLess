@@ -89,25 +89,38 @@ internal static partial class Program
                 window.UpdateLayout();
                 loadClock.Stop();
 
-                var gallery = FindGalleryItemsControl(window, viewModel.GalleryGames)
-                    ?? throw new InvalidOperationException("No se encontró el ItemsControl de portadas.");
-                var initialGalleryCount = viewModel.GalleryGames.Count;
-                var initialContainers = CountGeneratedContainers(gallery);
-                var initialCoverImages = CountLoadedCoverImages(gallery);
-                var scroll = (ScrollViewer)window.FindName("LibraryHomeScroll");
-                if (scroll.ScrollableHeight <= 0)
+                await WaitForPerformanceConditionAsync(() => viewModel.GalleryColumns > 1,
+                    TimeSpan.FromSeconds(5), "desktop grid column count");
+                var gallery = (ItemsControl)window.FindName("LibraryGridItems");
+                var galleryScroll = FindDescendant<ScrollViewer>(gallery)
+                    ?? throw new InvalidOperationException("No se encontró el desplazamiento virtualizado de la galería.");
+                if (viewModel.GalleryRows.Sum(row => row.Games.Count) != gameCount)
+                    throw new InvalidOperationException("Las filas de galería no contienen todos los juegos sintéticos.");
+                if (galleryScroll.ScrollableHeight <= 0)
                     throw new InvalidOperationException("La galería sintética no generó un recorrido desplazable.");
 
-                var scrollClock = Stopwatch.StartNew();
-                var galleryBeforeScroll = viewModel.GalleryGames.Count;
-                scroll.ScrollToVerticalOffset(scroll.ScrollableHeight);
+                var initialGalleryRows = viewModel.GalleryRows.Count;
+                var initialGridContainers = CountGeneratedContainers(gallery);
+                var initialGridImages = CountLoadedCoverImages(gallery);
+                var gridTraversal = await TraverseVirtualizedItemsAsync(window, galleryScroll);
+                var finalGridContainers = CountGeneratedContainers(gallery);
+                var finalGridImages = CountLoadedCoverImages(gallery);
+                var lastGridRowGenerated = gallery.ItemContainerGenerator.ContainerFromIndex(gallery.Items.Count - 1) is not null;
+
+                viewModel.IsLibraryListView = true;
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                 window.UpdateLayout();
-                await Task.Delay(60);
-                scrollClock.Stop();
-                var galleryAfterScroll = viewModel.GalleryGames.Count;
-                var containersAfterScroll = CountGeneratedContainers(gallery);
-                var coverImagesAfterScroll = CountLoadedCoverImages(gallery);
+                var list = (ItemsControl)window.FindName("LibraryListItems");
+                var listScroll = FindDescendant<ScrollViewer>(list)
+                    ?? throw new InvalidOperationException("No se encontró el desplazamiento virtualizado de la lista.");
+                if (listScroll.ScrollableHeight <= 0)
+                    throw new InvalidOperationException("La lista sintética no generó un recorrido desplazable.");
+                var initialListContainers = CountGeneratedContainers(list);
+                var initialListImages = CountLoadedCoverImages(list);
+                var listTraversal = await TraverseVirtualizedItemsAsync(window, listScroll);
+                var finalListContainers = CountGeneratedContainers(list);
+                var finalListImages = CountLoadedCoverImages(list);
+                var lastListItemGenerated = list.ItemContainerGenerator.ContainerFromIndex(list.Items.Count - 1) is not null;
 
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
@@ -115,16 +128,22 @@ internal static partial class Program
                 var managedBytes = GC.GetTotalMemory(forceFullCollection: false);
                 using var process = Process.GetCurrentProcess();
                 process.Refresh();
-                Check(initialGalleryCount is > 0 and <= 32 && initialContainers >= initialGalleryCount,
-                    $"La vista inicial mantiene páginas de portada acotadas para {gameCount} juegos");
-                Check(initialCoverImages > 0 && coverImagesAfterScroll >= initialCoverImages,
-                    $"La vista carga imágenes sintéticas y las conserva al recorrer {gameCount} juegos");
-                Check(galleryAfterScroll >= galleryBeforeScroll && containersAfterScroll >= initialContainers,
-                    $"El desplazamiento progresa sin perder juegos ni contenedores para {gameCount} juegos");
+                Check(initialGalleryRows > 0 && viewModel.GalleryRows.Sum(row => row.Games.Count) == gameCount,
+                    $"La cuadrícula presenta los {gameCount} juegos en filas completas");
+                Check(initialGridContainers <= 64 && finalGridContainers <= 64 && lastGridRowGenerated,
+                    $"La cuadrícula virtualiza filas, recorre el catálogo y retiene un máximo de 64 contenedores para {gameCount} juegos");
+                Check(initialGridImages > 0 && finalGridImages is > 0 and <= 128,
+                    $"La cuadrícula conserva imágenes cargadas solo en las filas realizadas para {gameCount} juegos");
+                Check(initialListContainers <= 64 && finalListContainers <= 64 && lastListItemGenerated,
+                    $"La lista virtualiza juegos, recorre el catálogo y retiene un máximo de 64 contenedores para {gameCount} juegos");
+                Check(initialListImages > 0 && finalListImages is > 0 and <= 128,
+                    $"La lista conserva imágenes cargadas solo en las filas realizadas para {gameCount} juegos");
                 Console.WriteLine(
                     $"Library UI ({gameCount} juegos; 100 portadas sintéticas): carga={loadClock.Elapsed.TotalMilliseconds:F0} ms; "
-                    + $"galería={initialGalleryCount}->{galleryAfterScroll}; contenedores={initialContainers}->{containersAfterScroll}; "
-                    + $"imágenes visibles={initialCoverImages}->{coverImagesAfterScroll}; scroll/layout={scrollClock.Elapsed.TotalMilliseconds:F1} ms; "
+                    + $"cuadrícula={initialGalleryRows} filas; contenedores={initialGridContainers}->{finalGridContainers}; "
+                    + $"imágenes={initialGridImages}->{finalGridImages}; recorrido={gridTraversal.Steps} saltos, mediana={gridTraversal.MedianMilliseconds:F1} ms, total={gridTraversal.TotalMilliseconds:F1} ms; "
+                    + $"lista contenedores={initialListContainers}->{finalListContainers}; imágenes={initialListImages}->{finalListImages}; "
+                    + $"recorrido={listTraversal.Steps} saltos, mediana={listTraversal.MedianMilliseconds:F1} ms, total={listTraversal.TotalMilliseconds:F1} ms; "
                     + $"heap={managedBytes / 1024d / 1024d:F1} MiB; working set={process.WorkingSet64 / 1024d / 1024d:F1} MiB; "
                     + $"commit privado={process.PrivateMemorySize64 / 1024d / 1024d:F1} MiB.");
 
@@ -290,11 +309,39 @@ internal static partial class Program
         }
     }
 
-    private static ItemsControl? FindGalleryItemsControl(DependencyObject root, System.Collections.ObjectModel.ObservableCollection<LauncherLess.Desktop.Models.Game> games)
+    private static async Task<(int Steps, double MedianMilliseconds, double TotalMilliseconds)> TraverseVirtualizedItemsAsync(
+        Window window, ScrollViewer scroll)
     {
-        if (root is ItemsControl items && ReferenceEquals(items.ItemsSource, games)) return items;
+        scroll.ScrollToTop();
+        await window.Dispatcher.InvokeAsync(() => window.UpdateLayout(), DispatcherPriority.ApplicationIdle);
+        var maximumOffset = scroll.ScrollableHeight;
+        var step = Math.Max(1, scroll.ViewportHeight * 6);
+        var latencies = new List<double>();
+        var totalClock = Stopwatch.StartNew();
+        for (var offset = step; offset < maximumOffset; offset += step)
+        {
+            var transitionClock = Stopwatch.StartNew();
+            scroll.ScrollToVerticalOffset(offset);
+            await window.Dispatcher.InvokeAsync(() => window.UpdateLayout(), DispatcherPriority.Render);
+            transitionClock.Stop();
+            latencies.Add(transitionClock.Elapsed.TotalMilliseconds);
+        }
+        var finalClock = Stopwatch.StartNew();
+        scroll.ScrollToEnd();
+        await window.Dispatcher.InvokeAsync(() => window.UpdateLayout(), DispatcherPriority.Render);
+        finalClock.Stop();
+        latencies.Add(finalClock.Elapsed.TotalMilliseconds);
+        totalClock.Stop();
+        var ordered = latencies.Order().ToArray();
+        var median = ordered.Length == 0 ? 0 : ordered[ordered.Length / 2];
+        return (latencies.Count, median, totalClock.Elapsed.TotalMilliseconds);
+    }
+
+    private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
+    {
+        if (root is T found) return found;
         for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
-            if (FindGalleryItemsControl(VisualTreeHelper.GetChild(root, index), games) is { } found) return found;
+            if (FindDescendant<T>(VisualTreeHelper.GetChild(root, index)) is { } descendant) return descendant;
         return null;
     }
 

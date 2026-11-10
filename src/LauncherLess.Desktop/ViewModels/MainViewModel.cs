@@ -29,8 +29,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private IReadOnlyDictionary<string, HashSet<long>> _collectionMemberships = new Dictionary<string, HashSet<long>>();
     private int _refreshGeneration;
     private bool _applyingLibrary;
+    private bool _suppressPreferenceWrites;
     private bool _disposed;
-    private int _galleryLimit = 32;
+    private int _galleryColumns = 1;
     private CancellationTokenSource? _searchCancellation;
     private CancellationTokenSource? _achievementCancellation;
     private CancellationTokenSource? _achievementSyncCancellation;
@@ -132,7 +133,6 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         RefreshCommand = new AsyncRelayCommand(() => RefreshAsync(), () => !IsLoading);
         SyncAchievementsCommand = new AsyncRelayCommand(SyncSelectedAchievementsAsync, () => CanSyncSelectedCopy);
         SyncAllAchievementsCommand = new AsyncRelayCommand(SyncAllAchievementsAsync, () => CanSyncAllAchievements && !IsAchievementQueueBusy);
-        LoadMoreGamesCommand = new RelayCommand(LoadMoreGalleryGames);
         ManageGroupsCommand = new RelayCommand(() => ManageGroupsRequested?.Invoke(this, EventArgs.Empty), () => SelectedGame is not null);
         InitializeOffers();
     }
@@ -148,7 +148,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private void ForwardOffersFeedUpdate(OfferFeedSnapshot feed) => OffersFeedUpdated?.Invoke(feed);
 
     public ObservableCollection<Game> Games { get; } = new ResettableObservableCollection<Game>();
-    public ObservableCollection<Game> GalleryGames { get; } = new ResettableObservableCollection<Game>();
+    public ObservableCollection<LibraryGridRow> GalleryRows { get; } = new ResettableObservableCollection<LibraryGridRow>();
     public ObservableCollection<Game> DesktopSidebarGames { get; } = new ResettableObservableCollection<Game>();
     public ObservableCollection<object> DesktopSidebarEntries { get; } = new ResettableObservableCollection<object>();
     public ObservableCollection<Game> DesktopQuickLaunchGames { get; } = new ResettableObservableCollection<Game>();
@@ -165,8 +165,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private const string RecentFilterId = "recent";
     private const string HiddenFilterId = "hidden";
     private const string InstalledFilterId = "installed";
-    public RelayCommand LoadMoreGamesCommand { get; }
-    public bool HasMoreGalleryGames => GalleryGames.Count < Games.Count;
+    public int GalleryColumns => _galleryColumns;
     public ObservableCollection<Game> RecentlyPlayed { get; } = [];
     public ObservableCollection<Game> LibraryRecentlyPlayed { get; } = [];
     public ObservableCollection<Game> MostPlayed { get; } = [];
@@ -770,7 +769,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             await RefreshActivityAsync(cancellationToken);
             Replace(LibraryRecentlyPlayed, _libraryGames.Where(game => !game.IsHidden && game.LastPlayedAtUtc is not null)
                 .OrderByDescending(game => game.LastPlayedAtUtc).Take(6));
-            ApplyLibraryFilters(resetGallery: !preserveGallery);
+            ApplyLibraryFilters();
             OnPropertyChanged(nameof(EmptyStateTitle));
             OnPropertyChanged(nameof(EmptyStateDescription));
             return true;
@@ -784,7 +783,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         finally { if (!_disposed && generation == _refreshGeneration) IsLoading = false; }
     }
 
-    private void ApplyLibraryFilters(bool resetGallery = true)
+    private void ApplyLibraryFilters()
     {
         if (_disposed) return;
         var selectedId = SelectedGame?.Id;
@@ -829,8 +828,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             Replace(Games, filtered);
             RebuildSidebarGroups(filtered);
             SelectedGame = filtered.FirstOrDefault(game => game.Id == selectedId) ?? filtered.FirstOrDefault();
-            if (resetGallery) _galleryLimit = 32;
-            UpdateGallery();
+            UpdateGalleryRows();
         }
         finally { _applyingLibrary = false; }
         if (filtered.Length == 0) IsLibraryHome = true;
@@ -839,20 +837,40 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         StatusMessage = filtered.Length == 0 ? "No hay juegos que coincidan. Prueba otros filtros." : LocalizationService.Format("{0} juegos · los cambios se guardan en este equipo.", filtered.Length);
     }
 
-    private void UpdateGallery()
+    public void SetGalleryColumns(int columns)
     {
-        Replace(GalleryGames, Games.Take(_galleryLimit));
-        OnPropertyChanged(nameof(HasMoreGalleryGames));
+        columns = Math.Clamp(columns, 1, 64);
+        if (_galleryColumns == columns) return;
+        _galleryColumns = columns;
+        OnPropertyChanged(nameof(GalleryColumns));
+        UpdateGalleryRows();
     }
 
-    private void LoadMoreGalleryGames()
+    public void ApplyDefaultSettingsInMemory()
     {
-        if (!HasMoreGalleryGames) return;
-        _galleryLimit = (int)Math.Min(Games.Count, (long)_galleryLimit + 32);
-        // Keep existing containers, artwork and keyboard focus when extending the shelf.
-        for (var index = GalleryGames.Count; index < _galleryLimit; index++)
-            GalleryGames.Add(Games[index]);
-        OnPropertyChanged(nameof(HasMoreGalleryGames));
+        _suppressPreferenceWrites = true;
+        try
+        {
+            CoverSizePreference = "medium";
+            DensityPreference = "comfortable";
+            SelectedSort = "alphabetical";
+            IsLibraryListView = false;
+            ShowRecent = ShowShelf = ShowStats = true;
+            ShowCardTitles = ShowCardStores = ShowInstalledBadge = ShowFavoriteBadge = true;
+            ShowCardPlaytime = false;
+            CoverImageFit = "contain";
+            ShowDetailPlaytime = ShowDetailLastPlayed = ShowDetailAchievements = true;
+            HeroDimming = "standard";
+            EpicOnlyInstalled = false;
+        }
+        finally { _suppressPreferenceWrites = false; }
+    }
+
+    private void UpdateGalleryRows()
+    {
+        Replace(GalleryRows, Games
+            .Chunk(_galleryColumns)
+            .Select(row => new LibraryGridRow(row)));
     }
 
     public bool HasGames => Games.Count > 0;
@@ -912,7 +930,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
         OnPropertyChanged(nameof(SelectedCollection));
         if (Games is ResettableObservableCollection<Game> games) games.Refresh();
-        if (GalleryGames is ResettableObservableCollection<Game> gallery) gallery.Refresh();
+        if (GalleryRows is ResettableObservableCollection<LibraryGridRow> galleryRows) galleryRows.Refresh();
         if (RecentlyPlayed is ResettableObservableCollection<Game> recentlyPlayed) recentlyPlayed.Refresh();
         if (LibraryRecentlyPlayed is ResettableObservableCollection<Game> libraryRecentlyPlayed) libraryRecentlyPlayed.Refresh();
         if (MostPlayed is ResettableObservableCollection<Game> mostPlayed) mostPlayed.Refresh();
@@ -1622,6 +1640,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     private async Task SaveSettingAsync(string key, string value)
     {
+        if (_suppressPreferenceWrites) return;
         try { await _store.SetPreferenceAsync(key, value); }
         catch { StatusMessage = "No se pudo guardar uno de los ajustes."; }
     }

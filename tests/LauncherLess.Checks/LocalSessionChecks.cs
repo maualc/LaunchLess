@@ -94,18 +94,18 @@ internal static partial class Program
     {
         var fixture = await AddSessionFixtureAsync(library, "--session-fixture 7500", "Live session UI fixture");
         await vm.RefreshAsync();
-        vm.LoadMoreGamesCommand.Execute(null);
-        var cards = vm.GalleryGames.Count;
+        var visibleGames = vm.GalleryRows.Sum(row => row.Games.Count);
         vm.SelectLibraryGameCommand.Execute(vm.Games.Single(game => game.Id == fixture.Id));
         var total = vm.Profile.PlaytimeSeconds;
         vm.LaunchGameCommand.Execute(null);
         await WaitUntilAsync(() => Task.FromResult(vm.SelectedGame?.Id == fixture.Id && vm.SelectedGame.PlaytimeSeconds >= 5), TimeSpan.FromSeconds(15));
-        if (vm.Profile.PlaytimeSeconds < total + 5 || vm.SelectedGameCopy!.PlaytimeSeconds < 5 || vm.GalleryGames.Count != cards)
-            throw new Exception("El progreso activo no actualiza perfil/copia o reinicia la paginación de portadas");
+        if (vm.Profile.PlaytimeSeconds < total + 5 || vm.SelectedGameCopy!.PlaytimeSeconds < 5
+            || vm.GalleryRows.Sum(row => row.Games.Count) != visibleGames)
+            throw new Exception("El progreso activo no actualiza perfil/copia o pierde juegos de la galería virtualizada");
         await WaitUntilAsync(async () => await library.ScalarAsync($"SELECT COUNT(*) FROM PlaySessions WHERE GameId={fixture.Id} AND State='Finished'") == 1
             && vm.SelectedGame?.PlaytimeSeconds >= 7, TimeSpan.FromSeconds(12));
         if (vm.SelectedGame!.PlaytimeSeconds >= 10) throw new Exception("La actualización final añade la espera de sondeo al tiempo del juego");
-        Console.WriteLine("PASS: native WPF live session updates game, copy and profile without F5; final exit refresh preserves gallery paging.");
+        Console.WriteLine("PASS: native WPF live session updates game, copy and profile without F5; final exit refresh preserves the virtualized gallery.");
     }
 
     private static async Task RunSessionWindowCloseSetupAsync(LauncherLess.Desktop.MainWindow window,

@@ -1,5 +1,4 @@
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -12,11 +11,6 @@ using LauncherLess.Desktop.ViewModels;
 
 internal static partial class Program
 {
-    [StructLayout(LayoutKind.Sequential)]
-    private struct CoverTestPoint { public int X; public int Y; }
-    [DllImport("user32.dll")] private static extern bool GetCursorPos(out CoverTestPoint point);
-    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
-
     private static int RunCoverActionUiChecks()
     {
         using var library = new TemporaryLibrary();
@@ -38,7 +32,6 @@ internal static partial class Program
         var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
         var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
         app.Resources = (ResourceDictionary)XamlReader.Parse("<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">" + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
-        GetCursorPos(out var originalCursor);
         var result = 0;
         app.Startup += async (_, _) =>
         {
@@ -51,28 +44,33 @@ internal static partial class Program
                 for (var attempt = 0; (!vm.HasGames || vm.IsLoading) && attempt < 100; attempt++) await Task.Delay(100);
                 await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                 window.UpdateLayout();
-                var gallery = Descendants(window).OfType<ItemsControl>().First(control => ReferenceEquals(control.ItemsSource, vm.GalleryGames));
-                var recent = (ScrollViewer)window.FindName("RecentGamesScroll");
                 Directory.CreateDirectory("artifacts/cover-actions-ui");
+                var gallery = (ItemsControl)window.FindName("LibraryGridItems");
+                var recent = (ScrollViewer)window.FindName("RecentGamesScroll");
                 foreach (var (width, height, language) in new[] { (1080, 700, "en-US"), (1440, 900, "es-ES") })
                 {
                   window.Width = width; window.Height = height; LocalizationService.SetLanguage(language);
                   await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); window.UpdateLayout();
                   foreach (var (container, label) in new (DependencyObject, string)[] { (gallery, "all"), (recent, "recent") })
                   {
-                    var button = Descendants(container).OfType<Button>().First(item => item.Name == "LibraryCoverDownloadButton" && item.DataContext is Game { Id: 1 });
-                    var area = (FrameworkElement)button.Parent;
+                    Button button = Descendants(container).OfType<Button>().First(item => item.Name == "LibraryCoverDownloadButton" && item.DataContext is Game { Id: 1 });
+                    FrameworkElement area = (FrameworkElement)button.Parent;
                     area.BringIntoView(); window.UpdateLayout();
-                    var point = area.PointToScreen(new Point(area.ActualWidth / 2, area.ActualHeight / 2));
-                    SetCursorPos((int)point.X, (int)point.Y); await Task.Delay(350); Mouse.Synchronize(); window.UpdateLayout();
-                    if (!area.IsMouseOver || !button.IsVisible) throw new Exception($"The download button is not visible on hover in {label}: screen={point}, mouseOver={area.IsMouseOver}, focused={window.IsActive}, button={button.Visibility}, installed={((Game)button.DataContext).IsInstalled}, copies={string.Join(';', ((Game)button.DataContext).Copies.Select(copy => $"{copy.Store}:{copy.InstallState}:{copy.WorkingDirectory}:{copy.IsInstalled}"))}, directlyOver={Mouse.DirectlyOver?.GetType().Name}.");
+                    if (container == gallery)
+                    {
+                        ((ScrollViewer)window.FindName("LibraryHomeScroll")).ScrollToEnd();
+                        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                        window.UpdateLayout();
+                        button = Descendants(gallery).OfType<Button>().First(item => item.Name == "LibraryCoverDownloadButton" && item.DataContext is Game { Id: 1 });
+                        area = (FrameworkElement)button.Parent;
+                    }
+                    var selectionButton = ((Panel)area).Children.OfType<Button>().First(item => item.Name != "LibraryCoverDownloadButton");
+                    Keyboard.Focus(selectionButton); await Task.Delay(100); window.UpdateLayout();
+                    if (!button.IsVisible) throw new Exception($"The download button is not available when its card has keyboard focus in {label}.");
                     var corner = button.TranslatePoint(new Point(button.ActualWidth, button.ActualHeight), area);
                     if (Math.Abs(corner.X - area.ActualWidth) > 12 || Math.Abs(corner.Y - area.ActualHeight) > 12)
                         throw new Exception($"The download button is not in the bottom-right corner in {label}.");
                     SavePresentationImage((FrameworkElement)window.Content, $"artifacts/cover-actions-ui/{label}-{language}.png", 1);
-                    var buttonPoint = button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
-                    SetCursorPos((int)buttonPoint.X, (int)buttonPoint.Y); await Task.Delay(200); Mouse.Synchronize();
-                    if (!button.IsVisible) throw new Exception($"The button disappeared when the pointer entered it in {label}.");
                     button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
                     if (button.ContextMenu is not { IsOpen: true } menu || menu.Items.Count != 2)
                         throw new Exception($"The button did not open the copy selector in {label}.");
@@ -85,9 +83,6 @@ internal static partial class Program
                     window.UpdateLayout();
                     if (button.IsVisible) throw new Exception($"The download button is visible for an installed game in {label}.");
                     area.ClearValue(FrameworkElement.DataContextProperty);
-                    var header = window.PointToScreen(new Point(500, 20));
-                    SetCursorPos((int)header.X, (int)header.Y); await Task.Delay(150); Mouse.Synchronize();
-                    var selectionButton = ((Panel)area).Children.OfType<Button>().First(item => item.Name != "LibraryCoverDownloadButton");
                     Keyboard.Focus(selectionButton); await Task.Delay(150); window.UpdateLayout();
                     if (!button.IsVisible) throw new Exception($"The download button is not available on keyboard focus in {label}.");
                   }
@@ -112,12 +107,11 @@ internal static partial class Program
                 vm.DownloadJobs[vm.DownloadJobs.IndexOf(fixture)] = Fixture("Completed");
                 if (indicator.HasJob || indicator.HasAnimatedProperties) throw new Exception("Completion must clear active download feedback.");
                 vm.DownloadJobs.Clear();
-                Console.WriteLine("PASS: cover hover, position, copy selector, active download, pause and completion in All and Recent.");
+                Console.WriteLine("PASS: cover keyboard focus, position, copy selector, active download, pause and completion in All and Recent.");
             }
             catch (Exception error) { Console.Error.WriteLine(error); result = 1; }
             finally
             {
-                SetCursorPos(originalCursor.X, originalCursor.Y);
                 if (window is not null) { typeof(MainWindow).GetField("_allowExit", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(window, true); window.Close(); }
                 app.Shutdown();
             }

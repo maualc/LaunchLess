@@ -32,7 +32,6 @@ public partial class MainWindow : Window
     private readonly StorageInventoryService _storageInventoryService = new();
     private CancellationTokenSource? _storageRefreshCancellation;
     private bool _closingSessions;
-    private bool _galleryLoadPending;
     private bool _sessionsStopped;
     private bool _allowExit;
     private bool _loadingSettings;
@@ -124,7 +123,7 @@ public partial class MainWindow : Window
         _viewModel.DownloadScheduleRequested += ViewModel_DownloadScheduleRequested;
         _viewModel.EditGameRequested += EditGameRequested;
         _viewModel.ManageGroupsRequested += ManageGroupsRequested;
-        _viewModel.CoverSizeChanged += ApplyCoverSize;
+        _viewModel.CoverSizeChanged += CoverSizePreferenceChanged;
         _viewModel.DensityChanged += ApplyDensity;
         _syncCoordinator = new SyncCoordinator(store,
             provider => (provider == "Steam" ? _viewModel.IsSteamLibraryConnected : _viewModel.IsEpicConnected),
@@ -1657,23 +1656,23 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void LibraryHomeScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    private void LibraryGridItems_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (!ReferenceEquals(e.OriginalSource, LibraryHomeScroll) || _galleryLoadPending
-            || !LibraryHomeScroll.IsVisible || !_viewModel.HasMoreGalleryGames
-            || (e.VerticalChange <= 0 && e.ExtentHeightChange <= 0))
-            return;
+        UpdateLibraryGridColumns(e.NewSize.Width);
+    }
 
-        var remaining = e.ExtentHeight - e.ViewportHeight - e.VerticalOffset;
-        if (remaining > GalleryLoadAheadDistance) return;
-        _galleryLoadPending = true;
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
-        {
-            _galleryLoadPending = false;
-            if (LibraryHomeScroll.IsVisible && _viewModel.HasMoreGalleryGames
-                && LibraryHomeScroll.ScrollableHeight - LibraryHomeScroll.VerticalOffset <= GalleryLoadAheadDistance)
-                _viewModel.LoadMoreGamesCommand.Execute(null);
-        }));
+    private void UpdateLibraryGridColumns(double width = 0)
+    {
+        if (width <= 0) width = LibraryGridItems.ActualWidth;
+        if (width <= 0 || Application.Current.Resources["LibraryGridCoverWidth"] is not double minimumWidth) return;
+        var columns = Math.Max(1, (int)Math.Floor((width + 16) / (minimumWidth + 16)));
+        _viewModel.SetGalleryColumns(columns);
+    }
+
+    private void CoverSizePreferenceChanged(string size)
+    {
+        ApplyCoverSize(size);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => UpdateLibraryGridColumns()));
     }
 
     private async void AddGameRequested(object? sender, EventArgs e)
