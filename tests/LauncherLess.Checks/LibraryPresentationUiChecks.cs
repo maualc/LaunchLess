@@ -84,9 +84,16 @@ internal static partial class Program
             var categoryMenu = (ContextMenu)categoryMenuBuilder.Invoke(window, [categorySection])!;
             Check(categoryMenu.Items.OfType<MenuItem>().Select(item => item.Header?.ToString()).SequenceEqual(new[] {
                 LocalizationService.Translate("Rename category"), LocalizationService.Translate("Delete category") }), "La categoría ofrece renombrar y eliminar al pulsar con el botón derecho");
-            Check(categoryMenuBuilder.Invoke(window, [vm.DesktopSidebarEntries.OfType<SidebarCategory>().Single(item => item.Key == "favorites")]) is null
-                && categoryMenuBuilder.Invoke(window, [vm.DesktopSidebarEntries.OfType<SidebarCategory>().Single(item => item.Key == "all")]) is null,
-                "Favoritos y Todos conservan las secciones integradas");
+            var builtInMenus = new[] { "favorites", "all" }
+                .Select(key => (ContextMenu)categoryMenuBuilder.Invoke(window,
+                    [vm.DesktopSidebarEntries.OfType<SidebarCategory>().Single(item => item.Key == key)])!)
+                .ToArray();
+            Check(builtInMenus.All(menu => menu.Padding == new Thickness(1)
+                    && menu.Items.OfType<MenuItem>().Select(item => item.Header?.ToString()).SequenceEqual(new[] {
+                        LocalizationService.Translate("Rename category"), LocalizationService.Translate("Delete category") })
+                    && menu.Items.OfType<MenuItem>().All(item => item.Padding == new Thickness(4, 0, 4, 0)
+                        && item.Margin == new Thickness(0) && item.MinHeight == 18)),
+                "Favoritos y Todos conservan sus acciones integradas en menús compactos");
             await library.Store.RenameCollectionAsync(category.Id, "Renamed sidebar destination");
             await vm.RefreshAsync();
             category = (await library.Store.GetSidebarCollectionsAsync()).Single();
@@ -178,19 +185,17 @@ internal static partial class Program
         window.UpdateLayout();
 
         var search = (TextBox)window.FindName("LibrarySearchInput");
-        var detailSearch = (TextBox)window.FindName("LibrarySearchDetailInput");
-        var visibleSearch = vm.IsLibraryHome ? search : detailSearch;
-        Check(visibleSearch.IsVisible
+        Check(window.FindName("LibrarySearchDetailInput") is null,
+            "La ficha no duplica la búsqueda de la vista general");
+        vm.NavigateCommand.Execute(0);
+        window.UpdateLayout();
+        Check(search.IsVisible
                 && Descendants(window).OfType<ComboBox>().Any(combo => ReferenceEquals(combo.ItemsSource, vm.Filters))
                 && Descendants(window).OfType<ComboBox>().Any(combo => ReferenceEquals(combo.ItemsSource, vm.CollectionFilters)),
-            "La búsqueda y los filtros aparecen junto al encabezado de Biblioteca y en la ficha");
-        if (!vm.IsLibraryHome)
-        {
-            detailSearch.Text = "Detail search";
-            Check(vm.SearchText == "Detail search" && search.Text == "Detail search",
-                "La búsqueda desde la ficha sincroniza el mismo filtro de Biblioteca");
-            detailSearch.Clear();
-        }
+            "La búsqueda y los filtros aparecen en la vista general de Biblioteca");
+        search.Text = "Search fixture";
+        Check(vm.SearchText == "Search fixture", "La búsqueda de Biblioteca actualiza el filtro compartido");
+        search.Clear();
         var offersButton = (Button)window.FindName("DesktopOffersButton");
         vm.NavigateCommand.Execute(4); window.UpdateLayout();
         Check(tabs.SelectedIndex == 0 && vm.SelectedPageIndex == 4
@@ -228,7 +233,12 @@ internal static partial class Program
                 && menu.Items.OfType<Separator>().All(item => item.Margin == new Thickness(8,0.5,8,0.5)),
             "El menú contextual de los juegos usa filas compactas sin perder su área de clic");
         Check(!menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, LocalizationService.Translate("Desinstalar"))).IsEnabled,"El menú deshabilita una instalación no verificable y conserva su explicación");
-        var favorite = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, LocalizationService.Translate("Quitar de favoritos")));
+        var favorite = menu.Items.OfType<MenuItem>()
+            .Single(item => Equals(item.Header, LocalizationService.Translate("Add to")))
+            .Items.OfType<MenuItem>()
+            .Single(item => Equals(item.Header, LocalizationService.Translate("Favoritos")));
+        Check(favorite.IsChecked, "El submenú refleja que el juego indicado ya es favorito");
+        favorite.IsChecked = false;
         favorite.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         await WaitUntilAsync(async () => await library.ScalarAsync("SELECT IsFavorite FROM Games WHERE Id=2") == 0,TimeSpan.FromSeconds(4));
         Check(await library.ScalarAsync("SELECT IsFavorite FROM Games WHERE Id=1") == 1,"El menú actúa sobre el juego señalado y conserva el favorito de la selección anterior");

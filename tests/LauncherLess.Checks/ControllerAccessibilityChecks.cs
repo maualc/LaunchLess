@@ -81,7 +81,11 @@ internal static partial class Program
                     var bounds = card.TransformToAncestor(viewport).TransformBounds(new Rect(card.RenderSize));
                     Check(bounds.Top >= 3 && bounds.Bottom + 3 <= viewport.ActualHeight + .1,
                         "La tarjeta y su marco caben completos en la altura disponible");
-                    var title = ControllerDescendants(card).OfType<TextBlock>().Single(text => text.Text.StartsWith("Accessibility game", StringComparison.Ordinal));
+                    var cardTexts = ControllerDescendants(card).OfType<TextBlock>().Select(text => text.Text).ToArray();
+                    var title = ControllerDescendants(card).OfType<TextBlock>()
+                        .SingleOrDefault(text => text.Text.StartsWith("Accessibility game", StringComparison.Ordinal));
+                    if (title is null)
+                        throw new InvalidOperationException($"No aparece el título de la tarjeta de accesibilidad {card.Tag} a {scale}% y {size}: {string.Join(" | ", cardTexts)}");
                     Check(Math.Abs(title.FontSize - 21 * scale / 100d) < .001,
                         "Los títulos de Biblioteca utilizan la escala seleccionada una sola vez");
                     var art = ControllerDescendants(card).OfType<Image>().First();

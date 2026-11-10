@@ -57,7 +57,7 @@ internal static partial class Program
             app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
             var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
-            app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse("<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">" + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
+            app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse("<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">" + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             var task = RunStorefrontRuntimeChecksAsync(renderingOnly);
             while (!task.IsCompleted)
@@ -136,6 +136,11 @@ internal static partial class Program
             var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             host.PageCompleted += () => loaded.TrySetResult();
             await view.EnsureInitialPageAsync();
+            if (host.Failed || !host.IsBrowserInitialized)
+            {
+                var notice = (TextBlock)typeof(StorefrontBrowserView).GetField("_notice", flags)!.GetValue(view)!;
+                throw new InvalidOperationException($"WebView2 no inicializó la tienda sintética: {notice.Text}");
+            }
             var core = host.View.CoreWebView2;
             await loaded.Task.WaitAsync(TimeSpan.FromSeconds(20));
             Check(core.Source == "https://store.steampowered.com/", "La vista común carga la tienda con perfil aislado");

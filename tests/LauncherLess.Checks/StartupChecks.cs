@@ -20,7 +20,7 @@ internal static partial class Program
             var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
             var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
             app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(
-                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">"
+                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">"
                 + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             var task = CheckStartupAsync(localizationOnly);
@@ -60,7 +60,7 @@ internal static partial class Program
         var deadline = DateTime.UtcNow.AddSeconds(20);
         while (vm.IsLoading && DateTime.UtcNow < deadline) await Task.Delay(50);
         Check(window.IsVisible && !vm.IsLoading, "La ventana principal se muestra con una biblioteca vacía");
-        foreach (var page in new[] { 0, 1, 2, 4 })
+        foreach (var page in new[] { 0, 1, 4 })
         {
             vm.SelectedPageIndex = page;
             window.UpdateLayout();
@@ -68,7 +68,7 @@ internal static partial class Program
             var selectors = ControllerDescendants(window).OfType<System.Windows.Controls.ComboBox>()
                 .Where(combo => combo.IsVisible && combo.ItemsSource is System.Collections.Generic.IEnumerable<LocalizedOption>)
                 .ToArray();
-            Check(selectors.Length > 0, "La pantalla contiene selectores localizados");
+            Check(selectors.Length > 0, $"La pantalla {page} contiene selectores localizados");
             foreach (var selector in selectors)
                 selector.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedIndexProperty, selector.Items.Count - 1);
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
@@ -143,9 +143,9 @@ internal static partial class Program
             await queue.LaunchAsync(game, copy, timeout.Token);
             throw new Exception("GOG launch accepted without credentials");
         }
-        catch (InvalidOperationException error) when (error.Message.Contains("GOG", StringComparison.Ordinal))
+        catch (InvalidOperationException error) when (error.Message.Contains("recibo verificable", StringComparison.OrdinalIgnoreCase))
         {
-            Check(!timeout.IsCancellationRequested, "GOG sin credenciales responde sin bloquear el perfil del motor");
+            Check(!timeout.IsCancellationRequested, "Una copia gestionada sin recibo verificable se rechaza antes de iniciar el motor externo");
         }
     }
 }

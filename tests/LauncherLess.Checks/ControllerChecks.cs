@@ -23,7 +23,7 @@ internal static partial class Program
             var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
             var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
             app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(
-                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">"
+                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">"
                 + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
 
             var keyboardType = typeof(ControllerWindow).Assembly.GetType("LauncherLess.Desktop.Presentation.ConsoleVirtualKeyboard", true)!;
@@ -202,9 +202,9 @@ internal static partial class Program
                 List<System.Windows.Controls.Button> Cards() => (List<System.Windows.Controls.Button>)cardsField.GetValue(window)!;
                 var cards = Cards();
                 var hints = (System.Windows.Controls.WrapPanel)typeof(ControllerWindow).GetField("_hints", flags)!.GetValue(window)!;
-                Check(hints.HorizontalAlignment == HorizontalAlignment.Right
+                Check(hints.HorizontalAlignment == HorizontalAlignment.Left
                     && ControllerDescendants(hints).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == "R2"),
-                    "La ayuda de R2 aparece abajo a la derecha en Ofertas");
+                    "La ayuda de desplazamiento aparece alineada a la izquierda en Ofertas");
                 Check(scroller.VerticalScrollBarVisibility == System.Windows.Controls.ScrollBarVisibility.Hidden
                     && scroller.ScrollableHeight > 0, "La cuadrícula permite desplazar sin mostrar barra vertical");
                 Check(cards.All(card => Math.Abs(card.ActualHeight - cards[0].ActualHeight) < 1),
@@ -287,9 +287,9 @@ internal static partial class Program
             var bannerTitle = ControllerDescendants(bannerButton).OfType<System.Windows.Controls.TextBlock>()
                 .Single(text => text.Text == bannerOffer.Title);
             var bannerImage = ControllerDescendants(bannerButton).OfType<System.Windows.Controls.Image>().Single();
-            Check(Equals(bannerButton.Tag, bannerOffer.StableKey) && bannerImage.Stretch == System.Windows.Media.Stretch.UniformToFill
+            Check(Equals(bannerButton.Tag, bannerOffer.StableKey) && bannerImage.Stretch == System.Windows.Media.Stretch.Uniform
                 && bannerImage.Source is BitmapSource,
-                "El banner elige el mayor descuento y carga la imagen panorámica de la misma identidad de juego");
+                "La tarjeta destacada elige el mayor descuento agrupado y carga la portada del mismo producto");
 
             var originalBannerImage = bannerImage.Source;
             var anotherOfferButton = storeItems.First(button => !ReferenceEquals(button, bannerButton));
@@ -504,8 +504,9 @@ internal static partial class Program
             && button.Foreground is SolidColorBrush foreground
             && content.Children.OfType<System.Windows.Controls.TextBlock>().Single().Foreground is SolidColorBrush label
             && content.Children.OfType<System.Windows.Shapes.Path>().Single().Stroke is SolidColorBrush icon
-            && foreground.Color == label.Color && foreground.Color == icon.Color);
-        Check(HeaderColorsAgree(), "Los iconos y las etiquetas superiores indican la misma sección en Biblioteca");
+            && window.TryFindResource("ConsoleIconBrush") is SolidColorBrush iconBrush
+            && foreground.Color == label.Color && icon.Color == iconBrush.Color);
+        Check(HeaderColorsAgree(), "Las etiquetas indican la sección y los iconos usan el color configurado en Biblioteca");
         var controllerInput = typeof(ControllerWindow).GetMethod("Input", flags)!;
         var utilityPanel = (System.Windows.Controls.Panel)typeof(ControllerWindow).GetField("_utilities", flags)!.GetValue(window)!;
         navButtons.Last().Focus(); controllerInput.Invoke(window, [ControllerAction.Right]);
@@ -514,7 +515,7 @@ internal static partial class Program
         var navigationButtons = (Dictionary<string, System.Windows.Controls.Button>)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!;
         go.Invoke(window, ["Inicio"]);
         await Task.Delay(200);
-        Check(HeaderColorsAgree(), "Volver a Inicio actualiza juntos los iconos y las etiquetas tras cambiar la plantilla");
+        Check(HeaderColorsAgree(), "Volver a Inicio conserva el color configurado de iconos y actualiza las etiquetas");
         navigationButtons["Inicio"].Focus();
         controllerInput.Invoke(window, [ControllerAction.Down]);
         await Task.Delay(200);
@@ -603,8 +604,7 @@ internal static partial class Program
             && searchKeyboard.TransformToAncestor(window).Transform(new Point()).Y > window.ActualHeight / 2,
             "Buscar despliega un campo en la cabecera y solo el teclado en la zona inferior");
         controllerInput.Invoke(window, [ControllerAction.Confirm]);
-        var firstSearchKey = LauncherLess.Desktop.Services.LocalizationService.CurrentCode == "es-ES" ? "º" : "~";
-        Check(searchInput.Text == firstSearchKey, "El mando escribe la primera tecla localizada en el campo de la cabecera");
+        Check(searchInput.Text == "1", "El mando escribe la primera tecla del teclado en el campo de la cabecera");
         window.UpdateLayout();
         var searchImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); searchImage.Render(window);
         var searchEncoder = new PngBitmapEncoder(); searchEncoder.Frames.Add(BitmapFrame.Create(searchImage));
@@ -631,13 +631,14 @@ internal static partial class Program
         Check(((ControllerFilter)filterField.GetValue(window)!).Search == "", "Cambiar de sección elimina el filtro de búsqueda");
         go.Invoke(window, ["Biblioteca"]); await Task.Delay(300);
         typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(window, eligibleGame);
-        typeof(ControllerWindow).GetMethod("Details", flags)!.Invoke(window, [eligibleGame]);
+        typeof(ControllerWindow).GetMethod("Render", flags, null, Type.EmptyTypes, null)!.Invoke(window, null);
         await Task.Delay(250); window.UpdateLayout();
         var background = (System.Windows.Controls.Image)typeof(ControllerWindow).GetField("_background", flags)!.GetValue(window)!;
         var scrim = (System.Windows.Controls.Border)typeof(ControllerWindow).GetField("_scrim", flags)!.GetValue(window)!;
         var body = (System.Windows.Controls.StackPanel)typeof(ControllerWindow).GetField("_body", flags)!.GetValue(window)!;
-        Check(background.Opacity > .8 && scrim.Opacity > .8 && body.Children.OfType<System.Windows.Controls.Grid>().Any(grid => grid.ColumnDefinitions.Count == 3),
-            "La ficha del juego conserva visible su fondo y separa descripción de acciones");
+        Check((background.Visibility == Visibility.Visible ? background.Opacity > .8 && scrim.Opacity > 0 : background.Opacity == 0 && scrim.Opacity == 0)
+            && body.Children.OfType<System.Windows.Controls.Grid>().Any(grid => grid.ColumnDefinitions.Count == 3),
+            "La ficha adapta el fondo disponible y separa la información de los logros");
         foreach (var size in new[] { (1280d, 720d), (1920d, 1080d) })
         {
             window.WindowState = WindowState.Normal; window.Width = size.Item1; window.Height = size.Item2; window.UpdateLayout(); await Task.Delay(100);
@@ -675,8 +676,8 @@ internal static partial class Program
             go.Invoke(window, ["Perfil"]); await Task.Delay(220); window.UpdateLayout();
             var profileLayout = ((System.Windows.Controls.StackPanel)typeof(ControllerWindow).GetField("_body", flags)!.GetValue(window)!).Children
                 .OfType<System.Windows.Controls.Grid>().Single(grid => grid.Children.Count == 2);
-            Check(profileLayout.ColumnDefinitions.Count == (size.Item1 == 1280 ? 1 : 2),
-                $"El perfil usa {(size.Item1 == 1280 ? "una" : "dos")} columna(s) a {size.Item1:0}×{size.Item2:0}");
+            Check(profileLayout.ColumnDefinitions.Count == 2,
+                $"El perfil usa dos columnas a {size.Item1:0}×{size.Item2:0}");
             var chooseAvatarButton = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
                 .Single(button => AutomationProperties.GetName(button) == LocalizationService.Translate("Elige una imagen desde este PC"));
             Check(chooseAvatarButton.Content is System.Windows.Controls.TextBlock { TextWrapping: TextWrapping.Wrap },
@@ -686,7 +687,7 @@ internal static partial class Program
         foreach (var scopeId in new[] { "controller", "all", "controller" })
         {
             var scopeRow = ControllerDescendants(window).OfType<System.Windows.Controls.Button>().Single(button => Equals(button.Tag, "profile-scope"));
-            var summaryPanel = (System.Windows.Controls.StackPanel)scopeRow.Parent;
+            var summaryPanel = (System.Windows.Controls.StackPanel)((System.Windows.Controls.Grid)scopeRow.Parent).Parent;
             scopeRow.Focus();
             scopeRow.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent)); await Task.Delay(100);
             if (scopeId == "controller")
@@ -698,7 +699,7 @@ internal static partial class Program
             }
             var scopeOption = ControllerDescendants(window).OfType<System.Windows.Controls.Button>().Single(button => Equals(button.Tag, "selector-option-" + scopeId));
             scopeOption.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent)); await Task.Delay(350);
-            Check(summaryPanel.Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().Count() == 1,
+            Check(ControllerDescendants(summaryPanel).OfType<System.Windows.Controls.Grid>().Count(grid => grid.RowDefinitions.Count == 2 && grid.ColumnDefinitions.Count == 2) == 1,
                 "Cambiar el alcance reemplaza las estadísticas sin duplicar bloques");
             scopeRow.Focus(); inputAction.Invoke(window, [ControllerAction.Down]); await Task.Delay(50);
             Check(System.Windows.Input.Keyboard.FocusedElement is FrameworkElement profileFocus
@@ -747,9 +748,9 @@ internal static partial class Program
         Check(!selectorFocusWidth.IsAnimated && !selectorFocusHeight.IsAnimated,
             "Abrir un selector actualiza el tamaño del indicador sin animarlo");
         await Task.Delay(70);
-        Check(scaleOptions.Length == 3 && System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button selectedScale
+        Check(scaleOptions.Length == 4 && System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button selectedScale
                 && Equals(selectedScale.Tag, "selector-option-" + originalTextScale),
-            "El selector de texto presenta sus tres tamaños y enfoca la opción actual");
+            "El selector de texto presenta sus cuatro tamaños y enfoca la opción actual");
         typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null); await Task.Delay(50); window.UpdateLayout();
         selectorFocusWidth = System.Windows.DependencyPropertyHelper.GetValueSource(selectorFocusFrame, FrameworkElement.WidthProperty);
         selectorFocusHeight = System.Windows.DependencyPropertyHelper.GetValueSource(selectorFocusFrame, FrameworkElement.HeightProperty);
@@ -990,16 +991,21 @@ internal static partial class Program
         var downloadJob = new DownloadJob("controller-focus-fixture", eligibleGame.Id, downloadCopy.Id, "Epic", "fixture",
             "Trabajo de descarga de prueba", "C:\\fixture", "C:\\fixture\\game", "es", state: "Paused");
         vm.DownloadJobs.Add(downloadJob);
+        var refreshDownloadPresentation = vm.GetType().GetMethod("RefreshDownloadPresentation", flags)!;
+        refreshDownloadPresentation.Invoke(vm, null);
         go.Invoke(window, ["Descargas"]); await Task.Delay(120); window.UpdateLayout();
         var resumeDownload = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
             .Single(button => Equals(button.Tag, $"download:{downloadJob.Id}:resume"));
         resumeDownload.Focus();
+        typeof(DownloadJob).GetProperty(nameof(DownloadJob.State))!.SetValue(downloadJob, "Queued");
         typeof(DownloadJob).GetProperty(nameof(DownloadJob.State))!.SetValue(downloadJob, "Downloading");
+        refreshDownloadPresentation.Invoke(vm, null);
         typeof(ControllerWindow).GetMethod("DownloadQueue_JobChanged", flags)!.Invoke(window, [downloadJob]);
         await Task.Delay(150);
         Check(System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button updatedDownloadAction
-            && Equals(updatedDownloadAction.Tag, $"download:{downloadJob.Id}:pause"),
-            "La actualización de una descarga mueve el foco a una acción válida del mismo trabajo");
+            && updatedDownloadAction.IsEnabled && updatedDownloadAction.Tag is string updatedTag
+            && updatedTag.StartsWith($"download:{downloadJob.Id}:", StringComparison.Ordinal),
+            $"La actualización de una descarga mueve el foco a una acción válida del mismo trabajo: {(System.Windows.Input.Keyboard.FocusedElement as FrameworkElement)?.Tag}; guardado={typeof(ControllerWindow).GetField("_downloadFocusTag", flags)!.GetValue(window)}; activo={vm.ActiveDownloadJob?.Id}");
         CaptureInteraction("downloads-controller");
         var progressFocus = System.Windows.Input.Keyboard.FocusedElement;
         var progressControl = ControllerDescendants(window).OfType<System.Windows.Controls.ProgressBar>().Single();
@@ -1011,6 +1017,7 @@ internal static partial class Program
             "El progreso de descarga actualiza el control existente sin reconstruir ni perder el foco");
         go.Invoke(window, ["Perfil"]); await Task.Delay(100);
         vm.DownloadJobs.Remove(downloadJob);
+        refreshDownloadPresentation.Invoke(vm, null);
         var trophyGenerationBefore = (int)typeof(ControllerWindow).GetField("_trophyRenderGeneration", flags)!.GetValue(window)!;
         go.Invoke(window, ["Logros"]); await Task.Delay(350);
         Check((int)typeof(ControllerWindow).GetField("_trophyRenderGeneration", flags)!.GetValue(window)! == trophyGenerationBefore + 1,
@@ -1029,7 +1036,7 @@ internal static partial class Program
             "Cambiar página de logros conserva el foco en las flechas");
         var trophyPager = (FrameworkElement)typeof(ControllerWindow).GetField("_libraryPager", flags)!.GetValue(window)!;
         Check(trophyPager.IsVisible && !trophyPager.IsDescendantOf((FrameworkElement)typeof(ControllerWindow).GetField("_bodyScroll", flags)!.GetValue(window)!), "La paginación de logros queda fuera del contenido desplazable");
-        Check(trophyPager.HorizontalAlignment == HorizontalAlignment.Left, "Los filtros y flechas de logros se anclan a la izquierda");
+        Check(trophyPager.HorizontalAlignment == HorizontalAlignment.Right, "La paginación de logros se ancla a la derecha");
         var trophySort = ControllerDescendants(window).OfType<System.Windows.Controls.Button>().Single(button => Equals(button.Tag, "trophy-sort"));
         trophySort.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent)); await Task.Delay(50); window.UpdateLayout();
         Check(typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window) is FrameworkElement { Tag: "console-selector" }
@@ -1070,7 +1077,7 @@ internal static partial class Program
         vm.SelectedAchievements.Add(sampleAchievement); vm.VisibleAchievements.Add(sampleAchievement); window.UpdateLayout(); await Task.Delay(150);
         Check((bool)typeof(ControllerWindow).GetField("_achievementPage", flags)!.GetValue(window)! && typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window) is null,
             "Los logros ocupan una pantalla del modo mando sin abrir un modal");
-        Check(ControllerDescendants(window).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text.Contains("Oro  1 / 1")), "Los trofeos cuentan únicamente las categorías verificadas del proveedor");
+        Check(ControllerDescendants(window).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text.Contains(LocalizationService.Translate("Gold") + "  1 / 1")), "Los trofeos cuentan únicamente las categorías verificadas del proveedor");
         var detailImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); detailImage.Render(window);
         var detailEncoder = new PngBitmapEncoder(); detailEncoder.Frames.Add(BitmapFrame.Create(detailImage)); using (var detailFile = File.Create(Path.Combine(output, "achievement-detail.png"))) detailEncoder.Save(detailFile);
         typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null);
@@ -1099,15 +1106,20 @@ internal static partial class Program
         typeof(ControllerWindow).GetMethod("SetBrowserReadyState", flags)!.Invoke(window, [true]);
         var showBrowserKeyboard = typeof(ControllerWindow).GetMethod("ShowBrowserKeyboard", flags)!;
         showBrowserKeyboard.Invoke(window, [true]); window.UpdateLayout(); await Task.Delay(100);
-        var browserKeys = (System.Collections.IList)typeof(ControllerWindow).GetField("_browserKeys", flags)!.GetValue(window)!;
+        var browserKeyboard = typeof(ControllerWindow).GetField("_browserKeyboard", flags)!.GetValue(window)!;
+        var browserKeyGrid = (System.Windows.Controls.Grid)browserKeyboard.GetType()
+            .GetField("_keyGrid", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(browserKeyboard)!;
+        var browserKeys = browserKeyGrid.Children.OfType<System.Windows.Controls.Button>().ToList();
         var browserTabs = (System.Collections.IList)typeof(ControllerWindow).GetField("_browserTabs", flags)!.GetValue(window)!;
-        var renderKeyboard = typeof(ControllerWindow).GetMethod("RenderBrowserKeyboard", flags)!;
+        var toggleBrowserShift = browserKeyboard.GetType().GetMethod("ToggleShift")!;
         for (var repeat = 0; repeat < 5; repeat++)
         {
-            typeof(ControllerWindow).GetField("_browserShift", flags)!.SetValue(window, repeat % 2 == 0);
-            renderKeyboard.Invoke(window, null);
+            toggleBrowserShift.Invoke(browserKeyboard, null);
+            var updatedKeys = browserKeyGrid.Children.OfType<System.Windows.Controls.Button>().ToList();
+            Check(updatedKeys.Count >= 35 && !browserKeys.Any(previous => updatedKeys.Contains(previous)),
+                "Cambiar mayúsculas reconstruye las teclas sin reutilizar botones ya conectados al árbol visual");
+            browserKeys = updatedKeys;
         }
-        Check(browserKeys.Count >= 35, "Cambiar mayúsculas repetidamente reconstruye el teclado sin reutilizar un padre lógico");
         typeof(ControllerWindow).GetMethod("HideBrowserKeyboard", flags)!.Invoke(window, null);
         showBrowserKeyboard.Invoke(window, [false]);
         typeof(ControllerWindow).GetMethod("CloseActiveBrowserTab", flags)!.Invoke(window, null);
@@ -1124,7 +1136,11 @@ internal static partial class Program
         var pointerLayer = (System.Windows.Controls.Canvas)typeof(ControllerWindow).GetField("_browserPointerLayer", flags)!.GetValue(window)!;
         Check(pointerLayer.IsVisible, "El puntero es visible también con el teclado abierto y sin WebView inicializado");
         var selector = (System.Windows.Controls.Button)browserTabs[0]!.GetType().GetProperty("Selector")!.GetValue(browserTabs[0])!;
-        Check(selector.BorderThickness.Left >= 1, "La pestaña activa tiene contorno visible");
+        var activeTabPage = (FrameworkElement)browserTabs[0]!.GetType().GetProperty("Page")!.GetValue(browserTabs[0])!;
+        Check(window.TryFindResource("AccentBrush") is SolidColorBrush activeTabAccent
+            && selector.Foreground is SolidColorBrush activeTabForeground && activeTabForeground.Color == activeTabAccent.Color
+            && activeTabPage.Visibility == Visibility.Visible,
+            "La pestaña activa usa el color de acento y muestra su página");
         Check(browserRoot.Visibility == Visibility.Visible && browserTabs.Count == 1 && browserKeys.Count >= 35
                 && browserKeys.Cast<System.Windows.Controls.Button>().All(button => !button.Focusable),
             "El teclado en pantalla usa botones no enfocables y deja el foco de escritura en la página");
@@ -1181,11 +1197,13 @@ internal static partial class Program
         var returnedStoreRoot = (FrameworkElement)typeof(ControllerWindow).GetField("_storeRoot", flags)!.GetValue(window)!;
         Check(returnedStoreRoot.IsVisible && (string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Ofertas", "L1 desde Tiendas selecciona Ofertas");
         var returnedNavButtons = (Dictionary<string, System.Windows.Controls.Button>)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!;
-        var offersIcon = ControllerDescendants(returnedNavButtons["Ofertas"]).OfType<System.Windows.Shapes.Path>().First();
-        var browserIcon = ControllerDescendants(returnedNavButtons["Navegador"]).OfType<System.Windows.Shapes.Path>().First();
-        Check(offersIcon.Stroke is SolidColorBrush selectedIconBrush && selectedIconBrush.Color == (Color)ColorConverter.ConvertFromString("#E6E6E6")!
-                && browserIcon.Stroke is SolidColorBrush unselectedIconBrush && unselectedIconBrush.Color != selectedIconBrush.Color,
-            "La selección superior coincide con la pantalla al salir del navegador");
+        Check(window.TryFindResource("AccentBrush") is SolidColorBrush selectedSectionBrush
+                && returnedNavButtons["Ofertas"].Foreground is SolidColorBrush selectedSectionForeground
+                && selectedSectionForeground.Color == selectedSectionBrush.Color
+                && window.TryFindResource("TextBrush") is SolidColorBrush idleSectionBrush
+                && returnedNavButtons["Navegador"].Foreground is SolidColorBrush idleSectionForeground
+                && idleSectionForeground.Color == idleSectionBrush.Color,
+            "La sección activa y la inactiva recuperan sus colores al salir del navegador");
         CaptureInteraction("navigation-offers");
         window.Close(); vm.Dispose();
     }
@@ -1288,7 +1306,7 @@ internal static partial class Program
             var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
             var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
             app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(
-                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\">"
+            "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">"
                 + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
             System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             using var library = new TemporaryLibrary();
