@@ -14,6 +14,7 @@ public sealed class MediaFileStore
     private readonly string _root;
     private readonly string _originals;
     private readonly string _temporary;
+    private readonly string _thumbnails;
     private readonly SemaphoreSlim _gate;
 
     public MediaFileStore(MediaStorageOptions options)
@@ -28,10 +29,67 @@ public sealed class MediaFileStore
         _gate = Gates.GetOrAdd(_root, _ => new SemaphoreSlim(1, 1));
         _originals = Path.Combine(_root, "Originals");
         _temporary = Path.Combine(_root, "Temporary");
+        _thumbnails = Path.Combine(_root, "Thumbnails");
     }
 
     public Task<MediaAsset> ImportLocalAsync(string path, GameMediaKind kind, MediaStorageKind storageKind, CancellationToken cancellationToken = default) =>
         Task.Run(() => ImportLocalCoreAsync(path, kind, storageKind, cancellationToken), cancellationToken);
+
+    internal long MaximumAssetBytes => _options.MaximumAssetBytes;
+    internal string StorageRoot => _root;
+    internal string CreateTransferPath()
+    {
+        EnsureSafeDirectory(_root); EnsureSafeDirectory(_temporary);
+        return Path.Combine(_temporary, Guid.NewGuid().ToString("N") + ".download.part");
+    }
+
+    public Task<string> GetThumbnailAsync(MediaAsset asset, int maximumDimension, CancellationToken cancellationToken = default) =>
+        Task.Run(() => GetThumbnailCoreAsync(asset, maximumDimension, cancellationToken), cancellationToken);
+
+    private async Task<string> GetThumbnailCoreAsync(MediaAsset asset, int maximumDimension, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(asset);
+        if (asset.Kind is not (GameMediaKind.PromotionalScreenshot or GameMediaKind.PersonalScreenshot)
+            || asset.Availability != MediaAvailability.LocalReady || string.IsNullOrWhiteSpace(asset.LocalPath)
+            || !Path.IsPathFullyQualified(asset.LocalPath) || maximumDimension is < 16 or > 1024)
+            throw new ArgumentException("No se puede generar una miniatura para este medio.");
+        await _gate.WaitAsync(ct);
+        string? staging = null;
+        try
+        {
+            EnsureSafeDirectory(_root); EnsureSafeDirectory(_originals); EnsureSafeDirectory(_temporary); EnsureSafeDirectory(_thumbnails);
+            var info = ValidateContent(asset.LocalPath, asset.Kind, ct);
+            await using var source = new FileStream(asset.LocalPath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            var hash = Convert.ToHexString(await SHA256.HashDataAsync(source, ct)).ToLowerInvariant();
+            var final = Path.Combine(_thumbnails, hash + "-" + maximumDimension + ".png");
+            if (File.Exists(final))
+            {
+                if ((File.GetAttributes(final) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("La miniatura no puede ser un enlace.");
+                return final;
+            }
+            source.Position = 0;
+            var image = new BitmapImage(); image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad;
+            if (info.Width >= info.Height) image.DecodePixelWidth = maximumDimension; else image.DecodePixelHeight = maximumDimension;
+            image.StreamSource = source; image.EndInit(); image.Freeze();
+            ct.ThrowIfCancellationRequested();
+            staging = Path.Combine(_temporary, Guid.NewGuid().ToString("N") + ".part");
+            await using (var output = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous))
+            {
+                var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); encoder.Save(output);
+                await output.FlushAsync(ct);
+            }
+            var size = new FileInfo(staging).Length;
+            if (size > _options.MaximumCacheBytes - CacheUsage(ct)) throw new IOException("No queda espacio en la cuota de medios configurada.");
+            ct.ThrowIfCancellationRequested();
+            File.Move(staging, final); staging = null;
+            return final;
+        }
+        finally
+        {
+            if (staging is not null) { try { File.Delete(staging); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+            _gate.Release();
+        }
+    }
 
     private async Task<MediaAsset> ImportLocalCoreAsync(string path, GameMediaKind kind, MediaStorageKind storageKind, CancellationToken ct)
     {
@@ -54,6 +112,7 @@ public sealed class MediaFileStore
             EnsureSafeDirectory(_root);
             EnsureSafeDirectory(_originals);
             EnsureSafeDirectory(_temporary);
+            EnsureSafeDirectory(_thumbnails);
             staging = Path.Combine(_temporary, Guid.NewGuid().ToString("N") + ".part");
             await using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan))
             await using (var output = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan))
@@ -84,14 +143,7 @@ public sealed class MediaFileStore
             }
             else
             {
-                long used = 0;
-                foreach (var existing in Directory.EnumerateFiles(_originals, "*", SearchOption.TopDirectoryOnly))
-                {
-                    ct.ThrowIfCancellationRequested();
-                    var item = new FileInfo(existing);
-                    if ((item.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("La carpeta de medios contiene un enlace inesperado.");
-                    used = checked(used + item.Length);
-                }
+                var used = CacheUsage(ct);
                 if (length > _options.MaximumCacheBytes - used) throw new IOException("No queda espacio en la cuota de medios configurada.");
                 ct.ThrowIfCancellationRequested();
                 File.Move(staging, final); staging = null;
@@ -104,6 +156,20 @@ public sealed class MediaFileStore
             if (staging is not null) { try { File.Delete(staging); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
             _gate.Release();
         }
+    }
+
+    private long CacheUsage(CancellationToken ct)
+    {
+        long used = 0;
+        foreach (var folder in new[] { _originals, _thumbnails })
+        foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.TopDirectoryOnly))
+        {
+            ct.ThrowIfCancellationRequested();
+            var item = new FileInfo(path);
+            if ((item.Attributes & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("La carpeta de medios contiene un enlace inesperado.");
+            used = checked(used + item.Length);
+        }
+        return used;
     }
 
     private static (string Extension, string Mime, int? Width, int? Height) ValidateContent(string path, GameMediaKind kind, CancellationToken ct)

@@ -5,6 +5,7 @@ using LauncherLess.Desktop.Services.Media;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Windows.Media.Imaging;
 
 internal static partial class Program
 {
@@ -21,6 +22,14 @@ internal static partial class Program
         Check(reference.LocalPath == original && File.Exists(original), "La referencia personal conserva su archivo original");
         Check(managed.LocalPath == repeated.LocalPath && managed.ContentHash == repeated.ContentHash && File.Exists(managed.LocalPath),
             "Las copias gestionadas se publican por hash y reutilizan el archivo");
+        var thumbnail = await storage.GetThumbnailAsync(reference, 32);
+        using (var thumbnailStream = File.OpenRead(thumbnail))
+        {
+            var frame = BitmapDecoder.Create(thumbnailStream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
+            Check(frame.PixelWidth <= 32 && frame.PixelHeight <= 32 && File.Exists(original),
+                "La miniatura se genera al tamaño solicitado sin modificar el original");
+        }
+        Check(await storage.GetThumbnailAsync(reference, 32) == thumbnail, "La miniatura se reutiliza por contenido y tamaño");
         var limited = new MediaFileStore(new MediaStorageOptions(Path.Combine(library.Root, "limited-media"), 1024 * 1024, 1));
         try { await limited.ImportLocalAsync(original, GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed); throw new Exception("Se ignoró la cuota"); }
         catch (IOException) { Check(true, "La cuota impide publicar archivos sin espacio permitido"); }
@@ -35,6 +44,30 @@ internal static partial class Program
             try { await storage.ImportLocalAsync(original, GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed, cancelled.Token); throw new Exception("Se ignoró la cancelación"); }
             catch (OperationCanceledException) { Check(true, "La importación admite cancelación"); }
         }
+        var candidate = new MediaCandidate(GameMediaKind.PromotionalScreenshot, "Fixture", "product", "image", new Uri("https://cdn.test/image.png"), 0);
+        using (var download = new MediaDownloadService(storage, ["cdn.test"], new FakeHandler((request, _) =>
+        {
+            Check(request.Headers.Authorization is null, "La descarga no envía credenciales de tiendas");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(File.ReadAllBytes(original)) };
+        })))
+        {
+            var downloaded = await download.PrepareAsync(candidate, CancellationToken.None);
+            Check(downloaded.LocalPath == managed.LocalPath && downloaded.SourceUri is null, "La descarga valida y reutiliza el contenido sin guardar URL temporal");
+        }
+        using (var redirect = new MediaDownloadService(storage, ["cdn.test"], new FakeHandler((_, _) =>
+            new HttpResponseMessage(HttpStatusCode.Redirect) { Headers = { Location = new Uri("https://outside.test/image.png") } })))
+        {
+            try { await redirect.PrepareAsync(candidate, CancellationToken.None); throw new Exception("Se aceptó una redirección externa"); }
+            catch (InvalidDataException) { Check(true, "La descarga rechaza redirecciones fuera de la lista autorizada"); }
+        }
+        using (var cancelTransfer = new CancellationTokenSource())
+        using (var download = new MediaDownloadService(storage, ["cdn.test"], new FakeHandler((_, _) =>
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new CancelOnReadStream(cancelTransfer)) })))
+        {
+            try { await download.PrepareAsync(candidate, cancelTransfer.Token); throw new Exception("Se ignoró la cancelación durante la descarga"); }
+            catch (OperationCanceledException) { Check(true, "La cancelación interrumpe una transferencia en curso"); }
+        }
+        Check(Directory.GetFiles(Path.Combine(storageRoot, "Temporary")).Length == 0, "La transferencia cancelada limpia sus archivos temporales");
         var session = TestSession(); var vault = new EpicSessionStore(library.Store); await vault.SaveAsync(session);
         await library.SqlAsync("INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Shared','Windows','steam://rungameid/1','2026-01-01T00:00:00Z'); INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,PlaytimeSeconds) VALUES(1,'Steam','1','steam://rungameid/1',300);");
         var item = new EpicLibraryItem("ns","cat","app","PUBLIC",null);
@@ -90,5 +123,23 @@ internal static partial class Program
         await RejectAsync(()=>negative.GetPlaytimeAsync(session),EpicFailure.Protocol);
         using var wrongAccount=new EpicApiClient(new HttpClient(new FakeHandler((_,_)=>Json("[{\"accountId\":\"wrong\",\"artifactId\":\"app\",\"totalTime\":900}]"))));
         await RejectAsync(()=>wrongAccount.GetPlaytimeAsync(session),EpicFailure.Protocol);
+    }
+
+    private sealed class CancelOnReadStream(CancellationTokenSource cancellation) : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            cancellation.Cancel(); buffer.Span[0] = 42; return ValueTask.FromResult(1);
+        }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }
