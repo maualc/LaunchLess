@@ -1229,7 +1229,7 @@ internal static partial class Program
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
             var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
-            app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(@"<ResourceDictionary xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"" xmlns:sys=""clr-namespace:System;assembly=mscorlib"">" + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
+            app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(@"<ResourceDictionary xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"" xmlns:sys=""clr-namespace:System;assembly=mscorlib"" xmlns:shell=""clr-namespace:System.Windows.Shell;assembly=PresentationFramework"">" + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
             System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             using (var input = new ControllerInputService(new ControllerFixtureBackend()))
             {

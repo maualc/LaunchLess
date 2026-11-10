@@ -25,6 +25,8 @@ public sealed class ControllerLibraryService(LibraryStore store)
         var availableCollections = filter.CollectionId.HasValue
             ? await store.GetSidebarCollectionsAsync() : Array.Empty<SidebarCollection>();
         var collection = filter.CollectionId is { } id ? availableCollections.FirstOrDefault(c => c.Id == id) : null;
+        if (filter.CollectionId.HasValue && collection is null)
+            throw new InvalidOperationException("La colección de este filtro ya no existe.");
         var result = new List<Game>();
         var preferences = await store.GetControllerPreferencesAsync();
         foreach (var game in games)
