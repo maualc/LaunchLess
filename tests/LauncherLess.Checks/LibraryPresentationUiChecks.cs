@@ -205,6 +205,27 @@ internal static partial class Program
         vm.NavigateCommand.Execute(3); window.UpdateLayout();
         Check(vm.SelectedPageIndex == 3 && connectionsButton.Foreground.ToString() == ((Brush)window.FindResource("AccentBrush")).ToString(),
             "El destino Conexiones conserva su navegación y selección activa");
+        vm.ConnectionCards.Single(card => card.Provider == "Epic").IsExpanded = true;
+        vm.ConnectionCards.Single(card => card.Provider == "GOG").IsExpanded = true;
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        window.UpdateLayout();
+        var providerOptionPanels = Descendants(window).OfType<StackPanel>()
+            .Where(panel => panel.Margin == new Thickness(0, 10, 0, 0)
+                && panel.DataContext is ConnectionCardViewModel { Provider: "Epic" or "GOG" })
+            .ToArray();
+        var epicOptions = Descendants(window).OfType<StackPanel>().Single(panel => panel.Margin == new Thickness(0, 10, 0, 0)
+            && panel.DataContext is ConnectionCardViewModel { Provider: "Epic" } && panel.Children.OfType<CheckBox>().Any());
+        var gogOptions = Descendants(window).OfType<StackPanel>().Single(panel => panel.Margin == new Thickness(0, 10, 0, 0)
+            && panel.DataContext is ConnectionCardViewModel { Provider: "GOG" }
+            && panel.Children.OfType<TextBlock>().Count() == 2 && panel.Children.OfType<Button>().Any());
+        Check(epicOptions.Visibility == Visibility.Visible && gogOptions.Visibility == Visibility.Visible,
+            "Epic y GOG muestran sus opciones de descarga cuando se abre su conexión");
+        var epicGogOptions = providerOptionPanels.Single(panel => panel.DataContext is ConnectionCardViewModel { Provider: "Epic" }
+            && panel.Children.OfType<TextBlock>().Count() == 2 && panel.Children.OfType<Button>().Any());
+        var gogEpicOptions = providerOptionPanels.Single(panel => panel.DataContext is ConnectionCardViewModel { Provider: "GOG" }
+            && panel.Children.OfType<CheckBox>().Any());
+        Check(epicGogOptions.Visibility == Visibility.Collapsed && gogEpicOptions.Visibility == Visibility.Collapsed,
+            "Las opciones de Epic y GOG permanecen ocultas en la conexión del otro proveedor");
         var downloadsButton = (Button)window.FindName("DesktopDownloadsButton");
         vm.NavigateCommand.Execute(6); window.UpdateLayout();
         Check(vm.SelectedPageIndex == 6 && downloadsButton.Foreground.ToString() == ((Brush)window.FindResource("AccentBrush")).ToString(),
