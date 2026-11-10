@@ -4098,4 +4098,78 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="T_936a75fcd0a590ea4552" xml:space="preserve"><value>The media file is empty.</value></data>
   <data name="T_904fc3ddb70284408c7d" xml:space="preserve"><value>The media file could not be downloaded.</value></data>
   <data name="T_7a41651ea1835b1a8df9" xml:space="preserve"><value>The media address does not belong to an authorized server.</value></data>
+  <data name="MediaSettingsTitle" xml:space="preserve"><value>Media</value></data>
+  <data name="MediaSettingsDescription" xml:space="preserve"><value>Control what LauncherLess may query, stream, save and remove.</value></data>
+  <data name="MediaPolicyTitle" xml:space="preserve"><value>Network and background work</value></data>
+  <data name="MediaPolicyDescription" xml:space="preserve"><value>Catalog queries, streaming and saved downloads have separate permissions. Streaming a remote image still uses the network and requires network access. Network access starts off. Selecting a game only affects that game; this page does not start a library-wide download.</value></data>
+  <data name="MediaImagesTitle" xml:space="preserve"><value>Images</value></data>
+  <data name="MediaTrailersTitle" xml:space="preserve"><value>Trailers</value></data>
+  <data name="MediaMusicTitle" xml:space="preserve"><value>Music</value></data>
+  <data name="MediaNetworkModeLabel" xml:space="preserve"><value>Catalog queries</value></data>
+  <data name="MediaModeOff" xml:space="preserve"><value>Off</value></data>
+  <data name="MediaModeManual" xml:space="preserve"><value>Manual only</value></data>
+  <data name="MediaModeOnSelection" xml:space="preserve"><value>When selecting a game</value></data>
+  <data name="MediaAllowStreaming" xml:space="preserve"><value>Allow streaming</value></data>
+  <data name="MediaAllowPersistent" xml:space="preserve"><value>Allow saved downloads</value></data>
+  <data name="MediaPauseHeavyDuringGame" xml:space="preserve"><value>Pause heavy media work while a tracked game session is active</value></data>
+  <data name="MediaStorageTitle" xml:space="preserve"><value>Media storage</value></data>
+  <data name="MediaStorageLoading" xml:space="preserve"><value>Calculating media storage…</value></data>
+  <data name="MediaStorageUnavailable" xml:space="preserve"><value>Media storage could not be calculated. Check the selected folder and access permissions.</value></data>
+  <data name="MediaStorageUsageSummary" xml:space="preserve"><value>Current folder: {0} — {1} of the {2} cache limit used, {3} available. All known folders: {4}.</value></data>
+  <data name="MediaStorageUsageByType" xml:space="preserve"><value>Known originals: images {0}, trailers {1}, music {2}. Previous managed folders are included.</value></data>
+  <data name="MediaStorageInaccessible" xml:space="preserve"><value>{0} previously used media folder(s) cannot currently be read.</value></data>
+  <data name="MediaCleanupTitle" xml:space="preserve"><value>Clear managed media</value></data>
+  <data name="MediaCleanupDescription" xml:space="preserve"><value>Review the estimated space first. Cleanup removes only managed promotional files of the chosen type. Pinned or manually selected media and personal originals are preserved.</value></data>
+  <data name="MediaCleanImages" xml:space="preserve"><value>Clear images</value></data>
+  <data name="MediaCleanTrailers" xml:space="preserve"><value>Clear trailers</value></data>
+  <data name="MediaCleanMusic" xml:space="preserve"><value>Clear music</value></data>
+  <data name="MediaRefreshUsage" xml:space="preserve"><value>Refresh usage</value></data>
+  <data name="MediaJobsTitle" xml:space="preserve"><value>Media activity</value></data>
+  <data name="MediaJobsEmpty" xml:space="preserve"><value>No media tasks are queued.</value></data>
+  <data name="MediaJobCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="MediaJobRetry" xml:space="preserve"><value>Retry</value></data>
+  <data name="MediaJobStatusQueued" xml:space="preserve"><value>Waiting</value></data>
+  <data name="MediaJobStatusRunning" xml:space="preserve"><value>In progress</value></data>
+  <data name="MediaJobStatusPaused" xml:space="preserve"><value>Paused while a game is running</value></data>
+  <data name="MediaJobStatusCompleted" xml:space="preserve"><value>Complete</value></data>
+  <data name="MediaJobStatusFailed" xml:space="preserve"><value>Could not complete</value></data>
+  <data name="MediaJobStatusCancelled" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="MediaEnableTitle" xml:space="preserve"><value>Review media access</value></data>
+  <data name="MediaEnableAction" xml:space="preserve"><value>Enable</value></data>
+  <data name="MediaSourceDescription" xml:space="preserve"><value>Steam or IGDB after a confirmed game association; gallery providers arrive in a later phase</value></data>
+  <data name="MediaScopeManual" xml:space="preserve"><value>A user-started action for one game</value></data>
+  <data name="MediaScopeOnSelection" xml:space="preserve"><value>When the selected game changes, for that game only</value></data>
+  <data name="MediaScopeOff" xml:space="preserve"><value>Only after this policy is separately enabled</value></data>
+  <data name="MediaPerAssetLimit" xml:space="preserve"><value>Each managed file is limited to 512 MiB. The active cache has a 2 GiB cap; the actual response size is not known until a provider responds.</value></data>
+  <data name="MediaEnableConfirm" xml:space="preserve"><value>Enable network access for {0}? Source: {1}. Scope: {2}, never the whole library. Folder: {3}. {4} Current cache space available: {5}.</value></data>
+  <data name="MediaCleanupAction" xml:space="preserve"><value>Clear selected media</value></data>
+  <data name="MediaCleanupConfirm" xml:space="preserve"><value>Clear {1} managed {0} media item(s) and free about {2}? {3} pinned or manually selected item(s) will be kept. Personal screenshots, clips and external files are never deleted.</value></data>
+  <data name="MediaCleanupNothing" xml:space="preserve"><value>There are no removable managed files of this type.</value></data>
+  <data name="MediaCleanupResult" xml:space="preserve"><value>Cleared {0} media record(s), deleted {1}, and retained {2} file(s) that could not be removed.</value></data>
+  <data name="MediaCleanupError" xml:space="preserve"><value>Media cleanup failed</value></data>
+  <data name="MediaSettingsSaveError" xml:space="preserve"><value>Media settings could not be saved</value></data>
+  <data name="MediaStoragePageDescription" xml:space="preserve"><value>Network permissions, media activity and managed storage for images, trailers and music.</value></data>
+  <data name="MediaCategoryConsoleTitle" xml:space="preserve"><value>Media</value></data>
+  <data name="MediaCategoryConsoleDescription" xml:space="preserve"><value>Choose what may be queried, streamed, saved and cleared.</value></data>
+  <data name="ConsoleMediaNetworkQueries" xml:space="preserve"><value>Catalog query policy</value></data>
+  <data name="ConsoleMediaNetworkQueriesDescription" xml:space="preserve"><value>Choose whether source catalogs can be queried manually or for the currently selected game.</value></data>
+  <data name="ConsoleMediaStreaming" xml:space="preserve"><value>Allow streaming for this type of media</value></data>
+  <data name="ConsoleMediaStreamingDescription" xml:space="preserve"><value>Play a remote item without storing it in the managed media folder.</value></data>
+  <data name="ConsoleMediaPersistent" xml:space="preserve"><value>Allow saved downloads for this type of media</value></data>
+  <data name="ConsoleMediaPersistentDescription" xml:space="preserve"><value>Allows local storage for this type. Each file is limited to 512 MiB and the active cache to 2 GiB.</value></data>
+  <data name="MediaPauseHeavyDuringGameDescription" xml:space="preserve"><value>New trailer, music and thumbnail work waits until a tracked game session ends.</value></data>
+  <data name="ConsoleMediaStorage" xml:space="preserve"><value>Managed media storage</value></data>
+  <data name="ConsoleMediaJobs" xml:space="preserve"><value>Media tasks</value></data>
+  <data name="MediaJobsConsoleDescription" xml:space="preserve"><value>Pending tasks show progress and can be cancelled or retried below.</value></data>
+  <data name="ConsoleMediaOpenDesktop" xml:space="preserve"><value>Choose the media folder in desktop settings</value></data>
+  <data name="ConsoleMediaConfirmCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="ConsoleMediaConfirmContinue" xml:space="preserve"><value>Enable access</value></data>
+  <data name="ConsoleMediaCleanup" xml:space="preserve"><value>Clear managed files</value></data>
+  <data name="MediaJobPolicyDenied" xml:space="preserve"><value>Current media permissions no longer allow this task.</value></data>
+  <data name="MediaJobGenericError" xml:space="preserve"><value>The media task could not be completed.</value></data>
+  <data name="MediaJobStageWaitingForGame" xml:space="preserve"><value>Waiting for the game session to end.</value></data>
+  <data name="MediaJobStagePausedForGame" xml:space="preserve"><value>Paused while a game session is active.</value></data>
+  <data name="MediaJobStageRetrying" xml:space="preserve"><value>Retrying after a temporary error…</value></data>
+  <data name="MediaJobStageQueryingCatalog" xml:space="preserve"><value>Querying the media catalog…</value></data>
+  <data name="MediaJobStageDownloading" xml:space="preserve"><value>Downloading media…</value></data>
 </root>

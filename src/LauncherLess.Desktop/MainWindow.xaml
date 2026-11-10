@@ -1237,6 +1237,7 @@
                   <ListBoxItem Tag="sync" Content="{loc:Loc Key=T_733736e784bf6c3b0730}" />
                   <ListBoxItem Tag="offers" Content="{loc:Loc Key=T_e98bf0e26046c00ddc2c}" />
                   <ListBoxItem Tag="downloads" Content="{loc:Loc Key=T_d5fdc1af021e2d360ff8}" />
+                  <ListBoxItem Tag="media" Content="{loc:Loc Key=MediaSettingsTitle}" />
                   <ListBoxItem Tag="storage" Content="{loc:Loc Key=T_1e508fcd84a7f99083e6}" />
                   <ListBoxItem Tag="console" Content="{loc:Loc Key=T_0f29e9feb7469fa64640}" />
                   <ListBoxItem Tag="accessibility" Content="{loc:Loc Key=T_d3368cbffe23c98da887}" />
@@ -1461,6 +1462,96 @@
                     </StackPanel>
                   </Border>
                 </StackPanel>
+                <StackPanel Tag="media" Visibility="Collapsed">
+                  <TextBlock Text="{loc:Loc Key=MediaSettingsTitle}" FontSize="26" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=MediaSettingsDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,18" />
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
+                      <TextBlock Text="{loc:Loc Key=MediaPolicyTitle}" FontSize="17" FontWeight="SemiBold" />
+                      <TextBlock Text="{loc:Loc Key=MediaPolicyDescription}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,12" />
+                      <TextBlock Text="{loc:Loc Key=MediaImagesTitle}" FontWeight="SemiBold" />
+                      <WrapPanel Margin="0,4,0,10">
+                        <StackPanel Margin="0,0,18,6"><TextBlock Text="{loc:Loc Key=MediaNetworkModeLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" /><ComboBox x:Name="MediaImageNetworkModeCombo" Tag="Images" Width="190" SelectionChanged="MediaNetworkMode_Changed"><ComboBoxItem Content="{loc:Loc Key=MediaModeOff}" Tag="Off" /><ComboBoxItem Content="{loc:Loc Key=MediaModeManual}" Tag="Manual" /><ComboBoxItem Content="{loc:Loc Key=MediaModeOnSelection}" Tag="OnSelection" /></ComboBox></StackPanel>
+                        <CheckBox x:Name="MediaImageStreamingToggle" Tag="Images" Content="{loc:Loc Key=MediaAllowStreaming}" Checked="MediaPermission_Changed" Unchecked="MediaPermission_Changed" Margin="0,18,18,0" />
+                        <CheckBox x:Name="MediaImagePersistentToggle" Tag="Images" Content="{loc:Loc Key=MediaAllowPersistent}" Checked="MediaPermission_Changed" Unchecked="MediaPermission_Changed" Margin="0,18,0,0" />
+                      </WrapPanel>
+                      <Separator Margin="0,2,0,10" />
+                      <TextBlock Text="{loc:Loc Key=MediaTrailersTitle}" FontWeight="SemiBold" />
+                      <WrapPanel Margin="0,4,0,10">
+                        <StackPanel Margin="0,0,18,6"><TextBlock Text="{loc:Loc Key=MediaNetworkModeLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" /><ComboBox x:Name="MediaTrailerNetworkModeCombo" Tag="Trailers" Width="190" SelectionChanged="MediaNetworkMode_Changed"><ComboBoxItem Content="{loc:Loc Key=MediaModeOff}" Tag="Off" /><ComboBoxItem Content="{loc:Loc Key=MediaModeManual}" Tag="Manual" /><ComboBoxItem Content="{loc:Loc Key=MediaModeOnSelection}" Tag="OnSelection" /></ComboBox></StackPanel>
+                        <CheckBox x:Name="MediaTrailerStreamingToggle" Tag="Trailers" Content="{loc:Loc Key=MediaAllowStreaming}" Checked="MediaPermission_Changed" Unchecked="MediaPermission_Changed" Margin="0,18,18,0" />
+                        <CheckBox x:Name="MediaTrailerPersistentToggle" Tag="Trailers" Content="{loc:Loc Key=MediaAllowPersistent}" Checked="MediaPermission_Changed" Unchecked="MediaPermission_Changed" Margin="0,18,0,0" />
+                      </WrapPanel>
+                      <Separator Margin="0,2,0,10" />
+                      <TextBlock Text="{loc:Loc Key=MediaMusicTitle}" FontWeight="SemiBold" />
+                      <WrapPanel Margin="0,4,0,0">
+                        <StackPanel Margin="0,0,18,6"><TextBlock Text="{loc:Loc Key=MediaNetworkModeLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" /><ComboBox x:Name="MediaMusicNetworkModeCombo" Tag="Music" Width="190" SelectionChanged="MediaNetworkMode_Changed"><ComboBoxItem Content="{loc:Loc Key=MediaModeOff}" Tag="Off" /><ComboBoxItem Content="{loc:Loc Key=MediaModeManual}" Tag="Manual" /><ComboBoxItem Content="{loc:Loc Key=MediaModeOnSelection}" Tag="OnSelection" /></ComboBox></StackPanel>
+                        <CheckBox x:Name="MediaMusicStreamingToggle" Tag="Music" Content="{loc:Loc Key=MediaAllowStreaming}" Checked="MediaPermission_Changed" Unchecked="MediaPermission_Changed" Margin="0,18,18,0" />
+                        <CheckBox x:Name="MediaMusicPersistentToggle" Tag="Music" Content="{loc:Loc Key=MediaAllowPersistent}" Checked="MediaPermission_Changed" Unchecked="MediaPermission_Changed" Margin="0,18,0,0" />
+                      </WrapPanel>
+                      <CheckBox x:Name="MediaPauseHeavyDuringGameToggle" Content="{loc:Loc Key=MediaPauseHeavyDuringGame}" Checked="MediaPauseHeavy_Changed" Unchecked="MediaPauseHeavy_Changed" Margin="0,15,0,0" />
+                    </StackPanel>
+                  </Border>
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
+                      <TextBlock Text="{loc:Loc Key=MediaStorageTitle}" FontSize="17" FontWeight="SemiBold" />
+                      <TextBlock x:Name="MediaStorageUsageText" Text="{loc:Loc Key=MediaStorageLoading}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,12" />
+                      <Border Background="{DynamicResource RaisedBrush}" CornerRadius="7" Padding="14" Margin="0,0,0,12">
+                        <StackPanel>
+                          <TextBlock Text="{loc:Loc Key=MediaFolderTitle}" FontWeight="SemiBold" />
+                          <TextBlock x:Name="MediaFolderDescription" Text="{loc:Loc Key=MediaFolderDescription}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,8" />
+                          <DockPanel LastChildFill="True">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                              <Button x:Name="CopyExistingMediaButton" Content="{loc:Loc Key=MediaCopyExisting}" Click="CopyExistingMedia_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" />
+                              <Button x:Name="ChangeMediaRootButton" Content="{loc:Loc Key=T_0eb4a70f0097a4103716}" Click="ChangeMediaRoot_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" />
+                            </StackPanel>
+                            <TextBox x:Name="MediaFolderInput" IsReadOnly="True" VerticalContentAlignment="Center" AutomationProperties.Name="{loc:Loc Key=MediaFolderTitle}" />
+                          </DockPanel>
+                          <DockPanel Margin="0,8,0,0">
+                            <Button x:Name="CancelMediaCopyButton" DockPanel.Dock="Right" Content="{loc:Loc Key=MediaCopyCancel}" Click="CancelMediaCopy_Click" Style="{StaticResource SecondaryButton}" Visibility="Collapsed" Margin="8,0,0,0" />
+                            <TextBlock x:Name="MediaRelocationStatus" Visibility="Collapsed" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                          </DockPanel>
+                        </StackPanel>
+                      </Border>
+                      <TextBlock Text="{loc:Loc Key=MediaCleanupTitle}" FontWeight="SemiBold" Margin="0,0,0,4" />
+                      <TextBlock Text="{loc:Loc Key=MediaCleanupDescription}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
+                      <WrapPanel Margin="0,10,0,0">
+                        <Button Content="{loc:Loc Key=MediaCleanImages}" Tag="PromotionalScreenshot" Click="ClearMediaCache_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" />
+                        <Button Content="{loc:Loc Key=MediaCleanTrailers}" Tag="Trailer" Click="ClearMediaCache_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" />
+                        <Button Content="{loc:Loc Key=MediaCleanMusic}" Tag="Music" Click="ClearMediaCache_Click" Style="{StaticResource SecondaryButton}" />
+                        <Button Content="{loc:Loc Key=MediaRefreshUsage}" Click="RefreshMediaUsage_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" />
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18">
+                    <StackPanel>
+                      <TextBlock Text="{loc:Loc Key=MediaJobsTitle}" FontSize="17" FontWeight="SemiBold" />
+                      <TextBlock x:Name="MediaJobsEmptyText" Text="{loc:Loc Key=MediaJobsEmpty}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                      <ItemsControl x:Name="MediaJobsList" Margin="0,4,0,0">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,10">
+                              <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                  <TextBlock Text="{Binding StatusLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
+                                  <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="5" Margin="0,6,0,0" />
+                                  <TextBlock Text="{Binding DisplayStage}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" />
+                                  <TextBlock Text="{Binding DisplayErrorMessage}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                  <Button Content="{loc:Loc Key=MediaJobCancel}" Tag="{Binding Id}" Click="CancelMediaJob_Click" Style="{StaticResource SecondaryButton}" Visibility="{Binding CanCancel, Converter={StaticResource BooleanToVisibility}}" Margin="0,0,6,0" />
+                                  <Button Content="{loc:Loc Key=MediaJobRetry}" Tag="{Binding Id}" Click="RetryMediaJob_Click" Style="{StaticResource SecondaryButton}" Visibility="{Binding CanRetry, Converter={StaticResource BooleanToVisibility}}" />
+                                </StackPanel>
+                              </Grid>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
                 <StackPanel Tag="storage" Visibility="Collapsed">
                   <TextBlock Text="{loc:Loc Key=T_df521d9f2e6442ec799c}" FontSize="26" FontWeight="SemiBold" />
                   <TextBlock Text="{loc:Loc Key=T_186ad83945c14890a0ff}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,18" />
@@ -1575,23 +1666,6 @@
                       <DockPanel LastChildFill="True">
                         <Button DockPanel.Dock="Right" Content="{loc:Loc Key=T_0eb4a70f0097a4103716}" Click="ChangeInstallRoot_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" />
                         <TextBox x:Name="InstallFolderInput" IsReadOnly="True" VerticalContentAlignment="Center" />
-                      </DockPanel>
-                    </StackPanel>
-                  </Border>
-                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
-                    <StackPanel>
-                      <TextBlock Text="{loc:Loc Key=MediaFolderTitle}" FontWeight="SemiBold" />
-                      <TextBlock x:Name="MediaFolderDescription" Text="{loc:Loc Key=MediaFolderDescription}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,8" />
-                      <DockPanel LastChildFill="True">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                          <Button x:Name="CopyExistingMediaButton" Content="{loc:Loc Key=MediaCopyExisting}" Click="CopyExistingMedia_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" />
-                          <Button x:Name="ChangeMediaRootButton" Content="{loc:Loc Key=T_0eb4a70f0097a4103716}" Click="ChangeMediaRoot_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" />
-                        </StackPanel>
-                        <TextBox x:Name="MediaFolderInput" IsReadOnly="True" VerticalContentAlignment="Center" AutomationProperties.Name="{loc:Loc Key=MediaFolderTitle}" />
-                      </DockPanel>
-                      <DockPanel Margin="0,8,0,0">
-                        <Button x:Name="CancelMediaCopyButton" DockPanel.Dock="Right" Content="{loc:Loc Key=MediaCopyCancel}" Click="CancelMediaCopy_Click" Style="{StaticResource SecondaryButton}" Visibility="Collapsed" Margin="8,0,0,0" />
-                        <TextBlock x:Name="MediaRelocationStatus" Visibility="Collapsed" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                       </DockPanel>
                     </StackPanel>
                   </Border>

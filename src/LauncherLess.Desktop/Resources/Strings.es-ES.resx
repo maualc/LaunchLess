@@ -4098,4 +4098,78 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="T_936a75fcd0a590ea4552" xml:space="preserve"><value>El medio está vacío.</value></data>
   <data name="T_904fc3ddb70284408c7d" xml:space="preserve"><value>No se pudo descargar el medio.</value></data>
   <data name="T_7a41651ea1835b1a8df9" xml:space="preserve"><value>La dirección de medios no pertenece a un servidor autorizado.</value></data>
+  <data name="MediaSettingsTitle" xml:space="preserve"><value>Medios</value></data>
+  <data name="MediaSettingsDescription" xml:space="preserve"><value>Controla qué puede consultar, reproducir, guardar y eliminar LauncherLess.</value></data>
+  <data name="MediaPolicyTitle" xml:space="preserve"><value>Red y trabajo en segundo plano</value></data>
+  <data name="MediaPolicyDescription" xml:space="preserve"><value>Las consultas de catálogos, el streaming y las descargas guardadas tienen permisos separados. Reproducir una imagen remota por streaming también usa la red y requiere acceso de red. El acceso de red empieza desactivado. Seleccionar un juego solo afecta a ese juego; esta página no inicia descargas de toda la biblioteca.</value></data>
+  <data name="MediaImagesTitle" xml:space="preserve"><value>Imágenes</value></data>
+  <data name="MediaTrailersTitle" xml:space="preserve"><value>Tráilers</value></data>
+  <data name="MediaMusicTitle" xml:space="preserve"><value>Música</value></data>
+  <data name="MediaNetworkModeLabel" xml:space="preserve"><value>Consultas de catálogo</value></data>
+  <data name="MediaModeOff" xml:space="preserve"><value>Desactivadas</value></data>
+  <data name="MediaModeManual" xml:space="preserve"><value>Solo manuales</value></data>
+  <data name="MediaModeOnSelection" xml:space="preserve"><value>Al seleccionar un juego</value></data>
+  <data name="MediaAllowStreaming" xml:space="preserve"><value>Permitir streaming</value></data>
+  <data name="MediaAllowPersistent" xml:space="preserve"><value>Permitir descargas guardadas</value></data>
+  <data name="MediaPauseHeavyDuringGame" xml:space="preserve"><value>Pausar el trabajo multimedia pesado mientras haya una sesión de juego registrada</value></data>
+  <data name="MediaStorageTitle" xml:space="preserve"><value>Almacenamiento de medios</value></data>
+  <data name="MediaStorageLoading" xml:space="preserve"><value>Calculando el almacenamiento multimedia…</value></data>
+  <data name="MediaStorageUnavailable" xml:space="preserve"><value>No se pudo calcular el almacenamiento multimedia. Comprueba la carpeta seleccionada y los permisos de acceso.</value></data>
+  <data name="MediaStorageUsageSummary" xml:space="preserve"><value>Carpeta actual: {0} — {1} de {2} de cuota ocupados, {3} disponibles. Todas las carpetas conocidas: {4}.</value></data>
+  <data name="MediaStorageUsageByType" xml:space="preserve"><value>Originales conocidos: imágenes {0}, tráilers {1}, música {2}. Incluye carpetas gestionadas anteriores.</value></data>
+  <data name="MediaStorageInaccessible" xml:space="preserve"><value>Ahora no se puede leer {0} carpeta(s) multimedia usadas anteriormente.</value></data>
+  <data name="MediaCleanupTitle" xml:space="preserve"><value>Limpiar medios gestionados</value></data>
+  <data name="MediaCleanupDescription" xml:space="preserve"><value>Revisa antes el espacio estimado. La limpieza solo elimina archivos promocionales gestionados del tipo elegido. Conserva los medios fijados o seleccionados manualmente y los originales personales.</value></data>
+  <data name="MediaCleanImages" xml:space="preserve"><value>Limpiar imágenes</value></data>
+  <data name="MediaCleanTrailers" xml:space="preserve"><value>Limpiar tráilers</value></data>
+  <data name="MediaCleanMusic" xml:space="preserve"><value>Limpiar música</value></data>
+  <data name="MediaRefreshUsage" xml:space="preserve"><value>Actualizar espacio</value></data>
+  <data name="MediaJobsTitle" xml:space="preserve"><value>Actividad multimedia</value></data>
+  <data name="MediaJobsEmpty" xml:space="preserve"><value>No hay tareas multimedia en cola.</value></data>
+  <data name="MediaJobCancel" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="MediaJobRetry" xml:space="preserve"><value>Reintentar</value></data>
+  <data name="MediaJobStatusQueued" xml:space="preserve"><value>En espera</value></data>
+  <data name="MediaJobStatusRunning" xml:space="preserve"><value>En curso</value></data>
+  <data name="MediaJobStatusPaused" xml:space="preserve"><value>Pausada mientras se ejecuta un juego</value></data>
+  <data name="MediaJobStatusCompleted" xml:space="preserve"><value>Completada</value></data>
+  <data name="MediaJobStatusFailed" xml:space="preserve"><value>No se pudo completar</value></data>
+  <data name="MediaJobStatusCancelled" xml:space="preserve"><value>Cancelada</value></data>
+  <data name="MediaEnableTitle" xml:space="preserve"><value>Revisar el acceso multimedia</value></data>
+  <data name="MediaEnableAction" xml:space="preserve"><value>Activar</value></data>
+  <data name="MediaSourceDescription" xml:space="preserve"><value>Steam o IGDB después de confirmar la asociación del juego; los proveedores de galerías llegarán en una fase posterior</value></data>
+  <data name="MediaScopeManual" xml:space="preserve"><value>Una acción iniciada por el usuario para un juego</value></data>
+  <data name="MediaScopeOnSelection" xml:space="preserve"><value>Al cambiar el juego seleccionado, solo para ese juego</value></data>
+  <data name="MediaScopeOff" xml:space="preserve"><value>Solo después de activar esta política por separado</value></data>
+  <data name="MediaPerAssetLimit" xml:space="preserve"><value>Cada archivo gestionado tiene un límite de 512 MiB. La caché activa tiene un límite de 2 GiB; el tamaño real se desconoce hasta recibir la respuesta del proveedor.</value></data>
+  <data name="MediaEnableConfirm" xml:space="preserve"><value>¿Permitir acceso de red para {0}? Fuente: {1}. Alcance: {2}, nunca toda la biblioteca. Carpeta: {3}. {4} Espacio disponible en la cuota actual: {5}.</value></data>
+  <data name="MediaCleanupAction" xml:space="preserve"><value>Limpiar los medios indicados</value></data>
+  <data name="MediaCleanupConfirm" xml:space="preserve"><value>¿Limpiar {1} elemento(s) multimedia gestionados de {0} y liberar unos {2}? Se conservarán {3} elemento(s) fijados o seleccionados manualmente. Nunca se borran capturas, clips ni archivos personales externos.</value></data>
+  <data name="MediaCleanupNothing" xml:space="preserve"><value>No hay archivos gestionados de este tipo que se puedan eliminar.</value></data>
+  <data name="MediaCleanupResult" xml:space="preserve"><value>Se limpiaron {0} registro(s) multimedia, se liberaron {1} y se conservaron {2} archivo(s) que no se pudieron eliminar.</value></data>
+  <data name="MediaCleanupError" xml:space="preserve"><value>No se pudo limpiar el almacenamiento multimedia</value></data>
+  <data name="MediaSettingsSaveError" xml:space="preserve"><value>No se pudieron guardar los ajustes multimedia</value></data>
+  <data name="MediaStoragePageDescription" xml:space="preserve"><value>Permisos de red, actividad y almacenamiento gestionado para imágenes, tráilers y música.</value></data>
+  <data name="MediaCategoryConsoleTitle" xml:space="preserve"><value>Medios</value></data>
+  <data name="MediaCategoryConsoleDescription" xml:space="preserve"><value>Elige qué se puede consultar, reproducir, guardar y limpiar.</value></data>
+  <data name="ConsoleMediaNetworkQueries" xml:space="preserve"><value>Política de consultas al catálogo</value></data>
+  <data name="ConsoleMediaNetworkQueriesDescription" xml:space="preserve"><value>Elige si se consultan catálogos manualmente o para el juego seleccionado.</value></data>
+  <data name="ConsoleMediaStreaming" xml:space="preserve"><value>Permitir streaming para este tipo de medio</value></data>
+  <data name="ConsoleMediaStreamingDescription" xml:space="preserve"><value>Reproduce el elemento remoto sin guardarlo en la carpeta multimedia gestionada.</value></data>
+  <data name="ConsoleMediaPersistent" xml:space="preserve"><value>Permitir descargas guardadas para este tipo de medio</value></data>
+  <data name="ConsoleMediaPersistentDescription" xml:space="preserve"><value>Permite guardar localmente este tipo. Cada archivo tiene un límite de 512 MiB y la caché activa, de 2 GiB.</value></data>
+  <data name="MediaPauseHeavyDuringGameDescription" xml:space="preserve"><value>Las nuevas tareas de tráileres, música y miniaturas esperan a que termine una sesión de juego registrada.</value></data>
+  <data name="ConsoleMediaStorage" xml:space="preserve"><value>Almacenamiento multimedia gestionado</value></data>
+  <data name="ConsoleMediaJobs" xml:space="preserve"><value>Tareas multimedia</value></data>
+  <data name="MediaJobsConsoleDescription" xml:space="preserve"><value>Las tareas pendientes muestran el progreso y se pueden cancelar o reintentar debajo.</value></data>
+  <data name="ConsoleMediaOpenDesktop" xml:space="preserve"><value>Elige la carpeta multimedia en los ajustes de escritorio</value></data>
+  <data name="ConsoleMediaConfirmCancel" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="ConsoleMediaConfirmContinue" xml:space="preserve"><value>Permitir acceso</value></data>
+  <data name="ConsoleMediaCleanup" xml:space="preserve"><value>Limpiar archivos gestionados</value></data>
+  <data name="MediaJobPolicyDenied" xml:space="preserve"><value>Los permisos multimedia actuales ya no permiten esta tarea.</value></data>
+  <data name="MediaJobGenericError" xml:space="preserve"><value>No se pudo completar la tarea multimedia.</value></data>
+  <data name="MediaJobStageWaitingForGame" xml:space="preserve"><value>En espera hasta que termine la sesión de juego.</value></data>
+  <data name="MediaJobStagePausedForGame" xml:space="preserve"><value>Pausada mientras haya una sesión de juego activa.</value></data>
+  <data name="MediaJobStageRetrying" xml:space="preserve"><value>Reintentando tras un error temporal…</value></data>
+  <data name="MediaJobStageQueryingCatalog" xml:space="preserve"><value>Consultando el catálogo de medios…</value></data>
+  <data name="MediaJobStageDownloading" xml:space="preserve"><value>Descargando medio…</value></data>
 </root>

@@ -9,6 +9,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Media;
 using Forms = System.Windows.Forms;
 
 namespace LauncherLess.Desktop;
@@ -21,6 +22,7 @@ public sealed partial class ControllerWindow
         ["display"] = "Pantalla y apariencia",
         ["controller"] = "Mando y navegación",
         ["library"] = "Biblioteca",
+        ["media"] = "MediaCategoryConsoleTitle",
         ["general"] = "General"
     };
 
@@ -34,6 +36,7 @@ public sealed partial class ControllerWindow
             AddCategory(page, "display", "Pantalla y apariencia", "Inicio", "Fondo, animaciones y pantalla de salida.");
             AddCategory(page, "controller", "Mando y navegación", "Mando", "Mando activo, símbolos y respuesta de navegación.");
             AddCategory(page, "library", "Biblioteca", "Biblioteca", "Filtros y compatibilidad con mando.");
+            AddCategory(page, "media", "MediaCategoryConsoleTitle", "Ajustes", "MediaCategoryConsoleDescription");
             AddCategory(page, "general", "General", "Ajustes", "Idioma e inicio del modo consola.");
         }
         else
@@ -46,6 +49,7 @@ public sealed partial class ControllerWindow
                 case "display": BuildDisplaySettings(page); break;
                 case "controller": BuildControllerSettings(page); break;
                 case "library": BuildLibrarySettings(page); break;
+                case "media": BuildMediaSettings(page); break;
                 case "general": BuildGeneralSettings(page); break;
             }
         }
@@ -58,6 +62,232 @@ public sealed partial class ControllerWindow
             Child = page
         });
         RestoreSettingsPagePosition();
+    }
+
+    private void BuildMediaSettings(Panel page)
+    {
+        var categories = new[]
+        {
+            (MediaContentCategory.Images, "MediaImagesTitle"),
+            (MediaContentCategory.Trailers, "MediaTrailersTitle"),
+            (MediaContentCategory.Music, "MediaMusicTitle")
+        };
+        foreach (var (category, title) in categories)
+        {
+            var current = _mediaPolicySettings.Get(category);
+            var categoryTitle = LocalizationService.Translate(title);
+            AddSettingsChoice(page, "media-mode-" + category, categoryTitle,
+                "ConsoleMediaNetworkQueriesDescription", LocalizationService.Translate(MediaModeResourceKey(current.NetworkMode)),
+                "Ajustes", [
+                    ("off", "MediaModeOff"), ("manual", "MediaModeManual"), ("selection", "MediaModeOnSelection")
+                ], async value =>
+                {
+                    var mode = value switch
+                    {
+                        "manual" => MediaNetworkMode.Manual,
+                        "selection" => MediaNetworkMode.OnSelection,
+                        _ => MediaNetworkMode.Off
+                    };
+                    if (mode == current.NetworkMode) return true;
+                    var updated = current with { NetworkMode = mode };
+                    if (mode == MediaNetworkMode.OnSelection && !await ConfirmConsoleMediaNetworkChangeAsync(category, updated)) return false;
+                    return await SaveMediaCategoryAsync(category, updated);
+                }, selectedId: MediaModeId(current.NetworkMode));
+
+            AddSettingsToggle(page, "media-streaming-" + category, "ConsoleMediaStreaming",
+                "ConsoleMediaStreamingDescription", current.AllowStreaming, "", settings => settings,
+                async enabled =>
+                {
+                    if (enabled && category is MediaContentCategory.Trailers or MediaContentCategory.Music
+                        && !await ConfirmConsoleMediaNetworkChangeAsync(category, current)) return false;
+                    return await SaveMediaCategoryAsync(category, current with { AllowStreaming = enabled });
+                }, "Ajustes");
+            AddSettingsToggle(page, "media-persistent-" + category, "ConsoleMediaPersistent",
+                "ConsoleMediaPersistentDescription", current.AllowPersistentDownloads, "", settings => settings,
+                async enabled =>
+                {
+                    if (enabled && category is MediaContentCategory.Trailers or MediaContentCategory.Music
+                        && !await ConfirmConsoleMediaNetworkChangeAsync(category, current)) return false;
+                    return await SaveMediaCategoryAsync(category, current with { AllowPersistentDownloads = enabled });
+                }, "Ajustes");
+        }
+
+        AddSettingsToggle(page, "media-pause-heavy", "MediaPauseHeavyDuringGame",
+            "MediaPauseHeavyDuringGameDescription", _mediaPolicySettings.PauseHeavyWorkWhileGameRuns,
+            "", settings => settings, async enabled =>
+            {
+                try
+                {
+                    _mediaPolicySettings = await _vm.MediaPolicy.SetPauseHeavyWorkAsync(enabled, _vm.MediaJobs);
+                    return true;
+                }
+                catch (Exception error) { Fail(error); return false; }
+            }, "Ajustes");
+
+        var usage = _mediaStorageUsage;
+        var storageDescription = usage is null
+            ? LocalizationService.TranslateKey("MediaStorageUnavailable")
+            : LocalizationService.FormatKey("MediaStorageUsageSummary", usage.ActiveRoot,
+                FormatMediaBytes(usage.ActiveRootUsedBytes), FormatMediaBytes(usage.ActiveRootLimitBytes),
+                FormatMediaBytes(usage.ActiveRootAvailableBytes), FormatMediaBytes(usage.AllKnownRootsUsedBytes));
+        AddSettingsRow(page, "media-storage-usage", "ConsoleMediaStorage", storageDescription, "Ajustes", null, null,
+            () => { _ = Safe(RefreshMediaStorageUsageAsync); }, focusable: true);
+        AddSettingsRow(page, "media-storage-folder", "MediaFolderTitle", "ConsoleMediaOpenDesktop", "Ajustes", null, null,
+            () => _desktop(2));
+
+        foreach (var (kind, title) in new[]
+        {
+            (GameMediaKind.PromotionalScreenshot, "MediaCleanImages"),
+            (GameMediaKind.Trailer, "MediaCleanTrailers"),
+            (GameMediaKind.Music, "MediaCleanMusic")
+        })
+            AddSettingsRow(page, "media-clean-" + kind, "ConsoleMediaCleanup", title, "Ajustes", null, null,
+                () => _ = Safe(() => ConfirmAndClearMediaAsync(kind)));
+
+        var jobs = _vm.MediaJobs.GetJobs();
+        AddSettingsRow(page, "media-jobs-heading", "ConsoleMediaJobs",
+            jobs.Count == 0 ? "MediaJobsEmpty" : "MediaJobsConsoleDescription", "Ajustes", null, null, () => { }, focusable: false);
+        foreach (var job in jobs)
+        {
+            var transfer = job.TotalBytes is > 0
+                ? $"{FormatMediaBytes(job.BytesCompleted)} / {FormatMediaBytes(job.TotalBytes.Value)}"
+                : FormatMediaBytes(job.BytesCompleted);
+            var details = string.Join(Environment.NewLine, new[] { job.StatusLabel, transfer, job.DisplayStage, job.DisplayErrorMessage }
+                .Where(value => !string.IsNullOrWhiteSpace(value)));
+            var actionTitle = job.CanCancel ? "MediaJobCancel" : job.CanRetry ? "MediaJobRetry" : job.Title;
+            AddSettingsRow(page, "media-job-" + job.Id, job.Title, details, "Ajustes", actionTitle, null,
+                () => _ = Safe(async () =>
+                {
+                    if (job.CanCancel) await _vm.MediaJobs.CancelAsync(job.Id);
+                    else if (job.CanRetry) await _vm.MediaJobs.RetryAsync(job.Id);
+                }), enabled: job.CanCancel || job.CanRetry, focusable: job.CanCancel || job.CanRetry);
+        }
+    }
+
+    private async Task<bool> SaveMediaCategoryAsync(MediaContentCategory category, MediaContentPolicy updated)
+    {
+        try
+        {
+            _mediaPolicySettings = await _vm.MediaPolicy.SetCategoryAsync(category, updated, _vm.MediaJobs);
+            return true;
+        }
+        catch (Exception error) { Fail(error); return false; }
+    }
+
+    private async Task<bool> ConfirmConsoleMediaNetworkChangeAsync(MediaContentCategory category, MediaContentPolicy policy)
+    {
+        var root = await MediaStorageSettings.GetRootAsync(_store);
+        var usage = _mediaStorageUsage;
+        if (usage is null)
+            try { usage = await new MediaStorageInventoryService(_store).GetUsageAsync(); }
+            catch { }
+        var name = LocalizationService.Translate(category switch
+        {
+            MediaContentCategory.Images => "MediaImagesTitle",
+            MediaContentCategory.Trailers => "MediaTrailersTitle",
+            _ => "MediaMusicTitle"
+        });
+        var scopeKey = policy.NetworkMode switch
+        {
+            MediaNetworkMode.OnSelection => "MediaScopeOnSelection",
+            MediaNetworkMode.Manual => "MediaScopeManual",
+            _ => "MediaScopeOff"
+        };
+        var message = LocalizationService.FormatKey("MediaEnableConfirm", name,
+            LocalizationService.TranslateKey("MediaSourceDescription"), LocalizationService.TranslateKey(scopeKey), root,
+            LocalizationService.TranslateKey("MediaPerAssetLimit"), usage is null
+                ? LocalizationService.TranslateKey("MediaStorageUnavailable") : FormatMediaBytes(usage.ActiveRootAvailableBytes));
+        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var panel = new StackPanel { MaxWidth = 920 };
+        panel.Children.Add(Text("MediaEnableTitle", 34));
+        panel.Children.Add(RawText(message, 21));
+        var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        actions.Children.Add(Button("ConsoleMediaConfirmCancel", () => CompleteMediaConfirmation(false, completion)));
+        actions.Children.Add(Button("ConsoleMediaConfirmContinue", () => CompleteMediaConfirmation(true, completion)));
+        panel.Children.Add(actions);
+        ShowModal(panel);
+        _mediaConfirmationCompletion = completion;
+        return await completion.Task;
+    }
+
+    private void CompleteMediaConfirmation(bool accepted, TaskCompletionSource<bool> completion)
+    {
+        if (ReferenceEquals(_mediaConfirmationCompletion, completion)) _mediaConfirmationCompletion = null;
+        Dismiss();
+        completion.TrySetResult(accepted);
+    }
+
+    private void MediaPolicy_Changed(MediaSettingsSnapshot settings) => Dispatcher.BeginInvoke(new Action(() =>
+    {
+        if (_closed) return;
+        _mediaPolicySettings = settings;
+        if (_screen == "Ajustes" && _settingsCategory == "media" && _modal is null) Render();
+    }));
+
+    private void MediaJobs_Changed() => Dispatcher.BeginInvoke(new Action(() =>
+    {
+        if (!_closed && _screen == "Ajustes" && _settingsCategory == "media" && _modal is null) Render();
+    }));
+
+    private async Task RefreshMediaStorageUsageAsync()
+    {
+        try { _mediaStorageUsage = await new MediaStorageInventoryService(_store).GetUsageAsync(); }
+        catch { _mediaStorageUsage = null; }
+        if (!_closed && _screen == "Ajustes" && _settingsCategory == "media" && _modal is null) Render();
+    }
+
+    private async Task ConfirmAndClearMediaAsync(GameMediaKind kind)
+    {
+        var service = new MediaStorageInventoryService(_store);
+        var preview = await service.PreviewCleanupAsync(kind);
+        if (preview.AssetCount == 0) { _notice.Text = LocalizationService.TranslateKey("MediaCleanupNothing"); return; }
+        var mediaName = LocalizationService.Translate(kind switch
+        {
+            GameMediaKind.PromotionalScreenshot => "MediaImagesTitle",
+            GameMediaKind.Trailer => "MediaTrailersTitle",
+            _ => "MediaMusicTitle"
+        });
+        var message = LocalizationService.FormatKey("MediaCleanupConfirm", mediaName, preview.AssetCount,
+            FormatMediaBytes(preview.BytesToFree), preview.ProtectedAssetsKept);
+        var panel = new StackPanel { MaxWidth = 920 };
+        panel.Children.Add(Text("MediaCleanupTitle", 34));
+        panel.Children.Add(RawText(message, 21));
+        var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        actions.Children.Add(Button("ConsoleMediaConfirmCancel", Dismiss));
+        actions.Children.Add(AsyncButton("ConsoleMediaCleanup", async () =>
+        {
+            Dismiss();
+            var result = await service.ClearCachedContentAsync(kind);
+            _notice.Text = LocalizationService.FormatKey("MediaCleanupResult", result.AssetsCleared,
+                FormatMediaBytes(result.BytesFreed), result.FilesRetainedAfterError);
+            _mediaStorageUsage = await new MediaStorageInventoryService(_store).GetUsageAsync();
+            Render();
+        }));
+        panel.Children.Add(actions);
+        ShowModal(panel);
+    }
+
+    private static string MediaModeId(MediaNetworkMode mode) => mode switch
+    {
+        MediaNetworkMode.Manual => "manual",
+        MediaNetworkMode.OnSelection => "selection",
+        _ => "off"
+    };
+
+    private static string MediaModeResourceKey(MediaNetworkMode mode) => mode switch
+    {
+        MediaNetworkMode.Manual => "MediaModeManual",
+        MediaNetworkMode.OnSelection => "MediaModeOnSelection",
+        _ => "MediaModeOff"
+    };
+
+    private static string FormatMediaBytes(long bytes)
+    {
+        string[] units = ["B", "KiB", "MiB", "GiB", "TiB"];
+        double value = Math.Max(0, bytes);
+        var unit = 0;
+        while (value >= 1024 && unit < units.Length - 1) { value /= 1024; unit++; }
+        return $"{value:0.##} {units[unit]}";
     }
 
     private FrameworkElement SettingsTitle(string title, string? breadcrumb = null)
@@ -712,6 +942,7 @@ public sealed partial class ControllerWindow
             "display" => "monitor",
             "controller" => "change-controller",
             "library" => "partial-support",
+            "media" => "media-mode-Images",
             _ => "startup"
         };
         Render();

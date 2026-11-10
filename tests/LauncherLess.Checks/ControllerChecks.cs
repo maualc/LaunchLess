@@ -4,6 +4,7 @@ using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Offers;
 using LauncherLess.Desktop.Services.Offers;
+using LauncherLess.Desktop.Services.Media;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Media;
@@ -871,6 +872,45 @@ internal static partial class Program
         Check(Equals(System.Windows.Input.Keyboard.FocusedElement is FrameworkElement controllerCategoryFocus ? controllerCategoryFocus.Tag : null, "category-controller"),
             "Volver desde mando restaura su categoría en la lista");
         CaptureInteraction("settings-controller");
+        SettingsControl("category-media").Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(180); window.UpdateLayout();
+        Check(Equals(typeof(ControllerWindow).GetField("_settingsCategory", flags)!.GetValue(window), "media")
+            && SettingsControl("media-mode-Images") is System.Windows.Controls.Button
+            && SettingsControl("media-storage-usage") is System.Windows.Controls.ContentControl
+            && SettingsControl("media-clean-PromotionalScreenshot") is System.Windows.Controls.Button,
+            "Console expone políticas, almacenamiento y limpieza de medios en Ajustes");
+        var originalLanguage = LocalizationService.CurrentCode;
+        LocalizationService.SetLanguage("es-ES"); await Task.Delay(80); window.UpdateLayout();
+        Check(System.Windows.Automation.AutomationProperties.GetName(SettingsControl("media-mode-Images")) == "Imágenes",
+            "La categoría multimedia de Console localiza su nombre al cambiar el idioma");
+        LocalizationService.SetLanguage("en-US"); await Task.Delay(80); window.UpdateLayout();
+        var mediaSettings = await vm.MediaPolicy.LoadAsync();
+        Check(mediaSettings.Images.NetworkMode == MediaNetworkMode.Off && mediaSettings.Trailers.NetworkMode == MediaNetworkMode.Off
+            && mediaSettings.Music.NetworkMode == MediaNetworkMode.Off && !mediaSettings.Images.AllowStreaming
+            && !mediaSettings.Trailers.AllowPersistentDownloads && mediaSettings.PauseHeavyWorkWhileGameRuns,
+            "Las políticas multimedia de Console empiezan sin red, streaming ni descargas guardadas");
+
+        SettingsControl("media-mode-Images").Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(60); window.UpdateLayout();
+        var selectMode = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
+            .Single(button => Equals(button.Tag, "selector-option-selection"));
+        selectMode.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent)); await Task.Delay(160); window.UpdateLayout();
+        var mediaConfirm = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
+        Check(typeof(ControllerWindow).GetField("_mediaConfirmationCompletion", flags)!.GetValue(window) is not null,
+            "Console abre una confirmación antes de habilitar consultas al seleccionar un juego");
+        Check(ControllerDescendants(mediaConfirm).OfType<System.Windows.Controls.TextBlock>()
+                .Any(text => text.Text.Contains("Steam or IGDB", StringComparison.Ordinal)),
+            "La confirmación de Console informa la fuente y el alcance multimedia");
+        var unconfirmedMode = await library.Store.GetPreferenceAsync("media.policy.images.networkMode");
+        Check(unconfirmedMode is null or "off",
+            "La confirmación no cambia la política antes de aceptar");
+        var continueMedia = ControllerDescendants(mediaConfirm).OfType<System.Windows.Controls.Button>()
+            .Single(button => Equals(button.Content, LocalizationService.Translate("ConsoleMediaConfirmContinue")));
+        continueMedia.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        await Task.Delay(250); window.UpdateLayout();
+        Check(await library.Store.GetPreferenceAsync("media.policy.images.networkMode") == "selection",
+            "La confirmación de Console guarda la política elegida");
+        await vm.MediaPolicy.SetCategoryAsync(MediaContentCategory.Images, MediaContentPolicy.Disabled, vm.MediaJobs);
+        if (originalLanguage != LocalizationService.CurrentCode) LocalizationService.SetLanguage(originalLanguage);
+        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null); await Task.Delay(120); window.UpdateLayout();
         typeof(ControllerWindow).GetMethod("Filters", flags)!.Invoke(window, null); await Task.Delay(250);
         inputAction.Invoke(window, [ControllerAction.Down]);
         var filterModal = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;

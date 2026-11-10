@@ -63,7 +63,7 @@ internal static partial class Program
         vm.SelectedPageIndex = 2;
         var settingsPages = (System.Windows.Controls.StackPanel)window.FindName("SettingsCategoryPages");
         foreach (FrameworkElement page in settingsPages.Children)
-            page.Visibility = Equals(page.Tag, "storage") ? Visibility.Visible : Visibility.Collapsed;
+            page.Visibility = Equals(page.Tag, "media") ? Visibility.Visible : Visibility.Collapsed;
         var mediaFolder = (System.Windows.Controls.TextBox)window.FindName("MediaFolderInput");
         var mediaDescription = (System.Windows.Controls.TextBlock)window.FindName("MediaFolderDescription");
         var copyMedia = (System.Windows.Controls.Button)window.FindName("CopyExistingMediaButton");
@@ -98,6 +98,48 @@ internal static partial class Program
                 using var copyingOutput = File.Create("artifacts/media-settings/copying-en-US.png"); copyingEncoder.Save(copyingOutput);
                 cancelMedia.Visibility = Visibility.Collapsed; mediaCopyStatus.Visibility = Visibility.Collapsed;
             }
+        }
+        var settingsCategories = (System.Windows.Controls.ListBox)window.FindName("SettingsCategoryList");
+        settingsCategories.SelectedItem = settingsCategories.Items.OfType<System.Windows.Controls.ListBoxItem>()
+            .Single(item => Equals(item.Tag, "media"));
+        var imageMode = (System.Windows.Controls.ComboBox)window.FindName("MediaImageNetworkModeCombo");
+        var trailerMode = (System.Windows.Controls.ComboBox)window.FindName("MediaTrailerNetworkModeCombo");
+        var musicMode = (System.Windows.Controls.ComboBox)window.FindName("MediaMusicNetworkModeCombo");
+        var imageStreaming = (System.Windows.Controls.CheckBox)window.FindName("MediaImageStreamingToggle");
+        var trailerPersistent = (System.Windows.Controls.CheckBox)window.FindName("MediaTrailerPersistentToggle");
+        var pauseHeavy = (System.Windows.Controls.CheckBox)window.FindName("MediaPauseHeavyDuringGameToggle");
+        var mediaUsage = (System.Windows.Controls.TextBlock)window.FindName("MediaStorageUsageText");
+        var mediaJobsEmpty = (System.Windows.Controls.TextBlock)window.FindName("MediaJobsEmptyText");
+        foreach (var (language, width, height) in new[] { ("en-US", 1080, 700), ("es-ES", 1440, 900) })
+        {
+            LocalizationService.SetLanguage(language);
+            window.Width = width; window.Height = height;
+            window.UpdateLayout();
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            var usagePrefix = language == "es-ES" ? "Carpeta actual:" : "Current folder:";
+            for (var attempt = 0; attempt < 40 && !mediaUsage.Text.StartsWith(usagePrefix, StringComparison.Ordinal); attempt++)
+            {
+                await Task.Delay(50);
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            }
+            window.UpdateLayout();
+            Check(mediaUsage.IsVisible && !string.IsNullOrWhiteSpace(mediaUsage.Text)
+                && mediaUsage.Text.StartsWith(usagePrefix, StringComparison.Ordinal)
+                && !mediaUsage.Text.Contains("Calculating", StringComparison.OrdinalIgnoreCase)
+                && !mediaUsage.Text.Contains("Calculando", StringComparison.OrdinalIgnoreCase)
+                && mediaJobsEmpty.IsVisible && mediaJobsEmpty.Text.Length > 0,
+                "La página de medios muestra el almacenamiento y la cola vacía en " + language);
+            Check(imageMode.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: "Off" }
+                && trailerMode.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: "Off" }
+                && musicMode.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: "Off" }
+                && imageStreaming.IsChecked == false && trailerPersistent.IsChecked == false && pauseHeavy.IsChecked == true,
+                "Los permisos multimedia empiezan desactivados y la pausa de trabajo pesado se conserva en " + language);
+            var mediaImage = new System.Windows.Media.Imaging.RenderTargetBitmap((int)((FrameworkElement)window.Content).ActualWidth,
+                (int)((FrameworkElement)window.Content).ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            mediaImage.Render((FrameworkElement)window.Content);
+            var mediaEncoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            mediaEncoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(mediaImage));
+            using var mediaOutput = File.Create($"artifacts/media-settings/media-{language}-{width}.png"); mediaEncoder.Save(mediaOutput);
         }
         LocalizationService.SetLanguage("en-US");
         foreach (var page in new[] { 0, 1, 4 })

@@ -13,6 +13,7 @@ using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Downloads;
+using LauncherLess.Desktop.Services.Media;
 using LauncherLess.Desktop.ViewModels;
 using Forms = System.Windows.Forms;
 
@@ -74,6 +75,9 @@ public sealed partial class ControllerWindow : Window
     private string _homeBackgroundMode = "game";
     private bool ControllerCompatibilityFilterForCurrentScreen => _screen != "Biblioteca" || _libraryCompatibleOnly;
     private ConsoleAccessibilitySettings _accessibilitySettings = new();
+    private MediaSettingsSnapshot _mediaPolicySettings = MediaSettingsSnapshot.Defaults;
+    private MediaStorageUsage? _mediaStorageUsage;
+    private TaskCompletionSource<bool>? _mediaConfirmationCompletion;
     private readonly SemaphoreSlim _settingsSave = new(1, 1);
     private string _settingsCategory = "";
     private string _settingsFocusId = "category-accessibility";
@@ -91,6 +95,8 @@ public sealed partial class ControllerWindow : Window
     {
         _storefrontView = storefronts;
         _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store);
+        _vm.MediaPolicy.Changed += MediaPolicy_Changed;
+        _vm.MediaJobs.JobsChanged += MediaJobs_Changed;
         _gameInstall = new(downloads: vm.Downloads);
         ApplyConsolePalette();
         AppearancePaletteService.Changed += DesktopPaletteChanged;
@@ -226,6 +232,9 @@ public sealed partial class ControllerWindow : Window
                 _startInConsole = await _store.GetPreferenceAsync("controller.startup") == "true";
                 _reducedMotion = await _store.GetPreferenceAsync("controller.reducedMotion") == "true";
                 _accessibilitySettings = await ConsoleAccessibilitySettings.LoadAsync(_store);
+                _mediaPolicySettings = await _vm.MediaPolicy.LoadAsync();
+                _vm.MediaJobs.SetPauseHeavyWorkWhileGameRuns(_mediaPolicySettings.PauseHeavyWorkWhileGameRuns);
+                await RefreshMediaStorageUsageAsync();
                 _consolePaletteLinked = await _store.GetPreferenceAsync("controller.appearance.linked") != "false";
                 _consoleSurfacePalette = AppearancePaletteService.NormalizeSurface(await _store.GetPreferenceAsync("controller.appearance.surface"));
                 _consoleAccentPalette = AppearancePaletteService.NormalizeAccent(await _store.GetPreferenceAsync("controller.appearance.accent"));
@@ -276,7 +285,7 @@ public sealed partial class ControllerWindow : Window
                 _storefrontView.ControllerContentChanged -= ScheduleAccessibilityAppearance;
                 _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
             }
-            _closed = true; AppearancePaletteService.Changed -= DesktopPaletteChanged; StopHomeCoverFocusFollow(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            _closed = true; AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
@@ -1357,6 +1366,11 @@ public sealed partial class ControllerWindow : Window
 
     private void Dismiss()
     {
+        if (_mediaConfirmationCompletion is { } confirmation)
+        {
+            _mediaConfirmationCompletion = null;
+            confirmation.TrySetResult(false);
+        }
         CloseInlineSearch();
         if (_modal is null) return;
         var returningFromSelector = string.Equals(_modal.Tag as string, "console-selector", StringComparison.Ordinal);
