@@ -4172,4 +4172,20 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="MediaJobStageRetrying" xml:space="preserve"><value>Reintentando tras un error temporal…</value></data>
   <data name="MediaJobStageQueryingCatalog" xml:space="preserve"><value>Consultando el catálogo de medios…</value></data>
   <data name="MediaJobStageDownloading" xml:space="preserve"><value>Descargando medio…</value></data>
+  <data name="MediaGalleryTab" xml:space="preserve"><value>Capturas</value></data>
+  <data name="MediaGalleryDescription" xml:space="preserve"><value>Se consultan primero las capturas de la copia Steam seleccionada y después la asociación IGDB confirmada. Los archivos locales quedan fijados a este juego.</value></data>
+  <data name="MediaGallerySearch" xml:space="preserve"><value>Buscar capturas</value></data>
+  <data name="MediaGalleryAddFiles" xml:space="preserve"><value>Añadir archivos</value></data>
+  <data name="MediaGalleryLoading" xml:space="preserve"><value>Cargando capturas guardadas…</value></data>
+  <data name="MediaGalleryReady" xml:space="preserve"><value>Hay {0} captura(s) disponibles. Abre una para verla a pantalla completa.</value></data>
+  <data name="MediaGalleryEmpty" xml:space="preserve"><value>No hay capturas promocionales guardadas para este juego.</value></data>
+  <data name="MediaGalleryNoIdentity" xml:space="preserve"><value>No hay una identidad Steam o IGDB confirmada. Confirma la coincidencia en los detalles del juego o añade archivos locales.</value></data>
+  <data name="MediaGalleryNetworkRestricted" xml:space="preserve"><value>Solo se muestran las capturas guardadas. Revisa en Ajustes &gt; Medios los permisos de red y de descarga.</value></data>
+  <data name="MediaGalleryError" xml:space="preserve"><value>No se pudieron cargar las capturas. Las que ya están guardadas siguen disponibles.</value></data>
+  <data name="MediaGalleryPrevious" xml:space="preserve"><value>Anterior</value></data>
+  <data name="MediaGalleryNext" xml:space="preserve"><value>Siguiente</value></data>
+  <data name="MediaGalleryClose" xml:space="preserve"><value>Cerrar visor</value></data>
+  <data name="MediaGalleryCounter" xml:space="preserve"><value>{0} de {1}</value></data>
+  <data name="MediaGalleryUnavailable" xml:space="preserve"><value>El archivo de esta captura ya no está disponible.</value></data>
+  <data name="MediaGalleryManualAdded" xml:space="preserve"><value>Captura local añadida y protegida frente a la limpieza de caché.</value></data>
 </root>

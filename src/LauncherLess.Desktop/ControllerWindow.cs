@@ -27,6 +27,7 @@ public sealed partial class ControllerWindow : Window
     public string SyncStatus { get; set; } = LocalizationService.Translate("Consulta el estado de sincronización en Conexiones.");
     private readonly LibraryStore _store;
     private readonly MainViewModel _vm;
+    private readonly MediaGalleryService? _mediaGalleryService;
     private readonly ControllerLibraryService _library;
     private readonly ControllerInputService _input;
     private readonly Action<int> _desktop;
@@ -91,10 +92,11 @@ public sealed partial class ControllerWindow : Window
     private Game? _detail;
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly CancellationTokenSource _discoveryCancellation = new();
-    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false)
+    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false, MediaGalleryService? mediaGalleryService = null)
     {
         _storefrontView = storefronts;
-        _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store);
+        _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store); _mediaGalleryService = mediaGalleryService;
+        InitializeConsoleMediaGallery();
         _vm.MediaPolicy.Changed += MediaPolicy_Changed;
         _vm.MediaJobs.JobsChanged += MediaJobs_Changed;
         _gameInstall = new(downloads: vm.Downloads);
@@ -286,6 +288,7 @@ public sealed partial class ControllerWindow : Window
                 _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
             }
             _closed = true; AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            DisposeConsoleMediaGallery();
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
@@ -1419,6 +1422,7 @@ public sealed partial class ControllerWindow : Window
     }
     private void KeyInput(object sender, KeyEventArgs e)
     {
+        if (HandleConsoleMediaViewerKey(e)) return;
         if (_entryOverlay is not null) { e.Handled = true; return; }
         if (_searchOpen && HandleInlineSearchKey(e)) return;
         if (_screen == "Tiendas" && _modal is null) { if (e.Key == Key.F11) { Close(); e.Handled = true; } return; }
@@ -1434,6 +1438,7 @@ public sealed partial class ControllerWindow : Window
     }
     private void Input(ControllerAction action)
     {
+        if (HandleConsoleMediaViewerAction(action)) return;
         if (_entryOverlay is not null) return;
         var physicalConfirm = action == ControllerAction.Confirm;
         Mouse.OverrideCursor = Cursors.None;

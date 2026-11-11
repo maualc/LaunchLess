@@ -183,6 +183,7 @@ public sealed partial class ControllerWindow
                 var selected = game.Copies.FirstOrDefault(copy => copy.Id.ToString(CultureInfo.InvariantCulture) == value);
                 if (selected is null) return;
                 _detailPlayCopyId = selected.Id;
+                RefreshConsoleMediaGalleryForCopy(game, selected, generation);
                 _ = RefreshDetailActionAsync(game, selected, generation);
             });
             selector.Row.Margin = new Thickness(0, 0, 0, 12);
@@ -240,6 +241,8 @@ public sealed partial class ControllerWindow
         actions.Children.Add(favorite);
         if (_partial) actions.Children.Add(Text("Esta copia puede requerir teclado o ratón.", 17));
         information.Children.Add(actions);
+
+        AddConsoleMediaGallery(information, game, selectedCopy, generation);
 
         var details = new StackPanel();
         details.Children.Add(RawText(LocalizationService.Translate("Información general"), 23));

@@ -940,7 +940,7 @@
             </ScrollViewer>
             <ScrollViewer x:Name="SelectedGameScroll" PreviewMouseWheel="SelectedGameScroll_PreviewMouseWheel" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding IsLibraryHome, Converter={StaticResource InverseBooleanToVisibility}}">
               <StackPanel>
-              <ContentControl Content="{Binding SelectedGame}" HorizontalContentAlignment="Stretch">
+              <ContentControl x:Name="SelectedGameContent" Content="{Binding SelectedGame}" HorizontalContentAlignment="Stretch">
                 <ContentControl.ContentTemplate><DataTemplate DataType="{x:Type models:Game}">
                   <StackPanel>
                     <Border Height="250" Background="{DynamicResource RaisedBrush}" ClipToBounds="True">
@@ -1061,7 +1061,22 @@
                               </Border>
                             </Grid>
                           </TabItem>
-
+                          <TabItem Header="{loc:Loc Key=MediaGalleryTab}">
+                            <Grid Margin="3,13,3,3">
+                              <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                              <StackPanel>
+                                <TextBlock Text="{loc:Loc Key=MediaGalleryDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                                <WrapPanel Margin="0,12,0,8">
+                                  <Button x:Name="MediaGallerySearchButton" Content="{loc:Loc Key=MediaGallerySearch}" Style="{StaticResource SecondaryButton}" Click="MediaGallerySearch_Click" Margin="0,0,8,6" />
+                                  <Button x:Name="MediaGalleryAddFilesButton" Content="{loc:Loc Key=MediaGalleryAddFiles}" Style="{StaticResource SecondaryButton}" Click="MediaGalleryAddFiles_Click" Margin="0,0,8,6" />
+                                </WrapPanel>
+                                <TextBlock x:Name="MediaGalleryStatus" Text="{loc:Loc Key=MediaGalleryEmpty}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                              </StackPanel>
+                              <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="MediaGalleryStrip" Orientation="Horizontal" VerticalAlignment="Top" />
+                              </ScrollViewer>
+                            </Grid>
+                          </TabItem>
                         </TabControl>
                   </StackPanel>
                 </DataTemplate></ContentControl.ContentTemplate>

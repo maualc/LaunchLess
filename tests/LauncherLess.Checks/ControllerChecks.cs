@@ -5,8 +5,11 @@ using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Offers;
 using LauncherLess.Desktop.Services.Offers;
 using LauncherLess.Desktop.Services.Media;
+using LauncherLess.Desktop.ViewModels;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -1257,7 +1260,79 @@ internal static partial class Program
             "La sección activa y la inactiva recuperan sus colores al salir del navegador");
         CaptureInteraction("navigation-offers");
         window.Close(); vm.Dispose();
+        await CheckConsoleGalleryViewerInputAsync();
     }
+
+    private static async Task CheckConsoleGalleryViewerInputAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.SqlAsync("INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Gallery test','Windows','','2026-01-01T00:00:00Z');");
+        var firstPath = Path.Combine(library.Root, "gallery-one.png");
+        var secondPath = Path.Combine(library.Root, "gallery-two.png");
+        await WritePngAsync(firstPath);
+        await WritePngAsync(secondPath);
+        await library.Store.SetMediaSourceAsync(1, "Manual", "local-files");
+        var context = await library.Store.CaptureMediaQueryAsync(1, null, "Manual");
+        var storage = await MediaStorageSettings.CreateStoreAsync(library.Store);
+        foreach (var (path, order) in new[] { (firstPath, 0), (secondPath, 1) })
+        {
+            var asset = await storage.ImportLocalAsync(path, GameMediaKind.PromotionalScreenshot, MediaStorageKind.ExternalReference);
+            await library.Store.SaveMediaAsync(context, asset,
+                new MediaCandidate(GameMediaKind.PromotionalScreenshot, "Manual", context.ExternalProductId, null, null, order), true);
+        }
+        var entries = await library.Store.GetGameMediaPageAsync(1, 0, 10);
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        using var steamHttp = new HttpClient(new FakeHandler((_, _) => Json("{}")));
+        using var steam = new SteamWebApiClient(steamHttp);
+        var vm = new MainViewModel(library.Store, new GameLaunchService(library.Store),
+            new SteamIntegrationService(library.Store, steam), new SteamCredentialStore(library.Store), library.DatabasePath);
+        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { });
+        try
+        {
+            window.Show();
+            await Task.Delay(160);
+            var root = (Grid)typeof(ControllerWindow).GetField("_root", flags)!.GetValue(window)!;
+            var opener = new Button { Content = "Gallery opener", Width = 200, Height = 56, Focusable = true };
+            root.Children.Add(opener);
+            Check(opener.Focus(), "El control que abrirá el visor recibe foco");
+            window.UpdateLayout();
+            typeof(ControllerWindow).GetMethod("OpenConsoleGalleryViewer", flags)!.Invoke(window, [entries, 0, opener]);
+            window.UpdateLayout();
+            var viewer = typeof(ControllerWindow).GetField("_consoleGalleryViewer", flags)!.GetValue(window)!;
+            var navigation = viewer.GetType().GetProperty("Navigation")!.GetValue(viewer)!;
+            var index = navigation.GetType().GetProperty("Index")!;
+            Check((int)index.GetValue(navigation)! == 0 && window.IsVisible,
+                "El visor abre la primera captura sin cerrar Console");
+
+            typeof(ControllerWindow).GetMethod("Input", flags)!.Invoke(window, [ControllerAction.Right]);
+            Check((int)index.GetValue(navigation)! == 1, "El mando avanza a la captura siguiente");
+            typeof(ControllerWindow).GetMethod("Input", flags)!.Invoke(window, [ControllerAction.Right]);
+            Check((int)index.GetValue(navigation)! == 1, "El mando queda dentro del límite de la galería");
+            typeof(ControllerWindow).GetMethod("Input", flags)!.Invoke(window, [ControllerAction.Menu]);
+            Check(typeof(ControllerWindow).GetField("_consoleGalleryViewer", flags)!.GetValue(window) is not null,
+                "La entrada de menú permanece capturada mientras el visor está abierto");
+
+            var keyInput = typeof(ControllerWindow).GetMethod("KeyInput", flags)!;
+            var key = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(window)!, 0, System.Windows.Input.Key.Left)
+            { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent };
+            keyInput.Invoke(window, [window, key]);
+            Check((int)index.GetValue(navigation)! == 0 && key.Handled,
+                "La flecha izquierda del teclado vuelve a la captura anterior dentro del visor");
+            typeof(ControllerWindow).GetMethod("Input", flags)!.Invoke(window, [ControllerAction.Back]);
+            window.UpdateLayout();
+            Check(typeof(ControllerWindow).GetField("_consoleGalleryViewer", flags)!.GetValue(window) is null
+                && ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, opener),
+                "Atrás cierra el visor y devuelve el foco al control de apertura");
+        }
+        finally
+        {
+            window.Close();
+            await vm.Downloads.DisposeAsync();
+        }
+    }
+
     private static IEnumerable<DependencyObject> ControllerDescendants(DependencyObject root)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) { var child = VisualTreeHelper.GetChild(root, i); yield return child; foreach (var nested in ControllerDescendants(child)) yield return nested; }

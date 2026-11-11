@@ -173,6 +173,7 @@ public partial class MainWindow : Window
         _viewModel.PropertyChanged += OffersViewModel_PropertyChanged;
         _viewModel.PropertyChanged += LibraryPresentation_PropertyChanged;
         DataContext = _viewModel;
+        InitializeMediaGallery();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.F11) { OpenControllerMode(); e.Handled = true; } };
         InitializeLibraryPresentation();
         Loaded += Window_Loaded;
@@ -198,6 +199,7 @@ public partial class MainWindow : Window
             _viewModel.DownloadSetupRequested -= ViewModel_DownloadSetupRequested;
             _viewModel.DownloadScheduleRequested -= ViewModel_DownloadScheduleRequested;
             _viewModel.PropertyChanged -= OffersViewModel_PropertyChanged;
+            DisposeMediaGallery();
             _viewModel.MediaPolicy.Changed -= MediaPolicy_Changed;
             _viewModel.MediaJobs.JobsChanged -= MediaJobs_JobsChanged;
             await _viewModel.Downloads.DisposeAsync();

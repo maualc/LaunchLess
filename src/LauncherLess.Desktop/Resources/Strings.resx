@@ -4172,4 +4172,20 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="MediaJobStageRetrying" xml:space="preserve"><value>Retrying after a temporary error…</value></data>
   <data name="MediaJobStageQueryingCatalog" xml:space="preserve"><value>Querying the media catalog…</value></data>
   <data name="MediaJobStageDownloading" xml:space="preserve"><value>Downloading media…</value></data>
+  <data name="MediaGalleryTab" xml:space="preserve"><value>Screenshots</value></data>
+  <data name="MediaGalleryDescription" xml:space="preserve"><value>Steam screenshots are checked first for the selected Steam copy, followed by a confirmed IGDB match. Local files are pinned to this game.</value></data>
+  <data name="MediaGallerySearch" xml:space="preserve"><value>Find screenshots</value></data>
+  <data name="MediaGalleryAddFiles" xml:space="preserve"><value>Add files</value></data>
+  <data name="MediaGalleryLoading" xml:space="preserve"><value>Loading saved screenshots…</value></data>
+  <data name="MediaGalleryReady" xml:space="preserve"><value>{0} screenshot(s) available. Open one to view it full screen.</value></data>
+  <data name="MediaGalleryEmpty" xml:space="preserve"><value>No promotional screenshots are stored for this game.</value></data>
+  <data name="MediaGalleryNoIdentity" xml:space="preserve"><value>No confirmed Steam or IGDB identity is available. Confirm a match in game details or add local files.</value></data>
+  <data name="MediaGalleryNetworkRestricted" xml:space="preserve"><value>Only saved screenshots are shown. Review image network and saved download permissions in Settings &gt; Media.</value></data>
+  <data name="MediaGalleryError" xml:space="preserve"><value>Could not load screenshots now. Saved screenshots remain available.</value></data>
+  <data name="MediaGalleryPrevious" xml:space="preserve"><value>Previous</value></data>
+  <data name="MediaGalleryNext" xml:space="preserve"><value>Next</value></data>
+  <data name="MediaGalleryClose" xml:space="preserve"><value>Close viewer</value></data>
+  <data name="MediaGalleryCounter" xml:space="preserve"><value>{0} of {1}</value></data>
+  <data name="MediaGalleryUnavailable" xml:space="preserve"><value>This screenshot file is no longer available.</value></data>
+  <data name="MediaGalleryManualAdded" xml:space="preserve"><value>Local screenshot added and protected from cache cleanup.</value></data>
 </root>

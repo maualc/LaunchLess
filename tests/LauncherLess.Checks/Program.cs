@@ -25,6 +25,7 @@ internal static partial class Program
             try { RunLibraryPresentationChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} library presentation checks."); return 0; }
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
+        if (args.Contains("--desktop-gallery")) return RunDesktopMediaGalleryChecks();
         if (args.Contains("--game-install"))
         {
             try { RunGameInstallChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} game installation checks."); return 0; }
