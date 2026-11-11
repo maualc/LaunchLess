@@ -4269,4 +4269,14 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="T_0283301cd46ef76d4831" xml:space="preserve"><value>El vídeo está tardando demasiado en iniciarse. Puedes probar otro reproductor.</value></data>
   <data name="T_cb22bd3f0131c2da2912" xml:space="preserve"><value>El reproductor integrado no admite este formato de vídeo.</value></data>
   <data name="T_d40b4c7e31f25b705d03" xml:space="preserve"><value>No hay clips de vídeo disponibles para reproducir.</value></data>
+  <data name="MediaTrailerPlay" xml:space="preserve"><value>Ver tráiler de Steam</value></data>
+  <data name="MediaTrailerDownload" xml:space="preserve"><value>Descargar para usar sin conexión</value></data>
+  <data name="MediaTrailerSavedOffline" xml:space="preserve"><value>El tráiler de Steam está listo para reproducirse sin conexión. La copia guardada admite hasta 720p y un minuto.</value></data>
+  <data name="MediaTrailerCacheDownloading" xml:space="preserve"><value>Descargando el tráiler para reproducirlo sin conexión…</value></data>
+  <data name="MediaTrailerDownloadPolicyPrompt" xml:space="preserve"><value>El acceso a la red o las descargas permanentes de trailers de Steam están desactivados. ¿Quieres abrir Ajustes &gt; Medios para revisar esos permisos?</value></data>
+  <data name="MediaTrailerDownloadFailed" xml:space="preserve"><value>No se pudo guardar el tráiler de Steam para reproducirlo sin conexión. Los detalles del juego siguen disponibles.</value></data>
+  <data name="MediaTrailerNoResults" xml:space="preserve"><value>No hay ningún tráiler de Steam disponible para este juego.</value></data>
+  <data name="MediaTrailerPolicyPrompt" xml:space="preserve"><value>El acceso a la red o el streaming de trailers de Steam está desactivado. ¿Quieres abrir Ajustes &gt; Medios para revisar esos permisos?</value></data>
+  <data name="MediaTrailerLoadFailed" xml:space="preserve"><value>No se pudo reproducir el tráiler de Steam. Los detalles del juego siguen disponibles.</value></data>
+  <data name="MediaTrailerFallbackFailed" xml:space="preserve"><value>Windows no pudo abrir este tráiler en la tienda de Steam.</value></data>
 </root>

@@ -6,6 +6,7 @@ using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO.Compression;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -107,19 +108,20 @@ public sealed class VideoPlayerWindow : Window
         _pageScriptStatus = await _core.ExecuteScriptAsync("JSON.stringify({href:location.href,ready:document.readyState,src:document.getElementById('video').src,currentSrc:document.getElementById('video').currentSrc,networkState:document.getElementById('video').networkState,readyState:document.getElementById('video').readyState,error:document.getElementById('video').error&&document.getElementById('video').error.code,resources:performance.getEntriesByType('resource').map(item=>item.name)})");
     }
 
-    public VideoPlayerWindow(bool consoleMode)
+    public VideoPlayerWindow(bool consoleMode, bool previewMode = false)
     {
         _consoleMode = consoleMode;
         Title = T("Video player");
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Width = consoleMode ? 1280 : 1120;
-        Height = consoleMode ? 760 : 760;
-        MinWidth = consoleMode ? 860 : 760;
-        MinHeight = consoleMode ? 540 : 480;
+        Width = previewMode ? 880 : consoleMode ? 1280 : 1120;
+        Height = previewMode ? 520 : 760;
+        MinWidth = previewMode ? 640 : consoleMode ? 860 : 760;
+        MinHeight = previewMode ? 360 : consoleMode ? 540 : 480;
         Background = Brushes.Black;
+        ShowActivated = !previewMode;
         SetResourceReference(BackgroundProperty, "CanvasBrush");
-        if (consoleMode)
+        if (consoleMode && !previewMode)
         {
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
@@ -238,12 +240,13 @@ public sealed class VideoPlayerWindow : Window
         button.FontSize = _consoleMode ? 16 : 13;
     }
 
-    public async Task OpenAsync(IReadOnlyList<VideoPlaybackItem> playlist, int selectedIndex)
+    public async Task OpenAsync(IReadOnlyList<VideoPlaybackItem> playlist, int selectedIndex, bool muted = false)
     {
         if (_disposed || playlist.Count == 0 || selectedIndex < 0 || selectedIndex >= playlist.Count) return;
         _playlist = playlist;
         _index = selectedIndex;
         _current = _playlist[_index];
+        _muted = muted;
         _startupFailureDetail = null;
         _approved[_current.PlaybackId] = _current;
         _states.Begin(_current.PlaybackId);
@@ -267,7 +270,8 @@ public sealed class VideoPlayerWindow : Window
             await EnsurePageAsync(_lifetime.Token);
             var current = _current;
             if (_disposed || current is null || current.PlaybackId != _states.PlaybackId) return;
-            PostCommand(new VideoPlaybackHostCommand("load", current.PlaybackId, current.DisplayName));
+            PostCommand(new VideoPlaybackHostCommand("load", current.PlaybackId, current.DisplayName,
+                Muted: _muted, StreamUri: current.StreamUri?.AbsoluteUri));
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception error)
@@ -295,6 +299,8 @@ public sealed class VideoPlayerWindow : Window
         _core.SetVirtualHostNameToFolderMapping(PlayerHost,
             Path.Combine(AppContext.BaseDirectory, "Assets", "VideoPlayer"), CoreWebView2HostResourceAccessKind.Deny);
         _core.AddWebResourceRequestedFilter($"{MediaOrigin}/media/*", CoreWebView2WebResourceContext.All);
+        _core.AddWebResourceRequestedFilter($"{MediaOrigin}/offline/*", CoreWebView2WebResourceContext.All);
+        _core.AddWebResourceRequestedFilter("https://video.akamai.steamstatic.com/*", CoreWebView2WebResourceContext.All);
         _core.NavigationStarting += Core_NavigationStarting;
         _core.NavigationCompleted += Core_NavigationCompleted;
         _core.NewWindowRequested += Core_NewWindowRequested;
@@ -333,8 +339,33 @@ public sealed class VideoPlayerWindow : Window
         try
         {
             if (!Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var uri)
-                || !string.Equals(uri.Host, MediaHost, StringComparison.OrdinalIgnoreCase)
-                || !uri.AbsolutePath.StartsWith("/media/", StringComparison.Ordinal))
+                || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                e.Response = CreateResponse(null, 404, "Not Found", "Cache-Control: no-store\r\nContent-Length: 0\r\n");
+                return;
+            }
+
+            if (string.Equals(uri.Host, "video.akamai.steamstatic.com", StringComparison.OrdinalIgnoreCase))
+            {
+                var appId = _current is null ? string.Empty : ExtractTrailerAppId(_current);
+                if (_current?.StreamUri is { } manifest && appId.Length > 0
+                    && _current.Asset.Kind == GameMediaKind.Trailer
+                    && SteamStoreTrailerProvider.IsApprovedManifestUri(manifest, appId)
+                    && (uri == manifest || SteamStoreTrailerProvider.IsApprovedSegmentUri(uri, manifest, appId))) return;
+                e.Response = CreateResponse(null, 404, "Not Found", "Cache-Control: no-store\r\nContent-Length: 0\r\n");
+                return;
+            }
+            if (!string.Equals(uri.Host, MediaHost, StringComparison.OrdinalIgnoreCase))
+            {
+                e.Response = CreateResponse(null, 404, "Not Found", "Cache-Control: no-store\r\nContent-Length: 0\r\n");
+                return;
+            }
+            if (uri.AbsolutePath.StartsWith("/offline/", StringComparison.Ordinal))
+            {
+                ServeOfflineTrailerEntry(uri, e);
+                return;
+            }
+            if (!uri.AbsolutePath.StartsWith("/media/", StringComparison.Ordinal))
             {
                 e.Response = CreateResponse(null, 404, "Not Found", "Cache-Control: no-store\r\nContent-Length: 0\r\n");
                 return;
@@ -350,6 +381,11 @@ public sealed class VideoPlayerWindow : Window
                 return;
             }
 
+            if (item.LocalPath is null)
+            {
+                e.Response = CreateResponse(null, 404, "Not Found", "Cache-Control: no-store\r\nContent-Length: 0\r\n");
+                return;
+            }
             var range = TryGetHeader(e.Request.Headers, "Range");
             var method = e.Request.Method.ToUpperInvariant();
             var response = await Task.Run(() => VideoMediaResponse.Create(item.LocalPath, item.MimeType, method, range,
@@ -370,6 +406,40 @@ public sealed class VideoPlayerWindow : Window
         finally { deferral.Complete(); }
     }
 
+    private void ServeOfflineTrailerEntry(Uri uri, CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        var parts = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var entryName = parts.Length >= 3 ? string.Join('/', parts.Skip(2)) : string.Empty;
+        if (parts.Length < 3 || parts.Length > 4 || parts[0] != "offline" || _current is null
+            || !Guid.TryParseExact(parts[1], "N", out _) || parts[1] != _current.PlaybackId
+            || _current.Asset.Kind != GameMediaKind.Trailer
+            || _current.Asset.MimeType != SteamDashTrailerCacheService.PackageMimeType
+            || _current.LocalPath is not { } packagePath
+            || !SteamDashTrailerCacheService.TryOpenPackageEntry(packagePath, entryName, out var content, out var archive,
+                out var file, out var contentType, out var length)
+            || content is null || archive is null || file is null)
+        {
+            e.Response = CreateResponse(null, 404, "Not Found", "Cache-Control: no-store\r\nContent-Length: 0\r\n");
+            return;
+        }
+
+        var playbackId = _current.PlaybackId;
+        var tracked = new ZipEntryResponseStream(content, archive, file);
+        TrackResponseStream(playbackId, tracked);
+        var headers = $"Content-Type: {contentType}\r\nContent-Length: {length}\r\n"
+            + "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, HEAD\r\n"
+            + "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n";
+        e.Response = CreateResponse(tracked, 200, "OK", headers);
+    }
+
+    private static string ExtractTrailerAppId(VideoPlaybackItem item)
+    {
+        if (!item.Asset.Id.StartsWith("steam-trailer-", StringComparison.Ordinal)) return string.Empty;
+        var parts = item.Asset.Id.Split('-');
+        return parts.Length >= 4 && uint.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out _)
+            ? parts[2] : string.Empty;
+    }
+
     private CoreWebView2WebResourceResponse CreateResponse(Stream? content, int status, string reason, string headers) =>
         (_environment ?? throw new InvalidOperationException("The player environment is unavailable."))
             .CreateWebResourceResponse(content, status, reason, headers);
@@ -386,6 +456,34 @@ public sealed class VideoPlayerWindow : Window
         {
             if (!_responseStreams.TryGetValue(playbackId, out var streams)) _responseStreams[playbackId] = streams = [];
             streams.Add(stream);
+        }
+    }
+
+    private sealed class ZipEntryResponseStream(Stream entryStream, ZipArchive archive, FileStream fileStream) : Stream
+    {
+        private bool _disposed;
+        public override bool CanRead => !_disposed && entryStream.CanRead;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => entryStream.Length;
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => entryStream.Read(buffer, offset, count);
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            entryStream.ReadAsync(buffer, cancellationToken);
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        protected override void Dispose(bool disposing)
+        {
+            if (!_disposed && disposing)
+            {
+                _disposed = true;
+                entryStream.Dispose();
+                archive.Dispose();
+                fileStream.Dispose();
+            }
+            base.Dispose(disposing);
         }
     }
 
@@ -493,7 +591,8 @@ public sealed class VideoPlayerWindow : Window
         _startupTimer.Stop();
         _startupTimer.Start();
         UpdateControls();
-        PostCommand(new VideoPlaybackHostCommand("load", _current.PlaybackId, _current.DisplayName));
+        PostCommand(new VideoPlaybackHostCommand("load", _current.PlaybackId, _current.DisplayName,
+            Muted: _muted, StreamUri: _current.StreamUri?.AbsoluteUri));
     }
 
     private void TogglePlayPause()
@@ -566,18 +665,25 @@ public sealed class VideoPlayerWindow : Window
 
     private void OpenSelectedExternally()
     {
-        if (_current is null || !File.Exists(_current.LocalPath))
+        if (_current?.FallbackUri is { } fallback)
+        {
+            try { Process.Start(new ProcessStartInfo(fallback.AbsoluteUri) { UseShellExecute = true }); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            { _failureSource = "MediaTrailerFallbackFailed"; _failureText.Text = LocalizationService.TranslateKey(_failureSource); }
+            return;
+        }
+        if (_current?.LocalPath is not { } localPath || !File.Exists(localPath))
         {
             _failureSource = "The selected video is no longer available.";
             _failureText.Text = T(_failureSource);
             return;
         }
-        try { Process.Start(new ProcessStartInfo(_current.LocalPath) { UseShellExecute = true }); }
+        try { Process.Start(new ProcessStartInfo(localPath) { UseShellExecute = true }); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
         { _failureSource = "Windows could not open this video in another player."; _failureText.Text = T(_failureSource); }
     }
 
-    public void HandleControllerAction(ControllerAction action)
+    public bool HandleControllerAction(ControllerAction action)
     {
         switch (action)
         {
@@ -587,7 +693,9 @@ public sealed class VideoPlayerWindow : Window
             case ControllerAction.Right: SeekBy(10); break;
             case ControllerAction.Previous: _ = MoveAsync(-1); break;
             case ControllerAction.Next: _ = MoveAsync(1); break;
+            default: return false;
         }
+        return true;
     }
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)

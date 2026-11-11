@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; media-src 'self' https://launcherless-media.local; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://launcherless-media.local https://video.akamai.steamstatic.com; media-src 'self' blob: https://launcherless-media.local https://video.akamai.steamstatic.com; worker-src 'self' blob:; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <link rel="stylesheet" href="player.css">
   <title>LauncherLess video player</title>
 </head>
@@ -11,6 +11,7 @@
   <main id="stage" aria-label="Video playback surface">
     <video id="video" playsinline preload="metadata" disablepictureinpicture controlslist="nodownload noremoteplayback"></video>
   </main>
+  <script src="dash.all.min.js" defer></script>
   <script src="player.js" defer></script>
 </body>
 </html>

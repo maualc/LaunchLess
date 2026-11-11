@@ -1,8 +1,11 @@
 using LauncherLess.Desktop;
-using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Media;
+using LauncherLess.Desktop.Services;
 using System.Diagnostics;
+using System.IO.Compression;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
@@ -10,6 +13,8 @@ using System.Windows.Threading;
 internal static partial class Program
 {
     private static int RunVideoPlaybackChecksWithApplicationLoop() => RunWithWpfApplicationLoop(RunVideoPlaybackChecks);
+
+    private static int RunSteamTrailerLiveChecksWithApplicationLoop() => RunWithWpfApplicationLoop(RunSteamTrailerLiveChecks);
 
     private static int RunVideoPlaybackDiagnosticWithApplicationLoop() => RunWithWpfApplicationLoop(RunVideoPlaybackDiagnostic);
 
@@ -51,6 +56,74 @@ internal static partial class Program
             try { RunSyntheticCodecCheck("h264-aac.mp4", "MP4 · H.264 Baseline + AAC", rootPath); }
             finally { try { Directory.Delete(rootPath, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
             Console.WriteLine($"PASS: {_checks} video player diagnostic checks.");
+            return 0;
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error);
+            return 1;
+        }
+    }
+
+    private static int RunSteamTrailerLiveChecks()
+    {
+        try
+        {
+            using var provider = new SteamStoreTrailerProvider();
+            var context = new MediaQueryContext("public-live-check", 1, 1, "Steam", "620", 0);
+            var candidatesTask = provider.FindCandidatesAsync(context, CancellationToken.None);
+            PumpDispatcherUntil(candidatesTask);
+            var candidates = candidatesTask.GetAwaiter().GetResult();
+            var playlist = VideoPlaybackMediaResolver.CreateTrailerPlaylist(candidates, out var error);
+            Check(playlist.Count > 0, "Steam devuelve un manifiesto DASH H.264 válido para Portal 2" + (error.Length == 0 ? "" : $" ({error})"));
+            if (playlist.Count == 0) return 1;
+
+            var player = new VideoPlayerWindow(consoleMode: false);
+            try
+            {
+                player.Show();
+                PumpDispatcherUntil(player.OpenAsync(playlist, 0, muted: true));
+                PumpDispatcherUntil(WaitForPlayerResolutionAsync(player, TimeSpan.FromSeconds(50)));
+                Check(player.HasDisplayedFirstFrame,
+                    $"WebView2 reproduce DASH/H.264/AAC en streaming y confirma el primer fotograma (estado={player.PlaybackState}, error={player.LastMediaErrorCode})");
+            }
+            finally { player.Close(); }
+
+            using var library = new TemporaryLibrary();
+            PumpDispatcherUntil(library.Store.InitializeAsync());
+            PumpDispatcherUntil(library.SqlAsync("INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Portal 2','Windows','steam://rungameid/620','2026-01-01T00:00:00Z'); INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget,PlaytimeSeconds) VALUES(1,1,'Steam','620','steam://rungameid/620',0);"));
+            PumpDispatcherUntil(library.Store.SetMediaSourceAsync(1, "Steam", "620"));
+            var cachePolicy = new MediaPolicyService(library.Store);
+            PumpDispatcherUntil(cachePolicy.SetCategoryAsync(MediaContentCategory.Trailers,
+                new MediaContentPolicy(MediaNetworkMode.Manual, AllowStreaming: false, AllowPersistentDownloads: true)));
+            var cacheJobs = new MediaWorkQueue(cachePolicy);
+            var cacheCatalog = new MediaCatalogService(library.Store, cachePolicy, cacheJobs);
+            using var trailerCache = new SteamDashTrailerCacheService(library.Store, cacheCatalog, cachePolicy, cacheJobs);
+            try
+            {
+                var cacheContextTask = library.Store.CaptureMediaQueryAsync(1, 1, "Steam");
+                PumpDispatcherUntil(cacheContextTask);
+                var cachedAssetTask = trailerCache.DownloadAsync(cacheContextTask.GetAwaiter().GetResult(), candidates[0], MediaRequestTrigger.Manual);
+                PumpDispatcherUntil(cachedAssetTask);
+                var cachedAsset = cachedAssetTask.GetAwaiter().GetResult();
+                Check(cachedAsset.StorageKind == MediaStorageKind.Managed && cachedAsset.SourceUri is null
+                    && cachedAsset.LocalPath is { } cachedPath && File.Exists(cachedPath)
+                    && cachedAsset.Height is > 0 and <= 720 && cachedAsset.DurationMilliseconds is > 0 and <= 60_000,
+                    "La descarga pública de Steam crea una caché local sin URL y limitada a 720p/un minuto, incluso con streaming desactivado");
+                var offlinePlaylist = VideoPlaybackMediaResolver.CreatePlaylist(cachedAsset, [cachedAsset], out var offlineIndex, out _);
+                var offlinePlayer = new VideoPlayerWindow(consoleMode: false);
+                try
+                {
+                    offlinePlayer.Show();
+                    PumpDispatcherUntil(offlinePlayer.OpenAsync(offlinePlaylist, offlineIndex, muted: true));
+                    PumpDispatcherUntil(WaitForPlayerResolutionAsync(offlinePlayer, TimeSpan.FromSeconds(50)));
+                    Check(offlinePlayer.HasDisplayedFirstFrame,
+                        $"La caché DASH de Steam se reproduce desde el paquete local (estado={offlinePlayer.PlaybackState}, error={offlinePlayer.LastMediaErrorCode}, status={offlinePlayer.LastMediaResponseStatus}, requests={offlinePlayer.MediaRequestCount}, page={offlinePlayer.LastPageMessageType}, host={offlinePlayer.LastPageMessageHost})");
+                }
+                finally { offlinePlayer.Close(); }
+            }
+            finally { PumpDispatcherUntil(cacheJobs.DisposeAsync().AsTask()); }
+            Console.WriteLine($"PASS: {_checks} live Steam trailer checks.");
             return 0;
         }
         catch (Exception error)
@@ -159,6 +232,45 @@ internal static partial class Program
                 "El servicio no acepta imágenes, rutas relativas ni formatos sin una regla de reproducción");
             Check(File.ReadAllBytes(mediaPath).SequenceEqual(sourceBytes),
                 "La reproducción de referencia no modifica ni copia el archivo original");
+
+            var cachedTrailerPath = CreateTrailerCacheFixture(rootPath);
+            var cachedTrailer = new MediaAsset("cached-trailer", GameMediaKind.Trailer, MediaStorageKind.Managed,
+                cachedTrailerPath, null, Path.GetFileNameWithoutExtension(cachedTrailerPath),
+                SteamDashTrailerCacheService.PackageMimeType, new FileInfo(cachedTrailerPath).Length,
+                640, 360, 3000, DateTimeOffset.UtcNow, MediaAvailability.LocalReady);
+            Check(SteamDashTrailerCacheService.TryValidatePackage(cachedTrailerPath, cachedTrailer.ContentHash, out var cacheInfo)
+                && cacheInfo is { AppId: "570", MediaId: "21", Width: 640, Height: 360, DurationMilliseconds: 3000 },
+                "La caché DASH valida su manifiesto, identidad Steam, duración y resolución antes de reproducir");
+            Check(VideoPlaybackMediaResolver.TryApprove(cachedTrailer, out var cachedItem, out _)
+                && cachedItem is { LocalPath: not null, StreamUri.Host: "launcherless-media.local" },
+                "Un trailer DASH gestionado se reproduce desde el transporte local sin conservar su URL remota");
+            Check(SteamDashTrailerCacheService.TryOpenPackageEntry(cachedTrailerPath, "video/segment-00001.m4s",
+                    out var entryStream, out var entryArchive, out var entryFile, out var entryType, out var entryLength)
+                && entryStream is not null && entryArchive is not null && entryFile is not null
+                && entryType == "video/mp4" && entryLength == 4,
+                "El host abre únicamente las entradas multimedia incluidas y tipadas dentro del paquete");
+            if (entryStream is not null && entryArchive is not null && entryFile is not null)
+            {
+                using (entryStream) using (entryArchive) using (entryFile)
+                using (var entryBuffer = new MemoryStream())
+                {
+                    entryStream.CopyTo(entryBuffer);
+                    Check(entryBuffer.ToArray().SequenceEqual(new byte[] { 1, 2, 3, 4 }),
+                        "La entrada offline sirve los bytes del segmento almacenado");
+                }
+            }
+            var opensAudio = SteamDashTrailerCacheService.TryOpenPackageEntry(cachedTrailerPath, "audio/init.m4s",
+                out var audioStream, out var audioArchive, out var audioFile, out var audioType, out _);
+            if (audioStream is not null && audioArchive is not null && audioFile is not null)
+            { audioStream.Dispose(); audioArchive.Dispose(); audioFile.Dispose(); }
+            Check(opensAudio && audioType == "audio/mp4",
+                "La pista AAC se sirve con su tipo MIME de audio");
+            Check(!SteamDashTrailerCacheService.TryValidatePackage(cachedTrailerPath, new string('f', 64), out _)
+                && !SteamDashTrailerCacheService.TryOpenPackageEntry(cachedTrailerPath, "../cache.json",
+                    out _, out _, out _, out _, out _)
+                && !SteamDashTrailerCacheService.TryOpenPackageEntry(cachedTrailerPath, "cache.json",
+                    out _, out _, out _, out _, out _),
+                "La caché rechaza hashes discrepantes, rutas relativas y el acceso al manifiesto interno");
         }
         finally
         {
@@ -170,11 +282,64 @@ internal static partial class Program
             && File.Exists(Path.Combine(playerDirectory, "player.css"))
             && File.Exists(Path.Combine(playerDirectory, "player.js")),
             "La página local del reproductor y sus recursos se copian con la aplicación");
+        var bundledDash = Path.Combine(playerDirectory, "dash.all.min.js");
+        Check(File.Exists(bundledDash) && File.Exists(Path.Combine(playerDirectory, "DASHJS-LICENSE.md"))
+            && File.Exists(Path.Combine(playerDirectory, "dash.all.min.js.LICENSE.txt"))
+            && File.ReadAllText(bundledDash).Length > 100_000
+            && File.ReadAllText(Path.Combine(playerDirectory, "DASHJS-VERSION.txt")).Contains("5.3.0", StringComparison.Ordinal),
+            "DASH.js y sus licencias quedan incluidos como dependencias locales versionadas");
         var script = File.ReadAllText(Path.Combine(playerDirectory, "player.js"));
         Check(script.Contains("video.src = \"https://launcherless-media.local/media/\" + encodeURIComponent(activePlaybackId);", StringComparison.Ordinal)
             && !script.Contains("file://", StringComparison.OrdinalIgnoreCase)
             && !script.Contains("LocalPath", StringComparison.Ordinal),
             "La página genera solicitudes de medios solo con PlaybackId y nunca recibe rutas de disco");
+    }
+
+    private static string CreateTrailerCacheFixture(string rootPath)
+    {
+        const string manifest = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT3S">
+              <Period id="0" duration="PT3S">
+                <AdaptationSet id="0" contentType="video"><Representation id="video" mimeType="video/mp4" codecs="avc1.4d401e" bandwidth="400000" width="640" height="360"><SegmentList timescale="1" duration="3" startNumber="1"><Initialization sourceURL="video/init.m4s"/><SegmentURL media="video/segment-00001.m4s"/></SegmentList></Representation></AdaptationSet>
+                <AdaptationSet id="1" contentType="audio"><Representation id="audio" mimeType="audio/mp4" codecs="mp4a.40.2" bandwidth="128000"><SegmentList timescale="1" duration="3" startNumber="1"><Initialization sourceURL="audio/init.m4s"/><SegmentURL media="audio/segment-00001.m4s"/></SegmentList></Representation></AdaptationSet>
+              </Period>
+            </MPD>
+            """;
+        var stagingPath = Path.Combine(rootPath, "fixture.lltrailer.tmp");
+        using (var file = File.Create(stagingPath))
+        using (var archive = new ZipArchive(file, ZipArchiveMode.Create))
+        {
+            WriteZipEntry(archive, "manifest.mpd", Encoding.UTF8.GetBytes(manifest));
+            WriteZipEntry(archive, "cache.json", JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                Version = 1,
+                Provider = "Steam",
+                AppId = "570",
+                MediaId = "21",
+                DisplayName = "Fixture trailer",
+                Width = 640,
+                Height = 360,
+                DurationMilliseconds = 3000
+            }));
+            WriteZipEntry(archive, "video/init.m4s", [0, 0, 0, 0]);
+            WriteZipEntry(archive, "video/segment-00001.m4s", [1, 2, 3, 4]);
+            WriteZipEntry(archive, "audio/init.m4s", [0, 0, 0, 0]);
+            WriteZipEntry(archive, "audio/segment-00001.m4s", [5, 6, 7, 8]);
+        }
+        string hash;
+        using (var source = File.OpenRead(stagingPath))
+            hash = Convert.ToHexString(SHA256.HashData(source)).ToLowerInvariant();
+        var finalPath = Path.Combine(rootPath, hash + ".lltrailer");
+        File.Move(stagingPath, finalPath);
+        return finalPath;
+    }
+
+    private static void WriteZipEntry(ZipArchive archive, string name, byte[] bytes)
+    {
+        var entry = archive.CreateEntry(name, CompressionLevel.NoCompression);
+        using var output = entry.Open();
+        output.Write(bytes);
     }
 
     private static void RunVideoPlaybackRuntimeCheck()

@@ -4269,4 +4269,14 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="T_0283301cd46ef76d4831" xml:space="preserve"><value>The video is taking too long to start. You can try another player.</value></data>
   <data name="T_cb22bd3f0131c2da2912" xml:space="preserve"><value>This video format is not supported by the built-in player.</value></data>
   <data name="T_d40b4c7e31f25b705d03" xml:space="preserve"><value>No playable video clips are available.</value></data>
+  <data name="MediaTrailerPlay" xml:space="preserve"><value>Watch Steam trailer</value></data>
+  <data name="MediaTrailerDownload" xml:space="preserve"><value>Download for offline</value></data>
+  <data name="MediaTrailerSavedOffline" xml:space="preserve"><value>The Steam trailer is ready to play offline. The cached copy is up to 720p and one minute long.</value></data>
+  <data name="MediaTrailerCacheDownloading" xml:space="preserve"><value>Downloading the trailer for offline playback…</value></data>
+  <data name="MediaTrailerDownloadPolicyPrompt" xml:space="preserve"><value>Steam trailer network access or persistent downloads are disabled. Open Settings &gt; Media to review those permissions?</value></data>
+  <data name="MediaTrailerDownloadFailed" xml:space="preserve"><value>The Steam trailer could not be saved for offline playback. The game details are still available.</value></data>
+  <data name="MediaTrailerNoResults" xml:space="preserve"><value>No Steam trailer is available for this game.</value></data>
+  <data name="MediaTrailerPolicyPrompt" xml:space="preserve"><value>Steam trailer network access or streaming is disabled. Open Settings &gt; Media to review those permissions?</value></data>
+  <data name="MediaTrailerLoadFailed" xml:space="preserve"><value>The Steam trailer could not be played. The game details are still available.</value></data>
+  <data name="MediaTrailerFallbackFailed" xml:space="preserve"><value>Windows could not open this trailer in the Steam Store.</value></data>
 </root>

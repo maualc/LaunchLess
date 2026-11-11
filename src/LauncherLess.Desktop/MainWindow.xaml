@@ -1082,6 +1082,8 @@
                                 <TextBlock Text="{loc:Loc Key=MediaGalleryDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                                 <WrapPanel Margin="0,12,0,8">
                                   <Button x:Name="MediaGallerySearchButton" Content="{loc:Loc Key=MediaGallerySearch}" Style="{StaticResource SecondaryButton}" Click="MediaGallerySearch_Click" Margin="0,0,8,6" />
+                                  <Button x:Name="MediaGalleryTrailerButton" Content="{loc:Loc Key=MediaTrailerPlay}" Style="{StaticResource SecondaryButton}" Click="SteamTrailerPlay_Click" Loaded="MediaGalleryTrailerButton_Loaded" Margin="0,0,8,6" />
+                                  <Button x:Name="MediaGalleryTrailerCacheButton" Content="{loc:Loc Key=MediaTrailerDownload}" Style="{StaticResource SecondaryButton}" Click="SteamTrailerCache_Click" Loaded="MediaGalleryTrailerButton_Loaded" Margin="0,0,8,6" />
                                   <Button x:Name="MediaGalleryAddFilesButton" Content="{loc:Loc Key=MediaGalleryAddFiles}" Style="{StaticResource SecondaryButton}" Click="MediaGalleryAddFiles_Click" Margin="0,0,8,6" />
                                 </WrapPanel>
                                 <TextBlock x:Name="MediaGalleryStatus" Text="{loc:Loc Key=MediaGalleryEmpty}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />

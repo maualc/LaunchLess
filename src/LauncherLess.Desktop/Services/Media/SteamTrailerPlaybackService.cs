@@ -1,0 +1,190 @@
+using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Models;
+using System.Windows;
+
+namespace LauncherLess.Desktop.Services.Media;
+
+public sealed class SteamTrailerPlaybackService : IDisposable
+{
+    private readonly MediaCatalogService _catalog;
+    private readonly MediaPolicyService _policy;
+    private readonly SteamStoreTrailerProvider _provider;
+    private readonly SteamDashTrailerCacheService _cache;
+    private readonly MediaWorkQueue _jobs;
+    private readonly VideoPlaybackService _playback;
+    private readonly object _gate = new();
+    private CancellationTokenSource? _activeRequest;
+    private bool _activePreview;
+    private bool _disposed;
+
+    public SteamTrailerPlaybackService(LibraryStore store, MediaPolicyService policy, MediaWorkQueue jobs,
+        VideoPlaybackService playback, SteamStoreTrailerProvider? provider = null)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        _policy = policy ?? throw new ArgumentNullException(nameof(policy));
+        _catalog = new MediaCatalogService(store, _policy, jobs);
+        _provider = provider ?? new SteamStoreTrailerProvider();
+        _jobs = jobs ?? throw new ArgumentNullException(nameof(jobs));
+        _playback = playback ?? throw new ArgumentNullException(nameof(playback));
+        _cache = new SteamDashTrailerCacheService(store, _catalog, _policy, _jobs);
+    }
+
+    public async Task<bool> HasCachedTrailerAsync(long gameId, string steamAppId,
+        CancellationToken cancellationToken = default) =>
+        await FindCachedTrailerAsync(gameId, steamAppId, cancellationToken) is not null;
+
+    public async Task<bool> PlayAsync(Game game, GameCopy? copy, Window owner, MediaRequestTrigger trigger,
+        bool preview, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(game);
+        ArgumentNullException.ThrowIfNull(owner);
+        if (copy is null || !string.Equals(copy.Store, "Steam", StringComparison.Ordinal)
+            || !uint.TryParse(copy.ExternalId, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var appId) || appId == 0)
+            return false;
+
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        CancellationTokenSource? previous;
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            previous = _activeRequest;
+            _activeRequest = request;
+            _activePreview = preview;
+        }
+        previous?.Cancel();
+        _playback.StopTrailerStream();
+
+        try
+        {
+            var appIdText = appId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var cached = await FindCachedTrailerAsync(game.Id, appIdText, request.Token);
+            if (cached is not null)
+            {
+                var offlinePlaylist = await Task.Run(() =>
+                    VideoPlaybackMediaResolver.CreatePlaylist(cached.Asset, [cached.Asset], out _, out _), request.Token);
+                if (offlinePlaylist.Count == 0) return false;
+                await _playback.PlayTrailerStreamAsync(offlinePlaylist, owner, preview, muted: preview, request.Token);
+                return true;
+            }
+
+            var context = await _catalog.CaptureQueryAsync(game.Id, copy.Id, "Steam", request.Token);
+            if (context.GameCopyId != copy.Id || context.ExternalProductId != appIdText)
+                return false;
+
+            var candidates = await _catalog.FindCandidatesAsync(context, _provider, GameMediaKind.Trailer, trigger, request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            var playlist = VideoPlaybackMediaResolver.CreateTrailerPlaylist(candidates, out _);
+            if (playlist.Count == 0) return false;
+
+            var ticket = await _jobs.EnqueueAsync($"{game.Title} · Trailer", GameMediaKind.Trailer,
+                MediaNetworkOperation.Streaming, trigger, MediaWorkClass.HeavyMedia,
+                async (_, token) =>
+                {
+                    await _playback.PlayTrailerStreamAsync(playlist, owner, preview, muted: preview, token);
+                    return true;
+                }, request.Token);
+            await ticket.Completion;
+            return true;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                if (ReferenceEquals(_activeRequest, request))
+                {
+                    _activeRequest = null;
+                    _activePreview = false;
+                }
+            }
+        }
+    }
+
+    public async Task<MediaAsset?> DownloadTrailerAsync(Game game, GameCopy? copy,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(game);
+        if (!TryGetSteamAppId(copy, out var appId)) return null;
+        var appIdText = appId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var context = await _catalog.CaptureQueryAsync(game.Id, copy!.Id, "Steam", cancellationToken);
+        if (context.GameCopyId != copy.Id || context.ExternalProductId != appIdText) return null;
+
+        var existing = await FindCachedTrailerAsync(game.Id, appIdText, cancellationToken);
+        if (existing is not null) return existing.Asset;
+        await _policy.EnsureAllowedAsync(GameMediaKind.Trailer, MediaNetworkOperation.PersistentDownload,
+            MediaRequestTrigger.Manual, cancellationToken);
+
+        var candidates = await _catalog.FindCandidatesAsync(context, _provider, GameMediaKind.Trailer,
+            MediaRequestTrigger.Manual, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        var candidate = candidates.FirstOrDefault(item =>
+            VideoPlaybackMediaResolver.TryApproveTrailer(item, out _, out _));
+        return candidate is null ? null : await _cache.DownloadAsync(context, candidate,
+            MediaRequestTrigger.Manual, cancellationToken);
+    }
+
+    private async Task<GameMediaEntry?> FindCachedTrailerAsync(long gameId, string appId,
+        CancellationToken cancellationToken)
+    {
+        const int pageSize = 100;
+        for (var offset = 0; ; offset += pageSize)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var page = await _catalog.GetPageAsync(gameId, offset, pageSize, cancellationToken);
+            foreach (var entry in page.Where(entry => entry.Link.Provider == "Steam"
+                && entry.Link.ExternalProductId == appId
+                && entry.Asset.Kind == GameMediaKind.Trailer
+                && entry.Asset.StorageKind == MediaStorageKind.Managed
+                && entry.Asset.Availability == MediaAvailability.LocalReady))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var info = await Task.Run(() => SteamDashTrailerCacheService.TryValidatePackage(
+                    entry.Asset.LocalPath ?? "", entry.Asset.ContentHash, out var validated) ? validated : null, cancellationToken);
+                if (info is not null && info.AppId == appId
+                    && (entry.Link.ProviderMediaId is null || info.MediaId == entry.Link.ProviderMediaId)) return entry;
+            }
+            if (page.Count < pageSize) return null;
+        }
+    }
+
+    private static bool TryGetSteamAppId(GameCopy? copy, out uint appId)
+    {
+        appId = 0;
+        return copy is not null && string.Equals(copy.Store, "Steam", StringComparison.Ordinal)
+            && uint.TryParse(copy.ExternalId, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out appId) && appId > 0;
+    }
+
+    public void StopTrailerStream(bool previewOnly = false)
+    {
+        CancellationTokenSource? request;
+        lock (_gate)
+        {
+            if (previewOnly && !_activePreview) return;
+            request = _activeRequest;
+            _activeRequest = null;
+            _activePreview = false;
+        }
+        try { request?.Cancel(); } catch (ObjectDisposedException) { }
+        _playback.StopTrailerStream(previewOnly);
+    }
+
+    public void Dispose()
+    {
+        CancellationTokenSource? request;
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            request = _activeRequest;
+            _activeRequest = null;
+            _activePreview = false;
+        }
+        try { request?.Cancel(); } catch (ObjectDisposedException) { }
+        _provider.Dispose();
+        _cache.Dispose();
+        _playback.StopTrailerStream();
+    }
+}

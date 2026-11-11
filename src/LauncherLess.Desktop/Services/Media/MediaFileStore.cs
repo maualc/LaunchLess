@@ -87,7 +87,7 @@ public sealed class MediaFileStore
                     if (token.IsCancellationRequested) break;
                     var name = Path.GetFileNameWithoutExtension(path);
                     var extension = Path.GetExtension(path);
-                    if (name.Length != 64 || !name.All(Uri.IsHexDigit) || extension is not (".png" or ".jpg" or ".bmp" or ".gif" or ".mp4" or ".webm")
+                    if (name.Length != 64 || !name.All(Uri.IsHexDigit) || extension is not (".png" or ".jpg" or ".bmp" or ".gif" or ".mp4" or ".webm" or ".lltrailer")
                         || references.Contains(Path.GetFullPath(path))) continue;
                     try
                     {

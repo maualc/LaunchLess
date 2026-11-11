@@ -5,6 +5,7 @@
 
   const video = document.getElementById("video");
   let activePlaybackId = null;
+  let dashPlayer = null;
   let firstFrameSent = false;
   let lastTimeSent = -1;
 
@@ -13,6 +14,27 @@
     if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage(message);
   };
   const current = () => activePlaybackId;
+  const resetDashPlayer = () => {
+    if (!dashPlayer) return;
+    try { dashPlayer.reset(); } catch { }
+    dashPlayer = null;
+  };
+  const isApprovedSteamManifest = value => {
+    try {
+      const uri = new URL(value);
+      return uri.protocol === "https:" && uri.hostname === "video.akamai.steamstatic.com" && !uri.port
+        && !uri.username && !uri.password && !uri.hash && uri.pathname.startsWith("/store_trailers/")
+        && uri.pathname.endsWith("/dash_h264.mpd") && (!uri.search || /^\?t=\d{1,77}$/.test(uri.search));
+    } catch { return false; }
+  };
+  const isApprovedOfflineManifest = value => {
+    try {
+      const uri = new URL(value);
+      return uri.protocol === "https:" && uri.hostname === "launcherless-media.local" && !uri.port
+        && !uri.username && !uri.password && !uri.search && !uri.hash
+        && /^\/offline\/[0-9a-f]{32}\/manifest\.mpd$/i.test(uri.pathname);
+    } catch { return false; }
+  };
   const finite = value => Number.isFinite(value) && value >= 0;
   const seekable = () => {
     try { return Number.isFinite(video.duration) && video.duration > 0 && video.seekable.length > 0; }
@@ -67,6 +89,7 @@
     post({ type: "error", playbackId: current(), mediaErrorCode: video.error ? video.error.code : 4 });
   });
   document.addEventListener("contextmenu", event => event.preventDefault());
+  window.addEventListener("beforeunload", resetDashPlayer);
 
   window.chrome.webview.addEventListener("message", event => {
     const command = event.data;
@@ -74,17 +97,47 @@
     if (command.type === "load") {
       if (!validId(command.playbackId)) return;
       activePlaybackId = command.playbackId;
+      const startedPlaybackId = activePlaybackId;
       firstFrameSent = false;
       lastTimeSent = -1;
+      resetDashPlayer();
       video.pause();
-      video.src = "https://launcherless-media.local/media/" + encodeURIComponent(activePlaybackId);
+      video.removeAttribute("src");
       video.load();
-      video.play().catch(() => { if (current()) state("paused"); });
+      video.muted = typeof command.muted === "boolean" ? command.muted : false;
+      if (typeof command.streamUri === "string") {
+        if ((!isApprovedSteamManifest(command.streamUri) && !isApprovedOfflineManifest(command.streamUri)) || !window.dashjs) {
+          state("failed");
+          post({ type: "error", playbackId: current(), mediaErrorCode: 4 });
+          return;
+        }
+        try {
+          dashPlayer = window.dashjs.MediaPlayer().create();
+          dashPlayer.on(window.dashjs.MediaPlayer.events.ERROR, () => {
+            if (current() === startedPlaybackId) {
+              post({ type: "state", playbackId: startedPlaybackId, state: "failed" });
+              post({ type: "error", playbackId: startedPlaybackId, mediaErrorCode: 4 });
+            }
+          });
+          dashPlayer.initialize(video, command.streamUri, true);
+        } catch {
+          post({ type: "state", playbackId: startedPlaybackId, state: "failed" });
+          post({ type: "error", playbackId: startedPlaybackId, mediaErrorCode: 4 });
+        }
+      } else {
+        if (!validId(activePlaybackId)) return;
+        video.src = "https://launcherless-media.local/media/" + encodeURIComponent(activePlaybackId);
+        video.load();
+        video.play().catch(() => {
+          if (current() === startedPlaybackId) post({ type: "state", playbackId: startedPlaybackId, state: "paused" });
+        });
+      }
       return;
     }
     if (command.type === "clear") {
       if (!validId(command.playbackId) || command.playbackId !== current()) return;
       const clearedId = current();
+      resetDashPlayer();
       video.pause();
       video.removeAttribute("src");
       video.load();

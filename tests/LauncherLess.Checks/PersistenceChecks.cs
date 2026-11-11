@@ -96,6 +96,19 @@ internal static partial class Program
         var revisedEmptyContext = await library.Store.CaptureMediaQueryAsync(1, null, "EmptyFixture");
         await catalog.FindCandidatesAsync(revisedEmptyContext, emptyProvider);
         Check(emptyProvider.Calls == 2, "Un cambio de revisión invalida la caché negativa");
+        var sharedPolicy = new MediaPolicyService(library.Store);
+        await sharedPolicy.SetCategoryAsync(MediaContentCategory.Images,
+            new MediaContentPolicy(MediaNetworkMode.OnSelection, false, false));
+        await sharedPolicy.SetCategoryAsync(MediaContentCategory.Trailers,
+            new MediaContentPolicy(MediaNetworkMode.OnSelection, false, false));
+        var screenshotAbsence = await catalog.FindCandidatesAsync(revisedEmptyContext,
+            new CountingEmptyMediaProvider(), GameMediaKind.PromotionalScreenshot, MediaRequestTrigger.Manual);
+        var trailerProvider = new SingleCandidateMediaProvider(new MediaCandidate(GameMediaKind.Trailer,
+            "EmptyFixture", "empty-product", "trailer-1", null, 0));
+        var trailerAfterEmptyScreenshots = await catalog.FindCandidatesAsync(revisedEmptyContext, trailerProvider,
+            GameMediaKind.Trailer, MediaRequestTrigger.Manual);
+        Check(screenshotAbsence.Count == 0 && trailerAfterEmptyScreenshots.Count == 1 && trailerProvider.Calls == 1,
+            "Una ausencia de capturas no oculta trailers del mismo juego y asociación");
 
         await library.Store.SetMediaSourceAsync(1, "FlakyFixture", "flaky-product");
         var flakyContext = await library.Store.CaptureMediaQueryAsync(1, null, "FlakyFixture");
@@ -216,6 +229,18 @@ internal static partial class Program
             cancellationToken.ThrowIfCancellationRequested();
             Interlocked.Increment(ref _calls);
             return Task.FromResult<IReadOnlyList<MediaCandidate>>([]);
+        }
+    }
+
+    private sealed class SingleCandidateMediaProvider(MediaCandidate candidate) : IGameMediaProvider
+    {
+        private int _calls;
+        public int Calls => Volatile.Read(ref _calls);
+        public Task<IReadOnlyList<MediaCandidate>> FindCandidatesAsync(MediaQueryContext context, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Interlocked.Increment(ref _calls);
+            return Task.FromResult<IReadOnlyList<MediaCandidate>>([candidate]);
         }
     }
 

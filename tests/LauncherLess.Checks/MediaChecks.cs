@@ -26,6 +26,30 @@ internal static partial class Program
             && sixScreenshots[0].ProviderMediaId == "1" && sixScreenshots[5].ProviderMediaId == "6"
             && noScreenshots.All(candidate => candidate.Kind == GameMediaKind.PromotionalScreenshot),
             "Steam interpreta cero, una y hasta seis capturas promocionales sin confundir otros recursos");
+        const string trailerHash = "0123456789abcdef0123456789abcdef01234567";
+        var trailerManifest = $"https://video.akamai.steamstatic.com/store_trailers/570/11/{trailerHash}/1720000000/dash_h264.mpd?t=1682715616";
+        var wrongTrailerHost = trailerManifest.Replace("video.akamai.steamstatic.com", "evil.test", StringComparison.Ordinal);
+        var wrongTrailerApp = trailerManifest.Replace("/store_trailers/570/", "/store_trailers/571/", StringComparison.Ordinal);
+        var trailerPayload = System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["570"] = new { success = true, data = new { movies = new object[]
+            {
+                new { id = 21, name = "Trailer one", dash_h264 = trailerManifest, hls_h264 = "https://evil.test/trailer.m3u8" },
+                new { id = 22, name = "Wrong host", dash_h264 = wrongTrailerHost },
+                new { id = 23, name = "Wrong app", dash_h264 = wrongTrailerApp }
+            } } }
+        }));
+        var trailerCandidates = SteamStoreTrailerProvider.ParseCandidates(trailerPayload, steamContext);
+        var trailerPlaylist = VideoPlaybackMediaResolver.CreateTrailerPlaylist(trailerCandidates, out var trailerError);
+        Check(trailerCandidates.Count == 1 && trailerCandidates[0].ProviderMediaId == "21"
+            && trailerCandidates[0].DisplayName == "Trailer one"
+            && trailerPlaylist.Count == 1 && trailerPlaylist[0].LocalPath is null
+            && trailerPlaylist[0].StreamUri?.AbsoluteUri == trailerManifest
+            && trailerPlaylist[0].FallbackUri?.Host == "store.steampowered.com" && trailerError.Length == 0,
+            "Steam solo acepta el manifiesto DASH H.264 del AppID confirmado y crea una sesión remota efímera");
+        Check(!SteamStoreTrailerProvider.IsApprovedManifestUri(new Uri(wrongTrailerHost), "570")
+            && !SteamStoreTrailerProvider.IsApprovedManifestUri(new Uri(wrongTrailerApp), "570"),
+            "La lista de trailers rechaza otro host o AppID antes de reproducirlo");
         var emptyNavigation = new MediaGalleryNavigation(0);
         var singleNavigation = new MediaGalleryNavigation(1);
         var sixNavigation = new MediaGalleryNavigation(6);
@@ -492,11 +516,22 @@ internal static partial class Program
         var externalPath = original.Replace("'", "''", StringComparison.Ordinal);
         await library.SqlAsync($"INSERT INTO MediaAssets(Id,Kind,StorageKind,LocalPath,CreatedAtUtc,Availability) VALUES('external-promo','PromotionalScreenshot','ExternalReference','{externalPath}','2026-01-01T00:00:00Z','LocalReady'); INSERT INTO GameMediaLinks(GameId,GameCopyId,AssetId,Provider,ExternalProductId,SortOrder,IsPinned,AssociationRevision) VALUES(1,NULL,'external-promo','Manual','',4,0,1);");
         var inventory = new MediaStorageInventoryService(library.Store);
+        var cacheFixture = CreateTrailerCacheFixture(library.Root);
+        var cacheHash = Path.GetFileNameWithoutExtension(cacheFixture);
+        var trailerOriginals = Path.Combine(storageRoot, "Originals"); Directory.CreateDirectory(trailerOriginals);
+        var managedTrailerPath = Path.Combine(trailerOriginals, cacheHash + ".lltrailer");
+        File.Copy(cacheFixture, managedTrailerPath);
+        var managedTrailer = new MediaAsset("managed-trailer-cache", GameMediaKind.Trailer, MediaStorageKind.Managed,
+            managedTrailerPath, null, cacheHash, SteamDashTrailerCacheService.PackageMimeType,
+            new FileInfo(managedTrailerPath).Length, 640, 360, 3000, DateTimeOffset.UtcNow, MediaAvailability.LocalReady);
+        await library.Store.SaveMediaAsync(sourceContext, managedTrailer,
+            new MediaCandidate(GameMediaKind.Trailer, "Steam", "1", "21", null, 0), false);
         var usage = await inventory.GetUsageAsync();
         Check(usage.Roots.Any(root => root.RootPath == storageRoot) && usage.AllKnownRootsUsedBytes > 0
             && usage.ActiveRoot == storageRoot
-            && usage.Roots.Sum(root => root.OriginalBytesByKind.GetValueOrDefault(GameMediaKind.PromotionalScreenshot)) > 0,
-            "El inventario incluye carpetas multimedia conocidas y su uso");
+            && usage.Roots.Sum(root => root.OriginalBytesByKind.GetValueOrDefault(GameMediaKind.PromotionalScreenshot)) > 0
+            && usage.Roots.Sum(root => root.OriginalBytesByKind.GetValueOrDefault(GameMediaKind.Trailer)) == managedTrailer.SizeBytes,
+            "El inventario incluye carpetas multimedia conocidas, capturas y paquetes offline de trailers");
         var cleanupPreview = await inventory.PreviewCleanupAsync(GameMediaKind.PromotionalScreenshot);
         Check(cleanupPreview.AssetCount == 1 && cleanupPreview.ProtectedAssetsKept == 2 && cleanupPreview.BytesToFree > 0,
             "La vista previa estima imágenes eliminables y cuenta las fijadas o manuales que conserva");
@@ -507,6 +542,11 @@ internal static partial class Program
         Check(await library.ScalarAsync($"SELECT COUNT(*) FROM MediaAssets WHERE Id='{manualAsset.Id}' AND LocalPath IS NOT NULL;") == 1
             && await library.ScalarAsync("SELECT COUNT(*) FROM MediaAssets WHERE Id='external-promo' AND LocalPath IS NOT NULL;") == 1,
             "La limpieza conserva las asociaciones manuales y las referencias externas");
+        var trailerCleanupPreview = await inventory.PreviewCleanupAsync(GameMediaKind.Trailer);
+        var trailerCleanup = await inventory.ClearCachedContentAsync(GameMediaKind.Trailer);
+        Check(trailerCleanupPreview.AssetCount == 1 && trailerCleanupPreview.BytesToFree == managedTrailer.SizeBytes
+            && trailerCleanup.AssetsCleared == 1 && trailerCleanup.FilesDeleted == 1 && !File.Exists(managedTrailerPath),
+            "Los paquetes offline cuentan en la limpieza de caché y se eliminan como archivos gestionados por hash");
         var manuallyAddedGallery = await gallery.AddLocalFilesAsync(1, [original]);
         var pinnedLocalImage = manuallyAddedGallery.Entries.Where(entry => entry.Link.Provider == "Manual"
             && entry.Asset.StorageKind == MediaStorageKind.ExternalReference && entry.Asset.LocalPath == original)

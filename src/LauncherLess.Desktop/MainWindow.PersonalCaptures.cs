@@ -14,6 +14,7 @@ public partial class MainWindow
 {
     private PersonalMediaCatalogService? _personalMediaCatalog;
     private VideoPlaybackService? _videoPlaybackService;
+    private SteamTrailerPlaybackService? _steamTrailerPlaybackService;
     private PersonalCapturesView? _personalCapturesView;
     private TabItem? _personalCapturesTab;
     private Button? _personalCapturesNavigationButton;
@@ -22,16 +23,14 @@ public partial class MainWindow
     {
         _personalMediaCatalog = new PersonalMediaCatalogService(_store);
         _videoPlaybackService = new VideoPlaybackService();
+        _steamTrailerPlaybackService = new SteamTrailerPlaybackService(_store, _viewModel.MediaPolicy,
+            _viewModel.MediaJobs, _videoPlaybackService);
         _personalCapturesView = new PersonalCapturesView(_store, _personalMediaCatalog, PlayPersonalVideoAsync);
         _personalCapturesTab = new TabItem { Content = _personalCapturesView };
         MainPages.Items.Add(_personalCapturesTab);
         MainPages.SelectionChanged += PersonalCaptures_SelectionChanged;
         _viewModel.PropertyChanged += PersonalVideoViewModel_PropertyChanged;
-        Closed += (_, _) =>
-        {
-            _viewModel.PropertyChanged -= PersonalVideoViewModel_PropertyChanged;
-            _videoPlaybackService?.Dispose();
-        };
+        _viewModel.GameLaunchStarting += GameLaunchStarting;
         AddDesktopCapturesNavigation();
     }
 
@@ -40,8 +39,16 @@ public partial class MainWindow
 
     private void PersonalVideoViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.Profile)) _videoPlaybackService?.Close();
+        if (e.PropertyName == nameof(MainViewModel.Profile))
+        {
+            _steamTrailerPlaybackService?.StopTrailerStream();
+            _videoPlaybackService?.Close();
+        }
+        else if (e.PropertyName is nameof(MainViewModel.SelectedGame) or nameof(MainViewModel.SelectedGameCopy))
+            _steamTrailerPlaybackService?.StopTrailerStream();
     }
+
+    private void GameLaunchStarting(object? sender, EventArgs e) => _steamTrailerPlaybackService?.StopTrailerStream();
 
     private void AddDesktopCapturesNavigation()
     {
@@ -97,6 +104,12 @@ public partial class MainWindow
     private void DisposePersonalCaptures()
     {
         MainPages.SelectionChanged -= PersonalCaptures_SelectionChanged;
+        _viewModel.PropertyChanged -= PersonalVideoViewModel_PropertyChanged;
+        _viewModel.GameLaunchStarting -= GameLaunchStarting;
+        _steamTrailerPlaybackService?.Dispose();
+        _steamTrailerPlaybackService = null;
+        _videoPlaybackService?.Dispose();
+        _videoPlaybackService = null;
         if (_personalCapturesView is not null)
         {
             _personalCapturesView.Dispose();

@@ -69,14 +69,14 @@ public sealed class MediaCatalogService
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 await EnsureCurrentAsync(context, cancellationToken);
-                if (coordinator.HasRecentAbsence(context)) return Array.Empty<MediaCandidate>();
+                if (coordinator.HasRecentAbsence(context, kind)) return Array.Empty<MediaCandidate>();
 
                 var candidates = await provider.FindCandidatesAsync(context, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 await EnsureCurrentAsync(context, cancellationToken);
                 if (candidates.Any(candidate => candidate.Provider != context.Provider || candidate.ExternalProductId != context.ExternalProductId))
                     throw new InvalidDataException("La respuesta contiene medios de otro producto.");
-                if (candidates.Count == 0) coordinator.RememberAbsence(context);
+                if (candidates.Count == 0) coordinator.RememberAbsence(context, kind);
                 return candidates;
             }
             finally
@@ -104,32 +104,33 @@ public sealed class MediaCatalogService
         private static readonly TimeSpan NegativeCacheDuration = TimeSpan.FromHours(24);
         private const int MaximumNegativeEntries = 1024;
         private readonly object _cacheLock = new();
-        private readonly Dictionary<MediaQueryContext, DateTimeOffset> _negativeCache = [];
+        private readonly Dictionary<(MediaQueryContext Context, GameMediaKind Kind), DateTimeOffset> _negativeCache = [];
 
         public SemaphoreSlim ProviderQueries { get; } = new(2, 2);
 
-        public bool HasRecentAbsence(MediaQueryContext context)
+        public bool HasRecentAbsence(MediaQueryContext context, GameMediaKind kind)
         {
             var now = DateTimeOffset.UtcNow;
             lock (_cacheLock)
             {
                 RemoveExpired(now);
-                return _negativeCache.TryGetValue(context, out var expiresAt) && expiresAt > now;
+                return _negativeCache.TryGetValue((context, kind), out var expiresAt) && expiresAt > now;
             }
         }
 
-        public void RememberAbsence(MediaQueryContext context)
+        public void RememberAbsence(MediaQueryContext context, GameMediaKind kind)
         {
             var now = DateTimeOffset.UtcNow;
             lock (_cacheLock)
             {
                 RemoveExpired(now);
-                if (_negativeCache.Count >= MaximumNegativeEntries && !_negativeCache.ContainsKey(context))
+                var key = (context, kind);
+                if (_negativeCache.Count >= MaximumNegativeEntries && !_negativeCache.ContainsKey(key))
                 {
                     var oldest = _negativeCache.MinBy(pair => pair.Value).Key;
                     _negativeCache.Remove(oldest);
                 }
-                _negativeCache[context] = now + NegativeCacheDuration;
+                _negativeCache[key] = now + NegativeCacheDuration;
             }
         }
 

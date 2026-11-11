@@ -51,6 +51,86 @@ public partial class MainWindow
     {
         if (e.PropertyName is not ("SelectedGame" or "SelectedGameCopy")) return;
         ScheduleMediaGalleryLoad();
+        UpdateMediaGalleryTrailerButton();
+    }
+
+    private void MediaGalleryTrailerButton_Loaded(object sender, RoutedEventArgs e) => UpdateMediaGalleryTrailerButton();
+
+    private void UpdateMediaGalleryTrailerButton()
+    {
+        var enabled = _steamTrailerPlaybackService is not null
+            && _viewModel.SelectedGame is not null
+            && string.Equals(_viewModel.SelectedGameCopy?.Store, "Steam", StringComparison.Ordinal);
+        if (CurrentMediaGalleryTrailerButton is { } playButton) playButton.IsEnabled = enabled;
+        if (CurrentMediaGalleryTrailerCacheButton is { } cacheButton) cacheButton.IsEnabled = enabled;
+    }
+
+    private async void SteamTrailerPlay_Click(object sender, RoutedEventArgs e)
+    {
+        var game = _viewModel.SelectedGame;
+        var copy = _viewModel.SelectedGameCopy;
+        var service = _steamTrailerPlaybackService;
+        if (game is null || copy is null || service is null || copy.Store != "Steam") return;
+        if (sender is Button button) button.IsEnabled = false;
+        try
+        {
+            var started = await service.PlayAsync(game, copy, this, MediaRequestTrigger.Manual, preview: false, _exitCancellation.Token);
+            if (!started)
+                DialogService.Show(this, LocalizationService.TranslateKey("MediaTrailerNoResults"),
+                    LocalizationService.TranslateKey("MediaTrailerPlay"), AppDialogButtons.OK, AppDialogKind.Information);
+        }
+        catch (MediaPolicyDeniedException)
+        {
+            if (DialogService.Show(this, LocalizationService.TranslateKey("MediaTrailerPolicyPrompt"),
+                    LocalizationService.TranslateKey("MediaTrailerPlay"), AppDialogButtons.YesNo, AppDialogKind.Question) == AppDialogResult.Yes)
+                OpenMediaSettings();
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            DialogService.Show(this, LocalizationService.TranslateKey("MediaTrailerLoadFailed"),
+                LocalizationService.TranslateKey("MediaTrailerPlay"), AppDialogButtons.OK, AppDialogKind.Warning);
+        }
+        finally { UpdateMediaGalleryTrailerButton(); }
+    }
+
+    private async void SteamTrailerCache_Click(object sender, RoutedEventArgs e)
+    {
+        var game = _viewModel.SelectedGame;
+        var copy = _viewModel.SelectedGameCopy;
+        var service = _steamTrailerPlaybackService;
+        if (game is null || copy is null || service is null || copy.Store != "Steam") return;
+        if (sender is Button button) button.IsEnabled = false;
+        try
+        {
+            var asset = await service.DownloadTrailerAsync(game, copy, _exitCancellation.Token);
+            if (asset is null)
+                DialogService.Show(this, LocalizationService.TranslateKey("MediaTrailerNoResults"),
+                    LocalizationService.TranslateKey("MediaTrailerDownload"), AppDialogButtons.OK, AppDialogKind.Information);
+            else
+                DialogService.Show(this, LocalizationService.TranslateKey("MediaTrailerSavedOffline"),
+                    LocalizationService.TranslateKey("MediaTrailerDownload"), AppDialogButtons.OK, AppDialogKind.Information);
+        }
+        catch (MediaPolicyDeniedException)
+        {
+            if (DialogService.Show(this, LocalizationService.TranslateKey("MediaTrailerDownloadPolicyPrompt"),
+                    LocalizationService.TranslateKey("MediaTrailerDownload"), AppDialogButtons.YesNo, AppDialogKind.Question) == AppDialogResult.Yes)
+                OpenMediaSettings();
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            DialogService.Show(this, LocalizationService.TranslateKey("MediaTrailerDownloadFailed"),
+                LocalizationService.TranslateKey("MediaTrailerDownload"), AppDialogButtons.OK, AppDialogKind.Warning);
+        }
+        finally { UpdateMediaGalleryTrailerButton(); }
+    }
+
+    private void OpenMediaSettings()
+    {
+        MainPages.SelectedItem = SettingsTab;
+        SettingsCategoryList.SelectedItem = SettingsCategoryList.Items.OfType<ListBoxItem>()
+            .FirstOrDefault(item => string.Equals(item.Tag as string, "media", StringComparison.Ordinal));
     }
 
     private void ScheduleMediaGalleryLoad()
@@ -347,6 +427,8 @@ public partial class MainWindow
     private StackPanel? CurrentMediaGalleryStrip => FindMediaGalleryControl<StackPanel>("MediaGalleryStrip");
     private TextBlock? CurrentMediaGalleryStatus => FindMediaGalleryControl<TextBlock>("MediaGalleryStatus");
     private Button? CurrentMediaGallerySearchButton => FindMediaGalleryControl<Button>("MediaGallerySearchButton");
+    private Button? CurrentMediaGalleryTrailerButton => FindMediaGalleryControl<Button>("MediaGalleryTrailerButton");
+    private Button? CurrentMediaGalleryTrailerCacheButton => FindMediaGalleryControl<Button>("MediaGalleryTrailerCacheButton");
     private Button? CurrentMediaGalleryAddFilesButton => FindMediaGalleryControl<Button>("MediaGalleryAddFilesButton");
 
     private T? FindMediaGalleryControl<T>(string name) where T : FrameworkElement

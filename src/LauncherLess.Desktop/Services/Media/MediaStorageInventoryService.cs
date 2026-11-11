@@ -182,7 +182,7 @@ public sealed class MediaStorageInventoryService(LibraryStore store)
             var name = Path.GetFileName(path);
             var stem = Path.GetFileNameWithoutExtension(name);
             return (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0 && stem.Length == 64 && stem.All(Uri.IsHexDigit)
-                && Path.GetExtension(path) is ".png" or ".jpg" or ".bmp" or ".gif" or ".mp4" or ".webm";
+                && Path.GetExtension(path) is ".png" or ".jpg" or ".bmp" or ".gif" or ".mp4" or ".webm" or ".lltrailer";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return false; }
     }

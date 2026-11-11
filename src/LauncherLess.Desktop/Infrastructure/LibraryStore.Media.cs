@@ -273,7 +273,7 @@ public sealed partial class LibraryStore
         var stem = Path.GetFileNameWithoutExtension(name);
         var extension = Path.GetExtension(name);
         if (stem.Length != 64 || !stem.All(Uri.IsHexDigit) || !string.Equals(stem, contentHash, StringComparison.OrdinalIgnoreCase)
-            || extension is not (".png" or ".jpg" or ".bmp" or ".gif" or ".mp4" or ".webm")) return false;
+            || extension is not (".png" or ".jpg" or ".bmp" or ".gif" or ".mp4" or ".webm" or ".lltrailer")) return false;
         return managedRoots.Any(root => string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(root, "Originals"))),
             Path.TrimEndingDirectorySeparator(parent), StringComparison.OrdinalIgnoreCase));
     }

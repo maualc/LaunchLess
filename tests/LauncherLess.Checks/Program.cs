@@ -27,6 +27,7 @@ internal static partial class Program
         }
         if (args.Contains("--desktop-gallery")) return RunDesktopMediaGalleryChecks();
         if (args.Contains("--video-playback")) return RunVideoPlaybackChecksWithApplicationLoop();
+        if (args.Contains("--steam-trailer-live")) return RunSteamTrailerLiveChecksWithApplicationLoop();
         if (args.Contains("--video-playback-diagnostic")) return RunVideoPlaybackDiagnosticWithApplicationLoop();
         if (args.Contains("--game-install"))
         {

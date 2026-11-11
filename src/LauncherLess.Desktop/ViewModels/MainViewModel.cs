@@ -147,6 +147,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public event Action<string>? CoverSizeChanged;
     public event Action<string>? DensityChanged;
     public event Action<OfferFeedSnapshot>? OffersFeedUpdated;
+    public event EventHandler? GameLaunchStarting;
 
     private void ForwardOffersFeedUpdate(OfferFeedSnapshot feed) => OffersFeedUpdated?.Invoke(feed);
 
@@ -1536,12 +1537,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                     StatusMessage = LocalizationService.Translate("Se ha abierto la tienda para revisar esta copia.");
                     return;
                 case "launch.managed":
+                    GameLaunchStarting?.Invoke(this, EventArgs.Empty);
                     await LaunchManagedCopyAsync(game, copy);
                     StatusMessage = LocalizationService.Format("Se ha solicitado el inicio de {0}. La sesión se registrará al detectar el juego.", game.Title);
                     return;
                 case "launch.local":
                 case "launch.client":
                 case "open.client":
+                    GameLaunchStarting?.Invoke(this, EventArgs.Empty);
                     await _launcher.LaunchAsync(game, copy);
                     StatusMessage = copy.Store switch
                     {

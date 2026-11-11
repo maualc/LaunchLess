@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Globalization;
 
 namespace LauncherLess.Desktop.Services.Media;
 
@@ -18,10 +19,12 @@ public enum VideoPlaybackState
 public sealed record VideoPlaybackItem(
     string PlaybackId,
     MediaAsset Asset,
-    string LocalPath,
+    string? LocalPath,
     string DisplayName,
     string MimeType,
-    long Length);
+    long? Length,
+    Uri? StreamUri = null,
+    Uri? FallbackUri = null);
 
 public sealed record VideoPlaybackHostCommand(
     string Type,
@@ -29,7 +32,8 @@ public sealed record VideoPlaybackHostCommand(
     string? Title = null,
     double? PositionSeconds = null,
     double? Volume = null,
-    bool? Muted = null);
+    bool? Muted = null,
+    string? StreamUri = null);
 
 public sealed record VideoPlaybackPageEvent(
     string Type,
@@ -44,6 +48,47 @@ public sealed record VideoPlaybackPageEvent(
 
 public static class VideoPlaybackMediaResolver
 {
+    public static IReadOnlyList<VideoPlaybackItem> CreateTrailerPlaylist(
+        IReadOnlyList<MediaCandidate> candidates, out string error)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+        error = string.Empty;
+        var approved = new List<VideoPlaybackItem>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var candidate in candidates)
+        {
+            if (!TryApproveTrailer(candidate, out var item, out _) || item is null
+                || !seen.Add(item.Asset.Id)) continue;
+            approved.Add(item);
+        }
+        if (approved.Count == 0) error = "No playable Steam trailers are available for this game.";
+        return approved;
+    }
+
+    public static bool TryApproveTrailer(MediaCandidate candidate, out VideoPlaybackItem? item, out string error)
+    {
+        item = null;
+        error = "This Steam trailer link is no longer valid.";
+        if (candidate.Kind != GameMediaKind.Trailer
+            || !string.Equals(candidate.Provider, "Steam", StringComparison.Ordinal)
+            || !uint.TryParse(candidate.ExternalProductId, NumberStyles.None, CultureInfo.InvariantCulture, out var appId)
+            || appId == 0
+            || !long.TryParse(candidate.ProviderMediaId, NumberStyles.None, CultureInfo.InvariantCulture, out var mediaId)
+            || mediaId <= 0
+            || candidate.SourceUri is not { } manifest
+            || !SteamStoreTrailerProvider.IsApprovedManifestUri(manifest, candidate.ExternalProductId)) return false;
+
+        var displayName = string.IsNullOrWhiteSpace(candidate.DisplayName)
+            ? $"Steam trailer {candidate.SortOrder + 1}" : candidate.DisplayName.Trim();
+        var asset = new MediaAsset($"steam-trailer-{appId}-{mediaId}", GameMediaKind.Trailer,
+            MediaStorageKind.ExternalReference, null, manifest, null, "application/dash+xml", null,
+            null, null, null, DateTimeOffset.UtcNow, MediaAvailability.RemoteOnly);
+        item = new VideoPlaybackItem(Guid.NewGuid().ToString("N"), asset, null, displayName, "application/dash+xml", null,
+            manifest, new Uri($"https://store.steampowered.com/app/{appId.ToString(CultureInfo.InvariantCulture)}/"));
+        error = string.Empty;
+        return true;
+    }
+
     public static bool TryApprove(MediaAsset asset, out VideoPlaybackItem? item, out string error)
     {
         item = null;
@@ -55,6 +100,19 @@ public static class VideoPlaybackMediaResolver
 
         var path = Path.GetFullPath(asset.LocalPath);
         var extension = Path.GetExtension(path);
+        if (string.Equals(extension, ".lltrailer", StringComparison.OrdinalIgnoreCase))
+        {
+            if (asset.Kind != GameMediaKind.Trailer || asset.StorageKind != MediaStorageKind.Managed
+                || !string.Equals(asset.MimeType, SteamDashTrailerCacheService.PackageMimeType, StringComparison.Ordinal)
+                || !SteamDashTrailerCacheService.TryValidatePackage(path, asset.ContentHash, out var cacheInfo)
+                || cacheInfo is null) return false;
+            var playbackId = Guid.NewGuid().ToString("N");
+            var packageUri = new Uri($"https://launcherless-media.local/offline/{playbackId}/manifest.mpd");
+            item = new VideoPlaybackItem(playbackId, asset, path, cacheInfo.DisplayName, "application/dash+xml",
+                new FileInfo(path).Length, packageUri);
+            error = string.Empty;
+            return true;
+        }
         var mimeType = extension.ToLowerInvariant() switch
         {
             ".mp4" or ".m4v" or ".mov" => "video/mp4",

@@ -6,7 +6,7 @@ public enum MediaAvailability { RemoteOnly, LocalReady, Missing, Unavailable }
 
 public sealed record MediaCandidate(
     GameMediaKind Kind, string Provider, string ExternalProductId, string? ProviderMediaId,
-    Uri? SourceUri, int SortOrder);
+    Uri? SourceUri, int SortOrder, string? DisplayName = null);
 
 public sealed record MediaAsset(
     string Id, GameMediaKind Kind, MediaStorageKind StorageKind, string? LocalPath,
