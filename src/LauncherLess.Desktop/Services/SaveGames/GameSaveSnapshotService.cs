@@ -37,6 +37,9 @@ public sealed class GameSaveSnapshotService(LibraryStore store, Func<long, bool>
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private readonly ConcurrentDictionary<string, RestorePlan> _restorePlans = new(StringComparer.Ordinal);
+    internal Func<string, IEnumerable<string>> EnumerateSaveEntries { get; init; } = Directory.EnumerateFileSystemEntries;
+    internal Func<string, FileStream> SnapshotFileStreamFactory { get; init; } = path => new FileStream(path,
+        FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous);
     public event Action<GameSaveAutomaticBackupStatus>? AutomaticBackupStatusChanged;
     public GameSaveAutomaticBackupStatus? LastAutomaticBackupStatus { get; private set; }
     private string DataRoot => Path.GetDirectoryName(Path.GetFullPath(store.DatabasePath))!;
@@ -116,7 +119,7 @@ public sealed class GameSaveSnapshotService(LibraryStore store, Func<long, bool>
                 ct.ThrowIfCancellationRequested();
                 if (directory.Depth > MaximumDepth) throw new InvalidDataException("Save folders are nested too deeply.");
                 SavePathSafety.EnsureNoReparsePoints(directory.Directory);
-                foreach (var entry in Directory.EnumerateFileSystemEntries(directory.Directory))
+                foreach (var entry in EnumerateSaveEntries(directory.Directory))
                 {
                     ct.ThrowIfCancellationRequested();
                     if (++entries > MaximumEntries) throw new InvalidDataException("The save contains too many entries.");
@@ -185,7 +188,7 @@ public sealed class GameSaveSnapshotService(LibraryStore store, Func<long, bool>
                         cancellationToken.ThrowIfCancellationRequested();
                         if (directory.Depth > MaximumDepth) throw new InvalidDataException("Save folders are nested too deeply.");
                         SavePathSafety.EnsureNoReparsePoints(directory.Directory);
-                        foreach (var entry in Directory.EnumerateFileSystemEntries(directory.Directory))
+                        foreach (var entry in EnumerateSaveEntries(directory.Directory))
                         {
                             cancellationToken.ThrowIfCancellationRequested();
                             if (++entries > MaximumEntries) throw new InvalidDataException("The save contains too many entries.");
@@ -714,11 +717,11 @@ public sealed class GameSaveSnapshotService(LibraryStore store, Func<long, bool>
         return path;
     }
 
-    private static async Task<(long Length, string Hash)> CopyAndHashAsync(string source, string destination, long limit, CancellationToken ct)
+    private async Task<(long Length, string Hash)> CopyAndHashAsync(string source, string destination, long limit, CancellationToken ct)
     {
         SavePathSafety.EnsureNoReparsePoints(source);
         await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        await using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous);
+        await using var output = SnapshotFileStreamFactory(destination);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = new byte[64 * 1024];
         long total = 0;

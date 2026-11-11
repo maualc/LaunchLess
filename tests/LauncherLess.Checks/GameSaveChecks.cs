@@ -153,6 +153,30 @@ internal static partial class Program
         _ = await snapshots.CreateAsync(restoredGame.Id);
         Check((await snapshots.ListAsync(restoredGame.Id)).Count(item => !item.IsRecoveryCopy && item.IsComplete) == 1,
             "Retention removes only older verified snapshots and keeps one valid version");
+        var lastValidSnapshot = (await snapshots.ListAsync(restoredGame.Id)).Single(item => !item.IsRecoveryCopy && item.IsComplete);
+        var accessDeniedService = new GameSaveSnapshotService(library.Store, _ => false)
+        {
+            EnumerateSaveEntries = _ => throw new UnauthorizedAccessException("Synthetic access denied.")
+        };
+        var accessDeniedObserved = false;
+        try { _ = await accessDeniedService.CreateAsync(restoredGame.Id); }
+        catch (UnauthorizedAccessException) { accessDeniedObserved = true; }
+        var pendingStages = Directory.EnumerateDirectories(saveRoot, ".pending-*", SearchOption.TopDirectoryOnly).ToArray();
+        Check(accessDeniedObserved && pendingStages.Length == 0
+            && await snapshots.VerifyAsync(restoredGame.Id, lastValidSnapshot.SnapshotId),
+            "Access denied cleans the partial stage and preserves the last valid snapshot");
+
+        var diskFullService = new GameSaveSnapshotService(library.Store, _ => false)
+        {
+            SnapshotFileStreamFactory = path => new FailingDiskFileStream(path, 4)
+        };
+        var diskFullObserved = false;
+        try { _ = await diskFullService.CreateAsync(restoredGame.Id); }
+        catch (IOException) { diskFullObserved = true; }
+        pendingStages = Directory.EnumerateDirectories(saveRoot, ".pending-*", SearchOption.TopDirectoryOnly).ToArray();
+        Check(diskFullObserved && pendingStages.Length == 0
+            && await snapshots.VerifyAsync(restoredGame.Id, lastValidSnapshot.SnapshotId),
+            "A disk-full write after a partial file cleans staging and preserves the last valid snapshot");
         gameActive = true;
         var activeGameBlocked = false;
         try { await snapshots.CreateAsync(restoredGame.Id); }
@@ -251,6 +275,24 @@ internal static partial class Program
             cancellationToken.ThrowIfCancellationRequested();
             Calls.Add(arguments.ToArray());
             return Task.FromResult(new LudusaviCommandResult(0, "{\"games\":{}}", ""));
+        }
+    }
+
+    private sealed class FailingDiskFileStream(string path, int allowedBytes)
+        : FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous)
+    {
+        private int _written;
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_written >= allowedBytes) throw new IOException("Synthetic disk full.");
+            var count = Math.Min(buffer.Length, allowedBytes - _written);
+            if (count > 0)
+            {
+                await base.WriteAsync(buffer[..count], cancellationToken);
+                _written += count;
+            }
+            throw new IOException("Synthetic disk full.");
         }
     }
 }
