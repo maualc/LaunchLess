@@ -95,6 +95,10 @@ public sealed class MediaCatalogService
         CancellationToken cancellationToken = default) =>
         Task.Run(() => store.SaveMediaAsync(context, asset, candidate, pinned, cancellationToken), cancellationToken);
 
+    public Task<long> LinkExistingMediaAsync(MediaQueryContext context, string assetId, MediaCandidate candidate, bool pinned,
+        CancellationToken cancellationToken = default) =>
+        Task.Run(() => store.LinkExistingMediaAsync(context, assetId, candidate, pinned, cancellationToken), cancellationToken);
+
     private sealed class QueryCoordinator
     {
         private static readonly TimeSpan NegativeCacheDuration = TimeSpan.FromHours(24);

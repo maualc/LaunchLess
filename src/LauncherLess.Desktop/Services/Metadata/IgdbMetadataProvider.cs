@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Services.Media;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
@@ -11,7 +12,7 @@ using System.Text.Json;
 
 namespace LauncherLess.Desktop.Services.Metadata;
 
-public sealed class IgdbMetadataProvider : IGameMetadataProvider, IDisposable
+public sealed class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProvider, IDisposable
 {
     private const string AuthEndpoint = "https://id.twitch.tv/oauth2/token";
     private const string GamesEndpoint = "https://api.igdb.com/v4/games";
@@ -71,6 +72,39 @@ public sealed class IgdbMetadataProvider : IGameMetadataProvider, IDisposable
         var candidate = ParseCandidate(document.RootElement[0]);
         _detailsCache[externalId] = (DateTimeOffset.UtcNow + CacheDuration, candidate);
         return candidate;
+    }
+
+    public async Task<IReadOnlyList<MediaCandidate>> FindCandidatesAsync(MediaQueryContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!string.Equals(context.Provider, "IGDB", StringComparison.Ordinal)
+            || !long.TryParse(context.ExternalProductId, NumberStyles.None, CultureInfo.InvariantCulture, out var gameId)
+            || gameId <= 0)
+            throw new InvalidDataException("La asociación IGDB de esta galería no es válida.");
+
+        using var document = await QueryGamesAsync(
+            $"fields id,screenshots.id,screenshots.image_id; where id = {gameId}; limit 1;", cancellationToken);
+        if (document.RootElement.GetArrayLength() == 0) return Array.Empty<MediaCandidate>();
+        var game = document.RootElement[0];
+        if (!string.Equals(GetId(game), context.ExternalProductId, StringComparison.Ordinal))
+            throw new MetadataProviderException(MetadataProviderFailure.InvalidResponse, "IGDB devolvió capturas para otra asociación.");
+        if (!game.TryGetProperty("screenshots", out var screenshots) || screenshots.ValueKind != JsonValueKind.Array)
+            return Array.Empty<MediaCandidate>();
+
+        var candidates = new List<MediaCandidate>(6);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var screenshot in screenshots.EnumerateArray())
+        {
+            var mediaId = GetId(screenshot);
+            var imageId = GetString(screenshot, "image_id");
+            if (mediaId.Length == 0 || imageId.Length is 0 or > 128
+                || !imageId.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-')
+                || !seen.Add(mediaId)) continue;
+            candidates.Add(new MediaCandidate(GameMediaKind.PromotionalScreenshot, "IGDB", context.ExternalProductId,
+                mediaId, new Uri(ImageUrl(imageId, "screenshot_huge")), candidates.Count));
+            if (candidates.Count == 6) break;
+        }
+        return candidates;
     }
 
     private async Task<JsonDocument> QueryGamesAsync(string query, CancellationToken cancellationToken)

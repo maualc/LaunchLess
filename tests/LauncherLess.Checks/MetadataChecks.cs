@@ -3,6 +3,7 @@ using System.IO;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Metadata;
+using LauncherLess.Desktop.Services.Media;
 using Microsoft.Data.Sqlite;
 using System.Net;
 using System.Net.Http;
@@ -87,6 +88,21 @@ internal static partial class Program
         var requestCount = providerHandler.RequestCount;
         await provider.SearchAsync(query);
         Check(providerHandler.RequestCount == requestCount, "La búsqueda repetida usa caché local en memoria");
+        var screenshotContext = new MediaQueryContext("library", gameId, null, "IGDB", "101", 1);
+        var screenshots = await provider.FindCandidatesAsync(screenshotContext, CancellationToken.None);
+        Check(screenshots.Count == 6 && screenshots.All(candidate => candidate.Kind == GameMediaKind.PromotionalScreenshot
+                && candidate.Provider == "IGDB" && candidate.ExternalProductId == "101"
+                && candidate.SourceUri?.Host == "images.igdb.com" && candidate.SourceUri.AbsolutePath.Contains("screenshot_huge", StringComparison.Ordinal)),
+            "IGDB expone hasta seis capturas del juego asociado y construye URL de capturas, no de artworks");
+        try
+        {
+            await provider.FindCandidatesAsync(screenshotContext with { ExternalProductId = "102" }, CancellationToken.None);
+            throw new Exception("IGDB devolvió capturas de una identidad distinta");
+        }
+        catch (MetadataProviderException error)
+        {
+            Check(error.Failure == MetadataProviderFailure.InvalidResponse, "IGDB rechaza capturas que no pertenecen a la asociación confirmada");
+        }
 
         var rateLimitHandler = new MetadataRateLimitHandler();
         using (var rateLimitHttp = new HttpClient(rateLimitHandler))
@@ -236,6 +252,17 @@ internal static partial class Program
             if (request.RequestUri?.Host != "api.igdb.com" || request.Headers.Authorization?.Parameter != "test-token" || request.Headers.GetValues("Client-ID").Single() != "client-id-test")
                 throw new InvalidOperationException("Los encabezados de IGDB no coinciden con el contrato.");
             var query = await request.Content!.ReadAsStringAsync(cancellationToken);
+            if (query.Contains("screenshots.id", StringComparison.Ordinal))
+            {
+                if (!query.Contains("fields id,screenshots.id,screenshots.image_id", StringComparison.Ordinal)
+                    || query.Contains("artworks", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("La consulta de capturas incluye campos no permitidos.");
+                var items = string.Join(",", Enumerable.Range(1, 8).Select(index => $"{{\"id\":{index},\"image_id\":\"shot_{index}\"}}"));
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($"[{{\"id\":101,\"screenshots\":[{items}],\"artworks\":[{{\"image_id\":\"art_only\"}}]}}]", Encoding.UTF8, "application/json")
+                };
+            }
             if (!query.Contains("fields id,name", StringComparison.Ordinal) || query.Contains("client_secret", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("La búsqueda de IGDB contiene una consulta o credencial no válida.");
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(ResultJson, Encoding.UTF8, "application/json") };

@@ -1,0 +1,259 @@
+using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Services.Metadata;
+
+namespace LauncherLess.Desktop.Services.Media;
+
+public enum MediaGalleryLoadState { Ready, Empty, NoConfirmedSource, NetworkRestricted, RecoverableError }
+
+public sealed record MediaGalleryLoadResult(IReadOnlyList<GameMediaEntry> Entries, MediaGalleryLoadState State);
+
+public sealed class MediaGalleryNavigation(int count, int initialIndex = 0)
+{
+    public int Count { get; } = Math.Max(0, count);
+    public int Index { get; private set; } = count <= 0 ? 0 : Math.Clamp(initialIndex, 0, count - 1);
+    public bool CanMovePrevious => Index > 0;
+    public bool CanMoveNext => Count > 0 && Index < Count - 1;
+
+    public bool MovePrevious()
+    {
+        if (!CanMovePrevious) return false;
+        Index--;
+        return true;
+    }
+
+    public bool MoveNext()
+    {
+        if (!CanMoveNext) return false;
+        Index++;
+        return true;
+    }
+}
+
+public sealed class MediaGallerySelectionGate : IDisposable
+{
+    private CancellationTokenSource? _active;
+    private long? _gameId;
+    private int _generation;
+
+    public CancellationToken Begin(long gameId, CancellationToken lifetime = default)
+    {
+        Cancel();
+        _gameId = gameId;
+        _generation++;
+        _active = lifetime.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(lifetime)
+            : new CancellationTokenSource();
+        return _active.Token;
+    }
+
+    public bool IsCurrent(long gameId, CancellationToken token) =>
+        _gameId == gameId && _active is not null && _generation > 0
+        && _active.Token == token && !token.IsCancellationRequested;
+
+    public void Complete(CancellationToken token)
+    {
+        if (_active is null || _active.Token != token) return;
+        _active.Dispose();
+        _active = null;
+        _gameId = null;
+    }
+
+    public void Cancel()
+    {
+        _generation++;
+        _gameId = null;
+        _active?.Cancel();
+        _active?.Dispose();
+        _active = null;
+    }
+
+    public void Dispose() => Cancel();
+}
+
+public sealed class MediaGalleryService : IDisposable
+{
+    private const int InitialProviderLimit = 6;
+    private readonly LibraryStore _store;
+    private readonly MediaPolicyService _policy;
+    private readonly MediaWorkQueue _jobs;
+    private readonly MediaCatalogService _catalog;
+    private readonly SteamStoreScreenshotProvider _steam;
+    private readonly IgdbMetadataProvider _igdb;
+
+    public MediaGalleryService(LibraryStore store, MediaPolicyService policy, MediaWorkQueue jobs,
+        SteamStoreScreenshotProvider steam, IgdbMetadataProvider igdb)
+    {
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _policy = policy ?? throw new ArgumentNullException(nameof(policy));
+        _jobs = jobs ?? throw new ArgumentNullException(nameof(jobs));
+        _steam = steam ?? throw new ArgumentNullException(nameof(steam));
+        _igdb = igdb ?? throw new ArgumentNullException(nameof(igdb));
+        _catalog = new MediaCatalogService(store, policy, jobs);
+    }
+
+    public async Task<MediaGalleryLoadResult> GetCachedAsync(long gameId, CancellationToken cancellationToken = default)
+    {
+        var entries = await GetGameEntriesAsync(gameId, cancellationToken);
+        return new MediaGalleryLoadResult(entries, entries.Count == 0 ? MediaGalleryLoadState.Empty : MediaGalleryLoadState.Ready);
+    }
+
+    public async Task<string> GetThumbnailPathAsync(MediaAsset asset, int maximumDimension, CancellationToken cancellationToken = default)
+    {
+        var storage = await MediaStorageSettings.CreateStoreAsync(_store, cancellationToken, _jobs);
+        return await storage.GetThumbnailAsync(asset, maximumDimension, cancellationToken);
+    }
+
+    public async Task<MediaGalleryLoadResult> LoadAsync(Game game, GameCopy? selectedCopy, MediaRequestTrigger trigger,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        var existing = await GetGameEntriesAsync(game.Id, cancellationToken);
+        MediaQueryContext? context = null;
+        IGameMediaProvider? provider = null;
+        IReadOnlyList<MediaCandidate> candidates = Array.Empty<MediaCandidate>();
+        var hadConfirmedSource = false;
+        var providerFailed = false;
+
+        if (selectedCopy is { Store: "Steam", IsRetired: false })
+        {
+            try
+            {
+                context = await _catalog.CaptureQueryAsync(game.Id, selectedCopy.Id, "Steam", cancellationToken);
+                hadConfirmedSource = true;
+                provider = _steam;
+                candidates = await _catalog.FindCandidatesAsync(context, provider, GameMediaKind.PromotionalScreenshot, trigger, cancellationToken);
+            }
+            catch (MediaPolicyDeniedException)
+            {
+                return new MediaGalleryLoadResult(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception) { providerFailed = true; }
+        }
+
+        if (candidates.Count == 0)
+        {
+            try
+            {
+                context = await _catalog.CaptureQueryAsync(game.Id, null, "IGDB", cancellationToken);
+                hadConfirmedSource = true;
+                provider = _igdb;
+                candidates = await _catalog.FindCandidatesAsync(context, provider, GameMediaKind.PromotionalScreenshot, trigger, cancellationToken);
+            }
+            catch (MediaPolicyDeniedException)
+            {
+                return new MediaGalleryLoadResult(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (InvalidOperationException) { }
+            catch (Exception) { providerFailed = true; }
+        }
+
+        if (context is null || provider is null)
+            return new MediaGalleryLoadResult(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NoConfirmedSource);
+        if (candidates.Count == 0)
+            return new MediaGalleryLoadResult(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready
+                : providerFailed ? MediaGalleryLoadState.RecoverableError
+                : hadConfirmedSource ? MediaGalleryLoadState.Empty : MediaGalleryLoadState.NoConfirmedSource);
+
+        try
+        {
+            await StoreCandidatesAsync(context, provider, candidates.Take(InitialProviderLimit), trigger, existing, cancellationToken);
+        }
+        catch (MediaPolicyDeniedException)
+        {
+            var refreshed = await GetGameEntriesAsync(game.Id, cancellationToken);
+            return new MediaGalleryLoadResult(refreshed, refreshed.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception)
+        {
+            var refreshed = await GetGameEntriesAsync(game.Id, cancellationToken);
+            return new MediaGalleryLoadResult(refreshed, refreshed.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.RecoverableError);
+        }
+
+        var loaded = await GetGameEntriesAsync(game.Id, cancellationToken);
+        return new MediaGalleryLoadResult(loaded, loaded.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.Empty);
+    }
+
+    public async Task<MediaGalleryLoadResult> AddLocalFilesAsync(long gameId, IReadOnlyList<string> paths,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        if (paths.Count == 0) return await GetCachedAsync(gameId, cancellationToken);
+        await _catalog.SetSourceAsync(gameId, "Manual", "local-files", cancellationToken);
+        var context = await _catalog.CaptureQueryAsync(gameId, null, "Manual", cancellationToken);
+        var storage = await MediaStorageSettings.CreateStoreAsync(_store, cancellationToken, _jobs);
+        var existing = await GetGameEntriesAsync(gameId, cancellationToken);
+        var sortOrder = existing.Count == 0 ? 0 : existing.Max(entry => entry.Link.SortOrder) + 1;
+        foreach (var path in paths)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var asset = await storage.ImportLocalAsync(path, GameMediaKind.PromotionalScreenshot,
+                MediaStorageKind.ExternalReference, cancellationToken);
+            var candidate = new MediaCandidate(GameMediaKind.PromotionalScreenshot, "Manual", context.ExternalProductId,
+                null, null, sortOrder++);
+            await _catalog.SaveAsync(context, asset, candidate, pinned: true, cancellationToken);
+        }
+        var saved = await GetGameEntriesAsync(gameId, cancellationToken);
+        return new MediaGalleryLoadResult(saved, saved.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.Empty);
+    }
+
+    private async Task StoreCandidatesAsync(MediaQueryContext context, IGameMediaProvider provider,
+        IEnumerable<MediaCandidate> candidates, MediaRequestTrigger trigger, IReadOnlyList<GameMediaEntry> existing,
+        CancellationToken cancellationToken)
+    {
+        var reusedStorage = await MediaStorageSettings.CreateStoreAsync(_store, cancellationToken, _jobs);
+        using var transfer = provider switch
+        {
+            SteamStoreScreenshotProvider => new MediaDownloadService(reusedStorage, _policy, "Steam",
+                ["shared.akamai.steamstatic.com", "cdn.akamai.steamstatic.com"], SteamStoreScreenshotProvider.IsApprovedScreenshotUri, _jobs),
+            IgdbMetadataProvider => new MediaDownloadService(reusedStorage, _policy, "IGDB",
+                ["images.igdb.com"], uri => uri.IsAbsoluteUri && uri.Scheme == Uri.UriSchemeHttps
+                    && uri.Port == 443 && uri.IdnHost.Equals("images.igdb.com", StringComparison.OrdinalIgnoreCase), _jobs),
+            _ => throw new InvalidOperationException("No hay un servicio de descarga para el proveedor de la galería.")
+        };
+
+        var knownEntries = existing.ToList();
+        var storedIds = knownEntries.Where(entry => entry.Link.Provider == context.Provider
+                && entry.Link.ExternalProductId == context.ExternalProductId
+                && entry.Asset.Availability == MediaAvailability.LocalReady)
+            .Select(entry => entry.Link.ProviderMediaId).Where(id => id is not null).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var candidate in candidates)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (candidate.ProviderMediaId is { } mediaId && storedIds.Contains(mediaId)) continue;
+            var asset = await transfer.PrepareAsync(candidate, trigger, cancellationToken);
+            var duplicate = knownEntries.FirstOrDefault(entry => entry.Asset.Kind == asset.Kind
+                && entry.Asset.Availability == MediaAvailability.LocalReady
+                && !string.IsNullOrWhiteSpace(asset.ContentHash)
+                && string.Equals(entry.Asset.ContentHash, asset.ContentHash, StringComparison.OrdinalIgnoreCase));
+            var assetToLink = duplicate?.Asset ?? asset;
+            var linkId = duplicate is not null
+                ? await _catalog.LinkExistingMediaAsync(context, duplicate.Asset.Id, candidate, pinned: false, cancellationToken)
+                : await _catalog.SaveAsync(context, asset, candidate, pinned: false, cancellationToken);
+            knownEntries.Add(new GameMediaEntry(new GameMediaLink(linkId, context.GameId, context.GameCopyId,
+                assetToLink.Id, context.Provider, context.ExternalProductId, candidate.ProviderMediaId,
+                candidate.SortOrder, false, context.AssociationRevision), assetToLink));
+            if (candidate.ProviderMediaId is { } savedId) storedIds.Add(savedId);
+        }
+    }
+
+    private async Task<IReadOnlyList<GameMediaEntry>> GetGameEntriesAsync(long gameId, CancellationToken cancellationToken)
+    {
+        var entries = await _catalog.GetPageAsync(gameId, 0, 101, cancellationToken);
+        return entries.Where(entry => entry.Asset.Kind == GameMediaKind.PromotionalScreenshot)
+            .OrderByDescending(entry => entry.Link.IsPinned)
+            .ThenBy(entry => entry.Link.SortOrder)
+            .ThenBy(entry => entry.Link.Id)
+            .ToArray();
+    }
+
+    public void Dispose()
+    {
+        _steam.Dispose();
+        _igdb.Dispose();
+    }
+}

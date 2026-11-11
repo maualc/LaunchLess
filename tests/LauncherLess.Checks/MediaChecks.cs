@@ -3,6 +3,7 @@ using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Epic;
 using LauncherLess.Desktop.Services.Media;
+using LauncherLess.Desktop.Services.Metadata;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -12,6 +13,38 @@ internal static partial class Program
 {
     private static async Task RunMediaChecksAsync()
     {
+        var steamContext = new MediaQueryContext("library-test", 1, 5, "Steam", "570", 0);
+        var noScreenshots = SteamStoreScreenshotProvider.ParseCandidates(
+            System.Text.Encoding.UTF8.GetBytes("{\"570\":{\"success\":true,\"data\":{\"screenshots\":[],\"artworks\":[{\"id\":99}]}}}"), steamContext);
+        var oneScreenshot = SteamStoreScreenshotProvider.ParseCandidates(
+            System.Text.Encoding.UTF8.GetBytes("{\"570\":{\"success\":true,\"data\":{\"screenshots\":[{\"id\":11,\"path_full\":\"https://shared.akamai.steamstatic.com/store/one.jpg\"}]}}}"), steamContext);
+        var sixCandidatesJson = string.Join(",", Enumerable.Range(1, 8).Select(index =>
+            $"{{\"id\":{index},\"path_full\":\"https://shared.akamai.steamstatic.com/store/{index}.jpg\"}}"));
+        var sixScreenshots = SteamStoreScreenshotProvider.ParseCandidates(
+            System.Text.Encoding.UTF8.GetBytes($"{{\"570\":{{\"success\":true,\"data\":{{\"screenshots\":[{sixCandidatesJson}]}}}}}}"), steamContext);
+        Check(noScreenshots.Count == 0 && oneScreenshot.Count == 1 && sixScreenshots.Count == 6
+            && sixScreenshots[0].ProviderMediaId == "1" && sixScreenshots[5].ProviderMediaId == "6"
+            && noScreenshots.All(candidate => candidate.Kind == GameMediaKind.PromotionalScreenshot),
+            "Steam interpreta cero, una y hasta seis capturas promocionales sin confundir otros recursos");
+        var emptyNavigation = new MediaGalleryNavigation(0);
+        var singleNavigation = new MediaGalleryNavigation(1);
+        var sixNavigation = new MediaGalleryNavigation(6);
+        for (var index = 0; index < 5; index++) Check(sixNavigation.MoveNext(), "La galería avanza dentro de sus límites");
+        Check(!emptyNavigation.MovePrevious() && !emptyNavigation.MoveNext()
+            && !singleNavigation.MovePrevious() && !singleNavigation.MoveNext()
+            && !sixNavigation.MoveNext() && sixNavigation.MovePrevious() && sixNavigation.Index == 4,
+            "El visor respeta los límites con cero, una y seis capturas");
+        using (var selectionGate = new MediaGallerySelectionGate())
+        {
+            var firstA = selectionGate.Begin(1);
+            var selectionB = selectionGate.Begin(2);
+            var secondA = selectionGate.Begin(1);
+            Check(firstA.IsCancellationRequested && selectionB.IsCancellationRequested
+                && selectionGate.IsCurrent(1, secondA) && !selectionGate.IsCurrent(2, secondA),
+                "El cambio rápido A→B→A cancela los resultados viejos y conserva la última selección");
+            selectionGate.Complete(secondA);
+        }
+
         using var library = new TemporaryLibrary(); await library.Store.InitializeAsync();
         var policy = new MediaPolicyService(library.Store);
         var original = Path.Combine(library.Root, "personal.png");
@@ -364,6 +397,42 @@ internal static partial class Program
         var sourceContext = await library.Store.CaptureMediaQueryAsync(1, 1, "Steam");
         await library.Store.SaveMediaAsync(sourceContext, managed,
             new MediaCandidate(managed.Kind, "Steam", "1", "cover-1", null, 0), true);
+        var offlineProviderRequests = 0;
+        using var offlineSteamHttp = new HttpClient(new FakeHandler((_, _) =>
+        { offlineProviderRequests++; return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable); }));
+        using var offlineIgdbHttp = new HttpClient(new FakeHandler((_, _) =>
+        { offlineProviderRequests++; return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable); }));
+        await using var galleryJobs = new MediaWorkQueue(policy);
+        using var gallery = new MediaGalleryService(library.Store, policy, galleryJobs,
+            new SteamStoreScreenshotProvider(offlineSteamHttp), new IgdbMetadataProvider(new IgdbCredentialStore(library.Store), offlineIgdbHttp));
+        var offlineGallery = await gallery.GetCachedAsync(1);
+        Check(offlineGallery.Entries.Any(entry => entry.Link.ProviderMediaId == "cover-1" && entry.Asset.Availability == MediaAvailability.LocalReady)
+            && offlineProviderRequests == 0,
+            "La galería presenta capturas almacenadas sin red ni consultas a proveedores");
+
+        using (var failedLibrary = new TemporaryLibrary())
+        {
+            await failedLibrary.Store.InitializeAsync();
+            await failedLibrary.SqlAsync("INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'No media','Windows','steam://rungameid/2','2026-01-01T00:00:00Z'); INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,PlaytimeSeconds) VALUES(1,'Steam','2','steam://rungameid/2',0);");
+            var failedPolicy = new MediaPolicyService(failedLibrary.Store);
+            await failedPolicy.SetCategoryAsync(MediaContentCategory.Images, new MediaContentPolicy(MediaNetworkMode.OnSelection, false, true));
+            await using var failedJobs = new MediaWorkQueue(failedPolicy);
+            var failedRequests = 0;
+            using var failedSteamHttp = new HttpClient(new FakeHandler((_, _) =>
+            { failedRequests++; return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable); }));
+            using var failedIgdbHttp = new HttpClient(new FakeHandler((_, _) => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)));
+            using var failedGallery = new MediaGalleryService(failedLibrary.Store, failedPolicy, failedJobs,
+                new SteamStoreScreenshotProvider(failedSteamHttp), new IgdbMetadataProvider(new IgdbCredentialStore(failedLibrary.Store), failedIgdbHttp));
+            var noMediaGame = (await failedLibrary.Store.GetGamesAsync("", "all", "Todas las colecciones")).Single();
+            await failedPolicy.SetCategoryAsync(MediaContentCategory.Images, new MediaContentPolicy(MediaNetworkMode.Off, false, true));
+            var restrictedResult = await failedGallery.LoadAsync(noMediaGame, noMediaGame.Copies.Single(), MediaRequestTrigger.Selection);
+            Check(restrictedResult.State == MediaGalleryLoadState.NetworkRestricted && failedRequests == 0,
+                "La galería representa la restricción de red sin enviarla como error ni abrir una consulta");
+            await failedPolicy.SetCategoryAsync(MediaContentCategory.Images, new MediaContentPolicy(MediaNetworkMode.OnSelection, false, true));
+            var failedResult = await failedGallery.LoadAsync(noMediaGame, noMediaGame.Copies.Single(), MediaRequestTrigger.Selection);
+            Check(failedResult.State == MediaGalleryLoadState.RecoverableError && failedRequests > 0,
+                "Un error del proveedor produce un estado recuperable y no imágenes ajenas");
+        }
         var old = DateTime.UtcNow.AddDays(-31);
         File.SetLastWriteTimeUtc(managed.LocalPath!, old);
         File.SetLastWriteTimeUtc(original, old);
@@ -438,6 +507,12 @@ internal static partial class Program
         Check(await library.ScalarAsync($"SELECT COUNT(*) FROM MediaAssets WHERE Id='{manualAsset.Id}' AND LocalPath IS NOT NULL;") == 1
             && await library.ScalarAsync("SELECT COUNT(*) FROM MediaAssets WHERE Id='external-promo' AND LocalPath IS NOT NULL;") == 1,
             "La limpieza conserva las asociaciones manuales y las referencias externas");
+        var manuallyAddedGallery = await gallery.AddLocalFilesAsync(1, [original]);
+        var pinnedLocalImage = manuallyAddedGallery.Entries.Where(entry => entry.Link.Provider == "Manual"
+            && entry.Asset.StorageKind == MediaStorageKind.ExternalReference && entry.Asset.LocalPath == original)
+            .MaxBy(entry => entry.Link.SortOrder)!;
+        Check(pinnedLocalImage.Link.IsPinned && pinnedLocalImage.Asset.Availability == MediaAvailability.LocalReady
+            && File.Exists(original), "La selección desde archivo fija la referencia local sin copiar ni borrar el original");
         var item = new EpicLibraryItem("ns","cat","app","PUBLIC",null);
         var owned = new EpicOwnedGame(item,"Shared",null);
         var snapshot = new EpicLibrarySnapshot(session.AccountId,[item],[owned],new([],true),0,0);
