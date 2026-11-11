@@ -23,11 +23,12 @@ namespace LauncherLess.Desktop;
 public sealed partial class ControllerWindow : Window
 {
     private static readonly string[] NavigationSections =
-        ["Inicio", "Biblioteca", "Logros", "Ofertas", "Tiendas", "Descargas", "Navegador", "Perfil", "Ajustes"];
+        ["Inicio", "Biblioteca", "Logros", "Ofertas", "Tiendas", "Descargas", "Capturas", "Navegador", "Perfil", "Ajustes"];
     public string SyncStatus { get; set; } = LocalizationService.Translate("Consulta el estado de sincronización en Conexiones.");
     private readonly LibraryStore _store;
     private readonly MainViewModel _vm;
     private readonly MediaGalleryService? _mediaGalleryService;
+    private readonly PersonalMediaCatalogService? _personalMediaCatalog;
     private readonly ControllerLibraryService _library;
     private readonly ControllerInputService _input;
     private readonly Action<int> _desktop;
@@ -93,10 +94,13 @@ public sealed partial class ControllerWindow : Window
     private Game? _detail;
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly CancellationTokenSource _discoveryCancellation = new();
-    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false, MediaGalleryService? mediaGalleryService = null)
+    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false, MediaGalleryService? mediaGalleryService = null, PersonalMediaCatalogService? personalMediaCatalog = null)
     {
         _storefrontView = storefronts;
-        _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store); _mediaGalleryService = mediaGalleryService;
+        _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store); _mediaGalleryService = mediaGalleryService; _personalMediaCatalog = personalMediaCatalog;
+        if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged += PersonalMediaCatalogChanged;
+        if (_personalMediaCatalog is not null) _personalCaptureThumbnails = new PersonalMediaThumbnailService(store);
+        Closed += (_, _) => { if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged -= PersonalMediaCatalogChanged; };
         InitializeConsoleMediaGallery();
         _vm.MediaPolicy.Changed += MediaPolicy_Changed;
         _vm.MediaJobs.JobsChanged += MediaJobs_Changed;
@@ -131,8 +135,8 @@ public sealed partial class ControllerWindow : Window
         _utilities.Children.Add(_clock);
         var nav = new System.Windows.Controls.Primitives.UniformGrid
         {
-            Columns = 9,
-            Width = 792,
+            Columns = 10,
+            Width = 880,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -586,12 +590,14 @@ public sealed partial class ControllerWindow : Window
         if (screen == "Tiendas") { Render(); _storefrontView?.ActivatePresentation(); if (_storefrontView is not null) await Safe(() => _storefrontView.OpenAsync(_storefrontView.SelectedProvider)); return; }
         if (screen == "Navegador") { Mouse.OverrideCursor = Cursors.None; Render(); ActivateControllerBrowser(); return; }
         Render();
+        if (screen == "Capturas") { await Safe(() => LoadPersonalCapturesAsync(scan: true)); return; }
         if (screen is "Ajustes" or "Perfil" or "Logros" or "Descargas") return;
         await Safe(ReloadAsync);
     }
     private async Task ReloadAsync()
     {
         if (_closed || _modal is not null) return;
+        if (_screen == "Capturas") { await Safe(() => LoadPersonalCapturesAsync(scan: true)); return; }
         if (_screen is "Navegador" or "Tiendas" or "Descargas") { Render(); return; }
         if (_screen == "Ofertas") { await LoadControllerStoreAsync(); return; }
         if (_refreshing) return;
@@ -729,6 +735,7 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Logros") { TrophyLibrary(); return; }
         if (_screen == "Ofertas") { RenderControllerStore(); return; }
         if (_screen == "Descargas") { RenderDownloads(); return; }
+        if (_screen == "Capturas") { RenderPersonalCaptures(); return; }
         var games = home ? _games.OrderByDescending(g => g.LastPlayedAtUtc.HasValue).ThenByDescending(g => g.LastPlayedAtUtc).ThenByDescending(g => g.PlaytimeSeconds).ThenBy(g => g.Title).Take(11).ToList() : _games;
         var pageSize = home ? 12 : LibraryPageSize;
         var pageCount = Math.Max(1, (games.Count + pageSize - 1) / pageSize);

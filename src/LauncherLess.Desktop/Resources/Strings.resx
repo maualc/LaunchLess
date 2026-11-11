@@ -4188,4 +4188,48 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="MediaGalleryCounter" xml:space="preserve"><value>{0} of {1}</value></data>
   <data name="MediaGalleryUnavailable" xml:space="preserve"><value>This screenshot file is no longer available.</value></data>
   <data name="MediaGalleryManualAdded" xml:space="preserve"><value>Local screenshot added and protected from cache cleanup.</value></data>
+  <data name="T_502d75c486cf0952a967" xml:space="preserve"><value>Captures</value></data>
+  <data name="T_240f2d06e86c2385229f" xml:space="preserve"><value>Captures</value></data>
+  <data name="T_81fa192a4288c90256e6" xml:space="preserve"><value>Browse your screenshots and clips without moving the original files.</value></data>
+  <data name="T_5bbfc5a69b25b49c3281" xml:space="preserve"><value>Add folder</value></data>
+  <data name="T_43d265132cd964582c51" xml:space="preserve"><value>Rescan folders</value></data>
+  <data name="T_baaddf70fb5d432b8bd9" xml:space="preserve"><value>Type</value></data>
+  <data name="T_682cd887e86e0a0eae4d" xml:space="preserve"><value>All media</value></data>
+  <data name="T_be7e2f20129365c2899b" xml:space="preserve"><value>Images</value></data>
+  <data name="T_c9a9639463c21952df7b" xml:space="preserve"><value>Videos</value></data>
+  <data name="T_5c412a262086b9701cda" xml:space="preserve"><value>Game</value></data>
+  <data name="T_a4717b6543d6b246264d" xml:space="preserve"><value>Any date</value></data>
+  <data name="T_0603deca4fcb660f1c06" xml:space="preserve"><value>Last 7 days</value></data>
+  <data name="T_f8f03fb441b8b4ae1abf" xml:space="preserve"><value>Last 30 days</value></data>
+  <data name="T_5822754796c65d5b10fa" xml:space="preserve"><value>Last year</value></data>
+  <data name="T_d4062edd8cbc70bd115e" xml:space="preserve"><value>Link selected capture to</value></data>
+  <data name="T_f19233620e733f093867" xml:space="preserve"><value>Associate selected</value></data>
+  <data name="T_4190c0c7ec7270642441" xml:space="preserve"><value>Open file</value></data>
+  <data name="T_6a9084025c4bf3e1e99c" xml:space="preserve"><value>Open folder</value></data>
+  <data name="T_e33b9b483fb85180b822" xml:space="preserve"><value>Remove from catalog</value></data>
+  <data name="T_574d31d2b8d02fe69cdc" xml:space="preserve"><value>Exclude file</value></data>
+  <data name="T_e6d9a8233ef32df54a9a" xml:space="preserve"><value>Watched folders</value></data>
+  <data name="T_84833b727bd3772eb096" xml:space="preserve"><value>Stop watching</value></data>
+  <data name="T_ed93ee2df48d5867c4ed" xml:space="preserve"><value>Exclude folder</value></data>
+  <data name="T_e11b3fb09f7cd9df7f42" xml:space="preserve"><value>No watched folders. Add a folder to start indexing.</value></data>
+  <data name="T_b20666cab338210bd3a0" xml:space="preserve"><value>Scanning watched folders…</value></data>
+  <data name="T_4f01cbed8c83125eca0f" xml:space="preserve"><value>{0} captures indexed</value></data>
+  <data name="T_da914a2afe3a4d743eaf" xml:space="preserve"><value>Page {0} of {1}</value></data>
+  <data name="T_96333edbd19f5aec428e" xml:space="preserve"><value>Choose a folder containing screenshots or clips</value></data>
+  <data name="T_d2b2f613574511a7fe28" xml:space="preserve"><value>Unknown file</value></data>
+  <data name="T_d7d557fa439ad5878f6e" xml:space="preserve"><value>Size unavailable</value></data>
+  <data name="T_d534be829e32196b4d1e" xml:space="preserve"><value>Video</value></data>
+  <data name="T_1aa4cb0bcca76e92e306" xml:space="preserve"><value>Image</value></data>
+  <data name="T_94e3f0aa96cca09bf274" xml:space="preserve"><value>Suggested game</value></data>
+  <data name="T_14d33bd014e6b4e7c359" xml:space="preserve"><value>Unassigned</value></data>
+  <data name="T_0a30a815d67d7dd2018f" xml:space="preserve"><value>Page</value></data>
+  <data name="T_637262a20bd52f6687fe" xml:space="preserve"><value>Image preview unavailable</value></data>
+  <data name="T_c6bcaf1c36f157a9dac1" xml:space="preserve"><value>Video thumbnail unavailable</value></data>
+  <data name="T_b847d2d44b7ec4d85167" xml:space="preserve"><value>Select Rescan folders to index configured locations.</value></data>
+  <data name="T_3a3ceb47d50711c65f4b" xml:space="preserve"><value>No captures found. Add a folder or rescan watched folders.</value></data>
+  <data name="T_5fa7aac5375c5815787f" xml:space="preserve"><value>Ready</value></data>
+  <data name="T_6be36ca49ee85210c5d1" xml:space="preserve"><value>Missing</value></data>
+  <data name="T_a4d50fb85403654840e0" xml:space="preserve"><value>Partial</value></data>
+  <data name="T_331551b0de4157c9abc7" xml:space="preserve"><value>Pending</value></data>
+  <data name="T_72443bab7752bd2c0033" xml:space="preserve"><value>Browse personal screenshots and clips. Source files stay in their original folders.</value></data>
 </root>

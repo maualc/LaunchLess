@@ -4188,4 +4188,48 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="MediaGalleryCounter" xml:space="preserve"><value>{0} de {1}</value></data>
   <data name="MediaGalleryUnavailable" xml:space="preserve"><value>El archivo de esta captura ya no está disponible.</value></data>
   <data name="MediaGalleryManualAdded" xml:space="preserve"><value>Captura local añadida y protegida frente a la limpieza de caché.</value></data>
+  <data name="T_502d75c486cf0952a967" xml:space="preserve"><value>Capturas</value></data>
+  <data name="T_240f2d06e86c2385229f" xml:space="preserve"><value>Capturas</value></data>
+  <data name="T_81fa192a4288c90256e6" xml:space="preserve"><value>Explora tus capturas de pantalla y clips sin mover los archivos originales.</value></data>
+  <data name="T_5bbfc5a69b25b49c3281" xml:space="preserve"><value>Añadir carpeta</value></data>
+  <data name="T_43d265132cd964582c51" xml:space="preserve"><value>Volver a examinar carpetas</value></data>
+  <data name="T_baaddf70fb5d432b8bd9" xml:space="preserve"><value>Tipo</value></data>
+  <data name="T_682cd887e86e0a0eae4d" xml:space="preserve"><value>Todos los medios</value></data>
+  <data name="T_be7e2f20129365c2899b" xml:space="preserve"><value>Imágenes</value></data>
+  <data name="T_c9a9639463c21952df7b" xml:space="preserve"><value>Vídeos</value></data>
+  <data name="T_5c412a262086b9701cda" xml:space="preserve"><value>Juego</value></data>
+  <data name="T_a4717b6543d6b246264d" xml:space="preserve"><value>Cualquier fecha</value></data>
+  <data name="T_0603deca4fcb660f1c06" xml:space="preserve"><value>Últimos 7 días</value></data>
+  <data name="T_f8f03fb441b8b4ae1abf" xml:space="preserve"><value>Últimos 30 días</value></data>
+  <data name="T_5822754796c65d5b10fa" xml:space="preserve"><value>Último año</value></data>
+  <data name="T_d4062edd8cbc70bd115e" xml:space="preserve"><value>Vincular la captura seleccionada a</value></data>
+  <data name="T_f19233620e733f093867" xml:space="preserve"><value>Asociar selección</value></data>
+  <data name="T_4190c0c7ec7270642441" xml:space="preserve"><value>Abrir archivo</value></data>
+  <data name="T_6a9084025c4bf3e1e99c" xml:space="preserve"><value>Abrir carpeta</value></data>
+  <data name="T_e33b9b483fb85180b822" xml:space="preserve"><value>Quitar del catálogo</value></data>
+  <data name="T_574d31d2b8d02fe69cdc" xml:space="preserve"><value>Excluir archivo</value></data>
+  <data name="T_e6d9a8233ef32df54a9a" xml:space="preserve"><value>Carpetas vigiladas</value></data>
+  <data name="T_84833b727bd3772eb096" xml:space="preserve"><value>Dejar de vigilar</value></data>
+  <data name="T_ed93ee2df48d5867c4ed" xml:space="preserve"><value>Excluir carpeta</value></data>
+  <data name="T_e11b3fb09f7cd9df7f42" xml:space="preserve"><value>No hay carpetas vigiladas. Añade una para empezar a indexar.</value></data>
+  <data name="T_b20666cab338210bd3a0" xml:space="preserve"><value>Analizando las carpetas vigiladas…</value></data>
+  <data name="T_4f01cbed8c83125eca0f" xml:space="preserve"><value>{0} capturas indexadas</value></data>
+  <data name="T_da914a2afe3a4d743eaf" xml:space="preserve"><value>Página {0} de {1}</value></data>
+  <data name="T_96333edbd19f5aec428e" xml:space="preserve"><value>Elige una carpeta con capturas de pantalla o clips</value></data>
+  <data name="T_d2b2f613574511a7fe28" xml:space="preserve"><value>Archivo desconocido</value></data>
+  <data name="T_d7d557fa439ad5878f6e" xml:space="preserve"><value>Tamaño no disponible</value></data>
+  <data name="T_d534be829e32196b4d1e" xml:space="preserve"><value>Vídeo</value></data>
+  <data name="T_1aa4cb0bcca76e92e306" xml:space="preserve"><value>Imagen</value></data>
+  <data name="T_94e3f0aa96cca09bf274" xml:space="preserve"><value>Juego sugerido</value></data>
+  <data name="T_14d33bd014e6b4e7c359" xml:space="preserve"><value>Sin asignar</value></data>
+  <data name="T_0a30a815d67d7dd2018f" xml:space="preserve"><value>Página</value></data>
+  <data name="T_637262a20bd52f6687fe" xml:space="preserve"><value>Vista previa de imagen no disponible</value></data>
+  <data name="T_c6bcaf1c36f157a9dac1" xml:space="preserve"><value>Miniatura de vídeo no disponible</value></data>
+  <data name="T_b847d2d44b7ec4d85167" xml:space="preserve"><value>Selecciona «Volver a examinar carpetas» para indexar las ubicaciones configuradas.</value></data>
+  <data name="T_3a3ceb47d50711c65f4b" xml:space="preserve"><value>No se encontraron capturas. Añade una carpeta o vuelve a examinar las carpetas vigiladas.</value></data>
+  <data name="T_5fa7aac5375c5815787f" xml:space="preserve"><value>Listo</value></data>
+  <data name="T_6be36ca49ee85210c5d1" xml:space="preserve"><value>No disponible</value></data>
+  <data name="T_a4d50fb85403654840e0" xml:space="preserve"><value>Parcial</value></data>
+  <data name="T_331551b0de4157c9abc7" xml:space="preserve"><value>Pendiente</value></data>
+  <data name="T_72443bab7752bd2c0033" xml:space="preserve"><value>Explora capturas personales y clips. Los archivos originales permanecen en sus carpetas.</value></data>
 </root>

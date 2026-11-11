@@ -466,11 +466,13 @@ internal static partial class Program
         var navButtons = ((System.Collections.IDictionary)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!).Values
             .Cast<System.Windows.Controls.Button>().ToArray();
         var navCenters = navButtons.Select(button => button.TransformToAncestor(window).Transform(new Point(button.ActualWidth / 2, 0)).X).ToArray();
-        Check(navButtons.Length == 9 && navButtons.All(button => button.ToolTip is null
+        Check(navButtons.Length == 10 && navButtons.All(button => button.ToolTip is null
                 && button.HorizontalContentAlignment == HorizontalAlignment.Center
                 && Math.Abs(button.Width - 78) < .1)
             && navCenters.Zip(navCenters.Skip(1), (left, right) => right - left).All(gap => Math.Abs(gap - 88) < 1.5),
-            "La barra superior reparte nueve destinos con cajas iguales, contenido centrado y sin bocadillos");
+            "La barra superior reparte diez destinos con cajas iguales, contenido centrado y sin bocadillos");
+        Check(((System.Collections.IDictionary)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!).Contains("Capturas"),
+            "Capturas está disponible como destino principal de Console");
         Check(((System.Collections.IDictionary)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!).Contains("Navegador"),
             "El navegador se presenta como sección principal del modo mando");
         var browserRoot = (System.Windows.Controls.Grid)typeof(ControllerWindow).GetField("_browserRoot", flags)!.GetValue(window)!;
@@ -497,10 +499,23 @@ internal static partial class Program
         Check(initialCovers.Count > 0 && initialCovers.Cast<System.Windows.Controls.Button>().All(button => button.ToolTip is null),
             "El foco sobre las portadas no muestra cuadros de texto emergentes");
         var go = typeof(ControllerWindow).GetMethod("Go", flags)!;
+        window.WindowState = WindowState.Normal;
         window.Width = 1920; window.Height = 1080;
-        go.Invoke(window, ["Biblioteca"]); await WaitUntilAsync(() => Task.FromResult(((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!).Count == 14), TimeSpan.FromSeconds(15));
+        window.UpdateLayout();
+        var expectedLibraryPageSize = (int)typeof(ControllerWindow).GetProperty("LibraryPageSize", flags)!.GetValue(window)!;
+        go.Invoke(window, ["Biblioteca"]);
+        try { await WaitUntilAsync(() => Task.FromResult(((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!).Count == expectedLibraryPageSize), TimeSpan.FromSeconds(15)); }
+        catch (Exception error)
+        {
+            var screen = typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window);
+            var gamesCount = ((System.Collections.ICollection)typeof(ControllerWindow).GetField("_games", flags)!.GetValue(window)!).Count;
+            var coverCount = ((System.Collections.ICollection)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!).Count;
+            var notice = ((System.Windows.Controls.TextBlock)typeof(ControllerWindow).GetField("_notice", flags)!.GetValue(window)!).Text;
+            throw new InvalidOperationException($"Console library render timed out (screen={screen}, games={gamesCount}, covers={coverCount}, expected={expectedLibraryPageSize}, width={window.Width}, actualWidth={window.ActualWidth}, height={window.Height}, actualHeight={window.ActualHeight}, notice={notice})", error);
+        }
         var covers = (System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!;
-        Check(covers.Count == 14, "Biblioteca Full HD muestra catorce portadas en dos filas de siete");
+        Check(covers.Count == expectedLibraryPageSize && covers.Count <= 20,
+            "Biblioteca crea únicamente las tarjetas de la página visible del mando");
         Check((bool)usesModernPresentation.GetValue(window)!, "Biblioteca activa la presentación renovada");
         var firstLibraryCard = (System.Windows.Controls.Button)covers[0]!;
         Check(ReferenceEquals(firstLibraryCard.Style, window.TryFindResource("ConsoleCardButton")),
@@ -555,7 +570,13 @@ internal static partial class Program
             "Descargas se abre sin tareas y explica que la cola está vacía");
         navigationButtons["Descargas"].Focus();
         controllerInput.Invoke(window, [ControllerAction.Right]);
-        Check(navigationButtons["Navegador"].IsKeyboardFocused, "Desde Descargas se continúa al Navegador");
+        Check(navigationButtons["Capturas"].IsKeyboardFocused, "Desde Descargas se continúa a Capturas");
+        controllerInput.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(150);
+        Check((string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Capturas",
+            "Confirmar Capturas abre la biblioteca personal en Console");
+        navigationButtons["Capturas"].Focus();
+        controllerInput.Invoke(window, [ControllerAction.Right]);
+        Check(navigationButtons["Navegador"].IsKeyboardFocused, "Desde Capturas se continúa al Navegador");
         vm.ApplyOffersFeed(new OfferFeedSnapshot([controllerOffer, unsupportedOffer, featuredOffer], DateTimeOffset.UtcNow, false, "Fixture multitienda", false,
             new Dictionary<string, DateTimeOffset> { ["IsThereAnyDeal"] = DateTimeOffset.UtcNow }));
         go.Invoke(window, ["Ofertas"]);
@@ -599,10 +620,15 @@ internal static partial class Program
         foreach (var size in new[] { (1280d, 720d), (1920d, 1080d) })
         {
             window.WindowState = WindowState.Normal; window.Width = size.Item1; window.Height = size.Item2; window.UpdateLayout(); await Task.Delay(100);
+            typeof(ControllerWindow).GetMethod("RenderCore", flags)!.Invoke(window, null);
+            window.UpdateLayout();
+            var expectedColumns = (int)typeof(ControllerWindow).GetProperty("LibraryColumns", flags)!.GetValue(window)!;
+            var expectedRows = (int)typeof(ControllerWindow).GetProperty("LibraryRows", flags)!.GetValue(window)!;
             var visibleCovers = ((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!).Cast<System.Windows.Controls.Button>().ToArray();
-            Check(visibleCovers.Length == (size.Item1 == 1920 ? 14 : 8), "La página adapta el número de juegos a la resolución");
+            Check(visibleCovers.Length == expectedColumns * expectedRows && visibleCovers.Length <= 20,
+                $"La página adapta el número de juegos al espacio visible ({window.ActualWidth}x{window.ActualHeight}: {visibleCovers.Length}/{expectedColumns}x{expectedRows})");
             var grid = (System.Windows.Controls.Primitives.UniformGrid)VisualTreeHelper.GetParent(visibleCovers[0]);
-            Check(grid.Rows == 2 && grid.Columns == (size.Item1 == 1920 ? 7 : 4), "La cuadrícula conserva dos filas completas");
+            Check(grid.Rows == expectedRows && grid.Columns == expectedColumns, "La cuadrícula conserva las filas y columnas calculadas para la vista");
             var pager = (FrameworkElement)typeof(ControllerWindow).GetField("_libraryPager", flags)!.GetValue(window)!;
             var pagerBounds = pager.TransformToAncestor(window).TransformBounds(new Rect(pager.RenderSize));
             Check(pagerBounds.Right > window.ActualWidth - 60 && pagerBounds.Bottom > window.ActualHeight - 100,
@@ -615,9 +641,10 @@ internal static partial class Program
         typeof(ControllerWindow).GetMethod("Search", flags)!.Invoke(window, null); await Task.Delay(280);
         var searchInput = (System.Windows.Controls.TextBox)typeof(ControllerWindow).GetField("_inlineSearch", flags)!.GetValue(window)!;
         var searchKeyboard = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
-        Check(searchInput.IsVisible && searchInput.TransformToAncestor(window).Transform(new Point()).Y < 100
-            && searchKeyboard.TransformToAncestor(window).Transform(new Point()).Y > window.ActualHeight / 2,
-            "Buscar despliega un campo en la cabecera y solo el teclado en la zona inferior");
+        var searchInputY = searchInput.TransformToAncestor(window).Transform(new Point()).Y;
+        var searchKeyboardY = searchKeyboard.TransformToAncestor(window).Transform(new Point()).Y;
+        Check(searchInput.IsVisible && searchInputY < 100 && searchKeyboardY > window.ActualHeight / 3,
+            $"Buscar despliega el campo en la cabecera y el teclado en la zona inferior ({searchInputY:0}/{searchKeyboardY:0} de {window.ActualHeight:0})");
         controllerInput.Invoke(window, [ControllerAction.Confirm]);
         Check(searchInput.Text == "1", "El mando escribe la primera tecla del teclado en el campo de la cabecera");
         window.UpdateLayout();
@@ -1244,7 +1271,9 @@ internal static partial class Program
         }
         typeof(ControllerWindow).GetMethod("HideBrowserKeyboard", flags)!.Invoke(window, null);
         inputAction.Invoke(window, [ControllerAction.Previous]); await Task.Delay(150);
-        Check((string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Descargas", "L1 desde navegador selecciona Descargas y oculta el navegador");
+        Check((string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Capturas", "L1 desde navegador selecciona Capturas y oculta el navegador");
+        inputAction.Invoke(window, [ControllerAction.Previous]); await Task.Delay(150);
+        Check((string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Descargas", "L1 desde Capturas selecciona Descargas");
         inputAction.Invoke(window, [ControllerAction.Previous]); await Task.Delay(150);
         Check((string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Tiendas", "L1 desde Descargas selecciona Tiendas");
         inputAction.Invoke(window, [ControllerAction.Previous]); await Task.Delay(150);

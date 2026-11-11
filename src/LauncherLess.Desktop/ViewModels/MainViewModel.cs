@@ -116,7 +116,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 new SteamCommunityAchievementClient(), () => SteamProfileId),
             new EpicAchievementProvider(EpicApi, _epicSessions)
         ], _achievementIcons);
-        NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 6); if (page == 0) IsLibraryHome = true; });
+        NavigateCommand = new RelayCommand<int>(page => { SelectedPageIndex = Math.Clamp(page, 0, 7); if (page == 0) IsLibraryHome = true; });
         ShowLibraryHomeCommand = new RelayCommand(() => { SelectedPageIndex = 0; IsLibraryHome = true; });
         SelectLibraryGameCommand = new RelayCommand<Game>(game =>
         {

@@ -31,6 +31,7 @@ public partial class MainWindow
         CurrentMediaGalleryStrip?.Children.Clear();
         SetMediaGalleryStatus(MediaGalleryLoadState.Empty, 0);
         if (_viewModel.SelectedGame is not null) ScheduleMediaGalleryLoad();
+        InitializePersonalCaptures();
     }
 
     private void DisposeMediaGallery()
@@ -41,6 +42,7 @@ public partial class MainWindow
         _mediaGallerySelectionGate.Dispose();
         _mediaGalleryService?.Dispose();
         _mediaGalleryService = null;
+        DisposePersonalCaptures();
         _desktopGalleryEntries = Array.Empty<GameMediaEntry>();
         CurrentMediaGalleryStrip?.Children.Clear();
     }
