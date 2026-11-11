@@ -273,6 +273,16 @@ public sealed partial class ControllerWindow
         }
         favorite.Click += (_, _) => _ = Safe(() => ToggleDetailFavoriteAsync(game, generation));
         actions.Children.Add(favorite);
+        var saveManagement = AsyncButton("GameSavesLabel", () => OpenGameSaveManagerAsync(game));
+        if (UsesModernConsolePresentation)
+        {
+            saveManagement.SetResourceReference(StyleProperty, "ConsoleDetailButton");
+            saveManagement.MinHeight = 64;
+            saveManagement.Height = 64;
+            saveManagement.HorizontalAlignment = HorizontalAlignment.Stretch;
+        }
+        saveManagement.Margin = new Thickness(0, 10, 0, 0);
+        actions.Children.Add(saveManagement);
         var youtubeSection = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
         youtubeSection.Children.Add(YouTubeBranding.CreateLogoButton());
         youtubeSection.Children.Add(RawText(LocalizationService.TranslateKey("YouTubeTrailerTitle"), 20));
@@ -372,6 +382,56 @@ public sealed partial class ControllerWindow
         else if (_detailPrimaryButton is not null) FocusFirst(_detailPrimaryButton);
         else FocusFirst(actions);
         ScheduleSteamTrailerPreview(game, selectedCopy);
+    }
+
+    private async Task OpenGameSaveManagerAsync(Game game)
+    {
+        if (_gameSaveWindow is { IsVisible: true })
+        {
+            _gameSaveWindow.Activate();
+            return;
+        }
+        var returnFocus = System.Windows.Input.Keyboard.FocusedElement;
+        var window = new GameSaveManagerWindow(_store, _vm.GameSaveSnapshots, _vm.LudusaviTools, game,
+            () => _vm.GameLauncher.IsGameSessionActive(game.Id)) { Owner = this };
+        _gameSaveWindow = window;
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_gameSaveWindow, window)) _gameSaveWindow = null;
+            if (returnFocus is IInputElement input) System.Windows.Input.Keyboard.Focus(input);
+        };
+        window.ShowDialog();
+        await Task.CompletedTask;
+    }
+
+    private void HandleGameSaveWindowInput(ControllerAction action)
+    {
+        var active = Application.Current?.Windows.OfType<Window>().FirstOrDefault(window => window.IsActive
+            && (window is GameSaveManagerWindow or GameSaveRestoreReviewWindow));
+        if (active is null) return;
+        if (action == ControllerAction.Back) { active.Close(); return; }
+        if (action == ControllerAction.Confirm && System.Windows.Input.Keyboard.FocusedElement is Button button && button.IsEnabled)
+        {
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            return;
+        }
+        if (action is ControllerAction.Left or ControllerAction.Right && System.Windows.Input.Keyboard.FocusedElement is ComboBox combo)
+        {
+            combo.SelectedIndex = Math.Clamp(combo.SelectedIndex + (action == ControllerAction.Right ? 1 : -1),
+                0, combo.Items.Count - 1);
+            return;
+        }
+        if (action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right)
+        {
+            var direction = action switch
+            {
+                ControllerAction.Up => System.Windows.Input.FocusNavigationDirection.Up,
+                ControllerAction.Down => System.Windows.Input.FocusNavigationDirection.Down,
+                ControllerAction.Left => System.Windows.Input.FocusNavigationDirection.Left,
+                _ => System.Windows.Input.FocusNavigationDirection.Right
+            };
+            (System.Windows.Input.Keyboard.FocusedElement as FrameworkElement)?.MoveFocus(new System.Windows.Input.TraversalRequest(direction));
+        }
     }
 
     private async Task LoadGameDescriptionAsync(long gameId, TextBlock target, Button fullDescription,

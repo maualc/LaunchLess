@@ -60,6 +60,7 @@ public sealed partial class ControllerWindow : Window
     private readonly FileImageConverter _images = new();
     private readonly List<Button> _covers = [];
     private readonly Dictionary<string, Button> _navButtons = [];
+    private GameSaveManagerWindow? _gameSaveWindow;
     private string _lastSignature = "";
     private readonly List<Action> _unwire = [];
     private List<Game> _games = [];
@@ -1626,6 +1627,7 @@ public sealed partial class ControllerWindow : Window
     }
     private void Input(ControllerAction action)
     {
+        if (_gameSaveWindow is { IsVisible: true }) { HandleGameSaveWindowInput(action); return; }
         if (_videoPlayback?.HandleControllerAction(action) == true) return;
         if (HandleConsoleMediaViewerAction(action)) return;
         if (_entryOverlay is not null) return;

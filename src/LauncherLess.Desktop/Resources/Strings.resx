@@ -4520,4 +4520,79 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="YouTubeTrailerUrl" xml:space="preserve"><value>YouTube video URL</value></data>
   <data name="CommonSave" xml:space="preserve"><value>Save</value></data>
   <data name="CommonCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="CommonRemove" xml:space="preserve"><value>Remove</value></data>
+  <data name="CloseWindowLabel" xml:space="preserve"><value>Close</value></data>
+  <data name="GameSavesLabel" xml:space="preserve"><value>Save data</value></data>
+  <data name="GameSaveWindowTitle" xml:space="preserve"><value>Save data · {0}</value></data>
+  <data name="GameSaveManagerExplanation" xml:space="preserve"><value>Save folders are shared across local profiles. Snapshots stay on this computer and are separate from library backups.</value></data>
+  <data name="GameSaveInterruptedNotice" xml:space="preserve"><value>A previous restore stopped midway. Review and recover {0} affected file(s) before continuing.</value></data>
+  <data name="GameSaveFoldersHeading" xml:space="preserve"><value>Reviewed save folders</value></data>
+  <data name="GameSaveFoldersExplanation" xml:space="preserve"><value>Only files inside these folders are copied. Backups never delete the original files.</value></data>
+  <data name="GameSaveAddFolder" xml:space="preserve"><value>Add folder</value></data>
+  <data name="GameSaveRemoveFolder" xml:space="preserve"><value>Remove folder</value></data>
+  <data name="GameSaveSnapshotsHeading" xml:space="preserve"><value>Local snapshots</value></data>
+  <data name="GameSaveSnapshotsExplanation" xml:space="preserve"><value>Select a version to review its file changes before restoring. LauncherLess creates a recovery copy first.</value></data>
+  <data name="GameSaveBackupNow" xml:space="preserve"><value>Back up now</value></data>
+  <data name="GameSaveRestore" xml:space="preserve"><value>Restore snapshot</value></data>
+  <data name="GameSaveRecoverPrevious" xml:space="preserve"><value>Recover previous saves</value></data>
+  <data name="GameSaveAutomaticHeading" xml:space="preserve"><value>Automatic backup</value></data>
+  <data name="GameSaveAutomaticDescription" xml:space="preserve"><value>Back up after a confirmed game session ends. Reviewed save folders are required.</value></data>
+  <data name="GameSaveRetentionLabel" xml:space="preserve"><value>Keep snapshots</value></data>
+  <data name="GameSaveSettingsSave" xml:space="preserve"><value>Save preferences</value></data>
+  <data name="GameSaveSnapshotUnknownDate" xml:space="preserve"><value>Date unavailable</value></data>
+  <data name="GameSaveSnapshotCorrupt" xml:space="preserve"><value>Incomplete or corrupt</value></data>
+  <data name="GameSaveSnapshotInconsistent" xml:space="preserve"><value>Potentially inconsistent</value></data>
+  <data name="GameSaveRecoveryCopy" xml:space="preserve"><value>Recovery copy</value></data>
+  <data name="GameSaveSnapshotReady" xml:space="preserve"><value>Available for review</value></data>
+  <data name="GameSaveSnapshotRow" xml:space="preserve"><value>{0} · {1} files · {2} · {3}</value></data>
+  <data name="GameSaveBytes" xml:space="preserve"><value>{0} bytes</value></data>
+  <data name="GameSaveKilobytes" xml:space="preserve"><value>{0:N1} KiB</value></data>
+  <data name="GameSaveMegabytes" xml:space="preserve"><value>{0:N1} MiB</value></data>
+  <data name="GameSaveGigabytes" xml:space="preserve"><value>{0:N2} GiB</value></data>
+  <data name="GameSaveNoAutomaticBackupYet" xml:space="preserve"><value>No automatic save backup has run during this session.</value></data>
+  <data name="GameSaveAutomaticBackupComplete" xml:space="preserve"><value>Automatic save backup completed.</value></data>
+  <data name="GameSaveAutomaticBackupInconsistent" xml:space="preserve"><value>A potentially inconsistent automatic snapshot was saved.</value></data>
+  <data name="GameSaveAutomaticBackupFailed" xml:space="preserve"><value>Automatic save backup failed.</value></data>
+  <data name="GameSaveChooseFolder" xml:space="preserve"><value>Choose the save folder to review</value></data>
+  <data name="GameSaveRemoveFolderConfirm" xml:space="preserve"><value>Remove this folder from the save configuration?
+
+{0}
+
+Original files will remain in place. Automatic backups turn off if this was the last folder.</value></data>
+  <data name="GameSaveSettingsSaved" xml:space="preserve"><value>Save backup preferences were saved.</value></data>
+  <data name="GameSaveCloseGameFirst" xml:space="preserve"><value>Close this game before backing up or restoring its saves.</value></data>
+  <data name="GameSaveSnapshotCreated" xml:space="preserve"><value>Saved a snapshot with {0} files ({1}).</value></data>
+  <data name="GameSaveRecoverFirst" xml:space="preserve"><value>Review and recover the interrupted restore before starting another operation.</value></data>
+  <data name="GameSaveRestoreReviewTitle" xml:space="preserve"><value>Review save restore</value></data>
+  <data name="GameSaveRestoreReviewSummary" xml:space="preserve"><value>{0} file(s) will be added, {1} replaced, and {2} already match the snapshot.</value></data>
+  <data name="GameSaveChangeAdded" xml:space="preserve"><value>Add</value></data>
+  <data name="GameSaveChangeReplaced" xml:space="preserve"><value>Replace</value></data>
+  <data name="GameSaveChangeUnchanged" xml:space="preserve"><value>Already identical</value></data>
+  <data name="GameSaveChangeRemoveCreated" xml:space="preserve"><value>Remove new file</value></data>
+  <data name="GameSaveChangeRestoreOriginal" xml:space="preserve"><value>Restore previous file</value></data>
+  <data name="GameSaveRestoreCompleted" xml:space="preserve"><value>Restored {0} file(s). A recovery copy remains available. {1}</value></data>
+  <data name="GameSaveRecoveryReviewTitle" xml:space="preserve"><value>Review interrupted restore</value></data>
+  <data name="GameSaveRecoveryReviewSummary" xml:space="preserve"><value>Restore the saved pre-restore files and remove new files listed below.</value></data>
+  <data name="GameSaveRecoveryCompleted" xml:space="preserve"><value>The previous save state was recovered.</value></data>
+  <data name="GameSaveNoRecoveryPending" xml:space="preserve"><value>No interrupted restore is waiting for recovery.</value></data>
+  <data name="GameSaveLudusaviHeading" xml:space="preserve"><value>Optional Ludusavi integration</value></data>
+  <data name="GameSaveLudusaviExplanation" xml:space="preserve"><value>Ludusavi can find supported saves from its local game definitions. Its preview may include files and Windows registry entries. Manifest updates use the network only when requested; cloud sync is disabled for backups.</value></data>
+  <data name="GameSaveLudusaviGameName" xml:space="preserve"><value>Game name in Ludusavi</value></data>
+  <data name="GameSaveLudusaviRegistryConsent" xml:space="preserve"><value>Allow Windows registry entries shown in the preview to be backed up separately from files.</value></data>
+  <data name="GameSaveLudusaviInstall" xml:space="preserve"><value>Install Ludusavi</value></data>
+  <data name="GameSaveLudusaviUpdateManifest" xml:space="preserve"><value>Update save definitions</value></data>
+  <data name="GameSaveLudusaviFind" xml:space="preserve"><value>Find matching games</value></data>
+  <data name="GameSaveLudusaviBackup" xml:space="preserve"><value>Review and back up this game</value></data>
+  <data name="GameSaveLudusaviInstalled" xml:space="preserve"><value>Ludusavi {0} is installed in local app data.</value></data>
+  <data name="GameSaveLudusaviNotInstalled" xml:space="preserve"><value>Ludusavi is optional and has not been downloaded.</value></data>
+  <data name="GameSaveLudusaviInstallConsent" xml:space="preserve"><value>Download Ludusavi {0} (up to {1} MiB) from its official GitHub release? LauncherLess checks the pinned SHA-256 and keeps the tool in local app data.</value></data>
+  <data name="GameSaveLudusaviManifestConsent" xml:space="preserve"><value>Download or update Ludusavi's save definitions? This uses the network. No saves are uploaded and cloud sync remains disabled.</value></data>
+  <data name="GameSaveLudusaviManifestUpdated" xml:space="preserve"><value>Ludusavi save definitions were updated.</value></data>
+  <data name="GameSaveLudusaviManifestFailed" xml:space="preserve"><value>Ludusavi could not update its save definitions.</value></data>
+  <data name="GameSaveLudusaviCandidatesTitle" xml:space="preserve"><value>Ludusavi game matches</value></data>
+  <data name="GameSaveLudusaviExitCode" xml:space="preserve"><value>Ludusavi exit code: {0}</value></data>
+  <data name="GameSaveLudusaviRegistryRequired" xml:space="preserve"><value>Review the definition and explicitly allow registry entries before making a Ludusavi backup.</value></data>
+  <data name="GameSaveLudusaviPreviewTitle" xml:space="preserve"><value>Review Ludusavi backup preview</value></data>
+  <data name="GameSaveLudusaviPreviewDisclosure" xml:space="preserve"><value>Review the file and registry entries below. Preview does not write saves. Confirm to back up this game locally; cloud sync is disabled.</value></data>
+  <data name="GameSaveLudusaviBackupCompleted" xml:space="preserve"><value>Ludusavi {0} finished backing up this game locally.</value></data>
 </root>

@@ -1018,6 +1018,7 @@
                                 StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="Uniform" />
                         </Button>
                         <Button Content="{loc:Loc Key=T_2eba946b2e1ee4b62a8d}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.EditGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" Margin="6,0,0,0" />
+                        <Button Content="{loc:Loc Key=GameSavesLabel}" Style="{StaticResource SecondaryButton}" Click="ManageGameSaves_Click" Margin="6,0,0,0" />
                       </StackPanel>
                       <TextBlock Text="{Binding DataContext.SelectedGameLastPlayedLabel, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" Visibility="{Binding DataContext.ShowDetailLastPlayed, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}" />
                     </DockPanel>

@@ -4520,4 +4520,79 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="YouTubeTrailerUrl" xml:space="preserve"><value>URL del vídeo de YouTube</value></data>
   <data name="CommonSave" xml:space="preserve"><value>Guardar</value></data>
   <data name="CommonCancel" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="CommonRemove" xml:space="preserve"><value>Quitar</value></data>
+  <data name="CloseWindowLabel" xml:space="preserve"><value>Cerrar</value></data>
+  <data name="GameSavesLabel" xml:space="preserve"><value>Guardados</value></data>
+  <data name="GameSaveWindowTitle" xml:space="preserve"><value>Guardados · {0}</value></data>
+  <data name="GameSaveManagerExplanation" xml:space="preserve"><value>Las carpetas de guardado se comparten entre perfiles locales. Las instantáneas se quedan en este equipo y son independientes de las copias de la biblioteca.</value></data>
+  <data name="GameSaveInterruptedNotice" xml:space="preserve"><value>Una restauración anterior se interrumpió. Revisa y recupera los {0} archivos afectados antes de continuar.</value></data>
+  <data name="GameSaveFoldersHeading" xml:space="preserve"><value>Carpetas de guardado revisadas</value></data>
+  <data name="GameSaveFoldersExplanation" xml:space="preserve"><value>Solo se copian los archivos de estas carpetas. Las copias nunca eliminan los archivos originales.</value></data>
+  <data name="GameSaveAddFolder" xml:space="preserve"><value>Añadir carpeta</value></data>
+  <data name="GameSaveRemoveFolder" xml:space="preserve"><value>Quitar carpeta</value></data>
+  <data name="GameSaveSnapshotsHeading" xml:space="preserve"><value>Instantáneas locales</value></data>
+  <data name="GameSaveSnapshotsExplanation" xml:space="preserve"><value>Selecciona una versión para revisar los cambios antes de restaurarla. LauncherLess crea primero una copia de recuperación.</value></data>
+  <data name="GameSaveBackupNow" xml:space="preserve"><value>Crear copia ahora</value></data>
+  <data name="GameSaveRestore" xml:space="preserve"><value>Restaurar instantánea</value></data>
+  <data name="GameSaveRecoverPrevious" xml:space="preserve"><value>Recuperar guardados anteriores</value></data>
+  <data name="GameSaveAutomaticHeading" xml:space="preserve"><value>Copia automática</value></data>
+  <data name="GameSaveAutomaticDescription" xml:space="preserve"><value>Crear una copia al terminar una sesión de juego confirmada. Requiere carpetas de guardado revisadas.</value></data>
+  <data name="GameSaveRetentionLabel" xml:space="preserve"><value>Conservar instantáneas</value></data>
+  <data name="GameSaveSettingsSave" xml:space="preserve"><value>Guardar preferencias</value></data>
+  <data name="GameSaveSnapshotUnknownDate" xml:space="preserve"><value>Fecha no disponible</value></data>
+  <data name="GameSaveSnapshotCorrupt" xml:space="preserve"><value>Incompleta o dañada</value></data>
+  <data name="GameSaveSnapshotInconsistent" xml:space="preserve"><value>Posiblemente inconsistente</value></data>
+  <data name="GameSaveRecoveryCopy" xml:space="preserve"><value>Copia de recuperación</value></data>
+  <data name="GameSaveSnapshotReady" xml:space="preserve"><value>Disponible para revisar</value></data>
+  <data name="GameSaveSnapshotRow" xml:space="preserve"><value>{0} · {1} archivos · {2} · {3}</value></data>
+  <data name="GameSaveBytes" xml:space="preserve"><value>{0} bytes</value></data>
+  <data name="GameSaveKilobytes" xml:space="preserve"><value>{0:N1} KiB</value></data>
+  <data name="GameSaveMegabytes" xml:space="preserve"><value>{0:N1} MiB</value></data>
+  <data name="GameSaveGigabytes" xml:space="preserve"><value>{0:N2} GiB</value></data>
+  <data name="GameSaveNoAutomaticBackupYet" xml:space="preserve"><value>No se ha ejecutado una copia automática durante esta sesión.</value></data>
+  <data name="GameSaveAutomaticBackupComplete" xml:space="preserve"><value>La copia automática de los guardados se completó.</value></data>
+  <data name="GameSaveAutomaticBackupInconsistent" xml:space="preserve"><value>Se guardó una instantánea automática posiblemente inconsistente.</value></data>
+  <data name="GameSaveAutomaticBackupFailed" xml:space="preserve"><value>No se pudo crear la copia automática de los guardados.</value></data>
+  <data name="GameSaveChooseFolder" xml:space="preserve"><value>Selecciona la carpeta de guardado que quieras revisar</value></data>
+  <data name="GameSaveRemoveFolderConfirm" xml:space="preserve"><value>¿Quitar esta carpeta de la configuración de guardados?
+
+{0}
+
+Los archivos originales se conservarán. Si era la última carpeta, se desactivarán las copias automáticas.</value></data>
+  <data name="GameSaveSettingsSaved" xml:space="preserve"><value>Se guardaron las preferencias de copias.</value></data>
+  <data name="GameSaveCloseGameFirst" xml:space="preserve"><value>Cierra este juego antes de copiar o restaurar sus guardados.</value></data>
+  <data name="GameSaveSnapshotCreated" xml:space="preserve"><value>Se creó una instantánea con {0} archivos ({1}).</value></data>
+  <data name="GameSaveRecoverFirst" xml:space="preserve"><value>Revisa y recupera la restauración interrumpida antes de iniciar otra operación.</value></data>
+  <data name="GameSaveRestoreReviewTitle" xml:space="preserve"><value>Revisar restauración de guardados</value></data>
+  <data name="GameSaveRestoreReviewSummary" xml:space="preserve"><value>Se añadirán {0} archivos, se reemplazarán {1} y {2} ya coinciden con la instantánea.</value></data>
+  <data name="GameSaveChangeAdded" xml:space="preserve"><value>Añadir</value></data>
+  <data name="GameSaveChangeReplaced" xml:space="preserve"><value>Reemplazar</value></data>
+  <data name="GameSaveChangeUnchanged" xml:space="preserve"><value>Ya coincide</value></data>
+  <data name="GameSaveChangeRemoveCreated" xml:space="preserve"><value>Quitar archivo nuevo</value></data>
+  <data name="GameSaveChangeRestoreOriginal" xml:space="preserve"><value>Restaurar archivo anterior</value></data>
+  <data name="GameSaveRestoreCompleted" xml:space="preserve"><value>Se restauraron {0} archivos. Se conserva una copia de recuperación. {1}</value></data>
+  <data name="GameSaveRecoveryReviewTitle" xml:space="preserve"><value>Revisar restauración interrumpida</value></data>
+  <data name="GameSaveRecoveryReviewSummary" xml:space="preserve"><value>Restaurar los archivos previos guardados y quitar los archivos nuevos que aparecen abajo.</value></data>
+  <data name="GameSaveRecoveryCompleted" xml:space="preserve"><value>Se recuperó el estado anterior de los guardados.</value></data>
+  <data name="GameSaveNoRecoveryPending" xml:space="preserve"><value>No hay ninguna restauración interrumpida pendiente de recuperar.</value></data>
+  <data name="GameSaveLudusaviHeading" xml:space="preserve"><value>Integración opcional con Ludusavi</value></data>
+  <data name="GameSaveLudusaviExplanation" xml:space="preserve"><value>Ludusavi puede localizar guardados compatibles con sus definiciones locales. La vista previa puede incluir archivos y entradas del Registro de Windows. Las definiciones solo usan la red cuando se actualizan expresamente; las copias desactivan la sincronización en la nube.</value></data>
+  <data name="GameSaveLudusaviGameName" xml:space="preserve"><value>Nombre del juego en Ludusavi</value></data>
+  <data name="GameSaveLudusaviRegistryConsent" xml:space="preserve"><value>Permitir que las entradas del Registro de Windows que aparezcan en la vista previa se copien separadas de los archivos.</value></data>
+  <data name="GameSaveLudusaviInstall" xml:space="preserve"><value>Instalar Ludusavi</value></data>
+  <data name="GameSaveLudusaviUpdateManifest" xml:space="preserve"><value>Actualizar definiciones de guardados</value></data>
+  <data name="GameSaveLudusaviFind" xml:space="preserve"><value>Buscar coincidencias</value></data>
+  <data name="GameSaveLudusaviBackup" xml:space="preserve"><value>Revisar y copiar este juego</value></data>
+  <data name="GameSaveLudusaviInstalled" xml:space="preserve"><value>Ludusavi {0} está instalado en los datos locales de la aplicación.</value></data>
+  <data name="GameSaveLudusaviNotInstalled" xml:space="preserve"><value>Ludusavi es opcional y todavía no se ha descargado.</value></data>
+  <data name="GameSaveLudusaviInstallConsent" xml:space="preserve"><value>¿Descargar Ludusavi {0} (hasta {1} MiB) desde su versión oficial de GitHub? LauncherLess comprobará el SHA-256 fijado y guardará la herramienta en los datos locales.</value></data>
+  <data name="GameSaveLudusaviManifestConsent" xml:space="preserve"><value>¿Descargar o actualizar las definiciones de guardados de Ludusavi? Esto usa la red. No se suben guardados y la sincronización en la nube continúa desactivada.</value></data>
+  <data name="GameSaveLudusaviManifestUpdated" xml:space="preserve"><value>Se actualizaron las definiciones de guardados de Ludusavi.</value></data>
+  <data name="GameSaveLudusaviManifestFailed" xml:space="preserve"><value>Ludusavi no pudo actualizar las definiciones de guardados.</value></data>
+  <data name="GameSaveLudusaviCandidatesTitle" xml:space="preserve"><value>Coincidencias de Ludusavi</value></data>
+  <data name="GameSaveLudusaviExitCode" xml:space="preserve"><value>Código de salida de Ludusavi: {0}</value></data>
+  <data name="GameSaveLudusaviRegistryRequired" xml:space="preserve"><value>Revisa la definición y permite expresamente las entradas del Registro antes de crear una copia con Ludusavi.</value></data>
+  <data name="GameSaveLudusaviPreviewTitle" xml:space="preserve"><value>Revisar copia de Ludusavi</value></data>
+  <data name="GameSaveLudusaviPreviewDisclosure" xml:space="preserve"><value>Revisa abajo las entradas de archivos y del Registro. La vista previa no escribe guardados. Confirma para copiar este juego localmente; la sincronización en la nube está desactivada.</value></data>
+  <data name="GameSaveLudusaviBackupCompleted" xml:space="preserve"><value>Ludusavi {0} terminó la copia local de este juego.</value></data>
 </root>
