@@ -122,7 +122,6 @@ public sealed partial class ControllerWindow : Window
         if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged += PersonalMediaCatalogChanged;
         if (_personalMediaCatalog is not null) _personalCaptureThumbnails = new PersonalMediaThumbnailService(store);
         Closed += (_, _) => { if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged -= PersonalMediaCatalogChanged; DisposeSteamTrailerPreview(); _videoPlayback?.Close(); };
-        InitializeConsoleMediaGallery();
         InitializeSteamTrailerPreview();
         _vm.MediaPolicy.Changed += MediaPolicy_Changed;
         _vm.MediaJobs.JobsChanged += MediaJobs_Changed;
@@ -337,7 +336,6 @@ public sealed partial class ControllerWindow : Window
                 _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
             }
             _closed = true; AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; _consoleSimilarGamesPanel = null; _consoleSimilarGamesGameId = null; _consoleNewsPanel = null; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
-            DisposeConsoleMediaGallery();
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
