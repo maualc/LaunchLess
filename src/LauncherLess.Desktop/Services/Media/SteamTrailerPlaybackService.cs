@@ -17,6 +17,16 @@ public sealed class SteamTrailerPlaybackService : IDisposable
     private bool _activePreview;
     private bool _disposed;
 
+    public event Action<bool>? PreviewVisibilityChanged
+    {
+        add => _playback.TrailerPreviewVisibilityChanged += value;
+        remove => _playback.TrailerPreviewVisibilityChanged -= value;
+    }
+
+    public bool IsPreviewVisible => _playback.IsTrailerPreviewVisible;
+
+    public void SetPreviewAudioEnabled(bool enabled) => _playback.SetTrailerPreviewAudioEnabled(enabled);
+
     public SteamTrailerPlaybackService(LibraryStore store, MediaPolicyService policy, MediaWorkQueue jobs,
         VideoPlaybackService playback, SteamStoreTrailerProvider? provider = null)
     {

@@ -86,8 +86,6 @@ public sealed partial class ControllerWindow : Window
     private string _localBackgroundX = "0";
     private string _localBackgroundY = "0";
     private ImageSource? _localBackgroundImage;
-    private string _pinnedHomeGamesJson = "[]";
-    private IReadOnlyList<string> _pinnedHomeGameIds = [];
     private IReadOnlyList<string> _navigationOrder = NavigationSections;
     private ControllerAppearanceDraft? _appearanceDraft;
     private ImageSource? _appearanceOriginalLocalImage;
@@ -120,9 +118,10 @@ public sealed partial class ControllerWindow : Window
         _storefrontView = storefronts;
         _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store); _mediaGalleryService = mediaGalleryService; _personalMediaCatalog = personalMediaCatalog; _videoPlayback = videoPlayback; _steamTrailerPlayback = steamTrailerPlayback; _youtubeTrailerEmbed = youtubeTrailerEmbed;
         InitializeControllerAudioIntegration();
+        if (_steamTrailerPlayback is not null) _steamTrailerPlayback.PreviewVisibilityChanged += HomeTrailerPreviewVisibilityChanged;
         if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged += PersonalMediaCatalogChanged;
         if (_personalMediaCatalog is not null) _personalCaptureThumbnails = new PersonalMediaThumbnailService(store);
-        Closed += (_, _) => { if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged -= PersonalMediaCatalogChanged; DisposeSteamTrailerPreview(); _youtubeTrailerEmbed?.Stop(); _videoPlayback?.Close(); };
+        Closed += (_, _) => { if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged -= PersonalMediaCatalogChanged; if (_steamTrailerPlayback is not null) _steamTrailerPlayback.PreviewVisibilityChanged -= HomeTrailerPreviewVisibilityChanged; DisposeSteamTrailerPreview(); _youtubeTrailerEmbed?.Stop(); _videoPlayback?.Close(); };
         InitializeSteamTrailerPreview();
         _vm.MediaPolicy.Changed += MediaPolicy_Changed;
         _vm.MediaJobs.JobsChanged += MediaJobs_Changed;
@@ -290,8 +289,6 @@ public sealed partial class ControllerWindow : Window
                 _localBackgroundY = NormalizeBackgroundOffset(await _store.GetPreferenceAsync("controller.background.localY"));
                 _localBackgroundImage = await LoadConsoleBackgroundImageAsync(_localBackgroundPath);
                 _localBackground.Source = _localBackgroundImage;
-                _pinnedHomeGamesJson = await _store.GetPreferenceAsync(ControllerHomeLayoutService.PinnedGamesPreference) ?? "[]";
-                _pinnedHomeGameIds = ControllerHomeLayoutService.ReadPinnedGameIds(_pinnedHomeGamesJson);
                 _navigationOrder = ControllerNavigationOrder.Normalize(await _store.GetPreferenceAsync(ControllerAppearancePreferences.NavigationOrderPreference), NavigationSections);
                 ApplyNavigationOrder(_navigationOrder);
                 var savedParticles = await _store.GetPreferenceAsync("controller.background.particles");
@@ -681,13 +678,11 @@ public sealed partial class ControllerWindow : Window
                 else
                 {
                     var previousOrder = _screen == "Inicio"
-                        ? _games.OrderByDescending(game => game.LastPlayedAtUtc.HasValue).ThenByDescending(game => game.LastPlayedAtUtc)
-                            .ThenByDescending(game => game.PlaytimeSeconds).ThenBy(game => game.Title).Take(11).ToArray()
+                        ? OrderHomeGames(_games).Take(11).ToArray()
                         : _games.ToArray();
                     var oldIndex = Array.FindIndex(previousOrder, game => game.Id == openDetail.Id);
                     var nextOrder = _screen == "Inicio"
-                        ? result.OrderByDescending(game => game.LastPlayedAtUtc.HasValue).ThenByDescending(game => game.LastPlayedAtUtc)
-                            .ThenByDescending(game => game.PlaytimeSeconds).ThenBy(game => game.Title).Take(11).ToArray()
+                        ? OrderHomeGames(result).Take(11).ToArray()
                         : result.ToArray();
                     _detail = null;
                     _achievementPage = false;
@@ -773,15 +768,16 @@ public sealed partial class ControllerWindow : Window
     private List<Game> GetVisibleGames(string screen)
     {
         if (screen == "Inicio")
-        {
-            var recent = _games.OrderByDescending(game => game.LastPlayedAtUtc.HasValue)
-                .ThenByDescending(game => game.LastPlayedAtUtc)
-                .ThenByDescending(game => game.PlaytimeSeconds)
-                .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase);
-            return ControllerHomeLayoutService.OrderForHome(recent, _pinnedHomeGamesJson, 11).ToList();
-        }
+            return OrderHomeGames(_games).Take(11).ToList();
         return _games;
     }
+
+    private static IOrderedEnumerable<Game> OrderHomeGames(IEnumerable<Game> games) => games
+        .OrderByDescending(game => game.IsFavorite)
+        .ThenByDescending(game => game.LastPlayedAtUtc.HasValue)
+        .ThenByDescending(game => game.LastPlayedAtUtc)
+        .ThenByDescending(game => game.PlaytimeSeconds)
+        .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase);
 
     private void ScheduleAccessibilityAppearance()
     {
@@ -969,7 +965,7 @@ public sealed partial class ControllerWindow : Window
             _homeInfo.HorizontalAlignment = HorizontalAlignment.Left;
             _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White);
             _body.Children.Add(_homeInfo);
-            _body.Children.Add(_homeScreenshots);
+            _body.Children.Add(CreateHomeScreenshotsPanel());
             AddConsoleNewsBand();
         }
         var chosen = _covers.FirstOrDefault(c => (long)c.Tag == _focusedGame) ?? _covers[0];
@@ -1367,13 +1363,6 @@ public sealed partial class ControllerWindow : Window
         var panel = new StackPanel();
         if (detailActionsOnly)
         {
-            panel.Children.Add(AsyncButton(game.IsHidden ? "Show in library" : "Hide game", async () =>
-            {
-                _vm.SelectedGame = game;
-                await _vm.ToggleHiddenCommand.ExecuteAsync();
-                Dismiss();
-                await ReloadAsync();
-            }));
             panel.Children.Add(Button("Edit on desktop", () =>
             {
                 _vm.SelectedGame = game;
@@ -1388,42 +1377,13 @@ public sealed partial class ControllerWindow : Window
             return;
         }
 
-        panel.Children.Add(AsyncButton("Ver descripción", async () =>
-        {
-            var metadata = await _store.GetMetadataSnapshotAsync(game.Id);
-            var description = metadata.GetDisplayValue(GameMetadataField.Description);
-            Dismiss();
-            ShowFullDescription(game.Title, description.Length > 0 ? description : LocalizationService.Translate("Descripción no disponible."));
-        }));
         panel.Children.Add(Button("Ver ficha y copias", () => { Dismiss(); SaveCurrentViewPosition(); _detail = game; Render(); }));
         panel.Children.Add(AsyncButton(game.IsFavorite ? "Quitar favorito" : "Añadir favorito", async () => { _vm.SelectedGame = game; await _vm.ToggleFavoriteCommand.ExecuteAsync(); Dismiss(); await ReloadAsync(); }));
-        panel.Children.Add(AsyncButton(game.IsHidden ? "Mostrar" : "Ocultar", async () => { _vm.SelectedGame = game; await _vm.ToggleHiddenCommand.ExecuteAsync(); Dismiss(); await ReloadAsync(); }));
-        if (_pinnedHomeGameIds.Contains(game.StableId ?? "", StringComparer.OrdinalIgnoreCase))
-        {
-            panel.Children.Add(AsyncButton("Quitar de Inicio", async () => await UpdatePinnedHomeGamesAsync(game.StableId!, toggle: true)));
-            panel.Children.Add(AsyncButton("Mover hacia arriba en Inicio", async () => await UpdatePinnedHomeGamesAsync(game.StableId!, direction: -1)));
-            panel.Children.Add(AsyncButton("Mover hacia abajo en Inicio", async () => await UpdatePinnedHomeGamesAsync(game.StableId!, direction: 1)));
-        }
-        else if (game.StableId is { Length: 32 })
-            panel.Children.Add(AsyncButton("Fijar en Inicio", async () => await UpdatePinnedHomeGamesAsync(game.StableId, toggle: true)));
         panel.Children.Add(Button("Editar en escritorio", () => { _vm.SelectedGame = game; _desktop(0); _vm.EditGameCommand.Execute(null); }));
         foreach (var copy in game.Copies.Where(copy => copy.IsInstalled))
             panel.Children.Add(AsyncButton(LocalizationService.Translate("Uninstall · ") + copy.DisplayLabel,
                 async () => await ShowUninstallConfirmationAsync(game, copy)));
         ShowActionMenu(panel, anchor ?? System.Windows.Input.Keyboard.FocusedElement as FrameworkElement);
-    }
-
-    private async Task UpdatePinnedHomeGamesAsync(string stableId, bool toggle = false, int direction = 0)
-    {
-        var current = ControllerHomeLayoutService.ReadPinnedGameIds(_pinnedHomeGamesJson);
-        var updated = toggle
-            ? ControllerHomeLayoutService.TogglePinned(current, stableId)
-            : ControllerHomeLayoutService.MovePinned(current, stableId, direction);
-        _pinnedHomeGamesJson = ControllerHomeLayoutService.SerializePinnedGameIds(updated);
-        await _store.SetPreferenceAsync(ControllerHomeLayoutService.PinnedGamesPreference, _pinnedHomeGamesJson);
-        _pinnedHomeGameIds = ControllerHomeLayoutService.ReadPinnedGameIds(_pinnedHomeGamesJson);
-        Dismiss();
-        if (_screen == "Inicio") { _lastSignature = ""; await ReloadAsync(); }
     }
 
     private void ShowDetailUninstallOptions(Game game, IReadOnlyList<GameCopy> installedCopies)
@@ -1674,6 +1634,7 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Search && _modal is null) { Search(); return; }
         if (action == ControllerAction.Context && _modal is null) { if (_screen is ("Inicio" or "Biblioteca") && _focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game); return; }
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
+        if (_modal is null && action == ControllerAction.Up && ReturnHomeActionFocusToGame(focused)) return;
         if (_modal is null && action == ControllerAction.Up && ReturnHomeScreenshotFocusToActions(focused)) return;
         if (_modal is null && (action is ControllerAction.Left or ControllerAction.Right)
             && MoveHomeScreenshotFocus(focused, action == ControllerAction.Right)) return;

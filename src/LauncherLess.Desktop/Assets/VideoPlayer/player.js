@@ -105,6 +105,7 @@
       video.removeAttribute("src");
       video.load();
       video.muted = typeof command.muted === "boolean" ? command.muted : false;
+      video.volume = Number.isFinite(command.volume) ? Math.min(1, Math.max(0, command.volume)) : 1;
       if (typeof command.streamUri === "string") {
         if ((!isApprovedSteamManifest(command.streamUri) && !isApprovedOfflineManifest(command.streamUri)) || !window.dashjs) {
           state("failed");

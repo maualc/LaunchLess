@@ -550,6 +550,17 @@ public sealed partial class ControllerWindow
         AutomationProperties.SetName(button, LocalizationService.Translate(capability.Label));
     }
 
+    private bool ReturnHomeActionFocusToGame(FrameworkElement? focused)
+    {
+        if (_screen != "Inicio" || _detail is not null
+            || focused is not Button { Tag: "console-play" or "console-game-actions" }
+            || _focusedGame is not { } gameId) return false;
+        var cover = _covers.FirstOrDefault(item => item.Tag is long id && id == gameId && item.IsVisible);
+        if (cover is null || !cover.Focus()) return false;
+        BringConsoleFocusIntoView(cover);
+        return true;
+    }
+
     private async Task ToggleDetailFavoriteAsync(Game game, int generation)
     {
         _vm.SelectedGame = game;

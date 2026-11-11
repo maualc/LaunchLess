@@ -683,8 +683,6 @@ public sealed partial class ControllerWindow
         _localBackgroundY = NormalizeBackgroundOffset(await _store.GetPreferenceAsync("controller.background.localY"));
         _localBackgroundImage = await LoadConsoleBackgroundImageAsync(_localBackgroundPath);
         _localBackground.Source = _localBackgroundImage;
-        _pinnedHomeGamesJson = await _store.GetPreferenceAsync(ControllerHomeLayoutService.PinnedGamesPreference) ?? "[]";
-        _pinnedHomeGameIds = ControllerHomeLayoutService.ReadPinnedGameIds(_pinnedHomeGamesJson);
         _navigationOrder = ControllerNavigationOrder.Normalize(await _store.GetPreferenceAsync(ControllerAppearancePreferences.NavigationOrderPreference), NavigationSections);
         ApplyNavigationOrder(_navigationOrder);
         _labels = NormalizeControllerLabels(await _store.GetPreferenceAsync("controller.labels"));

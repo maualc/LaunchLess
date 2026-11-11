@@ -9,7 +9,9 @@ public sealed class VideoPlaybackService : IDisposable
     private VideoPlayerWindow? _window;
     private VideoPlayerWindow? _trailerWindow;
     private bool _trailerPreview;
+    private bool _trailerPreviewVisible;
     private bool _embeddedPreview;
+    private IDisposable? _trailerAudioSuspension;
     private bool _disposed;
     private readonly AudioPlaybackCoordinator? _audio;
 
@@ -18,6 +20,8 @@ public sealed class VideoPlaybackService : IDisposable
     public VideoPlayerWindow? ActiveWindow => _window;
     public bool IsWindowActive => _window is { IsVisible: true, IsActive: true };
     internal bool IsTrailerPreviewActive => _trailerWindow is not null && _trailerPreview;
+    internal bool IsTrailerPreviewVisible => _trailerWindow is not null && _trailerPreview && _trailerPreviewVisible;
+    public event Action<bool>? TrailerPreviewVisibilityChanged;
 
     public async Task PlayAsync(MediaAsset selected, IReadOnlyList<MediaAsset> collection, Window owner)
     {
@@ -64,6 +68,27 @@ public sealed class VideoPlaybackService : IDisposable
         return window.HandleControllerAction(action);
     }
 
+    public void SetTrailerPreviewAudioEnabled(bool enabled)
+    {
+        var window = _trailerWindow;
+        if (window is null || !_trailerPreview) return;
+        void Apply()
+        {
+            if (ReferenceEquals(_trailerWindow, window) && _trailerPreview)
+            {
+                if (enabled) _trailerAudioSuspension ??= _audio?.SuspendForVideo();
+                window.SetTrailerPreviewAudioEnabled(enabled);
+                if (!enabled)
+                {
+                    _trailerAudioSuspension?.Dispose();
+                    _trailerAudioSuspension = null;
+                }
+            }
+        }
+        if (window.Dispatcher.CheckAccess()) Apply();
+        else window.Dispatcher.BeginInvoke(new Action(Apply));
+    }
+
     public async Task PlayTrailerStreamAsync(IReadOnlyList<VideoPlaybackItem> playlist, Window owner,
         bool preview, bool muted, CancellationToken cancellationToken)
     {
@@ -87,7 +112,12 @@ public sealed class VideoPlaybackService : IDisposable
             window.Owner = owner;
             _window = _trailerWindow = window;
             _trailerPreview = preview;
+            SetTrailerPreviewVisible(false);
             _embeddedPreview = preview && owner is ControllerWindow;
+            window.FirstFrameDisplayed += (_, _) =>
+            {
+                if (preview && ReferenceEquals(_trailerWindow, window)) SetTrailerPreviewVisible(true);
+            };
             if (_embeddedPreview)
             {
                 surface = window.DetachBackgroundSurface();
@@ -102,11 +132,12 @@ public sealed class VideoPlaybackService : IDisposable
                     _trailerWindow = null;
                     _trailerPreview = false;
                     _embeddedPreview = false;
+                    SetTrailerPreviewVisible(false);
                 }
                 closed.TrySetResult(true);
             };
             if (!_embeddedPreview) window.Show();
-            _ = window.OpenAsync(playlist, 0, muted);
+            _ = window.OpenAsync(playlist, 0, muted, preview ? .35 : 1);
         }, DispatcherPriority.Normal, cancellationToken);
 
         using var registration = cancellationToken.Register(() =>
@@ -140,6 +171,7 @@ public sealed class VideoPlaybackService : IDisposable
             if (ReferenceEquals(_window, window)) _window = null;
             _trailerPreview = false;
             _embeddedPreview = false;
+            SetTrailerPreviewVisible(false);
         }
         if (window.Dispatcher.CheckAccess()) CloseWindow();
         else window.Dispatcher.BeginInvoke(new Action(CloseWindow));
@@ -151,6 +183,7 @@ public sealed class VideoPlaybackService : IDisposable
         _window = null;
         _trailerWindow = null;
         _trailerPreview = false;
+        SetTrailerPreviewVisible(false);
         _embeddedPreview = false;
         if (window is not null) window.Close();
     }
@@ -163,6 +196,7 @@ public sealed class VideoPlaybackService : IDisposable
         {
             _trailerWindow = null;
             _trailerPreview = false;
+            SetTrailerPreviewVisible(false);
             _embeddedPreview = false;
         }
         if (window is not null) window.Close();
@@ -173,5 +207,17 @@ public sealed class VideoPlaybackService : IDisposable
         if (_disposed) return;
         _disposed = true;
         Close();
+    }
+
+    private void SetTrailerPreviewVisible(bool visible)
+    {
+        if (!visible)
+        {
+            _trailerAudioSuspension?.Dispose();
+            _trailerAudioSuspension = null;
+        }
+        if (_trailerPreviewVisible == visible) return;
+        _trailerPreviewVisible = visible;
+        TrailerPreviewVisibilityChanged?.Invoke(visible);
     }
 }

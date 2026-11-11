@@ -52,7 +52,8 @@ internal static partial class Program
             var image = (Image)((Border)row.Children[0]).Child;
             var body = (StackPanel)typeof(ControllerWindow).GetField("_body", flags)!.GetValue(window)!;
             var info = (StackPanel)typeof(ControllerWindow).GetField("_homeInfo", flags)!.GetValue(window)!;
-            Check(image.Source is BitmapSource && body.Children.IndexOf(strip) == body.Children.IndexOf(info) + 1,
+            Check(image.Source is BitmapSource && strip.Parent is Grid screenshotPanel
+                && body.Children.IndexOf(screenshotPanel) == body.Children.IndexOf(info) + 1,
                 "La captura Steam aparece en la fila situada debajo de los logros de Inicio");
             window.UpdateLayout();
             var viewport = (ScrollViewer)typeof(ControllerWindow).GetField("_bodyScroll", flags)!.GetValue(window)!;
@@ -64,6 +65,11 @@ internal static partial class Program
             typeof(ControllerWindow).GetMethod("PreviewGame", flags)!.Invoke(window, [next]);
             Check(strip.Visibility == Visibility.Collapsed && strip.Content is null,
                 "Al cambiar a otro juego desaparecen las capturas anteriores");
+            var render = typeof(ControllerWindow).GetMethod("Render", flags, null, Type.EmptyTypes, null)!;
+            render.Invoke(window, null);
+            render.Invoke(window, null);
+            Check(strip.Parent is Grid currentPanel && body.Children.Contains(currentPanel),
+                "Inicio conserva la fila de capturas al redibujarse repetidamente");
         }
         finally { window.Close(); }
     }

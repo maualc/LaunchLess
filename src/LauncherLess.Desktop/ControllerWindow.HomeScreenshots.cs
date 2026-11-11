@@ -37,6 +37,72 @@ public sealed partial class ControllerWindow
     private readonly HashSet<string> _homeScreenshotAnimatedAssetIds = new(StringComparer.Ordinal);
     private CancellationTokenSource? _homeScreenshotsCancellation;
     private bool _homeScreenshotInputBound;
+    private Button? _homeTrailerAudioButton;
+    private bool _homeTrailerPreviewVisible;
+    private bool _homeTrailerAudioEnabled;
+
+    private UIElement CreateHomeScreenshotsPanel()
+    {
+        var panel = new Grid();
+        panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var controls = new Grid { Margin = new Thickness(22, 0, 22, 0) };
+        var button = Button(_homeTrailerAudioEnabled ? "Mute" : "Unmute", ToggleHomeTrailerAudio);
+        button.Tag = "home-trailer-audio";
+        button.Width = 48;
+        button.MinWidth = 48;
+        button.MinHeight = 48;
+        button.Padding = new Thickness(8);
+        button.Margin = new Thickness(0);
+        button.HorizontalAlignment = HorizontalAlignment.Right;
+        button.VerticalAlignment = VerticalAlignment.Center;
+        button.Background = Brushes.Transparent;
+        button.Visibility = _homeTrailerPreviewVisible ? Visibility.Visible : Visibility.Collapsed;
+        _homeTrailerAudioButton = button;
+        UpdateHomeTrailerAudioButton();
+        controls.Children.Add(button);
+        panel.Children.Add(controls);
+
+        if (_homeScreenshots.Parent is Panel previousPanel)
+            previousPanel.Children.Remove(_homeScreenshots);
+        Grid.SetRow(_homeScreenshots, 1);
+        panel.Children.Add(_homeScreenshots);
+        return panel;
+    }
+
+    private void HomeTrailerPreviewVisibilityChanged(bool visible)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => HomeTrailerPreviewVisibilityChanged(visible)));
+            return;
+        }
+
+        _homeTrailerPreviewVisible = visible && _screen == "Inicio" && _detail is null;
+        if (!visible) _homeTrailerAudioEnabled = false;
+        if (_homeTrailerAudioButton is not { } button) return;
+        button.Visibility = _homeTrailerPreviewVisible ? Visibility.Visible : Visibility.Collapsed;
+        UpdateHomeTrailerAudioButton();
+    }
+
+    private void ToggleHomeTrailerAudio()
+    {
+        if (!_homeTrailerPreviewVisible) return;
+        _homeTrailerAudioEnabled = !_homeTrailerAudioEnabled;
+        _steamTrailerPlayback?.SetPreviewAudioEnabled(_homeTrailerAudioEnabled);
+        UpdateHomeTrailerAudioButton();
+    }
+
+    private void UpdateHomeTrailerAudioButton()
+    {
+        if (_homeTrailerAudioButton is not { } button) return;
+        var icon = ControllerIcons.Create(_homeTrailerAudioEnabled ? "Unmuted" : "Muted", 24);
+        icon.SetResourceReference(Shape.StrokeProperty, "TextBrush");
+        button.Content = icon;
+        var label = LocalizationService.Translate(_homeTrailerAudioEnabled ? "Mute" : "Unmute");
+        AutomationProperties.SetName(button, label);
+    }
 
     private void BindHomeScreenshotInput()
     {

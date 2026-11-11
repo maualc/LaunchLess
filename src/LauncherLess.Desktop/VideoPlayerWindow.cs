@@ -87,6 +87,7 @@ public sealed class VideoPlayerWindow : Window
 
     public VideoPlaybackState PlaybackState => _states.State;
     public bool HasDisplayedFirstFrame => _states.HasFirstFrame;
+    internal event EventHandler? FirstFrameDisplayed;
     public bool OffersExternalPlayback => _failurePanel.Visibility == Visibility.Visible;
     public string? ActivePlaybackId => _states.PlaybackId;
     public double DurationSeconds => _durationSeconds;
@@ -255,13 +256,15 @@ public sealed class VideoPlayerWindow : Window
         button.FontSize = _consoleMode ? 16 : 13;
     }
 
-    public async Task OpenAsync(IReadOnlyList<VideoPlaybackItem> playlist, int selectedIndex, bool muted = false)
+    public async Task OpenAsync(IReadOnlyList<VideoPlaybackItem> playlist, int selectedIndex, bool muted = false,
+        double initialVolume = 1)
     {
         if (_disposed || playlist.Count == 0 || selectedIndex < 0 || selectedIndex >= playlist.Count) return;
         _playlist = playlist;
         _index = selectedIndex;
         _current = _playlist[_index];
         _muted = muted;
+        _volumeValue = double.IsFinite(initialVolume) ? Math.Clamp(initialVolume, 0, 1) : 1;
         _startupFailureDetail = null;
         _approved[_current.PlaybackId] = _current;
         _states.Begin(_current.PlaybackId);
@@ -286,7 +289,7 @@ public sealed class VideoPlayerWindow : Window
             var current = _current;
             if (_disposed || current is null || current.PlaybackId != _states.PlaybackId) return;
             PostCommand(new VideoPlaybackHostCommand("load", current.PlaybackId, current.DisplayName,
-                Muted: _muted, StreamUri: current.StreamUri?.AbsoluteUri));
+                Volume: _volumeValue, Muted: _muted, StreamUri: current.StreamUri?.AbsoluteUri));
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception error)
@@ -542,6 +545,7 @@ public sealed class VideoPlayerWindow : Window
                     _placeholder.Visibility = Visibility.Collapsed;
                     _failurePanel.Visibility = Visibility.Collapsed;
                     UpdateControls();
+                    FirstFrameDisplayed?.Invoke(this, EventArgs.Empty);
                 }
                 break;
             case "metadata":
@@ -653,6 +657,17 @@ public sealed class VideoPlayerWindow : Window
         if (_current is not null) PostCommand(new VideoPlaybackHostCommand("mute", _current.PlaybackId, Muted: muted));
         _mute.Content = T(muted ? "Unmute" : "Mute");
         AutomationProperties.SetName(_mute, T(muted ? "Unmute" : "Mute"));
+    }
+
+    internal void SetTrailerPreviewAudioEnabled(bool enabled)
+    {
+        if (_disposed || _current is null) return;
+        _volumeValue = .35;
+        _updatingControls = true;
+        _volume.Value = _volumeValue;
+        _updatingControls = false;
+        PostCommand(new VideoPlaybackHostCommand("volume", _current.PlaybackId, Volume: _volumeValue));
+        SetMuted(!enabled);
     }
 
     private void ToggleFullscreen()
