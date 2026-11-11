@@ -34,6 +34,8 @@ public sealed class YouTubeTrailerService : INotifyPropertyChanged, IDisposable
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+    public int SelectionVersion => Volatile.Read(ref _selectionGeneration);
+    public bool IsCurrentSelection(long gameId, int version) => !_disposed && _selectedGameId == gameId && SelectionVersion == version;
     public bool HasSelectedTrailer => _videoId is not null;
     public string SelectedTrailerLabel => HasSelectedTrailer
         ? LocalizationService.Format("YouTubeTrailerAssigned", _videoId!)
@@ -121,6 +123,19 @@ public sealed class YouTubeTrailerService : INotifyPropertyChanged, IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         if (_disposed || (selectedAtStart && generation != Volatile.Read(ref _selectionGeneration))) return false;
         return OpenVideo(videoId);
+    }
+
+    public async Task<bool> OpenSearchCandidateAsync(long gameId, int selectionVersion, string videoId,
+        CancellationToken cancellationToken = default)
+    {
+        _ = CreateWatchUri(videoId);
+        if (!IsCurrentSelection(gameId, selectionVersion)) return false;
+        if (!string.Equals(await _store.GetPreferenceAsync(YouTubeTrailerSearch.ConsentPreference, cancellationToken), "true", StringComparison.Ordinal))
+            throw new YouTubeConsentRequiredException();
+        await _policy.EnsureAllowedAsync(GameMediaKind.Trailer, MediaNetworkOperation.Streaming,
+            MediaRequestTrigger.Manual, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return IsCurrentSelection(gameId, selectionVersion) && OpenVideo(videoId);
     }
 
     public void FinishExternalPlayback()

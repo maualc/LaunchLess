@@ -4476,7 +4476,33 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="AudioClearGameTrack" xml:space="preserve"><value>Use the general playlist for this game</value></data>
   <data name="AudioSettingsSaveFailed" xml:space="preserve"><value>Audio settings could not be saved.</value></data>
   <data name="YouTubeTrailerTitle" xml:space="preserve"><value>YouTube trailer</value></data>
-  <data name="YouTubeTrailerDescription" xml:space="preserve"><value>Assign an optional video link. LauncherLess opens it in your browser; it does not search for or download YouTube videos.</value></data>
+  <data name="YouTubeTrailerDescription" xml:space="preserve"><value>Choose a video link or search YouTube with your own API key. Videos open in your browser and are not downloaded.</value></data>
+  <data name="YouTubeSearchButton" xml:space="preserve"><value>Search YouTube</value></data>
+  <data name="YouTubeSearchTitle" xml:space="preserve"><value>Find a YouTube trailer</value></data>
+  <data name="YouTubeSearchReview" xml:space="preserve"><value>YouTube results. Review the title and channel: they may be unrelated to this game. Selecting opens your browser; add a link manually to keep it.</value></data>
+  <data name="YouTubeSearchSelect" xml:space="preserve"><value>Open selected video</value></data>
+  <data name="YouTubeSearchEmpty" xml:space="preserve"><value>No videos were found.</value></data>
+  <data name="YouTubeSearchFailed" xml:space="preserve"><value>YouTube search could not be completed. Check your key, quota and connection.</value></data>
+  <data name="YouTubeKeyTitle" xml:space="preserve"><value>YouTube Data API key</value></data>
+  <data name="YouTubeKeyDescription" xml:space="preserve"><value>Optional: provide your own YouTube Data API key to search. It is encrypted for your Windows account and sent to Google only when you search.</value></data>
+  <data name="YouTubeKeyConfigured" xml:space="preserve"><value>A key is saved on this PC.</value></data>
+  <data name="YouTubeKeyMissing" xml:space="preserve"><value>No key is saved; direct video links still work.</value></data>
+  <data name="YouTubeKeyMissingPrompt" xml:space="preserve"><value>Save a YouTube Data API key in Media settings to search. Open settings now?</value></data>
+  <data name="YouTubeKeyMissingConsole" xml:space="preserve"><value>Save a YouTube Data API key in desktop Media settings to search.</value></data>
+  <data name="YouTubeKeySaveFailed" xml:space="preserve"><value>The key could not be saved or removed.</value></data>
+  <data name="YouTubeRemoveKey" xml:space="preserve"><value>Remove key</value></data>
+  <data name="YouTubePrivacyTitle" xml:space="preserve"><value>YouTube search terms and privacy</value></data>
+  <data name="YouTubePrivacyText" xml:space="preserve"><value>LauncherLess uses YouTube API Services for this optional search. When you search, the game title and your API key are sent to Google; Google also receives connection information under its privacy policy. The key is encrypted for your Windows account on this PC. Search results are held in memory only while selecting a video. A video link you enter manually is saved with the game until you remove it.&#10;&#10;You may remove the key, revoke search consent and remove a game's selected link in LauncherLess. This does not delete data from YouTube; use YouTube to manage that data. Opening a video uses your browser and YouTube's service, which may use cookies and show ads. LauncherLess does not request your YouTube password.&#10;&#10;By choosing Agree and enable, you agree to the YouTube Terms of Service and this notice.</value></data>
+  <data name="YouTubeTermsLink" xml:space="preserve"><value>YouTube Terms of Service</value></data>
+  <data name="YouTubeGooglePrivacyLink" xml:space="preserve"><value>Google Privacy Policy</value></data>
+  <data name="YouTubeConsentAgree" xml:space="preserve"><value>Agree and enable</value></data>
+  <data name="YouTubeConsentReview" xml:space="preserve"><value>Review terms and privacy</value></data>
+  <data name="YouTubeConsentRevoke" xml:space="preserve"><value>Disable YouTube search</value></data>
+  <data name="YouTubeConsentEnabled" xml:space="preserve"><value>YouTube search consent is enabled.</value></data>
+  <data name="YouTubeConsentDisabled" xml:space="preserve"><value>Review and accept the notice before using YouTube search.</value></data>
+  <data name="YouTubeConsentRequired" xml:space="preserve"><value>Review and accept the YouTube terms and privacy notice in Media settings before searching.</value></data>
+  <data name="YouTubeConsentConsole" xml:space="preserve"><value>Review and accept the YouTube terms and privacy notice in desktop Media settings before searching.</value></data>
+  <data name="YouTubeConsentSaveFailed" xml:space="preserve"><value>The search consent setting could not be saved.</value></data>
   <data name="YouTubeTrailerSet" xml:space="preserve"><value>Set or edit link</value></data>
   <data name="YouTubeTrailerOpen" xml:space="preserve"><value>Open in YouTube</value></data>
   <data name="YouTubeTrailerClear" xml:space="preserve"><value>Remove link</value></data>

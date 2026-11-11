@@ -4476,7 +4476,33 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="AudioClearGameTrack" xml:space="preserve"><value>Usar la lista general para este juego</value></data>
   <data name="AudioSettingsSaveFailed" xml:space="preserve"><value>No se pudieron guardar los ajustes de audio.</value></data>
   <data name="YouTubeTrailerTitle" xml:space="preserve"><value>Tráiler de YouTube</value></data>
-  <data name="YouTubeTrailerDescription" xml:space="preserve"><value>Asigna un enlace de vídeo opcional. LauncherLess lo abre en el navegador; no busca ni descarga vídeos de YouTube.</value></data>
+  <data name="YouTubeTrailerDescription" xml:space="preserve"><value>Elige un enlace de vídeo o busca en YouTube con tu propia clave API. Los vídeos se abren en el navegador y no se descargan.</value></data>
+  <data name="YouTubeSearchButton" xml:space="preserve"><value>Buscar en YouTube</value></data>
+  <data name="YouTubeSearchTitle" xml:space="preserve"><value>Buscar un tráiler de YouTube</value></data>
+  <data name="YouTubeSearchReview" xml:space="preserve"><value>Resultados de YouTube. Revisa el título y el canal: pueden no corresponder al juego. Al elegir se abre el navegador; para conservar un enlace, añádelo manualmente.</value></data>
+  <data name="YouTubeSearchSelect" xml:space="preserve"><value>Abrir vídeo seleccionado</value></data>
+  <data name="YouTubeSearchEmpty" xml:space="preserve"><value>No se encontraron vídeos.</value></data>
+  <data name="YouTubeSearchFailed" xml:space="preserve"><value>No se pudo completar la búsqueda. Revisa la clave, la cuota y la conexión.</value></data>
+  <data name="YouTubeKeyTitle" xml:space="preserve"><value>Clave de YouTube Data API</value></data>
+  <data name="YouTubeKeyDescription" xml:space="preserve"><value>Opcional: usa tu propia clave de YouTube Data API para buscar. Se cifra para tu cuenta de Windows y se envía a Google solo al buscar.</value></data>
+  <data name="YouTubeKeyConfigured" xml:space="preserve"><value>Hay una clave guardada en este equipo.</value></data>
+  <data name="YouTubeKeyMissing" xml:space="preserve"><value>No hay una clave guardada; los enlaces directos siguen disponibles.</value></data>
+  <data name="YouTubeKeyMissingPrompt" xml:space="preserve"><value>Guarda una clave de YouTube Data API en Ajustes de medios para buscar. ¿Abrir ajustes ahora?</value></data>
+  <data name="YouTubeKeyMissingConsole" xml:space="preserve"><value>Guarda una clave de YouTube Data API en Ajustes de medios del escritorio para buscar.</value></data>
+  <data name="YouTubeKeySaveFailed" xml:space="preserve"><value>No se pudo guardar o eliminar la clave.</value></data>
+  <data name="YouTubeRemoveKey" xml:space="preserve"><value>Eliminar clave</value></data>
+  <data name="YouTubePrivacyTitle" xml:space="preserve"><value>Condiciones y privacidad de búsqueda en YouTube</value></data>
+  <data name="YouTubePrivacyText" xml:space="preserve"><value>LauncherLess utiliza los servicios API de YouTube para esta búsqueda opcional. Al buscar, se envían a Google el título del juego y tu clave API; Google también recibe datos de conexión según su política de privacidad. La clave se cifra para tu cuenta de Windows en este equipo. Los resultados de búsqueda solo se mantienen en memoria mientras eliges. Un enlace que introduzcas manualmente se guarda con el juego hasta que lo quites.&#10;&#10;Puedes eliminar la clave, desactivar el consentimiento de búsqueda y quitar el enlace de cada juego desde LauncherLess. Esto no elimina datos de YouTube; usa YouTube para gestionarlos allí. Al abrir un vídeo se utiliza tu navegador y el servicio de YouTube, que puede usar cookies y mostrar anuncios. LauncherLess no solicita tu contraseña de YouTube.&#10;&#10;Al elegir Aceptar y activar, aceptas las Condiciones del Servicio de YouTube y este aviso.</value></data>
+  <data name="YouTubeTermsLink" xml:space="preserve"><value>Condiciones del Servicio de YouTube</value></data>
+  <data name="YouTubeGooglePrivacyLink" xml:space="preserve"><value>Política de privacidad de Google</value></data>
+  <data name="YouTubeConsentAgree" xml:space="preserve"><value>Aceptar y activar</value></data>
+  <data name="YouTubeConsentReview" xml:space="preserve"><value>Revisar condiciones y privacidad</value></data>
+  <data name="YouTubeConsentRevoke" xml:space="preserve"><value>Desactivar búsqueda en YouTube</value></data>
+  <data name="YouTubeConsentEnabled" xml:space="preserve"><value>El consentimiento para buscar en YouTube está activo.</value></data>
+  <data name="YouTubeConsentDisabled" xml:space="preserve"><value>Revisa y acepta el aviso antes de usar la búsqueda de YouTube.</value></data>
+  <data name="YouTubeConsentRequired" xml:space="preserve"><value>Revisa y acepta las condiciones y el aviso de privacidad de YouTube en Ajustes de medios antes de buscar.</value></data>
+  <data name="YouTubeConsentConsole" xml:space="preserve"><value>Revisa y acepta las condiciones y el aviso de privacidad de YouTube en Ajustes de medios del escritorio antes de buscar.</value></data>
+  <data name="YouTubeConsentSaveFailed" xml:space="preserve"><value>No se pudo guardar el consentimiento de búsqueda.</value></data>
   <data name="YouTubeTrailerSet" xml:space="preserve"><value>Asignar o editar enlace</value></data>
   <data name="YouTubeTrailerOpen" xml:space="preserve"><value>Abrir en YouTube</value></data>
   <data name="YouTubeTrailerClear" xml:space="preserve"><value>Quitar enlace</value></data>

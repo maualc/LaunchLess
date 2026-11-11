@@ -29,6 +29,7 @@
     <Resource Include="Assets/Connections/*.svg" />
     <Resource Include="Assets/Connections/amazon-games.png" />
     <Resource Include="Assets/Brand/launcherless-logo.png" />
+    <Resource Include="Assets/Brand/youtube-logo-white.png" />
     <Resource Include="Assets/Brand/launcherless.ico" />
     <Resource Include="Assets/Brand/platinum-trophy.png" />
   </ItemGroup>

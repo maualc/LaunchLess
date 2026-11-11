@@ -1260,6 +1260,8 @@ public sealed partial class ControllerWindow : Window
                 () => { Dismiss(); _ = Safe(() => OpenConsoleYouTubeTrailerAsync(musicGame)); });
             AddRow(LocalizationService.TranslateKey("YouTubeTrailerSet"), "Biblioteca",
                 () => { Dismiss(); _ = Safe(() => SetConsoleYouTubeTrailerAsync(musicGame)); });
+            AddRow(LocalizationService.TranslateKey("YouTubeSearchButton"), "Biblioteca",
+                () => { Dismiss(); _ = Safe(() => SearchConsoleYouTubeTrailerAsync(musicGame)); });
         }
         if (_vm.YouTubeTrailers.IsExternalPlaybackActive)
             AddRow(LocalizationService.TranslateKey("YouTubeTrailerFinished"), "Ajustes",

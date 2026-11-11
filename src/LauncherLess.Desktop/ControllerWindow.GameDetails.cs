@@ -274,6 +274,7 @@ public sealed partial class ControllerWindow
         favorite.Click += (_, _) => _ = Safe(() => ToggleDetailFavoriteAsync(game, generation));
         actions.Children.Add(favorite);
         var youtubeSection = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        youtubeSection.Children.Add(YouTubeBranding.CreateLogoButton());
         youtubeSection.Children.Add(RawText(LocalizationService.TranslateKey("YouTubeTrailerTitle"), 20));
         youtubeSection.Children.Add(RawText(LocalizationService.TranslateKey("YouTubeTrailerDescription"), 14));
         var youtubeAssigned = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 15, Margin = new Thickness(0, 6, 0, 0) };
@@ -287,6 +288,7 @@ public sealed partial class ControllerWindow
             { Source = _vm.YouTubeTrailers });
         youtubeSection.Children.Add(youtubeStatus);
         var youtubeButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        youtubeButtons.Children.Add(AsyncButton("YouTubeSearchButton", () => SearchConsoleYouTubeTrailerAsync(game)));
         youtubeButtons.Children.Add(AsyncButton("YouTubeTrailerSet", () => SetConsoleYouTubeTrailerAsync(game)));
         var youtubeOpen = AsyncButton("YouTubeTrailerOpen", () => OpenConsoleYouTubeTrailerAsync(game));
         youtubeOpen.SetBinding(IsEnabledProperty, new Binding(nameof(Services.Media.YouTubeTrailerService.HasSelectedTrailer))
