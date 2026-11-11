@@ -13,6 +13,7 @@ namespace LauncherLess.Desktop;
 public partial class MainWindow
 {
     private PersonalMediaCatalogService? _personalMediaCatalog;
+    private VideoPlaybackService? _videoPlaybackService;
     private PersonalCapturesView? _personalCapturesView;
     private TabItem? _personalCapturesTab;
     private Button? _personalCapturesNavigationButton;
@@ -20,11 +21,26 @@ public partial class MainWindow
     private void InitializePersonalCaptures()
     {
         _personalMediaCatalog = new PersonalMediaCatalogService(_store);
-        _personalCapturesView = new PersonalCapturesView(_store, _personalMediaCatalog);
+        _videoPlaybackService = new VideoPlaybackService();
+        _personalCapturesView = new PersonalCapturesView(_store, _personalMediaCatalog, PlayPersonalVideoAsync);
         _personalCapturesTab = new TabItem { Content = _personalCapturesView };
         MainPages.Items.Add(_personalCapturesTab);
         MainPages.SelectionChanged += PersonalCaptures_SelectionChanged;
+        _viewModel.PropertyChanged += PersonalVideoViewModel_PropertyChanged;
+        Closed += (_, _) =>
+        {
+            _viewModel.PropertyChanged -= PersonalVideoViewModel_PropertyChanged;
+            _videoPlaybackService?.Dispose();
+        };
         AddDesktopCapturesNavigation();
+    }
+
+    private Task PlayPersonalVideoAsync(MediaAsset selected, IReadOnlyList<MediaAsset> collection) =>
+        _videoPlaybackService?.PlayAsync(selected, collection, this) ?? Task.CompletedTask;
+
+    private void PersonalVideoViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.Profile)) _videoPlaybackService?.Close();
     }
 
     private void AddDesktopCapturesNavigation()

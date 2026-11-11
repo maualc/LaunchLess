@@ -21,6 +21,7 @@ public sealed class PersonalCapturesView : UserControl
     private readonly LibraryStore _store;
     private readonly PersonalMediaCatalogService _catalog;
     private readonly PersonalMediaThumbnailService _thumbnails;
+    private readonly Func<MediaAsset, IReadOnlyList<MediaAsset>, Task> _playVideo;
     private readonly ObservableCollection<CaptureRow> _rows = [];
     private readonly ObservableCollection<MediaWatchedFolder> _folders = [];
     private readonly List<(TextBlock Control, string Source)> _localizedText = [];
@@ -35,6 +36,7 @@ public sealed class PersonalCapturesView : UserControl
     private readonly Button _previous = new() { Content = T("Previous page"), MinWidth = 105 };
     private readonly Button _next = new() { Content = T("Next page"), MinWidth = 105 };
     private readonly Button _associate = new() { Content = T("Associate selected"), MinWidth = 145 };
+    private readonly Button _play = new() { Content = T("Play clip"), MinWidth = 105 };
     private readonly Button _openFile = new() { Content = T("Open file"), MinWidth = 90 };
     private readonly Button _openFolder = new() { Content = T("Open folder"), MinWidth = 100 };
     private readonly Button _remove = new() { Content = T("Remove from catalog"), MinWidth = 155 };
@@ -49,10 +51,12 @@ public sealed class PersonalCapturesView : UserControl
     private bool _rescanning;
     private bool _updatingFilters;
 
-    public PersonalCapturesView(LibraryStore store, PersonalMediaCatalogService catalog)
+    public PersonalCapturesView(LibraryStore store, PersonalMediaCatalogService catalog,
+        Func<MediaAsset, IReadOnlyList<MediaAsset>, Task> playVideo)
     {
         _store = store;
         _catalog = catalog;
+        _playVideo = playVideo;
         _thumbnails = new PersonalMediaThumbnailService(store);
         BuildLayout();
         _catalog.CatalogChanged += Catalog_CatalogChanged;
@@ -65,6 +69,7 @@ public sealed class PersonalCapturesView : UserControl
         _addFolder.Click += async (_, _) => await AddFolderAsync();
         _rescan.Click += async (_, _) => await RunRescanAsync();
         _associate.Click += async (_, _) => await AssociateSelectedAsync();
+        _play.Click += async (_, _) => await PlaySelectedAsync();
         _openFile.Click += (_, _) => OpenSelectedFile();
         _openFolder.Click += (_, _) => OpenSelectedFolder();
         _remove.Click += async (_, _) => await RemoveSelectedAsync();
@@ -112,6 +117,7 @@ public sealed class PersonalCapturesView : UserControl
         associationBar.Children.Add(LocalizedText("Link selected capture to", VerticalAlignment: VerticalAlignment.Center, Margin: new Thickness(0, 0, 7, 0), Foreground: Brush("MutedBrush")));
         associationBar.Children.Add(_association);
         associationBar.Children.Add(Styled(_associate, "SecondaryButton"));
+        associationBar.Children.Add(Styled(_play, "PrimaryButton"));
         associationBar.Children.Add(Styled(_openFile, "SecondaryButton"));
         associationBar.Children.Add(Styled(_openFolder, "SecondaryButton"));
         associationBar.Children.Add(Styled(_remove, "SecondaryButton"));
@@ -323,7 +329,7 @@ public sealed class PersonalCapturesView : UserControl
     {
         if (!Dispatcher.CheckAccess()) { _ = Dispatcher.BeginInvoke(new Action(() => LocalizationService_LanguageChanged(sender, e))); return; }
         foreach (var (control, source) in _localizedText) control.Text = T(source);
-        _addFolder.Content = T("Add folder"); _rescan.Content = T("Rescan folders"); _associate.Content = T("Associate selected");
+        _addFolder.Content = T("Add folder"); _rescan.Content = T("Rescan folders"); _associate.Content = T("Associate selected"); _play.Content = T("Play clip");
         _openFile.Content = T("Open file"); _openFolder.Content = T("Open folder"); _remove.Content = T("Remove from catalog"); _excludeFile.Content = T("Exclude file");
         _previous.Content = T("Previous page"); _next.Content = T("Next page");
         var gameId = (_gameFilter.SelectedItem as GameChoice)?.Id;
@@ -370,6 +376,15 @@ public sealed class PersonalCapturesView : UserControl
         await RunActionAsync(async () => { await _catalog.AssociateAsync(selected.Entry.Asset.Id, gameId); await LoadPageAsync(); });
     }
 
+    private async Task PlaySelectedAsync()
+    {
+        if (_list.SelectedItem is not CaptureRow selected || selected.Entry.Asset.Kind != GameMediaKind.PersonalClip) return;
+        var collection = _rows.Select(row => row.Entry.Asset)
+            .Where(asset => asset.Kind == GameMediaKind.PersonalClip && asset.Availability == MediaAvailability.LocalReady)
+            .ToArray();
+        await RunActionAsync(() => _playVideo(selected.Entry.Asset, collection));
+    }
+
     private async Task RemoveSelectedAsync()
     {
         if (_list.SelectedItem is not CaptureRow selected) return;
@@ -412,6 +427,8 @@ public sealed class PersonalCapturesView : UserControl
         var selected = _list.SelectedItem is CaptureRow;
         _association.IsEnabled = selected;
         _associate.IsEnabled = selected;
+        _play.IsEnabled = _list.SelectedItem is CaptureRow { Entry.Asset.Kind: GameMediaKind.PersonalClip } clip
+            && VideoPlaybackMediaResolver.TryApprove(clip.Entry.Asset, out _, out _);
         _openFile.IsEnabled = selected;
         _openFolder.IsEnabled = selected;
         _remove.IsEnabled = selected;

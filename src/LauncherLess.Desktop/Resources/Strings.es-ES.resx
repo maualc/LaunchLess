@@ -4232,4 +4232,41 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="T_a4d50fb85403654840e0" xml:space="preserve"><value>Parcial</value></data>
   <data name="T_331551b0de4157c9abc7" xml:space="preserve"><value>Pendiente</value></data>
   <data name="T_72443bab7752bd2c0033" xml:space="preserve"><value>Explora capturas personales y clips. Los archivos originales permanecen en sus carpetas.</value></data>
+
+  <data name="T_9b00d882dd597d5c0489" xml:space="preserve"><value>Reproducir clip</value></data>
+  <data name="T_cf631351140a755c7194" xml:space="preserve"><value>Reproductor de vídeo</value></data>
+  <data name="T_2551ba1aefe2d72a5934" xml:space="preserve"><value>Preparando vídeo…</value></data>
+  <data name="T_cc61106de79a7a41d67e" xml:space="preserve"><value>Listo para reproducir</value></data>
+  <data name="T_deaf6f9d23bc24d464d8" xml:space="preserve"><value>Reproduciendo</value></data>
+  <data name="T_e159b06187d369a0615f" xml:space="preserve"><value>En pausa</value></data>
+  <data name="T_c08626d0a514a53b06a3" xml:space="preserve"><value>Cargando vídeo</value></data>
+  <data name="T_7cdc804e6996997d5992" xml:space="preserve"><value>Reproducción finalizada</value></data>
+  <data name="T_0535388758c173910ea1" xml:space="preserve"><value>Error de reproducción</value></data>
+  <data name="T_fc57dc9d392d606e025a" xml:space="preserve"><value>Barra de posición del vídeo</value></data>
+  <data name="T_b10fb966d72063f53477" xml:space="preserve"><value>Volumen</value></data>
+  <data name="T_ce558b29140955825e3d" xml:space="preserve"><value>Clip anterior</value></data>
+  <data name="T_a0df9e6a7db81f63cb23" xml:space="preserve"><value>Clip siguiente</value></data>
+  <data name="T_a57b08a480b822a0a572" xml:space="preserve"><value>Anterior</value></data>
+  <data name="T_1ff57a29d7c9d11bdf61" xml:space="preserve"><value>Siguiente</value></data>
+  <data name="T_4786f7571f3ca9bf30a9" xml:space="preserve"><value>Retroceder 10 segundos</value></data>
+  <data name="T_21e92b269dc012ab8246" xml:space="preserve"><value>Avanzar 10 segundos</value></data>
+  <data name="T_aaf9fb3b02f337fe7e00" xml:space="preserve"><value>Retroceder 10 s</value></data>
+  <data name="T_4ae6a0efa598203ef370" xml:space="preserve"><value>Avanzar 10 s</value></data>
+  <data name="T_28e237dd0541877a6623" xml:space="preserve"><value>Abrir en otro reproductor</value></data>
+  <data name="T_df6a15231bd2855ffe64" xml:space="preserve"><value>Cerrar reproductor</value></data>
+  <data name="T_436e61016e26fcb773b9" xml:space="preserve"><value>Reproducir</value></data>
+  <data name="T_8dd6857baf02685094c2" xml:space="preserve"><value>Silenciar</value></data>
+  <data name="T_ce4ee4efc5e324fcd487" xml:space="preserve"><value>Activar sonido</value></data>
+  <data name="T_674fe2acd0d5f47b4618" xml:space="preserve"><value>Pantalla completa</value></data>
+  <data name="T_897e0cf78b808eddc424" xml:space="preserve"><value>Salir de pantalla completa</value></data>
+  <data name="T_2067c11f2847ed3230db" xml:space="preserve"><value>Superficie del reproductor de vídeo</value></data>
+  <data name="T_93372570deeb02d4a281" xml:space="preserve"><value>A: reproducir o pausar · B: cerrar · izquierda/derecha: avanzar o retroceder · LB/RB: cambiar clip</value></data>
+  <data name="T_dc6878ad0e86d7d99353" xml:space="preserve"><value>No se pudo iniciar el reproductor. Comprueba que WebView2 Runtime está instalado.</value></data>
+  <data name="T_c8fa9d635bd559aa2d79" xml:space="preserve"><value>No se pudo abrir la página local del reproductor de vídeo.</value></data>
+  <data name="T_f6dd7f4f8aadc054cf55" xml:space="preserve"><value>No se pudo reproducir este vídeo. Puede usar un códec o formato no compatible.</value></data>
+  <data name="T_5f8c689a9e1d5c83b57a" xml:space="preserve"><value>El vídeo seleccionado ya no está disponible.</value></data>
+  <data name="T_0b06728de623a3163c13" xml:space="preserve"><value>Windows no pudo abrir este vídeo en otro reproductor.</value></data>
+  <data name="T_0283301cd46ef76d4831" xml:space="preserve"><value>El vídeo está tardando demasiado en iniciarse. Puedes probar otro reproductor.</value></data>
+  <data name="T_cb22bd3f0131c2da2912" xml:space="preserve"><value>El reproductor integrado no admite este formato de vídeo.</value></data>
+  <data name="T_d40b4c7e31f25b705d03" xml:space="preserve"><value>No hay clips de vídeo disponibles para reproducir.</value></data>
 </root>

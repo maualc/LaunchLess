@@ -4232,4 +4232,41 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="T_a4d50fb85403654840e0" xml:space="preserve"><value>Partial</value></data>
   <data name="T_331551b0de4157c9abc7" xml:space="preserve"><value>Pending</value></data>
   <data name="T_72443bab7752bd2c0033" xml:space="preserve"><value>Browse personal screenshots and clips. Source files stay in their original folders.</value></data>
+
+  <data name="T_9b00d882dd597d5c0489" xml:space="preserve"><value>Play clip</value></data>
+  <data name="T_cf631351140a755c7194" xml:space="preserve"><value>Video player</value></data>
+  <data name="T_2551ba1aefe2d72a5934" xml:space="preserve"><value>Preparing video…</value></data>
+  <data name="T_cc61106de79a7a41d67e" xml:space="preserve"><value>Playback ready</value></data>
+  <data name="T_deaf6f9d23bc24d464d8" xml:space="preserve"><value>Playing</value></data>
+  <data name="T_e159b06187d369a0615f" xml:space="preserve"><value>Paused</value></data>
+  <data name="T_c08626d0a514a53b06a3" xml:space="preserve"><value>Buffering</value></data>
+  <data name="T_7cdc804e6996997d5992" xml:space="preserve"><value>Ended</value></data>
+  <data name="T_0535388758c173910ea1" xml:space="preserve"><value>Playback failed</value></data>
+  <data name="T_fc57dc9d392d606e025a" xml:space="preserve"><value>Seek bar</value></data>
+  <data name="T_b10fb966d72063f53477" xml:space="preserve"><value>Volume</value></data>
+  <data name="T_ce558b29140955825e3d" xml:space="preserve"><value>Previous clip</value></data>
+  <data name="T_a0df9e6a7db81f63cb23" xml:space="preserve"><value>Next clip</value></data>
+  <data name="T_a57b08a480b822a0a572" xml:space="preserve"><value>Previous</value></data>
+  <data name="T_1ff57a29d7c9d11bdf61" xml:space="preserve"><value>Next</value></data>
+  <data name="T_4786f7571f3ca9bf30a9" xml:space="preserve"><value>Skip back 10 seconds</value></data>
+  <data name="T_21e92b269dc012ab8246" xml:space="preserve"><value>Skip forward 10 seconds</value></data>
+  <data name="T_aaf9fb3b02f337fe7e00" xml:space="preserve"><value>Back 10s</value></data>
+  <data name="T_4ae6a0efa598203ef370" xml:space="preserve"><value>Forward 10s</value></data>
+  <data name="T_28e237dd0541877a6623" xml:space="preserve"><value>Open in another player</value></data>
+  <data name="T_df6a15231bd2855ffe64" xml:space="preserve"><value>Close player</value></data>
+  <data name="T_436e61016e26fcb773b9" xml:space="preserve"><value>Play</value></data>
+  <data name="T_8dd6857baf02685094c2" xml:space="preserve"><value>Mute</value></data>
+  <data name="T_ce4ee4efc5e324fcd487" xml:space="preserve"><value>Unmute</value></data>
+  <data name="T_674fe2acd0d5f47b4618" xml:space="preserve"><value>Full screen</value></data>
+  <data name="T_897e0cf78b808eddc424" xml:space="preserve"><value>Exit full screen</value></data>
+  <data name="T_2067c11f2847ed3230db" xml:space="preserve"><value>Video playback surface</value></data>
+  <data name="T_93372570deeb02d4a281" xml:space="preserve"><value>A: play or pause · B: close · Left/Right: seek · LB/RB: change clip</value></data>
+  <data name="T_dc6878ad0e86d7d99353" xml:space="preserve"><value>The player could not start. Check that WebView2 Runtime is installed.</value></data>
+  <data name="T_c8fa9d635bd559aa2d79" xml:space="preserve"><value>The local video player page could not be opened.</value></data>
+  <data name="T_f6dd7f4f8aadc054cf55" xml:space="preserve"><value>This video could not be played. It may use an unsupported codec or format.</value></data>
+  <data name="T_5f8c689a9e1d5c83b57a" xml:space="preserve"><value>The selected video is no longer available.</value></data>
+  <data name="T_0b06728de623a3163c13" xml:space="preserve"><value>Windows could not open this video in another player.</value></data>
+  <data name="T_0283301cd46ef76d4831" xml:space="preserve"><value>The video is taking too long to start. You can try another player.</value></data>
+  <data name="T_cb22bd3f0131c2da2912" xml:space="preserve"><value>This video format is not supported by the built-in player.</value></data>
+  <data name="T_d40b4c7e31f25b705d03" xml:space="preserve"><value>No playable video clips are available.</value></data>
 </root>

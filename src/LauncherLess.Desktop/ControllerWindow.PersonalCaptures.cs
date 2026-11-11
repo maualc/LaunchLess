@@ -24,6 +24,7 @@ public partial class ControllerWindow
     private readonly ComboBox _personalCaptureGameFilter = new() { MinWidth = 250, Margin = new Thickness(0, 0, 12, 10), FontSize = 18 };
     private readonly ComboBox _personalCaptureDate = new() { MinWidth = 165, Margin = new Thickness(0, 0, 12, 10), FontSize = 18 };
     private readonly ComboBox _personalCaptureAssociate = new() { MinWidth = 280, Margin = new Thickness(0, 0, 12, 10), FontSize = 18 };
+    private readonly Button _personalCapturePlayButton = new() { Content = LocalizationService.Translate("Play clip"), MinHeight = 54, Margin = new Thickness(0, 0, 10, 10) };
     private readonly Button _personalCaptureOpenButton = new() { Content = LocalizationService.Translate("Open file"), MinHeight = 54, Margin = new Thickness(0, 0, 10, 10) };
     private readonly Button _personalCaptureFolderButton = new() { Content = LocalizationService.Translate("Open folder"), MinHeight = 54, Margin = new Thickness(0, 0, 10, 10) };
     private readonly Button _personalCaptureRemoveButton = new() { Content = LocalizationService.Translate("Remove from catalog"), MinHeight = 54, Margin = new Thickness(0, 0, 10, 10) };
@@ -39,6 +40,7 @@ public partial class ControllerWindow
 
     private void RenderPersonalCaptures()
     {
+        _personalCapturePlayButton.Content = TCapture("Play clip");
         _personalCaptureOpenButton.Content = TCapture("Open file");
         _personalCaptureFolderButton.Content = TCapture("Open folder");
         _personalCaptureRemoveButton.Content = TCapture("Remove from catalog");
@@ -91,6 +93,7 @@ public partial class ControllerWindow
         }
         if (!_personalCaptureButtonsHooked)
         {
+            _personalCapturePlayButton.Click += async (_, _) => await Safe(PlayPersonalCaptureAsync);
             _personalCaptureOpenButton.Click += (_, _) => OpenPersonalCaptureFile();
             _personalCaptureFolderButton.Click += (_, _) => OpenPersonalCaptureFolder();
             _personalCaptureRemoveButton.Click += async (_, _) => await Safe(RemovePersonalCaptureAsync);
@@ -109,7 +112,7 @@ public partial class ControllerWindow
 
         var actions = _personalCaptureActionsPanel;
         actions.Children.Clear();
-        actions.Children.Add(_personalCaptureOpenButton); actions.Children.Add(_personalCaptureFolderButton);
+        actions.Children.Add(_personalCapturePlayButton); actions.Children.Add(_personalCaptureOpenButton); actions.Children.Add(_personalCaptureFolderButton);
         actions.Children.Add(_personalCaptureRemoveButton); actions.Children.Add(_personalCaptureExcludeButton);
         _body.Children.Add(actions);
         var pager = _personalCapturePagerPanel;
@@ -303,6 +306,16 @@ public partial class ControllerWindow
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception) { SetPersonalCaptureStatus(error.Message, true); }
     }
 
+    private async Task PlayPersonalCaptureAsync()
+    {
+        if (_videoPlayback is null || _selectedPersonalCapture is null
+            || _selectedPersonalCapture.Asset.Kind != GameMediaKind.PersonalClip) return;
+        var clips = _personalCaptureItems.Select(entry => entry.Asset)
+            .Where(asset => asset.Kind == GameMediaKind.PersonalClip && asset.Availability == MediaAvailability.LocalReady)
+            .ToArray();
+        await _videoPlayback.PlayAsync(_selectedPersonalCapture.Asset, clips, this);
+    }
+
     private void OpenPersonalCaptureFolder()
     {
         if (_selectedPersonalCapture?.Asset.LocalPath is not { } path) return;
@@ -313,6 +326,9 @@ public partial class ControllerWindow
     private void UpdatePersonalCaptureActions()
     {
         var hasSelection = _selectedPersonalCapture is not null;
+        _personalCapturePlayButton.IsEnabled = _videoPlayback is not null
+            && _selectedPersonalCapture is { Asset.Kind: GameMediaKind.PersonalClip } selected
+            && VideoPlaybackMediaResolver.TryApprove(selected.Asset, out _, out _);
         _personalCaptureAssociate.IsEnabled = hasSelection;
         _personalCaptureOpenButton.IsEnabled = hasSelection; _personalCaptureFolderButton.IsEnabled = hasSelection;
         _personalCaptureRemoveButton.IsEnabled = hasSelection; _personalCaptureExcludeButton.IsEnabled = hasSelection;

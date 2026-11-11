@@ -22,7 +22,7 @@ public partial class MainWindow
         _controllerWindow = new ControllerWindow(_store, _viewModel, page =>
         {
             _controllerWindow?.Close(); _viewModel.NavigateCommand.Execute(page);
-        }, OpenTrustedOfferFromController, _storefrontView, playEntryAnimation, _mediaGalleryService, _personalMediaCatalog);
+        }, OpenTrustedOfferFromController, _storefrontView, playEntryAnimation, _mediaGalleryService, _personalMediaCatalog, _videoPlaybackService);
         _controllerWindow.Closed += (_, _) =>
         {
             _controllerWindow = null;

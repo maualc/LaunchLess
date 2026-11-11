@@ -29,6 +29,7 @@ public sealed partial class ControllerWindow : Window
     private readonly MainViewModel _vm;
     private readonly MediaGalleryService? _mediaGalleryService;
     private readonly PersonalMediaCatalogService? _personalMediaCatalog;
+    private readonly VideoPlaybackService? _videoPlayback;
     private readonly ControllerLibraryService _library;
     private readonly ControllerInputService _input;
     private readonly Action<int> _desktop;
@@ -94,13 +95,13 @@ public sealed partial class ControllerWindow : Window
     private Game? _detail;
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly CancellationTokenSource _discoveryCancellation = new();
-    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false, MediaGalleryService? mediaGalleryService = null, PersonalMediaCatalogService? personalMediaCatalog = null)
+    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false, MediaGalleryService? mediaGalleryService = null, PersonalMediaCatalogService? personalMediaCatalog = null, VideoPlaybackService? videoPlayback = null)
     {
         _storefrontView = storefronts;
-        _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store); _mediaGalleryService = mediaGalleryService; _personalMediaCatalog = personalMediaCatalog;
+        _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store); _mediaGalleryService = mediaGalleryService; _personalMediaCatalog = personalMediaCatalog; _videoPlayback = videoPlayback;
         if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged += PersonalMediaCatalogChanged;
         if (_personalMediaCatalog is not null) _personalCaptureThumbnails = new PersonalMediaThumbnailService(store);
-        Closed += (_, _) => { if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged -= PersonalMediaCatalogChanged; };
+        Closed += (_, _) => { if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged -= PersonalMediaCatalogChanged; _videoPlayback?.Close(); };
         InitializeConsoleMediaGallery();
         _vm.MediaPolicy.Changed += MediaPolicy_Changed;
         _vm.MediaJobs.JobsChanged += MediaJobs_Changed;
@@ -200,7 +201,7 @@ public sealed partial class ControllerWindow : Window
             _storefrontView.ControllerContentChanged += ScheduleAccessibilityAppearance;
         }
         _contentHost.Children.Add(_storefrontRoot);
-        _input = new(new SdlGamepadBackend()) { OwnsFocus = () => IsActive && IsVisible && !_launching && _entryOverlay is null };
+        _input = new(new SdlGamepadBackend()) { OwnsFocus = () => _videoPlayback?.IsWindowActive == true || IsActive && IsVisible && !_launching && _entryOverlay is null };
         _notice.Foreground = Brushes.White;
         UpdateControllerHints();
         _input.Action += Input;
@@ -1446,6 +1447,7 @@ public sealed partial class ControllerWindow : Window
     }
     private void Input(ControllerAction action)
     {
+        if (_videoPlayback?.HandleControllerAction(action) == true) return;
         if (HandleConsoleMediaViewerAction(action)) return;
         if (_entryOverlay is not null) return;
         var physicalConfirm = action == ControllerAction.Confirm;
@@ -1622,6 +1624,7 @@ public sealed partial class ControllerWindow : Window
     {
         if (e.PropertyName == nameof(MainViewModel.Profile))
         {
+            _videoPlayback?.Close();
             _trophyLibraryGames = null; _trophyLibraryProgress = null;
             if (!_closed && _screen == "Logros" && _detail is null && _modal is null) Render();
         }
