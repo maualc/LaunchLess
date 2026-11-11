@@ -392,8 +392,8 @@ public sealed partial class ControllerWindow
             return;
         }
         var returnFocus = System.Windows.Input.Keyboard.FocusedElement;
-        var window = new GameSaveManagerWindow(_store, _vm.GameSaveSnapshots, _vm.LudusaviTools, game,
-            () => _vm.GameLauncher.IsGameSessionActive(game.Id)) { Owner = this };
+        var window = new GameSaveManagerWindow(this, _store, _vm.GameSaveSnapshots, _vm.LudusaviTools, game,
+            () => _vm.GameLauncher.IsGameSessionActive(game.Id));
         _gameSaveWindow = window;
         window.Closed += (_, _) =>
         {

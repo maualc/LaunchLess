@@ -103,6 +103,7 @@ internal static partial class Program
         if (args.Contains("--audio")) return RunIsolatedCheckGroup("audio", RunAudioChecksAsync);
         if (args.Contains("--youtube-trailer")) return RunIsolatedCheckGroup("youtube-trailer", RunYouTubeTrailerChecksAsync);
         if (args.Contains("--game-saves")) return RunIsolatedCheckGroup("game-saves", RunGameSaveChecksAsync);
+        if (args.Contains("--game-saves-ui")) return RunGameSaveUiChecks();
         if (args.Contains("--discovery-news"))
         {
             try { RunDiscoveryNewsChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} discovery and news checks."); return 0; }

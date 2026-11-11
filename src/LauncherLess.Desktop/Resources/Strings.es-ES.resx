@@ -4564,6 +4564,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="GameSaveSnapshotCreated" xml:space="preserve"><value>Se creó una instantánea con {0} archivos ({1}).</value></data>
   <data name="GameSaveRecoverFirst" xml:space="preserve"><value>Revisa y recupera la restauración interrumpida antes de iniciar otra operación.</value></data>
   <data name="GameSaveRestoreReviewTitle" xml:space="preserve"><value>Revisar restauración de guardados</value></data>
+  <data name="GameSaveReviewDetailsLabel" xml:space="preserve"><value>Archivos afectados</value></data>
   <data name="GameSaveRestoreReviewSummary" xml:space="preserve"><value>Se añadirán {0} archivos, se reemplazarán {1} y {2} ya coinciden con la instantánea.</value></data>
   <data name="GameSaveChangeAdded" xml:space="preserve"><value>Añadir</value></data>
   <data name="GameSaveChangeReplaced" xml:space="preserve"><value>Reemplazar</value></data>

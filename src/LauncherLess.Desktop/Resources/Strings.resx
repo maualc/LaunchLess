@@ -4564,6 +4564,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="GameSaveSnapshotCreated" xml:space="preserve"><value>Saved a snapshot with {0} files ({1}).</value></data>
   <data name="GameSaveRecoverFirst" xml:space="preserve"><value>Review and recover the interrupted restore before starting another operation.</value></data>
   <data name="GameSaveRestoreReviewTitle" xml:space="preserve"><value>Review save restore</value></data>
+  <data name="GameSaveReviewDetailsLabel" xml:space="preserve"><value>Affected files</value></data>
   <data name="GameSaveRestoreReviewSummary" xml:space="preserve"><value>{0} file(s) will be added, {1} replaced, and {2} already match the snapshot.</value></data>
   <data name="GameSaveChangeAdded" xml:space="preserve"><value>Add</value></data>
   <data name="GameSaveChangeReplaced" xml:space="preserve"><value>Replace</value></data>

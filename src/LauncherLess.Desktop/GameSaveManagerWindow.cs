@@ -22,7 +22,7 @@ public sealed class GameSaveManagerWindow : Window
     private readonly Game _game;
     private readonly Func<bool> _isGameActive;
     private readonly ListBox _targets = new() { MinHeight = 100, MaxHeight = 170 };
-    private readonly ListBox _snapshotList = new() { MinHeight = 170 };
+    private readonly ListBox _snapshotList = new() { MinHeight = 100 };
     private readonly CheckBox _automatic = new() { VerticalContentAlignment = VerticalAlignment.Center };
     private readonly ComboBox _retention = new() { Width = 100, MinHeight = 36, IsTextSearchEnabled = true };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), MinHeight = 24 };
@@ -43,9 +43,10 @@ public sealed class GameSaveManagerWindow : Window
     private bool _isBusy;
     private readonly CancellationTokenSource _operationCancellation = new();
 
-    public GameSaveManagerWindow(LibraryStore store, GameSaveSnapshotService snapshots, LudusaviToolService ludusavi, Game game,
-        Func<bool> isGameActive)
+    public GameSaveManagerWindow(Window owner, LibraryStore store, GameSaveSnapshotService snapshots,
+        LudusaviToolService ludusavi, Game game, Func<bool> isGameActive)
     {
+        Owner = owner;
         _store = store;
         _snapshots = snapshots;
         _ludusavi = ludusavi;
@@ -84,6 +85,7 @@ public sealed class GameSaveManagerWindow : Window
             _operationCancellation.Dispose();
         };
         Content = BuildContent();
+        ApplyOwnerAppearance(this, owner);
         Loaded += async (_, _) => await ReloadAsync();
         PreviewKeyDown += (_, e) =>
         {
@@ -91,6 +93,12 @@ public sealed class GameSaveManagerWindow : Window
             e.Handled = true;
             Close();
         };
+    }
+
+    internal static void ApplyOwnerAppearance(Window window, Window owner)
+    {
+        if (owner is ControllerWindow consoleOwner) consoleOwner.ApplyPopupAppearance(window);
+        else DesktopAccessibilityService.ApplyToSecondaryWindow(window, owner);
     }
 
     private UIElement BuildContent()
@@ -106,7 +114,7 @@ public sealed class GameSaveManagerWindow : Window
         var close = new Button { Content = "×", Width = 42, Height = 38, IsCancel = true };
         close.SetResourceReference(StyleProperty, "CloseWindowButton");
         close.Click += (_, _) => Close();
-        AutomationProperties.SetName(close, LocalizationService.Translate("Cerrar ventana"));
+        AutomationProperties.SetName(close, LocalizationService.TranslateKey("CloseWindowLabel"));
         DockPanel.SetDock(close, Dock.Right);
         header.Children.Add(close);
         header.Children.Add(new TextBlock
@@ -152,7 +160,13 @@ public sealed class GameSaveManagerWindow : Window
             Margin = new Thickness(0, 4, 0, 8)
         });
         _targets.SetResourceReference(BackgroundProperty, "SurfaceBrush");
+        _targets.SetResourceReference(ForegroundProperty, "TextBrush");
         _targets.SetResourceReference(BorderBrushProperty, "LineBrush");
+        _targets.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        ScrollViewer.SetHorizontalScrollBarVisibility(_targets, ScrollBarVisibility.Disabled);
+        _targets.ItemTemplate = (DataTemplate)System.Windows.Markup.XamlReader.Parse(
+            "<DataTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><TextBlock Text=\"{Binding}\" TextWrapping=\"Wrap\" Margin=\"4\" /></DataTemplate>");
+        AutomationProperties.SetName(_targets, LocalizationService.TranslateKey("GameSaveFoldersHeading"));
         folderPanel.Children.Add(_targets);
         var folderButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 12) };
         folderButtons.Children.Add(CreateButton("GameSaveAddFolder", AddFolderAsync));
@@ -174,22 +188,36 @@ public sealed class GameSaveManagerWindow : Window
         Grid.SetColumn(folderScroll, 0);
         columns.Children.Add(folderScroll);
 
-        var snapshotsPanel = new StackPanel();
+        var snapshotsPanel = new Grid();
+        snapshotsPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        snapshotsPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        snapshotsPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        snapshotsPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         snapshotsPanel.Children.Add(Heading("GameSaveSnapshotsHeading"));
-        snapshotsPanel.Children.Add(new TextBlock
+        var snapshotExplanation = new TextBlock
         {
             Text = LocalizationService.TranslateKey("GameSaveSnapshotsExplanation"),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 4, 0, 8)
-        });
+        };
+        Grid.SetRow(snapshotExplanation, 1);
+        snapshotsPanel.Children.Add(snapshotExplanation);
         _snapshotList.SetResourceReference(BackgroundProperty, "SurfaceBrush");
+        _snapshotList.SetResourceReference(ForegroundProperty, "TextBrush");
         _snapshotList.SetResourceReference(BorderBrushProperty, "LineBrush");
+        _snapshotList.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        ScrollViewer.SetHorizontalScrollBarVisibility(_snapshotList, ScrollBarVisibility.Disabled);
+        AutomationProperties.SetName(_snapshotList, LocalizationService.TranslateKey("GameSaveSnapshotsHeading"));
         _snapshotList.SelectionMode = SelectionMode.Single;
+        _snapshotList.ItemTemplate = (DataTemplate)System.Windows.Markup.XamlReader.Parse(
+            "<DataTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><TextBlock Text=\"{Binding Label}\" TextWrapping=\"Wrap\" Margin=\"4\" /></DataTemplate>");
+        Grid.SetRow(_snapshotList, 2);
         snapshotsPanel.Children.Add(_snapshotList);
         var snapshotButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         snapshotButtons.Children.Add(_backupButton);
         snapshotButtons.Children.Add(_restoreButton);
         snapshotButtons.Children.Add(_recoveryButton);
+        Grid.SetRow(snapshotButtons, 3);
         snapshotsPanel.Children.Add(snapshotButtons);
         Grid.SetColumn(snapshotsPanel, 2);
         columns.Children.Add(snapshotsPanel);
@@ -221,6 +249,7 @@ public sealed class GameSaveManagerWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 10, 0)
         };
+        AutomationProperties.SetName(_retention, LocalizationService.TranslateKey("GameSaveRetentionLabel"));
         retention.Children.Add(retentionLabel);
         DockPanel.SetDock(_retention, Dock.Right);
         retention.Children.Add(_retention);
@@ -265,7 +294,13 @@ public sealed class GameSaveManagerWindow : Window
 
     private static TextBlock Heading(string key)
     {
-        var heading = new TextBlock { Text = LocalizationService.TranslateKey(key), FontSize = 17, FontWeight = FontWeights.SemiBold };
+        var heading = new TextBlock
+        {
+            Text = LocalizationService.TranslateKey(key),
+            FontSize = 17,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap
+        };
         heading.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
         return heading;
     }
@@ -595,21 +630,24 @@ internal sealed class GameSaveRestoreReviewWindow : Window
         };
         detailsText.SetResourceReference(BackgroundProperty, "SurfaceBrush");
         detailsText.SetResourceReference(ForegroundProperty, "TextBrush");
+        AutomationProperties.SetName(detailsText, LocalizationService.TranslateKey("GameSaveReviewDetailsLabel"));
         Grid.SetRow(detailsText, 2);
         root.Children.Add(detailsText);
         var footer = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
         var cancel = new Button { Content = LocalizationService.TranslateKey("CommonCancel"), MinWidth = 110, MinHeight = 40, Margin = new Thickness(6, 0, 0, 0), IsCancel = true };
         cancel.SetResourceReference(StyleProperty, "SecondaryButton");
+        AutomationProperties.SetName(cancel, cancel.Content.ToString());
         cancel.Click += (_, _) => DialogResult = false;
         var confirm = new Button { Content = confirmLabel, MinWidth = 140, MinHeight = 40, Margin = new Thickness(6, 0, 0, 0), IsDefault = true, IsEnabled = confirmEnabled };
         confirm.SetResourceReference(StyleProperty, "PrimaryButton");
+        AutomationProperties.SetName(confirm, confirmLabel);
         confirm.Click += (_, _) => DialogResult = true;
         footer.Children.Add(cancel);
         footer.Children.Add(confirm);
         Grid.SetRow(footer, 3);
         root.Children.Add(footer);
         Content = root;
-        DesktopAccessibilityService.ApplyToSecondaryWindow(this, owner);
+        GameSaveManagerWindow.ApplyOwnerAppearance(this, owner);
         Loaded += (_, _) => detailsText.Focus();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; DialogResult = false; } };
     }
