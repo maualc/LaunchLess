@@ -1,5 +1,9 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Style TargetType="ScrollViewer">
+    <Setter Property="Focusable" Value="False" />
+  </Style>
+
   <Style x:Key="ConsoleButton" TargetType="Button">
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     <Setter Property="Background" Value="Transparent" />

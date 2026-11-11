@@ -827,7 +827,7 @@ public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGa
     private long? _linkedGameId = linkedGameId;
     private string? _linkedGameTitle = linkedGameTitle;
     public GameOffer Offer { get; } = offer;
-    public IReadOnlyList<string> CoverImageSources { get; } = OfferArtworkResolver.GetCoverSources(offer);
+    public IReadOnlyList<string> CoverImageSources { get; } = OfferArtworkResolver.GetCoverSources(offer, artworkSteamAppId);
     public IReadOnlyList<string> HeroImageSources { get; } = OfferArtworkResolver.GetHeroSources(offer, artworkSteamAppId);
     public int? PopularityRank { get; } = popularityRank;
     public string EditorialIdentityKey { get; } = editorialIdentityKey ?? OfferPopularityCatalog.NormalizeTitle(offer.Title);

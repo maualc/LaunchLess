@@ -15,6 +15,7 @@
     <SolidColorBrush x:Key="TextBrush" Color="#F2F2F2" />
     <SolidColorBrush x:Key="MutedBrush" Color="#B3B3B3" />
     <SolidColorBrush x:Key="AccentBrush" Color="#E6E6E6" />
+    <SolidColorBrush x:Key="OfferDiscountBrush" Color="#67E48A" />
     <SolidColorBrush x:Key="DownloadReadBrush" Color="#B3B3B3" />
     <SolidColorBrush x:Key="DownloadWriteBrush" Color="#777777" />
     <SolidColorBrush x:Key="AccentTextBrush" Color="#101010" />

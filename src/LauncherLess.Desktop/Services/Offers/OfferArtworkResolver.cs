@@ -38,9 +38,9 @@ public static class OfferArtworkResolver
         }
     }
 
-    public static IReadOnlyList<string> GetCoverSources(GameOffer offer)
+    public static IReadOnlyList<string> GetCoverSources(GameOffer offer, string? curatedSteamAppId = null)
     {
-        var sources = new List<string>(3);
+        var sources = new List<string>(4);
 
         if (offer.Provider.Equals("SteamStore", StringComparison.OrdinalIgnoreCase)
             && string.Equals(offer.StoreProductType, "app", StringComparison.OrdinalIgnoreCase)
@@ -51,6 +51,10 @@ public static class OfferArtworkResolver
 
         Add(offer.ImageUrl);
         Add(offer.HeroImageUrl);
+
+        if (!offer.Provider.Equals("SteamStore", StringComparison.OrdinalIgnoreCase))
+            Add(GameArtworkResolver.ForSteamApp(curatedSteamAppId, "library_600x900.jpg"));
+
         return sources;
 
         void Add(string? source)

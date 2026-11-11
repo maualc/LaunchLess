@@ -265,7 +265,7 @@ public sealed partial class ControllerWindow
     {
         if (_focusTarget is not { IsKeyboardFocusWithin: true, IsVisible: true } target || !target.IsDescendantOf(_root))
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
-        if (target is ListBox || ReferenceEquals(target, _inlineSearch))
+        if (target is ListBox or ScrollViewer or ScrollContentPresenter || ReferenceEquals(target, _inlineSearch))
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
         if (target.RenderSize.Width <= 0 || target.RenderSize.Height <= 0)
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
@@ -400,7 +400,9 @@ public sealed partial class ControllerWindow
             if (property == ScaleTransform.ScaleYProperty)
                 animation.Completed += (_, _) =>
                 {
-                    if (_screen == "Inicio" && _covers.Contains(card) && ReferenceEquals(_focusTarget, card))
+                    var focusedHomeCover = _screen == "Inicio" && _covers.Contains(card);
+                    var focusedOfferCover = _screen == "Ofertas" && _storeCarouselCards.Contains(card);
+                    if ((focusedHomeCover || focusedOfferCover) && ReferenceEquals(_focusTarget, card))
                         UpdateConsoleFocus(animateTransition: false);
                 };
             transform.BeginAnimation(property, animation);

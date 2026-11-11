@@ -43,6 +43,7 @@ public sealed class OfferArtworkImage : Image
     private static readonly FileImageConverter DefaultConverter = new();
     private int _generation;
     private int _nextSource;
+    private int _sourcesExhaustedGeneration = -1;
     private BitmapImage? _activeBitmap;
     private EventHandler? _downloadCompletedHandler;
     private EventHandler<ExceptionEventArgs>? _downloadFailedHandler;
@@ -84,6 +85,8 @@ public sealed class OfferArtworkImage : Image
     }
 
     public bool HasLoadedImage => (bool)GetValue(HasLoadedImageProperty);
+
+    public event EventHandler? SourcesExhausted;
 
     private static void OnSourcesChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args) =>
         ((OfferArtworkImage)sender).ResetSources();
@@ -143,6 +146,10 @@ public sealed class OfferArtworkImage : Image
                 SetValue(HasLoadedImagePropertyKey, true);
             return;
         }
+
+        if (_sourcesExhaustedGeneration == generation) return;
+        _sourcesExhaustedGeneration = generation;
+        SourcesExhausted?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnImageFailed(object? sender, ExceptionRoutedEventArgs args)
