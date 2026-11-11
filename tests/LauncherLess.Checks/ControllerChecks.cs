@@ -930,11 +930,15 @@ internal static partial class Program
             "La categoría multimedia de Console localiza su nombre al cambiar el idioma");
         LocalizationService.SetLanguage("en-US"); await Task.Delay(80); window.UpdateLayout();
         var mediaSettings = await vm.MediaPolicy.LoadAsync();
-        Check(mediaSettings.Images.NetworkMode == MediaNetworkMode.Off && mediaSettings.Trailers.NetworkMode == MediaNetworkMode.Off
-            && mediaSettings.Music.NetworkMode == MediaNetworkMode.Off && !mediaSettings.Images.AllowStreaming
-            && !mediaSettings.Trailers.AllowPersistentDownloads && mediaSettings.PauseHeavyWorkWhileGameRuns,
-            "Las políticas multimedia de Console empiezan sin red, streaming ni descargas guardadas");
+        Check(mediaSettings.Images.NetworkMode == MediaNetworkMode.OnSelection && mediaSettings.Trailers.NetworkMode == MediaNetworkMode.OnSelection
+            && mediaSettings.Music.NetworkMode == MediaNetworkMode.OnSelection && mediaSettings.Images.AllowStreaming
+            && mediaSettings.Images.AllowPersistentDownloads && mediaSettings.Trailers.AllowStreaming && mediaSettings.Music.AllowStreaming
+            && !mediaSettings.Trailers.AllowPersistentDownloads && !mediaSettings.Music.AllowPersistentDownloads
+            && mediaSettings.PauseHeavyWorkWhileGameRuns,
+            "Las políticas multimedia usan el modo al seleccionar y guardan localmente solo las imágenes");
 
+        await vm.MediaPolicy.SetCategoryAsync(MediaContentCategory.Images, MediaContentPolicy.Disabled, vm.MediaJobs);
+        await Task.Delay(80); window.UpdateLayout();
         SettingsControl("media-mode-Images").Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(60); window.UpdateLayout();
         var selectMode = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
             .Single(button => Equals(button.Tag, "selector-option-selection"));
@@ -946,7 +950,7 @@ internal static partial class Program
                 .Any(text => text.Text.Contains("Steam or IGDB", StringComparison.Ordinal)),
             "La confirmación de Console informa la fuente y el alcance multimedia");
         var unconfirmedMode = await library.Store.GetPreferenceAsync("media.policy.images.networkMode");
-        Check(unconfirmedMode is null or "off",
+        Check(unconfirmedMode == "off",
             "La confirmación no cambia la política antes de aceptar");
         var continueMedia = ControllerDescendants(mediaConfirm).OfType<System.Windows.Controls.Button>()
             .Single(button => Equals(button.Content, LocalizationService.Translate("ConsoleMediaConfirmContinue")));
@@ -955,6 +959,8 @@ internal static partial class Program
         Check(await library.Store.GetPreferenceAsync("media.policy.images.networkMode") == "selection",
             "La confirmación de Console guarda la política elegida");
         await vm.MediaPolicy.SetCategoryAsync(MediaContentCategory.Images, MediaContentPolicy.Disabled, vm.MediaJobs);
+        await vm.MediaPolicy.SetCategoryAsync(MediaContentCategory.Trailers, MediaContentPolicy.Disabled, vm.MediaJobs);
+        await vm.MediaPolicy.SetCategoryAsync(MediaContentCategory.Music, MediaContentPolicy.Disabled, vm.MediaJobs);
         if (originalLanguage != LocalizationService.CurrentCode) LocalizationService.SetLanguage(originalLanguage);
         typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null); await Task.Delay(120); window.UpdateLayout();
         typeof(ControllerWindow).GetMethod("Filters", flags)!.Invoke(window, null); await Task.Delay(250);

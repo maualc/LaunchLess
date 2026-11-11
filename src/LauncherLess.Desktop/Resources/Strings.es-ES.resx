@@ -4101,7 +4101,7 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="MediaSettingsTitle" xml:space="preserve"><value>Medios</value></data>
   <data name="MediaSettingsDescription" xml:space="preserve"><value>Controla qué puede consultar, reproducir, guardar y eliminar LauncherLess.</value></data>
   <data name="MediaPolicyTitle" xml:space="preserve"><value>Red y trabajo en segundo plano</value></data>
-  <data name="MediaPolicyDescription" xml:space="preserve"><value>Las consultas de catálogos, el streaming y las descargas guardadas tienen permisos separados. Reproducir una imagen remota por streaming también usa la red y requiere acceso de red. El acceso de red empieza desactivado. Seleccionar un juego solo afecta a ese juego; esta página no inicia descargas de toda la biblioteca.</value></data>
+  <data name="MediaPolicyDescription" xml:space="preserve"><value>Las consultas de catálogos, el streaming y las descargas guardadas tienen permisos separados. De forma predeterminada, los medios de red están disponibles al seleccionar un juego. Las imágenes de Steam se guardan en caché; LauncherLess no analiza ni descarga medios para toda la biblioteca.</value></data>
   <data name="MediaImagesTitle" xml:space="preserve"><value>Imágenes</value></data>
   <data name="MediaTrailersTitle" xml:space="preserve"><value>Tráilers</value></data>
   <data name="MediaMusicTitle" xml:space="preserve"><value>Música</value></data>
@@ -4180,7 +4180,7 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="MediaGalleryReady" xml:space="preserve"><value>Hay {0} captura(s) disponibles. Abre una para verla a pantalla completa.</value></data>
   <data name="MediaGalleryEmpty" xml:space="preserve"><value>No hay capturas promocionales guardadas para este juego.</value></data>
   <data name="MediaGalleryNoIdentity" xml:space="preserve"><value>No hay una identidad Steam o IGDB confirmada. Confirma la coincidencia en los detalles del juego o añade archivos locales.</value></data>
-  <data name="MediaGalleryNetworkRestricted" xml:space="preserve"><value>Solo se muestran las capturas guardadas. Revisa en Ajustes &gt; Medios los permisos de red y de descarga.</value></data>
+  <data name="MediaGalleryNetworkRestricted" xml:space="preserve"><value>Aquí aparecen las imágenes oficiales del juego de Steam al activar el acceso a la red y las descargas de imágenes. No se muestran capturas personales.</value></data>
   <data name="MediaGalleryError" xml:space="preserve"><value>No se pudieron cargar las capturas. Las que ya están guardadas siguen disponibles.</value></data>
   <data name="MediaGalleryPrevious" xml:space="preserve"><value>Anterior</value></data>
   <data name="MediaGalleryNext" xml:space="preserve"><value>Siguiente</value></data>

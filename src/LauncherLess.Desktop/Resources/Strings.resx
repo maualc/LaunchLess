@@ -4101,7 +4101,7 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="MediaSettingsTitle" xml:space="preserve"><value>Media</value></data>
   <data name="MediaSettingsDescription" xml:space="preserve"><value>Control what LauncherLess may query, stream, save and remove.</value></data>
   <data name="MediaPolicyTitle" xml:space="preserve"><value>Network and background work</value></data>
-  <data name="MediaPolicyDescription" xml:space="preserve"><value>Catalog queries, streaming and saved downloads have separate permissions. Streaming a remote image still uses the network and requires network access. Network access starts off. Selecting a game only affects that game; this page does not start a library-wide download.</value></data>
+  <data name="MediaPolicyDescription" xml:space="preserve"><value>Catalog queries, streaming and saved downloads have separate permissions. By default, network media is available when you select a game. Steam game images are cached locally; LauncherLess does not scan or download media for the whole library.</value></data>
   <data name="MediaImagesTitle" xml:space="preserve"><value>Images</value></data>
   <data name="MediaTrailersTitle" xml:space="preserve"><value>Trailers</value></data>
   <data name="MediaMusicTitle" xml:space="preserve"><value>Music</value></data>
@@ -4180,7 +4180,7 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="MediaGalleryReady" xml:space="preserve"><value>{0} screenshot(s) available. Open one to view it full screen.</value></data>
   <data name="MediaGalleryEmpty" xml:space="preserve"><value>No promotional screenshots are stored for this game.</value></data>
   <data name="MediaGalleryNoIdentity" xml:space="preserve"><value>No confirmed Steam or IGDB identity is available. Confirm a match in game details or add local files.</value></data>
-  <data name="MediaGalleryNetworkRestricted" xml:space="preserve"><value>Only saved screenshots are shown. Review image network and saved download permissions in Settings &gt; Media.</value></data>
+  <data name="MediaGalleryNetworkRestricted" xml:space="preserve"><value>Official Steam game images appear here when image network access and saved downloads are enabled. Personal screenshots are not shown.</value></data>
   <data name="MediaGalleryError" xml:space="preserve"><value>Could not load screenshots now. Saved screenshots remain available.</value></data>
   <data name="MediaGalleryPrevious" xml:space="preserve"><value>Previous</value></data>
   <data name="MediaGalleryNext" xml:space="preserve"><value>Next</value></data>

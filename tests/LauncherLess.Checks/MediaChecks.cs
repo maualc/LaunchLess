@@ -70,7 +70,16 @@ internal static partial class Program
         }
 
         using var library = new TemporaryLibrary(); await library.Store.InitializeAsync();
+        await library.Store.SetPreferencesAsync(new Dictionary<string, string> {
+            ["media.policy.images.networkMode"] = "off", ["media.policy.images.streaming"] = "false",
+            ["media.policy.images.persistent"] = "false" });
         var policy = new MediaPolicyService(library.Store);
+        var migratedImages = (await policy.LoadAsync()).Images;
+        Check(migratedImages.NetworkMode == MediaNetworkMode.OnSelection && migratedImages.AllowPersistentDownloads,
+            "La configuración anterior activa la descarga de imágenes al seleccionar un juego");
+        await policy.SetCategoryAsync(MediaContentCategory.Images, MediaContentPolicy.Disabled);
+        Check((await policy.ReloadAsync()).Images == MediaContentPolicy.Disabled,
+            "Después de la migración se respeta la opción elegida por el usuario");
         var original = Path.Combine(library.Root, "personal.png");
         await WritePngAsync(original);
         var storageRoot = Path.Combine(library.Root, "managed-media");
@@ -168,11 +177,12 @@ internal static partial class Program
         }
         var candidate = new MediaCandidate(GameMediaKind.PromotionalScreenshot, "Fixture", "product", "image", new Uri("https://cdn.test/image.png"), 0);
         var networkRequests = 0;
+        await policy.SetCategoryAsync(MediaContentCategory.Images, MediaContentPolicy.Disabled);
         using (var blocked = new MediaDownloadService(storage, policy, "Fixture", ["cdn.test"], uri => uri.AbsolutePath == "/image.png",
             new FakeHandler((_, _) => { networkRequests++; return new HttpResponseMessage(HttpStatusCode.OK); })))
         {
             try { await blocked.PrepareAsync(candidate, CancellationToken.None); throw new Exception("Se ignoró la política de red desactivada"); }
-            catch (MediaPolicyDeniedException) { Check(networkRequests == 0, "La política predeterminada bloquea la red antes de abrir una transferencia"); }
+            catch (MediaPolicyDeniedException) { Check(networkRequests == 0, "La política desactivada bloquea la red antes de abrir una transferencia"); }
         }
         var imagePolicy = new MediaContentPolicy(MediaNetworkMode.Manual, false, true);
         await policy.SetCategoryAsync(MediaContentCategory.Images, imagePolicy);

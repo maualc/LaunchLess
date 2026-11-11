@@ -17,7 +17,10 @@ public sealed record MediaSettingsSnapshot(
     MediaContentPolicy Images, MediaContentPolicy Trailers, MediaContentPolicy Music, bool PauseHeavyWorkWhileGameRuns)
 {
     public static MediaSettingsSnapshot Defaults { get; } = new(
-        MediaContentPolicy.Disabled, MediaContentPolicy.Disabled, MediaContentPolicy.Disabled, true);
+        new MediaContentPolicy(MediaNetworkMode.OnSelection, AllowStreaming: true, AllowPersistentDownloads: true),
+        new MediaContentPolicy(MediaNetworkMode.OnSelection, AllowStreaming: true, AllowPersistentDownloads: false),
+        new MediaContentPolicy(MediaNetworkMode.OnSelection, AllowStreaming: true, AllowPersistentDownloads: false),
+        true);
 
     public MediaContentPolicy Get(MediaContentCategory category) => category switch
     {
@@ -39,19 +42,23 @@ public sealed record MediaSettingsSnapshot(
     {
         static bool ReadBool(IReadOnlyDictionary<string, string> values, string key, bool fallback) =>
             values.TryGetValue(key, out var value) ? string.Equals(value, "true", StringComparison.OrdinalIgnoreCase) : fallback;
-        static MediaContentPolicy ReadPolicy(IReadOnlyDictionary<string, string> values, string prefix)
+        static MediaContentPolicy ReadPolicy(IReadOnlyDictionary<string, string> values, string prefix, MediaContentPolicy fallback)
         {
             var mode = values.GetValueOrDefault(prefix + ".networkMode") switch
             {
+                "off" => MediaNetworkMode.Off,
                 "manual" => MediaNetworkMode.Manual,
                 "selection" => MediaNetworkMode.OnSelection,
-                _ => MediaNetworkMode.Off
+                _ => fallback.NetworkMode
             };
             return new MediaContentPolicy(mode,
-                ReadBool(values, prefix + ".streaming", false), ReadBool(values, prefix + ".persistent", false));
+                ReadBool(values, prefix + ".streaming", fallback.AllowStreaming),
+                ReadBool(values, prefix + ".persistent", fallback.AllowPersistentDownloads));
         }
-        return new MediaSettingsSnapshot(ReadPolicy(values, "media.policy.images"), ReadPolicy(values, "media.policy.trailers"),
-            ReadPolicy(values, "media.policy.music"), ReadBool(values, "media.policy.pauseHeavyDuringGame", true));
+        return new MediaSettingsSnapshot(ReadPolicy(values, "media.policy.images", Defaults.Images),
+            ReadPolicy(values, "media.policy.trailers", Defaults.Trailers),
+            ReadPolicy(values, "media.policy.music", Defaults.Music),
+            ReadBool(values, "media.policy.pauseHeavyDuringGame", Defaults.PauseHeavyWorkWhileGameRuns));
     }
 
     public IReadOnlyDictionary<string, string> ToPreferences() => new Dictionary<string, string>(StringComparer.Ordinal)
@@ -256,11 +263,21 @@ public sealed class MediaPolicyService(LibraryStore store)
     private async Task<MediaSettingsSnapshot> LoadCoreAsync(CancellationToken cancellationToken)
     {
         if (_state.Loaded) return _state.Snapshot;
+        const string imageMigrationKey = "media.policy.images.selectionDefaultMigrated";
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var key in PreferenceKeys)
         {
             var value = await store.GetPreferenceAsync(key, cancellationToken);
             if (value is not null) values[key] = value;
+        }
+        if (await store.GetPreferenceAsync(imageMigrationKey, cancellationToken) is null)
+        {
+            var imageDefaults = MediaSettingsSnapshot.Defaults.ToPreferences()
+                .Where(entry => entry.Key.StartsWith("media.policy.images.", StringComparison.Ordinal))
+                .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
+            imageDefaults[imageMigrationKey] = "true";
+            await store.SetPreferencesAsync(imageDefaults, cancellationToken);
+            foreach (var entry in imageDefaults) values[entry.Key] = entry.Value;
         }
         _state.Snapshot = MediaSettingsSnapshot.FromPreferences(values);
         _state.Loaded = true;
