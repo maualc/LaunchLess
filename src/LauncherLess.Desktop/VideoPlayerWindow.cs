@@ -1,0 +1,744 @@
+using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Media;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+using System.Collections.Concurrent;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace LauncherLess.Desktop;
+
+public sealed class VideoPlayerWindow : Window
+{
+    private const string PlayerHost = "launcherless-player.local";
+    private const string PlayerOrigin = "https://launcherless-player.local";
+    private const string MediaHost = "launcherless-media.local";
+    private const string MediaOrigin = "https://launcherless-media.local";
+    private readonly bool _consoleMode;
+    private readonly WebView2CompositionControl _webView = new();
+    private readonly ConcurrentDictionary<string, VideoPlaybackItem> _approved = new(StringComparer.Ordinal);
+    private readonly object _streamLock = new();
+    private readonly Dictionary<string, List<Stream>> _responseStreams = new(StringComparer.Ordinal);
+    private readonly VideoPlaybackStateMachine _states = new();
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly DispatcherTimer _startupTimer = new() { Interval = TimeSpan.FromSeconds(24) };
+    private readonly TextBlock _title = new() { FontSize = 20, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _stateLabel = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
+    private readonly TextBlock _position = new() { MinWidth = 58, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right, FontSize = 13 };
+    private readonly TextBlock _duration = new() { MinWidth = 58, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
+    private readonly TextBlock _placeholderTitle = new() { FontSize = 22, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
+    private readonly TextBlock _placeholderStatus = new() { FontSize = 15, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), MaxWidth = 480 };
+    private readonly TextBlock _failureText = new() { FontSize = 15, TextWrapping = TextWrapping.Wrap, MaxWidth = 500, Margin = new Thickness(0, 0, 0, 12) };
+    private readonly TextBlock _controllerHint = new() { FontSize = 13, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 9, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly Border _placeholder = new() { Background = new SolidColorBrush(Color.FromRgb(13, 15, 19)) };
+    private readonly Border _failurePanel = new() { Background = new SolidColorBrush(Color.FromArgb(242, 19, 22, 27)), Padding = new Thickness(26), CornerRadius = new CornerRadius(8), Visibility = Visibility.Collapsed };
+    private readonly Slider _seek = new() { Minimum = 0, Maximum = 1, SmallChange = 5, LargeChange = 10, IsEnabled = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 10, 0) };
+    private readonly Slider _volume = new() { Minimum = 0, Maximum = 1, Value = 1, SmallChange = .05, LargeChange = .1, Width = 115, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 12, 0) };
+    private readonly Button _playPause = new() { MinWidth = 92, Margin = new Thickness(4) };
+    private readonly Button _mute = new() { MinWidth = 74, Margin = new Thickness(4) };
+    private readonly Button _fullscreen = new() { MinWidth = 100, Margin = new Thickness(4) };
+    private readonly Button _previous = new() { MinWidth = 68, Margin = new Thickness(4) };
+    private readonly Button _next = new() { MinWidth = 68, Margin = new Thickness(4) };
+    private readonly Button _external = new() { MinWidth = 180, Margin = new Thickness(4) };
+    private readonly Button _close = new() { MinWidth = 86, Margin = new Thickness(4) };
+    private readonly Button _seekBack = new() { MinWidth = 64, Margin = new Thickness(4) };
+    private readonly Button _seekForward = new() { MinWidth = 64, Margin = new Thickness(4) };
+    private readonly TaskCompletionSource<bool> _pageLoaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<bool> _pageReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly Dictionary<string, TaskCompletionSource<bool>> _clearAcks = new(StringComparer.Ordinal);
+    private CoreWebView2Environment? _environment;
+    private CoreWebView2? _core;
+    private IReadOnlyList<VideoPlaybackItem> _playlist = [];
+    private VideoPlaybackItem? _current;
+    private int _index;
+    private double _positionSeconds;
+    private double _durationSeconds;
+    private double _volumeValue = 1;
+    private bool _muted;
+    private bool _seekable;
+    private bool _updatingControls;
+    private bool _disposed;
+    private bool _isFullscreen;
+    private string _failureSource = string.Empty;
+    private int _mediaRequestCount;
+    private int? _lastMediaResponseStatus;
+    private int? _lastMediaErrorCode;
+    private int _pageMessageCount;
+    private string? _pageScriptStatus;
+    private string? _startupFailureDetail;
+    private string? _lastPageMessageType;
+    private string? _lastPageMessageHost;
+    private bool _lastPageMessageAccepted;
+    private WindowStyle _savedWindowStyle;
+    private WindowState _savedWindowState;
+    private ResizeMode _savedResizeMode;
+    private Rect _savedBounds;
+
+    public VideoPlaybackState PlaybackState => _states.State;
+    public bool HasDisplayedFirstFrame => _states.HasFirstFrame;
+    public bool OffersExternalPlayback => _failurePanel.Visibility == Visibility.Visible;
+    public string? ActivePlaybackId => _states.PlaybackId;
+    public double DurationSeconds => _durationSeconds;
+    public double PositionSeconds => _positionSeconds;
+    public bool IsSeekable => _seekable;
+    internal int MediaRequestCount => _mediaRequestCount;
+    internal int? LastMediaResponseStatus => _lastMediaResponseStatus;
+    internal int? LastMediaErrorCode => _lastMediaErrorCode;
+    internal bool PageReadyConfirmed => _pageReady.Task.IsCompletedSuccessfully;
+    internal string? PageScriptStatus => _pageScriptStatus;
+    internal string? StartupFailureDetail => _startupFailureDetail;
+    internal int PageMessageCount => _pageMessageCount;
+    internal string? LastPageMessageType => _lastPageMessageType;
+    internal string? LastPageMessageHost => _lastPageMessageHost;
+    internal bool LastPageMessageAccepted => _lastPageMessageAccepted;
+
+    internal async Task CapturePageRuntimeStatusAsync()
+    {
+        if (_core is null || _disposed) return;
+        _pageScriptStatus = await _core.ExecuteScriptAsync("JSON.stringify({href:location.href,ready:document.readyState,src:document.getElementById('video').src,currentSrc:document.getElementById('video').currentSrc,networkState:document.getElementById('video').networkState,readyState:document.getElementById('video').readyState,error:document.getElementById('video').error&&document.getElementById('video').error.code,resources:performance.getEntriesByType('resource').map(item=>item.name)})");
+    }
+
+    public VideoPlayerWindow(bool consoleMode)
+    {
+        _consoleMode = consoleMode;
+        Title = T("Video player");
+        ShowInTaskbar = false;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Width = consoleMode ? 1280 : 1120;
+        Height = consoleMode ? 760 : 760;
+        MinWidth = consoleMode ? 860 : 760;
+        MinHeight = consoleMode ? 540 : 480;
+        Background = Brushes.Black;
+        SetResourceReference(BackgroundProperty, "CanvasBrush");
+        if (consoleMode)
+        {
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Maximized;
+        }
+
+        Content = BuildLayout();
+        _startupTimer.Tick += StartupTimer_Tick;
+        _playPause.Click += (_, _) => TogglePlayPause();
+        _mute.Click += (_, _) => SetMuted(!_muted);
+        _fullscreen.Click += (_, _) => ToggleFullscreen();
+        _previous.Click += (_, _) => _ = MoveAsync(-1);
+        _next.Click += (_, _) => _ = MoveAsync(1);
+        _seekBack.Click += (_, _) => SeekBy(-10);
+        _seekForward.Click += (_, _) => SeekBy(10);
+        _external.Click += (_, _) => OpenSelectedExternally();
+        _close.Click += (_, _) => Close();
+        _seek.ValueChanged += Seek_ValueChanged;
+        _volume.ValueChanged += Volume_ValueChanged;
+        PreviewKeyDown += Window_PreviewKeyDown;
+        LocalizationService.LanguageChanged += LocalizationService_LanguageChanged;
+        Closed += Window_Closed;
+        RefreshLocalizedLabels();
+    }
+
+    private UIElement BuildLayout()
+    {
+        var root = new Grid { Margin = _consoleMode ? new Thickness(24, 18, 24, 16) : new Thickness(20, 14, 20, 14) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var header = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 12) };
+        DockPanel.SetDock(_close, Dock.Right);
+        header.Children.Add(_close);
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        titleRow.Children.Add(_title);
+        titleRow.Children.Add(_stateLabel);
+        header.Children.Add(titleRow);
+        root.Children.Add(header);
+
+        var stage = new Grid { ClipToBounds = true, Background = Brushes.Transparent };
+        _webView.DefaultBackgroundColor = System.Drawing.Color.Transparent;
+        stage.Children.Add(_webView);
+        var placeholderContent = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 580 };
+        var logoGeometry = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse("M12,0 L24,20 L17,20 L17,43 L7,43 L7,20 L0,20 Z M12,52 L17,43 L7,43 Z"),
+            Fill = new SolidColorBrush(Color.FromRgb(218, 222, 228)), Width = 32, Height = 56,
+            HorizontalAlignment = HorizontalAlignment.Center, Stretch = Stretch.Uniform
+        };
+        placeholderContent.Children.Add(logoGeometry);
+        placeholderContent.Children.Add(_placeholderTitle);
+        placeholderContent.Children.Add(_placeholderStatus);
+        _placeholder.Child = placeholderContent;
+        stage.Children.Add(_placeholder);
+
+        var failureContent = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        failureContent.Children.Add(_failureText);
+        _external.SetResourceReference(StyleProperty, "PrimaryButton");
+        failureContent.Children.Add(_external);
+        _failurePanel.Child = failureContent;
+        stage.Children.Add(_failurePanel);
+        Grid.SetRow(stage, 1);
+        root.Children.Add(stage);
+
+        var footer = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+        footer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        footer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        footer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var seekRow = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+        seekRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        seekRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        seekRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        seekRow.Children.Add(_position);
+        Grid.SetColumn(_seek, 1); seekRow.Children.Add(_seek);
+        Grid.SetColumn(_duration, 2); seekRow.Children.Add(_duration);
+        footer.Children.Add(seekRow);
+
+        var controls = new DockPanel { LastChildFill = true };
+        var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        left.Children.Add(_previous);
+        left.Children.Add(_seekBack);
+        _playPause.SetResourceReference(StyleProperty, "PrimaryButton");
+        left.Children.Add(_playPause);
+        left.Children.Add(_seekForward);
+        left.Children.Add(_next);
+        DockPanel.SetDock(left, Dock.Left); controls.Children.Add(left);
+        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+        right.Children.Add(_mute);
+        right.Children.Add(_volume);
+        right.Children.Add(_fullscreen);
+        DockPanel.SetDock(right, Dock.Right); controls.Children.Add(right);
+        footer.Children.Add(controls);
+        Grid.SetRow(footer, 2); root.Children.Add(footer);
+        _controllerHint.Text = T("A: play or pause · B: close · Left/Right: seek · LB/RB: change clip");
+        _controllerHint.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+        _controllerHint.Visibility = _consoleMode ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetRow(_controllerHint, 2); footer.Children.Add(_controllerHint);
+        Grid.SetRow(controls, 1);
+
+        ApplyButtonStyle(_close); ApplyButtonStyle(_previous); ApplyButtonStyle(_next);
+        ApplyButtonStyle(_seekBack); ApplyButtonStyle(_seekForward); ApplyButtonStyle(_mute); ApplyButtonStyle(_fullscreen);
+        SetMuted(false);
+        AutomationProperties.SetName(_seek, T("Seek bar"));
+        AutomationProperties.SetName(_volume, T("Volume"));
+        AutomationProperties.SetName(stage, T("Video playback surface"));
+        return root;
+    }
+
+    private void ApplyButtonStyle(Button button)
+    {
+        button.SetResourceReference(StyleProperty, "SecondaryButton");
+        button.MinHeight = _consoleMode ? 58 : 42;
+        button.Padding = _consoleMode ? new Thickness(14, 7, 14, 7) : new Thickness(10, 4, 10, 4);
+        button.FontSize = _consoleMode ? 16 : 13;
+    }
+
+    public async Task OpenAsync(IReadOnlyList<VideoPlaybackItem> playlist, int selectedIndex)
+    {
+        if (_disposed || playlist.Count == 0 || selectedIndex < 0 || selectedIndex >= playlist.Count) return;
+        _playlist = playlist;
+        _index = selectedIndex;
+        _current = _playlist[_index];
+        _startupFailureDetail = null;
+        _approved[_current.PlaybackId] = _current;
+        _states.Begin(_current.PlaybackId);
+        _title.Text = _current.DisplayName;
+        _placeholderTitle.Text = _current.DisplayName;
+        _failureSource = string.Empty;
+        _placeholderStatus.Text = T("Preparing video…");
+        _failurePanel.Visibility = Visibility.Collapsed;
+        _placeholder.Visibility = Visibility.Visible;
+        _position.Text = "00:00";
+        _duration.Text = "00:00";
+        _positionSeconds = 0;
+        _durationSeconds = 0;
+        _seekable = false;
+        _startupTimer.Stop();
+        _startupTimer.Start();
+        UpdateControls();
+
+        try
+        {
+            await EnsurePageAsync(_lifetime.Token);
+            var current = _current;
+            if (_disposed || current is null || current.PlaybackId != _states.PlaybackId) return;
+            PostCommand(new VideoPlaybackHostCommand("load", current.PlaybackId, current.DisplayName));
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            _startupFailureDetail = error.ToString();
+            ShowFailure(T("The player could not start. Check that WebView2 Runtime is installed."));
+        }
+    }
+
+    private async Task EnsurePageAsync(CancellationToken cancellationToken)
+    {
+        if (_core is not null) return;
+        var dataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "LauncherLess", "WebView2", "VideoPlayer");
+        Directory.CreateDirectory(dataFolder);
+        var options = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
+        _environment = await CoreWebView2Environment.CreateAsync(userDataFolder: dataFolder, options: options);
+        await _webView.EnsureCoreWebView2Async(_environment).WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
+        _core = _webView.CoreWebView2 ?? throw new InvalidOperationException("WebView2 did not create its core player.");
+        _core.Settings.IsGeneralAutofillEnabled = false;
+        _core.Settings.IsPasswordAutosaveEnabled = false;
+        _core.Settings.IsStatusBarEnabled = false;
+        _core.Settings.IsZoomControlEnabled = false;
+        _core.Settings.AreDevToolsEnabled = false;
+        _core.SetVirtualHostNameToFolderMapping(PlayerHost,
+            Path.Combine(AppContext.BaseDirectory, "Assets", "VideoPlayer"), CoreWebView2HostResourceAccessKind.Deny);
+        _core.AddWebResourceRequestedFilter($"{MediaOrigin}/media/*", CoreWebView2WebResourceContext.All);
+        _core.NavigationStarting += Core_NavigationStarting;
+        _core.NavigationCompleted += Core_NavigationCompleted;
+        _core.NewWindowRequested += Core_NewWindowRequested;
+        _core.PermissionRequested += Core_PermissionRequested;
+        _core.DownloadStarting += Core_DownloadStarting;
+        _core.WebResourceRequested += Core_WebResourceRequested;
+        _core.WebMessageReceived += Core_WebMessageReceived;
+        var current = _current ?? throw new InvalidOperationException("There is no approved clip to play.");
+        _core.Navigate($"{PlayerOrigin}/index.html?playbackId={current.PlaybackId}");
+        await _pageLoaded.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
+        await _pageReady.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+    }
+
+    private void Core_NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri)
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(uri.Host, PlayerHost, StringComparison.OrdinalIgnoreCase)
+            || uri.AbsolutePath != "/index.html") e.Cancel = true;
+    }
+
+    private void Core_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (e.IsSuccess) _pageLoaded.TrySetResult(true);
+        else _pageLoaded.TrySetException(new InvalidOperationException(T("The local video player page could not be opened.")));
+    }
+
+    private static void Core_NewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e) => e.Handled = true;
+    private static void Core_PermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs e) => e.State = CoreWebView2PermissionState.Deny;
+    private static void Core_DownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e) => e.Cancel = true;
+
+    private async void Core_WebResourceRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        Interlocked.Increment(ref _mediaRequestCount);
+        var deferral = e.GetDeferral();
+        try
+        {
+            if (!Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var uri)
+                || !string.Equals(uri.Host, MediaHost, StringComparison.OrdinalIgnoreCase)
+                || !uri.AbsolutePath.StartsWith("/media/", StringComparison.Ordinal))
+            {
+                e.Response = CreateResponse(null, 404, "Not Found", "Cache-Control: no-store\r\nContent-Length: 0\r\n");
+                return;
+            }
+
+            var playbackId = uri.AbsolutePath["/media/".Length..];
+            if (!Guid.TryParseExact(playbackId, "N", out _)
+                || _current is null
+                || !string.Equals(_current.PlaybackId, playbackId, StringComparison.Ordinal)
+                || !_approved.TryGetValue(playbackId, out var item))
+            {
+                e.Response = CreateResponse(null, 404, "Not Found", "Cache-Control: no-store\r\nContent-Length: 0\r\n");
+                return;
+            }
+
+            var range = TryGetHeader(e.Request.Headers, "Range");
+            var method = e.Request.Method.ToUpperInvariant();
+            var response = await Task.Run(() => VideoMediaResponse.Create(item.LocalPath, item.MimeType, method, range,
+                stream => TrackResponseStream(playbackId, stream)));
+            if (_disposed || _current?.PlaybackId != playbackId)
+            {
+                response.Dispose();
+                e.Response = CreateResponse(null, 404, "Not Found", "Cache-Control: no-store\r\nContent-Length: 0\r\n");
+                return;
+            }
+            _lastMediaResponseStatus = response.StatusCode;
+            e.Response = CreateResponse(response.Content, response.StatusCode, response.ReasonPhrase, response.Headers);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            e.Response = CreateResponse(null, 404, "Not Found", "Cache-Control: no-store\r\nContent-Length: 0\r\n");
+        }
+        finally { deferral.Complete(); }
+    }
+
+    private CoreWebView2WebResourceResponse CreateResponse(Stream? content, int status, string reason, string headers) =>
+        (_environment ?? throw new InvalidOperationException("The player environment is unavailable."))
+            .CreateWebResourceResponse(content, status, reason, headers);
+
+    private static string? TryGetHeader(CoreWebView2HttpRequestHeaders headers, string name)
+    {
+        try { return headers.Contains(name) ? headers.GetHeader(name) : null; }
+        catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException) { return null; }
+    }
+
+    private void TrackResponseStream(string playbackId, Stream stream)
+    {
+        lock (_streamLock)
+        {
+            if (!_responseStreams.TryGetValue(playbackId, out var streams)) _responseStreams[playbackId] = streams = [];
+            streams.Add(stream);
+        }
+    }
+
+    private void Core_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        _pageMessageCount++;
+        _lastPageMessageAccepted = false;
+        _lastPageMessageHost = Uri.TryCreate(e.Source, UriKind.Absolute, out var messageSource) ? messageSource.Host : null;
+        try
+        {
+            using var messageDocument = System.Text.Json.JsonDocument.Parse(e.WebMessageAsJson);
+            if (messageDocument.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && messageDocument.RootElement.TryGetProperty("type", out var messageType)
+                && messageType.ValueKind == System.Text.Json.JsonValueKind.String)
+                _lastPageMessageType = messageType.GetString();
+        }
+        catch (System.Text.Json.JsonException) { }
+        if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var source)
+            || !string.Equals(source.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(source.Host, PlayerHost, StringComparison.OrdinalIgnoreCase)
+            || _current is null
+            || !VideoPlaybackProtocol.TryReadEvent(e.WebMessageAsJson, _current.PlaybackId, out var message)
+            || message is null) return;
+        _lastPageMessageAccepted = true;
+
+        switch (message.Type)
+        {
+            case "cleared":
+                if (_clearAcks.TryGetValue(message.PlaybackId, out var ack)) ack.TrySetResult(true);
+                break;
+            case "ready":
+                _pageReady.TrySetResult(true);
+                break;
+            case "firstframe":
+                if (_states.MarkFirstFrame(message.PlaybackId))
+                {
+                    _startupTimer.Stop();
+                    _placeholder.Visibility = Visibility.Collapsed;
+                    _failurePanel.Visibility = Visibility.Collapsed;
+                    UpdateControls();
+                }
+                break;
+            case "metadata":
+                if (message.DurationSeconds is { } duration) _durationSeconds = duration;
+                if (message.PositionSeconds is { } position) _positionSeconds = position;
+                if (message.Volume is { } volume) _volumeValue = volume;
+                if (message.Muted is { } muted) _muted = muted;
+                if (message.Seekable is { } seekable) _seekable = seekable && _durationSeconds > 0;
+                UpdateControls();
+                break;
+            case "time":
+                if (message.PositionSeconds is { } time) _positionSeconds = time;
+                if (message.DurationSeconds is { } timeDuration) _durationSeconds = timeDuration;
+                if (message.Volume is { } currentVolume) _volumeValue = currentVolume;
+                if (message.Muted is { } currentMute) _muted = currentMute;
+                if (message.Seekable is { } currentSeekable) _seekable = currentSeekable && _durationSeconds > 0;
+                UpdateControls();
+                break;
+            case "state":
+                if (Enum.TryParse<VideoPlaybackState>(message.State, ignoreCase: true, out var state)
+                    && _states.Move(message.PlaybackId, state)) UpdateControls();
+                break;
+            case "error":
+                _lastMediaErrorCode = message.MediaErrorCode;
+                _states.Move(message.PlaybackId, VideoPlaybackState.Failed);
+                ShowFailure(T("This video could not be played. It may use an unsupported codec or format."));
+                break;
+        }
+    }
+
+    private void PostCommand(VideoPlaybackHostCommand command)
+    {
+        if (_disposed || _core is null) return;
+        try { _core.PostWebMessageAsJson(VideoPlaybackProtocol.SerializeCommand(command)); }
+        catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { }
+    }
+
+    private async Task MoveAsync(int direction)
+    {
+        if (_playlist.Count < 2 || _current is null) return;
+        var next = (_index + direction + _playlist.Count) % _playlist.Count;
+        var previousId = _current.PlaybackId;
+        var ack = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _clearAcks[previousId] = ack;
+        PostCommand(new VideoPlaybackHostCommand("clear", previousId));
+        try { await ack.Task.WaitAsync(TimeSpan.FromMilliseconds(700), _lifetime.Token); }
+        catch (Exception error) when (error is TimeoutException or OperationCanceledException) { }
+        _clearAcks.Remove(previousId);
+        _approved.TryRemove(previousId, out _);
+        DisposeResponseStreams(previousId);
+        if (_disposed) return;
+
+        _index = next;
+        _current = _playlist[_index];
+        _approved[_current.PlaybackId] = _current;
+        _states.Begin(_current.PlaybackId);
+        _title.Text = _current.DisplayName;
+        _placeholderTitle.Text = _current.DisplayName;
+        _placeholderStatus.Text = T("Preparing video…");
+        _placeholder.Visibility = Visibility.Visible;
+        _failurePanel.Visibility = Visibility.Collapsed;
+        _positionSeconds = 0;
+        _durationSeconds = 0;
+        _seekable = false;
+        _startupTimer.Stop();
+        _startupTimer.Start();
+        UpdateControls();
+        PostCommand(new VideoPlaybackHostCommand("load", _current.PlaybackId, _current.DisplayName));
+    }
+
+    private void TogglePlayPause()
+    {
+        if (_current is null) return;
+        if (_states.State == VideoPlaybackState.Playing || _states.State == VideoPlaybackState.Buffering)
+            PostCommand(new VideoPlaybackHostCommand("pause", _current.PlaybackId));
+        else
+        {
+            if (_states.State == VideoPlaybackState.Ended && _seekable)
+                PostCommand(new VideoPlaybackHostCommand("seek", _current.PlaybackId, PositionSeconds: 0));
+            PostCommand(new VideoPlaybackHostCommand("play", _current.PlaybackId));
+        }
+    }
+
+    private void SeekBy(double seconds)
+    {
+        if (_current is null || !_seekable || !double.IsFinite(_durationSeconds) || _durationSeconds <= 0) return;
+        var destination = Math.Clamp(_positionSeconds + seconds, 0, _durationSeconds);
+        PostCommand(new VideoPlaybackHostCommand("seek", _current.PlaybackId, PositionSeconds: destination));
+    }
+
+    private void Seek_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_updatingControls || !_seek.IsMouseCaptureWithin || _current is null || !_seekable) return;
+        PostCommand(new VideoPlaybackHostCommand("seek", _current.PlaybackId, PositionSeconds: _seek.Value));
+    }
+
+    private void Volume_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_updatingControls || _current is null) return;
+        _volumeValue = Math.Clamp(_volume.Value, 0, 1);
+        PostCommand(new VideoPlaybackHostCommand("volume", _current.PlaybackId, Volume: _volumeValue));
+        if (_muted) SetMuted(false);
+    }
+
+    private void SetMuted(bool muted)
+    {
+        _muted = muted;
+        if (_current is not null) PostCommand(new VideoPlaybackHostCommand("mute", _current.PlaybackId, Muted: muted));
+        _mute.Content = T(muted ? "Unmute" : "Mute");
+        AutomationProperties.SetName(_mute, T(muted ? "Unmute" : "Mute"));
+    }
+
+    private void ToggleFullscreen()
+    {
+        if (!_isFullscreen)
+        {
+            _savedBounds = RestoreBounds;
+            _savedWindowStyle = WindowStyle;
+            _savedWindowState = WindowState;
+            _savedResizeMode = ResizeMode;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Maximized;
+            _isFullscreen = true;
+        }
+        else
+        {
+            WindowState = WindowState.Normal;
+            WindowStyle = _savedWindowStyle;
+            ResizeMode = _savedResizeMode;
+            WindowState = _savedWindowState;
+            if (_savedWindowState == WindowState.Normal)
+            { Left = _savedBounds.Left; Top = _savedBounds.Top; Width = _savedBounds.Width; Height = _savedBounds.Height; }
+            _isFullscreen = false;
+        }
+        RefreshLocalizedLabels();
+    }
+
+    private void OpenSelectedExternally()
+    {
+        if (_current is null || !File.Exists(_current.LocalPath))
+        {
+            _failureSource = "The selected video is no longer available.";
+            _failureText.Text = T(_failureSource);
+            return;
+        }
+        try { Process.Start(new ProcessStartInfo(_current.LocalPath) { UseShellExecute = true }); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        { _failureSource = "Windows could not open this video in another player."; _failureText.Text = T(_failureSource); }
+    }
+
+    public void HandleControllerAction(ControllerAction action)
+    {
+        switch (action)
+        {
+            case ControllerAction.Confirm: TogglePlayPause(); break;
+            case ControllerAction.Back: Close(); break;
+            case ControllerAction.Left: SeekBy(-10); break;
+            case ControllerAction.Right: SeekBy(10); break;
+            case ControllerAction.Previous: _ = MoveAsync(-1); break;
+            case ControllerAction.Next: _ = MoveAsync(1); break;
+        }
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.Escape or Key.Back) { Close(); e.Handled = true; return; }
+        if (e.Key == Key.Space && Keyboard.FocusedElement is not ButtonBase)
+        { TogglePlayPause(); e.Handled = true; return; }
+        if (e.Key == Key.Left) { SeekBy(-10); e.Handled = true; return; }
+        if (e.Key == Key.Right) { SeekBy(10); e.Handled = true; return; }
+        if (e.Key == Key.F) { ToggleFullscreen(); e.Handled = true; return; }
+        if (e.Key == Key.M) { SetMuted(!_muted); e.Handled = true; return; }
+        if (e.Key == Key.PageUp) { _ = MoveAsync(-1); e.Handled = true; return; }
+        if (e.Key == Key.PageDown) { _ = MoveAsync(1); e.Handled = true; }
+    }
+
+    private void StartupTimer_Tick(object? sender, EventArgs e)
+    {
+        _startupTimer.Stop();
+        if (!_states.HasFirstFrame && _states.State != VideoPlaybackState.Disposed)
+        {
+            _states.Move(_states.PlaybackId ?? string.Empty, VideoPlaybackState.Failed);
+            ShowFailure(T("The video is taking too long to start. You can try another player."));
+        }
+    }
+
+    private void ShowFailure(string message)
+    {
+        _startupTimer.Stop();
+        if (_current is { } current) _states.Move(current.PlaybackId, VideoPlaybackState.Failed);
+        _failureSource = message;
+        _failureText.Text = T(_failureSource);
+        _failurePanel.Visibility = Visibility.Visible;
+        _placeholder.Visibility = Visibility.Visible;
+        _placeholderStatus.Visibility = Visibility.Collapsed;
+        UpdateControls();
+    }
+
+    private void UpdateControls()
+    {
+        if (_disposed) return;
+        _stateLabel.Text = T(_states.State switch
+        {
+            VideoPlaybackState.Preparing => "Preparing video…",
+            VideoPlaybackState.Ready => "Playback ready",
+            VideoPlaybackState.Playing => "Playing",
+            VideoPlaybackState.Paused => "Paused",
+            VideoPlaybackState.Buffering => "Buffering",
+            VideoPlaybackState.Ended => "Ended",
+            VideoPlaybackState.Failed => "Playback failed",
+            _ => "Video player"
+        });
+        _placeholderStatus.Visibility = _failurePanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        _playPause.Content = T(_states.State is VideoPlaybackState.Playing or VideoPlaybackState.Buffering ? "Pause" : "Play");
+        AutomationProperties.SetName(_playPause, T(_states.State is VideoPlaybackState.Playing or VideoPlaybackState.Buffering ? "Pause" : "Play"));
+        _previous.IsEnabled = _playlist.Count > 1;
+        _next.IsEnabled = _playlist.Count > 1;
+        _seek.IsEnabled = _seekable && double.IsFinite(_durationSeconds) && _durationSeconds > 0;
+        _updatingControls = true;
+        _seek.Maximum = Math.Max(1, _durationSeconds);
+        _seek.Value = Math.Clamp(_positionSeconds, _seek.Minimum, _seek.Maximum);
+        _volume.Value = Math.Clamp(_volumeValue, _volume.Minimum, _volume.Maximum);
+        _position.Text = FormatTime(_positionSeconds);
+        _duration.Text = FormatTime(_durationSeconds);
+        _updatingControls = false;
+        _placeholderStatus.Text = _failurePanel.Visibility == Visibility.Visible ? _failureText.Text : T("Preparing video…");
+        _fullscreen.Content = T(_isFullscreen ? "Exit full screen" : "Full screen");
+        AutomationProperties.SetName(_fullscreen, T(_isFullscreen ? "Exit full screen" : "Full screen"));
+        AutomationProperties.SetName(_previous, T("Previous clip"));
+        AutomationProperties.SetName(_next, T("Next clip"));
+        AutomationProperties.SetName(_seekBack, T("Skip back 10 seconds"));
+        AutomationProperties.SetName(_seekForward, T("Skip forward 10 seconds"));
+        _external.Content = T("Open in another player");
+        AutomationProperties.SetName(_external, T("Open in another player"));
+        _close.Content = T("Close player");
+        AutomationProperties.SetName(_close, T("Close player"));
+        _previous.Content = T("Previous");
+        _next.Content = T("Next");
+        _seekBack.Content = T("Back 10s");
+        _seekForward.Content = T("Forward 10s");
+        _controllerHint.Text = T("A: play or pause · B: close · Left/Right: seek · LB/RB: change clip");
+        if (!string.IsNullOrWhiteSpace(_failureSource)) _failureText.Text = T(_failureSource);
+    }
+
+    private void RefreshLocalizedLabels()
+    {
+        if (_disposed) return;
+        Title = T("Video player");
+        _seekBack.Content = T("Back 10s");
+        _seekForward.Content = T("Forward 10s");
+        _mute.Content = T(_muted ? "Unmute" : "Mute");
+        UpdateControls();
+    }
+
+    private void LocalizationService_LanguageChanged(object? sender, EventArgs e) => RefreshLocalizedLabels();
+
+    private void Window_Closed(object? sender, EventArgs e)
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _lifetime.Cancel();
+        _startupTimer.Stop();
+        _startupTimer.Tick -= StartupTimer_Tick;
+        LocalizationService.LanguageChanged -= LocalizationService_LanguageChanged;
+        _states.Dispose();
+        if (_core is not null)
+        {
+            try
+            {
+                _core.Stop();
+                _core.NavigationStarting -= Core_NavigationStarting;
+                _core.NavigationCompleted -= Core_NavigationCompleted;
+                _core.NewWindowRequested -= Core_NewWindowRequested;
+                _core.PermissionRequested -= Core_PermissionRequested;
+                _core.DownloadStarting -= Core_DownloadStarting;
+                _core.WebResourceRequested -= Core_WebResourceRequested;
+                _core.WebMessageReceived -= Core_WebMessageReceived;
+            }
+            catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
+        }
+        try { _webView.Dispose(); } catch (InvalidOperationException) { }
+        lock (_streamLock)
+        {
+            foreach (var stream in _responseStreams.Values.SelectMany(streams => streams))
+                try { stream.Dispose(); } catch (IOException) { } catch (ObjectDisposedException) { }
+            _responseStreams.Clear();
+        }
+        _approved.Clear();
+        _clearAcks.Clear();
+        _pageReady.TrySetCanceled();
+        _lifetime.Dispose();
+    }
+
+    private void DisposeResponseStreams(string playbackId)
+    {
+        lock (_streamLock)
+        {
+            if (!_responseStreams.Remove(playbackId, out var streams)) return;
+            foreach (var stream in streams)
+                try { stream.Dispose(); } catch (IOException) { } catch (ObjectDisposedException) { }
+        }
+    }
+
+    private static string FormatTime(double seconds)
+    {
+        if (!double.IsFinite(seconds) || seconds < 0) return "00:00";
+        var total = Math.Floor(seconds);
+        var time = TimeSpan.FromSeconds(Math.Min(total, TimeSpan.MaxValue.TotalSeconds));
+        return total >= 3600
+            ? $"{(long)(total / 3600):00}:{time.Minutes:00}:{time.Seconds:00}"
+            : $"{(long)(total / 60):00}:{time.Seconds:00}";
+    }
+
+    private static string T(string source) => LocalizationService.Translate(source);
+}

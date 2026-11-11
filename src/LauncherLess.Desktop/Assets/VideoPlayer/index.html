@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; media-src 'self' https://launcherless-media.local; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="player.css">
+  <title>LauncherLess video player</title>
+</head>
+<body>
+  <main id="stage" aria-label="Video playback surface">
+    <video id="video" playsinline preload="metadata" disablepictureinpicture controlslist="nodownload noremoteplayback"></video>
+  </main>
+  <script src="player.js" defer></script>
+</body>
+</html>

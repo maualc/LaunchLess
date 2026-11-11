@@ -26,6 +26,8 @@ internal static partial class Program
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
         if (args.Contains("--desktop-gallery")) return RunDesktopMediaGalleryChecks();
+        if (args.Contains("--video-playback")) return RunVideoPlaybackChecksWithApplicationLoop();
+        if (args.Contains("--video-playback-diagnostic")) return RunVideoPlaybackDiagnosticWithApplicationLoop();
         if (args.Contains("--game-install"))
         {
             try { RunGameInstallChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} game installation checks."); return 0; }

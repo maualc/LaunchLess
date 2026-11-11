@@ -33,6 +33,9 @@
     <Resource Include="Assets/Brand/platinum-trophy.png" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="Assets/VideoPlayer/*" Link="Assets/VideoPlayer/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
