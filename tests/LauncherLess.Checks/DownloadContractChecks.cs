@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services.Downloads;
 using LauncherLess.Desktop.Services.Epic;
 using Microsoft.Data.Sqlite;
@@ -16,6 +17,12 @@ internal static partial class Program
         await using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
         await connection.OpenAsync();
         using var transaction = connection.BeginTransaction();
+        await using (var removeLaterMediaSchema = connection.CreateCommand())
+        {
+            removeLaterMediaSchema.Transaction = transaction;
+            removeLaterMediaSchema.CommandText = "DROP TABLE MediaWatchedFolders; DROP TABLE MediaCatalogExclusions; DROP TABLE GameMediaLinks; DROP TABLE MediaAssets; DROP TABLE MediaSourceBindings;";
+            await removeLaterMediaSchema.ExecuteNonQueryAsync();
+        }
         foreach (var table in new[] { "DownloadJobs", "ManagedInstallReceipts", "DownloadEngineProfiles" })
         {
             await using var query = connection.CreateCommand();
@@ -146,7 +153,7 @@ internal static partial class Program
                 $"{store} managed installation identifies LauncherLess and launches through its engine");
         }
         await library.Store.InitializeAsync();
-        Check(await library.ScalarAsync("PRAGMA user_version;") == 20, "Download migration reaches schema v20");
+        Check(await library.ScalarAsync("PRAGMA user_version;") == DatabaseMigrations.CurrentVersion, "Download migration reaches the current schema");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM pragma_table_info('DownloadJobs') WHERE name='ScheduledForUtc';") == 1,
             "Download jobs include the nullable schedule timestamp");
         using (var migration = new TemporaryLibrary())

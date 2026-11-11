@@ -5,7 +5,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 22;
+    public const int CurrentVersion = 23;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -789,6 +789,31 @@ public static class DatabaseMigrations
                     PRAGMA user_version=22;
                     """;
                 await artworkPresentation.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 23)
+            {
+                await using var personalMedia = Command(connection, transaction);
+                personalMedia.CommandText = """
+                    ALTER TABLE MediaAssets ADD COLUMN FileCreatedAtUtc TEXT;
+                    ALTER TABLE MediaAssets ADD COLUMN FileModifiedAtUtc TEXT;
+                    ALTER TABLE MediaAssets ADD COLUMN LastSeenAtUtc TEXT;
+                    ALTER TABLE MediaAssets ADD COLUMN SuggestedGameId INTEGER REFERENCES Games(Id) ON DELETE SET NULL;
+                    CREATE INDEX IX_MediaAssets_PersonalRecent ON MediaAssets(Kind,FileCreatedAtUtc DESC,FileModifiedAtUtc DESC)
+                        WHERE Kind IN ('PersonalScreenshot','PersonalClip');
+                    CREATE TABLE MediaWatchedFolders (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Path TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                        IsEnabled INTEGER NOT NULL DEFAULT 1 CHECK(IsEnabled IN (0,1)),
+                        AddedAtUtc TEXT NOT NULL,
+                        LastScannedAtUtc TEXT,
+                        LastScanStatus TEXT NOT NULL DEFAULT 'Pending');
+                    CREATE TABLE MediaCatalogExclusions (
+                        Path TEXT PRIMARY KEY COLLATE NOCASE,
+                        IsDirectory INTEGER NOT NULL CHECK(IsDirectory IN (0,1)),
+                        AddedAtUtc TEXT NOT NULL);
+                    PRAGMA user_version=23;
+                    """;
+                await personalMedia.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

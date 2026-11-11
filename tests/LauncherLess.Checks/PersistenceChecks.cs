@@ -33,6 +33,9 @@ internal static partial class Program
         await new MediaPolicyService(library.Store).SetCategoryAsync(MediaContentCategory.Images,
             new MediaContentPolicy(MediaNetworkMode.Manual, true, true));
         Check(await library.ScalarAsync("PRAGMA user_version;") == LauncherLess.Desktop.Infrastructure.DatabaseMigrations.CurrentVersion, "Migración v2 al esquema actual");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM pragma_table_info('MediaAssets') WHERE name IN ('FileCreatedAtUtc','FileModifiedAtUtc','LastSeenAtUtc','SuggestedGameId');") == 4
+            && await library.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('MediaWatchedFolders','MediaCatalogExclusions');") == 2,
+            "La migración añade metadatos y configuración del catálogo personal");
         var logoPath = Path.Combine(library.Root, "synthetic.png");
         await File.WriteAllBytesAsync(logoPath, [137, 80, 78, 71]);
         var safeLogoPath = logoPath.Replace("'", "''", StringComparison.Ordinal);
@@ -165,7 +168,7 @@ internal static partial class Program
         using var fresh = new TemporaryLibrary();
         await fresh.Store.InitializeAsync();
         Check(await fresh.ScalarAsync("PRAGMA user_version;") == LauncherLess.Desktop.Infrastructure.DatabaseMigrations.CurrentVersion && (await fresh.Store.GetProfileAsync()).GamesTotal == 0, "Instalación nueva utilizable");
-        await fresh.SqlAsync("DROP TABLE GameMediaLinks; DROP TABLE MediaAssets; DROP TABLE MediaSourceBindings; DROP INDEX IX_PlaySessions_Copy_State_Duration; DROP TABLE DownloadJobs; DROP TABLE DownloadEngineProfiles; DROP TABLE ManagedInstallReceipts; DROP TABLE RetiredCopies; ALTER TABLE GameCopies DROP COLUMN InstallBackend; ALTER TABLE GameCopies DROP COLUMN IsRetired; ALTER TABLE GameCopies DROP COLUMN RetiredAtUtc; ALTER TABLE GameCopyOwnership DROP COLUMN LastPlayedAtUtc; ALTER TABLE PlaySessions DROP COLUMN ProviderAccountExternalId; ALTER TABLE PlaySessions DROP COLUMN Provider; ALTER TABLE PlaySessions DROP COLUMN LibraryIdentity; PRAGMA user_version=10;");
+        await fresh.SqlAsync("DROP TABLE MediaWatchedFolders; DROP TABLE MediaCatalogExclusions; DROP TABLE GameMediaLinks; DROP TABLE MediaAssets; DROP TABLE MediaSourceBindings; DROP INDEX IX_PlaySessions_Copy_State_Duration; DROP TABLE DownloadJobs; DROP TABLE DownloadEngineProfiles; DROP TABLE ManagedInstallReceipts; DROP TABLE RetiredCopies; ALTER TABLE GameCopies DROP COLUMN InstallBackend; ALTER TABLE GameCopies DROP COLUMN IsRetired; ALTER TABLE GameCopies DROP COLUMN RetiredAtUtc; ALTER TABLE GameCopyOwnership DROP COLUMN LastPlayedAtUtc; ALTER TABLE PlaySessions DROP COLUMN ProviderAccountExternalId; ALTER TABLE PlaySessions DROP COLUMN Provider; ALTER TABLE PlaySessions DROP COLUMN LibraryIdentity; PRAGMA user_version=10;");
         await fresh.Store.InitializeAsync();
         Check(await fresh.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='IX_PlaySessions_Copy_State_Duration';") == 1
             && Directory.GetFiles(Path.Combine(fresh.Root, "Backups"), "*.db").Length == 1,
@@ -174,7 +177,7 @@ internal static partial class Program
         Check(combined.Count == 4 && combined.Count(game => game.IsHidden) == 1,
             "La lectura única para refrescar incluye juegos visibles y ocultos sin duplicarlos");
         using var interrupted = new TemporaryLibrary(); await interrupted.Store.InitializeAsync();
-        await interrupted.SqlAsync("INSERT INTO Games(Id,Title,ExecutablePath,AddedAtUtc) VALUES(1,'Migration fixture','','2026-01-01'); INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,IsManual,UpdatedAtUtc) VALUES(1,'Cover','keep.png','Manual',1,'2026-01-01'); ALTER TABLE GameMetadataMedia DROP COLUMN FocusX; ALTER TABLE GameMetadataMedia DROP COLUMN FocusY; ALTER TABLE GameMetadataMedia DROP COLUMN Zoom; ALTER TABLE GameMetadataMedia DROP COLUMN Scrim; DROP TABLE GameMediaLinks; DROP TABLE MediaSourceBindings; DROP TABLE MediaAssets; CREATE TABLE MediaAssets(Id TEXT); PRAGMA user_version=20;");
+        await interrupted.SqlAsync("INSERT INTO Games(Id,Title,ExecutablePath,AddedAtUtc) VALUES(1,'Migration fixture','','2026-01-01'); INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,IsManual,UpdatedAtUtc) VALUES(1,'Cover','keep.png','Manual',1,'2026-01-01'); ALTER TABLE GameMetadataMedia DROP COLUMN FocusX; ALTER TABLE GameMetadataMedia DROP COLUMN FocusY; ALTER TABLE GameMetadataMedia DROP COLUMN Zoom; ALTER TABLE GameMetadataMedia DROP COLUMN Scrim; DROP TABLE MediaWatchedFolders; DROP TABLE MediaCatalogExclusions; DROP TABLE GameMediaLinks; DROP TABLE MediaSourceBindings; DROP TABLE MediaAssets; CREATE TABLE MediaAssets(Id TEXT); PRAGMA user_version=20;");
         try { await interrupted.Store.InitializeAsync(); throw new Exception("La migración ignoró un fallo sintético"); }
         catch (SqliteException)
         {
@@ -187,6 +190,8 @@ internal static partial class Program
         Check(await interrupted.ScalarAsync("PRAGMA user_version;") == DatabaseMigrations.CurrentVersion
             && await interrupted.ScalarAsync("SELECT COUNT(*) FROM GameMetadataMedia WHERE GameId=1 AND Role='Cover';") == 1,
             "La migración puede repetirse tras resolver el fallo sin perder la imagen anterior");
+        Check(await interrupted.ScalarAsync("SELECT COUNT(*) FROM pragma_table_info('MediaAssets') WHERE name IN ('FileCreatedAtUtc','FileModifiedAtUtc','LastSeenAtUtc','SuggestedGameId');") == 4,
+            "La migración reintentada prepara las columnas del catálogo personal");
         Check(await interrupted.ScalarAsync("SELECT FocusX=0.5 AND FocusY=0.5 AND Zoom=1.0 AND Scrim=0.35 FROM GameMetadataMedia WHERE GameId=1 AND Role='Cover';") == 1,
             "La migración de encuadre asigna valores predeterminados a imágenes existentes");
     }
