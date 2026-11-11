@@ -3,6 +3,7 @@ using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.ViewModels;
 using LauncherLess.Desktop.Services.Downloads;
 using LauncherLess.Desktop.Services.Epic;
+using LauncherLess.Desktop.Services.Media;
 using System.Net.Http;
 using System.IO;
 using System.Windows;
@@ -10,7 +11,7 @@ using System.Windows.Threading;
 
 internal static partial class Program
 {
-    private static int RunStartupChecks(bool localizationOnly = false)
+    private static int RunStartupChecks(bool localizationOnly = false, bool mediaSettingsOnly = false)
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         try
@@ -23,7 +24,7 @@ internal static partial class Program
                 "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">"
                 + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var task = CheckStartupAsync(localizationOnly);
+            var task = CheckStartupAsync(localizationOnly, mediaSettingsOnly);
             while (!task.IsCompleted)
             {
                 var frame = new DispatcherFrame();
@@ -38,7 +39,7 @@ internal static partial class Program
         finally { app.Shutdown(); }
     }
 
-    private static async Task CheckStartupAsync(bool localizationOnly)
+    private static async Task CheckStartupAsync(bool localizationOnly, bool mediaSettingsOnly)
     {
         foreach (var language in LocalizationService.Languages)
         {
@@ -141,6 +142,12 @@ internal static partial class Program
             mediaEncoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(mediaImage));
             using var mediaOutput = File.Create($"artifacts/media-settings/media-{language}-{width}.png"); mediaEncoder.Save(mediaOutput);
         }
+        if (!localizationOnly) await CheckMediaJobProgressAsync(window, vm);
+        if (mediaSettingsOnly)
+        {
+            await vm.Downloads.DisposeAsync();
+            return;
+        }
         LocalizationService.SetLanguage("en-US");
         foreach (var page in new[] { 0, 1, 4 })
         {
@@ -228,6 +235,75 @@ internal static partial class Program
         catch (InvalidOperationException error) when (error.Message.Contains("recibo verificable", StringComparison.OrdinalIgnoreCase))
         {
             Check(!timeout.IsCancellationRequested, "Una copia gestionada sin recibo verificable se rechaza antes de iniciar el motor externo");
+        }
+    }
+
+    private static async Task CheckMediaJobProgressAsync(MainWindow window, MainViewModel vm)
+    {
+        var categories = (System.Windows.Controls.ListBox)window.FindName("SettingsCategoryList");
+        var mediaCategory = categories.Items.OfType<System.Windows.Controls.ListBoxItem>()
+            .Single(item => Equals(item.Tag, "media"));
+        var jobs = (System.Windows.Controls.ItemsControl)window.FindName("MediaJobsList");
+        var empty = (System.Windows.Controls.TextBlock)window.FindName("MediaJobsEmptyText");
+        categories.SelectedIndex = 0;
+        window.UpdateLayout();
+
+        var started = new TaskCompletionSource<IProgress<MediaWorkProgress>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ticket = await vm.MediaJobs.EnqueueAsync("Media settings progress fixture", GameMediaKind.Trailer,
+            MediaNetworkOperation.LocalProcessing, MediaRequestTrigger.Manual, MediaWorkClass.HeavyMedia,
+            async (progress, token) =>
+            {
+                progress.Report(new MediaWorkProgress(25, 100));
+                started.TrySetResult(progress);
+                await finish.Task.WaitAsync(token);
+                progress.Report(new MediaWorkProgress(100, 100));
+                return true;
+            });
+        try
+        {
+            var reporter = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            categories.SelectedItem = mediaCategory;
+            await FlushLayoutAsync();
+            Check(window.IsVisible && jobs.IsVisible && empty.Visibility == Visibility.Collapsed,
+                "Abrir Ajustes de medios con una tarea en curso conserva la ventana y muestra la cola");
+            CheckProgress(25, MediaJobState.Running);
+
+            await Task.Run(() => reporter.Report(new MediaWorkProgress(60, 100)));
+            await FlushLayoutAsync();
+            CheckProgress(60, MediaJobState.Running);
+
+            finish.TrySetResult();
+            await ticket.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+            await FlushLayoutAsync();
+            CheckProgress(100, MediaJobState.Completed);
+
+            categories.SelectedIndex = 0;
+            window.UpdateLayout();
+            categories.SelectedItem = mediaCategory;
+            await FlushLayoutAsync();
+            Check(window.IsVisible && jobs.IsVisible, "Volver a Ajustes de medios con tareas completadas conserva la ventana");
+            CheckProgress(100, MediaJobState.Completed);
+        }
+        finally
+        {
+            finish.TrySetResult();
+            await ticket.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
+        async Task FlushLayoutAsync()
+        {
+            window.UpdateLayout();
+            await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            window.UpdateLayout();
+        }
+
+        void CheckProgress(double expected, MediaJobState state)
+        {
+            var progress = ControllerDescendants(jobs).OfType<System.Windows.Controls.ProgressBar>().Single();
+            Check(progress.Value == expected && progress.DataContext is MediaJobSnapshot snapshot
+                && snapshot.Id == ticket.Id && snapshot.State == state,
+                $"La cola de medios muestra el progreso {expected}% en estado {state} sin errores de enlace");
         }
     }
 }

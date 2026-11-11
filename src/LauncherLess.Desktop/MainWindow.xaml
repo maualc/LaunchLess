@@ -1726,7 +1726,7 @@
                                 <StackPanel>
                                   <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
                                   <TextBlock Text="{Binding StatusLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
-                                  <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="5" Margin="0,6,0,0" />
+                                  <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent, Mode=OneWay}" Height="5" Margin="0,6,0,0" />
                                   <TextBlock Text="{Binding DisplayStage}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" />
                                   <TextBlock Text="{Binding DisplayErrorMessage}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" />
                                 </StackPanel>
