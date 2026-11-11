@@ -70,6 +70,7 @@ public sealed partial class ControllerWindow : Window
     private bool _partial = true, _closed, _launching, _refreshing, _reducedMotion;
     private bool _libraryCompatibleOnly = true;
     private bool _startInConsole;
+    private bool _returnShortcutEnabled = true;
     private bool _consolePaletteLinked = true;
     private string _consoleSurfacePalette = "charcoal";
     private string _consoleAccentPalette = "neutral";
@@ -219,10 +220,11 @@ public sealed partial class ControllerWindow : Window
             _storefrontView.ControllerContentChanged += ScheduleAccessibilityAppearance;
         }
         _contentHost.Children.Add(_storefrontRoot);
-        _input = new(new SdlGamepadBackend()) { OwnsFocus = () => _videoPlayback?.IsWindowActive == true || IsActive && IsVisible && !_launching && _entryOverlay is null };
+        _input = new(new SdlGamepadBackend()) { OwnsFocus = () => _videoPlayback?.IsWindowActive == true || IsActive && IsVisible && _entryOverlay is null };
         _notice.Foreground = Brushes.White;
         UpdateControllerHints();
         _input.Action += Input;
+        _input.BackgroundReturnRequested += BringLauncherToFront;
         _input.DeviceChanged += ControllerDeviceChanged;
         _input.Sampled += ControllerBrowserSampled;
         _input.Sampled += ControllerProfileSampled;
@@ -245,6 +247,7 @@ public sealed partial class ControllerWindow : Window
             });
         };
         _vm.PropertyChanged += VmChanged;
+        _vm.GameLauncher.LaunchChanged += LauncherLaunchChanged;
         LocalizationService.LanguageChanged += LocalizationService_LanguageChanged;
         _vm.DownloadJobs.CollectionChanged += DownloadJobs_CollectionChanged;
         _vm.Downloads.JobChanged += DownloadQueue_JobChanged;
@@ -256,6 +259,8 @@ public sealed partial class ControllerWindow : Window
                 _partial = await _store.GetPreferenceAsync("controller.partial") != "false";
                 _libraryCompatibleOnly = await _store.GetPreferenceAsync(LibraryCompatibleOnlyPreferenceKey) != "false";
                 _startInConsole = await _store.GetPreferenceAsync("controller.startup") == "true";
+                _returnShortcutEnabled = await _store.GetPreferenceAsync("controller.returnShortcutEnabled") != "false";
+                _input.BackgroundReturnEnabled = _returnShortcutEnabled;
                 _reducedMotion = await _store.GetPreferenceAsync("controller.reducedMotion") == "true";
                 _accessibilitySettings = await ConsoleAccessibilitySettings.LoadAsync(_store);
                 _mediaPolicySettings = await _vm.MediaPolicy.LoadAsync();
@@ -305,6 +310,8 @@ public sealed partial class ControllerWindow : Window
                 _shell.Visibility = Visibility.Visible;
                 FinishEntryAnimation();
                 Render();
+                if (_vm.GameLauncher.LatestLaunch is { IsTerminal: false } latestLaunch)
+                    UpdateLaunchPresentation(latestLaunch);
                 _refresh.Start();
                 _ = DiscoverCompatibilityAsync();
             }
@@ -325,7 +332,7 @@ public sealed partial class ControllerWindow : Window
                 _storefrontView.ControllerContentChanged -= ScheduleAccessibilityAppearance;
                 _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
             }
-            _closed = true; AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            _closed = true; AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             DisposeConsoleMediaGallery();
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
@@ -1222,6 +1229,11 @@ public sealed partial class ControllerWindow : Window
 
         foreach (var screen in new[] { "Inicio", "Biblioteca", "Ofertas", "Tiendas", "Descargas", "Perfil", "Ajustes" })
             AddRow(screen, screen, () => { Dismiss(); Go(screen); });
+        if (_vm.GameLauncher.ActiveGameLaunch is { Process.WindowHandle: not 0 })
+        {
+            AddRow("GameLaunchReturnToGame", "Biblioteca", ReturnToGame);
+            AddRow("GameLaunchCloseGame", "Cerrar", () => _ = CloseActiveGameAsync());
+        }
         AddRow("Actualizar biblioteca", "Actualizar", () => _ = Safe(async () => { await _vm.RefreshAsync(); Dismiss(); await ReloadAsync(); }));
         AddRow("Conexiones y sincronización", "Conexiones", () => _desktop(3));
         AddRow("Volver al escritorio", "Pantalla", Close);
@@ -1562,6 +1574,7 @@ public sealed partial class ControllerWindow : Window
     {
         if (HandleConsoleMediaViewerKey(e)) return;
         if (_entryOverlay is not null) { e.Handled = true; return; }
+        if (_launchOverlay is not null && e.Key == Key.Escape) { DismissLaunchOverlayByUser(); e.Handled = true; return; }
         if (_searchOpen && HandleInlineSearchKey(e)) return;
         if (_screen == "Tiendas" && _modal is null) { if (e.Key == Key.F11) { Close(); e.Handled = true; } return; }
         if (_screen == "Navegador" && _modal is null && HandleBrowserPhysicalKey(e)) return;
@@ -1579,6 +1592,7 @@ public sealed partial class ControllerWindow : Window
         if (_videoPlayback?.HandleControllerAction(action) == true) return;
         if (HandleConsoleMediaViewerAction(action)) return;
         if (_entryOverlay is not null) return;
+        if (_launchOverlay is not null && action == ControllerAction.Back) { DismissLaunchOverlayByUser(); return; }
         var physicalConfirm = action == ControllerAction.Confirm;
         Mouse.OverrideCursor = Cursors.None;
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");

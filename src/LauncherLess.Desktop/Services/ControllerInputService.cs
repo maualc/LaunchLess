@@ -100,11 +100,15 @@ public sealed class ControllerInputService : IDisposable
     private HashSet<ControllerAction> _down = [];
     private bool _armed;
     private DateTime _repeat;
+    private DateTime? _backgroundShortcutStarted;
+    private bool _backgroundShortcutRaised;
     private string _lastDeviceName;
     public ControllerNavigationRepeat NavigationRepeat { get; set; } = ControllerNavigationRepeat.Normal;
+    public bool BackgroundReturnEnabled { get; set; } = true;
     public Func<bool> OwnsFocus { get; set; } = () => false;
     public bool IsDown(ControllerAction action) => _down.Contains(action);
     public event Action<ControllerAction>? Action;
+    public event Action? BackgroundReturnRequested;
     public event Action<ControllerSample>? Sampled;
     public event Action? DeviceChanged;
     public string Name => _backend.Name;
@@ -131,6 +135,7 @@ public sealed class ControllerInputService : IDisposable
         if (_timer.Interval != interval) _timer.Interval = interval;
         var sample = _backend.ReadSample();
         NotifyDeviceChanged();
+        PollBackgroundReturnShortcut(sample.Actions, active, DateTime.UtcNow);
         var wasArmed = _armed;
         Process(active ? sample.Actions : [], active, DateTime.UtcNow);
         var analogInUse = Math.Abs((int)sample.LeftX) > 6_000 || Math.Abs((int)sample.LeftY) > 6_000
@@ -139,6 +144,21 @@ public sealed class ControllerInputService : IDisposable
         if (active && !wasArmed && analogInUse) _armed = false;
         // Keep pointer and mouse emulation behind the same release-to-arm guard as button actions.
         Sampled?.Invoke(active && _armed ? sample : ControllerSample.Empty);
+    }
+    private void PollBackgroundReturnShortcut(HashSet<ControllerAction> actions, bool active, DateTime now)
+    {
+        var held = BackgroundReturnEnabled && !active
+            && actions.Contains(ControllerAction.LeftStickClick) && actions.Contains(ControllerAction.RightStickClick);
+        if (!held)
+        {
+            _backgroundShortcutStarted = null;
+            _backgroundShortcutRaised = false;
+            return;
+        }
+        _backgroundShortcutStarted ??= now;
+        if (_backgroundShortcutRaised || now - _backgroundShortcutStarted < TimeSpan.FromMilliseconds(900)) return;
+        _backgroundShortcutRaised = true;
+        BackgroundReturnRequested?.Invoke();
     }
     public void Process(HashSet<ControllerAction> down, bool active, DateTime now)
     {

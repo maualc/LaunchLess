@@ -4349,4 +4349,39 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="T_f1b9f85cda0ee54fb550" xml:space="preserve"><value>Move down on Home</value></data>
   <data name="T_c8f6fc09f5c87d9630f8" xml:space="preserve"><value>Pin to Home</value></data>
   <data name="T_ae19ec80c92d36903f62" xml:space="preserve"><value>Choose which display shows Console.</value></data>
+  <data name="GameLaunchRequested" xml:space="preserve"><value>Preparing game launch…</value></data>
+  <data name="GameLaunchWaitingForClient" xml:space="preserve"><value>Opening the game client…</value></data>
+  <data name="GameLaunchWaitingForGame" xml:space="preserve"><value>Waiting for the game process…</value></data>
+  <data name="GameLaunchObserved" xml:space="preserve"><value>Game process detected</value></data>
+  <data name="GameLaunchWindowAvailable" xml:space="preserve"><value>Game window is ready</value></data>
+  <data name="GameLaunchRunning" xml:space="preserve"><value>The game is running</value></data>
+  <data name="GameLaunchEnded" xml:space="preserve"><value>The game session ended.</value></data>
+  <data name="GameLaunchFailed" xml:space="preserve"><value>The game could not start.</value></data>
+  <data name="GameLaunchTimedOut" xml:space="preserve"><value>LauncherLess could not confirm that the game started. The client will remain open.</value></data>
+  <data name="GameLaunchInterrupted" xml:space="preserve"><value>Session tracking stopped. The game was not closed.</value></data>
+  <data name="GameLaunchTrackingFailed" xml:space="preserve"><value>Game session tracking could not be completed.</value></data>
+  <data name="GameLaunchRequestFailed" xml:space="preserve"><value>The launch request could not be completed.</value></data>
+  <data name="GameLaunchProtocolTimedOut" xml:space="preserve"><value>No game window was confirmed. The client may still be open; LauncherLess will not close it.</value></data>
+  <data name="GameLaunchRockstarTimedOut" xml:space="preserve"><value>Rockstar Games did not open an identifiable game process.</value></data>
+  <data name="GameLaunchGameNotObserved" xml:space="preserve"><value>The client remained open, but the game process was not observed. No playtime was recorded.</value></data>
+  <data name="GameLaunchWindowNotIdentified" xml:space="preserve"><value>LauncherLess has not identified an active game window.</value></data>
+  <data name="GameLaunchFocusRejected" xml:space="preserve"><value>Windows did not allow the window to become active. Use Alt+Tab to return to the game.</value></data>
+  <data name="GameLaunchLauncherFocusRejected" xml:space="preserve"><value>Windows did not bring LauncherLess to the foreground. Press Ctrl+Alt+Shift+L or use Alt+Tab.</value></data>
+  <data name="GameLaunchScreenTitle" xml:space="preserve"><value>Starting game</value></data>
+  <data name="GameLaunchDismiss" xml:space="preserve"><value>Close this screen</value></data>
+  <data name="GameLaunchReturn" xml:space="preserve"><value>Return to LauncherLess</value></data>
+  <data name="GameLaunchReturnToGame" xml:space="preserve"><value>Return to game</value></data>
+  <data name="GameLaunchCloseGame" xml:space="preserve"><value>Close game</value></data>
+  <data name="GameLaunchForceClose" xml:space="preserve"><value>Force close</value></data>
+  <data name="GameLaunchCloseConfirm" xml:space="preserve"><value>Send a normal close request to the identified game window? LauncherLess will not close other client processes.</value></data>
+  <data name="GameLaunchForceConfirm" xml:space="preserve"><value>The game did not close. Force termination applies only to the still-running process whose PID, start time, and executable path are revalidated. Continue?</value></data>
+  <data name="GameLaunchCloseRequested" xml:space="preserve"><value>Close request sent to the identified game process.</value></data>
+  <data name="GameLaunchForceClosed" xml:space="preserve"><value>Termination was requested for the identified game process.</value></data>
+  <data name="GameLaunchStillRunning" xml:space="preserve"><value>The identified game process is still running.</value></data>
+  <data name="GameLaunchWindowUnavailable" xml:space="preserve"><value>The game process is known, but it has no valid visible window to close.</value></data>
+  <data name="GameLaunchElevated" xml:space="preserve"><value>The game is running with higher privileges. LauncherLess will not try to control it; return to the game to close it.</value></data>
+  <data name="GameLaunchAccessDenied" xml:space="preserve"><value>Windows denied access to the identified game process.</value></data>
+  <data name="GameLaunchCloseFailed" xml:space="preserve"><value>The game process could not be closed.</value></data>
+  <data name="GameLaunchShortcutTitle" xml:space="preserve"><value>Controller shortcut to return</value></data>
+  <data name="GameLaunchShortcutDescription" xml:space="preserve"><value>Hold both stick clicks for one second to return to LauncherLess from a game. Turn this off if it conflicts with Steam Input or another overlay. Use Ctrl+Alt+Shift+L or Alt+Tab to return with the keyboard.</value></data>
 </root>

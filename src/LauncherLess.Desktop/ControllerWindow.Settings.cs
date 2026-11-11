@@ -964,6 +964,17 @@ public sealed partial class ControllerWindow
                 else return false;
                 return true;
             }, selectedId: ConsoleAccessibilitySettings.RepeatValue(_accessibilitySettings.NavigationRepeat));
+        AddSettingsToggle(page, "game-return-shortcut", "GameLaunchShortcutTitle",
+            "GameLaunchShortcutDescription",
+            _returnShortcutEnabled, "controller.returnShortcutEnabled", settings => settings,
+            async enabled =>
+            {
+                if (!await SaveControllerPreferenceAsync("controller.returnShortcutEnabled", enabled ? "true" : "false",
+                    settings => settings)) return false;
+                _returnShortcutEnabled = enabled;
+                _input.BackgroundReturnEnabled = enabled;
+                return true;
+            }, icon: "Mando");
     }
 
     private void ControllerDeviceChanged()

@@ -8,14 +8,24 @@ public partial class MainWindow
     private ControllerWindow? _controllerWindow;
     public void ActivatePresentation()
     {
-        if (_controllerWindow is not null) { _controllerWindow.Activate(); return; }
+        if (_controllerWindow is not null)
+        {
+            if (!_controllerWindow.IsVisible) _controllerWindow.Show();
+            if (_controllerWindow.WindowState == WindowState.Minimized) _controllerWindow.WindowState = WindowState.Normal;
+            _controllerWindow.Activate();
+            return;
+        }
         Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate();
+        if (_viewModel.GameLauncher.ActiveGameLaunch is { } activeLaunch)
+            _ = Dispatcher.BeginInvoke(new Action(() => ShowActiveGameStatus(activeLaunch)));
     }
     private void SavedFilters_Click(object sender, RoutedEventArgs e) => new SavedFiltersWindow(_store, _viewModel) { Owner = this }.ShowDialog();
     private void ControllerMode_Click(object sender, RoutedEventArgs e) => OpenControllerMode();
     private void OpenControllerMode(bool playEntryAnimation = true)
     {
         if (_controllerWindow is not null) { _controllerWindow.Activate(); return; }
+        InitializeGameReturnShortcut();
+        CloseGameLaunchStatusWindow();
         _storefrontView.ReleaseBrowserViews();
         DesktopStorefrontHost.Children.Remove(_storefrontView);
         _storefrontView.SetControllerMode(true);
