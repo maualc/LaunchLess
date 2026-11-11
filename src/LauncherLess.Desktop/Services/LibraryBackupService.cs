@@ -111,6 +111,7 @@ public sealed class LibraryBackupService(LibraryStore store)
             var restoredAvatarPaths = await PrepareRestoreProfileAvatarAsync(archive, stagedDatabase, stagingRoot, ct);
             await RemoveSecretsAndDisconnectAsync(stagedDatabase, ct);
             await CopyMachinePreferencesAsync(store.DatabasePath, stagedDatabase, ct);
+            await CopyMachineSaveConfigurationAsync(store.DatabasePath, stagedDatabase, ct);
             await SetNewMetadataLibraryIdentityAsync(stagedDatabase, ct);
             await ValidateDatabaseAsync(stagedDatabase, ct);
             var previousAvatarPaths = await GetProfileAvatarRelativePathsAsync(store.DatabasePath, ct);
@@ -229,6 +230,7 @@ public sealed class LibraryBackupService(LibraryStore store)
                 UPDATE PlaySessions SET State='Interrupted',EndedAtUtc=COALESCE(EndedAtUtc,$now) WHERE State='Running';
                 UPDATE ProviderAccounts SET IsActive=0;
                 DELETE FROM ProviderSessions; DELETE FROM DownloadEngineProfiles; DELETE FROM DownloadJobs;
+                DELETE FROM GameSaveTargets; DELETE FROM GameSaveSettings;
                 DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE 'media.policy.%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','media.storageroots','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language');
                 UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END;
                 DELETE FROM GameMetadataMedia WHERE IsManual=0;
@@ -638,8 +640,56 @@ public sealed class LibraryBackupService(LibraryStore store)
     {
         await using var connection = await OpenDatabaseAsync(database, ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA secure_delete=ON; DELETE FROM ProviderSessions; DELETE FROM DownloadEngineProfiles; DELETE FROM DownloadJobs; UPDATE ProviderAccounts SET IsActive=0; DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE 'media.policy.%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','media.storageroots','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language'); UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END; VACUUM;";
+        command.CommandText = "PRAGMA secure_delete=ON; DELETE FROM ProviderSessions; DELETE FROM DownloadEngineProfiles; DELETE FROM DownloadJobs; DELETE FROM GameSaveTargets; DELETE FROM GameSaveSettings; UPDATE ProviderAccounts SET IsActive=0; DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE 'media.policy.%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','media.storageroots','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language'); UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END; VACUUM;";
         await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task CopyMachineSaveConfigurationAsync(string source, string target, CancellationToken ct)
+    {
+        if (!File.Exists(source)) return;
+        var roots = new List<(string Id, string StableGameId, string Path, string Created)>();
+        var settings = new List<(string StableGameId, long Automatic, long Retention)>();
+        await using (var current = await OpenDatabaseAsync(source, ct))
+        {
+            await using (var read = current.CreateCommand())
+            {
+                read.CommandText = "SELECT t.Id,g.StableId,t.RootPath,t.CreatedAtUtc FROM GameSaveTargets t JOIN Games g ON g.Id=t.GameId WHERE g.StableId IS NOT NULL;";
+                await using var reader = await read.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct)) roots.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3)));
+            }
+            await using var readSettings = current.CreateCommand();
+            readSettings.CommandText = "SELECT g.StableId,s.AutoBackup,s.RetentionCount FROM GameSaveSettings s JOIN Games g ON g.Id=s.GameId WHERE g.StableId IS NOT NULL;";
+            await using var settingsReader = await readSettings.ExecuteReaderAsync(ct);
+            while (await settingsReader.ReadAsync(ct)) settings.Add((settingsReader.GetString(0), settingsReader.GetInt64(1), settingsReader.GetInt64(2)));
+        }
+        await using var restored = await OpenDatabaseAsync(target, ct);
+        await using var transaction = (SqliteTransaction)await restored.BeginTransactionAsync(ct);
+        foreach (var root in roots)
+        {
+            await using var insert = restored.CreateCommand();
+            insert.Transaction = transaction;
+            insert.CommandText = "INSERT OR IGNORE INTO GameSaveTargets(Id,GameId,RootPath,CreatedAtUtc) SELECT $id,Id,$path,$created FROM Games WHERE StableId=$stable;";
+            insert.Parameters.AddWithValue("$id", root.Id);
+            insert.Parameters.AddWithValue("$path", root.Path);
+            insert.Parameters.AddWithValue("$created", root.Created);
+            insert.Parameters.AddWithValue("$stable", root.StableGameId);
+            await insert.ExecuteNonQueryAsync(ct);
+        }
+        foreach (var setting in settings)
+        {
+            await using var insert = restored.CreateCommand();
+            insert.Transaction = transaction;
+            insert.CommandText = """
+                INSERT OR IGNORE INTO GameSaveSettings(GameId,AutoBackup,RetentionCount)
+                SELECT g.Id,CASE WHEN EXISTS(SELECT 1 FROM GameSaveTargets t WHERE t.GameId=g.Id) THEN $auto ELSE 0 END,$retention
+                FROM Games g WHERE g.StableId=$stable;
+                """;
+            insert.Parameters.AddWithValue("$auto", setting.Automatic);
+            insert.Parameters.AddWithValue("$retention", setting.Retention);
+            insert.Parameters.AddWithValue("$stable", setting.StableGameId);
+            await insert.ExecuteNonQueryAsync(ct);
+        }
+        await transaction.CommitAsync(ct);
     }
 
     private async Task CopyMachinePreferencesAsync(string source, string target, CancellationToken ct)

@@ -6,7 +6,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 25;
+    public const int CurrentVersion = 26;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -925,6 +925,27 @@ public static class DatabaseMigrations
                     PRAGMA user_version=25;
                     """;
                 await profileActivity.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 26)
+            {
+                await using var gameSaves = Command(connection, transaction);
+                gameSaves.CommandText = """
+                    CREATE TABLE GameSaveTargets (
+                        Id TEXT PRIMARY KEY,
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        RootPath TEXT NOT NULL COLLATE NOCASE,
+                        CreatedAtUtc TEXT NOT NULL,
+                        UNIQUE(GameId, RootPath)
+                    );
+                    CREATE INDEX IX_GameSaveTargets_Game ON GameSaveTargets(GameId);
+                    CREATE TABLE GameSaveSettings (
+                        GameId INTEGER PRIMARY KEY REFERENCES Games(Id) ON DELETE CASCADE,
+                        AutoBackup INTEGER NOT NULL DEFAULT 0 CHECK(AutoBackup IN (0,1)),
+                        RetentionCount INTEGER NOT NULL DEFAULT 5 CHECK(RetentionCount BETWEEN 1 AND 100)
+                    );
+                    PRAGMA user_version=26;
+                    """;
+                await gameSaves.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }
