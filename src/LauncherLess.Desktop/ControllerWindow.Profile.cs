@@ -637,9 +637,9 @@ public sealed partial class ControllerWindow
     private async Task ManageLocalProfilesAsync()
     {
         DiscardControllerAppearanceDraft();
-        var manager = new LocalProfilesWindow(this, _store);
-        manager.ShowDialog();
-        if (!manager.ProfileChanged || _closed) return;
+        var picker = new StartupProfileWindow(_store, this);
+        picker.ShowDialog();
+        if (!picker.ProfileChanged || _closed) return;
 
         CancelSteamTrailerPreview(stopAnyTrailer: true);
         _focusedGame = null;

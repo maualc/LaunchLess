@@ -4596,4 +4596,9 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="GameSaveLudusaviPreviewTitle" xml:space="preserve"><value>Review Ludusavi backup preview</value></data>
   <data name="GameSaveLudusaviPreviewDisclosure" xml:space="preserve"><value>Review the file and registry entries below. Preview does not write saves. Confirm to back up this game locally; cloud sync is disabled.</value></data>
   <data name="GameSaveLudusaviBackupCompleted" xml:space="preserve"><value>Ludusavi {0} finished backing up this game locally.</value></data>
+  <data name="StartupProfileHeading" xml:space="preserve"><value>Who is playing?</value></data>
+  <data name="StartupProfileAdd" xml:space="preserve"><value>Add profile</value></data>
+  <data name="StartupProfileName" xml:space="preserve"><value>Profile name</value></data>
+  <data name="StartupProfileInstruction" xml:space="preserve"><value>Choose a profile to continue.</value></data>
+  <data name="StartupProfileChoose" xml:space="preserve"><value>Select profile {0}</value></data>
 </root>

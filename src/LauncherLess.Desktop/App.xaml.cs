@@ -62,6 +62,17 @@ public partial class App : Application
             return await store.GetPreferenceAsync(LocalizationService.PreferenceKey);
         });
         LocalizationService.SetLanguage(language, providerCulture);
+        if (string.Equals(await store.GetPreferenceAsync(LibraryStore.ChooseProfileAtStartupPreference), "true", StringComparison.OrdinalIgnoreCase)
+            && (await store.GetLocalProfilesAsync()).Count > 1)
+        {
+            var picker = new StartupProfileWindow(store);
+            MainWindow = picker;
+            if (picker.ShowDialog() != true)
+            {
+                Shutdown();
+                return;
+            }
+        }
         var window = new MainWindow(databasePath, store);
         MainWindow = window;
         while (_pendingTaskbarCommands.TryDequeue(out var pendingCommand))

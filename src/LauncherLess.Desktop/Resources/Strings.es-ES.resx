@@ -4596,4 +4596,9 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="GameSaveLudusaviPreviewTitle" xml:space="preserve"><value>Revisar copia de Ludusavi</value></data>
   <data name="GameSaveLudusaviPreviewDisclosure" xml:space="preserve"><value>Revisa abajo las entradas de archivos y del Registro. La vista previa no escribe guardados. Confirma para copiar este juego localmente; la sincronización en la nube está desactivada.</value></data>
   <data name="GameSaveLudusaviBackupCompleted" xml:space="preserve"><value>Ludusavi {0} terminó la copia local de este juego.</value></data>
+  <data name="StartupProfileHeading" xml:space="preserve"><value>¿Quién va a jugar?</value></data>
+  <data name="StartupProfileAdd" xml:space="preserve"><value>Añadir perfil</value></data>
+  <data name="StartupProfileName" xml:space="preserve"><value>Nombre del perfil</value></data>
+  <data name="StartupProfileInstruction" xml:space="preserve"><value>Selecciona un perfil para continuar.</value></data>
+  <data name="StartupProfileChoose" xml:space="preserve"><value>Seleccionar perfil {0}</value></data>
 </root>

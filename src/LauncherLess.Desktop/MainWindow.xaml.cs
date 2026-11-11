@@ -50,6 +50,7 @@ public partial class MainWindow : Window
     private readonly List<LibraryPresentationPreset> _savedLibraryPresentations = [];
     private bool _synchronizingLanguageSelection;
     private bool _profileIconReady;
+    private bool _profilePickerOpen;
     private bool _desktopSidebarCollapsed;
     private string _desktopSidebarContentMode = "all";
     private bool _closeToTrayOnWindowClose = true;
@@ -237,13 +238,6 @@ public partial class MainWindow : Window
         var ct = _exitCancellation.Token;
         _viewModel.SetIsThereAnyDealApiKeyConfigured(_offersCredentials.IsConfigured);
         await _viewModel.LoadAsync();
-        if (string.Equals(await _store.GetPreferenceAsync(LibraryStore.ChooseProfileAtStartupPreference, ct), "true", StringComparison.OrdinalIgnoreCase)
-            && (await _store.GetLocalProfilesAsync(ct)).Count > 1)
-        {
-            var picker = new LocalProfilesWindow(this, _store);
-            picker.ShowDialog();
-            if (picker.ProfileChanged) await _viewModel.LoadAsync(ct);
-        }
         await LoadDesktopSidebarStateAsync(ct);
         _profileIconReady = true;
         await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
@@ -1389,10 +1383,29 @@ public partial class MainWindow : Window
 
     private async void OpenLocalProfiles_Click(object sender, RoutedEventArgs e)
     {
-        var manager = new LocalProfilesWindow(this, _store);
-        manager.ShowDialog();
-        if (!manager.ProfileChanged || _exitCancellation.IsCancellationRequested) return;
-        await ReloadActiveProfileContextAsync();
+        if (_profilePickerOpen) return;
+        _profilePickerOpen = true;
+        var application = Application.Current;
+        Hide();
+        try
+        {
+            var picker = new StartupProfileWindow(_store, this);
+            application.MainWindow = picker;
+            picker.ShowDialog();
+            if (picker.ProfileChanged && !_exitCancellation.IsCancellationRequested)
+                await ReloadActiveProfileContextAsync();
+        }
+        finally
+        {
+            application.MainWindow = this;
+            if (!_exitCancellation.IsCancellationRequested && !_allowExit)
+            {
+                if (!IsVisible) Show();
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
+            }
+            _profilePickerOpen = false;
+        }
     }
 
     private async Task ReloadActiveProfileContextAsync()
