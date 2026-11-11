@@ -37,7 +37,7 @@ public sealed partial class ControllerWindow
         var home = _screen == "Inicio" && _detail is null;
         _previewGame = game;
         _background.Source = null;
-        _previewArtworkCandidates = home || _detail is not null
+        _previewArtworkCandidates = home
             ? game.HeroArtworkCandidates
                 .Where(source => !string.IsNullOrWhiteSpace(source)).Select(source => source!)
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
@@ -46,7 +46,7 @@ public sealed partial class ControllerWindow
         _previewArtworkPresentation = MetadataImagePresentation.Standard;
         _background.RenderTransformOrigin = new Point(.5, .5);
         _background.RenderTransform = new ScaleTransform(1, 1);
-        if (home || _detail is not null) SetNextPreviewArtwork();
+        if (home) SetNextPreviewArtwork();
         else UpdateAmbientBackground();
         AnimateGamePreview();
         _notice.Text = "";
@@ -217,7 +217,6 @@ public sealed partial class ControllerWindow
                 if (selected is null) return;
                 _detailPlayCopyId = selected.Id;
                 ScheduleSteamTrailerPreview(game, selected);
-                RefreshConsoleMediaGalleryForCopy(game, selected, generation);
                 _ = RefreshDetailActionAsync(game, selected, generation);
             });
             selector.Row.Margin = new Thickness(0, 0, 0, 12);
@@ -272,7 +271,6 @@ public sealed partial class ControllerWindow
             favorite.Margin = new Thickness(0);
         }
         favorite.Click += (_, _) => _ = Safe(() => ToggleDetailFavoriteAsync(game, generation));
-        actions.Children.Add(favorite);
         var saveManagement = AsyncButton("GameSavesLabel", () => OpenGameSaveManagerAsync(game));
         if (UsesModernConsolePresentation)
         {
@@ -281,44 +279,18 @@ public sealed partial class ControllerWindow
             saveManagement.Height = 64;
             saveManagement.HorizontalAlignment = HorizontalAlignment.Stretch;
         }
-        saveManagement.Margin = new Thickness(0, 10, 0, 0);
-        actions.Children.Add(saveManagement);
-        var youtubeSection = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-        youtubeSection.Children.Add(YouTubeBranding.CreateLogoButton());
-        youtubeSection.Children.Add(RawText(LocalizationService.TranslateKey("YouTubeTrailerTitle"), 20));
-        youtubeSection.Children.Add(RawText(LocalizationService.TranslateKey("YouTubeTrailerDescription"), 14));
-        var youtubeAssigned = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 15, Margin = new Thickness(0, 6, 0, 0) };
-        youtubeAssigned.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
-        youtubeAssigned.SetBinding(TextBlock.TextProperty, new Binding(nameof(Services.Media.YouTubeTrailerService.SelectedTrailerLabel))
-            { Source = _vm.YouTubeTrailers });
-        youtubeSection.Children.Add(youtubeAssigned);
-        var youtubeStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 13, Margin = new Thickness(0, 3, 0, 0) };
-        youtubeStatus.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
-        youtubeStatus.SetBinding(TextBlock.TextProperty, new Binding(nameof(Services.Media.YouTubeTrailerService.Status))
-            { Source = _vm.YouTubeTrailers });
-        youtubeSection.Children.Add(youtubeStatus);
-        var youtubeButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        youtubeButtons.Children.Add(AsyncButton("YouTubeSearchButton", () => SearchConsoleYouTubeTrailerAsync(game)));
-        youtubeButtons.Children.Add(AsyncButton("YouTubeTrailerSet", () => SetConsoleYouTubeTrailerAsync(game)));
-        var youtubeOpen = AsyncButton("YouTubeTrailerOpen", () => OpenConsoleYouTubeTrailerAsync(game));
-        youtubeOpen.SetBinding(IsEnabledProperty, new Binding(nameof(Services.Media.YouTubeTrailerService.HasSelectedTrailer))
-            { Source = _vm.YouTubeTrailers });
-        youtubeButtons.Children.Add(youtubeOpen);
-        var youtubeClear = AsyncButton("YouTubeTrailerClear", () => ClearConsoleYouTubeTrailerAsync(game));
-        youtubeClear.SetBinding(IsEnabledProperty, new Binding(nameof(Services.Media.YouTubeTrailerService.HasSelectedTrailer))
-            { Source = _vm.YouTubeTrailers });
-        youtubeButtons.Children.Add(youtubeClear);
-        var youtubeFinished = Button("YouTubeTrailerFinished", _vm.YouTubeTrailers.FinishExternalPlayback);
-        youtubeFinished.SetBinding(IsEnabledProperty, new Binding(nameof(Services.Media.YouTubeTrailerService.IsExternalPlaybackActive))
-            { Source = _vm.YouTubeTrailers });
-        youtubeButtons.Children.Add(youtubeFinished);
-        youtubeSection.Children.Add(youtubeButtons);
-        actions.Children.Add(youtubeSection);
+        var secondaryActions = new Grid();
+        secondaryActions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        secondaryActions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        favorite.Margin = new Thickness(0, 0, 5, 0);
+        saveManagement.Margin = new Thickness(5, 0, 0, 0);
+        saveManagement.HorizontalAlignment = HorizontalAlignment.Stretch;
+        secondaryActions.Children.Add(favorite);
+        Grid.SetColumn(saveManagement, 1);
+        secondaryActions.Children.Add(saveManagement);
+        actions.Children.Add(secondaryActions);
         if (_partial) actions.Children.Add(Text("Esta copia puede requerir teclado o ratón.", 17));
         information.Children.Add(actions);
-
-        AddConsoleMediaGallery(information, game, selectedCopy, generation);
-        AddConsoleDiscoveryBand(information, game);
 
         var details = new StackPanel();
         details.Children.Add(RawText(LocalizationService.Translate("Información general"), 23));
@@ -366,6 +338,14 @@ public sealed partial class ControllerWindow
         var achievementSummary = CreateAchievementSummary(game, false);
         achievementSummary.Margin = new Thickness(0);
         trophyContent.Children.Add(achievementSummary);
+        var trailerHost = new Border { Margin = new Thickness(0, 12, 0, 0), Height = 300, ClipToBounds = true };
+        _detailTrailerHost = trailerHost;
+        trailerHost.SizeChanged += (_, e) =>
+        {
+            var height = Math.Clamp(e.NewSize.Width * 9 / 16, 180, 520);
+            if (Math.Abs(trailerHost.Height - height) > 1) trailerHost.Height = height;
+        };
+        trophyContent.Children.Add(trailerHost);
         var trophySurface = new Border { Child = trophyContent, Padding = new Thickness(22), Margin = new Thickness(0, 0, 0, 12) };
         if (UsesModernConsolePresentation) trophySurface.Padding = new Thickness(0);
         else LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(trophySurface, false);
@@ -559,8 +539,8 @@ public sealed partial class ControllerWindow
         });
         AutomationProperties.SetName(card, LocalizationService.Format("Abrir logros de {0}", game.Title));
         card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        card.MinHeight = fromHome ? 100 : 128;
-        card.Padding = new Thickness(14);
+        card.MinHeight = fromHome ? 100 : 96;
+        card.Padding = new Thickness(fromHome ? 14 : 8);
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(card, UsesModernConsolePresentation && !fromHome);
         panel.Children.Add(card);
         if (achievementCopies.Length == 0)
@@ -576,8 +556,8 @@ public sealed partial class ControllerWindow
         content.Children.Add(heading);
         var count = new TextBlock { Text = LocalizationService.Translate("Cargando progreso guardado…"), FontSize = 18, Margin = new Thickness(0, 8, 0, 2), TextWrapping = TextWrapping.Wrap };
         var progress = new ProgressBar { Maximum = 1, Height = 6, Margin = new Thickness(0, 7, 0, 4), Visibility = Visibility.Collapsed };
-        var tiers = new TextBlock { FontSize = 16, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap };
-        var highlights = new StackPanel { Margin = new Thickness(0, 14, 0, 0), Visibility = Visibility.Collapsed };
+        var tiers = new TextBlock { FontSize = 16, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        var highlights = new StackPanel { Margin = new Thickness(0, fromHome ? 14 : 4, 0, 0), Visibility = Visibility.Collapsed };
         content.Children.Add(count); content.Children.Add(progress); content.Children.Add(tiers); content.Children.Add(highlights);
         card.Content = content;
 
@@ -599,6 +579,7 @@ public sealed partial class ControllerWindow
             AutomationProperties.SetName(card, LocalizationService.Format("Abrir logros de {0}: {1}", game.Title, count.Text));
             progress.Visibility = Visibility.Collapsed;
             tiers.Text = "";
+            tiers.Visibility = Visibility.Collapsed;
             highlights.Children.Clear();
             highlights.Visibility = Visibility.Collapsed;
             try
@@ -684,6 +665,7 @@ public sealed partial class ControllerWindow
         if (tierRows.Count > 0) extras.AddRange(tierRows);
         if (awards.Length > 0) extras.Add(LocalizationService.Format("Premios oficiales de Epic: {0}", string.Join(", ", awards)));
         tiers.Text = string.Join(" · ", extras);
+        tiers.Visibility = extras.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         highlights.Children.Clear();
         if (includeHighlights)
@@ -707,7 +689,7 @@ public sealed partial class ControllerWindow
 
     private Border CreateAchievementHighlight(string heading, GameAchievement achievement)
     {
-        var row = new Grid { Margin = new Thickness(0, 7, 0, 0) };
+        var row = new Grid { Margin = new Thickness(0, 2, 0, 0) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(62) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
@@ -748,7 +730,7 @@ public sealed partial class ControllerWindow
         Grid.SetColumn(description, 1);
         row.Children.Add(description);
 
-        return new Border { Child = row, Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 8, 0, 0) };
+        return new Border { Child = row, Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(0, 3, 0, 0) };
     }
 
     private static string TranslateAward(string awardType) => awardType.ToUpperInvariant() switch

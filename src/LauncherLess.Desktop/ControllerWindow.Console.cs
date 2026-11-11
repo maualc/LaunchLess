@@ -140,6 +140,7 @@ public sealed partial class ControllerWindow
         }
         var home = _screen == "Inicio" && _detail is null;
         var mode = home ? _homeBackgroundMode : _ambientMode;
+        if (_detail is not null && mode == "game") mode = "ambient";
         var offerDetail = _screen == "Ofertas" && _storeRoute == ControllerStoreRoute.Detail;
         if (offerDetail && mode == "game") mode = "ambient";
         var showingGameArtwork = (_detail is not null || (home && _focusedGame.HasValue))

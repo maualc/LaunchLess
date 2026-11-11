@@ -277,11 +277,36 @@ internal static partial class Program
     {
         using var library = new TemporaryLibrary();
         await library.Store.InitializeAsync();
+        await library.Store.SaveGameAsync(new("Trailer UI fixture", "Windows", SessionFixtureExecutable, "",
+            AppContext.BaseDirectory, null, "", ""));
+        var game = (await library.Store.GetGamesAsync("Trailer UI fixture", "all", LibraryStore.AllCollectionsId)).Single();
+        await library.SqlAsync($"""
+            INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget,PlaytimeSeconds) VALUES(50,{game.Id},'Steam','620','steam://rungameid/620',0);
+            INSERT INTO ProviderAccounts(Id,Provider,ExternalAccountId,DisplayName,IsActive) VALUES(1,'Steam','fixture-account','Fixture',1);
+            INSERT INTO Preferences(Key,Value) VALUES('achievement.profile.Steam','fixture-account');
+            INSERT INTO AchievementCatalogs(Id,Provider,ScopeId,CatalogState,UniqueDefinitionCount) VALUES(1,'Steam','620','Supported',2);
+            INSERT INTO AchievementCatalogCopies VALUES(50,1);
+            INSERT INTO AchievementDefinitions(Id,CatalogId,ExternalId,LockedName,UnlockedName,LockedDescription,UnlockedDescription,IsSecret) VALUES
+              (1,1,'one','First','First','First','First',0),(2,1,'two','Second','Second','Second','Second',0);
+            INSERT INTO AchievementPlayerStates(ProviderAccountId,DefinitionId,State,UnlockedAtUtc,ObservedAtUtc) VALUES
+              (1,1,'Unlocked','2026-10-26T12:00:00Z','2026-10-27T12:00:00Z'),(1,2,'Locked',NULL,'2026-10-27T12:00:00Z');
+            INSERT INTO AchievementSyncStates(ProviderAccountId,CatalogId,ProgressReadState) VALUES(1,1,'Current');
+            """);
+        game = (await library.Store.GetGamesAsync("Trailer UI fixture", "all", LibraryStore.AllCollectionsId)).Single();
         using var steamHttp = new HttpClient(new FakeHandler((_, _) => Json("{}")));
         using var steamApi = new SteamWebApiClient(steamHttp);
         var vm = new MainViewModel(library.Store, new GameLaunchService(library.Store),
             new SteamIntegrationService(library.Store, steamApi), new SteamCredentialStore(library.Store), library.DatabasePath);
-        var console = new ControllerWindow(library.Store, vm, _ => { }, _ => { })
+        var trailerRequests = 0;
+        using var trailerHttp = new HttpClient(new FakeHandler((_, _) =>
+        {
+            Interlocked.Increment(ref trailerRequests);
+            return Json("{\"620\":{\"success\":true,\"data\":{\"movies\":[]}}}");
+        }));
+        using var trailerPlayback = new VideoPlaybackService();
+        using var trailerService = new SteamTrailerPlaybackService(library.Store, vm.MediaPolicy, vm.MediaJobs,
+            trailerPlayback, new SteamStoreTrailerProvider(trailerHttp));
+        var console = new ControllerWindow(library.Store, vm, _ => { }, _ => { }, steamTrailerPlayback: trailerService)
         {
             Width = 1280, Height = 720, ShowInTaskbar = false
         };
@@ -289,7 +314,46 @@ internal static partial class Program
         {
             console.Show();
             await WaitForUiAsync(() => console.IsLoaded, TimeSpan.FromSeconds(10));
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            await (Task)typeof(ControllerWindow).GetMethod("GoCoreAsync", flags)!.Invoke(console, ["Biblioteca", false])!;
+            typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(console, game);
+            typeof(ControllerWindow).GetMethods(flags).Single(method => method.Name == "Render" && method.GetParameters().Length == 0)
+                .Invoke(console, null);
+            await WaitForUiAsync(() => VisualDescendants<Button>(console).Any(button =>
+                Equals(button.Content, LocalizationService.TranslateKey("GameSavesLabel"))), TimeSpan.FromSeconds(10));
+            console.UpdateLayout();
+            var save = VisualDescendants<Button>(console).Single(button => Equals(button.Content, LocalizationService.TranslateKey("GameSavesLabel")));
+            var favorite = VisualDescendants<CheckBox>(console).Single(item => Equals(item.Content, LocalizationService.Translate("Favorito")));
+            Check(ReferenceEquals(save.Parent, favorite.Parent) && save.Parent is Grid row
+                && row.ColumnDefinitions.Count == 2 && Math.Abs(save.ActualWidth - favorite.ActualWidth) < 1,
+                "Favorite and save management share equal columns in the game details");
+            var body = (Panel)typeof(ControllerWindow).GetField("_body", flags)!.GetValue(console)!;
+            Check(!VisualDescendants<TextBlock>(body).Any(item => item.Text == LocalizationService.TranslateKey("YouTubeTrailerTitle")
+                || item.Text == LocalizationService.TranslateKey("MediaGalleryTab") || item.Text == LocalizationService.TranslateKey("SimilarGamesHeading")
+                || item.Text == LocalizationService.Translate("Actividad de este perfil")),
+                "Game details omit the YouTube, screenshot gallery, similar games and profile activity sections");
+            await WaitForUiAsync(() => VisualDescendants<TextBlock>(body).Any(item => item.Text == "First"), TimeSpan.FromSeconds(10));
+            await Task.Delay(500);
             await CheckEmbeddedTrailerAsync(library, console);
+            await library.Store.SetMediaSourceAsync(game.Id, "Steam", "620");
+            await vm.MediaPolicy.SetCategoryAsync(MediaContentCategory.Trailers,
+                new MediaContentPolicy(MediaNetworkMode.OnSelection, AllowStreaming: true, AllowPersistentDownloads: false));
+            game = (await library.Store.GetGamesAsync("Trailer UI fixture", "all", LibraryStore.AllCollectionsId)).Single();
+            var steamCopy = game.Copies.Single(copy => copy.Store == "Steam");
+            typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(console, game);
+            typeof(ControllerWindow).GetField("_detailPlayCopyId", flags)!.SetValue(console, steamCopy.Id);
+            var schedule = typeof(ControllerWindow).GetMethod("ScheduleSteamTrailerPreview", flags)!;
+            schedule.Invoke(console, [game, steamCopy]);
+            await WaitForUiAsync(() => Volatile.Read(ref trailerRequests) > 0, TimeSpan.FromSeconds(2));
+            Check(trailerRequests > 0, "The detail view starts requesting the trailer without the three-second selection delay");
+            typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(console, null);
+            typeof(ControllerWindow).GetField("_screen", flags)!.SetValue(console, "Inicio");
+            typeof(ControllerWindow).GetField("_focusedGame", flags)!.SetValue(console, game.Id);
+            var previousRequests = trailerRequests;
+            schedule.Invoke(console, [game, steamCopy]);
+            await Task.Delay(500);
+            Check(trailerRequests == previousRequests, "The home selection still waits before requesting a trailer");
+            typeof(ControllerWindow).GetMethod("CancelSteamTrailerPreview", flags)!.Invoke(console, [true]);
         }
         finally { console.Close(); vm.Dispose(); }
     }
@@ -309,6 +373,10 @@ internal static partial class Program
             TimeSpan.FromSeconds(30));
         Check(player.HasDisplayedFirstFrame && !player.IsVisible && playback.IsTrailerPreviewActive,
             "Console trailer preview renders its first frame without opening a player window");
+        var host = (Border)typeof(ControllerWindow).GetField("_detailTrailerHost", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(console)!;
+        Check(host.Child is not null && host.Child.IsVisible, "The trailer is placed below achievements in the game details");
+        var bounds = host.TransformToAncestor(console).TransformBounds(new Rect(new Point(), host.RenderSize));
+        Check(bounds.Bottom <= console.ActualHeight - 50, "The trailer fits below the achievement summary without scrolling");
         var previewPath = Path.Combine(Path.GetTempPath(), "LauncherLess-Console-Trailer-" + Guid.NewGuid().ToString("N") + ".png");
         var bitmap = new RenderTargetBitmap((int)Math.Ceiling(console.ActualWidth),
             (int)Math.Ceiling(console.ActualHeight), 96, 96, PixelFormats.Pbgra32);
@@ -321,7 +389,7 @@ internal static partial class Program
             "Background trailer preview does not intercept Console controls");
         playback.StopTrailerStream(previewOnly: true);
         await task;
-        Check(player.PlaybackState == VideoPlaybackState.Disposed && !playback.IsTrailerPreviewActive,
+        Check(player.PlaybackState == VideoPlaybackState.Disposed && !playback.IsTrailerPreviewActive && host.Child is null,
             "Stopping the background preview disposes the player and restores Console");
     }
 

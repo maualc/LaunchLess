@@ -38,14 +38,6 @@ public sealed partial class ControllerWindow
         activity.Children.Add(RawText(LocalizationService.TranslateKey("ActivityStoreTime") + ": " + Game.FormatDuration(storeSeconds), 15));
         information.Children.Add(activity);
 
-        var recommendations = new StackPanel { Margin = new System.Windows.Thickness(0, 16, 0, 0) };
-        recommendations.Children.Add(RawText(LocalizationService.TranslateKey("SimilarGamesHeading"), 20));
-        recommendations.Children.Add(RawText(LocalizationService.TranslateKey("SimilarGamesDescription"), 14));
-        _consoleSimilarGamesGameId = game.Id;
-        _consoleSimilarGamesPanel = new StackPanel();
-        recommendations.Children.Add(_consoleSimilarGamesPanel);
-        information.Children.Add(recommendations);
-        PopulateConsoleSimilarGames();
     }
 
     private void AddConsoleNewsBand()

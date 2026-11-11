@@ -2,6 +2,7 @@ using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services.Media;
 using System.Windows.Threading;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace LauncherLess.Desktop;
 
@@ -11,13 +12,22 @@ public sealed partial class ControllerWindow
     private CancellationTokenSource? _steamTrailerPreviewCancellation;
     private Game? _steamTrailerPreviewGame;
     private GameCopy? _steamTrailerPreviewCopy;
+    private Border? _detailTrailerHost;
+    private int _steamTrailerPreviewGeneration;
 
     internal void AttachTrailerBackground(UIElement surface)
     {
-        _root.Children.Insert(_root.Children.IndexOf(_scrim), surface);
+        if (_detail is not null && _detailTrailerHost is not null)
+            _detailTrailerHost.Child = surface;
+        else
+            _root.Children.Insert(_root.Children.IndexOf(_scrim), surface);
     }
 
-    internal void DetachTrailerBackground(UIElement surface) => _root.Children.Remove(surface);
+    internal void DetachTrailerBackground(UIElement surface)
+    {
+        if (surface is FrameworkElement { Parent: Border host } && ReferenceEquals(host.Child, surface)) host.Child = null;
+        else _root.Children.Remove(surface);
+    }
 
     private void InitializeSteamTrailerPreview() => _steamTrailerPreviewTimer.Tick += SteamTrailerPreviewTimer_Tick;
 
@@ -38,12 +48,22 @@ public sealed partial class ControllerWindow
         _steamTrailerPreviewGame = game;
         _steamTrailerPreviewCopy = copy;
         _steamTrailerPreviewTimer.Stop();
-        _steamTrailerPreviewTimer.Start();
+        if (_detail is not null)
+        {
+            var generation = _steamTrailerPreviewGeneration;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (generation == _steamTrailerPreviewGeneration)
+                    SteamTrailerPreviewTimer_Tick(null, EventArgs.Empty);
+            }));
+        }
+        else _steamTrailerPreviewTimer.Start();
     }
 
     private void CancelSteamTrailerPreview(bool stopAnyTrailer = false)
     {
         _steamTrailerPreviewTimer.Stop();
+        ++_steamTrailerPreviewGeneration;
         var cancellation = _steamTrailerPreviewCancellation;
         _steamTrailerPreviewCancellation = null;
         _steamTrailerPreviewGame = null;
@@ -57,15 +77,17 @@ public sealed partial class ControllerWindow
         _steamTrailerPreviewTimer.Stop();
         if (_closed || _steamTrailerPlayback is null || _modal is not null
             || _steamTrailerPreviewGame is not { } game || _steamTrailerPreviewCopy is not { } copy) return;
-        bool IsStillSelected() => _detail is not null
+        var generation = _steamTrailerPreviewGeneration;
+        bool IsStillSelected() => generation == _steamTrailerPreviewGeneration && (_detail is not null
             ? _detail.Id == game.Id && _detailPlayCopyId == copy.Id
-            : (_screen is "Inicio" or "Biblioteca") && _focusedGame == game.Id;
+            : (_screen is "Inicio" or "Biblioteca") && _focusedGame == game.Id);
         try
         {
             var settings = await _vm.MediaPolicy.LoadAsync(_discoveryCancellation.Token);
             if (!IsStillSelected()) return;
             var canStream = settings.Trailers.NetworkMode == MediaNetworkMode.OnSelection && settings.Trailers.AllowStreaming;
             if (!canStream && !await _steamTrailerPlayback.HasCachedTrailerAsync(game.Id, copy.ExternalId, _discoveryCancellation.Token)) return;
+            if (!IsStillSelected()) return;
         }
         catch (OperationCanceledException) when (_discoveryCancellation.IsCancellationRequested) { return; }
         catch { return; }
