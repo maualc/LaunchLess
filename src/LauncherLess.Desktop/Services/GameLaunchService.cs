@@ -18,6 +18,7 @@ public sealed class GameLaunchService(LibraryStore store)
     public event Action? TrackingFailed;
     public event Action<GameLaunchSnapshot>? LaunchChanged;
     public bool HasActiveGameSession => !_launcherSessions.IsEmpty;
+    public bool IsGameSessionActive(long gameId) => _launches.Values.Any(launch => launch.GameId == gameId && !launch.IsTerminal);
     public GameLaunchSnapshot? LatestLaunch => _launches.Values.OrderByDescending(launch => launch.UpdatedAtUtc).FirstOrDefault();
     public GameLaunchSnapshot? ActiveGameLaunch => _launches.Values
         .Where(launch => launch.State is GameLaunchState.GameObserved or GameLaunchState.WindowAvailable or GameLaunchState.Running)

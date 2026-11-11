@@ -7,6 +7,17 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public sealed partial class LibraryStore
 {
+    public async Task<string> GetSaveGameIdentityAsync(long gameId, CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT StableId FROM Games WHERE Id=$game;";
+        command.Parameters.AddWithValue("$game", gameId);
+        var value = await command.ExecuteScalarAsync(ct) as string;
+        if (!Guid.TryParseExact(value, "N", out var identity)) throw new InvalidOperationException("The game has no valid stable identity.");
+        return identity.ToString("N");
+    }
+
     public async Task<IReadOnlyList<GameSaveTarget>> GetGameSaveTargetsAsync(long gameId, CancellationToken ct = default)
     {
         var result = new List<GameSaveTarget>();

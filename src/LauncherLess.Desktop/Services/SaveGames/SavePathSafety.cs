@@ -14,10 +14,57 @@ public static class SavePathSafety
         if (IsWithin(full, data) || IsWithin(data, full))
             throw new ArgumentException("The save folder must not overlap LauncherLess data.", nameof(path));
         if (!Directory.Exists(full)) throw new DirectoryNotFoundException("The selected save folder is unavailable.");
-        for (DirectoryInfo? current = new(full); current is not null; current = current.Parent)
-            if ((current.Attributes & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("Save folders cannot pass through a symbolic link or junction.");
+        EnsureNoReparsePoints(full);
         return full;
+    }
+
+    public static void EnsureNoReparsePoints(string path)
+    {
+        for (var current = Path.GetFullPath(path); current is not null; current = Path.GetDirectoryName(current))
+        {
+            try
+            {
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Save paths cannot pass through a symbolic link or junction.");
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+        }
+    }
+
+    public static string GetSafeChildPath(string root, string relativePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
+        if (Path.IsPathRooted(relativePath)) throw new InvalidDataException("A save path must be relative.");
+        var segments = relativePath.Split(['\\', '/']);
+        if (segments.Any(segment => segment.Length == 0 || segment is "." or ".." || segment.EndsWith(' ') || segment.EndsWith('.')
+                || segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || segment.Contains(':')))
+            throw new InvalidDataException("A save path contains an invalid component.");
+        var candidate = Path.GetFullPath(Path.Combine(root, Path.Combine(segments)));
+        if (!IsWithin(candidate, root) || string.Equals(Path.TrimEndingDirectorySeparator(candidate), Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("A save path escapes its selected folder.");
+        return candidate;
+    }
+
+    public static void CreateDirectoriesWithoutReparsePoints(string existingRoot, string destination)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(existingRoot));
+        var fullDestination = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
+        EnsureNoReparsePoints(root);
+        if (!IsWithin(fullDestination, root))
+            throw new InvalidDataException("A directory destination escapes its approved root.");
+        if (string.Equals(root, fullDestination, StringComparison.OrdinalIgnoreCase)) return;
+
+        var relative = Path.GetRelativePath(root, fullDestination);
+        var current = root;
+        foreach (var segment in relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment is "." or "..") throw new InvalidDataException("A directory destination contains an invalid component.");
+            current = Path.Combine(current, segment);
+            EnsureNoReparsePoints(current);
+            Directory.CreateDirectory(current);
+            EnsureNoReparsePoints(current);
+        }
     }
 
     public static bool IsWithin(string candidate, string root)

@@ -6,6 +6,7 @@ using LauncherLess.Desktop.Services.Authentication;
 using LauncherLess.Desktop.Services.Achievements;
 using LauncherLess.Desktop.Services.Offers;
 using LauncherLess.Desktop.Services.Media;
+using LauncherLess.Desktop.Services.SaveGames;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
@@ -21,6 +22,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 {
     private readonly LibraryStore _store;
     private readonly GameLaunchService _launcher;
+    private readonly LudusaviToolService _ludusaviTools;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _saveBackupConfirmedLaunches = new(StringComparer.Ordinal);
+    private readonly CancellationTokenSource _saveBackupShutdown = new();
     private readonly SteamIntegrationService _steam;
     private readonly SteamCredentialStore _steamCredentials;
     private readonly SteamWebSessionStore _steamWebSessions;
@@ -93,10 +97,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         _store = store;
         _launcher = launcher;
+        GameSaveSnapshots = new GameSaveSnapshotService(store, _launcher.IsGameSessionActive);
+        LudusaviTools = new LudusaviToolService(Path.GetDirectoryName(Path.GetFullPath(databasePath))!, _launcher.IsGameSessionActive);
+        _ludusaviTools = LudusaviTools;
         Audio = new AudioPlaybackCoordinator(store);
         YouTubeTrailers = new YouTubeTrailerService(store, Audio);
         GameLaunchStarting += Audio_GameLaunchStarting;
         _launcher.LaunchChanged += Audio.HandleGameLaunchChanged;
+        _launcher.LaunchChanged += GameSaveLaunchChanged;
         MediaPolicy = new MediaPolicyService(store);
         MediaJobs = new MediaWorkQueue(MediaPolicy, () => _launcher.HasActiveGameSession);
         _launcher.SessionChanged += LauncherSessionChanged;
@@ -153,6 +161,30 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public event Action<OfferFeedSnapshot>? OffersFeedUpdated;
     public event EventHandler? GameLaunchStarting;
     public GameLaunchService GameLauncher => _launcher;
+    public GameSaveSnapshotService GameSaveSnapshots { get; }
+    public LudusaviToolService LudusaviTools { get; }
+
+    private void GameSaveLaunchChanged(GameLaunchSnapshot snapshot)
+    {
+        if (snapshot.State is GameLaunchState.GameObserved or GameLaunchState.WindowAvailable or GameLaunchState.Running)
+        {
+            _saveBackupConfirmedLaunches.TryAdd(snapshot.LaunchId, 0);
+            return;
+        }
+        if (snapshot.State == GameLaunchState.Ended && _saveBackupConfirmedLaunches.TryRemove(snapshot.LaunchId, out _))
+        {
+            _ = BackupGameSavesAfterSessionAsync(snapshot.GameId);
+            return;
+        }
+        if (snapshot.IsTerminal) _saveBackupConfirmedLaunches.TryRemove(snapshot.LaunchId, out _);
+    }
+
+    private async Task BackupGameSavesAfterSessionAsync(long gameId)
+    {
+        try { await GameSaveSnapshots.CreateAfterSessionEndAsync(gameId, _saveBackupShutdown.Token); }
+        catch (OperationCanceledException) when (_saveBackupShutdown.IsCancellationRequested) { }
+        catch { }
+    }
     public AudioPlaybackCoordinator Audio { get; }
     public YouTubeTrailerService YouTubeTrailers { get; }
 
@@ -1735,6 +1767,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _disposed = true;
         GameLaunchStarting -= Audio_GameLaunchStarting;
         _launcher.LaunchChanged -= Audio.HandleGameLaunchChanged;
+        _launcher.LaunchChanged -= GameSaveLaunchChanged;
+        _saveBackupShutdown.Cancel();
+        _saveBackupShutdown.Dispose();
+        _ludusaviTools.Dispose();
         YouTubeTrailers.Dispose();
         Audio.Dispose();
         DisposeDiscovery();
