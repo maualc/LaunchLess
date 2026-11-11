@@ -117,6 +117,7 @@ public sealed partial class ControllerWindow : Window
     {
         _storefrontView = storefronts;
         _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store); _mediaGalleryService = mediaGalleryService; _personalMediaCatalog = personalMediaCatalog; _videoPlayback = videoPlayback; _steamTrailerPlayback = steamTrailerPlayback;
+        InitializeControllerAudioIntegration();
         if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged += PersonalMediaCatalogChanged;
         if (_personalMediaCatalog is not null) _personalCaptureThumbnails = new PersonalMediaThumbnailService(store);
         Closed += (_, _) => { if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged -= PersonalMediaCatalogChanged; DisposeSteamTrailerPreview(); _videoPlayback?.Close(); };
@@ -1243,6 +1244,19 @@ public sealed partial class ControllerWindow : Window
         AddRow(LocalizationService.TranslateKey("SurpriseInstalled"), "Jugar", () => SurpriseConsoleGame(SurpriseGameScope.Installed));
         AddRow(LocalizationService.TranslateKey("SurpriseNoLocalSession"), "Jugar", () => SurpriseConsoleGame(SurpriseGameScope.NoLocalSession));
         AddRow(LocalizationService.TranslateKey("SurpriseLibrary"), "Jugar", () => SurpriseConsoleGame(SurpriseGameScope.Library));
+        AddRow(_vm.Audio.PlayPauseLabel, "Ajustes", () => { Dismiss(); _vm.Audio.PlayPause(); });
+        AddRow(LocalizationService.TranslateKey("AudioPrevious"), "Ajustes", () => { Dismiss(); _vm.Audio.Previous(); });
+        AddRow(LocalizationService.TranslateKey("AudioNext"), "Ajustes", () => { Dismiss(); _vm.Audio.Next(); });
+        AddRow(LocalizationService.TranslateKey("AudioMuteToggle"), "Ajustes", () => { Dismiss(); _vm.Audio.IsMuted = !_vm.Audio.IsMuted; });
+        var musicGame = _detail ?? _games.FirstOrDefault(game => game.Id == _focusedGame);
+        if (musicGame is not null)
+        {
+            AddRow(LocalizationService.TranslateKey("AudioAssignCurrentTrack"), "Ajustes",
+                () => _ = Safe(async () => { await _vm.Audio.AssignCurrentTrackToGameAsync(musicGame.Id); Dismiss(); }));
+            if (_vm.Audio.HasSelectedGameTrack)
+                AddRow(LocalizationService.TranslateKey("AudioClearGameTrack"), "Ajustes",
+                    () => _ = Safe(async () => { await _vm.Audio.ClearGameTrackForSelectedGameAsync(); Dismiss(); }));
+        }
         if (_vm.GameLauncher.ActiveGameLaunch is { Process.WindowHandle: not 0 })
         {
             AddRow("GameLaunchReturnToGame", "Biblioteca", ReturnToGame);

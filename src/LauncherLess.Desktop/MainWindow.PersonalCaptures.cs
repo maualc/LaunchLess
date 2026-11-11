@@ -22,7 +22,7 @@ public partial class MainWindow
     private void InitializePersonalCaptures()
     {
         _personalMediaCatalog = new PersonalMediaCatalogService(_store);
-        _videoPlaybackService = new VideoPlaybackService();
+        _videoPlaybackService = new VideoPlaybackService(_viewModel.Audio);
         _steamTrailerPlaybackService = new SteamTrailerPlaybackService(_store, _viewModel.MediaPolicy,
             _viewModel.MediaJobs, _videoPlaybackService);
         _personalCapturesView = new PersonalCapturesView(_store, _personalMediaCatalog, PlayPersonalVideoAsync);
@@ -31,6 +31,7 @@ public partial class MainWindow
         MainPages.SelectionChanged += PersonalCaptures_SelectionChanged;
         _viewModel.PropertyChanged += PersonalVideoViewModel_PropertyChanged;
         _viewModel.GameLaunchStarting += GameLaunchStarting;
+        InitializeAudioIntegration();
         AddDesktopCapturesNavigation();
     }
 
@@ -106,6 +107,7 @@ public partial class MainWindow
         MainPages.SelectionChanged -= PersonalCaptures_SelectionChanged;
         _viewModel.PropertyChanged -= PersonalVideoViewModel_PropertyChanged;
         _viewModel.GameLaunchStarting -= GameLaunchStarting;
+        DisposeAudioIntegration();
         _steamTrailerPlaybackService?.Dispose();
         _steamTrailerPlaybackService = null;
         _videoPlaybackService?.Dispose();

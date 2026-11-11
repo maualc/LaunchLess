@@ -645,6 +645,33 @@ public sealed partial class LibraryStore(string databasePath)
         await transaction.CommitAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyDictionary<string, string?>> GetProfilePreferencesAsync(
+        string profileId, IEnumerable<string> keys, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(profileId);
+        ArgumentNullException.ThrowIfNull(keys);
+        var requestedKeys = keys.Where(key => !string.IsNullOrWhiteSpace(key)).Distinct(StringComparer.Ordinal).ToArray();
+        await using var connection = await OpenAsync(cancellationToken);
+        var result = new Dictionary<string, string?>(requestedKeys.Length, StringComparer.Ordinal);
+        foreach (var key in requestedKeys)
+            result[key] = await GetProfilePreferenceAsync(connection, null, profileId, key, cancellationToken);
+        return result;
+    }
+
+    public async Task SetProfilePreferenceAsync(
+        string profileId, string key, string value, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(profileId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ArgumentNullException.ThrowIfNull(value);
+        if (!ProfilePreferencePolicy.IsProfilePreference(key))
+            throw new ArgumentException("The preference is not scoped to a local profile.", nameof(key));
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await SetProfilePreferenceAsync(connection, (SqliteTransaction)transaction, profileId, key, value, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task SetPreferencesAsync(IReadOnlyDictionary<string, string> values, CancellationToken cancellationToken = default)
     {
         if (values.Count == 0) return;

@@ -10,6 +10,9 @@ public sealed class VideoPlaybackService : IDisposable
     private VideoPlayerWindow? _trailerWindow;
     private bool _trailerPreview;
     private bool _disposed;
+    private readonly AudioPlaybackCoordinator? _audio;
+
+    public VideoPlaybackService(AudioPlaybackCoordinator? audio = null) => _audio = audio;
 
     public VideoPlayerWindow? ActiveWindow => _window;
     public bool IsWindowActive => _window is { IsVisible: true, IsActive: true };
@@ -27,6 +30,7 @@ public sealed class VideoPlaybackService : IDisposable
             throw new InvalidOperationException(LocalizationService.Translate(string.IsNullOrWhiteSpace(error)
                 ? "No playable video clips are available." : error));
 
+        var audioSuspension = _audio?.SuspendForVideo();
         CloseCurrentWindow();
         _window?.Close();
         var window = new VideoPlayerWindow(owner is ControllerWindow);
@@ -36,9 +40,19 @@ public sealed class VideoPlaybackService : IDisposable
         window.Closed += (_, _) =>
         {
             if (ReferenceEquals(_window, window)) _window = null;
+            audioSuspension?.Dispose();
         };
-        window.Show();
-        await window.OpenAsync(playlist, selectedIndex);
+        try
+        {
+            window.Show();
+            await window.OpenAsync(playlist, selectedIndex);
+        }
+        catch
+        {
+            audioSuspension?.Dispose();
+            if (window.IsVisible) window.Close();
+            throw;
+        }
     }
 
     public bool HandleControllerAction(ControllerAction action)
@@ -57,6 +71,7 @@ public sealed class VideoPlaybackService : IDisposable
         ArgumentNullException.ThrowIfNull(owner);
         cancellationToken.ThrowIfCancellationRequested();
         if (playlist.Count == 0) return;
+        using var audioSuspension = muted ? null : _audio?.SuspendForVideo();
 
         var dispatcher = owner.Dispatcher;
         var closed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);

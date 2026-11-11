@@ -25,6 +25,7 @@ public sealed partial class ControllerWindow
         ["controller"] = "Mando y navegación",
         ["library"] = "Biblioteca",
         ["media"] = "MediaCategoryConsoleTitle",
+        ["audio"] = "AudioMusicSettingsTitle",
         ["general"] = "General"
     };
 
@@ -40,6 +41,7 @@ public sealed partial class ControllerWindow
             AddCategory(page, "controller", "Mando y navegación", "Mando", "Mando activo, símbolos y respuesta de navegación.");
             AddCategory(page, "library", "Biblioteca", "Biblioteca", "Filtros y compatibilidad con mando.");
             AddCategory(page, "media", "MediaCategoryConsoleTitle", "Ajustes", "MediaCategoryConsoleDescription");
+            AddCategory(page, "audio", "AudioMusicSettingsTitle", "AudioMusicSettingsTitle", "AudioMusicSettingsDescription");
             AddCategory(page, "general", "General", "Ajustes", "Idioma e inicio del modo consola.");
         }
         else
@@ -54,6 +56,7 @@ public sealed partial class ControllerWindow
                 case "controller": BuildControllerSettings(page); break;
                 case "library": BuildLibrarySettings(page); break;
                 case "media": BuildMediaSettings(page); break;
+                case "audio": BuildAudioSettings(page); break;
                 case "general": BuildGeneralSettings(page); break;
             }
         }
@@ -166,6 +169,84 @@ public sealed partial class ControllerWindow
                     else if (job.CanRetry) await _vm.MediaJobs.RetryAsync(job.Id);
                 }), enabled: job.CanCancel || job.CanRetry, focusable: job.CanCancel || job.CanRetry);
         }
+    }
+
+    private void BuildAudioSettings(Panel page)
+    {
+        AddSettingsToggle(page, "audio-pause-on-focus-loss", "AudioPauseOnFocusTitle", "AudioPauseOnFocusDescription",
+            _vm.Audio.PauseOnFocusLoss, "", settings => settings, async enabled =>
+            {
+                _vm.Audio.PauseOnFocusLoss = enabled;
+                return true;
+            }, "Audio");
+        AddSettingsChoice(page, "audio-music-volume", "AudioVolume", "AudioVolume",
+            _vm.Audio.MusicVolume.ToString("0", System.Globalization.CultureInfo.CurrentCulture) + "%", "Audio",
+            AudioVolumeOptions(), value =>
+            {
+                if (!double.TryParse(value, System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out var volume)) return Task.FromResult(false);
+                _vm.Audio.MusicVolume = volume;
+                return Task.FromResult(true);
+            }, selectedId: _vm.Audio.MusicVolume.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
+        AddSettingsToggle(page, "audio-muted", "AudioMuted", "AudioMuted",
+            _vm.Audio.IsMuted, "", settings => settings, async muted =>
+            {
+                _vm.Audio.IsMuted = muted;
+                return true;
+            }, "Audio");
+        AddSettingsToggle(page, "audio-ui-enabled", "AudioUiSoundsEnabled", "AudioUiSoundsDescription",
+            _vm.Audio.UiSoundsEnabled, "", settings => settings, async enabled =>
+            {
+                _vm.Audio.UiSoundsEnabled = enabled;
+                return true;
+            }, "Audio");
+        AddSettingsChoice(page, "audio-ui-volume", "AudioUiSoundVolume", "AudioUiSoundVolume",
+            _vm.Audio.UiSoundVolume.ToString("0", System.Globalization.CultureInfo.CurrentCulture) + "%", "Audio",
+            AudioVolumeOptions(), value =>
+            {
+                if (!double.TryParse(value, System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out var volume)) return Task.FromResult(false);
+                _vm.Audio.UiSoundVolume = volume;
+                return Task.FromResult(true);
+            }, selectedId: _vm.Audio.UiSoundVolume.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
+        AddSettingsRow(page, "audio-add-files", "AudioAddMusicFiles", "AudioMusicSettingsDescription", "Audio", null, null,
+            OpenConsoleMusicFiles);
+        var trackOptions = _vm.Audio.MusicTracks.Select(track => (track.Path, track.AvailabilityLabel)).ToArray();
+        if (trackOptions.Length > 0)
+        {
+            var selectedTrack = _vm.Audio.SelectedTrack ?? _vm.Audio.MusicTracks[0];
+            AddSettingsChoice(page, "audio-select-track", "AudioSelectMusicTrack", "AudioSelectMusicTrack",
+                selectedTrack.AvailabilityLabel, "Audio", trackOptions, value =>
+                {
+                    var track = _vm.Audio.MusicTracks.FirstOrDefault(item => string.Equals(item.Path, value, StringComparison.OrdinalIgnoreCase));
+                    if (track is null) return Task.FromResult(false);
+                    _vm.Audio.SelectedTrack = track;
+                    _vm.Audio.PlayByUser();
+                    return Task.FromResult(true);
+                }, selectedId: selectedTrack.Path);
+            AddSettingsRow(page, "audio-remove-track", "AudioRemoveMusicTrack", "AudioRemoveMusicTrack", "Audio", null, null,
+                () => _ = Safe(async () => await _vm.Audio.RemoveMusicTrackAsync(_vm.Audio.SelectedTrack)));
+        }
+        else
+        {
+            AddSettingsRow(page, "audio-no-tracks", "AudioNoTracks", "AudioMusicSettingsDescription", "Audio", null, null, () => { }, focusable: false);
+        }
+    }
+
+    private static IReadOnlyList<(string Id, string Label)> AudioVolumeOptions() =>
+        new[] { "0", "20", "40", "60", "80", "100" }.Select(value => (value, value + "%")).ToArray();
+
+    private void OpenConsoleMusicFiles()
+    {
+        var picker = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = LocalizationService.TranslateKey("AudioAddMusicFiles"),
+            Filter = LocalizationService.TranslateKey("AudioMusicFileFilter"),
+            Multiselect = true,
+            CheckFileExists = true
+        };
+        if (picker.ShowDialog(this) != true) return;
+        _ = Safe(async () => await _vm.Audio.AddMusicFilesAsync(picker.FileNames));
     }
 
     private async Task<bool> SaveMediaCategoryAsync(MediaContentCategory category, MediaContentPolicy updated)

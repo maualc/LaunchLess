@@ -4436,4 +4436,43 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="NewsHomeHeading" xml:space="preserve"><value>News</value></data>
   <data name="NewsOpenArticle" xml:space="preserve"><value>Open article</value></data>
   <data name="NewsDateUnknown" xml:space="preserve"><value>Date unavailable</value></data>
+  <data name="AudioMenuTitle" xml:space="preserve"><value>Music controls</value></data>
+  <data name="AudioControlsTitle" xml:space="preserve"><value>Music playback</value></data>
+  <data name="AudioNoTrack" xml:space="preserve"><value>No track selected</value></data>
+  <data name="AudioNoTracks" xml:space="preserve"><value>Add local music files to start a playlist.</value></data>
+  <data name="AudioNoAvailableTracks" xml:space="preserve"><value>No music files are currently available.</value></data>
+  <data name="AudioTrackUnavailable" xml:space="preserve"><value>This music file is missing or cannot be opened.</value></data>
+  <data name="AudioTrackPlaybackFailed" xml:space="preserve"><value>This music format could not be played on this device.</value></data>
+  <data name="AudioMusicPlaying" xml:space="preserve"><value>Playing</value></data>
+  <data name="AudioMusicPaused" xml:space="preserve"><value>Paused</value></data>
+  <data name="AudioMusicStopped" xml:space="preserve"><value>Stopped</value></data>
+  <data name="AudioPausedUntilReturn" xml:space="preserve"><value>Music will resume when the current interruption ends.</value></data>
+  <data name="AudioPlay" xml:space="preserve"><value>Play</value></data>
+  <data name="AudioPause" xml:space="preserve"><value>Pause</value></data>
+  <data name="AudioStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="AudioNext" xml:space="preserve"><value>Next track</value></data>
+  <data name="AudioPrevious" xml:space="preserve"><value>Previous track</value></data>
+  <data name="AudioMuted" xml:space="preserve"><value>Mute music</value></data>
+  <data name="AudioMuteToggle" xml:space="preserve"><value>Toggle music mute</value></data>
+  <data name="AudioVolume" xml:space="preserve"><value>Music volume</value></data>
+  <data name="AudioAddMusicFiles" xml:space="preserve"><value>Add local music files</value></data>
+  <data name="AudioRemoveMusicTrack" xml:space="preserve"><value>Remove selected track</value></data>
+  <data name="AudioSelectMusicTrack" xml:space="preserve"><value>Select and play a track</value></data>
+  <data name="AudioMusicFileFilter" xml:space="preserve"><value>Audio files|*.aac;*.flac;*.m4a;*.mid;*.midi;*.mp3;*.wav;*.wma</value></data>
+  <data name="AudioMusicSettingsTitle" xml:space="preserve"><value>Music and sounds</value></data>
+  <data name="AudioMusicSettingsDescription" xml:space="preserve"><value>Build a local playlist. Music is opt-in and does not start automatically.</value></data>
+  <data name="AudioMusicFilesLabel" xml:space="preserve"><value>Local music files</value></data>
+  <data name="AudioMissingFile" xml:space="preserve"><value>file not found</value></data>
+  <data name="AudioPauseOnFocusTitle" xml:space="preserve"><value>Pause music when LauncherLess loses focus</value></data>
+  <data name="AudioPauseOnFocusDescription" xml:space="preserve"><value>Music pauses when another application becomes active and resumes when LauncherLess returns.</value></data>
+  <data name="AudioUiSoundsTitle" xml:space="preserve"><value>Interface sounds</value></data>
+  <data name="AudioUiSoundsDescription" xml:space="preserve"><value>Play a short original tone for direct mouse and keyboard actions. Automatic content updates stay silent.</value></data>
+  <data name="AudioUiSoundsEnabled" xml:space="preserve"><value>Enable interface sounds</value></data>
+  <data name="AudioUiSoundVolume" xml:space="preserve"><value>Interface sound volume</value></data>
+  <data name="AudioGameTrackHeading" xml:space="preserve"><value>Music for this game</value></data>
+  <data name="AudioGameUsesPlaylist" xml:space="preserve"><value>Uses the general playlist</value></data>
+  <data name="AudioGameTrackMissing" xml:space="preserve"><value>The assigned song is no longer in the playlist</value></data>
+  <data name="AudioAssignCurrentTrack" xml:space="preserve"><value>Use the selected song for this game</value></data>
+  <data name="AudioClearGameTrack" xml:space="preserve"><value>Use the general playlist for this game</value></data>
+  <data name="AudioSettingsSaveFailed" xml:space="preserve"><value>Audio settings could not be saved.</value></data>
 </root>

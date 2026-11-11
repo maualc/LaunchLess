@@ -93,6 +93,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     {
         _store = store;
         _launcher = launcher;
+        Audio = new AudioPlaybackCoordinator(store);
+        GameLaunchStarting += Audio_GameLaunchStarting;
+        _launcher.LaunchChanged += Audio.HandleGameLaunchChanged;
         MediaPolicy = new MediaPolicyService(store);
         MediaJobs = new MediaWorkQueue(MediaPolicy, () => _launcher.HasActiveGameSession);
         _launcher.SessionChanged += LauncherSessionChanged;
@@ -149,6 +152,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public event Action<OfferFeedSnapshot>? OffersFeedUpdated;
     public event EventHandler? GameLaunchStarting;
     public GameLaunchService GameLauncher => _launcher;
+    public AudioPlaybackCoordinator Audio { get; }
+
+    private void Audio_GameLaunchStarting(object? sender, EventArgs e) => Audio.BeginGameLaunch();
 
     private void ForwardOffersFeedUpdate(OfferFeedSnapshot feed) => OffersFeedUpdated?.Invoke(feed);
 
@@ -250,6 +256,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             var preserveCopyId = _selectedGame?.Id == value?.Id ? _selectedCopy?.Id : null;
             if (_selectedGame?.Id != value?.Id) SelectedGameTabIndex = 0;
             _selectedGame = value;
+            Audio.SelectGame(value?.Id);
             _selectedHeroArtworkCandidateIndex = 0;
             if (value is not null && !IsLoading && !_applyingLibrary)
             {
@@ -659,6 +666,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         try
         {
             await Task.Run(() => _store.InitializeAsync(cancellationToken), cancellationToken);
+            try { await Audio.LoadAsync(cancellationToken); }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch { }
             await LoadOffersAsync(cancellationToken);
             _coverSizePreference = ResolveOption(await _store.GetPreferenceAsync("library.coverSize", cancellationToken) ?? _coverSizePreference, CoverSizeOptions, "medium");
             _densityPreference = ResolveOption(await _store.GetPreferenceAsync("library.density", cancellationToken) ?? _densityPreference, DensityOptions, "comfortable");
@@ -1720,6 +1730,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public void Dispose()
     {
         _disposed = true;
+        GameLaunchStarting -= Audio_GameLaunchStarting;
+        _launcher.LaunchChanged -= Audio.HandleGameLaunchChanged;
+        Audio.Dispose();
         DisposeDiscovery();
         MediaJobs.CancelAllNetworkWork();
         _ = MediaJobs.DisposeAsync().AsTask();
