@@ -1608,7 +1608,6 @@ public sealed partial class ControllerWindow : Window
     }
     private void KeyInput(object sender, KeyEventArgs e)
     {
-        if (HandleConsoleMediaViewerKey(e)) return;
         if (_entryOverlay is not null) { e.Handled = true; return; }
         if (_launchOverlay is not null && e.Key == Key.Escape) { DismissLaunchOverlayByUser(); e.Handled = true; return; }
         if (_searchOpen && HandleInlineSearchKey(e)) return;
@@ -1627,7 +1626,6 @@ public sealed partial class ControllerWindow : Window
     {
         if (_gameSaveWindow is { IsVisible: true }) { HandleGameSaveWindowInput(action); return; }
         if (_videoPlayback?.HandleControllerAction(action) == true) return;
-        if (HandleConsoleMediaViewerAction(action)) return;
         if (_entryOverlay is not null) return;
         if (_launchOverlay is not null && action == ControllerAction.Back) { DismissLaunchOverlayByUser(); return; }
         var physicalConfirm = action == ControllerAction.Confirm;

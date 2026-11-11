@@ -1362,12 +1362,36 @@
 
         <TabItem x:Name="SettingsTab">
           <Grid Margin="20,10,20,20">
+            <Grid.Resources>
+              <Style TargetType="CheckBox">
+                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                      <Grid Background="Transparent">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                        <Border x:Name="Box" Width="16" Height="16" CornerRadius="3" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" VerticalAlignment="Center">
+                          <Path x:Name="Check" Data="M 3,7 L 6,10 L 12,4" Stroke="{DynamicResource AccentTextBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
+                        </Border>
+                        <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True" />
+                      </Grid>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /></Trigger>
+                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentBrush}" /><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter TargetName="Check" Property="Visibility" Value="Visible" /></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5" /></Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+            </Grid.Resources>
             <Grid.ColumnDefinitions><ColumnDefinition Width="220" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
             <Border Grid.Column="0" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="9" Padding="10" Margin="0,0,16,0">
               <DockPanel>
                 <StackPanel DockPanel.Dock="Top" Margin="8,6,8,14">
                   <TextBlock Text="{loc:Loc Key=T_4f2debbbf4fab6c9d57f}" FontSize="22" FontWeight="SemiBold" />
-                  <TextBlock Text="{loc:Loc Key=T_cc446ee76165fafde985}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
                   <TextBlock x:Name="SettingsApplicationVersion" Text="{Binding ApplicationVersion}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,6,0,0" />
                 </StackPanel>
                 <ListBox x:Name="SettingsCategoryList" Background="Transparent" BorderThickness="0" Padding="0"
@@ -1620,8 +1644,10 @@
                       <TextBlock Text="{loc:Loc Key=T_09e337705ae0adfa5dfe}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,6,0,2" />
                       <TextBlock Text="{Binding DownloadRateLimitLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,2,0,6" />
                       <Separator Margin="0,13,0,10" />
-                      <Button Content="{Binding DownloadQueuePauseLabel}" Command="{Binding ToggleDownloadQueuePauseCommand}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" />
-                      <Button Content="{loc:Loc Key=T_c1c2adb84a9b4f0feef7}" Click="OpenDownloads_Click" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,13,0,0" />
+                      <WrapPanel>
+                        <Button Content="{Binding DownloadQueuePauseLabel}" Command="{Binding ToggleDownloadQueuePauseCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,10,0" />
+                        <Button Content="{loc:Loc Key=T_c1c2adb84a9b4f0feef7}" Click="OpenDownloads_Click" Style="{StaticResource PrimaryButton}" />
+                      </WrapPanel>
                     </StackPanel>
                   </Border>
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,12,0,0">
