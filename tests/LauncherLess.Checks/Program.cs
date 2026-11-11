@@ -86,6 +86,7 @@ internal static partial class Program
             return 2;
         }
         if (args.Contains("--persistence")) return RunIsolatedCheckGroup("persistence", RunPersistenceChecksAsync);
+        if (args.Contains("--local-profiles")) return RunIsolatedCheckGroup("local profiles", RunLocalProfileChecksAsync);
         if (args.Contains("--settings-reset")) return RunIsolatedCheckGroup("settings reset", RunSettingsResetChecksAsync);
         if (args.Contains("--storefront-service")) return RunIsolatedCheckGroup("storefront service", RunStorefrontChecksAsync);
         if (args.Contains("--organization")) return RunIsolatedCheckGroup("organization", RunOrganizationChecksAsync);

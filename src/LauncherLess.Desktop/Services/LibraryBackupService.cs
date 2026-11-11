@@ -25,6 +25,7 @@ public sealed class LibraryBackupService(LibraryStore store)
     private const int MaxEntries = 10_000;
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true, WriteIndented = true };
     private string DataRoot => Path.GetDirectoryName(Path.GetFullPath(store.DatabasePath))!;
+    private sealed record AvatarRestoreCheckpoint(string DestinationPath, string? BackupPath, bool Existed);
 
     public async Task ExportAsync(string destinationPath, CancellationToken ct = default)
     {
@@ -42,8 +43,8 @@ public sealed class LibraryBackupService(LibraryStore store)
             files.AddRange(covers.Select(item => ("covers/" + item.Name, item.Path)));
             var metadataMedia = await PrepareExportMetadataMediaAsync(database, ct);
             files.AddRange(metadataMedia.Select(item => ("metadata/" + item.Name, item.Path)));
-            var profileAvatar = await PrepareExportProfileAvatarAsync(database, ct);
-            if (profileAvatar is not null) files.Add((ProfileAvatarRelativePath, profileAvatar));
+            var profileAvatars = await PrepareExportProfileAvatarsAsync(database, ct);
+            files.AddRange(profileAvatars);
             if (files.Count + 1 > MaxEntries) throw new InvalidDataException("La copia contiene demasiados archivos para importarse de forma segura.");
             var fileEntries = new List<BackupFileEntry>(); long expanded = 0;
             foreach (var (archivePath, localPath) in files)
@@ -107,34 +108,27 @@ public sealed class LibraryBackupService(LibraryStore store)
             await ExtractDatabaseAsync(archive, stagedDatabase, ct);
             await new LibraryStore(stagedDatabase).InitializeAsync(ct);
             await RewriteBackupCoversAsync(archive, stagedDatabase, stagingRoot, ct);
-            await PrepareRestoreProfileAvatarAsync(archive, stagedDatabase, stagingRoot, ct);
+            var restoredAvatarPaths = await PrepareRestoreProfileAvatarAsync(archive, stagedDatabase, stagingRoot, ct);
             await RemoveSecretsAndDisconnectAsync(stagedDatabase, ct);
             await CopyMachinePreferencesAsync(store.DatabasePath, stagedDatabase, ct);
             await SetNewMetadataLibraryIdentityAsync(stagedDatabase, ct);
             await ValidateDatabaseAsync(stagedDatabase, ct);
-            var targetAvatar = Path.Combine(DataRoot, "profile", "avatar.png");
-            var stagedAvatarBackup = Path.Combine(stagingRoot, "profile-avatar-before-restore.png");
-            var hadAvatar = File.Exists(targetAvatar);
-            if (hadAvatar) File.Copy(targetAvatar, stagedAvatarBackup, overwrite: true);
+            var previousAvatarPaths = await GetProfileAvatarRelativePathsAsync(store.DatabasePath, ct);
+            var avatarCheckpoints = new List<AvatarRestoreCheckpoint>();
             await SwapDatabaseAsync(stagedDatabase, store.DatabasePath, ct);
             try
             {
-                var incomingAvatar = Path.Combine(stagingRoot, "profile", "avatar.png");
-                if (File.Exists(incomingAvatar))
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(targetAvatar)!);
-                    File.Copy(incomingAvatar, targetAvatar, overwrite: true);
-                }
+                InstallRestoredProfileAvatars(stagingRoot, restoredAvatarPaths, avatarCheckpoints);
                 await new LibraryStore(store.DatabasePath).InitializeAsync(ct);
                 await ValidateDatabaseAsync(store.DatabasePath, ct);
                 var rollback = store.DatabasePath + ".before-restore";
                 if (File.Exists(rollback)) File.Delete(rollback);
+                RemoveUnreferencedProfileAvatars(previousAvatarPaths, restoredAvatarPaths);
             }
             catch
             {
                 await RollbackDatabaseSwapAsync(store.DatabasePath, stagingRoot, ct);
-                if (hadAvatar && File.Exists(stagedAvatarBackup)) File.Copy(stagedAvatarBackup, targetAvatar, overwrite: true);
-                else if (!hadAvatar && File.Exists(targetAvatar)) File.Delete(targetAvatar);
+                RestoreProfileAvatarFiles(avatarCheckpoints);
                 throw;
             }
         }
@@ -154,11 +148,20 @@ public sealed class LibraryBackupService(LibraryStore store)
             await ExtractDatabaseAsync(archive, incomingDatabase, ct);
             await new LibraryStore(incomingDatabase).InitializeAsync(ct);
             await RewriteBackupCoversAsync(archive, incomingDatabase, stagingRoot, ct);
-            await PrepareRestoreProfileAvatarAsync(archive, incomingDatabase, stagingRoot, ct);
+            var restoredAvatarPaths = await PrepareRestoreProfileAvatarAsync(archive, incomingDatabase, stagingRoot, ct);
             await RemoveSecretsAndDisconnectAsync(incomingDatabase, ct);
-            await MergeDatabaseAsync(store.DatabasePath, incomingDatabase, ct);
-            await ValidateDatabaseAsync(store.DatabasePath, ct);
-            await MergeConsoleProfileAsync(incomingDatabase, stagingRoot, ct);
+            var avatarCheckpoints = new List<AvatarRestoreCheckpoint>();
+            InstallMissingRestoredProfileAvatars(stagingRoot, restoredAvatarPaths, avatarCheckpoints);
+            try
+            {
+                await MergeDatabaseAsync(store.DatabasePath, incomingDatabase, validated.Manifest.SchemaVersion < 24, ct);
+                await ValidateDatabaseAsync(store.DatabasePath, ct);
+            }
+            catch
+            {
+                RestoreProfileAvatarFiles(avatarCheckpoints);
+                throw;
+            }
         }
         finally { TryDeleteDirectory(stagingRoot); }
     }
@@ -306,120 +309,174 @@ public sealed class LibraryBackupService(LibraryStore store)
         return export;
     }
 
-    private async Task<string?> PrepareExportProfileAvatarAsync(string database, CancellationToken ct)
+    private async Task<IReadOnlyList<(string ArchivePath, string LocalPath)>> PrepareExportProfileAvatarsAsync(string database, CancellationToken ct)
     {
-        string? preference;
+        var profiles = new List<LocalProfileInfo>();
         await using (var connection = await OpenDatabaseAsync(database, ct))
         await using (var query = connection.CreateCommand())
         {
-            query.CommandText = "SELECT Value FROM Preferences WHERE Key=$key;";
-            query.Parameters.AddWithValue("$key", ProfileAvatarPreference);
-            preference = (string?)await query.ExecuteScalarAsync(ct);
+            query.CommandText = "SELECT Id,Name,AvatarPath,CreatedAtUtc FROM LocalProfiles WHERE AvatarPath IS NOT NULL;";
+            await using var reader = await query.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                profiles.Add(new LocalProfileInfo(reader.GetString(0), reader.GetString(1), reader.GetString(2),
+                    DateTimeOffset.Parse(reader.GetString(3), System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.RoundtripKind)));
         }
-        var source = Path.Combine(DataRoot, "profile", "avatar.png");
-        if (preference != ProfileAvatarRelativePath || !File.Exists(source) || new FileInfo(source).Length is <= 0 or > MaxProfileAvatarLength)
+        var result = new List<(string ArchivePath, string LocalPath)>();
+        foreach (var profile in profiles)
         {
-            if (preference is not null)
+            var archivePath = LocalProfileAvatarStorage.ResolveRelativePath(profile);
+            var source = archivePath is null ? null : LocalProfileAvatarStorage.GetFullPath(store.DatabasePath, profile);
+            if (archivePath is null || source is null || !File.Exists(source)
+                || new FileInfo(source).Length is <= 0 or > MaxProfileAvatarLength)
             {
                 await using var connection = await OpenDatabaseAsync(database, ct);
                 await using var remove = connection.CreateCommand();
-                remove.CommandText = "DELETE FROM Preferences WHERE Key=$key;";
+                remove.CommandText = "UPDATE LocalProfiles SET AvatarPath=NULL WHERE Id=$id; DELETE FROM ProfilePreferences WHERE ProfileId=$id AND Key=$key;";
+                remove.Parameters.AddWithValue("$id", profile.Id);
                 remove.Parameters.AddWithValue("$key", ProfileAvatarPreference);
                 await remove.ExecuteNonQueryAsync(ct);
+                continue;
             }
-            return null;
+            var destination = Path.Combine(Path.GetDirectoryName(database)!, "profile-avatar-" + profile.Id + ".png");
+            File.Copy(source, destination, overwrite: true);
+            result.Add((archivePath, destination));
         }
-        var destination = Path.Combine(Path.GetDirectoryName(database)!, "profile-avatar.png");
-        File.Copy(source, destination, overwrite: true);
-        return destination;
+        return result;
     }
 
-    private async Task PrepareRestoreProfileAvatarAsync(ZipArchive archive, string database, string stagingRoot, CancellationToken ct)
+    private async Task<IReadOnlyList<string>> PrepareRestoreProfileAvatarAsync(ZipArchive archive, string database, string stagingRoot, CancellationToken ct)
     {
-        string? preference;
+        var profiles = new List<LocalProfileInfo>();
         await using (var connection = await OpenDatabaseAsync(database, ct))
         await using (var query = connection.CreateCommand())
         {
-            query.CommandText = "SELECT Value FROM Preferences WHERE Key=$key;";
-            query.Parameters.AddWithValue("$key", ProfileAvatarPreference);
-            preference = (string?)await query.ExecuteScalarAsync(ct);
+            query.CommandText = "SELECT Id,Name,AvatarPath,CreatedAtUtc FROM LocalProfiles WHERE AvatarPath IS NOT NULL;";
+            await using var reader = await query.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                profiles.Add(new LocalProfileInfo(reader.GetString(0), reader.GetString(1), reader.GetString(2),
+                    DateTimeOffset.Parse(reader.GetString(3), System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.RoundtripKind)));
         }
-        if (preference is null) return;
-        var entry = preference == ProfileAvatarRelativePath ? archive.GetEntry(ProfileAvatarRelativePath) : null;
-        if (entry is null || entry.Length is <= 0 or > MaxProfileAvatarLength)
+        var restored = new List<string>();
+        foreach (var profile in profiles)
         {
-            await using var connection = await OpenDatabaseAsync(database, ct);
-            await using var remove = connection.CreateCommand();
-            remove.CommandText = "DELETE FROM Preferences WHERE Key=$key;";
-            remove.Parameters.AddWithValue("$key", ProfileAvatarPreference);
-            await remove.ExecuteNonQueryAsync(ct);
-            return;
+            var relativePath = LocalProfileAvatarStorage.ResolveRelativePath(profile);
+            var entry = relativePath is null ? null : archive.GetEntry(relativePath);
+            if (relativePath is null || entry is null || entry.Length is <= 0 or > MaxProfileAvatarLength)
+            {
+                await using var connection = await OpenDatabaseAsync(database, ct);
+                await using var remove = connection.CreateCommand();
+                remove.CommandText = "UPDATE LocalProfiles SET AvatarPath=NULL WHERE Id=$id; DELETE FROM ProfilePreferences WHERE ProfileId=$id AND Key=$key;";
+                remove.Parameters.AddWithValue("$id", profile.Id);
+                remove.Parameters.AddWithValue("$key", ProfileAvatarPreference);
+                await remove.ExecuteNonQueryAsync(ct);
+                continue;
+            }
+            var destination = Path.Combine(stagingRoot, relativePath.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            await using var input = entry.Open();
+            await using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            await CopyArchiveEntryBoundedAsync(input, output, MaxProfileAvatarLength, ct);
+            restored.Add(relativePath);
         }
-        var destination = Path.Combine(stagingRoot, "profile", "avatar.png");
-        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-        await using var input = entry.Open();
-        await using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-        await CopyArchiveEntryBoundedAsync(input, output, MaxProfileAvatarLength, ct);
+        return restored;
     }
 
-    private async Task MergeConsoleProfileAsync(string incomingDatabase, string stagingRoot, CancellationToken ct)
+    private async Task<IReadOnlySet<string>> GetProfileAvatarRelativePathsAsync(string database, CancellationToken ct)
     {
-        var values = new Dictionary<string, string>(StringComparer.Ordinal);
-        await using (var incoming = await OpenDatabaseAsync(incomingDatabase, ct))
-        await using (var query = incoming.CreateCommand())
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        await using var connection = await OpenDatabaseAsync(database, ct);
+        await using var query = connection.CreateCommand();
+        query.CommandText = "SELECT Id,Name,AvatarPath,CreatedAtUtc FROM LocalProfiles WHERE AvatarPath IS NOT NULL;";
+        await using var reader = await query.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
         {
-            query.CommandText = "SELECT Key,Value FROM Preferences WHERE Key IN ('profile.displayName','profile.consoleScope','profile.avatarPath');";
-            await using var reader = await query.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct)) values[reader.GetString(0)] = reader.GetString(1);
+            var profile = new LocalProfileInfo(reader.GetString(0), reader.GetString(1), reader.GetString(2),
+                DateTimeOffset.Parse(reader.GetString(3), System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind));
+            if (LocalProfileAvatarStorage.ResolveRelativePath(profile) is { } relative) result.Add(relative);
         }
-        var updates = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (values.TryGetValue("profile.displayName", out var name) && name.Trim().Length is > 0 and <= 32)
-            updates["profile.displayName"] = name.Trim();
-        if (values.TryGetValue("profile.consoleScope", out var scope) && scope is "all" or "controller")
-            updates["profile.consoleScope"] = scope;
+        return result;
+    }
 
-        var stagedAvatar = Path.Combine(stagingRoot, "profile", "avatar.png");
-        var includeAvatar = values.GetValueOrDefault(ProfileAvatarPreference) == ProfileAvatarRelativePath && File.Exists(stagedAvatar);
-        var avatarPath = Path.Combine(DataRoot, "profile", "avatar.png");
-        var avatarDirectory = Path.GetDirectoryName(avatarPath)!;
-        var avatarTemp = Path.Combine(avatarDirectory, ".restore-avatar-" + Guid.NewGuid().ToString("N") + ".png");
-        var avatarBackup = Path.Combine(stagingRoot, "profile-avatar-before-merge.png");
-        var hadAvatar = File.Exists(avatarPath);
-        if (includeAvatar)
+    private void InstallRestoredProfileAvatars(string stagingRoot, IReadOnlyList<string> relativePaths,
+        List<AvatarRestoreCheckpoint> checkpoints)
+    {
+        foreach (var relative in relativePaths)
         {
-            Directory.CreateDirectory(avatarDirectory);
-            if (hadAvatar) File.Copy(avatarPath, avatarBackup, overwrite: true);
-            File.Copy(stagedAvatar, avatarTemp, overwrite: false);
-            updates[ProfileAvatarPreference] = ProfileAvatarRelativePath;
+            if (!IsProfileAvatarPath(relative)) throw new InvalidDataException("La ubicación del avatar de perfil no es válida.");
+            var staged = ResolveProfileAvatarPath(stagingRoot, relative);
+            if (!File.Exists(staged)) throw new InvalidDataException("Falta un avatar declarado en la copia.");
+            var destination = ResolveProfileAvatarPath(DataRoot, relative);
+            var existed = File.Exists(destination);
+            string? backup = null;
+            if (existed)
+            {
+                backup = ResolveProfileAvatarPath(Path.Combine(stagingRoot, ".avatar-rollback"), relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+                File.Copy(destination, backup, overwrite: true);
+            }
+            checkpoints.Add(new AvatarRestoreCheckpoint(destination, backup, existed));
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(staged, destination, overwrite: true);
         }
-        if (updates.Count == 0) return;
+    }
 
-        try
+    private void InstallMissingRestoredProfileAvatars(string stagingRoot, IReadOnlyList<string> relativePaths,
+        List<AvatarRestoreCheckpoint> checkpoints)
+    {
+        foreach (var relative in relativePaths)
         {
-            if (includeAvatar) File.Move(avatarTemp, avatarPath, overwrite: true);
-            await using var destination = await OpenDatabaseAsync(store.DatabasePath, ct);
-            using var transaction = destination.BeginTransaction();
-            foreach (var (key, value) in updates)
-            {
-                await using var save = destination.CreateCommand();
-                save.Transaction = transaction;
-                save.CommandText = "INSERT INTO Preferences(Key,Value) VALUES($key,$value) ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value;";
-                save.Parameters.AddWithValue("$key", key);
-                save.Parameters.AddWithValue("$value", value);
-                await save.ExecuteNonQueryAsync(ct);
-            }
-            await transaction.CommitAsync(ct);
+            if (!IsProfileAvatarPath(relative)) throw new InvalidDataException("La ubicación del avatar de perfil no es válida.");
+            var staged = ResolveProfileAvatarPath(stagingRoot, relative);
+            if (!File.Exists(staged)) throw new InvalidDataException("Falta un avatar declarado en la copia.");
+            var destination = ResolveProfileAvatarPath(DataRoot, relative);
+            if (File.Exists(destination)) continue;
+            checkpoints.Add(new AvatarRestoreCheckpoint(destination, null, false));
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            File.Copy(staged, destination, overwrite: false);
         }
-        catch
+    }
+
+    private static void RestoreProfileAvatarFiles(IReadOnlyList<AvatarRestoreCheckpoint> checkpoints)
+    {
+        foreach (var checkpoint in checkpoints.Reverse())
         {
-            if (includeAvatar)
+            if (checkpoint.Existed && checkpoint.BackupPath is not null && File.Exists(checkpoint.BackupPath))
             {
-                if (hadAvatar && File.Exists(avatarBackup)) File.Copy(avatarBackup, avatarPath, overwrite: true);
-                else if (!hadAvatar && File.Exists(avatarPath)) File.Delete(avatarPath);
+                Directory.CreateDirectory(Path.GetDirectoryName(checkpoint.DestinationPath)!);
+                File.Copy(checkpoint.BackupPath, checkpoint.DestinationPath, overwrite: true);
             }
-            throw;
+            else if (File.Exists(checkpoint.DestinationPath)) File.Delete(checkpoint.DestinationPath);
         }
-        finally { if (File.Exists(avatarTemp)) File.Delete(avatarTemp); }
+    }
+
+    private void RemoveUnreferencedProfileAvatars(IReadOnlySet<string> oldPaths, IReadOnlyList<string> newPaths)
+    {
+        var keep = new HashSet<string>(newPaths, StringComparer.Ordinal);
+        foreach (var relative in oldPaths)
+        {
+            if (keep.Contains(relative) || !IsProfileAvatarPath(relative)) continue;
+            try
+            {
+                var path = ResolveProfileAvatarPath(DataRoot, relative);
+                if (File.Exists(path)) File.Delete(path);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private static string ResolveProfileAvatarPath(string root, string relative)
+    {
+        if (!IsProfileAvatarPath(relative)) throw new InvalidDataException("La ubicación del avatar de perfil no es válida.");
+        var fullRoot = Path.GetFullPath(root);
+        var full = Path.GetFullPath(Path.Combine(fullRoot, relative.Replace('/', Path.DirectorySeparatorChar)));
+        if (!full.StartsWith(fullRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("La ubicación del avatar de perfil no es válida.");
+        return full;
     }
 
     private static bool IsManagedMediaPath(string root, string path)
@@ -602,7 +659,7 @@ public sealed class LibraryBackupService(LibraryStore store)
         }
     }
 
-    private async Task MergeDatabaseAsync(string destination, string incoming, CancellationToken ct)
+    private async Task MergeDatabaseAsync(string destination, string incoming, bool legacyProfileData, CancellationToken ct)
     {
         await using var connection = await OpenDatabaseAsync(destination, ct);
         await using (var attach = connection.CreateCommand()) { attach.CommandText = "ATTACH DATABASE $path AS incoming;"; attach.Parameters.AddWithValue("$path", incoming); await attach.ExecuteNonQueryAsync(ct); }
@@ -613,6 +670,7 @@ public sealed class LibraryBackupService(LibraryStore store)
             await MergeMetadataAsync(connection, (SqliteTransaction)transaction, ct);
             await MergeCollectionsAndCopiesAsync(connection, (SqliteTransaction)transaction, ct);
             await MergeGameMediaAsync(connection, (SqliteTransaction)transaction, ct);
+            await MergeLocalProfilesAndPersonalDataAsync(connection, (SqliteTransaction)transaction, legacyProfileData, ct);
             await MergeSessionsAndLegacyAchievementsAsync(connection, (SqliteTransaction)transaction, ct);
             await MergeProviderAchievementsAsync(connection, (SqliteTransaction)transaction, ct);
             await using (var invalidatePreviews = connection.CreateCommand())
@@ -711,18 +769,18 @@ public sealed class LibraryBackupService(LibraryStore store)
 
     private static async Task MergeGamesAsync(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
     {
-        var rows = new List<(long Id, string StableId, string Title, string Tags, bool Favorite, bool Hidden)>();
+        var rows = new List<(long Id, string StableId, string Title)>();
         await using (var read = connection.CreateCommand())
         {
-            read.Transaction = tx; read.CommandText = "SELECT Id,StableId,Title,Tags,IsFavorite,IsHidden FROM incoming.Games;";
+            read.Transaction = tx; read.CommandText = "SELECT Id,StableId,Title FROM incoming.Games;";
             await using var reader = await read.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct)) rows.Add((reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetInt64(4) != 0, reader.GetInt64(5) != 0));
+            while (await reader.ReadAsync(ct)) rows.Add((reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
         }
         foreach (var row in rows)
         {
             await using var current = connection.CreateCommand(); current.Transaction = tx;
             current.CommandText = """
-                SELECT DISTINCT d.Id,d.Tags,d.IsFavorite,d.IsHidden FROM main.Games d WHERE d.StableId=$stable OR EXISTS(
+                SELECT DISTINCT d.Id FROM main.Games d WHERE d.StableId=$stable OR EXISTS(
                   SELECT 1 FROM incoming.GameCopies i JOIN main.GameCopies c ON c.Store=i.Store AND c.ExternalId=i.ExternalId AND c.ProviderNamespace IS i.ProviderNamespace AND c.CatalogItemId IS i.CatalogItemId
                   WHERE i.GameId=$incoming AND c.GameId=d.Id);
                 """;
@@ -732,25 +790,12 @@ public sealed class LibraryBackupService(LibraryStore store)
             {
                 if (await reader.ReadAsync(ct)) throw new InvalidDataException($"Las copias de «{row.Title}» corresponden a varios grupos existentes. Se canceló la combinación para evitar unirlos incorrectamente.");
                 await reader.DisposeAsync();
-                await using var mapped = connection.CreateCommand(); mapped.Transaction = tx;
-                mapped.CommandText = """
-                    SELECT d.Id,d.Tags,d.IsFavorite,d.IsHidden FROM main.Games d WHERE d.StableId=$stable OR EXISTS(
-                      SELECT 1 FROM incoming.GameCopies i JOIN main.GameCopies c ON c.Store=i.Store AND c.ExternalId=i.ExternalId AND c.ProviderNamespace IS i.ProviderNamespace AND c.CatalogItemId IS i.CatalogItemId
-                      WHERE i.GameId=$incoming AND c.GameId=d.Id) LIMIT 1;
-                    """;
-                mapped.Parameters.AddWithValue("$stable", row.StableId); mapped.Parameters.AddWithValue("$incoming", row.Id);
-                await using var mappedReader = await mapped.ExecuteReaderAsync(ct); await mappedReader.ReadAsync(ct);
-                var id = mappedReader.GetInt64(0); var tags = SplitTags(mappedReader.GetString(1)).Concat(SplitTags(row.Tags)).Distinct(StringComparer.OrdinalIgnoreCase);
-                var favorite = mappedReader.GetInt64(2) != 0 || row.Favorite; var hidden = mappedReader.GetInt64(3) != 0 && row.Hidden; await mappedReader.DisposeAsync();
-                await using var update = connection.CreateCommand(); update.Transaction = tx; update.CommandText = "UPDATE main.Games SET Tags=$tags,IsFavorite=$favorite,IsHidden=$hidden WHERE Id=$id;";
-                update.Parameters.AddWithValue("$tags", string.Join(", ", tags)); update.Parameters.AddWithValue("$favorite", favorite ? 1 : 0); update.Parameters.AddWithValue("$hidden", hidden ? 1 : 0); update.Parameters.AddWithValue("$id", id);
-                await update.ExecuteNonQueryAsync(ct);
             }
         }
         await using var insert = connection.CreateCommand(); insert.Transaction = tx;
         insert.CommandText = """
             INSERT INTO main.Games(Title,Platform,ExecutablePath,Arguments,WorkingDirectory,CoverPath,Tags,IsFavorite,IsHidden,AddedAtUtc,StableId)
-            SELECT i.Title,i.Platform,i.ExecutablePath,i.Arguments,i.WorkingDirectory,i.CoverPath,i.Tags,i.IsFavorite,i.IsHidden,i.AddedAtUtc,i.StableId FROM incoming.Games i
+            SELECT i.Title,i.Platform,i.ExecutablePath,i.Arguments,i.WorkingDirectory,i.CoverPath,'',0,0,i.AddedAtUtc,i.StableId FROM incoming.Games i
             WHERE NOT EXISTS(SELECT 1 FROM main.Games d WHERE d.StableId=i.StableId OR EXISTS(
               SELECT 1 FROM incoming.GameCopies ic JOIN main.GameCopies c ON c.Store=ic.Store AND c.ExternalId=ic.ExternalId AND c.ProviderNamespace IS ic.ProviderNamespace AND c.CatalogItemId IS ic.CatalogItemId WHERE ic.GameId=i.Id AND c.GameId=d.Id));
             """;
@@ -914,6 +959,126 @@ public sealed class LibraryBackupService(LibraryStore store)
         }
     }
 
+    private static async Task MergeLocalProfilesAndPersonalDataAsync(SqliteConnection connection, SqliteTransaction tx,
+        bool legacyProfileData, CancellationToken ct)
+    {
+        await using (var map = connection.CreateCommand())
+        {
+            map.Transaction = tx;
+            map.CommandText = "CREATE TEMP TABLE ProfileMergeMap(IncomingId TEXT PRIMARY KEY,LocalId TEXT NOT NULL);";
+            await map.ExecuteNonQueryAsync(ct);
+        }
+        string? activeProfileId = null;
+        if (legacyProfileData)
+        {
+            await using var active = connection.CreateCommand();
+            active.Transaction = tx;
+            active.CommandText = "SELECT COALESCE((SELECT Value FROM main.Preferences WHERE Key='profiles.active' AND EXISTS(SELECT 1 FROM main.LocalProfiles WHERE Id=Value)),(SELECT Id FROM main.LocalProfiles ORDER BY CreatedAtUtc,Name COLLATE NOCASE,Id LIMIT 1));";
+            activeProfileId = (string?)await active.ExecuteScalarAsync(ct)
+                ?? throw new InvalidDataException("No hay perfil local para combinar la copia anterior.");
+            await using var mapLegacy = connection.CreateCommand();
+            mapLegacy.Transaction = tx;
+            mapLegacy.CommandText = "INSERT INTO temp.ProfileMergeMap(IncomingId,LocalId) SELECT Id,$active FROM incoming.LocalProfiles;";
+            mapLegacy.Parameters.AddWithValue("$active", activeProfileId);
+            await mapLegacy.ExecuteNonQueryAsync(ct);
+        }
+        else
+        {
+            await using var profiles = connection.CreateCommand();
+            profiles.Transaction = tx;
+            profiles.CommandText = "INSERT OR IGNORE INTO main.LocalProfiles(Id,Name,AvatarPath,CreatedAtUtc) SELECT Id,Name,AvatarPath,CreatedAtUtc FROM incoming.LocalProfiles; INSERT INTO temp.ProfileMergeMap(IncomingId,LocalId) SELECT Id,Id FROM incoming.LocalProfiles;";
+            await profiles.ExecuteNonQueryAsync(ct);
+        }
+
+        await using (var gameMap = connection.CreateCommand())
+        {
+            gameMap.Transaction = tx;
+            gameMap.CommandText = "CREATE TEMP TABLE ProfileGameMap AS SELECT incomingGame.Id AS IncomingId,localGame.Id AS LocalId FROM incoming.Games incomingGame JOIN main.Games localGame ON localGame.StableId=incomingGame.StableId OR EXISTS(SELECT 1 FROM incoming.GameCopies incomingCopy JOIN main.GameCopies localCopy ON localCopy.Store=incomingCopy.Store AND localCopy.ExternalId=incomingCopy.ExternalId AND localCopy.ProviderNamespace IS incomingCopy.ProviderNamespace AND localCopy.CatalogItemId IS incomingCopy.CatalogItemId WHERE incomingCopy.GameId=incomingGame.Id AND localCopy.GameId=localGame.Id); CREATE UNIQUE INDEX ProfileGameMap_Incoming ON ProfileGameMap(IncomingId);";
+            await gameMap.ExecuteNonQueryAsync(ct);
+        }
+
+        await using (var ensureStates = connection.CreateCommand())
+        {
+            ensureStates.Transaction = tx;
+            ensureStates.CommandText = "INSERT OR IGNORE INTO main.ProfileGameState(ProfileId,GameId) SELECT p.Id,g.Id FROM main.LocalProfiles p CROSS JOIN main.Games g;";
+            await ensureStates.ExecuteNonQueryAsync(ct);
+        }
+        await using (var preferences = connection.CreateCommand())
+        {
+            preferences.Transaction = tx;
+            preferences.CommandText = "INSERT OR IGNORE INTO main.ProfilePreferences(ProfileId,Key,Value) SELECT map.LocalId,p.Key,p.Value FROM incoming.ProfilePreferences p JOIN temp.ProfileMergeMap map ON map.IncomingId=p.ProfileId;";
+            await preferences.ExecuteNonQueryAsync(ct);
+        }
+        await using (var syncNamesAndAvatars = connection.CreateCommand())
+        {
+            syncNamesAndAvatars.Transaction = tx;
+            syncNamesAndAvatars.CommandText = """
+                UPDATE main.LocalProfiles SET Name=COALESCE((
+                    SELECT Value FROM main.ProfilePreferences p WHERE p.ProfileId=LocalProfiles.Id AND p.Key='profile.displayName'),Name)
+                WHERE Name='Jugador' AND EXISTS(SELECT 1 FROM main.ProfilePreferences p WHERE p.ProfileId=LocalProfiles.Id AND p.Key='profile.displayName');
+                UPDATE main.LocalProfiles SET AvatarPath=COALESCE(AvatarPath,(
+                    SELECT Value FROM main.ProfilePreferences p WHERE p.ProfileId=LocalProfiles.Id AND p.Key='profile.avatarPath')
+                ) WHERE AvatarPath IS NULL AND EXISTS(SELECT 1 FROM main.ProfilePreferences p WHERE p.ProfileId=LocalProfiles.Id AND p.Key='profile.avatarPath');
+                """;
+            await syncNamesAndAvatars.ExecuteNonQueryAsync(ct);
+        }
+
+        var states = new List<(string ProfileId, long GameId, string Tags, bool Favorite, bool Hidden)>();
+        await using (var readStates = connection.CreateCommand())
+        {
+            readStates.Transaction = tx;
+            readStates.CommandText = "SELECT map.LocalId,gameMap.LocalId,state.Tags,state.IsFavorite,state.IsHidden FROM incoming.ProfileGameState state JOIN temp.ProfileMergeMap map ON map.IncomingId=state.ProfileId JOIN temp.ProfileGameMap gameMap ON gameMap.IncomingId=state.GameId;";
+            await using var reader = await readStates.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) states.Add((reader.GetString(0), reader.GetInt64(1), reader.GetString(2), reader.GetInt64(3) != 0, reader.GetInt64(4) != 0));
+        }
+        foreach (var incoming in states)
+        {
+            string localTags = string.Empty;
+            var localFavorite = false;
+            var localHidden = false;
+            await using (var readLocal = connection.CreateCommand())
+            {
+                readLocal.Transaction = tx;
+                readLocal.CommandText = "SELECT Tags,IsFavorite,IsHidden FROM main.ProfileGameState WHERE ProfileId=$profile AND GameId=$game;";
+                readLocal.Parameters.AddWithValue("$profile", incoming.ProfileId); readLocal.Parameters.AddWithValue("$game", incoming.GameId);
+                await using var reader = await readLocal.ExecuteReaderAsync(ct);
+                if (await reader.ReadAsync(ct))
+                {
+                    localTags = reader.GetString(0); localFavorite = reader.GetInt64(1) != 0; localHidden = reader.GetInt64(2) != 0;
+                }
+            }
+            var tags = string.Join(", ", SplitTags(localTags).Concat(SplitTags(incoming.Tags)).Distinct(StringComparer.OrdinalIgnoreCase));
+            await using var save = connection.CreateCommand();
+            save.Transaction = tx;
+            save.CommandText = "INSERT INTO main.ProfileGameState(ProfileId,GameId,Tags,IsFavorite,IsHidden) VALUES($profile,$game,$tags,$favorite,$hidden) ON CONFLICT(ProfileId,GameId) DO UPDATE SET Tags=excluded.Tags,IsFavorite=excluded.IsFavorite,IsHidden=excluded.IsHidden;";
+            save.Parameters.AddWithValue("$profile", incoming.ProfileId); save.Parameters.AddWithValue("$game", incoming.GameId);
+            save.Parameters.AddWithValue("$tags", tags); save.Parameters.AddWithValue("$favorite", localFavorite || incoming.Favorite ? 1 : 0);
+            save.Parameters.AddWithValue("$hidden", localHidden && incoming.Hidden ? 1 : 0);
+            await save.ExecuteNonQueryAsync(ct);
+        }
+        await using (var collections = connection.CreateCommand())
+        {
+            collections.Transaction = tx;
+            collections.CommandText = "INSERT OR IGNORE INTO main.ProfileCollections(ProfileId,Name) SELECT map.LocalId,collection.Name FROM incoming.ProfileCollections collection JOIN temp.ProfileMergeMap map ON map.IncomingId=collection.ProfileId;";
+            await collections.ExecuteNonQueryAsync(ct);
+        }
+        await using (var memberships = connection.CreateCommand())
+        {
+            memberships.Transaction = tx;
+            memberships.CommandText = """
+                INSERT OR IGNORE INTO main.ProfileGameCollections(ProfileId,GameId,CollectionId)
+                SELECT profileMap.LocalId,gameMap.LocalId,localCollection.Id
+                FROM incoming.ProfileGameCollections membership
+                JOIN temp.ProfileMergeMap profileMap ON profileMap.IncomingId=membership.ProfileId
+                JOIN temp.ProfileGameMap gameMap ON gameMap.IncomingId=membership.GameId
+                JOIN incoming.ProfileCollections incomingCollection ON incomingCollection.ProfileId=membership.ProfileId AND incomingCollection.Id=membership.CollectionId
+                JOIN main.ProfileCollections localCollection ON localCollection.ProfileId=profileMap.LocalId AND localCollection.Name=incomingCollection.Name COLLATE NOCASE;
+                DROP TABLE temp.ProfileGameMap;
+                """;
+            await memberships.ExecuteNonQueryAsync(ct);
+        }
+    }
+
     private static async Task SetNewMetadataLibraryIdentityAsync(string database, CancellationToken ct)
     {
         await using var connection = await OpenDatabaseAsync(database, ct);
@@ -994,10 +1159,12 @@ public sealed class LibraryBackupService(LibraryStore store)
         {
             sessions.Transaction = tx;
             sessions.CommandText = """
-                INSERT OR IGNORE INTO main.PlaySessions(GameId,GameCopyId,StartedAtUtc,EndedAtUtc,DurationSeconds,State,StableId)
-                SELECT g.Id,(SELECT d.Id FROM main.GameCopies d WHERE d.StableId=c.StableId OR (d.Store=c.Store AND d.ExternalId=c.ExternalId AND d.ProviderNamespace IS c.ProviderNamespace AND d.CatalogItemId IS c.CatalogItemId) LIMIT 1),s.StartedAtUtc,s.EndedAtUtc,s.DurationSeconds,CASE WHEN s.State='Running' THEN 'Interrupted' ELSE s.State END,s.StableId
+                INSERT OR IGNORE INTO main.PlaySessions(GameId,GameCopyId,StartedAtUtc,EndedAtUtc,DurationSeconds,State,StableId,ProfileId)
+                SELECT g.Id,(SELECT d.Id FROM main.GameCopies d WHERE d.StableId=c.StableId OR (d.Store=c.Store AND d.ExternalId=c.ExternalId AND d.ProviderNamespace IS c.ProviderNamespace AND d.CatalogItemId IS c.CatalogItemId) LIMIT 1),s.StartedAtUtc,s.EndedAtUtc,s.DurationSeconds,CASE WHEN s.State='Running' THEN 'Interrupted' ELSE s.State END,s.StableId,
+                    CASE WHEN s.ProfileId IS NULL THEN NULL ELSE COALESCE(profileMap.LocalId,s.ProfileId) END
                 FROM incoming.PlaySessions s JOIN incoming.Games ig ON ig.Id=s.GameId JOIN main.Games g ON g.StableId=ig.StableId OR EXISTS(SELECT 1 FROM incoming.GameCopies linked JOIN main.GameCopies local ON local.Store=linked.Store AND local.ExternalId=linked.ExternalId AND local.ProviderNamespace IS linked.ProviderNamespace AND local.CatalogItemId IS linked.CatalogItemId WHERE linked.GameId=ig.Id AND local.GameId=g.Id)
-                LEFT JOIN incoming.GameCopies c ON c.Id=s.GameCopyId;
+                LEFT JOIN incoming.GameCopies c ON c.Id=s.GameCopyId
+                LEFT JOIN temp.ProfileMergeMap profileMap ON profileMap.IncomingId=s.ProfileId;
                 """;
             await sessions.ExecuteNonQueryAsync(ct);
         }
@@ -1165,8 +1332,15 @@ public sealed class LibraryBackupService(LibraryStore store)
             if (File.Exists(sidecar)) File.Delete(sidecar);
         }
     }
+    private static bool IsProfileAvatarPath(string path)
+    {
+        if (path == ProfileAvatarRelativePath) return true;
+        var parts = path.Split('/');
+        return parts.Length == 3 && parts[0] == "profiles" && parts[2] == "avatar.png"
+            && parts[1].Length == 32 && parts[1].All(char.IsAsciiHexDigit);
+    }
     private static bool IsSafeArchivePath(string path) => !string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path) && !path.Contains('\\') && !path.Contains(':')
-        && path.Split('/').All(part => part is not ("" or "." or "..")) && (path == "manifest.json" || path == "database/library.db" || path.StartsWith("covers/", StringComparison.Ordinal) || path.StartsWith("metadata/", StringComparison.Ordinal) || path == ProfileAvatarRelativePath);
+        && path.Split('/').All(part => part is not ("" or "." or "..")) && (path == "manifest.json" || path == "database/library.db" || path.StartsWith("covers/", StringComparison.Ordinal) || path.StartsWith("metadata/", StringComparison.Ordinal) || IsProfileAvatarPath(path));
     private static bool IsValidSha256(string value) => value.Length == 64 && value.All(character => char.IsAsciiHexDigit(character));
     private static bool IsSymbolicLink(ZipArchiveEntry entry) => ((entry.ExternalAttributes >> 16) & 0xF000) == 0xA000;
     private static async Task<string> HashFileAsync(string path, CancellationToken ct)
