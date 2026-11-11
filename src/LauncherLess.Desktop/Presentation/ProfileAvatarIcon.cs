@@ -35,9 +35,10 @@ internal static class ProfileAvatarIcon
         ImageSource? source = null;
         try
         {
-            if (await store.GetPreferenceAsync("profile.avatarPath") == "profile/avatar.png")
+            var profile = await store.GetActiveLocalProfileAsync();
+            if (profile.AvatarPath is not null && LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
             {
-                var path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(store.DatabasePath))!, "profile", "avatar.png");
+                var path = LocalProfileAvatarStorage.GetFullPath(store.DatabasePath, profile);
                 using var input = File.OpenRead(path);
                 var bitmap = new BitmapImage();
                 bitmap.BeginInit(); bitmap.CacheOption = BitmapCacheOption.OnLoad;

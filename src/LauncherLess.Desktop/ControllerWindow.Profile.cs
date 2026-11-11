@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Automation;
+using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
 
@@ -15,7 +16,6 @@ public sealed partial class ControllerWindow
     private const string ProfileNameKey = "profile.displayName";
     private const string ProfileAvatarKey = "profile.avatarPath";
     private const string ProfileScopeKey = "profile.consoleScope";
-    private const string ProfileAvatarRelativePath = "profile/avatar.png";
     private const string ProfileChooseImageTag = "profile:choose-image";
     private const string ProfileRemoveImageTag = "profile:remove-image";
     private const string ProfileRenameTag = "profile:rename";
@@ -261,6 +261,12 @@ public sealed partial class ControllerWindow
         if (horizontal) renameButton.Margin = new Thickness(0);
         actions.Children.Add(renameButton);
 
+        var manageProfiles = Button("Cambiar o administrar perfiles", () => _ = Safe(ManageLocalProfilesAsync));
+        manageProfiles.Tag = "profile:manage";
+        manageProfiles.GotKeyboardFocus += (_, _) => _profileScopeReturnTag = "profile:manage";
+        StyleProfileAction(manageProfiles, horizontal);
+        actions.Children.Add(manageProfiles);
+
         var identityContent = new Grid { VerticalAlignment = VerticalAlignment.Top };
         if (horizontal)
         {
@@ -315,13 +321,14 @@ public sealed partial class ControllerWindow
         try
         {
             var values = await Task.WhenAll(_store.GetPreferenceAsync(ProfileNameKey), _store.GetPreferenceAsync(ProfileAvatarKey));
+            var profile = await _store.GetActiveLocalProfileAsync();
             if (!IsCurrentProfile(generation)) return;
-            var playerName = values[0]?.Trim();
+            var playerName = profile.Name.Trim();
             name.Text = string.IsNullOrWhiteSpace(playerName) ? LocalizationService.Translate("Jugador") : playerName;
             initials.Text = GetProfileInitials(name.Text);
-            if (values[1] == ProfileAvatarRelativePath)
+            if (values[1] is not null && LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
             {
-                var imagePath = ProfileAvatarPath;
+                var imagePath = LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, profile);
                 if (File.Exists(imagePath))
                 {
                     avatar.Source = DecodeProfileImage(imagePath);
@@ -575,8 +582,16 @@ public sealed partial class ControllerWindow
 
     private async Task RemoveProfileAvatarAsync(Image avatar, TextBlock initials, TextBlock name, Button? removeButton = null)
     {
+        var profile = await _store.GetActiveLocalProfileAsync();
         await _store.DeletePreferencesAsync([ProfileAvatarKey]);
-        try { if (File.Exists(ProfileAvatarPath)) File.Delete(ProfileAvatarPath); }
+        try
+        {
+            if (LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
+            {
+                var path = LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, profile);
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
         avatar.Source = null;
@@ -584,6 +599,47 @@ public sealed partial class ControllerWindow
         initials.Text = GetProfileInitials(name.Text);
         initials.Visibility = Visibility.Visible;
         if (removeButton is not null) removeButton.IsEnabled = false;
+    }
+
+    private async Task ManageLocalProfilesAsync()
+    {
+        var manager = new LocalProfilesWindow(this, _store);
+        manager.ShowDialog();
+        if (!manager.ProfileChanged || _closed) return;
+
+        CancelSteamTrailerPreview(stopAnyTrailer: true);
+        _vm.SelectedGameCopy = null;
+        _vm.SelectedGame = null;
+        await AppearancePaletteService.LoadAsync(_store);
+        _partial = await _store.GetPreferenceAsync("controller.partial") != "false";
+        _reducedMotion = await _store.GetPreferenceAsync("controller.reducedMotion") == "true";
+        _accessibilitySettings = await ConsoleAccessibilitySettings.LoadAsync(_store);
+        _consolePaletteLinked = await _store.GetPreferenceAsync("controller.appearance.linked") != "false";
+        _consoleSurfacePalette = AppearancePaletteService.NormalizeSurface(await _store.GetPreferenceAsync("controller.appearance.surface"));
+        _consoleAccentPalette = AppearancePaletteService.NormalizeAccent(await _store.GetPreferenceAsync("controller.appearance.accent"));
+        _consoleIconColor = NormalizeConsoleIconColor(await _store.GetPreferenceAsync("controller.appearance.iconColor"));
+        _consoleGridSize = NormalizeConsoleGrid(await _store.GetPreferenceAsync("controller.library.gridSize"));
+        var savedAmbientMode = await _store.GetPreferenceAsync("controller.background.mode");
+        _ambientMode = savedAmbientMode is "ambient" or "solid" ? savedAmbientMode : "game";
+        _homeBackgroundMode = await _store.GetPreferenceAsync(HomeBackgroundPreferenceKey) is { } homeMode
+            && homeMode is "game" or "ambient" or "solid" ? homeMode : _ambientMode;
+        _ambientIntensity = await _store.GetPreferenceAsync("controller.background.intensity") switch
+        {
+            "subtle" => "subtle", "intense" => "intense", _ => "normal"
+        };
+        _ambientVisual.ParticleDensity = await _store.GetPreferenceAsync("controller.background.particles") switch
+        {
+            "none" => 0, "reduced" => .5, _ => 1
+        };
+        _labels = NormalizeControllerLabels(await _store.GetPreferenceAsync("controller.labels"));
+        var last = await _store.GetPreferenceAsync("controller.lastPreset");
+        _filter = (await _library.PresetsAsync()).FirstOrDefault(preset => preset.Id == last)
+            ?? new ControllerFilter("current", "Biblioteca");
+        ApplyConsolePalette();
+        ApplyAccessibilityAppearance();
+        _input.NavigationRepeat = _accessibilitySettings.NavigationRepeat;
+        await _vm.LoadAsync();
+        Go(_screen);
     }
 
     private void ChooseProfileAvatar(Image avatar, TextBlock initials, Button removeAvatar)
@@ -685,7 +741,9 @@ public sealed partial class ControllerWindow
 
     private async Task SaveProfileAvatarAsync(BitmapSource source, Func<Rect> readCrop, Image avatar, TextBlock initials, Button removeAvatar)
     {
-        var target = ProfileAvatarPath;
+        var profile = await _store.GetActiveLocalProfileAsync();
+        var relativePath = LocalProfileAvatarStorage.ResolveRelativePath(profile) ?? LocalProfileAvatarStorage.RelativePathFor(profile.Id);
+        var target = LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, profile with { AvatarPath = relativePath }, createPath: true);
         var directory = Path.GetDirectoryName(target)!;
         Directory.CreateDirectory(directory);
         var temp = Path.Combine(directory, ".avatar-" + Guid.NewGuid().ToString("N") + ".png");
@@ -712,7 +770,7 @@ public sealed partial class ControllerWindow
 
             if (hadPrevious) File.Copy(target, previous, overwrite: true);
             File.Move(temp, target, overwrite: true);
-            await _store.SetPreferenceAsync(ProfileAvatarKey, ProfileAvatarRelativePath);
+            await _store.SetPreferenceAsync(ProfileAvatarKey, relativePath);
             avatar.Source = avatarSource;
             avatar.Visibility = Visibility.Visible;
             initials.Visibility = Visibility.Collapsed;
@@ -758,7 +816,6 @@ public sealed partial class ControllerWindow
         return normalized;
     }
 
-    private string ProfileAvatarPath => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!, "profile", "avatar.png");
     private bool IsCurrentProfile(int generation) => !_closed && generation == _generation && _screen == "Perfil";
     private static string GetProfileInitials(string value) => string.Concat(value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
 }

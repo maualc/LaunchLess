@@ -1112,6 +1112,10 @@
               </Grid.RowDefinitions>
               <StackPanel>
                 <TextBlock Text="{loc:Loc Key=T_3d45976ea18156280436}" FontSize="30" FontWeight="SemiBold" />
+                <WrapPanel Margin="0,11,0,0">
+                  <Button x:Name="ManageLocalProfilesButton" Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=LocalProfilesManage}" Click="OpenLocalProfiles_Click"
+                          AutomationProperties.Name="{loc:Loc Key=LocalProfilesManage}" MinHeight="40" Padding="14,8" />
+                </WrapPanel>
               </StackPanel>
 
               <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18,15" Margin="0,24,0,0" Visibility="{Binding ShowStats, Converter={StaticResource BooleanToVisibility}}">

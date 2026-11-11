@@ -236,6 +236,13 @@ public partial class MainWindow : Window
         var ct = _exitCancellation.Token;
         _viewModel.SetIsThereAnyDealApiKeyConfigured(_offersCredentials.IsConfigured);
         await _viewModel.LoadAsync();
+        if (string.Equals(await _store.GetPreferenceAsync(LibraryStore.ChooseProfileAtStartupPreference, ct), "true", StringComparison.OrdinalIgnoreCase)
+            && (await _store.GetLocalProfilesAsync(ct)).Count > 1)
+        {
+            var picker = new LocalProfilesWindow(this, _store);
+            picker.ShowDialog();
+            if (picker.ProfileChanged) await _viewModel.LoadAsync(ct);
+        }
         await LoadDesktopSidebarStateAsync(ct);
         _profileIconReady = true;
         await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
@@ -1376,6 +1383,26 @@ public partial class MainWindow : Window
             var imported = await _viewModel.ImportEpicRecentGamesAsync(_exitCancellation.Token);
             if (imported > 0) await _viewModel.RefreshAsync(_exitCancellation.Token);
         }
+        if (_profileIconReady) await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
+    }
+
+    private async void OpenLocalProfiles_Click(object sender, RoutedEventArgs e)
+    {
+        var manager = new LocalProfilesWindow(this, _store);
+        manager.ShowDialog();
+        if (!manager.ProfileChanged || _exitCancellation.IsCancellationRequested) return;
+        await ReloadActiveProfileContextAsync();
+    }
+
+    private async Task ReloadActiveProfileContextAsync()
+    {
+        var ct = _exitCancellation.Token;
+        _viewModel.SelectedGameCopy = null;
+        _viewModel.SelectedGame = null;
+        await AppearancePaletteService.LoadAsync(_store);
+        await _viewModel.LoadAsync(ct);
+        await LoadDesktopSidebarStateAsync(ct);
+        await LoadSettingsControlsAsync();
         if (_profileIconReady) await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
     }
 

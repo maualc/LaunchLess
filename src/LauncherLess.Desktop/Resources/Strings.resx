@@ -4279,4 +4279,25 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="MediaTrailerPolicyPrompt" xml:space="preserve"><value>Steam trailer network access or streaming is disabled. Open Settings &gt; Media to review those permissions?</value></data>
   <data name="MediaTrailerLoadFailed" xml:space="preserve"><value>The Steam trailer could not be played. The game details are still available.</value></data>
   <data name="MediaTrailerFallbackFailed" xml:space="preserve"><value>Windows could not open this trailer in the Steam Store.</value></data>
+  <data name="LocalProfilesManage" xml:space="preserve"><value>Switch or manage profiles</value></data>
+  <data name="T_80531c068bf509585d5d" xml:space="preserve"><value>Switch or manage profiles</value></data>
+  <data name="T_884062167b5c137655b4" xml:space="preserve"><value>{0} · active</value></data>
+  <data name="T_d507e9a03ce8d20e54c7" xml:space="preserve"><value>Local profiles</value></data>
+  <data name="T_53a68b4bc885d9df9a47" xml:space="preserve"><value>Each profile keeps its own favorites, collections, filters, appearance, and local sessions. The library, installations, and store accounts are shared.</value></data>
+  <data name="T_d8cbff7c2d90e8bbac51" xml:space="preserve"><value>Switch to selected</value></data>
+  <data name="T_52af709e3f5c6ec5ec05" xml:space="preserve"><value>Delete profile</value></data>
+  <data name="T_db711f6b06335dceca7f" xml:space="preserve"><value>Enter a name between 1 and 32 characters.</value></data>
+  <data name="T_28cb1296551406a2177d" xml:space="preserve"><value>Create profile</value></data>
+  <data name="T_258b0a6cefabc1d0982f" xml:space="preserve"><value>Choose a profile when LauncherLess starts</value></data>
+  <data name="T_e0cb083d23c6c0d86b98" xml:space="preserve"><value>This profile is already active.</value></data>
+  <data name="T_2b4d8725b06b4c85e614" xml:space="preserve"><value>Delete profile “{0}”? This removes its favorites, tags, collections, filters, appearance, and local sessions. The library, installations, and store accounts remain shared.</value></data>
+  <data name="T_f3ca1bd04b37cd112d50" xml:space="preserve"><value>The profile was deleted.</value></data>
+  <data name="T_bdb547a9f0844e2f0967" xml:space="preserve"><value>The profile name must be between 1 and 32 characters.</value></data>
+  <data name="T_20f901b9e961c0e9e9d2" xml:space="preserve"><value>A profile with that name already exists.</value></data>
+  <data name="T_7f04ae69baa0814d95d8" xml:space="preserve"><value>The selected profile no longer exists.</value></data>
+  <data name="T_36475e82fda53deee152" xml:space="preserve"><value>No local profile is available.</value></data>
+  <data name="T_5b12c8f05657fc6a09bf" xml:space="preserve"><value>At least one local profile must remain.</value></data>
+  <data name="T_e66cc8a26ab788ffdfe8" xml:space="preserve"><value>This profile cannot be deleted while one of its games is running.</value></data>
+  <data name="T_5ee57fe26202ce19129a" xml:space="preserve"><value>This profile does not have a valid avatar image.</value></data>
+  <data name="T_7087b20f9d273fa1d35e" xml:space="preserve"><value>The avatar location is invalid.</value></data>
 </root>

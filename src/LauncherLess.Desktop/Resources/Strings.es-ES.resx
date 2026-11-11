@@ -4279,4 +4279,25 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="MediaTrailerPolicyPrompt" xml:space="preserve"><value>El acceso a la red o el streaming de trailers de Steam está desactivado. ¿Quieres abrir Ajustes &gt; Medios para revisar esos permisos?</value></data>
   <data name="MediaTrailerLoadFailed" xml:space="preserve"><value>No se pudo reproducir el tráiler de Steam. Los detalles del juego siguen disponibles.</value></data>
   <data name="MediaTrailerFallbackFailed" xml:space="preserve"><value>Windows no pudo abrir este tráiler en la tienda de Steam.</value></data>
+  <data name="LocalProfilesManage" xml:space="preserve"><value>Cambiar o administrar perfiles</value></data>
+  <data name="T_80531c068bf509585d5d" xml:space="preserve"><value>Cambiar o administrar perfiles</value></data>
+  <data name="T_884062167b5c137655b4" xml:space="preserve"><value>{0} · activo</value></data>
+  <data name="T_d507e9a03ce8d20e54c7" xml:space="preserve"><value>Perfiles locales</value></data>
+  <data name="T_53a68b4bc885d9df9a47" xml:space="preserve"><value>Cada perfil mantiene sus favoritos, colecciones, filtros, apariencia y sesiones locales. La biblioteca, las instalaciones y las cuentas de tiendas se comparten.</value></data>
+  <data name="T_d8cbff7c2d90e8bbac51" xml:space="preserve"><value>Cambiar al seleccionado</value></data>
+  <data name="T_52af709e3f5c6ec5ec05" xml:space="preserve"><value>Eliminar perfil</value></data>
+  <data name="T_db711f6b06335dceca7f" xml:space="preserve"><value>Escribe un nombre de 1 a 32 caracteres.</value></data>
+  <data name="T_28cb1296551406a2177d" xml:space="preserve"><value>Crear perfil</value></data>
+  <data name="T_258b0a6cefabc1d0982f" xml:space="preserve"><value>Elegir perfil al iniciar LauncherLess</value></data>
+  <data name="T_e0cb083d23c6c0d86b98" xml:space="preserve"><value>Este perfil ya está activo.</value></data>
+  <data name="T_2b4d8725b06b4c85e614" xml:space="preserve"><value>¿Eliminar el perfil “{0}”? Se eliminarán sus favoritos, etiquetas, colecciones, filtros, apariencia y sesiones locales. La biblioteca, las instalaciones y las cuentas de tiendas seguirán compartidas.</value></data>
+  <data name="T_f3ca1bd04b37cd112d50" xml:space="preserve"><value>El perfil se ha eliminado.</value></data>
+  <data name="T_bdb547a9f0844e2f0967" xml:space="preserve"><value>El nombre del perfil debe tener entre 1 y 32 caracteres.</value></data>
+  <data name="T_20f901b9e961c0e9e9d2" xml:space="preserve"><value>Ya existe un perfil con ese nombre.</value></data>
+  <data name="T_7f04ae69baa0814d95d8" xml:space="preserve"><value>El perfil seleccionado ya no existe.</value></data>
+  <data name="T_36475e82fda53deee152" xml:space="preserve"><value>No hay ningún perfil local disponible.</value></data>
+  <data name="T_5b12c8f05657fc6a09bf" xml:space="preserve"><value>Debe quedar al menos un perfil local.</value></data>
+  <data name="T_e66cc8a26ab788ffdfe8" xml:space="preserve"><value>No se puede eliminar este perfil mientras tenga una partida en curso.</value></data>
+  <data name="T_5ee57fe26202ce19129a" xml:space="preserve"><value>El perfil no tiene una imagen de avatar válida.</value></data>
+  <data name="T_7087b20f9d273fa1d35e" xml:space="preserve"><value>La ubicación del avatar no es válida.</value></data>
 </root>
