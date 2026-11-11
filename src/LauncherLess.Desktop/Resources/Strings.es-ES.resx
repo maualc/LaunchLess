@@ -4384,4 +4384,56 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="GameLaunchCloseFailed" xml:space="preserve"><value>No se pudo cerrar el proceso del juego.</value></data>
   <data name="GameLaunchShortcutTitle" xml:space="preserve"><value>Combinación del mando para volver</value></data>
   <data name="GameLaunchShortcutDescription" xml:space="preserve"><value>Mantén pulsados los dos clics de stick durante un segundo para volver a LauncherLess desde un juego. Desactívala si interfiere con Steam Input u otra superposición. Usa Ctrl+Alt+Mayús+L o Alt+Tab para volver con el teclado.</value></data>
+  <data name="ActivityLocalRecent" xml:space="preserve"><value>Jugados recientemente en este perfil</value></data>
+  <data name="ActivityLocalSessionDescription" xml:space="preserve"><value>Sesiones y tiempo medidos por LauncherLess para este perfil. Las horas informadas por las tiendas aparecen por separado.</value></data>
+  <data name="ActivityResumeTitle" xml:space="preserve"><value>Para retomar</value></data>
+  <data name="ActivityResumeThresholdTitle" xml:space="preserve"><value>Mostrar tras estos días sin una sesión local</value></data>
+  <data name="ActivityPendingTitle" xml:space="preserve"><value>Sin sesiones en este perfil</value></data>
+  <data name="ActivityPendingDescription" xml:space="preserve"><value>Estos juegos no tienen sesiones de LauncherLess registradas para este perfil.</value></data>
+  <data name="ActivityNoLocalSessions" xml:space="preserve"><value>Sin sesiones locales en este perfil</value></data>
+  <data name="ActivityNoResumeGames" xml:space="preserve"><value>No hay juegos inactivos desde hace tanto tiempo.</value></data>
+  <data name="ActivityNoPendingGames" xml:space="preserve"><value>Todos los juegos visibles tienen una sesión local en este perfil.</value></data>
+  <data name="ActivityTrackedTime" xml:space="preserve"><value>Tiempo registrado por LauncherLess</value></data>
+  <data name="ActivityStoreTime" xml:space="preserve"><value>Tiempo informado por tiendas</value></data>
+  <data name="ActivityTrackedSessions" xml:space="preserve"><value>{0} sesiones locales</value></data>
+  <data name="ActivityLastSession" xml:space="preserve"><value>Última sesión local: {0}</value></data>
+  <data name="SurpriseInstalled" xml:space="preserve"><value>Sorpréndeme: instalados</value></data>
+  <data name="SurpriseNoLocalSession" xml:space="preserve"><value>Sorpréndeme: sin sesión local</value></data>
+  <data name="SurpriseLibrary" xml:space="preserve"><value>Sorpréndeme: toda la biblioteca</value></data>
+  <data name="SurpriseEmpty" xml:space="preserve"><value>No hay juegos que coincidan con el alcance actual de Sorpréndeme.</value></data>
+  <data name="ActivityResumeDays30" xml:space="preserve"><value>30 días</value></data>
+  <data name="ActivityResumeDays60" xml:space="preserve"><value>60 días</value></data>
+  <data name="ActivityResumeDays90" xml:space="preserve"><value>90 días</value></data>
+  <data name="ActivityResumeDays180" xml:space="preserve"><value>180 días</value></data>
+  <data name="ActivityResumeDays" xml:space="preserve"><value>{0} días</value></data>
+  <data name="SimilarGenres" xml:space="preserve"><value>géneros: {0}</value></data>
+  <data name="SimilarDevelopers" xml:space="preserve"><value>desarrolladores: {0}</value></data>
+  <data name="SimilarExplanation" xml:space="preserve"><value>Coincide en {0}</value></data>
+  <data name="ActivityUpdateFailed" xml:space="preserve"><value>No se pudo actualizar la actividad.</value></data>
+  <data name="SelectedGameLocalActivity" xml:space="preserve"><value>Registrado por LauncherLess: {0} sesiones · {1}</value></data>
+  <data name="ActivityAndRecommendations" xml:space="preserve"><value>Actividad y recomendaciones</value></data>
+  <data name="SimilarGamesHeading" xml:space="preserve"><value>Más como este</value></data>
+  <data name="SimilarGamesDescription" xml:space="preserve"><value>Las sugerencias coinciden con los géneros y desarrolladores guardados en tu biblioteca.</value></data>
+  <data name="SimilarGamesEmpty" xml:space="preserve"><value>Añade géneros o desarrolladores a los metadatos para encontrar coincidencias locales.</value></data>
+  <data name="ActivityLocalTimeMetric" xml:space="preserve"><value>Tiempo registrado por LauncherLess</value></data>
+  <data name="ActivityStoreTimeMetric" xml:space="preserve"><value>Tiempo informado por las tiendas</value></data>
+  <data name="OpenLinkedOfferGame" xml:space="preserve"><value>Abrir ficha de biblioteca</value></data>
+  <data name="LinkedOfferGameMissing" xml:space="preserve"><value>El juego vinculado ya no está disponible en la biblioteca.</value></data>
+  <data name="NewsSettingsTitle" xml:space="preserve"><value>Fuentes de noticias</value></data>
+  <data name="NewsSettingsDescription" xml:space="preserve"><value>Añade hasta cinco fuentes RSS o Atom. Los artículos aparecen en Inicio y Perfil del jugador; no se descargan imágenes.</value></data>
+  <data name="NewsFeedsLabel" xml:space="preserve"><value>Direcciones de las fuentes</value></data>
+  <data name="NewsFeedsHelp" xml:space="preserve"><value>Escribe una dirección HTTP o HTTPS por línea. Las noticias permanecen desactivadas hasta que añadas una fuente.</value></data>
+  <data name="NewsSaveFeeds" xml:space="preserve"><value>Guardar fuentes</value></data>
+  <data name="NewsRefresh" xml:space="preserve"><value>Actualizar noticias</value></data>
+  <data name="NewsAddFeeds" xml:space="preserve"><value>Añade una o varias fuentes RSS o Atom en Ajustes para activar las noticias.</value></data>
+  <data name="NewsLoading" xml:space="preserve"><value>Cargando noticias…</value></data>
+  <data name="NewsFeedsSaved" xml:space="preserve"><value>Se guardó la configuración de fuentes.</value></data>
+  <data name="NewsArticlesLoaded" xml:space="preserve"><value>Últimos artículos de tus fuentes.</value></data>
+  <data name="NewsNoArticles" xml:space="preserve"><value>Estas fuentes no han proporcionado artículos.</value></data>
+  <data name="NewsRefreshFailed" xml:space="preserve"><value>No se pudieron actualizar las noticias. Comprueba las fuentes y la conexión.</value></data>
+  <data name="NewsFeedInvalid" xml:space="preserve"><value>Usa direcciones de fuente HTTP o HTTPS válidas y sin credenciales.</value></data>
+  <data name="NewsFeedLimit" xml:space="preserve"><value>Escribe como máximo cinco fuentes distintas.</value></data>
+  <data name="NewsHomeHeading" xml:space="preserve"><value>Noticias</value></data>
+  <data name="NewsOpenArticle" xml:space="preserve"><value>Abrir artículo</value></data>
+  <data name="NewsDateUnknown" xml:space="preserve"><value>Fecha no disponible</value></data>
 </root>

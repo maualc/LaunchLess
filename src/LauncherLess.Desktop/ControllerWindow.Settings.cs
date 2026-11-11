@@ -1009,6 +1009,18 @@ public sealed partial class ControllerWindow
                 }
                 catch (Exception error) { Fail(error); return false; }
             }, selectedId: _consoleGridSize);
+        AddSettingsChoice(page, "activity-resume-days", LocalizationService.TranslateKey("ActivityResumeThresholdTitle"),
+            LocalizationService.TranslateKey("ActivityResumeThresholdTitle"),
+            _vm.ActivityResumeAfterDaysOptions.First(option => option.Id == _vm.ActivityResumeAfterDaysId).Label,
+            "Biblioteca", _vm.ActivityResumeAfterDaysOptions.Select(option => (option.Id, option.Label)).ToArray(), value =>
+            {
+                if (int.TryParse(value, out var days) && _vm.ActivityResumeAfterDaysOptions.Any(option => option.Id == value))
+                {
+                    _vm.ActivityResumeAfterDays = days;
+                    return Task.FromResult(true);
+                }
+                return Task.FromResult(false);
+            }, selectedId: _vm.ActivityResumeAfterDaysId);
         AddSettingsToggle(page, "partial-support", "Incluir juegos con soporte parcial", "Incluye juegos cuya compatibilidad con mando está confirmada como parcial.",
             _partial, "controller.partial", settings => settings, async value =>
             {

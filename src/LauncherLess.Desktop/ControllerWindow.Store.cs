@@ -542,6 +542,8 @@ public sealed partial class ControllerWindow
         var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
         var open = StoreButton(item.Offer.Kind == GameOfferKind.Giveaway ? "Reclamar en la tienda" : "Ver oferta en la tienda", () => OpenControllerOfferUrl(item));
         open.IsEnabled = IsControllerOfferActionable(item.Offer); actions.Children.Add(open);
+        if (item.OwnedGameId.HasValue)
+            actions.Children.Add(StoreButton(LocalizationService.TranslateKey("OpenLinkedOfferGame"), () => OpenControllerOwnedGame(item)));
         actions.Children.Add(AsyncButton(item.IsTracked ? "Dejar de seguir" : "Seguir oferta", async () =>
         {
             await _vm.SetControllerOfferTrackedAsync(item.Offer, !item.IsTracked, _storeLifetime.Token);
@@ -572,6 +574,17 @@ public sealed partial class ControllerWindow
         info.Children.Add(actions);
         var infoSurface = new Border { Child = info, Padding = new Thickness(22), Background = Brushes.Transparent };
         Grid.SetColumn(infoSurface, 1); grid.Children.Add(infoSurface); _storeContent.Children.Add(grid);
+    }
+
+    private void OpenControllerOwnedGame(ControllerStoreItem item)
+    {
+        if (item.OwnedGameId is not { } gameId || _vm.FindLibraryGame(gameId) is not { } game) return;
+        _screen = "Biblioteca";
+        _detail = game;
+        _achievementPage = false;
+        _focusedGame = game.Id;
+        _vm.SelectLibraryGameCommand.Execute(game);
+        Render();
     }
 
     private void OpenControllerOfferUrl(ControllerStoreItem item)

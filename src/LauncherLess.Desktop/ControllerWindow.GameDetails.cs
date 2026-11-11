@@ -275,6 +275,7 @@ public sealed partial class ControllerWindow
         information.Children.Add(actions);
 
         AddConsoleMediaGallery(information, game, selectedCopy, generation);
+        AddConsoleDiscoveryBand(information, game);
 
         var details = new StackPanel();
         details.Children.Add(RawText(LocalizationService.Translate("Información general"), 23));

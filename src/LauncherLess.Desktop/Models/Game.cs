@@ -298,14 +298,20 @@ public sealed record ProfileData(
     long PlaytimeSeconds,
     int SessionsTotal,
     int SessionsLastYear,
-    IReadOnlyList<Game> RecentlyPlayed,
-    IReadOnlyList<Game> MostPlayed,
+    IReadOnlyList<ActivityGameSummary> RecentlyPlayed,
+    IReadOnlyList<ActivityGameSummary> MostPlayed,
     IReadOnlyList<ActivityBar> ActivityWeeks,
     int AchievementsUnlocked = 0,
     int AchievementsTotal = 0,
     int PlatinumGames = 0)
 {
     public string PlaytimeLabel => Game.FormatDuration(PlaytimeSeconds);
+    public long LocalSessionSeconds { get; init; }
+    public long RemoteProviderSeconds { get; init; }
+    public string LocalSessionTimeLabel => Game.FormatDuration(Math.Max(0, LocalSessionSeconds));
+    public string RemoteProviderTimeLabel => Game.FormatDuration(Math.Max(0, RemoteProviderSeconds));
+    public IReadOnlyList<ActivityGameSummary> GamesToResume { get; init; } = Array.Empty<ActivityGameSummary>();
+    public IReadOnlyList<Game> PendingLocalGames { get; init; } = Array.Empty<Game>();
 
     public IReadOnlyList<AchievementRecentUnlock> RecentAchievements { get; init; } = Array.Empty<AchievementRecentUnlock>();
     public int AchievementsHundredPercentGames { get; init; }

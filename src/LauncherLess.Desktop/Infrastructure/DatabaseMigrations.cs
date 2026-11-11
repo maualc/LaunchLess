@@ -6,7 +6,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 24;
+    public const int CurrentVersion = 25;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -912,6 +912,19 @@ public static class DatabaseMigrations
                     legacyKeyParameter.Value = key;
                     await removeLegacyPreferences.ExecuteNonQueryAsync(ct);
                 }
+            }
+            if (version < 25)
+            {
+                await using var profileActivity = Command(connection, transaction);
+                profileActivity.CommandText = """
+                    UPDATE PlaySessions
+                    SET ProfileId=(SELECT Id FROM LocalProfiles ORDER BY CreatedAtUtc,Id LIMIT 1)
+                    WHERE ProfileId IS NULL AND (SELECT COUNT(*) FROM LocalProfiles)=1;
+                    CREATE INDEX IF NOT EXISTS IX_PlaySessions_Profile_Game_Started
+                        ON PlaySessions(ProfileId,GameId,StartedAtUtc DESC);
+                    PRAGMA user_version=25;
+                    """;
+                await profileActivity.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

@@ -4384,4 +4384,56 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="GameLaunchCloseFailed" xml:space="preserve"><value>The game process could not be closed.</value></data>
   <data name="GameLaunchShortcutTitle" xml:space="preserve"><value>Controller shortcut to return</value></data>
   <data name="GameLaunchShortcutDescription" xml:space="preserve"><value>Hold both stick clicks for one second to return to LauncherLess from a game. Turn this off if it conflicts with Steam Input or another overlay. Use Ctrl+Alt+Shift+L or Alt+Tab to return with the keyboard.</value></data>
+  <data name="ActivityLocalRecent" xml:space="preserve"><value>Recently played in this profile</value></data>
+  <data name="ActivityLocalSessionDescription" xml:space="preserve"><value>Sessions and time measured by LauncherLess for this profile. Store-reported playtime appears separately.</value></data>
+  <data name="ActivityResumeTitle" xml:space="preserve"><value>Ready to resume</value></data>
+  <data name="ActivityResumeThresholdTitle" xml:space="preserve"><value>Show after this many days without a local session</value></data>
+  <data name="ActivityPendingTitle" xml:space="preserve"><value>No sessions in this profile</value></data>
+  <data name="ActivityPendingDescription" xml:space="preserve"><value>These games have no LauncherLess session recorded for this profile.</value></data>
+  <data name="ActivityNoLocalSessions" xml:space="preserve"><value>No local sessions in this profile</value></data>
+  <data name="ActivityNoResumeGames" xml:space="preserve"><value>No games have been inactive for this long.</value></data>
+  <data name="ActivityNoPendingGames" xml:space="preserve"><value>Every visible game has a local session on this profile.</value></data>
+  <data name="ActivityTrackedTime" xml:space="preserve"><value>Time tracked by LauncherLess</value></data>
+  <data name="ActivityStoreTime" xml:space="preserve"><value>Time reported by stores</value></data>
+  <data name="ActivityTrackedSessions" xml:space="preserve"><value>{0} local sessions</value></data>
+  <data name="ActivityLastSession" xml:space="preserve"><value>Last local session: {0}</value></data>
+  <data name="SurpriseInstalled" xml:space="preserve"><value>Surprise me: installed</value></data>
+  <data name="SurpriseNoLocalSession" xml:space="preserve"><value>Surprise me: no local session</value></data>
+  <data name="SurpriseLibrary" xml:space="preserve"><value>Surprise me: entire library</value></data>
+  <data name="SurpriseEmpty" xml:space="preserve"><value>No games match the current Surprise Me scope.</value></data>
+  <data name="ActivityResumeDays30" xml:space="preserve"><value>30 days</value></data>
+  <data name="ActivityResumeDays60" xml:space="preserve"><value>60 days</value></data>
+  <data name="ActivityResumeDays90" xml:space="preserve"><value>90 days</value></data>
+  <data name="ActivityResumeDays180" xml:space="preserve"><value>180 days</value></data>
+  <data name="ActivityResumeDays" xml:space="preserve"><value>{0} days</value></data>
+  <data name="SimilarGenres" xml:space="preserve"><value>genres: {0}</value></data>
+  <data name="SimilarDevelopers" xml:space="preserve"><value>developers: {0}</value></data>
+  <data name="SimilarExplanation" xml:space="preserve"><value>Matches on {0}</value></data>
+  <data name="ActivityUpdateFailed" xml:space="preserve"><value>Activity could not be updated.</value></data>
+  <data name="SelectedGameLocalActivity" xml:space="preserve"><value>LauncherLess tracked: {0} sessions · {1}</value></data>
+  <data name="ActivityAndRecommendations" xml:space="preserve"><value>Activity and recommendations</value></data>
+  <data name="SimilarGamesHeading" xml:space="preserve"><value>More like this</value></data>
+  <data name="SimilarGamesDescription" xml:space="preserve"><value>Suggestions match the saved genres and developers in your library.</value></data>
+  <data name="SimilarGamesEmpty" xml:space="preserve"><value>Add genre or developer metadata to find local matches.</value></data>
+  <data name="ActivityLocalTimeMetric" xml:space="preserve"><value>LauncherLess tracked</value></data>
+  <data name="ActivityStoreTimeMetric" xml:space="preserve"><value>Store reported</value></data>
+  <data name="OpenLinkedOfferGame" xml:space="preserve"><value>Open library details</value></data>
+  <data name="LinkedOfferGameMissing" xml:space="preserve"><value>The linked game is no longer available in the library.</value></data>
+  <data name="NewsSettingsTitle" xml:space="preserve"><value>News feeds</value></data>
+  <data name="NewsSettingsDescription" xml:space="preserve"><value>Add up to five RSS or Atom feeds. Articles appear on Home and Player Profile; images are not downloaded.</value></data>
+  <data name="NewsFeedsLabel" xml:space="preserve"><value>Feed URLs</value></data>
+  <data name="NewsFeedsHelp" xml:space="preserve"><value>Enter one HTTP or HTTPS URL per line. News is off until you add a feed.</value></data>
+  <data name="NewsSaveFeeds" xml:space="preserve"><value>Save feeds</value></data>
+  <data name="NewsRefresh" xml:space="preserve"><value>Refresh news</value></data>
+  <data name="NewsAddFeeds" xml:space="preserve"><value>Add one or more RSS or Atom feed URLs in Settings to enable news.</value></data>
+  <data name="NewsLoading" xml:space="preserve"><value>Loading news…</value></data>
+  <data name="NewsFeedsSaved" xml:space="preserve"><value>Feed settings saved.</value></data>
+  <data name="NewsArticlesLoaded" xml:space="preserve"><value>Latest articles from your feeds.</value></data>
+  <data name="NewsNoArticles" xml:space="preserve"><value>No articles were available from these feeds.</value></data>
+  <data name="NewsRefreshFailed" xml:space="preserve"><value>News could not be refreshed. Check the feed URLs and your connection.</value></data>
+  <data name="NewsFeedInvalid" xml:space="preserve"><value>Use valid HTTP or HTTPS feed URLs without credentials.</value></data>
+  <data name="NewsFeedLimit" xml:space="preserve"><value>Enter no more than five unique feed URLs.</value></data>
+  <data name="NewsHomeHeading" xml:space="preserve"><value>News</value></data>
+  <data name="NewsOpenArticle" xml:space="preserve"><value>Open article</value></data>
+  <data name="NewsDateUnknown" xml:space="preserve"><value>Date unavailable</value></data>
 </root>

@@ -83,6 +83,7 @@ public sealed partial class MainViewModel
         _selectedMetadataLoadError = string.Empty;
         OnPropertyChanged(nameof(SelectedMetadataLoadError));
         SelectedGameMetadata = GameMetadataSnapshot.Empty(game?.Id ?? 0);
+        RefreshSimilarGames(game?.Id);
         if (game is null || _disposed) return;
         var cancellation = _metadataSelectionCancellation = new CancellationTokenSource();
         _ = LoadSelectedMetadataAsync(game.Id, cancellation.Token);

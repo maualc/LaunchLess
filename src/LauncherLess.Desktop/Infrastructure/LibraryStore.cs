@@ -75,13 +75,13 @@ public sealed partial class LibraryStore(string databasePath)
             SELECT g.Id, g.Title, g.Platform, g.ExecutablePath, g.Arguments, g.WorkingDirectory,
                    g.CoverPath, COALESCE(personal.Tags,g.Tags), COALESCE(personal.IsFavorite,g.IsFavorite), COALESCE(personal.IsHidden,g.IsHidden),
                    COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s
-                             WHERE s.GameId = g.Id AND (s.ProfileId=$profile OR s.ProfileId IS NULL)
+                             WHERE s.GameId = g.Id AND (s.ProfileId=$profile)
                                AND s.State IN ('Running', 'Finished', 'Interrupted')
                                AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.PlaytimeState IN ('Available','Stale'))), 0)
                    + COALESCE((SELECT SUM(c.PlaytimeSeconds) FROM GameCopies c WHERE c.GameId = g.Id), 0),
                    (SELECT MAX(recent.PlayedAt) FROM (
                        SELECT MAX(s.StartedAtUtc) AS PlayedAt FROM PlaySessions s
-                       WHERE s.GameId = g.Id AND (s.ProfileId=$profile OR s.ProfileId IS NULL)
+                       WHERE s.GameId = g.Id AND (s.ProfileId=$profile)
                          AND s.State IN ('Running', 'Finished', 'Interrupted')
                        UNION ALL
                        SELECT MAX(c.LastPlayedAtUtc) AS PlayedAt FROM GameCopies c WHERE c.GameId = g.Id
@@ -486,10 +486,11 @@ public sealed partial class LibraryStore(string databasePath)
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    public Task<ProfileData> GetProfileAsync(CancellationToken cancellationToken = default) =>
-        GetProfileForGamesAsync(null, cancellationToken);
+    public Task<ProfileData> GetProfileAsync(CancellationToken cancellationToken = default, int resumeAfterDays = 90) =>
+        GetProfileForGamesAsync(null, cancellationToken, resumeAfterDays);
 
-    public async Task<ProfileData> GetProfileForGamesAsync(IReadOnlyCollection<long>? gameIds, CancellationToken cancellationToken = default)
+    public async Task<ProfileData> GetProfileForGamesAsync(IReadOnlyCollection<long>? gameIds,
+        CancellationToken cancellationToken = default, int resumeAfterDays = 90)
     {
         await using var connection = await OpenAsync(cancellationToken);
         var profileId = await GetActiveLocalProfileIdAsync(connection, null, cancellationToken);
@@ -519,16 +520,16 @@ public sealed partial class LibraryStore(string databasePath)
         statsCommand.CommandText = $"""
             SELECT (SELECT COUNT(*) FROM Games g WHERE $scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=g.Id)),
                    COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s WHERE s.State IN ('Running', 'Finished', 'Interrupted')
-                       AND (s.ProfileId=$profile OR s.ProfileId IS NULL)
+                       AND (s.ProfileId=$profile)
                        AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=s.GameId))
                        AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.PlaytimeState IN ('Available','Stale'))), 0)
                        + COALESCE((SELECT SUM(copy.PlaytimeSeconds) FROM GameCopies copy WHERE $scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=copy.GameId)), 0),
                    (SELECT COUNT(*) FROM PlaySessions session WHERE session.State IN ('Running', 'Finished', 'Interrupted')
-                       AND (session.ProfileId=$profile OR session.ProfileId IS NULL)
+                       AND (session.ProfileId=$profile)
                        AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=session.GameId))),
                    (SELECT COUNT(*) FROM PlaySessions
                     WHERE State IN ('Running', 'Finished', 'Interrupted') AND StartedAtUtc >= $cutoff
-                      AND (PlaySessions.ProfileId=$profile OR PlaySessions.ProfileId IS NULL)
+                      AND (PlaySessions.ProfileId=$profile)
                       AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=PlaySessions.GameId))),
                    (SELECT COUNT(DISTINCT state.DefinitionId)
                     FROM AchievementPlayerStates state
@@ -590,13 +591,30 @@ public sealed partial class LibraryStore(string databasePath)
             platinumGames = reader.GetInt32(6);
         }
 
-        var recent = await GetRankedGamesAsync(connection, mostPlayed: false, cancellationToken: cancellationToken, profileId: profileId, scoped: scoped);
-        var mostPlayed = await GetRankedGamesAsync(connection, mostPlayed: true, cancellationToken: cancellationToken, profileId: profileId, scoped: scoped);
+        resumeAfterDays = Math.Clamp(resumeAfterDays, 30, 180);
+        var localActivity = await ReadLocalGameActivityAsync(connection, profileId, cancellationToken);
+        var recent = await GetLocalActivityRankedGamesAsync(connection, profileId, mostPlayed: false, scoped,
+            localActivity, cancellationToken: cancellationToken);
+        var mostPlayed = await GetLocalActivityRankedGamesAsync(connection, profileId, mostPlayed: true, scoped,
+            localActivity, cancellationToken: cancellationToken);
+        var gamesToResume = await GetLocalActivityRankedGamesAsync(connection, profileId, mostPlayed: false, scoped,
+            localActivity, DateTimeOffset.UtcNow.AddDays(-resumeAfterDays), cancellationToken);
+        var pendingLocalGames = await GetPendingLocalGamesAsync(connection, profileId, scoped, cancellationToken);
         var activity = await ReadActivityAsync(connection, ActivityPeriod.Year, cancellationToken, scoped);
         var hundredPercentGames = await GetAchievementHundredPercentGamesAsync(connection, cancellationToken, scoped);
+        await using var providerTimeCommand = connection.CreateCommand();
+        providerTimeCommand.CommandText = "SELECT COALESCE(SUM(copy.PlaytimeSeconds),0) FROM GameCopies copy WHERE $scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=copy.GameId);";
+        providerTimeCommand.Parameters.AddWithValue("$scopeEnabled", scoped ? 1 : 0);
+        var providerSeconds = Convert.ToInt64(await providerTimeCommand.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
         return new ProfileData(games, seconds, sessions, yearSessions, recent, mostPlayed, activity,
             achievementsUnlocked, achievementsTotal, hundredPercentGames)
         {
+            LocalSessionSeconds = localActivity.Values
+                .Where(item => gameIds is null || gameIds.Contains(item.GameId))
+                .Sum(item => item.TrackedSeconds),
+            RemoteProviderSeconds = providerSeconds,
+            GamesToResume = gamesToResume,
+            PendingLocalGames = pendingLocalGames,
             RecentAchievements = await GetRecentAchievementUnlocksAsync(connection, cancellationToken, scoped),
             AchievementsHundredPercentGames = hundredPercentGames,
             EpicAchievementXp = await GetEpicAchievementXpAsync(connection, cancellationToken, scoped),
@@ -1037,12 +1055,12 @@ public sealed partial class LibraryStore(string databasePath)
         SELECT g.Id, g.Title, g.Platform, g.ExecutablePath, g.Arguments, g.WorkingDirectory,
                g.CoverPath, COALESCE(personal.Tags,g.Tags), COALESCE(personal.IsFavorite,g.IsFavorite), COALESCE(personal.IsHidden,g.IsHidden),
                    COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s
-                             WHERE s.GameId = g.Id AND (s.ProfileId=$profile OR s.ProfileId IS NULL)
+                             WHERE s.GameId = g.Id AND (s.ProfileId=$profile)
                                AND s.State IN ('Running', 'Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.PlaytimeState IN ('Available','Stale'))), 0)
                + COALESCE((SELECT SUM(c.PlaytimeSeconds) FROM GameCopies c WHERE c.GameId = g.Id), 0) AS Playtime,
                (SELECT MAX(recent.PlayedAt) FROM (
                    SELECT MAX(s.StartedAtUtc) AS PlayedAt FROM PlaySessions s
-                   WHERE s.GameId = g.Id AND (s.ProfileId=$profile OR s.ProfileId IS NULL)
+                   WHERE s.GameId = g.Id AND (s.ProfileId=$profile)
                      AND s.State IN ('Running', 'Finished', 'Interrupted')
                    UNION ALL
                    SELECT MAX(c.LastPlayedAtUtc) AS PlayedAt FROM GameCopies c WHERE c.GameId = g.Id
@@ -1098,7 +1116,7 @@ public sealed partial class LibraryStore(string databasePath)
                 SELECT c.Id, c.GameId, c.Store, c.ExternalId, c.LaunchTarget, c.Arguments, c.WorkingDirectory,
                        c.PlaytimeSeconds + COALESCE((
                            SELECT SUM(s.DurationSeconds) FROM PlaySessions s
-                       WHERE s.GameCopyId = c.Id AND (s.ProfileId=$profile OR s.ProfileId IS NULL)
+                       WHERE s.GameCopyId = c.Id AND (s.ProfileId=$profile)
                          AND s.State IN ('Running', 'Finished', 'Interrupted') AND c.PlaytimeState NOT IN ('Available','Stale')), 0),
                        c.LastPlayedAtUtc, c.IconUrl,c.ProviderNamespace,c.CatalogItemId,c.ArtifactId,c.InstallState,
                        CASE

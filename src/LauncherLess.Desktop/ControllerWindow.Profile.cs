@@ -367,7 +367,7 @@ public sealed partial class ControllerWindow
                 var compatible = await _library.LoadAsync(_partial, new ControllerFilter("profile-compatible", "Juegos compatibles con mando"));
                 gameIds = compatible.Select(game => game.Id).Distinct().ToArray();
             }
-            return await _store.GetProfileForGamesAsync(gameIds);
+            return await _store.GetProfileForGamesAsync(gameIds, resumeAfterDays: _vm.ActivityResumeAfterDays);
         });
         if (!IsCurrentProfile(generation) || request != _profileSummaryGeneration) return;
         while (content.Children.Count > 1) content.Children.RemoveAt(1);
@@ -391,6 +391,9 @@ public sealed partial class ControllerWindow
             AddProfileGames(content, LocalizationService.Translate("Más jugados"), data.MostPlayed);
             AddProfileGames(content, LocalizationService.Translate("Jugados recientemente"), data.RecentlyPlayed);
         }
+        AddProfileGames(content, LocalizationService.Translate("Para retomar"), data.GamesToResume);
+        AddPendingProfileGames(content, LocalizationService.Translate("Pendientes en este perfil"), data.PendingLocalGames);
+        content.Children.Add(ProfileMessage("La ausencia de sesiones locales no confirma que no se haya jugado en otra plataforma."));
         AddProfileAchievements(content, data);
         if (scope == "controller" && data.GamesTotal == 0)
             content.Children.Add(ProfileMessage("No hay juegos con compatibilidad verificada para este mando."));
@@ -405,7 +408,8 @@ public sealed partial class ControllerWindow
         metrics.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         metrics.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var metricIndex = 0;
-        AddMetric(LocalizationService.Translate("Tiempo jugado"), data.PlaytimeLabel);
+        AddMetric(LocalizationService.Translate("Tiempo registrado por LauncherLess"), data.LocalSessionTimeLabel);
+        AddMetric(LocalizationService.Translate("Horas informadas por tiendas"), data.RemoteProviderTimeLabel);
         AddMetric(LocalizationService.Translate("Juegos en la biblioteca"), data.GamesTotal.ToString("N0", System.Globalization.CultureInfo.CurrentCulture));
         AddMetric(LocalizationService.Translate("Logros desbloqueados"), data.AchievementsTotal == 0
             ? data.AchievementsUnlocked.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)
@@ -433,6 +437,8 @@ public sealed partial class ControllerWindow
             };
             cell.Background = Brushes.Transparent;
             cell.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+            while (metrics.RowDefinitions.Count <= row)
+                metrics.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             Grid.SetRow(cell, row);
             Grid.SetColumn(cell, column);
             metrics.Children.Add(cell);
@@ -467,17 +473,24 @@ public sealed partial class ControllerWindow
         AddSectionCard(panel, section);
     }
 
-    private Border AddProfileGames(Panel panel, string title, IReadOnlyList<Game> games)
+    private Border AddProfileGames(Panel panel, string title, IReadOnlyList<ActivityGameSummary> games) =>
+        AddProfileGameRows(panel, title, games.Select(summary => (summary.Game, summary.TrackedTimeLabel + " · " + summary.LastPlayedLabel)));
+
+    private Border AddPendingProfileGames(Panel panel, string title, IReadOnlyList<Game> games) =>
+        AddProfileGameRows(panel, title, games.Select(game => (game, LocalizationService.Translate("Sin sesiones locales en este perfil"))));
+
+    private Border AddProfileGameRows(Panel panel, string title, IEnumerable<(Game Game, string Detail)> source)
     {
+        var games = source.ToArray();
         var section = new StackPanel();
         section.Children.Add(Text(title, 22));
-        if (games.Count == 0)
+        if (games.Length == 0)
         {
-            section.Children.Add(Text("Todavía no hay actividad de juego.", 16));
+            section.Children.Add(Text("Todavía no hay juegos para mostrar.", 16));
         }
         else
         {
-            foreach (var game in games.Take(6))
+            foreach (var (game, detail) in games.Take(6))
             {
                 var row = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 5), MinHeight = 50 };
                 var cover = new Grid { Width = 36, Height = 48, Margin = new Thickness(0, 0, 10, 0), ClipToBounds = true };
@@ -493,7 +506,7 @@ public sealed partial class ControllerWindow
                 var name = RawText(game.Title, 16);
                 name.TextTrimming = TextTrimming.CharacterEllipsis;
                 name.Margin = new Thickness(0, 1, 12, 1);
-                var played = RawText(game.PlaytimeLabel, 13);
+                var played = RawText(detail, 13);
                 played.Opacity = .72;
                 played.Margin = new Thickness(0, 0, 12, 1);
                 var labels = new StackPanel();
@@ -506,10 +519,29 @@ public sealed partial class ControllerWindow
                     divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
                     section.Children.Add(divider);
                 }
-                section.Children.Add(row);
+                var action = new Button
+                {
+                    Content = row,
+                    Background = Brushes.Transparent,
+                    BorderThickness = new Thickness(0),
+                    Padding = new Thickness(4),
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    MinHeight = 50
+                };
+                AutomationProperties.SetName(action, game.Title + " · " + detail);
+                action.Click += (_, _) => OpenProfileGame(game);
+                section.Children.Add(action);
             }
         }
         return AddSectionCard(panel, section);
+    }
+
+    private void OpenProfileGame(Game game)
+    {
+        var current = _vm.FindLibraryGame(game.Id) ?? game;
+        _detail = current;
+        _vm.SelectLibraryGameCommand.Execute(current);
+        Render();
     }
 
     private void AddProfileAchievements(Panel panel, ProfileData data)

@@ -22,7 +22,7 @@ public sealed partial class LibraryStore
             SELECT s.GameId,g.Title,s.StartedAtUtc,s.EndedAtUtc,s.DurationSeconds
             FROM PlaySessions s JOIN Games g ON g.Id=s.GameId
             WHERE s.State IN ('Running','Finished','Interrupted') AND s.DurationSeconds>0
-              AND (s.ProfileId=$profile OR s.ProfileId IS NULL)
+              AND (s.ProfileId=$profile)
               AND julianday(s.StartedAtUtc)<julianday($windowEnd)
               AND (julianday(s.EndedAtUtc)>julianday($windowStart)
                    OR (s.EndedAtUtc IS NULL AND julianday(s.StartedAtUtc)+s.DurationSeconds/86400.0>julianday($windowStart)))

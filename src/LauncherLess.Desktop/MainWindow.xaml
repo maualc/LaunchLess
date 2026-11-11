@@ -344,6 +344,7 @@
               <ContentControl Content="{Binding}" ContentTemplate="{StaticResource OfferCardActions}" HorizontalAlignment="Left" />
               <Button Content="{Binding Offer.SourceName}" Tag="{Binding Offer.SourceUrl}" Click="OpenOffer_Click" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource MutedBrush}" Padding="0" FontSize="10" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="{Binding Offer.SourceUrl, Converter={StaticResource NotNullToVisibility}}" ToolTip="{loc:Loc Key=T_eccf684b55b8d0afef5d}" />
               <TextBlock Text="{Binding LinkedGameTitle}" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,4,0,0" ToolTip="{loc:Loc Key=T_373351d5719e417f4f71}" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
+              <Button Content="{loc:Loc Key=OpenLinkedOfferGame}" Tag="{Binding LinkedGameId}" Click="OpenLinkedOfferGame_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Padding="8,4" Margin="0,5,0,0" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
             </StackPanel>
           </Grid>
         </Border>
@@ -374,6 +375,7 @@
               <TextBlock Text="{Binding ExpirationLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" />
             </WrapPanel>
             <TextBlock Text="{Binding LinkedGameTitle}" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,4,0,0" ToolTip="{loc:Loc Key=T_373351d5719e417f4f71}" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
+            <Button Content="{loc:Loc Key=OpenLinkedOfferGame}" Tag="{Binding LinkedGameId}" Click="OpenLinkedOfferGame_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Padding="8,4" Margin="0,5,0,0" Visibility="{Binding IsLinked, Converter={StaticResource BooleanToVisibility}}" />
           </StackPanel>
           <ContentControl Grid.Column="3" Content="{Binding}" ContentTemplate="{StaticResource OfferCardActions}" VerticalAlignment="Center" Margin="15,0,0,0" />
         </Grid>
@@ -1093,6 +1095,26 @@
                               </ScrollViewer>
                             </Grid>
                           </TabItem>
+                          <TabItem Header="{loc:Loc Key=ActivityAndRecommendations}">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="3,13,3,3">
+                              <StackPanel>
+                                <TextBlock Text="{Binding DataContext.SelectedGameLocalActivityLabel, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="16" />
+                                <TextBlock Text="{loc:Loc Key=ActivityStoreTime}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,5,0,0" />
+                                <TextBlock Text="{Binding DataContext.SelectedGameStorePlaytimeLabel, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="14" Margin="0,3,0,0" />
+                                <Separator Margin="0,14,0,12" />
+                                <TextBlock Text="{loc:Loc Key=SimilarGamesHeading}" FontWeight="SemiBold" FontSize="18" />
+                                <TextBlock Text="{loc:Loc Key=SimilarGamesDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,8" />
+                                <ItemsControl ItemsSource="{Binding DataContext.SimilarGames, RelativeSource={RelativeSource AncestorType=Window}}">
+                                  <ItemsControl.ItemTemplate><DataTemplate DataType="{x:Type models:SimilarGameRecommendation}">
+                                    <Button Tag="{Binding Game}" Click="SimilarGame_Click" Background="Transparent" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}" Padding="8,9" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Game.Title}">
+                                      <StackPanel><TextBlock Text="{Binding Game.Title}" FontWeight="SemiBold" /><TextBlock Text="{Binding Reason}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="12" Margin="0,3,0,0" /></StackPanel>
+                                    </Button>
+                                  </DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{loc:Loc Key=SimilarGamesEmpty}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="{Binding DataContext.SimilarGames.Count, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" />
+                              </StackPanel>
+                            </ScrollViewer>
+                          </TabItem>
                         </TabControl>
                   </StackPanel>
                 </DataTemplate></ContentControl.ContentTemplate>
@@ -1108,23 +1130,27 @@
             <Grid Margin="0,7,0,25" MaxWidth="1120" HorizontalAlignment="Stretch">
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" /><RowDefinition Height="*" />
+                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
               </Grid.RowDefinitions>
               <StackPanel>
                 <TextBlock Text="{loc:Loc Key=T_3d45976ea18156280436}" FontSize="30" FontWeight="SemiBold" />
                 <WrapPanel Margin="0,11,0,0">
                   <Button x:Name="ManageLocalProfilesButton" Style="{StaticResource SecondaryButton}" Content="{loc:Loc Key=LocalProfilesManage}" Click="OpenLocalProfiles_Click"
                           AutomationProperties.Name="{loc:Loc Key=LocalProfilesManage}" MinHeight="40" Padding="14,8" />
+                  <Button Content="{loc:Loc Key=SurpriseInstalled}" Click="SurpriseInstalled_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" MinHeight="40" Padding="14,8" />
+                  <Button Content="{loc:Loc Key=SurpriseNoLocalSession}" Click="SurpriseNoLocalSession_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" MinHeight="40" Padding="14,8" />
+                  <Button Content="{loc:Loc Key=SurpriseLibrary}" Click="SurpriseLibrary_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" MinHeight="40" Padding="14,8" />
                 </WrapPanel>
               </StackPanel>
 
               <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18,15" Margin="0,24,0,0" Visibility="{Binding ShowStats, Converter={StaticResource BooleanToVisibility}}">
                 <Grid>
-                  <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+                  <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
                   <StackPanel><TextBlock Text="{loc:Loc Key=T_29b2b88100263156e38a}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.GamesTotal}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
-                  <StackPanel Grid.Column="1"><TextBlock Text="{loc:Loc Key=T_53e50ec43602a999a3e4}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.HoursTotalLabel}" ToolTip="{Binding Profile.PlaytimeLabel}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
-                  <StackPanel Grid.Column="2"><TextBlock Text="{loc:Loc Key=T_909675e2b56571d24bd6}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.SessionsTotal}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
-                  <StackPanel Grid.Column="3"><TextBlock Text="{loc:Loc Key=T_5025886e2f26912ae6a7}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.SessionsLastYear}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
+                  <StackPanel Grid.Column="1"><TextBlock Text="{loc:Loc Key=ActivityLocalTimeMetric}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.LocalSessionTimeLabel}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
+                  <StackPanel Grid.Column="2"><TextBlock Text="{loc:Loc Key=ActivityStoreTimeMetric}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.RemoteProviderTimeLabel}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
+                  <StackPanel Grid.Column="3"><TextBlock Text="{loc:Loc Key=T_909675e2b56571d24bd6}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.SessionsTotal}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
+                  <StackPanel Grid.Column="4"><TextBlock Text="{loc:Loc Key=T_5025886e2f26912ae6a7}" Style="{StaticResource SectionLabel}" /><TextBlock Text="{Binding Profile.SessionsLastYear}" Style="{StaticResource MetricNumber}" Margin="0,5,0,0" /></StackPanel>
                 </Grid>
               </Border>
 
@@ -1147,52 +1173,79 @@
               </Border>
 
               <Grid Grid.Row="3" Margin="0,24,0,0">
-                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="28" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="28" /><ColumnDefinition /></Grid.ColumnDefinitions>
                 <StackPanel>
-                  <TextBlock Text="{loc:Loc Key=T_005f513bf59e31a1dd4f}" FontSize="18" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=ActivityLocalRecent}" FontSize="18" FontWeight="SemiBold" />
                   <ItemsControl ItemsSource="{Binding RecentlyPlayed}" Margin="0,10,0,0">
                     <ItemsControl.ItemTemplate>
-                      <DataTemplate DataType="{x:Type models:Game}">
+                      <DataTemplate DataType="{x:Type models:ActivityGameSummary}">
+                        <Button Tag="{Binding Game}" Click="ProfileActivityGame_Click" Background="Transparent" BorderThickness="0" Padding="3" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Game.Title}">
                         <Grid Height="66" Margin="0,3">
                           <Grid.ColumnDefinitions><ColumnDefinition Width="45" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                           <Border Width="39" Height="52" Background="{DynamicResource RaisedBrush}" CornerRadius="4" ClipToBounds="True">
-                            <Grid><TextBlock Text="{Binding Initials}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" />
-                              <Image Source="{Binding ArtworkSource, Converter={StaticResource FileImage}}" Stretch="UniformToFill" /></Grid>
+                            <Grid><TextBlock Text="{Binding Game.Initials}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" />
+                              <Image Source="{Binding Game.ArtworkSource, Converter={StaticResource FileImage}}" Stretch="UniformToFill" /></Grid>
                           </Border>
                           <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="9,0,0,0">
-                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding Game.Title}" FontWeight="SemiBold" />
                             <TextBlock Text="{Binding LastPlayedLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,4,0,0" />
                           </StackPanel>
-                          <TextBlock Grid.Column="2" Text="{Binding PlaytimeLabel}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Text="{Binding TrackedTimeLabel}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                         </Grid>
+                        </Button>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
                   <TextBlock Text="{loc:Loc Key=T_f5e3bbefa5179eb58816}" Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0"
                              Visibility="{Binding RecentlyPlayed.Count, Converter={StaticResource InverseBooleanToVisibility}}" />
                 </StackPanel>
+                <StackPanel Grid.Row="1" Margin="0,18,0,0">
+                  <DockPanel><TextBlock Text="{loc:Loc Key=ActivityResumeTitle}" FontSize="18" FontWeight="SemiBold" /><ComboBox ItemsSource="{Binding ActivityResumeAfterDaysOptions}" DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding ActivityResumeAfterDaysId}" Width="112" HorizontalAlignment="Right" AutomationProperties.Name="{loc:Loc Key=ActivityResumeThresholdTitle}" /></DockPanel>
+                  <TextBlock Text="{loc:Loc Key=ActivityLocalSessionDescription}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,4" />
+                  <ItemsControl ItemsSource="{Binding Profile.GamesToResume}" Margin="0,6,0,0">
+                    <ItemsControl.ItemTemplate><DataTemplate DataType="{x:Type models:ActivityGameSummary}">
+                      <Button Tag="{Binding Game}" Click="ProfileActivityGame_Click" Background="Transparent" BorderThickness="0" Padding="3" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Game.Title}">
+                        <StackPanel Margin="0,3"><TextBlock Text="{Binding Game.Title}" FontWeight="SemiBold" /><TextBlock Text="{Binding LastPlayedLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0" /></StackPanel>
+                      </Button>
+                    </DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Text="{loc:Loc Key=ActivityNoResumeGames}" Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0" Visibility="{Binding Profile.GamesToResume.Count, Converter={StaticResource InverseBooleanToVisibility}}" />
+                </StackPanel>
                 <StackPanel Grid.Column="2" Visibility="{Binding ShowStats, Converter={StaticResource BooleanToVisibility}}">
                   <TextBlock Text="{loc:Loc Key=T_33496e7d8582c730f7c7}" FontSize="18" FontWeight="SemiBold" />
                   <ItemsControl ItemsSource="{Binding MostPlayed}" Margin="0,10,0,0">
                     <ItemsControl.ItemTemplate>
-                      <DataTemplate DataType="{x:Type models:Game}">
+                      <DataTemplate DataType="{x:Type models:ActivityGameSummary}">
                         <Grid Height="66" Margin="0,3">
                           <Grid.ColumnDefinitions><ColumnDefinition Width="45" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                           <Border Width="39" Height="52" Background="{DynamicResource RaisedBrush}" CornerRadius="4" ClipToBounds="True">
-                            <Grid><TextBlock Text="{Binding Initials}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" />
-                              <Image Source="{Binding ArtworkSource, Converter={StaticResource FileImage}}" Stretch="UniformToFill" /></Grid>
+                            <Grid><TextBlock Text="{Binding Game.Initials}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" />
+                              <Image Source="{Binding Game.ArtworkSource, Converter={StaticResource FileImage}}" Stretch="UniformToFill" /></Grid>
                           </Border>
                           <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="9,0,0,0">
-                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding Platform}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,4,0,0" />
+                            <TextBlock Text="{Binding Game.Title}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding SessionCountLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,4,0,0" />
                           </StackPanel>
-                          <TextBlock Grid.Column="2" Text="{Binding PlaytimeLabel}" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" FontWeight="SemiBold" />
+                          <TextBlock Grid.Column="2" Text="{Binding TrackedTimeLabel}" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" FontWeight="SemiBold" />
                         </Grid>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
                   <TextBlock Text="{loc:Loc Key=T_c46b328d8dcaa3505fd4}" Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0"
                              Visibility="{Binding MostPlayed.Count, Converter={StaticResource InverseBooleanToVisibility}}" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,18,0,0">
+                  <TextBlock Text="{loc:Loc Key=ActivityPendingTitle}" FontSize="18" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=ActivityPendingDescription}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,4" />
+                  <ItemsControl ItemsSource="{Binding Profile.PendingLocalGames}" Margin="0,6,0,0">
+                    <ItemsControl.ItemTemplate><DataTemplate DataType="{x:Type models:Game}">
+                      <Button Tag="{Binding}" Click="ProfileActivityGame_Click" Background="Transparent" BorderThickness="0" Padding="3" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title}">
+                        <StackPanel Margin="0,3"><TextBlock Text="{Binding Title}" FontWeight="SemiBold" /><TextBlock Text="{loc:Loc Key=ActivityNoLocalSessions}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0" /></StackPanel>
+                      </Button>
+                    </DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Text="{loc:Loc Key=ActivityNoPendingGames}" Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0" Visibility="{Binding Profile.PendingLocalGames.Count, Converter={StaticResource InverseBooleanToVisibility}}" />
                 </StackPanel>
               </Grid>
 
@@ -1222,6 +1275,29 @@
                                Visibility="{Binding Profile.RecentAchievements.Count, Converter={StaticResource InverseBooleanToVisibility}}" />
                   </StackPanel>
                 </Grid>
+              </Border>
+              <Border Grid.Row="5" Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18,15" Margin="0,16,0,0" Visibility="{Binding HasNewsFeeds, Converter={StaticResource BooleanToVisibility}}">
+                <StackPanel>
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{loc:Loc Key=NewsRefresh}" Click="RefreshNews_Click" Style="{StaticResource SecondaryButton}" Padding="12,6" IsEnabled="{Binding CanRefreshNews}" />
+                    <TextBlock Text="{loc:Loc Key=NewsHomeHeading}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  </DockPanel>
+                  <TextBlock Text="{Binding NewsStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,8" />
+                  <ItemsControl ItemsSource="{Binding NewsArticles}">
+                    <ItemsControl.ItemTemplate><DataTemplate DataType="{x:Type models:NewsArticle}">
+                      <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <StackPanel>
+                          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding FeedTitle}" Foreground="{DynamicResource AccentBrush}" FontSize="11" Margin="0,3,0,0" />
+                          <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,3,12,0" />
+                          <TextBlock Text="{Binding PublishedLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,3,0,0" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="{loc:Loc Key=NewsOpenArticle}" Tag="{Binding ArticleUrl}" Click="OpenNewsArticle_Click" Style="{StaticResource SecondaryButton}" VerticalAlignment="Center" Padding="12,6" />
+                      </Grid>
+                    </DataTemplate></ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
               </Border>
             </Grid>
           </ScrollViewer>
@@ -1273,6 +1349,7 @@
                   <ListBoxItem Tag="offers" Content="{loc:Loc Key=T_e98bf0e26046c00ddc2c}" />
                   <ListBoxItem Tag="downloads" Content="{loc:Loc Key=T_d5fdc1af021e2d360ff8}" />
                   <ListBoxItem Tag="media" Content="{loc:Loc Key=MediaSettingsTitle}" />
+                  <ListBoxItem Tag="news" Content="{loc:Loc Key=NewsSettingsTitle}" />
                   <ListBoxItem Tag="storage" Content="{loc:Loc Key=T_1e508fcd84a7f99083e6}" />
                   <ListBoxItem Tag="console" Content="{loc:Loc Key=T_0f29e9feb7469fa64640}" />
                   <ListBoxItem Tag="accessibility" Content="{loc:Loc Key=T_d3368cbffe23c98da887}" />
@@ -1584,6 +1661,22 @@
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+                <StackPanel Tag="news" Visibility="Collapsed">
+                  <TextBlock Text="{loc:Loc Key=NewsSettingsTitle}" FontSize="26" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=NewsSettingsDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,18" />
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18">
+                    <StackPanel>
+                      <TextBlock Text="{loc:Loc Key=NewsFeedsLabel}" FontWeight="SemiBold" Margin="0,0,0,6" />
+                      <TextBlock Text="{loc:Loc Key=NewsFeedsHelp}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,9" />
+                      <TextBox Text="{Binding NewsFeedUrlsText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" Height="116" MaxLength="10240" AutomationProperties.Name="{loc:Loc Key=NewsFeedsLabel}" />
+                      <TextBlock Text="{Binding NewsStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,9,0,0" />
+                      <WrapPanel Margin="0,10,0,0">
+                        <Button Content="{loc:Loc Key=NewsSaveFeeds}" Click="SaveNewsFeeds_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
+                        <Button Content="{loc:Loc Key=NewsRefresh}" Click="RefreshNews_Click" Style="{StaticResource SecondaryButton}" IsEnabled="{Binding CanRefreshNews}" />
+                      </WrapPanel>
                     </StackPanel>
                   </Border>
                 </StackPanel>
@@ -1906,6 +1999,7 @@
                             </WrapPanel>
                             <StackPanel Orientation="Horizontal">
                               <Button Content="{loc:Loc Key=T_ed4e58cda574616dabc3}" Tag="{Binding SelectedFeaturedOffer.Offer.Url}" Click="OpenOffer_Click" Style="{StaticResource PrimaryButton}" Padding="17,8" ToolTip="{loc:Loc Key=T_288febdb7dfba2bdb28d}" />
+                              <Button Content="{loc:Loc Key=OpenLinkedOfferGame}" Tag="{Binding SelectedFeaturedOffer.LinkedGameId}" Click="OpenLinkedOfferGame_Click" Style="{StaticResource SecondaryButton}" Padding="12,8" Margin="8,0,0,0" Visibility="{Binding SelectedFeaturedOffer.IsLinked, Converter={StaticResource BooleanToVisibility}}" />
                               <ToggleButton Style="{StaticResource OfferFollowButton}" IsChecked="{Binding SelectedFeaturedOffer.IsTracked, Mode=OneWay}"
                                             Command="{Binding ToggleOfferTrackedCommand}" CommandParameter="{Binding SelectedFeaturedOffer}"
                                             ToolTip="{Binding SelectedFeaturedOffer.TrackingActionLabel}" AutomationProperties.Name="{loc:Loc Key=T_4ed42575007ec6e02c7b}" Width="38" Height="36" Margin="8,0,0,0" />

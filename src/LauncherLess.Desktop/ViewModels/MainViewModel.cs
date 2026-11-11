@@ -171,9 +171,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private const string HiddenFilterId = "hidden";
     private const string InstalledFilterId = "installed";
     public int GalleryColumns => _galleryColumns;
-    public ObservableCollection<Game> RecentlyPlayed { get; } = [];
+    public ObservableCollection<ActivityGameSummary> RecentlyPlayed { get; } = [];
     public ObservableCollection<Game> LibraryRecentlyPlayed { get; } = [];
-    public ObservableCollection<Game> MostPlayed { get; } = [];
+    public ObservableCollection<ActivityGameSummary> MostPlayed { get; } = [];
     public ObservableCollection<ActivityBar> ActivityWeeks { get; } = [];
     public ObservableCollection<GameAchievement> SelectedAchievements { get; } = [];
     public ObservableCollection<GameAchievement> VisibleAchievements { get; } = [];
@@ -693,10 +693,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (IsEpicConnected) await ImportEpicRecentGamesAsync(cancellationToken);
             await LoadAccountLibrariesAsync(cancellationToken);
             await RefreshConnectionCardsAsync(cancellationToken);
+            try { await LoadNewsConfigurationAsync(cancellationToken); }
+            catch { SetNewsStatus("NewsRefreshFailed"); }
             if (!await RefreshAsync(cancellationToken))
             {
                 return;
             }
+
+            if (HasNewsFeeds) _ = RefreshNewsAsync();
 
             StatusMessage = Profile.GamesTotal == 0
                 ? "Añade un juego para empezar a construir tu biblioteca."
@@ -722,19 +726,29 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             {
                 var games = await _store.GetGamesAsync("", "includingHidden", LibraryStore.AllCollectionsId, cancellationToken);
                 var collections = await _store.GetCollectionsAsync(cancellationToken);
-                var profile = await _store.GetProfileAsync(cancellationToken);
+                var resumeDaysText = await _store.GetPreferenceAsync(ActivityResumeAfterDaysKey, cancellationToken);
+                var resumeDays = ParseActivityResumeAfterDays(resumeDaysText);
+                var profile = await _store.GetProfileAsync(cancellationToken, resumeDays);
+                var localActivity = await _store.GetLocalGameActivityAsync(cancellationToken);
                 var memberships = await _store.GetCollectionMembershipsAsync(cancellationToken);
                 var groups = await _store.GetSidebarCollectionsAsync(cancellationToken);
                 var collapsed = await _store.GetPreferenceAsync("library.collapsedGroups", cancellationToken);
                 var sidebarOrder = await _store.GetPreferenceAsync("library.sidebarOrder", cancellationToken);
                 var sidebarGroupNames = await _store.GetPreferenceAsync("library.sidebarGroupNames", cancellationToken);
                 var hiddenSidebarGroups = await _store.GetPreferenceAsync("library.hiddenSidebarGroups", cancellationToken);
-                return (Games: games.ToArray(), Collections: collections, Profile: profile, Memberships: memberships, Groups: groups,
-                    Collapsed: collapsed, SidebarOrder: sidebarOrder, SidebarGroupNames: sidebarGroupNames, HiddenSidebarGroups: hiddenSidebarGroups);
+                return (Games: games.ToArray(), Collections: collections, Profile: profile, LocalActivity: localActivity,
+                    ResumeDays: resumeDays, Memberships: memberships, Groups: groups, Collapsed: collapsed,
+                    SidebarOrder: sidebarOrder, SidebarGroupNames: sidebarGroupNames, HiddenSidebarGroups: hiddenSidebarGroups);
             }, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (_disposed || generation != _refreshGeneration) return false;
             _libraryGames = snapshot.Games;
+            LocalGameActivityById = snapshot.LocalActivity;
+            OnPropertyChanged(nameof(LocalGameActivityById));
+        OnPropertyChanged(nameof(SelectedGameLocalActivity));
+        OnPropertyChanged(nameof(SelectedGameLocalActivityLabel));
+        OnPropertyChanged(nameof(SelectedGameStorePlaytimeLabel));
+            ApplyActivityResumeAfterDays(snapshot.ResumeDays);
             var visibleLibraryGames = _libraryGames.Where(game => !game.IsHidden).ToArray();
             Replace(DesktopSidebarGames, visibleLibraryGames
                 .OrderBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase));
@@ -914,6 +928,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(SelectedGameSourcesLabel));
         OnPropertyChanged(nameof(SelectedGamePlaytimeLabel));
         OnPropertyChanged(nameof(SelectedGameLastPlayedLabel));
+            OnPropertyChanged(nameof(SelectedGameLocalActivity));
+            OnPropertyChanged(nameof(SelectedGameLocalActivityLabel));
+            OnPropertyChanged(nameof(SelectedGameStorePlaytimeLabel));
         OnPropertyChanged(nameof(SelectedGameTagsLabel));
         OnPropertyChanged(nameof(SelectedLaunchLabel));
         OnPropertyChanged(nameof(ActivityPeriodOptions));
@@ -937,13 +954,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 option.RefreshLabel(LocalizationService.Translate(source));
         foreach (var option in ActivityPeriodOptions)
             option.RefreshLabel(ActivityPeriodLabel(Enum.Parse<ActivityPeriod>(option.Id)));
+        foreach (var option in ActivityResumeAfterDaysOptions)
+            option.RefreshLabel(LocalizationService.FormatKey("ActivityResumeDays", int.Parse(option.Id, CultureInfo.InvariantCulture)));
+        OnPropertyChanged(nameof(NewsStatus));
 
         OnPropertyChanged(nameof(SelectedCollection));
         if (Games is ResettableObservableCollection<Game> games) games.Refresh();
         if (GalleryRows is ResettableObservableCollection<LibraryGridRow> galleryRows) galleryRows.Refresh();
-        if (RecentlyPlayed is ResettableObservableCollection<Game> recentlyPlayed) recentlyPlayed.Refresh();
+        if (RecentlyPlayed is ResettableObservableCollection<ActivityGameSummary> recentlyPlayed) recentlyPlayed.Refresh();
         if (LibraryRecentlyPlayed is ResettableObservableCollection<Game> libraryRecentlyPlayed) libraryRecentlyPlayed.Refresh();
-        if (MostPlayed is ResettableObservableCollection<Game> mostPlayed) mostPlayed.Refresh();
+        if (MostPlayed is ResettableObservableCollection<ActivityGameSummary> mostPlayed) mostPlayed.Refresh();
+        if (NewsArticles is ResettableObservableCollection<NewsArticle> newsArticles) newsArticles.Refresh();
         if (ActivityWeeks is ResettableObservableCollection<ActivityBar> activity) activity.Refresh();
         if (SelectedAchievements is ResettableObservableCollection<GameAchievement> achievements) achievements.Refresh();
         if (VisibleAchievements is ResettableObservableCollection<GameAchievement> visibleAchievements) visibleAchievements.Refresh();
@@ -1699,6 +1720,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public void Dispose()
     {
         _disposed = true;
+        DisposeDiscovery();
         MediaJobs.CancelAllNetworkWork();
         _ = MediaJobs.DisposeAsync().AsTask();
         _offerSearchCancellation?.Cancel();

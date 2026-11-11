@@ -247,6 +247,8 @@ public sealed partial class ControllerWindow : Window
             });
         };
         _vm.PropertyChanged += VmChanged;
+        _vm.SimilarGames.CollectionChanged += SimilarGames_CollectionChanged;
+        _vm.NewsArticles.CollectionChanged += NewsArticles_CollectionChanged;
         _vm.GameLauncher.LaunchChanged += LauncherLaunchChanged;
         LocalizationService.LanguageChanged += LocalizationService_LanguageChanged;
         _vm.DownloadJobs.CollectionChanged += DownloadJobs_CollectionChanged;
@@ -332,7 +334,7 @@ public sealed partial class ControllerWindow : Window
                 _storefrontView.ControllerContentChanged -= ScheduleAccessibilityAppearance;
                 _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
             }
-            _closed = true; AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            _closed = true; AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; _consoleSimilarGamesPanel = null; _consoleSimilarGamesGameId = null; _consoleNewsPanel = null; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             DisposeConsoleMediaGallery();
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
@@ -797,7 +799,7 @@ public sealed partial class ControllerWindow : Window
         _bodyScroll.VerticalScrollBarVisibility = _screen == "Biblioteca" ? ScrollBarVisibility.Disabled
             : _screen == "Perfil" ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
         ApplyConsoleShellPresentation();
-        ClearBindings(); _body.Children.Clear(); _covers.Clear();
+        ClearBindings(); _body.Children.Clear(); _covers.Clear(); _consoleNewsPanel = null;
         _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
         _utilities.Visibility = _screen == "Ofertas" ? Visibility.Collapsed : Visibility.Visible;
         _bodyScroll.Visibility = _screen is "Ofertas" or "Navegador" or "Tiendas" ? Visibility.Collapsed : Visibility.Visible;
@@ -879,6 +881,7 @@ public sealed partial class ControllerWindow : Window
         }
         if (games.Count == 0)
         {
+            if (home) AddConsoleNewsBand();
             _body.Children.Add(Text(_screen == "Biblioteca" && !_libraryCompatibleOnly
                 ? "No hay juegos que coincidan"
                 : "No hay juegos compatibles para este filtro."));
@@ -959,7 +962,15 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Inicio") _body.Children.Add(new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
         else if (libraryLayout is not null) { Grid.SetRow(row, libraryCardsRow); libraryLayout.Children.Add(row); }
         else _body.Children.Add(row);
-        if (home) { _homeInfo.Margin = new Thickness(22, Math.Clamp(Height * .15, 60, 170), 0, 0); _homeInfo.MaxWidth = Math.Max(400, Width * .48); _homeInfo.HorizontalAlignment = HorizontalAlignment.Left; _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White); _body.Children.Add(_homeInfo); }
+        if (home)
+        {
+            _homeInfo.Margin = new Thickness(22, Math.Clamp(Height * .15, 60, 170), 0, 0);
+            _homeInfo.MaxWidth = Math.Max(400, Width * .48);
+            _homeInfo.HorizontalAlignment = HorizontalAlignment.Left;
+            _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White);
+            _body.Children.Add(_homeInfo);
+            AddConsoleNewsBand();
+        }
         var chosen = _covers.FirstOrDefault(c => (long)c.Tag == _focusedGame) ?? _covers[0];
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (!_closed && _modal is null) chosen.Focus(); }));
     }
@@ -1229,6 +1240,9 @@ public sealed partial class ControllerWindow : Window
 
         foreach (var screen in new[] { "Inicio", "Biblioteca", "Ofertas", "Tiendas", "Descargas", "Perfil", "Ajustes" })
             AddRow(screen, screen, () => { Dismiss(); Go(screen); });
+        AddRow(LocalizationService.TranslateKey("SurpriseInstalled"), "Jugar", () => SurpriseConsoleGame(SurpriseGameScope.Installed));
+        AddRow(LocalizationService.TranslateKey("SurpriseNoLocalSession"), "Jugar", () => SurpriseConsoleGame(SurpriseGameScope.NoLocalSession));
+        AddRow(LocalizationService.TranslateKey("SurpriseLibrary"), "Jugar", () => SurpriseConsoleGame(SurpriseGameScope.Library));
         if (_vm.GameLauncher.ActiveGameLaunch is { Process.WindowHandle: not 0 })
         {
             AddRow("GameLaunchReturnToGame", "Biblioteca", ReturnToGame);

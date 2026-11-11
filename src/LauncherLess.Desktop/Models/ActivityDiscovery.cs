@@ -1,0 +1,34 @@
+using LauncherLess.Desktop.Services;
+using System.Globalization;
+
+namespace LauncherLess.Desktop.Models;
+
+public sealed record LocalGameActivity(
+    long GameId,
+    int SessionCount,
+    long TrackedSeconds,
+    DateTimeOffset? LastPlayedAtUtc);
+
+public sealed record ActivityGameSummary(
+    Game Game,
+    int SessionCount,
+    long TrackedSeconds,
+    DateTimeOffset? LastPlayedAtUtc)
+{
+    public long Id => Game.Id;
+    public string Title => Game.Title;
+    public string TrackedTimeLabel => Game.FormatDuration(TrackedSeconds);
+    public string LastPlayedLabel => LastPlayedAtUtc is { } played
+        ? LocalizationService.FormatKey("ActivityLastSession", played.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture))
+        : LocalizationService.TranslateKey("ActivityNoLocalSessions");
+    public string SessionCountLabel => LocalizationService.FormatKey("ActivityTrackedSessions", SessionCount);
+}
+
+public enum SurpriseGameScope
+{
+    Installed,
+    NoLocalSession,
+    Library
+}
+
+public sealed record SimilarGameRecommendation(Game Game, string Reason, int Score);
