@@ -21,6 +21,8 @@ internal static class ProfilePreferencePolicy
         if (SharedControllerPreferences.Contains(key)) return false;
         if (key.StartsWith("controller.appearance.", StringComparison.Ordinal)
             || key.StartsWith("controller.background.", StringComparison.Ordinal)) return true;
+        if (key.StartsWith("controller.home.", StringComparison.Ordinal)
+            || key.StartsWith("controller.navigation.", StringComparison.Ordinal)) return true;
 
         return key is "controller.animateBackground" or "controller.boldText" or "controller.entryAnimation"
             or "controller.focusColor" or "controller.focusCoverZoom" or "controller.focusStyle"

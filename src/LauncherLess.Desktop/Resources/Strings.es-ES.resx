@@ -4300,4 +4300,53 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="T_e66cc8a26ab788ffdfe8" xml:space="preserve"><value>No se puede eliminar este perfil mientras tenga una partida en curso.</value></data>
   <data name="T_5ee57fe26202ce19129a" xml:space="preserve"><value>El perfil no tiene una imagen de avatar válida.</value></data>
   <data name="T_7087b20f9d273fa1d35e" xml:space="preserve"><value>La ubicación del avatar no es válida.</value></data>
+  <data name="T_00dbe8e47596a7470128" xml:space="preserve"><value>Personalización de Console</value></data>
+  <data name="T_5d72b128940170e642c6" xml:space="preserve"><value>Paleta, fondo, encuadre y orden de navegación.</value></data>
+  <data name="T_75e5a053ca04639d5953" xml:space="preserve"><value>Guardar personalización</value></data>
+  <data name="T_0788badb0dd6a2934dd8" xml:space="preserve"><value>Guarda en este perfil todos los cambios de apariencia que estás previsualizando.</value></data>
+  <data name="T_db47c23bfe75a1f207fe" xml:space="preserve"><value>Cancelar vista previa</value></data>
+  <data name="T_77c724a73d9ead65681a" xml:space="preserve"><value>Restaura todos los valores que tenía este perfil al abrir la personalización.</value></data>
+  <data name="T_5570157e43ed6a9d637a" xml:space="preserve"><value>Fondo local</value></data>
+  <data name="T_1670d5f475d472a4470b" xml:space="preserve"><value>Usa una imagen de este equipo. LauncherLess lee el archivo sin modificarlo.</value></data>
+  <data name="T_2c65b4169961a2b81f00" xml:space="preserve"><value>Fondo de Console</value></data>
+  <data name="T_3a2a2c752a3f00b2390a" xml:space="preserve"><value>Elige una imagen del juego, un fondo animado, un color sólido o tu imagen local.</value></data>
+  <data name="T_cedeec88f5e5a49944bb" xml:space="preserve"><value>Imagen local</value></data>
+  <data name="T_01f86c88c70b59e21229" xml:space="preserve"><value>Elige qué fondo aparece en la pantalla de Inicio.</value></data>
+  <data name="T_3cff1563314c3abd11c7" xml:space="preserve"><value>Selecciona el diseño animado que se usa cuando no hay una imagen del juego o local.</value></data>
+  <data name="T_5e2b7ccf4e609ac5debc" xml:space="preserve"><value>Sombreado del fondo</value></data>
+  <data name="T_b8d92d65b9ccfe7dd2bf" xml:space="preserve"><value>Oscurece la imagen para que los títulos, las indicaciones y las acciones sigan siendo legibles.</value></data>
+  <data name="T_9e3fc69d0d9cdcd53245" xml:space="preserve"><value>Ninguno</value></data>
+  <data name="T_9a8b857c1fd966677423" xml:space="preserve"><value>Encuadre · ampliación</value></data>
+  <data name="T_ada704d140ac3e3f83d1" xml:space="preserve"><value>Amplía la imagen local manteniendo su proporción.</value></data>
+  <data name="T_5e1636c027f9f6ac83ef" xml:space="preserve"><value>100 %</value></data>
+  <data name="T_1248423c0f830a13654e" xml:space="preserve"><value>110 %</value></data>
+  <data name="T_3d72d44bd2f33ff04cc5" xml:space="preserve"><value>125 %</value></data>
+  <data name="T_de357c517a53b21e0f27" xml:space="preserve"><value>150 %</value></data>
+  <data name="T_20ab8e257962429d42cb" xml:space="preserve"><value>Encuadre · izquierda</value></data>
+  <data name="T_8e1e541b294696e132ec" xml:space="preserve"><value>Encuadre · arriba</value></data>
+  <data name="T_2896fc0ce7c903f18419" xml:space="preserve"><value>Encuadre · abajo</value></data>
+  <data name="T_0116651ffbf9eab56868" xml:space="preserve"><value>Encuadre · derecha</value></data>
+  <data name="T_b4d590998ba520e237c7" xml:space="preserve"><value>Comparte con el escritorio la paleta de superficies y el color de énfasis.</value></data>
+  <data name="T_50b49688b4445b923a06" xml:space="preserve"><value>Superficies de Console</value></data>
+  <data name="T_8e0f59ff8848b2136fdd" xml:space="preserve"><value>Elige la paleta usada en menús, tarjetas y paneles.</value></data>
+  <data name="T_34c350eb62fdc0058147" xml:space="preserve"><value>Elige el color que señala la selección, el foco y las acciones.</value></data>
+  <data name="T_4a87a2a99a50670e7e43" xml:space="preserve"><value>Estilo de foco</value></data>
+  <data name="T_0a64bf45c3e3200b9a07" xml:space="preserve"><value>Elige entre un marco visible y un fondo de color para el control seleccionado.</value></data>
+  <data name="T_ee3a294a0592c477c3af" xml:space="preserve"><value>Color del indicador de foco</value></data>
+  <data name="T_f4ea4ca397a77470ba66" xml:space="preserve"><value>Desactiva las transiciones y el movimiento del fondo. También respeta los ajustes de Windows.</value></data>
+  <data name="T_e87827ac046735e73ec6" xml:space="preserve"><value>Animación al entrar en Console</value></data>
+  <data name="T_60f05f23ed6af19b6420" xml:space="preserve"><value>Muestra la animación del mando al entrar desde el escritorio.</value></data>
+  <data name="T_382bb0e41d9796b4100b" xml:space="preserve"><value>Orden de navegación</value></data>
+  <data name="T_95d3f5bd1cf6dcfe02e7" xml:space="preserve"><value>Reorganiza las pantallas de Console para este perfil.</value></data>
+  <data name="T_7cc4f5f4b87923147619" xml:space="preserve"><value>Personalización guardada para este perfil.</value></data>
+  <data name="T_6ee2d2dbbe04b991e6d7" xml:space="preserve"><value>Seleccionar imagen de fondo</value></data>
+  <data name="T_192c574b7504d6390f8e" xml:space="preserve"><value>No se pudo abrir la imagen. Usa un PNG, JPG o BMP de menos de 64 MB y 100 megapíxeles.</value></data>
+  <data name="T_f7cc7b875b076e43473a" xml:space="preserve"><value>Los cambios se aplican a la vista previa y se guardan con el resto de la personalización.</value></data>
+  <data name="T_288b1261021983a60ca4" xml:space="preserve"><value>Mover arriba</value></data>
+  <data name="T_f4f52c0586c8ed84fda7" xml:space="preserve"><value>Mover abajo</value></data>
+  <data name="T_e45b2dee9e5e32e760b4" xml:space="preserve"><value>Quitar de Inicio</value></data>
+  <data name="T_ed8e8234b68066739a76" xml:space="preserve"><value>Mover hacia arriba en Inicio</value></data>
+  <data name="T_f1b9f85cda0ee54fb550" xml:space="preserve"><value>Mover hacia abajo en Inicio</value></data>
+  <data name="T_c8f6fc09f5c87d9630f8" xml:space="preserve"><value>Fijar en Inicio</value></data>
+  <data name="T_ae19ec80c92d36903f62" xml:space="preserve"><value>Elige en qué monitor se muestra Console.</value></data>
 </root>

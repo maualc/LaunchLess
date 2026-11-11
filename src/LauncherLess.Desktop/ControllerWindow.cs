@@ -22,6 +22,7 @@ namespace LauncherLess.Desktop;
 // Presentation-only window. The desktop application continues to own all services.
 public sealed partial class ControllerWindow : Window
 {
+    private sealed record ControllerViewPosition(string? StableGameId, int PreviousIndex, int Page, double ScrollOffset, ControllerFilter Filter);
     private static readonly string[] NavigationSections =
         ["Inicio", "Biblioteca", "Logros", "Ofertas", "Tiendas", "Descargas", "Capturas", "Navegador", "Perfil", "Ajustes"];
     public string SyncStatus { get; set; } = LocalizationService.Translate("Consulta el estado de sincronización en Conexiones.");
@@ -51,6 +52,7 @@ public sealed partial class ControllerWindow : Window
     private readonly Border _headerSeparator = new() { Height = 1, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
     private readonly Border _footerSeparator = new() { Height = 1, Margin = new Thickness(0, 0, 0, 10), Visibility = Visibility.Collapsed };
     private readonly Image _background = new() { Stretch = Stretch.UniformToFill };
+    private readonly Image _localBackground = new() { Stretch = Stretch.UniformToFill, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly Canvas _ambientBackground = new() { IsHitTestVisible = false, ClipToBounds = true, Visibility = Visibility.Collapsed };
     private readonly Border _scrim = new() { IsHitTestVisible = false, Background = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(190, 0, 0, 0), 0), new(Color.FromArgb(100, 0, 0, 0), .5), new(Color.FromArgb(15, 0, 0, 0), 1) }, new Point(0, 1), new Point(1, 0)) };
     private readonly Border _artworkScrim = new() { IsHitTestVisible = false, Background = Brushes.Black };
@@ -75,6 +77,17 @@ public sealed partial class ControllerWindow : Window
     private string _consoleGridSize = "balanced";
     private string _ambientIntensity = "normal";
     private string _ambientMode = "game";
+    private string _backgroundShading = "normal";
+    private string _localBackgroundPath = "";
+    private string _localBackgroundZoom = "1";
+    private string _localBackgroundX = "0";
+    private string _localBackgroundY = "0";
+    private ImageSource? _localBackgroundImage;
+    private string _pinnedHomeGamesJson = "[]";
+    private IReadOnlyList<string> _pinnedHomeGameIds = [];
+    private IReadOnlyList<string> _navigationOrder = NavigationSections;
+    private ControllerAppearanceDraft? _appearanceDraft;
+    private ImageSource? _appearanceOriginalLocalImage;
     private const string HomeBackgroundPreferenceKey = "controller.background.homeMode";
     private const string LibraryCompatibleOnlyPreferenceKey = "controller.library.compatibleOnly";
     private string _homeBackgroundMode = "game";
@@ -88,6 +101,9 @@ public sealed partial class ControllerWindow : Window
     private string _settingsFocusId = "category-accessibility";
     private readonly Dictionary<string, double> _settingsScrollOffsets = new(StringComparer.Ordinal);
     private readonly Dictionary<string, double> _viewScrollOffsets = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ControllerViewPosition> _viewPositions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ControllerFilter> _screenFilters = new(StringComparer.Ordinal);
+    private ControllerViewPosition? _pendingViewPosition;
     private bool _accessibilityApplyQueued, _libraryViewportRefreshPending;
     private string? _downloadFocusTag;
     private string _labels = "automatic";
@@ -124,7 +140,7 @@ public sealed partial class ControllerWindow : Window
         }), true);
         AddHandler(ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler((_, e) => e.Handled = true), true);
         _background.ImageFailed += BackgroundImageFailed;
-        _root.Children.Add(_background); _root.Children.Add(_ambientBackground); _root.Children.Add(_scrim); _root.Children.Add(_artworkScrim); _root.Children.Add(_shell);
+        _root.Children.Add(_background); _root.Children.Add(_localBackground); _root.Children.Add(_ambientBackground); _root.Children.Add(_scrim); _root.Children.Add(_artworkScrim); _root.Children.Add(_shell);
         InitializeAmbientBackground();
         InitializeConsolePresentation();
         _footerSeparator.SetResourceReference(Border.BackgroundProperty, "LineBrush");
@@ -250,22 +266,35 @@ public sealed partial class ControllerWindow : Window
                 _consoleAccentPalette = AppearancePaletteService.NormalizeAccent(await _store.GetPreferenceAsync("controller.appearance.accent"));
                 _consoleIconColor = NormalizeConsoleIconColor(await _store.GetPreferenceAsync("controller.appearance.iconColor"));
                 _consoleGridSize = NormalizeConsoleGrid(await _store.GetPreferenceAsync("controller.library.gridSize"));
+                _ambientStyle = ConsoleAmbientBackground.NormalizeStyle(await _store.GetPreferenceAsync(ConsoleAmbientBackground.PreferenceKey));
+                _ambientVisual.StyleId = _ambientStyle;
                 var savedAmbientMode = await _store.GetPreferenceAsync("controller.background.mode");
-                _ambientMode = savedAmbientMode is "ambient" or "solid" ? savedAmbientMode : "game";
+                _ambientMode = NormalizeConsoleBackgroundMode(savedAmbientMode, allowLocal: true);
                 var savedHomeBackground = await _store.GetPreferenceAsync(HomeBackgroundPreferenceKey);
-                _homeBackgroundMode = savedHomeBackground is "game" or "ambient" or "solid" ? savedHomeBackground : _ambientMode;
+                _homeBackgroundMode = NormalizeConsoleBackgroundMode(savedHomeBackground, allowLocal: true, fallback: _ambientMode);
                 var savedIntensity = await _store.GetPreferenceAsync("controller.background.intensity");
                 _ambientIntensity = savedIntensity is "subtle" or "intense" ? savedIntensity : "normal";
+                _backgroundShading = NormalizeBackgroundShading(await _store.GetPreferenceAsync("controller.background.shading"));
+                _localBackgroundPath = await _store.GetPreferenceAsync("controller.background.localImage") ?? "";
+                _localBackgroundZoom = NormalizeBackgroundZoom(await _store.GetPreferenceAsync("controller.background.localZoom"));
+                _localBackgroundX = NormalizeBackgroundOffset(await _store.GetPreferenceAsync("controller.background.localX"));
+                _localBackgroundY = NormalizeBackgroundOffset(await _store.GetPreferenceAsync("controller.background.localY"));
+                _localBackgroundImage = await LoadConsoleBackgroundImageAsync(_localBackgroundPath);
+                _localBackground.Source = _localBackgroundImage;
+                _pinnedHomeGamesJson = await _store.GetPreferenceAsync(ControllerHomeLayoutService.PinnedGamesPreference) ?? "[]";
+                _pinnedHomeGameIds = ControllerHomeLayoutService.ReadPinnedGameIds(_pinnedHomeGamesJson);
+                _navigationOrder = ControllerNavigationOrder.Normalize(await _store.GetPreferenceAsync(ControllerAppearancePreferences.NavigationOrderPreference), NavigationSections);
+                ApplyNavigationOrder(_navigationOrder);
                 var savedParticles = await _store.GetPreferenceAsync("controller.background.particles");
                 _ambientVisual.ParticleDensity = savedParticles switch { "none" => 0, "reduced" => .5, _ => 1 };
                 ApplyConsolePalette();
                 ApplyAccessibilityAppearance();
                 _input.NavigationRepeat = _accessibilitySettings.NavigationRepeat;
-                _ambientStyle = ConsoleAmbientBackground.NormalizeStyle(await _store.GetPreferenceAsync(ConsoleAmbientBackground.PreferenceKey));
-                _ambientVisual.StyleId = _ambientStyle;
                 _labels = NormalizeControllerLabels(await _store.GetPreferenceAsync("controller.labels"));
                 var last = await _store.GetPreferenceAsync("controller.lastPreset");
                 _filter = (await _library.PresetsAsync()).FirstOrDefault(p => p.Id == last) ?? _filter;
+                _screenFilters["Inicio"] = _filter;
+                _screenFilters["Biblioteca"] = _filter;
                 var monitor = await _store.GetPreferenceAsync("controller.monitor");
                 SetMonitor(Forms.Screen.AllScreens.FirstOrDefault(s => s.DeviceName == monitor) ?? Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
                 Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
@@ -287,6 +316,7 @@ public sealed partial class ControllerWindow : Window
         };
         Closed += (_, _) =>
         {
+            DiscardControllerAppearanceDraft();
             FinishEntryAnimation();
             _input.Sampled -= StorefrontSampled;
             if (_storefrontView is not null)
@@ -569,13 +599,34 @@ public sealed partial class ControllerWindow : Window
         var text = Text("", size); text.SetBinding(TextBlock.TextProperty, new Binding(path)); panel.Children.Add(text);
     }
     private void ClearBindings() { foreach (var action in _unwire) action(); _unwire.Clear(); }
-    private async void Go(string screen)
+    private async void Go(string screen) => await GoCoreAsync(screen, useCurrentFilter: false);
+
+    private async void GoWithFilter(string screen) => await GoCoreAsync(screen, useCurrentFilter: true);
+
+    private async Task GoCoreAsync(string screen, bool useCurrentFilter)
     {
+        var keepAcceptedSearch = _keepAcceptedSearch;
+        var preserveFilter = useCurrentFilter || keepAcceptedSearch;
+        var sameScreen = string.Equals(_screen, screen, StringComparison.Ordinal);
+        if (!preserveFilter || sameScreen) SaveCurrentViewPosition();
+        _keepAcceptedSearch = false;
+        if (_screen is ("Inicio" or "Biblioteca") && (!preserveFilter || sameScreen)) _screenFilters[_screen] = _filter;
+        if (_screen == "Ajustes" && _settingsCategory == "personalization" && screen != "Ajustes")
+            DiscardControllerAppearanceDraft();
         CancelSteamTrailerPreview(stopAnyTrailer: true);
         _trophyLibraryGames = null; _trophyLibraryProgress = null;
         if (_searchOpen) Dismiss();
-        if (!_keepAcceptedSearch) _filter = _filter with { Search = "" };
-        _keepAcceptedSearch = false;
+        if (preserveFilter)
+        {
+            _screenFilters[screen] = _filter;
+            _viewPositions.Remove(screen);
+        }
+        else if (screen is ("Inicio" or "Biblioteca") && _screenFilters.TryGetValue(screen, out var savedFilter))
+            _filter = savedFilter;
+        else
+            _filter = _filter with { Search = "" };
+        _pendingViewPosition = !preserveFilter && _viewPositions.TryGetValue(screen, out var position) ? position : null;
+        if (_pendingViewPosition is { } pendingPosition) _filter = pendingPosition.Filter;
         if (_screen == "Navegador" && screen != "Navegador") ReleaseControllerBrowser();
         if (_screen == "Tiendas" && screen != "Tiendas") _storefrontView?.ReleaseBrowserViews();
         if (screen == "Ajustes" && _screen != "Ajustes")
@@ -590,7 +641,8 @@ public sealed partial class ControllerWindow : Window
         _trophyPagingFocus = 0; _achievementPage = false; _achievementFromHome = false; _achievementFromTrophyLibrary = false;
         if (screen != "Logros") { _focusedTrophyGame = null; _restoreTrophyFocus = false; }
         _downloadSelectorOpen = false;
-        _screen = screen; _detail = null; _page = 0;
+        _screen = screen; _detail = null; _page = _pendingViewPosition?.Page ?? 0;
+        _lastSignature = "";
         if (screen == "Tiendas") { Render(); _storefrontView?.ActivatePresentation(); if (_storefrontView is not null) await Safe(() => _storefrontView.OpenAsync(_storefrontView.SelectedProvider)); return; }
         if (screen == "Navegador") { Mouse.OverrideCursor = Cursors.None; Render(); ActivateControllerBrowser(); return; }
         Render();
@@ -642,6 +694,7 @@ public sealed partial class ControllerWindow : Window
                 }
             }
             _games = result.ToList();
+            RestorePendingViewPosition();
             var signature = ControllerCompatibilityFilterForCurrentScreen + "|" + string.Join("|", result.Select(g => $"{g.Id}:{g.Title}:{g.IsFavorite}:{g.PlaytimeSeconds}:{string.Join(',', g.Copies.Select(c => c.Id + c.InstallState))}"));
             if (_games.Count > 0 && signature == _lastSignature && _body.Children.Count > 0) return;
             _lastSignature = signature;
@@ -650,7 +703,7 @@ public sealed partial class ControllerWindow : Window
         catch (Exception error)
         {
             _body.Children.Clear(); _body.Children.Add(RawText(LocalizationService.Translate(error.Message)));
-            _body.Children.Add(Button("Limpiar filtros", () => { _filter = new("current", "Biblioteca"); Go("Biblioteca"); }));
+            _body.Children.Add(Button("Limpiar filtros", () => { _filter = new("current", "Biblioteca"); GoWithFilter("Biblioteca"); }));
             _body.Children.Add(Button("Ajustes", () => Go("Ajustes"))); FocusFirst(_body); Fail(error);
         }
         finally { if (generation == _generation) _refreshing = false; }
@@ -673,7 +726,52 @@ public sealed partial class ControllerWindow : Window
         }));
     }
 
-    private string CurrentScrollKey => _achievementPage ? $"{_screen}:achievements:{_detail?.Id}" : _detail is not null ? $"{_screen}:detail:{_detail.Id}" : _screen;
+    private string CurrentScrollKey => _achievementPage ? $"{_screen}:achievements:{_detail?.Id}" : _detail is not null ? $"{_screen}:detail:{_detail.Id}" : _screen is "Inicio" or "Biblioteca" ? $"{_screen}:{_filter.Id}:{_filter.Search}" : _screen;
+
+    private void SaveCurrentViewPosition()
+    {
+        if (_screen is not ("Inicio" or "Biblioteca") || _detail is not null || _achievementPage) return;
+        var games = GetVisibleGames(_screen);
+        var focusedIndex = games.FindIndex(game => game.Id == _focusedGame);
+        _viewPositions[_screen] = new(
+            focusedIndex >= 0 ? games[focusedIndex].StableId : null,
+            focusedIndex,
+            _page,
+            _bodyScroll.VerticalOffset,
+            _filter);
+    }
+
+    private void RestorePendingViewPosition()
+    {
+        if (_pendingViewPosition is not { } position || _screen is not ("Inicio" or "Biblioteca")) return;
+        _pendingViewPosition = null;
+        var games = GetVisibleGames(_screen);
+        if (games.Count == 0) { _focusedGame = null; _page = 0; return; }
+        var index = position.StableGameId is null
+            ? -1
+            : games.FindIndex(game => string.Equals(game.StableId, position.StableGameId, StringComparison.OrdinalIgnoreCase));
+        if (index < 0 && position.PreviousIndex >= 0) index = Math.Min(position.PreviousIndex, games.Count - 1);
+        if (index >= 0)
+        {
+            _focusedGame = games[index].Id;
+            _page = _screen == "Biblioteca" ? index / LibraryPageSize : 0;
+        }
+        else _page = Math.Clamp(position.Page, 0, Math.Max(0, (games.Count - 1) / (_screen == "Inicio" ? 12 : LibraryPageSize)));
+        _viewScrollOffsets[CurrentScrollKey] = Math.Max(0, position.ScrollOffset);
+    }
+
+    private List<Game> GetVisibleGames(string screen)
+    {
+        if (screen == "Inicio")
+        {
+            var recent = _games.OrderByDescending(game => game.LastPlayedAtUtc.HasValue)
+                .ThenByDescending(game => game.LastPlayedAtUtc)
+                .ThenByDescending(game => game.PlaytimeSeconds)
+                .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase);
+            return ControllerHomeLayoutService.OrderForHome(recent, _pinnedHomeGamesJson, 11).ToList();
+        }
+        return _games;
+    }
 
     private void ScheduleAccessibilityAppearance()
     {
@@ -740,7 +838,7 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Ofertas") { RenderControllerStore(); return; }
         if (_screen == "Descargas") { RenderDownloads(); return; }
         if (_screen == "Capturas") { RenderPersonalCaptures(); return; }
-        var games = home ? _games.OrderByDescending(g => g.LastPlayedAtUtc.HasValue).ThenByDescending(g => g.LastPlayedAtUtc).ThenByDescending(g => g.PlaytimeSeconds).ThenBy(g => g.Title).Take(11).ToList() : _games;
+        var games = home ? GetVisibleGames("Inicio") : _games;
         var pageSize = home ? 12 : LibraryPageSize;
         var pageCount = Math.Max(1, (games.Count + pageSize - 1) / pageSize);
         _page = Math.Clamp(_page, 0, pageCount - 1);
@@ -778,7 +876,7 @@ public sealed partial class ControllerWindow : Window
                 ? "No hay juegos que coincidan"
                 : "No hay juegos compatibles para este filtro."));
             _body.Children.Add(Button("Biblioteca completa", () => Go("Biblioteca")));
-            _body.Children.Add(Button("Limpiar filtros", () => { _filter = new("current", "Biblioteca"); Go("Biblioteca"); }));
+            _body.Children.Add(Button("Limpiar filtros", () => { _filter = new("current", "Biblioteca"); GoWithFilter("Biblioteca"); }));
             _body.Children.Add(Button("Revisar juegos en el escritorio", () => _desktop(0)));
             if (libraryFilterButton is not null)
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
@@ -795,7 +893,7 @@ public sealed partial class ControllerWindow : Window
         Panel row = _screen == "Inicio" ? new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10 + coverExpansion, 12, 10 + coverExpansion, 12 + coverExpansion) } : new UniformGrid { Columns = LibraryColumns, Rows = LibraryRows, Margin = new Thickness(8, 5, 8, 15) };
         foreach (var game in games.Skip(_page * pageSize).Take(pageSize))
         {
-            var card = RawButton(game.Title, () => { _detail = game; _vm.SelectLibraryGameCommand.Execute(game); Render(); });
+            var card = RawButton(game.Title, () => { SaveCurrentViewPosition(); _detail = game; _vm.SelectLibraryGameCommand.Execute(game); Render(); });
             LauncherLess.Desktop.Presentation.ConsoleComponents.StyleCardButton(card, !home && UsesModernConsolePresentation);
             card.Padding = new Thickness(home ? 5 : 4); card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             if (!home) { card.Margin = new Thickness(4); card.VerticalContentAlignment = VerticalAlignment.Stretch; }
@@ -900,6 +998,7 @@ public sealed partial class ControllerWindow : Window
         var target = current?.Copies.FirstOrDefault(c => c.Id == copy.Id);
         if (current is null || target is null) throw new InvalidOperationException("La copia ha cambiado. Actualiza la biblioteca.");
         CancelSteamTrailerPreview(stopAnyTrailer: true);
+        if (_detail is null) SaveCurrentViewPosition();
         _vm.SelectedGame = current; _vm.SelectedGameCopy = target; _launching = true;
         try { await _vm.LaunchGameCommand.ExecuteAsync(); _notice.Text = _vm.StatusMessage; }
         finally { _launching = false; }
@@ -1012,16 +1111,16 @@ public sealed partial class ControllerWindow : Window
             }; panel.Children.Add(sort);
             LauncherLess.Desktop.Presentation.ConsoleComponents.StyleComboBox(sort, UsesModernConsolePresentation);
             ControllerFilter Read() => current with { Provider = providers.SelectedValue as string ?? current.Provider, CollectionId = category.SelectedItem is SidebarCollection c && c.Id != 0 ? c.Id : null, Favorites = fav.IsChecked == true, Installed = installed.IsChecked == true, Hidden = hidden.IsChecked == true, Sort = sort.SelectedValue as string ?? current.Sort };
-            panel.Children.Add(Button("Aplicar", () => { _filter = Read(); Dismiss(); Go("Biblioteca"); }));
-            panel.Children.Add(Button("Guardar como…", () => { var preset = Read(); Dismiss(); Keyboard("Nombre del filtro", preset.Name, name => _ = Safe(async () => { if (name.Length is < 1 or > 80) throw new InvalidOperationException("El nombre debe tener entre 1 y 80 caracteres."); var saved = preset with { Id = Guid.NewGuid().ToString("N"), Name = name }; presets.Add(saved); await _library.SavePresetsAsync(presets); _filter = saved; await _store.SetPreferenceAsync("controller.lastPreset", saved.Id); Go("Biblioteca"); })); }));
+            panel.Children.Add(Button("Aplicar", () => { _filter = Read(); Dismiss(); GoWithFilter("Biblioteca"); }));
+            panel.Children.Add(Button("Guardar como…", () => { var preset = Read(); Dismiss(); Keyboard("Nombre del filtro", preset.Name, name => _ = Safe(async () => { if (name.Length is < 1 or > 80) throw new InvalidOperationException("El nombre debe tener entre 1 y 80 caracteres."); var saved = preset with { Id = Guid.NewGuid().ToString("N"), Name = name }; presets.Add(saved); await _library.SavePresetsAsync(presets); _filter = saved; await _store.SetPreferenceAsync("controller.lastPreset", saved.Id); GoWithFilter("Biblioteca"); })); }));
             foreach (var preset in presets)
             {
-                var row = new WrapPanel(); row.Children.Add(RawAsyncButton(preset.Name, async () => { _filter = preset; await _store.SetPreferenceAsync("controller.lastPreset", preset.Id); Dismiss(); Go("Biblioteca"); }));
+                var row = new WrapPanel(); row.Children.Add(RawAsyncButton(preset.Name, async () => { _filter = preset; await _store.SetPreferenceAsync("controller.lastPreset", preset.Id); Dismiss(); GoWithFilter("Biblioteca"); }));
                 row.Children.Add(AsyncButton("Actualizar", async () => { var index = presets.FindIndex(p => p.Id == preset.Id); presets[index] = Read() with { Id = preset.Id, Name = preset.Name }; await _library.SavePresetsAsync(presets); Dismiss(); Filters(); }));
                 row.Children.Add(Button("Renombrar", () => { Dismiss(); Keyboard("Nombre del filtro", preset.Name, name => _ = Safe(async () => { if (name.Length is < 1 or > 80) return; var index = presets.FindIndex(p => p.Id == preset.Id); presets[index] = preset with { Name = name }; await _library.SavePresetsAsync(presets); Filters(); })); }));
                 row.Children.Add(AsyncButton("Eliminar", async () => { presets.Remove(preset); await _library.SavePresetsAsync(presets); Dismiss(); Filters(); })); panel.Children.Add(row);
             }
-            panel.Children.Add(Button("Limpiar filtros", () => { _filter = new("current", "Biblioteca"); Dismiss(); Go("Biblioteca"); })); ShowModal(panel);
+            panel.Children.Add(Button("Limpiar filtros", () => { _filter = new("current", "Biblioteca"); Dismiss(); GoWithFilter("Biblioteca"); })); ShowModal(panel);
         });
     }
 
@@ -1247,14 +1346,35 @@ public sealed partial class ControllerWindow : Window
             Dismiss();
             ShowFullDescription(game.Title, description.Length > 0 ? description : LocalizationService.Translate("Descripción no disponible."));
         }));
-        panel.Children.Add(Button("Ver ficha y copias", () => { Dismiss(); _detail = game; Render(); }));
+        panel.Children.Add(Button("Ver ficha y copias", () => { Dismiss(); SaveCurrentViewPosition(); _detail = game; Render(); }));
         panel.Children.Add(AsyncButton(game.IsFavorite ? "Quitar favorito" : "Añadir favorito", async () => { _vm.SelectedGame = game; await _vm.ToggleFavoriteCommand.ExecuteAsync(); Dismiss(); await ReloadAsync(); }));
         panel.Children.Add(AsyncButton(game.IsHidden ? "Mostrar" : "Ocultar", async () => { _vm.SelectedGame = game; await _vm.ToggleHiddenCommand.ExecuteAsync(); Dismiss(); await ReloadAsync(); }));
+        if (_pinnedHomeGameIds.Contains(game.StableId ?? "", StringComparer.OrdinalIgnoreCase))
+        {
+            panel.Children.Add(AsyncButton("Quitar de Inicio", async () => await UpdatePinnedHomeGamesAsync(game.StableId!, toggle: true)));
+            panel.Children.Add(AsyncButton("Mover hacia arriba en Inicio", async () => await UpdatePinnedHomeGamesAsync(game.StableId!, direction: -1)));
+            panel.Children.Add(AsyncButton("Mover hacia abajo en Inicio", async () => await UpdatePinnedHomeGamesAsync(game.StableId!, direction: 1)));
+        }
+        else if (game.StableId is { Length: 32 })
+            panel.Children.Add(AsyncButton("Fijar en Inicio", async () => await UpdatePinnedHomeGamesAsync(game.StableId, toggle: true)));
         panel.Children.Add(Button("Editar en escritorio", () => { _vm.SelectedGame = game; _desktop(0); _vm.EditGameCommand.Execute(null); }));
         foreach (var copy in game.Copies.Where(copy => copy.IsInstalled))
             panel.Children.Add(AsyncButton(LocalizationService.Translate("Uninstall · ") + copy.DisplayLabel,
                 async () => await ShowUninstallConfirmationAsync(game, copy)));
         ShowActionMenu(panel, anchor ?? System.Windows.Input.Keyboard.FocusedElement as FrameworkElement);
+    }
+
+    private async Task UpdatePinnedHomeGamesAsync(string stableId, bool toggle = false, int direction = 0)
+    {
+        var current = ControllerHomeLayoutService.ReadPinnedGameIds(_pinnedHomeGamesJson);
+        var updated = toggle
+            ? ControllerHomeLayoutService.TogglePinned(current, stableId)
+            : ControllerHomeLayoutService.MovePinned(current, stableId, direction);
+        _pinnedHomeGamesJson = ControllerHomeLayoutService.SerializePinnedGameIds(updated);
+        await _store.SetPreferenceAsync(ControllerHomeLayoutService.PinnedGamesPreference, _pinnedHomeGamesJson);
+        _pinnedHomeGameIds = ControllerHomeLayoutService.ReadPinnedGameIds(_pinnedHomeGamesJson);
+        Dismiss();
+        if (_screen == "Inicio") { _lastSignature = ""; await ReloadAsync(); }
     }
 
     private void ShowDetailUninstallOptions(Game game, IReadOnlyList<GameCopy> installedCopies)
@@ -1435,7 +1555,7 @@ public sealed partial class ControllerWindow : Window
             return;
         }
         if (_detail is not null) { _detail = null; Render(); return; }
-        if (!string.IsNullOrWhiteSpace(_filter.Search)) { Go("Biblioteca"); return; }
+        if (!string.IsNullOrWhiteSpace(_filter.Search)) { _filter = _filter with { Search = "" }; GoWithFilter("Biblioteca"); return; }
         if (_screen != "Inicio") Go("Inicio"); else QuickMenu();
     }
     private void KeyInput(object sender, KeyEventArgs e)
@@ -1472,7 +1592,7 @@ public sealed partial class ControllerWindow : Window
         }
         if (action is ControllerAction.Next or ControllerAction.Previous && _modal is null)
         {
-        var screens = NavigationSections; var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : screens.Length - 1)) % screens.Length]); return;
+        var screens = _navigationOrder.ToArray(); var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : screens.Length - 1)) % screens.Length]); return;
         }
         if (_screen == "Tiendas" && _modal is null && _storefrontView is not null
             && !(IsNavigationButton(System.Windows.Input.Keyboard.FocusedElement) && _storefrontView.ControllerToolbar))
@@ -1575,9 +1695,19 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Down)
         { if (_screen == "Navegador") { _browserToolbarMode = true; FocusBrowserToolbar(); }
           else FocusFirst(_screen == "Tiendas" ? _storefrontRoot : _screen == "Ofertas" ? _storeRoot : _body); return; }
-        var navigation = NavigationSections.Select(name => _navButtons[name]).Concat(_utilities.Children.OfType<Button>()).Where(button => button.IsVisible && button.IsEnabled).ToArray();
+        var navigation = _navigationOrder.Select(name => _navButtons[name]).Concat(_utilities.Children.OfType<Button>()).Where(button => button.IsVisible && button.IsEnabled).ToArray();
         var index = Array.IndexOf(navigation, focused);
         if (index >= 0) navigation[(index + (action == ControllerAction.Left ? navigation.Length - 1 : 1)) % navigation.Length].Focus();
+    }
+
+    private void ApplyNavigationOrder(IReadOnlyList<string> order)
+    {
+        if (_navigationItems is not Panel panel || _navButtons.Count == 0) return;
+        var normalized = ControllerNavigationOrder.Normalize(ControllerNavigationOrder.Serialize(order), NavigationSections);
+        _navigationOrder = normalized;
+        panel.Children.Clear();
+        foreach (var section in normalized)
+            if (_navButtons.TryGetValue(section, out var button)) panel.Children.Add(button);
     }
     private void UpdateControllerHints(bool browser = false)
     {

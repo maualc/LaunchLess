@@ -131,6 +131,7 @@ public sealed partial class ControllerWindow
             _background.BeginAnimation(OpacityProperty, null);
             _background.Visibility = Visibility.Collapsed;
             _background.Opacity = 0;
+            _localBackground.Visibility = Visibility.Collapsed;
             _scrim.Opacity = 0;
             _artworkScrim.Opacity = 0;
             _ambientBackground.Visibility = Visibility.Collapsed;
@@ -143,6 +144,7 @@ public sealed partial class ControllerWindow
         if (offerDetail && mode == "game") mode = "ambient";
         var showingGameArtwork = (_detail is not null || (home && _focusedGame.HasValue))
             && _background.Source is not null && mode == "game";
+        var showingLocalArtwork = mode == "local" && _localBackground.Source is not null;
         var coveredByBrowser = _screen is "Navegador" or "Tiendas";
         var showArtwork = !coveredByBrowser && showingGameArtwork;
         _background.Visibility = showArtwork ? Visibility.Visible : Visibility.Collapsed;
@@ -156,14 +158,46 @@ public sealed partial class ControllerWindow
         else
         {
             _background.Opacity = _detail is not null ? .96 : 1;
-            _scrim.Opacity = _detail is not null ? .42 : 1;
+            _scrim.Opacity = ApplyBackgroundShading(_detail is not null ? .42 : 1);
             _artworkScrim.Opacity = _previewArtworkPresentation.Scrim;
         }
-        var showAmbient = !showArtwork && !coveredByBrowser && mode != "solid";
+        var showLocalArtwork = !coveredByBrowser && !showArtwork && showingLocalArtwork;
+        _localBackground.Visibility = showLocalArtwork ? Visibility.Visible : Visibility.Collapsed;
+        if (showLocalArtwork)
+        {
+            _localBackground.Opacity = _detail is not null ? .96 : 1;
+            _scrim.Opacity = ApplyBackgroundShading(_detail is not null ? .55 : .42);
+            _artworkScrim.Opacity = 0;
+            ApplyLocalBackgroundFraming();
+        }
+        var showAmbient = !showArtwork && !showLocalArtwork && !coveredByBrowser && mode != "solid";
         _ambientBackground.Opacity = _ambientIntensity switch { "subtle" => .62, "intense" => 1, _ => .82 };
         _ambientBackground.Visibility = showAmbient ? Visibility.Visible : Visibility.Collapsed;
         _ambientVisual.SetPlaybackEnabled(showAmbient && MotionEnabled && _accessibilitySettings.AnimateBackground
             && !_accessibilitySettings.HighContrast && !SystemParameters.HighContrast && IsActive && WindowState != WindowState.Minimized);
+    }
+
+    private double BackgroundShadingMultiplier => _backgroundShading switch
+    {
+        "none" => 0,
+        "soft" => .5,
+        "strong" => 1.35,
+        _ => 1
+    };
+
+    private double ApplyBackgroundShading(double opacity) => Math.Clamp(opacity * BackgroundShadingMultiplier, 0, 1);
+
+    private void ApplyLocalBackgroundFraming()
+    {
+        if (_localBackground.ActualWidth <= 0 || _localBackground.ActualHeight <= 0) return;
+        var zoom = double.Parse(NormalizeBackgroundZoom(_localBackgroundZoom), System.Globalization.CultureInfo.InvariantCulture);
+        var x = double.Parse(NormalizeBackgroundOffset(_localBackgroundX), System.Globalization.CultureInfo.InvariantCulture);
+        var y = double.Parse(NormalizeBackgroundOffset(_localBackgroundY), System.Globalization.CultureInfo.InvariantCulture);
+        var transform = new TransformGroup();
+        transform.Children.Add(new ScaleTransform(zoom, zoom));
+        transform.Children.Add(new TranslateTransform(x * _localBackground.ActualWidth, y * _localBackground.ActualHeight));
+        _localBackground.RenderTransformOrigin = new Point(.5, .5);
+        _localBackground.RenderTransform = transform;
     }
 
     private void StopAmbientBackground() => _ambientVisual.Dispose();

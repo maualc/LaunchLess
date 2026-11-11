@@ -669,6 +669,7 @@ public sealed partial class ControllerWindow
     private void OpenGameAchievements(Game game, GameCopy copy, bool fromHome)
     {
         CancelSteamTrailerPreview(stopAnyTrailer: true);
+        SaveCurrentViewPosition();
         _detail = game;
         _achievementCopyId = copy.Id;
         _achievementFromHome = fromHome;

@@ -90,6 +90,7 @@ public sealed partial class LibraryStore(string databasePath)
                              FROM ProfileCollections c JOIN ProfileGameCollections gc
                                ON gc.ProfileId=c.ProfileId AND gc.CollectionId=c.Id
                              WHERE gc.GameId = g.Id AND c.ProfileId=$profile), '')
+                   ,g.StableId
             FROM Games g
             LEFT JOIN ProfileGameState personal ON personal.GameId=g.Id AND personal.ProfileId=$profile
             WHERE ($filter = 'includingHidden' OR ($filter = 'hidden' AND COALESCE(personal.IsHidden,g.IsHidden) = 1) OR ($filter <> 'hidden' AND COALESCE(personal.IsHidden,g.IsHidden) = 0))
@@ -1048,7 +1049,7 @@ public sealed partial class LibraryStore(string databasePath)
                ) AS recent) AS LastPlayed,
                COALESCE((SELECT group_concat(c.Name, ', ') FROM ProfileCollections c
                          JOIN ProfileGameCollections gc ON gc.ProfileId=c.ProfileId AND gc.CollectionId = c.Id
-                         WHERE gc.GameId = g.Id AND c.ProfileId=$profile), '')
+                         WHERE gc.GameId = g.Id AND c.ProfileId=$profile), ''), g.StableId
         FROM Games g LEFT JOIN ProfileGameState personal ON personal.GameId=g.Id AND personal.ProfileId=$profile
         """;
 
@@ -1069,7 +1070,7 @@ public sealed partial class LibraryStore(string databasePath)
                     reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
                     reader.GetString(4), reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6),
                     reader.GetString(7), reader.GetInt64(8) == 1, reader.GetInt64(9) == 1,
-                    reader.GetInt64(10), lastPlayed, reader.GetString(12)));
+                    reader.GetInt64(10), lastPlayed, reader.GetString(12)) { StableId = reader.IsDBNull(13) ? null : reader.GetString(13) });
             }
         }
 

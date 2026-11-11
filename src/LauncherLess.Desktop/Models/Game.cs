@@ -26,6 +26,7 @@ public sealed record Game(
     public string? MetadataIconPath { get; init; }
     public string? MetadataLogoPath { get; init; }
     public MetadataImagePresentation MetadataBackgroundPresentation { get; init; } = MetadataImagePresentation.Standard;
+    public string? StableId { get; init; }
     public string? LogoSource => MetadataLogoPath is { } metadataLogo && File.Exists(metadataLogo)
         ? metadataLogo
         : GameArtworkResolver.SteamLibraryLogo(SteamAppId);

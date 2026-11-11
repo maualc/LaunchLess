@@ -4300,4 +4300,53 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="T_e66cc8a26ab788ffdfe8" xml:space="preserve"><value>This profile cannot be deleted while one of its games is running.</value></data>
   <data name="T_5ee57fe26202ce19129a" xml:space="preserve"><value>This profile does not have a valid avatar image.</value></data>
   <data name="T_7087b20f9d273fa1d35e" xml:space="preserve"><value>The avatar location is invalid.</value></data>
+  <data name="T_00dbe8e47596a7470128" xml:space="preserve"><value>Console customization</value></data>
+  <data name="T_5d72b128940170e642c6" xml:space="preserve"><value>Palette, background, framing, and navigation order.</value></data>
+  <data name="T_75e5a053ca04639d5953" xml:space="preserve"><value>Save customization</value></data>
+  <data name="T_0788badb0dd6a2934dd8" xml:space="preserve"><value>Save all appearance changes previewed for this profile.</value></data>
+  <data name="T_db47c23bfe75a1f207fe" xml:space="preserve"><value>Cancel preview</value></data>
+  <data name="T_77c724a73d9ead65681a" xml:space="preserve"><value>Restore all values this profile had when customization was opened.</value></data>
+  <data name="T_5570157e43ed6a9d637a" xml:space="preserve"><value>Local background</value></data>
+  <data name="T_1670d5f475d472a4470b" xml:space="preserve"><value>Use an image from this device. LauncherLess reads the file without changing it.</value></data>
+  <data name="T_2c65b4169961a2b81f00" xml:space="preserve"><value>Console background</value></data>
+  <data name="T_3a2a2c752a3f00b2390a" xml:space="preserve"><value>Choose game artwork, an animated background, a solid color, or your local image.</value></data>
+  <data name="T_cedeec88f5e5a49944bb" xml:space="preserve"><value>Local image</value></data>
+  <data name="T_01f86c88c70b59e21229" xml:space="preserve"><value>Choose which background appears on Home.</value></data>
+  <data name="T_3cff1563314c3abd11c7" xml:space="preserve"><value>Choose the animated design used when no game or local image is shown.</value></data>
+  <data name="T_5e2b7ccf4e609ac5debc" xml:space="preserve"><value>Background shading</value></data>
+  <data name="T_b8d92d65b9ccfe7dd2bf" xml:space="preserve"><value>Darken the image so titles, prompts, and actions remain readable.</value></data>
+  <data name="T_9e3fc69d0d9cdcd53245" xml:space="preserve"><value>None</value></data>
+  <data name="T_9a8b857c1fd966677423" xml:space="preserve"><value>Framing · zoom</value></data>
+  <data name="T_ada704d140ac3e3f83d1" xml:space="preserve"><value>Zoom the local image while preserving its proportions.</value></data>
+  <data name="T_5e1636c027f9f6ac83ef" xml:space="preserve"><value>100%</value></data>
+  <data name="T_1248423c0f830a13654e" xml:space="preserve"><value>110%</value></data>
+  <data name="T_3d72d44bd2f33ff04cc5" xml:space="preserve"><value>125%</value></data>
+  <data name="T_de357c517a53b21e0f27" xml:space="preserve"><value>150%</value></data>
+  <data name="T_20ab8e257962429d42cb" xml:space="preserve"><value>Framing · left</value></data>
+  <data name="T_8e1e541b294696e132ec" xml:space="preserve"><value>Framing · up</value></data>
+  <data name="T_2896fc0ce7c903f18419" xml:space="preserve"><value>Framing · down</value></data>
+  <data name="T_0116651ffbf9eab56868" xml:space="preserve"><value>Framing · right</value></data>
+  <data name="T_b4d590998ba520e237c7" xml:space="preserve"><value>Share the surface palette and accent color with desktop.</value></data>
+  <data name="T_50b49688b4445b923a06" xml:space="preserve"><value>Console surfaces</value></data>
+  <data name="T_8e0f59ff8848b2136fdd" xml:space="preserve"><value>Choose the palette used for menus, cards, and panels.</value></data>
+  <data name="T_34c350eb62fdc0058147" xml:space="preserve"><value>Choose the color used for selection, focus, and actions.</value></data>
+  <data name="T_4a87a2a99a50670e7e43" xml:space="preserve"><value>Focus style</value></data>
+  <data name="T_0a64bf45c3e3200b9a07" xml:space="preserve"><value>Choose a visible frame or a colored background for the selected control.</value></data>
+  <data name="T_ee3a294a0592c477c3af" xml:space="preserve"><value>Focus indicator color</value></data>
+  <data name="T_f4ea4ca397a77470ba66" xml:space="preserve"><value>Turn off transitions and background movement. Windows settings are also respected.</value></data>
+  <data name="T_e87827ac046735e73ec6" xml:space="preserve"><value>Animation when entering Console</value></data>
+  <data name="T_60f05f23ed6af19b6420" xml:space="preserve"><value>Show the controller animation when entering from desktop.</value></data>
+  <data name="T_382bb0e41d9796b4100b" xml:space="preserve"><value>Navigation order</value></data>
+  <data name="T_95d3f5bd1cf6dcfe02e7" xml:space="preserve"><value>Reorder Console screens for this profile.</value></data>
+  <data name="T_7cc4f5f4b87923147619" xml:space="preserve"><value>Customization saved for this profile.</value></data>
+  <data name="T_6ee2d2dbbe04b991e6d7" xml:space="preserve"><value>Select background image</value></data>
+  <data name="T_192c574b7504d6390f8e" xml:space="preserve"><value>The image could not be opened. Use a PNG, JPG, or BMP under 64 MB and 100 megapixels.</value></data>
+  <data name="T_f7cc7b875b076e43473a" xml:space="preserve"><value>Changes are previewed and saved with the rest of the customization.</value></data>
+  <data name="T_288b1261021983a60ca4" xml:space="preserve"><value>Move up</value></data>
+  <data name="T_f4f52c0586c8ed84fda7" xml:space="preserve"><value>Move down</value></data>
+  <data name="T_e45b2dee9e5e32e760b4" xml:space="preserve"><value>Unpin from Home</value></data>
+  <data name="T_ed8e8234b68066739a76" xml:space="preserve"><value>Move up on Home</value></data>
+  <data name="T_f1b9f85cda0ee54fb550" xml:space="preserve"><value>Move down on Home</value></data>
+  <data name="T_c8f6fc09f5c87d9630f8" xml:space="preserve"><value>Pin to Home</value></data>
+  <data name="T_ae19ec80c92d36903f62" xml:space="preserve"><value>Choose which display shows Console.</value></data>
 </root>

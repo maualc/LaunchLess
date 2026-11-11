@@ -7,6 +7,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Automation;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
 
 namespace LauncherLess.Desktop;
@@ -603,11 +604,21 @@ public sealed partial class ControllerWindow
 
     private async Task ManageLocalProfilesAsync()
     {
+        DiscardControllerAppearanceDraft();
         var manager = new LocalProfilesWindow(this, _store);
         manager.ShowDialog();
         if (!manager.ProfileChanged || _closed) return;
 
         CancelSteamTrailerPreview(stopAnyTrailer: true);
+        _focusedGame = null;
+        _detail = null;
+        _achievementPage = false;
+        _page = 0;
+        _lastSignature = "";
+        _pendingViewPosition = null;
+        _viewPositions.Clear();
+        _viewScrollOffsets.Clear();
+        _screenFilters.Clear();
         _vm.SelectedGameCopy = null;
         _vm.SelectedGame = null;
         await AppearancePaletteService.LoadAsync(_store);
@@ -620,9 +631,9 @@ public sealed partial class ControllerWindow
         _consoleIconColor = NormalizeConsoleIconColor(await _store.GetPreferenceAsync("controller.appearance.iconColor"));
         _consoleGridSize = NormalizeConsoleGrid(await _store.GetPreferenceAsync("controller.library.gridSize"));
         var savedAmbientMode = await _store.GetPreferenceAsync("controller.background.mode");
-        _ambientMode = savedAmbientMode is "ambient" or "solid" ? savedAmbientMode : "game";
-        _homeBackgroundMode = await _store.GetPreferenceAsync(HomeBackgroundPreferenceKey) is { } homeMode
-            && homeMode is "game" or "ambient" or "solid" ? homeMode : _ambientMode;
+        _ambientMode = NormalizeConsoleBackgroundMode(savedAmbientMode, allowLocal: true);
+        _homeBackgroundMode = NormalizeConsoleBackgroundMode(
+            await _store.GetPreferenceAsync(HomeBackgroundPreferenceKey), allowLocal: true, fallback: _ambientMode);
         _ambientIntensity = await _store.GetPreferenceAsync("controller.background.intensity") switch
         {
             "subtle" => "subtle", "intense" => "intense", _ => "normal"
@@ -631,10 +642,25 @@ public sealed partial class ControllerWindow
         {
             "none" => 0, "reduced" => .5, _ => 1
         };
+        _ambientStyle = ConsoleAmbientBackground.NormalizeStyle(await _store.GetPreferenceAsync(ConsoleAmbientBackground.PreferenceKey));
+        _ambientVisual.StyleId = _ambientStyle;
+        _backgroundShading = NormalizeBackgroundShading(await _store.GetPreferenceAsync("controller.background.shading"));
+        _localBackgroundPath = await _store.GetPreferenceAsync("controller.background.localImage") ?? "";
+        _localBackgroundZoom = NormalizeBackgroundZoom(await _store.GetPreferenceAsync("controller.background.localZoom"));
+        _localBackgroundX = NormalizeBackgroundOffset(await _store.GetPreferenceAsync("controller.background.localX"));
+        _localBackgroundY = NormalizeBackgroundOffset(await _store.GetPreferenceAsync("controller.background.localY"));
+        _localBackgroundImage = await LoadConsoleBackgroundImageAsync(_localBackgroundPath);
+        _localBackground.Source = _localBackgroundImage;
+        _pinnedHomeGamesJson = await _store.GetPreferenceAsync(ControllerHomeLayoutService.PinnedGamesPreference) ?? "[]";
+        _pinnedHomeGameIds = ControllerHomeLayoutService.ReadPinnedGameIds(_pinnedHomeGamesJson);
+        _navigationOrder = ControllerNavigationOrder.Normalize(await _store.GetPreferenceAsync(ControllerAppearancePreferences.NavigationOrderPreference), NavigationSections);
+        ApplyNavigationOrder(_navigationOrder);
         _labels = NormalizeControllerLabels(await _store.GetPreferenceAsync("controller.labels"));
         var last = await _store.GetPreferenceAsync("controller.lastPreset");
         _filter = (await _library.PresetsAsync()).FirstOrDefault(preset => preset.Id == last)
             ?? new ControllerFilter("current", "Biblioteca");
+        _screenFilters["Inicio"] = _filter;
+        _screenFilters["Biblioteca"] = _filter;
         ApplyConsolePalette();
         ApplyAccessibilityAppearance();
         _input.NavigationRepeat = _accessibilitySettings.NavigationRepeat;

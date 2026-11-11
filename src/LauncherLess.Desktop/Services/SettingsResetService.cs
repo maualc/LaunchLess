@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services.Media;
 
 namespace LauncherLess.Desktop.Services;
@@ -54,8 +55,17 @@ public sealed class SettingsResetService(LibraryStore store)
         ["controller.appearance.iconColor"] = "white",
         ["controller.library.gridSize"] = "balanced",
         ["controller.background.mode"] = "game",
+        ["controller.background.homeMode"] = "game",
+        ["controller.background"] = ConsoleAmbientBackground.DefaultStyle,
         ["controller.background.intensity"] = "normal",
         ["controller.background.particles"] = "normal",
+        ["controller.background.shading"] = "normal",
+        ["controller.background.localImage"] = "",
+        ["controller.background.localZoom"] = "1",
+        ["controller.background.localX"] = "0",
+        ["controller.background.localY"] = "0",
+        ["controller.navigation.order"] = "[\"Inicio\",\"Biblioteca\",\"Logros\",\"Ofertas\",\"Tiendas\",\"Descargas\",\"Capturas\",\"Navegador\",\"Perfil\",\"Ajustes\"]",
+        ["controller.home.pinnedGames"] = "[]",
         ["controller.labels"] = "automatic",
         [ConsoleAccessibilitySettings.TextScaleKey] = "100",
         [ConsoleAccessibilitySettings.BoldTextKey] = "false",
