@@ -100,6 +100,7 @@ internal static partial class Program
         if (args.Contains("--sync")) return RunIsolatedCheckGroup("sync", RunSyncChecksAsync);
         if (args.Contains("--local-session")) return RunIsolatedCheckGroup("local sessions", RunLocalSessionChecksAsync);
         if (args.Contains("--media")) return RunIsolatedCheckGroup("media", RunMediaChecksAsync);
+        if (args.Contains("--audio")) return RunIsolatedCheckGroup("audio", RunAudioChecksAsync);
         if (args.Contains("--discovery-news"))
         {
             try { RunDiscoveryNewsChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} discovery and news checks."); return 0; }
