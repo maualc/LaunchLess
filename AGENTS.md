@@ -36,7 +36,9 @@
 
 - Pedir confirmación al usuario antes de ejecutar cualquier commit. Preparar los cambios y mostrar un resumen concreto antes de solicitarla.
 - No interpretar una petición de investigar, planificar o implementar como autorización para hacer commits.
-- Escribir asuntos concretos en inglés, centrados en el cambio funcional principal y la superficie afectada; evitar asuntos genéricos como `Update app`, `Fix issues` o `Changes`, y no incluir detalles auxiliares que no describan el propósito principal.
+- Escribir asuntos concretos y específicos en inglés que identifiquen el comportamiento o recurso cambiado y la superficie donde aparece; incluir el proveedor o flujo cuando ayude a distinguir el cambio.
+- Preferir la estructura `<verbo> <elemento concreto> <superficie>` y describir un resultado observable. Por ejemplo: `Show Steam screenshots and IGDB trailer previews in Console`.
+- Evitar títulos amplios que puedan describir muchos cambios, como `Improve Console game media presentation`, además de `Update app`, `Fix issues` y `Changes`. No añadir detalles accesorios que no expliquen el propósito principal.
 - No usar prefijos como `feat:` o `fix:` a no ser que se pida.
 
 ## Plan reservado para la versión 1.0.0: plataformas, Conexiones e imágenes

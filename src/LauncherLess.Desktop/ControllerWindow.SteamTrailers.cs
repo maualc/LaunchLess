@@ -3,6 +3,7 @@ using LauncherLess.Desktop.Services.Media;
 using System.Windows.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 
 namespace LauncherLess.Desktop;
 
@@ -43,7 +44,24 @@ public sealed partial class ControllerWindow
         var sameSelection = _steamTrailerPreviewGame?.Id == game.Id
             && _steamTrailerPreviewCopy?.Id == copy?.Id;
         CancelSteamTrailerPreview(stopAnyTrailer: !sameSelection);
-        if (_closed || _steamTrailerPlayback is null || copy is null
+        if (_closed) return;
+
+        var hasSteamCopy = game.Copies.Any(item => !item.IsRetired
+            && string.Equals(item.Store, "Steam", StringComparison.Ordinal));
+        if (_detail is not null && !hasSteamCopy)
+        {
+            if (_mediaGalleryService is null || _youtubeTrailerEmbed is null) return;
+            _steamTrailerPreviewGame = game;
+            _steamTrailerPreviewCopy = copy;
+            var generation = _steamTrailerPreviewGeneration;
+            var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_discoveryCancellation.Token);
+            _steamTrailerPreviewCancellation = cancellation;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+                _ = PlayIgdbTrailerPreviewAsync(game, copy, generation, cancellation.Token)));
+            return;
+        }
+
+        if (_steamTrailerPlayback is null || copy is null || _detail is null && _screen != "Inicio"
             || !string.Equals(copy.Store, "Steam", StringComparison.Ordinal)) return;
         _steamTrailerPreviewGame = game;
         _steamTrailerPreviewCopy = copy;
@@ -70,6 +88,67 @@ public sealed partial class ControllerWindow
         _steamTrailerPreviewCopy = null;
         try { cancellation?.Cancel(); } catch (ObjectDisposedException) { }
         _steamTrailerPlayback?.StopTrailerStream(previewOnly: !stopAnyTrailer);
+        _youtubeTrailerEmbed?.Stop();
+    }
+
+    private async Task PlayIgdbTrailerPreviewAsync(Game game, GameCopy? copy, int generation,
+        CancellationToken cancellationToken)
+    {
+        bool IsStillSelected() => generation == _steamTrailerPreviewGeneration && _detail?.Id == game.Id
+            && _detailPlayCopyId == copy?.Id && _screen is "Inicio" or "Biblioteca";
+        try
+        {
+            var embed = _youtubeTrailerEmbed;
+            var gallery = _mediaGalleryService;
+            if (embed is null || gallery is null || !IsStillSelected()) return;
+            if (!await embed.HasConsentAsync(cancellationToken))
+            {
+                if (IsStillSelected()) _notice.Text = LocalizationService.TranslateKey("YouTubeConsentConsole");
+                return;
+            }
+            if (!embed.HasApiKey)
+            {
+                if (IsStillSelected()) _notice.Text = LocalizationService.TranslateKey("YouTubeKeyMissingConsole");
+                return;
+            }
+
+            var candidates = await gallery.GetIgdbTrailerCandidatesAsync(game.Id, copy?.Id,
+                MediaRequestTrigger.Selection, cancellationToken);
+            if (!IsStillSelected() || candidates.Count == 0) return;
+            var selected = await embed.FindEmbeddableCandidateAsync(candidates, cancellationToken);
+            if (!IsStillSelected() || selected is null || _detailTrailerHost is not { } host) return;
+            await embed.PlayAsync(selected, host, IsTrailerHostMostlyVisible(), cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        catch (MediaPolicyDeniedException) { }
+        catch (YouTubeConsentRequiredException)
+        {
+            if (IsStillSelected()) _notice.Text = LocalizationService.TranslateKey("YouTubeConsentConsole");
+        }
+        catch (YouTubeApiKeyRequiredException)
+        {
+            if (IsStillSelected()) _notice.Text = LocalizationService.TranslateKey("YouTubeKeyMissingConsole");
+        }
+        catch (InvalidOperationException) when (IsStillSelected()) { }
+        catch (Exception)
+        {
+            if (IsStillSelected()) _notice.Text = LocalizationService.TranslateKey("YouTubeTrailerEmbedFailed");
+        }
+    }
+
+    private bool IsTrailerHostMostlyVisible()
+    {
+        if (_detailTrailerHost is not { IsVisible: true } host || host.ActualWidth < 200 || host.ActualHeight < 200)
+            return false;
+        var viewport = Descendants(_bodyScroll).OfType<ScrollContentPresenter>().FirstOrDefault(item => item.IsVisible);
+        if (viewport is null || viewport.ActualWidth <= 0 || viewport.ActualHeight <= 0) return false;
+        try
+        {
+            var bounds = host.TransformToAncestor(viewport).TransformBounds(new Rect(new Point(), host.RenderSize));
+            var visible = Rect.Intersect(bounds, new Rect(0, 0, viewport.ActualWidth, viewport.ActualHeight));
+            return !visible.IsEmpty && visible.Width * visible.Height > bounds.Width * bounds.Height * .5;
+        }
+        catch (InvalidOperationException) { return false; }
     }
 
     private async void SteamTrailerPreviewTimer_Tick(object? sender, EventArgs e)
@@ -80,7 +159,7 @@ public sealed partial class ControllerWindow
         var generation = _steamTrailerPreviewGeneration;
         bool IsStillSelected() => generation == _steamTrailerPreviewGeneration && (_detail is not null
             ? _detail.Id == game.Id && _detailPlayCopyId == copy.Id
-            : (_screen is "Inicio" or "Biblioteca") && _focusedGame == game.Id);
+            : _screen == "Inicio" && _focusedGame == game.Id);
         try
         {
             var settings = await _vm.MediaPolicy.LoadAsync(_discoveryCancellation.Token);

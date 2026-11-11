@@ -16,6 +16,7 @@ public sealed class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProv
 {
     private const string AuthEndpoint = "https://id.twitch.tv/oauth2/token";
     private const string GamesEndpoint = "https://api.igdb.com/v4/games";
+    private const string GameVideosEndpoint = "https://api.igdb.com/v4/game_videos";
     private const int MaxResponseBytes = 8 * 1024 * 1024;
     private static readonly TimeSpan MaxAutomaticRetryAfter = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
@@ -82,7 +83,7 @@ public sealed class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProv
             || gameId <= 0)
             throw new InvalidDataException("La asociación IGDB de esta galería no es válida.");
 
-        using var document = await QueryGamesAsync(
+        using var document = await QueryAsync(GamesEndpoint,
             $"fields id,screenshots.id,screenshots.image_id; where id = {gameId}; limit 1;", cancellationToken);
         if (document.RootElement.GetArrayLength() == 0) return Array.Empty<MediaCandidate>();
         var game = document.RootElement[0];
@@ -107,10 +108,45 @@ public sealed class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProv
         return candidates;
     }
 
+    public async Task<IReadOnlyList<MediaCandidate>> FindVideoCandidatesAsync(
+        MediaQueryContext context, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!string.Equals(context.Provider, "IGDB", StringComparison.Ordinal)
+            || !long.TryParse(context.ExternalProductId, NumberStyles.None, CultureInfo.InvariantCulture, out var gameId)
+            || gameId <= 0)
+            throw new InvalidDataException("La asociación IGDB de este vídeo no es válida.");
+
+        using var document = await QueryAsync(GameVideosEndpoint,
+            $"fields id,game,name,video_id; where game = {gameId}; limit 30;", cancellationToken);
+        if (document.RootElement.ValueKind != JsonValueKind.Array) return Array.Empty<MediaCandidate>();
+
+        var candidates = new List<MediaCandidate>(Math.Min(12, document.RootElement.GetArrayLength()));
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var video in document.RootElement.EnumerateArray())
+        {
+            if (GetReferenceId(video, "game") != context.ExternalProductId) continue;
+            var videoId = GetString(video, "video_id");
+            if (!YouTubeTrailerService.TryNormalizeVideoId("https://youtu.be/" + videoId, out videoId)
+                || !seen.Add(videoId)) continue;
+
+            var name = new string(GetString(video, "name").Where(character => !char.IsControl(character)).ToArray()).Trim();
+            if (name.Length > 180) name = name[..180];
+            candidates.Add(new MediaCandidate(GameMediaKind.Trailer, "IGDB", context.ExternalProductId,
+                videoId, YouTubeTrailerService.CreateWatchUri(videoId), candidates.Count,
+                name.Length == 0 ? null : name));
+            if (candidates.Count == 12) break;
+        }
+        return candidates;
+    }
+
     private async Task<JsonDocument> QueryGamesAsync(string query, CancellationToken cancellationToken)
+        => await QueryAsync(GamesEndpoint, query, cancellationToken);
+
+    private async Task<JsonDocument> QueryAsync(string endpoint, string query, CancellationToken cancellationToken)
     {
         var token = await GetAccessTokenAsync(cancellationToken);
-        using var request = new HttpRequestMessage(HttpMethod.Post, GamesEndpoint);
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
         request.Headers.Add("Client-ID", _tokenClientId ?? throw new MetadataProviderException(MetadataProviderFailure.MissingCredentials, "Configura el Client ID y el Client Secret de IGDB para buscar en línea."));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Content = new StringContent(query, Encoding.UTF8, "text/plain");
@@ -316,6 +352,15 @@ public sealed class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProv
     {
         if (!element.TryGetProperty("id", out var value)) return string.Empty;
         if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var numeric)) return numeric.ToString(CultureInfo.InvariantCulture);
+        return value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
+    }
+
+    private static string GetReferenceId(JsonElement element, string property)
+    {
+        if (!element.TryGetProperty(property, out var value)) return string.Empty;
+        if (value.ValueKind == JsonValueKind.Object) return GetId(value);
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var numeric))
+            return numeric.ToString(CultureInfo.InvariantCulture);
         return value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
     }
 

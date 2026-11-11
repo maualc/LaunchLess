@@ -33,7 +33,7 @@ public partial class MainWindow
         {
             _controllerWindow?.Close(); _viewModel.NavigateCommand.Execute(page);
         }, OpenTrustedOfferFromController, _storefrontView, playEntryAnimation, _mediaGalleryService, _personalMediaCatalog,
-            _videoPlaybackService, _steamTrailerPlaybackService);
+            _videoPlaybackService, _steamTrailerPlaybackService, _youtubeTrailerEmbedService);
         _controllerWindow.Closed += (_, _) =>
         {
             _controllerWindow = null;

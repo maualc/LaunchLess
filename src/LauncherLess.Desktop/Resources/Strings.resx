@@ -4484,25 +4484,26 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="YouTubeSearchEmpty" xml:space="preserve"><value>No videos were found.</value></data>
   <data name="YouTubeSearchFailed" xml:space="preserve"><value>YouTube search could not be completed. Check your key, quota and connection.</value></data>
   <data name="YouTubeKeyTitle" xml:space="preserve"><value>YouTube Data API key</value></data>
-  <data name="YouTubeKeyDescription" xml:space="preserve"><value>Optional: provide your own YouTube Data API key to search. It is encrypted for your Windows account and sent to Google only when you search.</value></data>
+  <data name="YouTubeKeyDescription" xml:space="preserve"><value>Required for YouTube search and for checking whether IGDB videos can be embedded and are not marked Made for Kids. Your key is encrypted for your Windows account and sent to Google only for these checks or a search.</value></data>
   <data name="YouTubeKeyConfigured" xml:space="preserve"><value>A key is saved on this PC.</value></data>
-  <data name="YouTubeKeyMissing" xml:space="preserve"><value>No key is saved; direct video links still work.</value></data>
-  <data name="YouTubeKeyMissingPrompt" xml:space="preserve"><value>Save a YouTube Data API key in Media settings to search. Open settings now?</value></data>
-  <data name="YouTubeKeyMissingConsole" xml:space="preserve"><value>Save a YouTube Data API key in desktop Media settings to search.</value></data>
+  <data name="YouTubeKeyMissing" xml:space="preserve"><value>No key is saved; direct video links still work, but search and IGDB trailer playback need a key.</value></data>
+  <data name="YouTubeKeyMissingPrompt" xml:space="preserve"><value>Save a YouTube Data API key in Media settings to search and verify IGDB trailers. Open settings now?</value></data>
+  <data name="YouTubeKeyMissingConsole" xml:space="preserve"><value>Save a YouTube Data API key in desktop Media settings to verify and play IGDB trailers.</value></data>
   <data name="YouTubeKeySaveFailed" xml:space="preserve"><value>The key could not be saved or removed.</value></data>
   <data name="YouTubeRemoveKey" xml:space="preserve"><value>Remove key</value></data>
-  <data name="YouTubePrivacyTitle" xml:space="preserve"><value>YouTube search terms and privacy</value></data>
-  <data name="YouTubePrivacyText" xml:space="preserve"><value>LauncherLess uses YouTube API Services for this optional search. When you search, the game title and your API key are sent to Google; Google also receives connection information under its privacy policy. The key is encrypted for your Windows account on this PC. Search results are held in memory only while selecting a video. A video link you enter manually is saved with the game until you remove it.&#10;&#10;You may remove the key, revoke search consent and remove a game's selected link in LauncherLess. This does not delete data from YouTube; use YouTube to manage that data. Opening a video uses your browser and YouTube's service, which may use cookies and show ads. LauncherLess does not request your YouTube password.&#10;&#10;By choosing Agree and enable, you agree to the YouTube Terms of Service and this notice.</value></data>
+  <data name="YouTubePrivacyTitle" xml:space="preserve"><value>YouTube features terms and privacy</value></data>
+  <data name="YouTubePrivacyText" xml:space="preserve"><value>LauncherLess uses YouTube API Services for optional search and to check whether IGDB-listed videos can be embedded and are not marked Made for Kids. A search sends the game title and your API key to Google; an IGDB trailer check sends the video IDs and your API key. Google also receives connection information under its privacy policy. The key is encrypted for your Windows account on this PC. Search results and video status are kept in memory only. A YouTube link you enter manually is saved with its game until you remove it.&#10;&#10;When an embedded player loads, YouTube receives basic connection and playback context data to show the player and determine whether the video can play. Playback may send additional data, use cookies, and show ads. A player may start automatically only when most of it is visible. You may remove the key and revoke this consent in LauncherLess. This does not delete data from YouTube; use YouTube to manage that data. LauncherLess does not request your YouTube password.&#10;&#10;By choosing Agree and enable, you agree to the YouTube Terms of Service and this notice.</value></data>
   <data name="YouTubeTermsLink" xml:space="preserve"><value>YouTube Terms of Service</value></data>
   <data name="YouTubeGooglePrivacyLink" xml:space="preserve"><value>Google Privacy Policy</value></data>
   <data name="YouTubeConsentAgree" xml:space="preserve"><value>Agree and enable</value></data>
   <data name="YouTubeConsentReview" xml:space="preserve"><value>Review terms and privacy</value></data>
-  <data name="YouTubeConsentRevoke" xml:space="preserve"><value>Disable YouTube search</value></data>
-  <data name="YouTubeConsentEnabled" xml:space="preserve"><value>YouTube search consent is enabled.</value></data>
-  <data name="YouTubeConsentDisabled" xml:space="preserve"><value>Review and accept the notice before using YouTube search.</value></data>
-  <data name="YouTubeConsentRequired" xml:space="preserve"><value>Review and accept the YouTube terms and privacy notice in Media settings before searching.</value></data>
-  <data name="YouTubeConsentConsole" xml:space="preserve"><value>Review and accept the YouTube terms and privacy notice in desktop Media settings before searching.</value></data>
-  <data name="YouTubeConsentSaveFailed" xml:space="preserve"><value>The search consent setting could not be saved.</value></data>
+  <data name="YouTubeConsentRevoke" xml:space="preserve"><value>Disable YouTube features</value></data>
+  <data name="YouTubeConsentEnabled" xml:space="preserve"><value>YouTube features consent is enabled.</value></data>
+  <data name="YouTubeConsentDisabled" xml:space="preserve"><value>Review and accept the notice before using YouTube search or IGDB trailer playback.</value></data>
+  <data name="YouTubeConsentRequired" xml:space="preserve"><value>Review and accept the YouTube terms and privacy notice in Media settings before using YouTube features.</value></data>
+  <data name="YouTubeConsentConsole" xml:space="preserve"><value>Review and accept the YouTube terms and privacy notice in desktop Media settings before showing IGDB trailers.</value></data>
+  <data name="YouTubeTrailerEmbedFailed" xml:space="preserve"><value>The IGDB trailer could not be verified or played. Check your IGDB credentials, YouTube key, quota and connection.</value></data>
+  <data name="YouTubeConsentSaveFailed" xml:space="preserve"><value>The YouTube consent setting could not be saved.</value></data>
   <data name="YouTubeTrailerSet" xml:space="preserve"><value>Set or edit link</value></data>
   <data name="YouTubeTrailerOpen" xml:space="preserve"><value>Open in YouTube</value></data>
   <data name="YouTubeTrailerClear" xml:space="preserve"><value>Remove link</value></data>

@@ -72,8 +72,12 @@ public sealed partial class ControllerWindow
             var target = e.NewFocus as DependencyObject;
             while (target is not null && target != _root)
             {
-                if (target is Control control && control is ListBoxItem or ButtonBase or ComboBox or TextBoxBase or PasswordBox or Slider or ListBox)
-                { control.FocusVisualStyle = null; MoveConsoleFocus(control); return; }
+                if (target is FrameworkElement element && element.Focusable)
+                {
+                    if (element is Control control) control.FocusVisualStyle = null;
+                    MoveConsoleFocus(element);
+                    return;
+                }
                 target = VisualTreeHelper.GetParent(target);
             }
             _focusTarget = null; _consoleFocus.Visibility = Visibility.Collapsed;

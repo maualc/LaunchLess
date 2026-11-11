@@ -80,6 +80,7 @@ public sealed class MediaGalleryService : IDisposable
     private readonly MediaCatalogService _catalog;
     private readonly SteamStoreScreenshotProvider _steam;
     private readonly IgdbMetadataProvider _igdb;
+    private readonly IGameMediaProvider _igdbVideos;
 
     public MediaGalleryService(LibraryStore store, MediaPolicyService policy, MediaWorkQueue jobs,
         SteamStoreScreenshotProvider steam, IgdbMetadataProvider igdb)
@@ -90,6 +91,14 @@ public sealed class MediaGalleryService : IDisposable
         _steam = steam ?? throw new ArgumentNullException(nameof(steam));
         _igdb = igdb ?? throw new ArgumentNullException(nameof(igdb));
         _catalog = new MediaCatalogService(store, policy, jobs);
+        _igdbVideos = new IgdbGameVideoProvider(_igdb);
+    }
+
+    public async Task<IReadOnlyList<MediaCandidate>> GetIgdbTrailerCandidatesAsync(long gameId, long? copyId,
+        MediaRequestTrigger trigger, CancellationToken cancellationToken = default)
+    {
+        var context = await _catalog.CaptureQueryAsync(gameId, copyId, "IGDB", cancellationToken);
+        return await _catalog.FindCandidatesAsync(context, _igdbVideos, GameMediaKind.Trailer, trigger, cancellationToken);
     }
 
     public async Task<MediaGalleryLoadResult> GetCachedAsync(long gameId, CancellationToken cancellationToken = default)
@@ -257,5 +266,11 @@ public sealed class MediaGalleryService : IDisposable
     {
         _steam.Dispose();
         _igdb.Dispose();
+    }
+
+    private sealed class IgdbGameVideoProvider(IgdbMetadataProvider provider) : IGameMediaProvider
+    {
+        public Task<IReadOnlyList<MediaCandidate>> FindCandidatesAsync(MediaQueryContext context,
+            CancellationToken cancellationToken) => provider.FindVideoCandidatesAsync(context, cancellationToken);
     }
 }

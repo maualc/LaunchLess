@@ -32,6 +32,7 @@ public sealed partial class ControllerWindow : Window
     private readonly PersonalMediaCatalogService? _personalMediaCatalog;
     private readonly VideoPlaybackService? _videoPlayback;
     private readonly SteamTrailerPlaybackService? _steamTrailerPlayback;
+    private readonly YouTubeTrailerEmbedService? _youtubeTrailerEmbed;
     private readonly ControllerLibraryService _library;
     private readonly ControllerInputService _input;
     private readonly Action<int> _desktop;
@@ -40,7 +41,7 @@ public sealed partial class ControllerWindow : Window
     private readonly DockPanel _shell = new() { Margin = new Thickness(40, 22, 40, 18), Visibility = Visibility.Hidden };
     private readonly StackPanel _body = new();
     private readonly StackPanel _libraryPager = new() { HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
-    private readonly ScrollViewer _bodyScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    private readonly ScrollViewer _bodyScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly Grid _contentHost = new();
     private readonly Grid _storefrontRoot = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(-32, 0, -32, -18) };
     private readonly StorefrontBrowserView? _storefrontView;
@@ -114,14 +115,14 @@ public sealed partial class ControllerWindow : Window
     private Game? _detail;
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly CancellationTokenSource _discoveryCancellation = new();
-    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false, MediaGalleryService? mediaGalleryService = null, PersonalMediaCatalogService? personalMediaCatalog = null, VideoPlaybackService? videoPlayback = null, SteamTrailerPlaybackService? steamTrailerPlayback = null)
+    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false, MediaGalleryService? mediaGalleryService = null, PersonalMediaCatalogService? personalMediaCatalog = null, VideoPlaybackService? videoPlayback = null, SteamTrailerPlaybackService? steamTrailerPlayback = null, YouTubeTrailerEmbedService? youtubeTrailerEmbed = null)
     {
         _storefrontView = storefronts;
-        _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store); _mediaGalleryService = mediaGalleryService; _personalMediaCatalog = personalMediaCatalog; _videoPlayback = videoPlayback; _steamTrailerPlayback = steamTrailerPlayback;
+        _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store); _mediaGalleryService = mediaGalleryService; _personalMediaCatalog = personalMediaCatalog; _videoPlayback = videoPlayback; _steamTrailerPlayback = steamTrailerPlayback; _youtubeTrailerEmbed = youtubeTrailerEmbed;
         InitializeControllerAudioIntegration();
         if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged += PersonalMediaCatalogChanged;
         if (_personalMediaCatalog is not null) _personalCaptureThumbnails = new PersonalMediaThumbnailService(store);
-        Closed += (_, _) => { if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged -= PersonalMediaCatalogChanged; DisposeSteamTrailerPreview(); _videoPlayback?.Close(); };
+        Closed += (_, _) => { if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged -= PersonalMediaCatalogChanged; DisposeSteamTrailerPreview(); _youtubeTrailerEmbed?.Stop(); _videoPlayback?.Close(); };
         InitializeSteamTrailerPreview();
         _vm.MediaPolicy.Changed += MediaPolicy_Changed;
         _vm.MediaJobs.JobsChanged += MediaJobs_Changed;
@@ -796,8 +797,7 @@ public sealed partial class ControllerWindow : Window
     {
         _achievementSummaryCancellation?.Cancel();
         _libraryPager.HorizontalAlignment = HorizontalAlignment.Right;
-        _bodyScroll.VerticalScrollBarVisibility = _screen == "Biblioteca" ? ScrollBarVisibility.Disabled
-            : _screen == "Perfil" ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
+        _bodyScroll.VerticalScrollBarVisibility = _screen == "Biblioteca" ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden;
         ApplyConsoleShellPresentation();
         ClearBindings(); _body.Children.Clear(); _covers.Clear(); _consoleNewsPanel = null;
         _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
@@ -1006,7 +1006,7 @@ public sealed partial class ControllerWindow : Window
     private void Preview(Game game)
     {
         PreviewGame(game);
-        if (_detail is null && (_screen is "Inicio" or "Biblioteca"))
+        if (_detail is null && _screen == "Inicio")
             ScheduleSteamTrailerPreview(game, game.Copies.FirstOrDefault(copy => copy.Store == "Steam"));
     }
     private async Task LaunchAsync(Game game, GameCopy copy)
@@ -1603,7 +1603,7 @@ public sealed partial class ControllerWindow : Window
             Render();
             return;
         }
-        if (_detail is not null) { _detail = null; Render(); return; }
+        if (_detail is not null) { CancelSteamTrailerPreview(stopAnyTrailer: true); _detail = null; Render(); return; }
         if (!string.IsNullOrWhiteSpace(_filter.Search)) { _filter = _filter with { Search = "" }; GoWithFilter("Biblioteca"); return; }
         if (_screen != "Inicio") Go("Inicio"); else QuickMenu();
     }
@@ -1614,6 +1614,12 @@ public sealed partial class ControllerWindow : Window
         if (_searchOpen && HandleInlineSearchKey(e)) return;
         if (_screen == "Tiendas" && _modal is null) { if (e.Key == Key.F11) { Close(); e.Handled = true; } return; }
         if (_screen == "Navegador" && _modal is null && HandleBrowserPhysicalKey(e)) return;
+        if (e.Key == Key.Up && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement screenshot
+            && ReturnHomeScreenshotFocusToActions(screenshot))
+        { e.Handled = true; Mouse.OverrideCursor = null; return; }
+        if (e.Key is Key.Left or Key.Right && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement screenshotCard
+            && MoveHomeScreenshotFocus(screenshotCard, e.Key == Key.Right))
+        { e.Handled = true; Mouse.OverrideCursor = null; return; }
         if (System.Windows.Input.Keyboard.FocusedElement is Button && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
         {
             Input(e.Key switch { Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down, Key.Left => ControllerAction.Left, _ => ControllerAction.Right }); Mouse.OverrideCursor = null; e.Handled = true; return;
@@ -1668,6 +1674,9 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Search && _modal is null) { Search(); return; }
         if (action == ControllerAction.Context && _modal is null) { if (_screen is ("Inicio" or "Biblioteca") && _focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game); return; }
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
+        if (_modal is null && action == ControllerAction.Up && ReturnHomeScreenshotFocusToActions(focused)) return;
+        if (_modal is null && (action is ControllerAction.Left or ControllerAction.Right)
+            && MoveHomeScreenshotFocus(focused, action == ControllerAction.Right)) return;
         if (_modal is null && _screen == "Perfil" && HandleConsoleProfileDirectionalInput(focused, action)) return;
         if (_modal is null && focused is Button { Tag: long } cover && _screen == "Biblioteca" && action is ControllerAction.Left or ControllerAction.Right)
         {

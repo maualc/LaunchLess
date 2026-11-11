@@ -15,6 +15,7 @@ public partial class MainWindow
     private PersonalMediaCatalogService? _personalMediaCatalog;
     private VideoPlaybackService? _videoPlaybackService;
     private SteamTrailerPlaybackService? _steamTrailerPlaybackService;
+    private YouTubeTrailerEmbedService? _youtubeTrailerEmbedService;
     private PersonalCapturesView? _personalCapturesView;
     private TabItem? _personalCapturesTab;
     private Button? _personalCapturesNavigationButton;
@@ -25,6 +26,8 @@ public partial class MainWindow
         _videoPlaybackService = new VideoPlaybackService(_viewModel.Audio);
         _steamTrailerPlaybackService = new SteamTrailerPlaybackService(_store, _viewModel.MediaPolicy,
             _viewModel.MediaJobs, _videoPlaybackService);
+        _youtubeTrailerEmbedService = new YouTubeTrailerEmbedService(_store, _viewModel.MediaPolicy,
+            System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_store.DatabasePath))!);
         _personalCapturesView = new PersonalCapturesView(_store, _personalMediaCatalog, PlayPersonalVideoAsync);
         _personalCapturesTab = new TabItem { Content = _personalCapturesView };
         MainPages.Items.Add(_personalCapturesTab);
@@ -110,6 +113,8 @@ public partial class MainWindow
         DisposeAudioIntegration();
         _steamTrailerPlaybackService?.Dispose();
         _steamTrailerPlaybackService = null;
+        _youtubeTrailerEmbedService?.Dispose();
+        _youtubeTrailerEmbedService = null;
         _videoPlaybackService?.Dispose();
         _videoPlaybackService = null;
         if (_personalCapturesView is not null)

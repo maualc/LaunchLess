@@ -23,7 +23,7 @@ namespace LauncherLess.Desktop;
 
 public partial class MainWindow : Window
 {
-    private const double GalleryLoadAheadDistance = 360;
+    private const string RepositoryUrl = "https://github.com/maualc/LauncherLess";
     private const double MaxConnectionContentWidth = 1200;
     private const double TwoColumnConnectionBreakpoint = 1000;
     private readonly MainViewModel _viewModel;
@@ -1899,6 +1899,9 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch (Exception error) { DialogService.Show(this, error.Message, "No se pudo restaurar la copia", AppDialogButtons.OK, AppDialogKind.Warning); }
     }
+
+    private void OpenRepository_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo(RepositoryUrl) { UseShellExecute = true });
 
     private void MinimizeWindow_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
     private void MaximizeWindow_Click(object sender, RoutedEventArgs e)

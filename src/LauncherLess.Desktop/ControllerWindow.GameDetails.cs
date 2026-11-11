@@ -17,6 +17,7 @@ namespace LauncherLess.Desktop;
 
 public sealed partial class ControllerWindow
 {
+    private static readonly ConnectionLogoGeometryConverter HomeStoreLogoGeometryConverter = new();
     private readonly GameInstallService _gameInstall;
     private CancellationTokenSource? _achievementSummaryCancellation;
     private long? _detailPlayCopyId;
@@ -27,6 +28,8 @@ public sealed partial class ControllerWindow
     private bool _restoreHomeAchievementFocus;
     private bool _restoreDetailAchievementFocus;
     private Button? _detailPrimaryButton;
+    private Button? _homePrimaryActionButton;
+    private Button? _homeAchievementButton;
     private string[] _previewArtworkCandidates = [];
     private int _previewArtworkCandidateIndex = -1;
     private Game? _previewGame;
@@ -55,12 +58,14 @@ public sealed partial class ControllerWindow
 
         if (!home) { CancelHomeScreenshots(); return; }
         _homeInfo.Children.Clear();
+        _homePrimaryActionButton = null;
+        _homeAchievementButton = null;
         var logoHeight = Height < 900 ? 66 : Math.Clamp(Height * .12, 70, 130);
         var gameLogo = ResolveArtwork(game.LogoSource, 700);
         if (gameLogo is not null)
             _homeInfo.Children.Add(new Image { Source = CropLogoTransparency(gameLogo), Stretch = Stretch.Uniform, Height = logoHeight, MaxWidth = Width * .48, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) });
         else _homeInfo.Children.Add(RawText(game.Title, 42));
-        _homeInfo.Children.Add(RawText(game.SourcesLabel + " · " + game.PlaytimeLabel, 20));
+        _homeInfo.Children.Add(HomeSourceAndPlaytime(game));
 
         var playCopy = ChoosePlayCopy(game);
         if (playCopy is not null)
@@ -79,10 +84,12 @@ public sealed partial class ControllerWindow
             var actions = new WrapPanel();
             actions.Children.Add(play);
             actions.Children.Add(MoreActionsButton(game));
+            _homePrimaryActionButton = play;
             _homeInfo.Children.Add(actions);
         }
 
         var summary = CreateAchievementSummary(game, true);
+        _homeAchievementButton = summary.Children.OfType<Button>().FirstOrDefault();
         if (Height < 900) summary.Margin = new Thickness(0);
         _homeInfo.Children.Add(summary);
         ScheduleHomeScreenshots(game);
@@ -96,6 +103,45 @@ public sealed partial class ControllerWindow
             _restoreHomeAchievementFocus = false;
             FocusFirst(summary);
         }
+    }
+
+    private UIElement HomeSourceAndPlaytime(Game game)
+    {
+        var line = RawText("", 20);
+        var copies = game.Copies.GroupBy(copy => copy.DisplayLabel, StringComparer.Ordinal).Select(group => group.First()).ToArray();
+        for (var index = 0; index < copies.Length; index++)
+        {
+            if (index > 0) line.Inlines.Add(new Run(" · "));
+            if (HomeStoreLogo(copies[index].Store) is { } logo)
+                line.Inlines.Add(new InlineUIContainer(logo) { BaselineAlignment = BaselineAlignment.Center });
+            line.Inlines.Add(new Run(copies[index].DisplayLabel));
+        }
+        if (copies.Length > 0) line.Inlines.Add(new Run(" · "));
+        line.Inlines.Add(new Run(game.PlaytimeLabel));
+        return line;
+    }
+
+    private static UIElement? HomeStoreLogo(string store)
+    {
+        var asset = store switch
+        {
+            "Steam" => "steam",
+            "Epic" => "epicgames",
+            "GOG" => "gogdotcom",
+            "EA" => "ea",
+            "Ubisoft" => "ubisoft",
+            "Rockstar" => "rockstargames",
+            _ => null
+        };
+        if (asset is null) return null;
+        var value = HomeStoreLogoGeometryConverter.Convert(asset, typeof(Geometry), null!, CultureInfo.CurrentCulture);
+        if (value is not Geometry geometry) return null;
+        return new Viewbox
+        {
+            Width = 21, Height = 21, Margin = new Thickness(0, 0, 6, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new System.Windows.Shapes.Path { Data = geometry, Fill = Brushes.White, Stretch = Stretch.Uniform }
+        };
     }
 
     private void BackgroundImageFailed(object? sender, ExceptionRoutedEventArgs e) => SetNextPreviewArtwork();

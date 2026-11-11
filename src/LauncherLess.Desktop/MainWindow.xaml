@@ -620,7 +620,14 @@
             </Button>
             <Button x:Name="CloseWindowButton" Style="{StaticResource CloseWindowButton}" ToolTip="{loc:Loc Key=T_aeccae342e4bd0a70ded}" Click="CloseWindow_Click"><Path Data="M0,0 L10,10 M10,0 L0,10" Width="10" Height="10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1" /></Button>
           </StackPanel>
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Image Source="Assets/Brand/launcherless-logo.png" Width="22" Height="22" Stretch="Uniform" Margin="0,0,7,0" SnapsToDevicePixels="True" /><TextBlock Text="LauncherLess" Foreground="{DynamicResource TextBrush}" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" /></StackPanel>
+          <Button x:Name="RepositoryButton" Style="{StaticResource WindowCaptionButton}" Width="Auto" Height="36" Padding="8,0" Cursor="Hand"
+                  HorizontalAlignment="Left" VerticalAlignment="Center" ToolTip="Abrir el repositorio de LauncherLess en GitHub"
+                  AutomationProperties.Name="Abrir el repositorio de LauncherLess en GitHub" Click="OpenRepository_Click">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Image Source="Assets/Brand/launcherless-logo.png" Width="22" Height="22" Stretch="Uniform" Margin="0,0,7,0" SnapsToDevicePixels="True" />
+              <TextBlock Text="LauncherLess" Foreground="{DynamicResource TextBrush}" FontWeight="Bold" FontSize="12" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
         </DockPanel>
         <DockPanel Grid.Row="1" LastChildFill="False">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,18,0">

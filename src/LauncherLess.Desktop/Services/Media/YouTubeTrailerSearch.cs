@@ -7,12 +7,12 @@ using System.Text.Json;
 namespace LauncherLess.Desktop.Services.Media;
 
 public sealed record YouTubeTrailerCandidate(string VideoId, string Title, string Channel);
-public sealed class YouTubeConsentRequiredException() : InvalidOperationException("YouTube search consent is required.");
+public sealed class YouTubeConsentRequiredException() : InvalidOperationException("YouTube feature consent is required.");
 
 // Results are suggestions only: the user reviews and selects a video before opening it.
 public sealed class YouTubeTrailerSearch(LibraryStore store, MediaPolicyService policy, HttpClient? client = null)
 {
-    public const string ConsentPreference = "media.youtube.apiConsent.v1";
+    public const string ConsentPreference = "media.youtube.apiConsent.v2";
     private const int MaximumResponseBytes = 512 * 1024;
     private static readonly HttpClient DefaultClient = new(new HttpClientHandler { AllowAutoRedirect = false })
         { Timeout = Timeout.InfiniteTimeSpan };
