@@ -741,8 +741,10 @@ internal static partial class Program
             }
             var scopeOption = ControllerDescendants(window).OfType<System.Windows.Controls.Button>().Single(button => Equals(button.Tag, "selector-option-" + scopeId));
             scopeOption.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent)); await Task.Delay(350);
-            Check(ControllerDescendants(summaryPanel).OfType<System.Windows.Controls.Grid>().Count(grid => grid.RowDefinitions.Count == 2 && grid.ColumnDefinitions.Count == 2) == 1,
-                "Cambiar el alcance reemplaza las estadísticas sin duplicar bloques");
+            var activityMetricGridCount = ControllerDescendants(summaryPanel).OfType<System.Windows.Controls.Grid>()
+                .Count(grid => grid.RowDefinitions.Count >= 2 && grid.ColumnDefinitions.Count == 2);
+            Check(activityMetricGridCount == 1,
+                $"Cambiar el alcance reemplaza las estadísticas sin duplicar bloques (grids: {activityMetricGridCount})");
             scopeRow.Focus(); inputAction.Invoke(window, [ControllerAction.Down]); await Task.Delay(50);
             Check(System.Windows.Input.Keyboard.FocusedElement is FrameworkElement profileFocus
                 && Equals(profileFocus.Tag, "profile:choose-image"),
