@@ -31,8 +31,9 @@ internal static partial class Program
         await library.SqlAsync("""
             INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Remote','Windows','steam://run/100','2026-01-01');
             INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) VALUES(1,1,'Steam','100','steam://run/100');
-            INSERT INTO Collections(Id,Name) VALUES(1,'A, B');
             """);
+        var profileId = await library.Store.GetActiveLocalProfileIdAsync();
+        await library.SqlAsync($"INSERT INTO ProfileCollections(Id,ProfileId,Name) VALUES(1,'{profileId}','A, B');");
         await library.Store.SaveGameDetailsAsync(new(1,"Edited","Windows","co-op",true,false,[1],["Another"]));
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Store='Steam' AND ExternalId='100' AND LaunchTarget='steam://run/100';") == 1
             && await library.ScalarAsync("SELECT COUNT(*) FROM GameCopies;") == 1, "Editar datos remotos conserva la identidad sin crear copias locales");

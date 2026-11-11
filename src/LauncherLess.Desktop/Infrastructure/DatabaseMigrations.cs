@@ -1,11 +1,12 @@
 using Microsoft.Data.Sqlite;
 using System.Collections.Concurrent;
+using System.Globalization;
 
 namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 23;
+    public const int CurrentVersion = 24;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -815,6 +816,103 @@ public static class DatabaseMigrations
                     """;
                 await personalMedia.ExecuteNonQueryAsync(ct);
             }
+            if (version < 24)
+            {
+                await using var localProfiles = Command(connection, transaction);
+                localProfiles.CommandText = """
+                    CREATE TABLE LocalProfiles (
+                        Id TEXT PRIMARY KEY,
+                        Name TEXT NOT NULL CHECK(length(trim(Name)) BETWEEN 1 AND 32),
+                        AvatarPath TEXT,
+                        CreatedAtUtc TEXT NOT NULL);
+                    CREATE TABLE ProfilePreferences (
+                        ProfileId TEXT NOT NULL REFERENCES LocalProfiles(Id) ON DELETE CASCADE,
+                        Key TEXT NOT NULL,
+                        Value TEXT NOT NULL,
+                        PRIMARY KEY(ProfileId,Key));
+                    CREATE TABLE ProfileGameState (
+                        ProfileId TEXT NOT NULL REFERENCES LocalProfiles(Id) ON DELETE CASCADE,
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        Tags TEXT NOT NULL DEFAULT '',
+                        IsFavorite INTEGER NOT NULL DEFAULT 0 CHECK(IsFavorite IN (0,1)),
+                        IsHidden INTEGER NOT NULL DEFAULT 0 CHECK(IsHidden IN (0,1)),
+                        PRIMARY KEY(ProfileId,GameId));
+                    CREATE TABLE ProfileCollections (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        ProfileId TEXT NOT NULL REFERENCES LocalProfiles(Id) ON DELETE CASCADE,
+                        Name TEXT NOT NULL COLLATE NOCASE CHECK(length(trim(Name)) BETWEEN 1 AND 80),
+                        UNIQUE(ProfileId,Name),
+                        UNIQUE(ProfileId,Id));
+                    CREATE TABLE ProfileGameCollections (
+                        ProfileId TEXT NOT NULL,
+                        GameId INTEGER NOT NULL REFERENCES Games(Id) ON DELETE CASCADE,
+                        CollectionId INTEGER NOT NULL,
+                        PRIMARY KEY(ProfileId,GameId,CollectionId),
+                        FOREIGN KEY(ProfileId,CollectionId) REFERENCES ProfileCollections(ProfileId,Id) ON DELETE CASCADE);
+                    CREATE INDEX IX_ProfileGameState_Game ON ProfileGameState(GameId,ProfileId);
+                    CREATE INDEX IX_ProfileGameCollections_Game ON ProfileGameCollections(GameId,ProfileId);
+                    ALTER TABLE PlaySessions ADD COLUMN ProfileId TEXT REFERENCES LocalProfiles(Id) ON DELETE CASCADE;
+
+                    INSERT INTO LocalProfiles(Id,Name,AvatarPath,CreatedAtUtc)
+                    SELECT lower(hex(randomblob(16))),
+                        CASE WHEN length(trim(COALESCE((SELECT Value FROM Preferences WHERE Key='profile.displayName'),''))) BETWEEN 1 AND 32
+                            THEN trim((SELECT Value FROM Preferences WHERE Key='profile.displayName')) ELSE 'Jugador' END,
+                        (SELECT Value FROM Preferences WHERE Key='profile.avatarPath'), $created;
+                    INSERT OR IGNORE INTO Preferences(Key,Value)
+                    SELECT 'profiles.active',Id FROM LocalProfiles ORDER BY CreatedAtUtc,Id LIMIT 1;
+                    INSERT OR IGNORE INTO Preferences(Key,Value) VALUES('profiles.chooseAtStartup','false');
+                    INSERT INTO ProfileGameState(ProfileId,GameId,Tags,IsFavorite,IsHidden)
+                    SELECT p.Id,g.Id,g.Tags,g.IsFavorite,g.IsHidden FROM LocalProfiles p CROSS JOIN Games g;
+                    INSERT INTO ProfileCollections(ProfileId,Name)
+                    SELECT p.Id,c.Name FROM LocalProfiles p CROSS JOIN Collections c;
+                    INSERT INTO ProfileGameCollections(ProfileId,GameId,CollectionId)
+                    SELECT p.Id,gc.GameId,pc.Id FROM LocalProfiles p
+                    JOIN GameCollections gc ON 1=1 JOIN Collections c ON c.Id=gc.CollectionId
+                    JOIN ProfileCollections pc ON pc.ProfileId=p.Id AND pc.Name=c.Name;
+                    CREATE TRIGGER TR_Games_ProfileState AFTER INSERT ON Games BEGIN
+                        INSERT OR IGNORE INTO ProfileGameState(ProfileId,GameId,Tags,IsFavorite,IsHidden)
+                        SELECT Id,NEW.Id,NEW.Tags,NEW.IsFavorite,NEW.IsHidden FROM LocalProfiles;
+                    END;
+                    PRAGMA user_version=24;
+                    """;
+                localProfiles.Parameters.AddWithValue("$created", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+                await localProfiles.ExecuteNonQueryAsync(ct);
+
+                var legacyPreferences = new List<(string Key, string Value)>();
+                await using (var readPreferences = Command(connection, transaction))
+                {
+                    readPreferences.CommandText = "SELECT Key,Value FROM Preferences;";
+                    await using var reader = await readPreferences.ExecuteReaderAsync(ct);
+                    while (await reader.ReadAsync(ct))
+                    {
+                        var key = reader.GetString(0);
+                        if (ProfilePreferencePolicy.IsProfilePreference(key)) legacyPreferences.Add((key, reader.GetString(1)));
+                    }
+                }
+                var profileId = await ScalarStringAsync(connection, transaction, "SELECT Id FROM LocalProfiles ORDER BY CreatedAtUtc,Id LIMIT 1;", ct);
+                await using var copyPreferences = Command(connection, transaction);
+                copyPreferences.CommandText = "INSERT INTO ProfilePreferences(ProfileId,Key,Value) VALUES($profile,$key,$value);";
+                copyPreferences.Parameters.AddWithValue("$profile", profileId);
+                var keyParameter = copyPreferences.Parameters.Add("$key", Microsoft.Data.Sqlite.SqliteType.Text);
+                var valueParameter = copyPreferences.Parameters.Add("$value", Microsoft.Data.Sqlite.SqliteType.Text);
+                copyPreferences.Prepare();
+                foreach (var (key, value) in legacyPreferences)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    keyParameter.Value = key; valueParameter.Value = value;
+                    await copyPreferences.ExecuteNonQueryAsync(ct);
+                }
+                await using var removeLegacyPreferences = Command(connection, transaction);
+                removeLegacyPreferences.CommandText = "DELETE FROM Preferences WHERE Key=$key;";
+                var legacyKeyParameter = removeLegacyPreferences.Parameters.Add("$key", Microsoft.Data.Sqlite.SqliteType.Text);
+                removeLegacyPreferences.Prepare();
+                foreach (var (key, _) in legacyPreferences)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    legacyKeyParameter.Value = key;
+                    await removeLegacyPreferences.ExecuteNonQueryAsync(ct);
+                }
+            }
             transaction.Commit();
         }
         finally { gate.Release(); }
@@ -841,6 +939,15 @@ public static class DatabaseMigrations
         await using var rebuild = Command(connection, transaction);
         rebuild.CommandText = $"{sql}; INSERT INTO {temporary} SELECT * FROM {table}; DROP TABLE {table}; ALTER TABLE {temporary} RENAME TO {table};";
         await rebuild.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task<string> ScalarStringAsync(SqliteConnection connection, SqliteTransaction transaction,
+        string sql, CancellationToken ct)
+    {
+        await using var command = Command(connection, transaction);
+        command.CommandText = sql;
+        return (string?)await command.ExecuteScalarAsync(ct)
+            ?? throw new InvalidOperationException("No se pudo crear el perfil local inicial.");
     }
 
     internal static SqliteCommand Command(SqliteConnection connection, SqliteTransaction transaction)

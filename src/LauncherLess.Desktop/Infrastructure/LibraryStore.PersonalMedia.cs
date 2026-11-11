@@ -98,13 +98,16 @@ public sealed partial class LibraryStore
     {
         var result = new List<PersonalMediaGameOption>();
         await using var connection = await OpenAsync(ct);
+        var profileId = await GetActiveLocalProfileIdAsync(connection, null, ct);
         await using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT g.Id,g.Title,
                    (SELECT c.ExternalId FROM GameCopies c WHERE c.GameId=g.Id AND c.Store='Steam' AND c.IsRetired=0 ORDER BY c.Id LIMIT 1),
                    (SELECT c.Id FROM GameCopies c WHERE c.GameId=g.Id AND c.Store='Steam' AND c.IsRetired=0 ORDER BY c.Id LIMIT 1),g.Platform
-            FROM Games g WHERE g.IsHidden=0 ORDER BY g.Title COLLATE NOCASE;
+            FROM Games g LEFT JOIN ProfileGameState personal ON personal.GameId=g.Id AND personal.ProfileId=$profile
+            WHERE COALESCE(personal.IsHidden,g.IsHidden)=0 ORDER BY g.Title COLLATE NOCASE;
             """;
+        command.Parameters.AddWithValue("$profile", profileId);
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct)) result.Add(new PersonalMediaGameOption(reader.GetInt64(0), reader.GetString(1),
             reader.IsDBNull(2) ? null : reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetInt64(3), reader.GetString(4)));

@@ -16,11 +16,13 @@ public sealed partial class LibraryStore
     {
         var now = DateTimeOffset.UtcNow;
         var window = ActivityTimeline.GetWindow(period, now, TimeZoneInfo.Local);
+        var profileId = await GetActiveLocalProfileIdAsync(connection, null, ct);
         await using var command = connection.CreateCommand();
         command.CommandText = $"""
             SELECT s.GameId,g.Title,s.StartedAtUtc,s.EndedAtUtc,s.DurationSeconds
             FROM PlaySessions s JOIN Games g ON g.Id=s.GameId
             WHERE s.State IN ('Running','Finished','Interrupted') AND s.DurationSeconds>0
+              AND (s.ProfileId=$profile OR s.ProfileId IS NULL)
               AND julianday(s.StartedAtUtc)<julianday($windowEnd)
               AND (julianday(s.EndedAtUtc)>julianday($windowStart)
                    OR (s.EndedAtUtc IS NULL AND julianday(s.StartedAtUtc)+s.DurationSeconds/86400.0>julianday($windowStart)))
@@ -28,6 +30,7 @@ public sealed partial class LibraryStore
             """;
         command.Parameters.AddWithValue("$windowStart", window.StartUtc.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$windowEnd", window.EndUtc.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$profile", profileId);
         var sessions = new List<ActivitySession>();
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))

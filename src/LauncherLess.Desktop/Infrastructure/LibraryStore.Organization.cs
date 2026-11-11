@@ -175,20 +175,34 @@ public sealed partial class LibraryStore
         if (games.Count != 2) throw new InvalidOperationException("Uno de los juegos seleccionados ya no está en la biblioteca.");
         await EnsureNoActiveSessionsAsync(connection, (SqliteTransaction)transaction, [keepGameId, mergeGameId], ct);
         await EnsureNoActiveDownloadJobsAsync(connection, (SqliteTransaction)transaction, [keepGameId, mergeGameId], ct);
-        var keep = games[keepGameId]; var merge = games[mergeGameId];
-        var tags = string.Join(", ", ParseTags(keep.Tags).Concat(ParseTags(merge.Tags)).Distinct(StringComparer.OrdinalIgnoreCase));
-        await using (var update = connection.CreateCommand())
+        var profileStates = new Dictionary<(string ProfileId, long GameId), (string Tags, bool Favorite, bool Hidden)>();
+        await using (var readStates = connection.CreateCommand())
         {
-            update.Transaction = (SqliteTransaction)transaction;
-            update.CommandText = "UPDATE Games SET Tags=$tags,IsFavorite=$favorite,IsHidden=$hidden WHERE Id=$id;";
-            update.Parameters.AddWithValue("$tags", tags); update.Parameters.AddWithValue("$favorite", keep.Favorite || merge.Favorite ? 1 : 0);
-            update.Parameters.AddWithValue("$hidden", keep.Hidden && merge.Hidden ? 1 : 0); update.Parameters.AddWithValue("$id", keepGameId);
-            await update.ExecuteNonQueryAsync(ct);
+            readStates.Transaction = (SqliteTransaction)transaction;
+            readStates.CommandText = "SELECT ProfileId,GameId,Tags,IsFavorite,IsHidden FROM ProfileGameState WHERE GameId IN ($keep,$merge);";
+            readStates.Parameters.AddWithValue("$keep", keepGameId); readStates.Parameters.AddWithValue("$merge", mergeGameId);
+            await using var reader = await readStates.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                profileStates[(reader.GetString(0), reader.GetInt64(1))] =
+                    (reader.GetString(2), reader.GetInt64(3) != 0, reader.GetInt64(4) != 0);
+        }
+        foreach (var profileId in profileStates.Keys.Select(state => state.ProfileId).Distinct(StringComparer.Ordinal))
+        {
+            profileStates.TryGetValue((profileId, keepGameId), out var keep);
+            profileStates.TryGetValue((profileId, mergeGameId), out var merge);
+            var tags = string.Join(", ", ParseTags(keep.Tags ?? string.Empty).Concat(ParseTags(merge.Tags ?? string.Empty)).Distinct(StringComparer.OrdinalIgnoreCase));
+            await using var upsertState = connection.CreateCommand();
+            upsertState.Transaction = (SqliteTransaction)transaction;
+            upsertState.CommandText = "INSERT INTO ProfileGameState(ProfileId,GameId,Tags,IsFavorite,IsHidden) VALUES($profile,$game,$tags,$favorite,$hidden) ON CONFLICT(ProfileId,GameId) DO UPDATE SET Tags=excluded.Tags,IsFavorite=excluded.IsFavorite,IsHidden=excluded.IsHidden;";
+            upsertState.Parameters.AddWithValue("$profile", profileId); upsertState.Parameters.AddWithValue("$game", keepGameId);
+            upsertState.Parameters.AddWithValue("$tags", tags); upsertState.Parameters.AddWithValue("$favorite", keep.Favorite || merge.Favorite ? 1 : 0);
+            upsertState.Parameters.AddWithValue("$hidden", keep.Hidden && merge.Hidden ? 1 : 0);
+            await upsertState.ExecuteNonQueryAsync(ct);
         }
         await using (var collections = connection.CreateCommand())
         {
             collections.Transaction = (SqliteTransaction)transaction;
-            collections.CommandText = "INSERT OR IGNORE INTO GameCollections(GameId,CollectionId) SELECT $keep,CollectionId FROM GameCollections WHERE GameId=$merge;";
+            collections.CommandText = "INSERT OR IGNORE INTO ProfileGameCollections(ProfileId,GameId,CollectionId) SELECT ProfileId,$keep,CollectionId FROM ProfileGameCollections WHERE GameId=$merge;";
             collections.Parameters.AddWithValue("$keep", keepGameId); collections.Parameters.AddWithValue("$merge", mergeGameId);
             await collections.ExecuteNonQueryAsync(ct);
         }
@@ -249,17 +263,16 @@ public sealed partial class LibraryStore
         if (selected.Length == 0) throw new InvalidOperationException("Selecciona al menos una copia para separar.");
         await using var connection = await OpenAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
-        string title; string platform; string executable; string arguments; string working; string? cover; string tags; int favorite; int hidden;
+        string title; string platform; string executable; string arguments; string working; string? cover;
         await using (var readGame = connection.CreateCommand())
         {
             readGame.Transaction = (SqliteTransaction)transaction;
-            readGame.CommandText = "SELECT Title,Platform,ExecutablePath,Arguments,WorkingDirectory,CoverPath,Tags,IsFavorite,IsHidden FROM Games WHERE Id=$id;";
+            readGame.CommandText = "SELECT Title,Platform,ExecutablePath,Arguments,WorkingDirectory,CoverPath FROM Games WHERE Id=$id;";
             readGame.Parameters.AddWithValue("$id", gameId);
             await using var reader = await readGame.ExecuteReaderAsync(ct);
             if (!await reader.ReadAsync(ct)) throw new InvalidOperationException("El juego ya no está en la biblioteca.");
             title = reader.GetString(0); platform = reader.GetString(1); executable = reader.GetString(2); arguments = reader.GetString(3);
-            working = reader.GetString(4); cover = reader.IsDBNull(5) ? null : reader.GetString(5); tags = reader.GetString(6);
-            favorite = reader.GetInt32(7); hidden = reader.GetInt32(8);
+            working = reader.GetString(4); cover = reader.IsDBNull(5) ? null : reader.GetString(5);
         }
         var copyCount = Convert.ToInt32(await ScalarAsync(connection, (SqliteTransaction)transaction,
             "SELECT COUNT(*) FROM GameCopies WHERE GameId=$game;", ct, ("$game", gameId)), CultureInfo.InvariantCulture);
@@ -294,17 +307,17 @@ public sealed partial class LibraryStore
         await using (var create = connection.CreateCommand())
         {
             create.Transaction = (SqliteTransaction)transaction;
-            create.CommandText = "INSERT INTO Games(Title,Platform,ExecutablePath,Arguments,WorkingDirectory,CoverPath,Tags,IsFavorite,IsHidden,AddedAtUtc,StableId) VALUES($title,$platform,$exe,$args,$working,$cover,$tags,$favorite,$hidden,$added,lower(hex(randomblob(16)))); SELECT last_insert_rowid();";
+            create.CommandText = "INSERT INTO Games(Title,Platform,ExecutablePath,Arguments,WorkingDirectory,CoverPath,Tags,IsFavorite,IsHidden,AddedAtUtc,StableId) VALUES($title,$platform,$exe,$args,$working,$cover,'',0,0,$added,lower(hex(randomblob(16)))); SELECT last_insert_rowid();";
             create.Parameters.AddWithValue("$title", splitTitle); create.Parameters.AddWithValue("$platform", platform); create.Parameters.AddWithValue("$exe", executable);
             create.Parameters.AddWithValue("$args", arguments); create.Parameters.AddWithValue("$working", working); create.Parameters.AddWithValue("$cover", (object?)cover ?? DBNull.Value);
-            create.Parameters.AddWithValue("$tags", tags); create.Parameters.AddWithValue("$favorite", favorite); create.Parameters.AddWithValue("$hidden", hidden); create.Parameters.AddWithValue("$added", UtcNow());
+            create.Parameters.AddWithValue("$added", UtcNow());
             newGameId = Convert.ToInt64(await create.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
         }
         await CopyMetadataWithinTransactionAsync(connection, (SqliteTransaction)transaction, gameId, newGameId, ct);
         await using (var collections = connection.CreateCommand())
         {
             collections.Transaction = (SqliteTransaction)transaction;
-            collections.CommandText = "INSERT INTO GameCollections(GameId,CollectionId) SELECT $new,CollectionId FROM GameCollections WHERE GameId=$old;";
+            collections.CommandText = "INSERT INTO ProfileGameState(ProfileId,GameId,Tags,IsFavorite,IsHidden) SELECT ProfileId,$new,Tags,IsFavorite,IsHidden FROM ProfileGameState WHERE GameId=$old ON CONFLICT(ProfileId,GameId) DO UPDATE SET Tags=excluded.Tags,IsFavorite=excluded.IsFavorite,IsHidden=excluded.IsHidden; INSERT OR IGNORE INTO ProfileGameCollections(ProfileId,GameId,CollectionId) SELECT ProfileId,$new,CollectionId FROM ProfileGameCollections WHERE GameId=$old;";
             collections.Parameters.AddWithValue("$new", newGameId); collections.Parameters.AddWithValue("$old", gameId); await collections.ExecuteNonQueryAsync(ct);
         }
         await using (var move = connection.CreateCommand())

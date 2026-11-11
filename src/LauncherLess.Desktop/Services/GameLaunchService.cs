@@ -37,11 +37,12 @@ public sealed class GameLaunchService(LibraryStore store)
         _tracking[copyId] = task;
         _ = task.ContinueWith(_ => ((ICollection<KeyValuePair<long, Task>>)_tracking).Remove(new(copyId, task)), TaskScheduler.Default);
     }
-    public async Task LaunchAsync(Game game, GameCopy copy, CancellationToken cancellationToken = default)
+    public async Task LaunchAsync(Game game, GameCopy copy, CancellationToken cancellationToken = default, string? profileId = null)
     {
         _shutdown.Token.ThrowIfCancellationRequested();
         if (copy.IsRetired) throw new InvalidOperationException("Esta copia se ha retirado. Restáurala antes de iniciarla.");
-        var (reservationKey, reservation) = ReserveLaunch(copy);
+        var capturedProfileId = profileId ?? await store.GetActiveLocalProfileIdAsync(cancellationToken);
+        var (reservationKey, reservation) = ReserveLaunch(copy, capturedProfileId);
         try { await LaunchReservedAsync(game, copy, cancellationToken, reservationKey, reservation); }
         catch
         {
@@ -50,11 +51,12 @@ public sealed class GameLaunchService(LibraryStore store)
         }
     }
 
-    public async Task LaunchManagedAsync(GameCopy copy, Func<string, Task> launch)
+    public async Task LaunchManagedAsync(GameCopy copy, Func<string, Task> launch, string? profileId = null)
     {
         _shutdown.Token.ThrowIfCancellationRequested();
         if (copy.IsRetired) throw new InvalidOperationException("Esta copia se ha retirado. Restáurala antes de iniciarla.");
-        var (reservationKey, reservation) = ReserveLaunch(copy);
+        var capturedProfileId = profileId ?? await store.GetActiveLocalProfileIdAsync(_shutdown.Token);
+        var (reservationKey, reservation) = ReserveLaunch(copy, capturedProfileId);
         try
         {
             await launch(reservation.Id);
@@ -164,7 +166,7 @@ public sealed class GameLaunchService(LibraryStore store)
                 throw new InvalidOperationException("Windows no pudo iniciar el juego.");
             }
 
-            sessionId = await store.StartSessionAsync(game.Id, copy.Id, cancellationToken);
+            sessionId = await store.StartSessionAsync(game.Id, copy.Id, null, null, cancellationToken, reservation.ProfileId);
             var directory = Directory.Exists(copy.WorkingDirectory) ? copy.WorkingDirectory : Path.GetDirectoryName(copy.LaunchTarget)!;
             var launchedProcess = process!;
             reservation.MarkObserved();
@@ -208,14 +210,14 @@ public sealed class GameLaunchService(LibraryStore store)
             ct => TrackManagedSessionAsync(game, copy, launcherProcess, tree, accountExternalId, libraryIdentity, reservation, ct), CancellationToken.None);
     }
 
-    private (string Key, LaunchReservation Reservation) ReserveLaunch(GameCopy copy)
+    private (string Key, LaunchReservation Reservation) ReserveLaunch(GameCopy copy, string profileId)
     {
         var now = DateTimeOffset.UtcNow;
         foreach (var entry in _launchReservations)
             if (entry.Value.IsExpired(now)) RemoveReservation(entry.Key, entry.Value);
 
         var key = ReservationKey(copy);
-        var reservation = new LaunchReservation(now + LaunchRequestTimeout);
+        var reservation = new LaunchReservation(now + LaunchRequestTimeout, profileId);
         if (!_launchReservations.TryAdd(key, reservation))
             throw new InvalidOperationException("Ya hay una solicitud de inicio activa para esta copia.");
         return (key, reservation);
@@ -233,9 +235,10 @@ public sealed class GameLaunchService(LibraryStore store)
         ((System.Collections.Generic.ICollection<KeyValuePair<string, LaunchReservation>>)_launchReservations)
             .Remove(new(key, reservation));
 
-    private sealed class LaunchReservation(DateTimeOffset expiresAtUtc)
+    private sealed class LaunchReservation(DateTimeOffset expiresAtUtc, string profileId)
     {
         public string Id { get; } = Guid.NewGuid().ToString("N");
+        public string ProfileId { get; } = profileId;
         private long _expiresAtTicks = expiresAtUtc.UtcDateTime.Ticks;
         private int _trackingAttached;
         public bool HasTracking => Volatile.Read(ref _trackingAttached) != 0;
@@ -259,7 +262,7 @@ public sealed class GameLaunchService(LibraryStore store)
                     try
                     {
                         if (!string.Equals(process.MainModule?.FileName, copy.LaunchTarget, StringComparison.OrdinalIgnoreCase)) continue;
-                        var session = await store.StartSessionAsync(game.Id, copy.Id, ct);
+                        var session = await store.StartSessionAsync(game.Id, copy.Id, null, null, ct, reservation.ProfileId);
                         reservation.MarkObserved();
                         SessionChanged?.Invoke();
                         selected = true; await TrackSessionAsync(process, session, copy.WorkingDirectory, ct); return;
@@ -333,7 +336,8 @@ public sealed class GameLaunchService(LibraryStore store)
                     SessionChanged?.Invoke();
                 }, cancellationToken, async () =>
                 {
-                    sessionId = await store.StartSessionAsync(game.Id, copy.Id, accountExternalId, libraryIdentity, cancellationToken);
+                    sessionId = await store.StartSessionAsync(game.Id, copy.Id, accountExternalId, libraryIdentity,
+                        cancellationToken, reservation.ProfileId);
                     reservation.MarkObserved();
                     SessionChanged?.Invoke();
                 }, waitForGameDescendant: true, startupTimeout: TimeSpan.FromMinutes(2));

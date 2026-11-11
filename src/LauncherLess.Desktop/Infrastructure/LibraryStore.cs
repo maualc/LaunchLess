@@ -69,36 +69,45 @@ public sealed partial class LibraryStore(string databasePath)
         CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
+        var profileId = await GetActiveLocalProfileIdAsync(connection, null, cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT g.Id, g.Title, g.Platform, g.ExecutablePath, g.Arguments, g.WorkingDirectory,
-                   g.CoverPath, g.Tags, g.IsFavorite, g.IsHidden,
+                   g.CoverPath, COALESCE(personal.Tags,g.Tags), COALESCE(personal.IsFavorite,g.IsFavorite), COALESCE(personal.IsHidden,g.IsHidden),
                    COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s
-                             WHERE s.GameId = g.Id AND s.State IN ('Running', 'Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.PlaytimeState IN ('Available','Stale'))), 0)
+                             WHERE s.GameId = g.Id AND (s.ProfileId=$profile OR s.ProfileId IS NULL)
+                               AND s.State IN ('Running', 'Finished', 'Interrupted')
+                               AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.PlaytimeState IN ('Available','Stale'))), 0)
                    + COALESCE((SELECT SUM(c.PlaytimeSeconds) FROM GameCopies c WHERE c.GameId = g.Id), 0),
                    (SELECT MAX(recent.PlayedAt) FROM (
                        SELECT MAX(s.StartedAtUtc) AS PlayedAt FROM PlaySessions s
-                       WHERE s.GameId = g.Id AND s.State IN ('Running', 'Finished', 'Interrupted')
+                       WHERE s.GameId = g.Id AND (s.ProfileId=$profile OR s.ProfileId IS NULL)
+                         AND s.State IN ('Running', 'Finished', 'Interrupted')
                        UNION ALL
                        SELECT MAX(c.LastPlayedAtUtc) AS PlayedAt FROM GameCopies c WHERE c.GameId = g.Id
                    ) AS recent),
                    COALESCE((SELECT group_concat(c.Name, ', ')
-                             FROM Collections c JOIN GameCollections gc ON gc.CollectionId = c.Id
-                             WHERE gc.GameId = g.Id), '')
+                             FROM ProfileCollections c JOIN ProfileGameCollections gc
+                               ON gc.ProfileId=c.ProfileId AND gc.CollectionId=c.Id
+                             WHERE gc.GameId = g.Id AND c.ProfileId=$profile), '')
             FROM Games g
-            WHERE ($filter = 'includingHidden' OR ($filter = 'hidden' AND g.IsHidden = 1) OR ($filter <> 'hidden' AND g.IsHidden = 0))
+            LEFT JOIN ProfileGameState personal ON personal.GameId=g.Id AND personal.ProfileId=$profile
+            WHERE ($filter = 'includingHidden' OR ($filter = 'hidden' AND COALESCE(personal.IsHidden,g.IsHidden) = 1) OR ($filter <> 'hidden' AND COALESCE(personal.IsHidden,g.IsHidden) = 0))
               AND (NOT EXISTS (SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id) OR EXISTS (SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id AND c.IsRetired=0))
-              AND ($filter <> 'favorites' OR g.IsFavorite = 1)
+              AND ($filter <> 'favorites' OR COALESCE(personal.IsFavorite,g.IsFavorite) = 1)
               AND ($collection = '' OR EXISTS (
-                    SELECT 1 FROM GameCollections gc JOIN Collections c ON c.Id = gc.CollectionId
-                    WHERE gc.GameId = g.Id AND c.Name = $collection))
+                    SELECT 1 FROM ProfileGameCollections gc JOIN ProfileCollections c
+                      ON c.ProfileId=gc.ProfileId AND c.Id=gc.CollectionId
+                    WHERE gc.ProfileId=$profile AND gc.GameId = g.Id AND c.Name = $collection))
               AND ($search = '' OR g.Title LIKE '%' || $search || '%'
                    OR g.Platform LIKE '%' || $search || '%'
-                   OR g.Tags LIKE '%' || $search || '%'
-                   OR EXISTS (SELECT 1 FROM GameCollections gc JOIN Collections c ON c.Id = gc.CollectionId
-                              WHERE gc.GameId = g.Id AND c.Name LIKE '%' || $search || '%'))
-            ORDER BY g.IsFavorite DESC, g.Title COLLATE NOCASE;
+                   OR COALESCE(personal.Tags,g.Tags) LIKE '%' || $search || '%'
+                   OR EXISTS (SELECT 1 FROM ProfileGameCollections gc JOIN ProfileCollections c
+                                ON c.ProfileId=gc.ProfileId AND c.Id=gc.CollectionId
+                              WHERE gc.ProfileId=$profile AND gc.GameId = g.Id AND c.Name LIKE '%' || $search || '%'))
+            ORDER BY COALESCE(personal.IsFavorite,g.IsFavorite) DESC, g.Title COLLATE NOCASE;
             """;
+        command.Parameters.AddWithValue("$profile", profileId);
         command.Parameters.AddWithValue("$filter", filter);
         command.Parameters.AddWithValue("$collection", collection is "Todas las colecciones" or AllCollectionsId ? "" : collection);
         command.Parameters.AddWithValue("$search", search.Trim());
@@ -108,8 +117,10 @@ public sealed partial class LibraryStore(string databasePath)
     public async Task<IReadOnlyDictionary<string, HashSet<long>>> GetCollectionMembershipsAsync(CancellationToken ct = default)
     {
         await using var connection = await OpenAsync(ct);
+        var profileId = await GetActiveLocalProfileIdAsync(connection, null, ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT c.Name,gc.GameId FROM Collections c JOIN GameCollections gc ON gc.CollectionId=c.Id;";
+        command.CommandText = "SELECT c.Name,gc.GameId FROM ProfileCollections c JOIN ProfileGameCollections gc ON gc.ProfileId=c.ProfileId AND gc.CollectionId=c.Id WHERE c.ProfileId=$profile;";
+        command.Parameters.AddWithValue("$profile", profileId);
         var result = new Dictionary<string, HashSet<long>>(StringComparer.Ordinal);
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
@@ -124,8 +135,10 @@ public sealed partial class LibraryStore(string databasePath)
     public async Task<IReadOnlyList<string>> GetCollectionsAsync(CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
+        var profileId = await GetActiveLocalProfileIdAsync(connection, null, cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Name FROM Collections ORDER BY Name COLLATE NOCASE;";
+        command.CommandText = "SELECT Name FROM ProfileCollections WHERE ProfileId=$profile ORDER BY Name COLLATE NOCASE;";
+        command.Parameters.AddWithValue("$profile", profileId);
         var values = new List<string>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
@@ -162,6 +175,7 @@ public sealed partial class LibraryStore(string databasePath)
 
         await using var connection = await OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var profileId = await GetActiveLocalProfileIdAsync(connection, (SqliteTransaction)transaction, cancellationToken);
 
         if (gameId is null)
         {
@@ -172,7 +186,7 @@ public sealed partial class LibraryStore(string databasePath)
                 VALUES ($title, $platform, $path, $arguments, $working, $cover, $tags, $added);
                 SELECT last_insert_rowid();
                 """;
-            AddGameParameters(insert, draft, title, executable, workingDirectory);
+            AddGameParameters(insert, draft with { Tags = string.Empty }, title, executable, workingDirectory);
             insert.Parameters.AddWithValue("$added", UtcNow());
             gameId = Convert.ToInt64(await insert.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
         }
@@ -206,10 +220,10 @@ public sealed partial class LibraryStore(string databasePath)
             update.Transaction = (SqliteTransaction)transaction;
             update.CommandText = """
                 UPDATE Games SET Title=$title, Platform=$platform, ExecutablePath=$path,
-                    Arguments=$arguments, WorkingDirectory=$working, CoverPath=$cover, Tags=$tags
+                    Arguments=$arguments, WorkingDirectory=$working, CoverPath=$cover
                 WHERE Id=$id;
                 """;
-            AddGameParameters(update, updateDraft, title, executable, workingDirectory);
+            AddGameParameters(update, updateDraft with { Tags = string.Empty }, title, executable, workingDirectory);
             update.Parameters.AddWithValue("$id", gameId.Value);
             await update.ExecuteNonQueryAsync(cancellationToken);
 
@@ -228,9 +242,20 @@ public sealed partial class LibraryStore(string databasePath)
 
             await using var clear = connection.CreateCommand();
             clear.Transaction = (SqliteTransaction)transaction;
-            clear.CommandText = "DELETE FROM GameCollections WHERE GameId = $id;";
+            clear.CommandText = "DELETE FROM ProfileGameCollections WHERE ProfileId=$profile AND GameId = $id;";
+            clear.Parameters.AddWithValue("$profile", profileId);
             clear.Parameters.AddWithValue("$id", gameId.Value);
             await clear.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using (var updatePersonal = connection.CreateCommand())
+        {
+            updatePersonal.Transaction = (SqliteTransaction)transaction;
+            updatePersonal.CommandText = "INSERT INTO ProfileGameState(ProfileId,GameId,Tags) VALUES($profile,$game,$tags) ON CONFLICT(ProfileId,GameId) DO UPDATE SET Tags=excluded.Tags;";
+            updatePersonal.Parameters.AddWithValue("$profile", profileId);
+            updatePersonal.Parameters.AddWithValue("$game", gameId.Value);
+            updatePersonal.Parameters.AddWithValue("$tags", draft.Tags.Trim());
+            await updatePersonal.ExecuteNonQueryAsync(cancellationToken);
         }
 
         var collectionNames = draft.Collection.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -245,7 +270,8 @@ public sealed partial class LibraryStore(string databasePath)
             await using (var createCollection = connection.CreateCommand())
             {
                 createCollection.Transaction = (SqliteTransaction)transaction;
-                createCollection.CommandText = "INSERT OR IGNORE INTO Collections (Name) VALUES ($name);";
+                createCollection.CommandText = "INSERT OR IGNORE INTO ProfileCollections (ProfileId,Name) VALUES ($profile,$name);";
+                createCollection.Parameters.AddWithValue("$profile", profileId);
                 createCollection.Parameters.AddWithValue("$name", collectionName);
                 await createCollection.ExecuteNonQueryAsync(cancellationToken);
             }
@@ -254,9 +280,10 @@ public sealed partial class LibraryStore(string databasePath)
             {
                 link.Transaction = (SqliteTransaction)transaction;
                 link.CommandText = """
-                    INSERT OR IGNORE INTO GameCollections (GameId, CollectionId)
-                    SELECT $game, Id FROM Collections WHERE Name = $name;
+                    INSERT OR IGNORE INTO ProfileGameCollections (ProfileId,GameId,CollectionId)
+                    SELECT $profile,$game,Id FROM ProfileCollections WHERE ProfileId=$profile AND Name = $name;
                     """;
+                link.Parameters.AddWithValue("$profile", profileId);
                 link.Parameters.AddWithValue("$game", gameId.Value);
                 link.Parameters.AddWithValue("$name", collectionName);
                 await link.ExecuteNonQueryAsync(cancellationToken);
@@ -302,8 +329,10 @@ public sealed partial class LibraryStore(string databasePath)
     {
         var allowedColumn = column == "IsFavorite" ? "IsFavorite" : "IsHidden";
         await using var connection = await OpenAsync(cancellationToken);
+        var profileId = await GetActiveLocalProfileIdAsync(connection, null, cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = $"UPDATE Games SET {allowedColumn} = $value WHERE Id = $id;";
+        command.CommandText = $"INSERT OR IGNORE INTO ProfileGameState(ProfileId,GameId) SELECT $profile,Id FROM Games WHERE Id=$id; UPDATE ProfileGameState SET {allowedColumn} = $value WHERE ProfileId=$profile AND GameId = $id;";
+        command.Parameters.AddWithValue("$profile", profileId);
         command.Parameters.AddWithValue("$value", enabled ? 1 : 0);
         command.Parameters.AddWithValue("$id", gameId);
         await command.ExecuteNonQueryAsync(cancellationToken);
@@ -378,10 +407,11 @@ public sealed partial class LibraryStore(string databasePath)
         StartSessionAsync(gameId, gameCopyId, null, null, cancellationToken);
 
     public async Task<long> StartSessionAsync(long gameId, long gameCopyId, string? expectedAccountExternalId,
-        string? expectedLibraryIdentity, CancellationToken cancellationToken = default)
+        string? expectedLibraryIdentity, CancellationToken cancellationToken = default, string? profileId = null)
     {
         await using var connection = await OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var capturedProfileId = profileId ?? await GetActiveLocalProfileIdAsync(connection, (SqliteTransaction)transaction, cancellationToken);
         string provider; string? activeAccount; bool present; string libraryIdentity;
         await using (var current = connection.CreateCommand())
         {
@@ -410,8 +440,8 @@ public sealed partial class LibraryStore(string databasePath)
         await using var insert = connection.CreateCommand();
         insert.Transaction = (SqliteTransaction)transaction;
         insert.CommandText = """
-            INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,State,Provider,ProviderAccountExternalId,LibraryIdentity)
-            VALUES($game,$copy,$started,'Running',$provider,$account,$library);
+            INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,State,Provider,ProviderAccountExternalId,LibraryIdentity,ProfileId)
+            VALUES($game,$copy,$started,'Running',$provider,$account,$library,$profile);
             SELECT last_insert_rowid();
             """;
         insert.Parameters.AddWithValue("$game", gameId); insert.Parameters.AddWithValue("$copy", gameCopyId);
@@ -419,6 +449,7 @@ public sealed partial class LibraryStore(string databasePath)
         insert.Parameters.AddWithValue("$provider", capturedAccount is null ? DBNull.Value : provider);
         insert.Parameters.AddWithValue("$account", (object?)capturedAccount ?? DBNull.Value);
         insert.Parameters.AddWithValue("$library", libraryIdentity);
+        insert.Parameters.AddWithValue("$profile", capturedProfileId);
         var session = Convert.ToInt64(await insert.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
         await transaction.CommitAsync(cancellationToken);
         return session;
@@ -460,6 +491,7 @@ public sealed partial class LibraryStore(string databasePath)
     public async Task<ProfileData> GetProfileForGamesAsync(IReadOnlyCollection<long>? gameIds, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
+        var profileId = await GetActiveLocalProfileIdAsync(connection, null, cancellationToken);
         await using (var createScope = connection.CreateCommand())
         {
             createScope.CommandText = "CREATE TEMP TABLE IF NOT EXISTS ProfileScope (Id INTEGER PRIMARY KEY) WITHOUT ROWID; DELETE FROM temp.ProfileScope;";
@@ -486,13 +518,16 @@ public sealed partial class LibraryStore(string databasePath)
         statsCommand.CommandText = $"""
             SELECT (SELECT COUNT(*) FROM Games g WHERE $scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=g.Id)),
                    COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s WHERE s.State IN ('Running', 'Finished', 'Interrupted')
+                       AND (s.ProfileId=$profile OR s.ProfileId IS NULL)
                        AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=s.GameId))
                        AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.PlaytimeState IN ('Available','Stale'))), 0)
                        + COALESCE((SELECT SUM(copy.PlaytimeSeconds) FROM GameCopies copy WHERE $scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=copy.GameId)), 0),
                    (SELECT COUNT(*) FROM PlaySessions session WHERE session.State IN ('Running', 'Finished', 'Interrupted')
+                       AND (session.ProfileId=$profile OR session.ProfileId IS NULL)
                        AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=session.GameId))),
                    (SELECT COUNT(*) FROM PlaySessions
                     WHERE State IN ('Running', 'Finished', 'Interrupted') AND StartedAtUtc >= $cutoff
+                      AND (PlaySessions.ProfileId=$profile OR PlaySessions.ProfileId IS NULL)
                       AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=PlaySessions.GameId))),
                    (SELECT COUNT(DISTINCT state.DefinitionId)
                     FROM AchievementPlayerStates state
@@ -534,6 +569,7 @@ public sealed partial class LibraryStore(string databasePath)
             """;
         statsCommand.Parameters.AddWithValue("$cutoff", DateTimeOffset.UtcNow.AddDays(-365).ToString("O", CultureInfo.InvariantCulture));
         statsCommand.Parameters.AddWithValue("$scopeEnabled", scoped ? 1 : 0);
+        statsCommand.Parameters.AddWithValue("$profile", profileId);
         int games;
         long seconds;
         int sessions;
@@ -553,8 +589,8 @@ public sealed partial class LibraryStore(string databasePath)
             platinumGames = reader.GetInt32(6);
         }
 
-        var recent = await GetRankedGamesAsync(connection, mostPlayed: false, cancellationToken: cancellationToken, scoped: scoped);
-        var mostPlayed = await GetRankedGamesAsync(connection, mostPlayed: true, cancellationToken: cancellationToken, scoped: scoped);
+        var recent = await GetRankedGamesAsync(connection, mostPlayed: false, cancellationToken: cancellationToken, profileId: profileId, scoped: scoped);
+        var mostPlayed = await GetRankedGamesAsync(connection, mostPlayed: true, cancellationToken: cancellationToken, profileId: profileId, scoped: scoped);
         var activity = await ReadActivityAsync(connection, ActivityPeriod.Year, cancellationToken, scoped);
         var hundredPercentGames = await GetAchievementHundredPercentGamesAsync(connection, cancellationToken, scoped);
         return new ProfileData(games, seconds, sessions, yearSessions, recent, mostPlayed, activity,
@@ -571,6 +607,11 @@ public sealed partial class LibraryStore(string databasePath)
     public async Task<string?> GetPreferenceAsync(string key, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
+        if (ProfilePreferencePolicy.IsProfilePreference(key))
+        {
+            var profileId = await GetActiveLocalProfileIdAsync(connection, null, cancellationToken);
+            return await GetProfilePreferenceAsync(connection, null, profileId, key, cancellationToken);
+        }
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT Value FROM Preferences WHERE Key = $key;";
         command.Parameters.AddWithValue("$key", key);
@@ -580,14 +621,9 @@ public sealed partial class LibraryStore(string databasePath)
     public async Task SetPreferenceAsync(string key, string value, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = """
-            INSERT INTO Preferences (Key, Value) VALUES ($key, $value)
-            ON CONFLICT(Key) DO UPDATE SET Value = excluded.Value;
-            """;
-        command.Parameters.AddWithValue("$key", key);
-        command.Parameters.AddWithValue("$value", value);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await SetPreferenceWithinTransactionAsync(connection, (SqliteTransaction)transaction, key, value, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task SetPreferencesAsync(IReadOnlyDictionary<string, string> values, CancellationToken cancellationToken = default)
@@ -596,14 +632,7 @@ public sealed partial class LibraryStore(string databasePath)
         await using var connection = await OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         foreach (var (key, value) in values)
-        {
-            await using var command = connection.CreateCommand();
-            command.Transaction = (SqliteTransaction)transaction;
-            command.CommandText = "INSERT INTO Preferences(Key,Value) VALUES($key,$value) ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value;";
-            command.Parameters.AddWithValue("$key", key);
-            command.Parameters.AddWithValue("$value", value);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
+            await SetPreferenceWithinTransactionAsync(connection, (SqliteTransaction)transaction, key, value, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 
@@ -612,13 +641,7 @@ public sealed partial class LibraryStore(string databasePath)
         await using var connection = await OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         foreach (var key in keys)
-        {
-            await using var command = connection.CreateCommand();
-            command.Transaction = (SqliteTransaction)transaction;
-            command.CommandText = "DELETE FROM Preferences WHERE Key = $key;";
-            command.Parameters.AddWithValue("$key", key);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
+            await DeletePreferenceWithinTransactionAsync(connection, (SqliteTransaction)transaction, key, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
     }
@@ -997,6 +1020,7 @@ public sealed partial class LibraryStore(string databasePath)
         SqliteConnection connection,
         bool mostPlayed,
         CancellationToken cancellationToken,
+        string profileId,
         bool scoped = false)
     {
         await using var command = connection.CreateCommand();
@@ -1004,24 +1028,28 @@ public sealed partial class LibraryStore(string databasePath)
             ? RankedQuery + " WHERE Playtime > 0 AND (NOT EXISTS(SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id) OR EXISTS(SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id AND c.IsRetired=0)) AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=g.Id)) ORDER BY Playtime DESC, g.Title COLLATE NOCASE LIMIT 6;"
             : RankedQuery + " WHERE LastPlayed IS NOT NULL AND (NOT EXISTS(SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id) OR EXISTS(SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id AND c.IsRetired=0)) AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=g.Id)) ORDER BY LastPlayed DESC LIMIT 6;";
         command.Parameters.AddWithValue("$scopeEnabled", scoped ? 1 : 0);
+        command.Parameters.AddWithValue("$profile", profileId);
         return await ReadGamesAsync(command, cancellationToken);
     }
 
     private const string RankedQuery = """
         SELECT g.Id, g.Title, g.Platform, g.ExecutablePath, g.Arguments, g.WorkingDirectory,
-               g.CoverPath, g.Tags, g.IsFavorite, g.IsHidden,
+               g.CoverPath, COALESCE(personal.Tags,g.Tags), COALESCE(personal.IsFavorite,g.IsFavorite), COALESCE(personal.IsHidden,g.IsHidden),
                    COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s
-                             WHERE s.GameId = g.Id AND s.State IN ('Running', 'Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.PlaytimeState IN ('Available','Stale'))), 0)
+                             WHERE s.GameId = g.Id AND (s.ProfileId=$profile OR s.ProfileId IS NULL)
+                               AND s.State IN ('Running', 'Finished', 'Interrupted') AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id=s.GameCopyId AND remote.PlaytimeState IN ('Available','Stale'))), 0)
                + COALESCE((SELECT SUM(c.PlaytimeSeconds) FROM GameCopies c WHERE c.GameId = g.Id), 0) AS Playtime,
                (SELECT MAX(recent.PlayedAt) FROM (
                    SELECT MAX(s.StartedAtUtc) AS PlayedAt FROM PlaySessions s
-                   WHERE s.GameId = g.Id AND s.State IN ('Running', 'Finished', 'Interrupted')
+                   WHERE s.GameId = g.Id AND (s.ProfileId=$profile OR s.ProfileId IS NULL)
+                     AND s.State IN ('Running', 'Finished', 'Interrupted')
                    UNION ALL
                    SELECT MAX(c.LastPlayedAtUtc) AS PlayedAt FROM GameCopies c WHERE c.GameId = g.Id
                ) AS recent) AS LastPlayed,
-               COALESCE((SELECT group_concat(c.Name, ', ') FROM Collections c
-                         JOIN GameCollections gc ON gc.CollectionId = c.Id WHERE gc.GameId = g.Id), '')
-        FROM Games g
+               COALESCE((SELECT group_concat(c.Name, ', ') FROM ProfileCollections c
+                         JOIN ProfileGameCollections gc ON gc.ProfileId=c.ProfileId AND gc.CollectionId = c.Id
+                         WHERE gc.GameId = g.Id AND c.ProfileId=$profile), '')
+        FROM Games g LEFT JOIN ProfileGameState personal ON personal.GameId=g.Id AND personal.ProfileId=$profile
         """;
 
     private static Task<IReadOnlyList<ActivityBar>> GetActivityAsync(SqliteConnection connection, CancellationToken cancellationToken) =>
@@ -1052,9 +1080,11 @@ public sealed partial class LibraryStore(string databasePath)
 
         var copiesByGame = games.ToDictionary(game => game.Id, _ => new List<GameCopy>());
         var connection = command.Connection ?? throw new InvalidOperationException("La consulta de la biblioteca ya no tiene una conexión abierta.");
+        var profileId = await GetActiveLocalProfileIdAsync(connection, null, cancellationToken);
         foreach (var batch in games.Select(game => game.Id).Chunk(400))
         {
             await using var copiesCommand = connection.CreateCommand();
+            copiesCommand.Parameters.AddWithValue("$profile", profileId);
             var parameters = new List<string>(batch.Length);
             for (var index = 0; index < batch.Length; index++)
             {
@@ -1067,7 +1097,8 @@ public sealed partial class LibraryStore(string databasePath)
                 SELECT c.Id, c.GameId, c.Store, c.ExternalId, c.LaunchTarget, c.Arguments, c.WorkingDirectory,
                        c.PlaytimeSeconds + COALESCE((
                            SELECT SUM(s.DurationSeconds) FROM PlaySessions s
-                       WHERE s.GameCopyId = c.Id AND s.State IN ('Running', 'Finished', 'Interrupted') AND c.PlaytimeState NOT IN ('Available','Stale')), 0),
+                       WHERE s.GameCopyId = c.Id AND (s.ProfileId=$profile OR s.ProfileId IS NULL)
+                         AND s.State IN ('Running', 'Finished', 'Interrupted') AND c.PlaytimeState NOT IN ('Available','Stale')), 0),
                        c.LastPlayedAtUtc, c.IconUrl,c.ProviderNamespace,c.CatalogItemId,c.ArtifactId,c.InstallState,
                        CASE
                          WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1 AND o.IsPresent=1) THEN 'CurrentAccount'

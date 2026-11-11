@@ -95,16 +95,18 @@ public sealed partial class LibraryStore
     {
         await using var connection = await OpenAsync(ct);
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        var profileId = await GetActiveLocalProfileIdAsync(connection, transaction, ct);
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.Parameters.AddWithValue("$game", gameId);
         command.Parameters.AddWithValue("$collection", collectionId);
-        command.CommandText = "SELECT EXISTS(SELECT 1 FROM Games WHERE Id=$game) AND EXISTS(SELECT 1 FROM Collections WHERE Id=$collection);";
+        command.CommandText = "SELECT EXISTS(SELECT 1 FROM Games WHERE Id=$game) AND EXISTS(SELECT 1 FROM ProfileCollections WHERE Id=$collection AND ProfileId=$profile);";
+        command.Parameters.AddWithValue("$profile", profileId);
         if (Convert.ToInt64(await command.ExecuteScalarAsync(ct)) != 1)
             throw new InvalidOperationException("The game or category is no longer available.");
         command.CommandText = included
-            ? "INSERT OR IGNORE INTO GameCollections(GameId,CollectionId) VALUES($game,$collection);"
-            : "DELETE FROM GameCollections WHERE GameId=$game AND CollectionId=$collection;";
+            ? "INSERT OR IGNORE INTO ProfileGameCollections(ProfileId,GameId,CollectionId) VALUES($profile,$game,$collection);"
+            : "DELETE FROM ProfileGameCollections WHERE ProfileId=$profile AND GameId=$game AND CollectionId=$collection;";
         await command.ExecuteNonQueryAsync(ct);
         await transaction.CommitAsync(ct);
     }
@@ -115,8 +117,10 @@ public sealed partial class LibraryStore
         if (normalized.Length is < 1 or > 80 || normalized is AllCollectionsId or "__hidden__")
             throw new ArgumentException("Enter a category name between 1 and 80 characters.");
         await using var connection = await OpenAsync(ct);
+        var profileId = await GetActiveLocalProfileIdAsync(connection, null, ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = "INSERT INTO Collections(Name) SELECT $name WHERE NOT EXISTS(SELECT 1 FROM Collections WHERE Name=$name COLLATE NOCASE);";
+        command.CommandText = "INSERT INTO ProfileCollections(ProfileId,Name) SELECT $profile,$name WHERE NOT EXISTS(SELECT 1 FROM ProfileCollections WHERE ProfileId=$profile AND Name=$name COLLATE NOCASE);";
+        command.Parameters.AddWithValue("$profile", profileId);
         command.Parameters.AddWithValue("$name", normalized);
         if (await command.ExecuteNonQueryAsync(ct) != 1)
             throw new InvalidOperationException("A category with that name already exists.");
@@ -128,8 +132,10 @@ public sealed partial class LibraryStore
         if (normalized.Length is < 1 or > 80 || normalized is AllCollectionsId or "__hidden__")
             throw new ArgumentException("El nombre debe tener entre 1 y 80 caracteres.", nameof(name));
         await using var connection = await OpenAsync(ct);
+        var profileId = await GetActiveLocalProfileIdAsync(connection, null, ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE Collections SET Name=$name WHERE Id=$id AND NOT EXISTS(SELECT 1 FROM Collections WHERE Name=$name COLLATE NOCASE AND Id<>$id);";
+        command.CommandText = "UPDATE ProfileCollections SET Name=$name WHERE Id=$id AND ProfileId=$profile AND NOT EXISTS(SELECT 1 FROM ProfileCollections WHERE Name=$name COLLATE NOCASE AND Id<>$id AND ProfileId=$profile);";
+        command.Parameters.AddWithValue("$profile", profileId);
         command.Parameters.AddWithValue("$name", normalized); command.Parameters.AddWithValue("$id", collectionId);
         if (await command.ExecuteNonQueryAsync(ct) != 1)
             throw new InvalidOperationException("La colección no existe o ya hay otra con ese nombre.");
@@ -138,9 +144,11 @@ public sealed partial class LibraryStore
     public async Task DeleteCollectionAsync(long collectionId, CancellationToken ct = default)
     {
         await using var connection = await OpenAsync(ct);
+        var profileId = await GetActiveLocalProfileIdAsync(connection, null, ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
         await using var delete = connection.CreateCommand(); delete.Transaction = (SqliteTransaction)transaction;
-        delete.CommandText = "DELETE FROM Collections WHERE Id=$id;"; delete.Parameters.AddWithValue("$id", collectionId);
+        delete.CommandText = "DELETE FROM ProfileCollections WHERE Id=$id AND ProfileId=$profile;";
+        delete.Parameters.AddWithValue("$id", collectionId); delete.Parameters.AddWithValue("$profile", profileId);
         if (await delete.ExecuteNonQueryAsync(ct) != 1) throw new InvalidOperationException("La colección ya no existe.");
         await transaction.CommitAsync(ct);
     }
@@ -148,8 +156,10 @@ public sealed partial class LibraryStore
     public async Task<IReadOnlyList<SidebarCollection>> GetSidebarCollectionsAsync(CancellationToken ct = default)
     {
         await using var connection = await OpenAsync(ct);
+        var profileId = await GetActiveLocalProfileIdAsync(connection, null, ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT c.Id,c.Name,g.GameId FROM Collections c LEFT JOIN GameCollections g ON g.CollectionId=c.Id ORDER BY c.Name COLLATE NOCASE;";
+        command.CommandText = "SELECT c.Id,c.Name,g.GameId FROM ProfileCollections c LEFT JOIN ProfileGameCollections g ON g.ProfileId=c.ProfileId AND g.CollectionId=c.Id WHERE c.ProfileId=$profile ORDER BY c.Name COLLATE NOCASE;";
+        command.Parameters.AddWithValue("$profile", profileId);
         var names = new Dictionary<long, string>(); var memberships = new Dictionary<long, HashSet<long>>();
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
@@ -175,6 +185,7 @@ public sealed partial class LibraryStore
         if (string.IsNullOrWhiteSpace(edit.Title)) throw new ArgumentException("Escribe el nombre del juego.");
         await using var connection = await OpenAsync(ct);
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        var profileId = await GetActiveLocalProfileIdAsync(connection, transaction, ct);
         foreach (var route in edit.LocalCopies ?? [])
         {
             await EnsureNoActiveSessionsAsync(connection, transaction, [edit.GameId], ct);
@@ -191,23 +202,28 @@ public sealed partial class LibraryStore
             await copy.ExecuteNonQueryAsync(ct);
         }
         await using var update = connection.CreateCommand(); update.Transaction = transaction;
-        update.CommandText = "UPDATE Games SET Title=$title,Platform=$platform,Tags=$tags,IsFavorite=$favorite,IsHidden=$hidden WHERE Id=$game;";
+        update.CommandText = "UPDATE Games SET Title=$title,Platform=$platform WHERE Id=$game;";
         update.Parameters.AddWithValue("$title", edit.Title.Trim()); update.Parameters.AddWithValue("$platform", edit.Platform.Trim());
-        update.Parameters.AddWithValue("$tags", edit.Tags.Trim()); update.Parameters.AddWithValue("$favorite", edit.Favorite ? 1 : 0);
-        update.Parameters.AddWithValue("$hidden", edit.Hidden ? 1 : 0); update.Parameters.AddWithValue("$game", edit.GameId);
+        update.Parameters.AddWithValue("$game", edit.GameId);
         if (await update.ExecuteNonQueryAsync(ct) != 1) throw new InvalidOperationException("El juego ya no existe.");
-        update.CommandText = "DELETE FROM GameCollections WHERE GameId=$game;"; await update.ExecuteNonQueryAsync(ct);
+        update.CommandText = "INSERT INTO ProfileGameState(ProfileId,GameId,Tags,IsFavorite,IsHidden) VALUES($profile,$game,$tags,$favorite,$hidden) ON CONFLICT(ProfileId,GameId) DO UPDATE SET Tags=excluded.Tags,IsFavorite=excluded.IsFavorite,IsHidden=excluded.IsHidden;";
+        update.Parameters.AddWithValue("$profile", profileId);
+        update.Parameters.AddWithValue("$tags", edit.Tags.Trim()); update.Parameters.AddWithValue("$favorite", edit.Favorite ? 1 : 0);
+        update.Parameters.AddWithValue("$hidden", edit.Hidden ? 1 : 0);
+        await update.ExecuteNonQueryAsync(ct);
+        update.CommandText = "DELETE FROM ProfileGameCollections WHERE ProfileId=$profile AND GameId=$game;";
+        await update.ExecuteNonQueryAsync(ct);
         foreach (var id in edit.CollectionIds.Distinct())
         {
             await using var link = connection.CreateCommand(); link.Transaction = transaction;
-            link.CommandText = "INSERT INTO GameCollections(GameId,CollectionId) SELECT $game,Id FROM Collections WHERE Id=$id;";
-            link.Parameters.AddWithValue("$game", edit.GameId); link.Parameters.AddWithValue("$id", id); await link.ExecuteNonQueryAsync(ct);
+            link.CommandText = "INSERT INTO ProfileGameCollections(ProfileId,GameId,CollectionId) SELECT $profile,$game,Id FROM ProfileCollections WHERE Id=$id AND ProfileId=$profile;";
+            link.Parameters.AddWithValue("$profile", profileId); link.Parameters.AddWithValue("$game", edit.GameId); link.Parameters.AddWithValue("$id", id); await link.ExecuteNonQueryAsync(ct);
         }
         foreach (var name in edit.NewCollections.Select(name => name.Trim()).Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             await using var link = connection.CreateCommand(); link.Transaction = transaction;
-            link.CommandText = "INSERT OR IGNORE INTO Collections(Name) VALUES($name); INSERT OR IGNORE INTO GameCollections(GameId,CollectionId) SELECT $game,Id FROM Collections WHERE Name=$name;";
-            link.Parameters.AddWithValue("$name", name); link.Parameters.AddWithValue("$game", edit.GameId); await link.ExecuteNonQueryAsync(ct);
+            link.CommandText = "INSERT OR IGNORE INTO ProfileCollections(ProfileId,Name) VALUES($profile,$name); INSERT OR IGNORE INTO ProfileGameCollections(ProfileId,GameId,CollectionId) SELECT $profile,$game,Id FROM ProfileCollections WHERE ProfileId=$profile AND Name=$name;";
+            link.Parameters.AddWithValue("$profile", profileId); link.Parameters.AddWithValue("$name", name); link.Parameters.AddWithValue("$game", edit.GameId); await link.ExecuteNonQueryAsync(ct);
         }
         await transaction.CommitAsync(ct);
     }
