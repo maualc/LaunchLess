@@ -624,6 +624,9 @@
         </DockPanel>
         <DockPanel Grid.Row="1" LastChildFill="False">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,18,0">
+            <Button x:Name="AudioControlsButton" Content="♫" Style="{StaticResource NavSettings}" Click="AudioToggleControls_Click"
+                    Width="42" Height="42" Padding="8" Margin="0,0,6,0" ToolTip="{loc:Loc Key=AudioMenuTitle}"
+                    AutomationProperties.Name="{loc:Loc Key=AudioMenuTitle}" />
             <Button x:Name="DesktopProfileButton" Style="{StaticResource NavProfile}" Command="{Binding NavigateCommand}" CommandParameter="1"
                     Width="42" Height="42" Padding="10" Margin="0,0,6,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                     ToolTip="{loc:Loc Key=T_03663ee1c485a0ce5e75}" AutomationProperties.Name="{loc:Loc Key=T_03663ee1c485a0ce5e75}">
@@ -646,6 +649,9 @@
           <TextBlock Text="{loc:Loc Key=AudioControlsTitle}" FontSize="17" FontWeight="SemiBold" />
           <TextBlock Text="{Binding Audio.CurrentTrackLabel}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
           <TextBlock Text="{Binding Audio.MusicStatus}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,2,0,8" />
+          <TextBlock Text="{Binding YouTubeTrailers.Status}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <Button Content="{loc:Loc Key=YouTubeTrailerFinished}" Click="YouTubeTrailerFinish_Click" Style="{StaticResource SecondaryButton}"
+                  IsEnabled="{Binding YouTubeTrailers.IsExternalPlaybackActive}" Margin="0,0,0,8" />
           <WrapPanel>
             <Button Content="{loc:Loc Key=AudioPrevious}" Click="AudioPrevious_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" />
             <Button Content="{Binding Audio.PlayPauseLabel}" Click="AudioPlayPause_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,6,0" />
@@ -1132,6 +1138,20 @@
                                   <Button Content="{loc:Loc Key=AudioAssignCurrentTrack}" Click="AudioAssignGameTrack_Click" Style="{StaticResource SecondaryButton}"
                                           IsEnabled="{Binding DataContext.Audio.CanPlaySelectedTrack, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,0,8,4" />
                                   <Button Content="{loc:Loc Key=AudioClearGameTrack}" Click="AudioClearGameTrack_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,0,4" />
+                                </WrapPanel>
+                                <Separator Margin="0,14,0,12" />
+                                <TextBlock Text="{loc:Loc Key=YouTubeTrailerTitle}" FontWeight="SemiBold" FontSize="18" />
+                                <TextBlock Text="{loc:Loc Key=YouTubeTrailerDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,8" />
+                                <TextBlock Text="{Binding DataContext.YouTubeTrailers.SelectedTrailerLabel, RelativeSource={RelativeSource AncestorType=Window}}"
+                                           Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                <TextBlock Text="{Binding DataContext.YouTubeTrailers.Status, RelativeSource={RelativeSource AncestorType=Window}}"
+                                           Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                <WrapPanel>
+                                  <Button Content="{loc:Loc Key=YouTubeTrailerSet}" Click="YouTubeTrailerSet_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,8,4" />
+                                  <Button Content="{loc:Loc Key=YouTubeTrailerOpen}" Click="YouTubeTrailerOpen_Click" Style="{StaticResource PrimaryButton}"
+                                          IsEnabled="{Binding DataContext.YouTubeTrailers.HasSelectedTrailer, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,0,8,4" />
+                                  <Button Content="{loc:Loc Key=YouTubeTrailerClear}" Click="YouTubeTrailerClear_Click" Style="{StaticResource SecondaryButton}"
+                                          IsEnabled="{Binding DataContext.YouTubeTrailers.HasSelectedTrailer, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,0,0,4" />
                                 </WrapPanel>
                                 <Separator Margin="0,14,0,12" />
                                 <TextBlock Text="{loc:Loc Key=SimilarGamesHeading}" FontWeight="SemiBold" FontSize="18" />

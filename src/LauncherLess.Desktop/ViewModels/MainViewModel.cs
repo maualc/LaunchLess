@@ -94,6 +94,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _store = store;
         _launcher = launcher;
         Audio = new AudioPlaybackCoordinator(store);
+        YouTubeTrailers = new YouTubeTrailerService(store, Audio);
         GameLaunchStarting += Audio_GameLaunchStarting;
         _launcher.LaunchChanged += Audio.HandleGameLaunchChanged;
         MediaPolicy = new MediaPolicyService(store);
@@ -153,6 +154,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public event EventHandler? GameLaunchStarting;
     public GameLaunchService GameLauncher => _launcher;
     public AudioPlaybackCoordinator Audio { get; }
+    public YouTubeTrailerService YouTubeTrailers { get; }
 
     private void Audio_GameLaunchStarting(object? sender, EventArgs e) => Audio.BeginGameLaunch();
 
@@ -257,6 +259,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (_selectedGame?.Id != value?.Id) SelectedGameTabIndex = 0;
             _selectedGame = value;
             Audio.SelectGame(value?.Id);
+            YouTubeTrailers.SelectGame(value?.Id);
             _selectedHeroArtworkCandidateIndex = 0;
             if (value is not null && !IsLoading && !_applyingLibrary)
             {
@@ -1732,6 +1735,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _disposed = true;
         GameLaunchStarting -= Audio_GameLaunchStarting;
         _launcher.LaunchChanged -= Audio.HandleGameLaunchChanged;
+        YouTubeTrailers.Dispose();
         Audio.Dispose();
         DisposeDiscovery();
         MediaJobs.CancelAllNetworkWork();

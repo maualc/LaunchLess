@@ -4475,4 +4475,23 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="AudioAssignCurrentTrack" xml:space="preserve"><value>Use the selected song for this game</value></data>
   <data name="AudioClearGameTrack" xml:space="preserve"><value>Use the general playlist for this game</value></data>
   <data name="AudioSettingsSaveFailed" xml:space="preserve"><value>Audio settings could not be saved.</value></data>
+  <data name="YouTubeTrailerTitle" xml:space="preserve"><value>YouTube trailer</value></data>
+  <data name="YouTubeTrailerDescription" xml:space="preserve"><value>Assign an optional video link. LauncherLess opens it in your browser; it does not search for or download YouTube videos.</value></data>
+  <data name="YouTubeTrailerSet" xml:space="preserve"><value>Set or edit link</value></data>
+  <data name="YouTubeTrailerOpen" xml:space="preserve"><value>Open in YouTube</value></data>
+  <data name="YouTubeTrailerClear" xml:space="preserve"><value>Remove link</value></data>
+  <data name="YouTubeTrailerFinished" xml:space="preserve"><value>I've finished the video</value></data>
+  <data name="YouTubeTrailerAssigned" xml:space="preserve"><value>YouTube video {0} assigned</value></data>
+  <data name="YouTubeTrailerNoLink" xml:space="preserve"><value>No YouTube trailer link assigned</value></data>
+  <data name="YouTubeTrailerReady" xml:space="preserve"><value>YouTube trailer link is ready</value></data>
+  <data name="YouTubeTrailerSaved" xml:space="preserve"><value>YouTube trailer link saved</value></data>
+  <data name="YouTubeTrailerInvalidUrl" xml:space="preserve"><value>Enter a secure video URL from youtube.com or youtu.be.</value></data>
+  <data name="YouTubeTrailerOpenFailed" xml:space="preserve"><value>The YouTube link could not be opened in your browser.</value></data>
+  <data name="YouTubeTrailerExternalActive" xml:space="preserve"><value>YouTube opened in your browser. Music stays paused until you mark playback finished.</value></data>
+  <data name="YouTubeTrailerPlaybackFinished" xml:space="preserve"><value>External video playback marked finished</value></data>
+  <data name="YouTubeTrailerDialogTitle" xml:space="preserve"><value>YouTube trailer link</value></data>
+  <data name="YouTubeTrailerDialogDescription" xml:space="preserve"><value>Paste a YouTube video URL. Only its video ID is saved. It opens in your default browser, where YouTube's player and controls remain available.</value></data>
+  <data name="YouTubeTrailerUrl" xml:space="preserve"><value>YouTube video URL</value></data>
+  <data name="CommonSave" xml:space="preserve"><value>Save</value></data>
+  <data name="CommonCancel" xml:space="preserve"><value>Cancel</value></data>
 </root>

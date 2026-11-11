@@ -7,6 +7,7 @@ using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -140,6 +141,7 @@ public sealed partial class ControllerWindow
     private void RenderGameDetails(Game game)
     {
         CancelSteamTrailerPreview(stopAnyTrailer: true);
+        _vm.YouTubeTrailers.SelectGame(game.Id);
         PreviewGame(game);
         var generation = ++_detailsRenderGeneration;
         _detailPrimaryButton = null;
@@ -271,6 +273,35 @@ public sealed partial class ControllerWindow
         }
         favorite.Click += (_, _) => _ = Safe(() => ToggleDetailFavoriteAsync(game, generation));
         actions.Children.Add(favorite);
+        var youtubeSection = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        youtubeSection.Children.Add(RawText(LocalizationService.TranslateKey("YouTubeTrailerTitle"), 20));
+        youtubeSection.Children.Add(RawText(LocalizationService.TranslateKey("YouTubeTrailerDescription"), 14));
+        var youtubeAssigned = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 15, Margin = new Thickness(0, 6, 0, 0) };
+        youtubeAssigned.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+        youtubeAssigned.SetBinding(TextBlock.TextProperty, new Binding(nameof(Services.Media.YouTubeTrailerService.SelectedTrailerLabel))
+            { Source = _vm.YouTubeTrailers });
+        youtubeSection.Children.Add(youtubeAssigned);
+        var youtubeStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 13, Margin = new Thickness(0, 3, 0, 0) };
+        youtubeStatus.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
+        youtubeStatus.SetBinding(TextBlock.TextProperty, new Binding(nameof(Services.Media.YouTubeTrailerService.Status))
+            { Source = _vm.YouTubeTrailers });
+        youtubeSection.Children.Add(youtubeStatus);
+        var youtubeButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        youtubeButtons.Children.Add(AsyncButton("YouTubeTrailerSet", () => SetConsoleYouTubeTrailerAsync(game)));
+        var youtubeOpen = AsyncButton("YouTubeTrailerOpen", () => OpenConsoleYouTubeTrailerAsync(game));
+        youtubeOpen.SetBinding(IsEnabledProperty, new Binding(nameof(Services.Media.YouTubeTrailerService.HasSelectedTrailer))
+            { Source = _vm.YouTubeTrailers });
+        youtubeButtons.Children.Add(youtubeOpen);
+        var youtubeClear = AsyncButton("YouTubeTrailerClear", () => ClearConsoleYouTubeTrailerAsync(game));
+        youtubeClear.SetBinding(IsEnabledProperty, new Binding(nameof(Services.Media.YouTubeTrailerService.HasSelectedTrailer))
+            { Source = _vm.YouTubeTrailers });
+        youtubeButtons.Children.Add(youtubeClear);
+        var youtubeFinished = Button("YouTubeTrailerFinished", _vm.YouTubeTrailers.FinishExternalPlayback);
+        youtubeFinished.SetBinding(IsEnabledProperty, new Binding(nameof(Services.Media.YouTubeTrailerService.IsExternalPlaybackActive))
+            { Source = _vm.YouTubeTrailers });
+        youtubeButtons.Children.Add(youtubeFinished);
+        youtubeSection.Children.Add(youtubeButtons);
+        actions.Children.Add(youtubeSection);
         if (_partial) actions.Children.Add(Text("Esta copia puede requerir teclado o ratón.", 17));
         information.Children.Add(actions);
 

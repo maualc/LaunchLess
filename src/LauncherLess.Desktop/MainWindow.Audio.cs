@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using LauncherLess.Desktop.Services.Media;
 
 namespace LauncherLess.Desktop;
 
@@ -105,6 +106,62 @@ public partial class MainWindow
     private void AudioStop_Click(object sender, RoutedEventArgs e) => _viewModel.Audio.StopByUser();
     private void AudioNext_Click(object sender, RoutedEventArgs e) => _viewModel.Audio.Next();
     private void AudioPrevious_Click(object sender, RoutedEventArgs e) => _viewModel.Audio.Previous();
+    private void YouTubeTrailerFinish_Click(object sender, RoutedEventArgs e) => _viewModel.YouTubeTrailers.FinishExternalPlayback();
+
+    private async void YouTubeTrailerSet_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.SelectedGame is not { } game) return;
+        try
+        {
+            var current = await _viewModel.YouTubeTrailers.GetVideoIdAsync(game.Id, _exitCancellation.Token);
+            if (_exitCancellation.IsCancellationRequested || _viewModel.SelectedGame?.Id != game.Id) return;
+            var dialog = new YouTubeTrailerUrlWindow(this, current);
+            if (dialog.ShowDialog() != true || dialog.VideoId is null) return;
+            await _viewModel.YouTubeTrailers.SaveForGameAsync(game.Id,
+                YouTubeTrailerService.CreateWatchUri(dialog.VideoId).AbsoluteUri, _exitCancellation.Token);
+            _viewModel.SetStatusMessage(LocalizationService.TranslateKey("YouTubeTrailerSaved"));
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            DialogService.Show(this, LocalizationService.Translate(error.Message),
+                LocalizationService.TranslateKey("YouTubeTrailerDialogTitle"), AppDialogButtons.OK, AppDialogKind.Warning);
+        }
+    }
+
+    private async void YouTubeTrailerOpen_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.SelectedGame is not { } game) return;
+        try
+        {
+            await _viewModel.YouTubeTrailers.OpenForGameAsync(game.Id, _exitCancellation.Token);
+            _viewModel.SetStatusMessage(_viewModel.YouTubeTrailers.Status);
+        }
+        catch (MediaPolicyDeniedException)
+        {
+            if (DialogService.Show(this, LocalizationService.TranslateKey("MediaTrailerPolicyPrompt"),
+                    LocalizationService.TranslateKey("YouTubeTrailerTitle"), AppDialogButtons.YesNo, AppDialogKind.Question) == AppDialogResult.Yes)
+                OpenMediaSettings();
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            DialogService.Show(this, LocalizationService.Translate(error.Message),
+                LocalizationService.TranslateKey("YouTubeTrailerDialogTitle"), AppDialogButtons.OK, AppDialogKind.Warning);
+        }
+    }
+
+    private async void YouTubeTrailerClear_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.SelectedGame is not { } game) return;
+        try { await _viewModel.YouTubeTrailers.ClearForGameAsync(game.Id, _exitCancellation.Token); }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            DialogService.Show(this, LocalizationService.Translate(error.Message),
+                LocalizationService.TranslateKey("YouTubeTrailerDialogTitle"), AppDialogButtons.OK, AppDialogKind.Warning);
+        }
+    }
 
     private async void AudioAssignGameTrack_Click(object sender, RoutedEventArgs e)
     {

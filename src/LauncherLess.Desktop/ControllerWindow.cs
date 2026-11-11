@@ -1256,7 +1256,14 @@ public sealed partial class ControllerWindow : Window
             if (_vm.Audio.HasSelectedGameTrack)
                 AddRow(LocalizationService.TranslateKey("AudioClearGameTrack"), "Ajustes",
                     () => _ = Safe(async () => { await _vm.Audio.ClearGameTrackForSelectedGameAsync(); Dismiss(); }));
+            AddRow(LocalizationService.TranslateKey("YouTubeTrailerOpen"), "Biblioteca",
+                () => { Dismiss(); _ = Safe(() => OpenConsoleYouTubeTrailerAsync(musicGame)); });
+            AddRow(LocalizationService.TranslateKey("YouTubeTrailerSet"), "Biblioteca",
+                () => { Dismiss(); _ = Safe(() => SetConsoleYouTubeTrailerAsync(musicGame)); });
         }
+        if (_vm.YouTubeTrailers.IsExternalPlaybackActive)
+            AddRow(LocalizationService.TranslateKey("YouTubeTrailerFinished"), "Ajustes",
+                () => { Dismiss(); _vm.YouTubeTrailers.FinishExternalPlayback(); });
         if (_vm.GameLauncher.ActiveGameLaunch is { Process.WindowHandle: not 0 })
         {
             AddRow("GameLaunchReturnToGame", "Biblioteca", ReturnToGame);

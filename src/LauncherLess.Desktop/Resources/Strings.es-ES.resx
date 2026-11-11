@@ -4475,4 +4475,23 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="AudioAssignCurrentTrack" xml:space="preserve"><value>Usar la canción seleccionada para este juego</value></data>
   <data name="AudioClearGameTrack" xml:space="preserve"><value>Usar la lista general para este juego</value></data>
   <data name="AudioSettingsSaveFailed" xml:space="preserve"><value>No se pudieron guardar los ajustes de audio.</value></data>
+  <data name="YouTubeTrailerTitle" xml:space="preserve"><value>Tráiler de YouTube</value></data>
+  <data name="YouTubeTrailerDescription" xml:space="preserve"><value>Asigna un enlace de vídeo opcional. LauncherLess lo abre en el navegador; no busca ni descarga vídeos de YouTube.</value></data>
+  <data name="YouTubeTrailerSet" xml:space="preserve"><value>Asignar o editar enlace</value></data>
+  <data name="YouTubeTrailerOpen" xml:space="preserve"><value>Abrir en YouTube</value></data>
+  <data name="YouTubeTrailerClear" xml:space="preserve"><value>Quitar enlace</value></data>
+  <data name="YouTubeTrailerFinished" xml:space="preserve"><value>He terminado el vídeo</value></data>
+  <data name="YouTubeTrailerAssigned" xml:space="preserve"><value>Vídeo de YouTube asignado: {0}</value></data>
+  <data name="YouTubeTrailerNoLink" xml:space="preserve"><value>No hay un enlace de tráiler de YouTube asignado</value></data>
+  <data name="YouTubeTrailerReady" xml:space="preserve"><value>El enlace del tráiler de YouTube está listo</value></data>
+  <data name="YouTubeTrailerSaved" xml:space="preserve"><value>Enlace del tráiler de YouTube guardado</value></data>
+  <data name="YouTubeTrailerInvalidUrl" xml:space="preserve"><value>Escribe una URL segura de vídeo de youtube.com o youtu.be.</value></data>
+  <data name="YouTubeTrailerOpenFailed" xml:space="preserve"><value>No se pudo abrir el enlace de YouTube en el navegador.</value></data>
+  <data name="YouTubeTrailerExternalActive" xml:space="preserve"><value>YouTube se abrió en el navegador. La música seguirá pausada hasta que marques el vídeo como terminado.</value></data>
+  <data name="YouTubeTrailerPlaybackFinished" xml:space="preserve"><value>Reproducción externa marcada como terminada</value></data>
+  <data name="YouTubeTrailerDialogTitle" xml:space="preserve"><value>Enlace del tráiler de YouTube</value></data>
+  <data name="YouTubeTrailerDialogDescription" xml:space="preserve"><value>Pega una URL de vídeo de YouTube. Solo se guarda su identificador. Se abrirá en el navegador predeterminado, con el reproductor y los controles de YouTube.</value></data>
+  <data name="YouTubeTrailerUrl" xml:space="preserve"><value>URL del vídeo de YouTube</value></data>
+  <data name="CommonSave" xml:space="preserve"><value>Guardar</value></data>
+  <data name="CommonCancel" xml:space="preserve"><value>Cancelar</value></data>
 </root>
