@@ -244,8 +244,10 @@ public sealed class MediaGalleryService : IDisposable
     private async Task<IReadOnlyList<GameMediaEntry>> GetGameEntriesAsync(long gameId, CancellationToken cancellationToken)
     {
         var entries = await _catalog.GetPageAsync(gameId, 0, 101, cancellationToken);
-        return entries.Where(entry => entry.Asset.Kind == GameMediaKind.PromotionalScreenshot)
+        return entries.Where(entry => entry.Asset.Kind is GameMediaKind.PromotionalScreenshot or GameMediaKind.PersonalScreenshot)
             .OrderByDescending(entry => entry.Link.IsPinned)
+            .ThenBy(entry => entry.Asset.Kind == GameMediaKind.PersonalScreenshot ? 0 : 1)
+            .ThenByDescending(entry => entry.Asset.FileCreatedAtUtc ?? entry.Asset.FileModifiedAtUtc ?? entry.Asset.CreatedAtUtc)
             .ThenBy(entry => entry.Link.SortOrder)
             .ThenBy(entry => entry.Link.Id)
             .ToArray();

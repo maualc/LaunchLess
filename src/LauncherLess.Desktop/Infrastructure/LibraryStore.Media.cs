@@ -77,7 +77,8 @@ public sealed partial class LibraryStore
         await using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT l.Id,l.GameId,l.GameCopyId,l.AssetId,l.Provider,l.ExternalProductId,l.ProviderMediaId,l.SortOrder,l.IsPinned,l.AssociationRevision,
-                   a.Kind,a.StorageKind,a.LocalPath,a.SourceUri,a.ContentHash,a.MimeType,a.SizeBytes,a.Width,a.Height,a.DurationMilliseconds,a.CreatedAtUtc,a.Availability
+                   a.Kind,a.StorageKind,a.LocalPath,a.SourceUri,a.ContentHash,a.MimeType,a.SizeBytes,a.Width,a.Height,a.DurationMilliseconds,a.CreatedAtUtc,a.Availability,
+                   a.FileCreatedAtUtc,a.FileModifiedAtUtc
             FROM GameMediaLinks l JOIN MediaAssets a ON a.Id=l.AssetId WHERE l.GameId=$game ORDER BY l.SortOrder,l.Id LIMIT $limit OFFSET $offset;
             """;
         command.Parameters.AddWithValue("$game", gameId);
@@ -100,7 +101,9 @@ public sealed partial class LibraryStore
                 localPath, uri, reader.IsDBNull(14) ? null : reader.GetString(14), reader.IsDBNull(15) ? null : reader.GetString(15),
                 reader.IsDBNull(16) ? null : reader.GetInt64(16), reader.IsDBNull(17) ? null : reader.GetInt32(17), reader.IsDBNull(18) ? null : reader.GetInt32(18),
                 reader.IsDBNull(19) ? null : reader.GetInt64(19), DateTimeOffset.Parse(reader.GetString(20), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
-                availability);
+                availability,
+                reader.IsDBNull(22) ? null : DateTimeOffset.Parse(reader.GetString(22), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                reader.IsDBNull(23) ? null : DateTimeOffset.Parse(reader.GetString(23), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
             result.Add(new GameMediaEntry(link, asset));
         }
         return result;

@@ -566,6 +566,7 @@ internal static partial class Program
         await RejectAsync(()=>negative.GetPlaytimeAsync(session),EpicFailure.Protocol);
         using var wrongAccount=new EpicApiClient(new HttpClient(new FakeHandler((_,_)=>Json("[{\"accountId\":\"wrong\",\"artifactId\":\"app\",\"totalTime\":900}]"))));
         await RejectAsync(()=>wrongAccount.GetPlaytimeAsync(session),EpicFailure.Protocol);
+        await RunPersonalMediaChecksAsync();
     }
 
     private sealed class CancelOnReadStream(CancellationTokenSource cancellation) : Stream
