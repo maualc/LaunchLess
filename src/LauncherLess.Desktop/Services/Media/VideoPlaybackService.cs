@@ -9,6 +9,7 @@ public sealed class VideoPlaybackService : IDisposable
     private VideoPlayerWindow? _window;
     private VideoPlayerWindow? _trailerWindow;
     private bool _trailerPreview;
+    private bool _embeddedPreview;
     private bool _disposed;
     private readonly AudioPlaybackCoordinator? _audio;
 
@@ -16,7 +17,7 @@ public sealed class VideoPlaybackService : IDisposable
 
     public VideoPlayerWindow? ActiveWindow => _window;
     public bool IsWindowActive => _window is { IsVisible: true, IsActive: true };
-    internal bool IsTrailerPreviewActive => _trailerWindow is { IsVisible: true } && _trailerPreview;
+    internal bool IsTrailerPreviewActive => _trailerWindow is not null && _trailerPreview;
 
     public async Task PlayAsync(MediaAsset selected, IReadOnlyList<MediaAsset> collection, Window owner)
     {
@@ -76,6 +77,7 @@ public sealed class VideoPlaybackService : IDisposable
         var dispatcher = owner.Dispatcher;
         var closed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         VideoPlayerWindow? window = null;
+        UIElement? surface = null;
         await dispatcher.InvokeAsync(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -85,17 +87,25 @@ public sealed class VideoPlaybackService : IDisposable
             window.Owner = owner;
             _window = _trailerWindow = window;
             _trailerPreview = preview;
+            _embeddedPreview = preview && owner is ControllerWindow;
+            if (_embeddedPreview)
+            {
+                surface = window.DetachBackgroundSurface();
+                ((ControllerWindow)owner).AttachTrailerBackground(surface);
+            }
             window.Closed += (_, _) =>
             {
+                if (surface is not null && owner is ControllerWindow console) console.DetachTrailerBackground(surface);
                 if (ReferenceEquals(_window, window)) _window = null;
                 if (ReferenceEquals(_trailerWindow, window))
                 {
                     _trailerWindow = null;
                     _trailerPreview = false;
+                    _embeddedPreview = false;
                 }
                 closed.TrySetResult(true);
             };
-            window.Show();
+            if (!_embeddedPreview) window.Show();
             _ = window.OpenAsync(playlist, 0, muted);
         }, DispatcherPriority.Normal, cancellationToken);
 
@@ -104,14 +114,17 @@ public sealed class VideoPlaybackService : IDisposable
             if (window is null) return;
             if (dispatcher.CheckAccess())
             {
-                if (window.IsVisible) window.Close();
+                if (ReferenceEquals(_trailerWindow, window)) window.Close();
             }
-            else dispatcher.BeginInvoke(new Action(() => { if (window.IsVisible) window.Close(); }));
+            else dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (ReferenceEquals(_trailerWindow, window)) window.Close();
+            }));
         });
         try { await closed.Task.WaitAsync(cancellationToken); }
         finally
         {
-            if (cancellationToken.IsCancellationRequested && window is { IsVisible: true })
+            if (cancellationToken.IsCancellationRequested && window is not null && ReferenceEquals(_trailerWindow, window))
                 await dispatcher.InvokeAsync(window.Close, DispatcherPriority.Normal);
         }
     }
@@ -122,10 +135,11 @@ public sealed class VideoPlaybackService : IDisposable
         if (window is null || previewOnly && !_trailerPreview) return;
         void CloseWindow()
         {
-            if (window.IsVisible) window.Close();
+            window.Close();
             if (ReferenceEquals(_trailerWindow, window)) _trailerWindow = null;
             if (ReferenceEquals(_window, window)) _window = null;
             _trailerPreview = false;
+            _embeddedPreview = false;
         }
         if (window.Dispatcher.CheckAccess()) CloseWindow();
         else window.Dispatcher.BeginInvoke(new Action(CloseWindow));
@@ -137,7 +151,8 @@ public sealed class VideoPlaybackService : IDisposable
         _window = null;
         _trailerWindow = null;
         _trailerPreview = false;
-        if (window is { IsVisible: true }) window.Close();
+        _embeddedPreview = false;
+        if (window is not null) window.Close();
     }
 
     private void CloseCurrentWindow()
@@ -148,8 +163,9 @@ public sealed class VideoPlaybackService : IDisposable
         {
             _trailerWindow = null;
             _trailerPreview = false;
+            _embeddedPreview = false;
         }
-        if (window is { IsVisible: true }) window.Close();
+        if (window is not null) window.Close();
     }
 
     public void Dispose()

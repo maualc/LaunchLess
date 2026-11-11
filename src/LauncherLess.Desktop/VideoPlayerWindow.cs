@@ -68,6 +68,7 @@ public sealed class VideoPlayerWindow : Window
     private bool _seekable;
     private bool _updatingControls;
     private bool _disposed;
+    private bool _embeddedPreview;
     private bool _isFullscreen;
     private string _failureSource = string.Empty;
     private int _mediaRequestCount;
@@ -145,6 +146,20 @@ public sealed class VideoPlayerWindow : Window
         LocalizationService.LanguageChanged += LocalizationService_LanguageChanged;
         Closed += Window_Closed;
         RefreshLocalizedLabels();
+    }
+
+    internal UIElement DetachBackgroundSurface()
+    {
+        var layout = (Grid)Content;
+        var stage = (Grid)layout.Children.Cast<UIElement>().Single(child => Grid.GetRow(child) == 1);
+        layout.Children.Remove(stage);
+        Grid.SetRow(stage, 0);
+        stage.IsHitTestVisible = false;
+        _embeddedPreview = true;
+        ((UIElement)_webView).Opacity = 0;
+        _placeholder.Opacity = 0;
+        _failurePanel.Opacity = 0;
+        return stage;
     }
 
     private UIElement BuildLayout()
@@ -312,6 +327,8 @@ public sealed class VideoPlayerWindow : Window
         _core.Navigate($"{PlayerOrigin}/index.html?playbackId={current.PlaybackId}");
         await _pageLoaded.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
         await _pageReady.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+        if (_embeddedPreview)
+            await _core.ExecuteScriptAsync("document.getElementById('video').style.objectFit = 'cover'");
     }
 
     private void Core_NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
@@ -521,6 +538,7 @@ public sealed class VideoPlayerWindow : Window
                 if (_states.MarkFirstFrame(message.PlaybackId))
                 {
                     _startupTimer.Stop();
+                    if (_embeddedPreview) ((UIElement)_webView).Opacity = 1;
                     _placeholder.Visibility = Visibility.Collapsed;
                     _failurePanel.Visibility = Visibility.Collapsed;
                     UpdateControls();
@@ -723,6 +741,12 @@ public sealed class VideoPlayerWindow : Window
 
     private void ShowFailure(string message)
     {
+        if (_embeddedPreview)
+        {
+            ((UIElement)_webView).Opacity = 0;
+            Close();
+            return;
+        }
         _startupTimer.Stop();
         if (_current is { } current) _states.Move(current.PlaybackId, VideoPlaybackState.Failed);
         _failureSource = message;

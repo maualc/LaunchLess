@@ -1,6 +1,7 @@
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services.Media;
 using System.Windows.Threading;
+using System.Windows;
 
 namespace LauncherLess.Desktop;
 
@@ -10,6 +11,13 @@ public sealed partial class ControllerWindow
     private CancellationTokenSource? _steamTrailerPreviewCancellation;
     private Game? _steamTrailerPreviewGame;
     private GameCopy? _steamTrailerPreviewCopy;
+
+    internal void AttachTrailerBackground(UIElement surface)
+    {
+        _root.Children.Insert(_root.Children.IndexOf(_scrim), surface);
+    }
+
+    internal void DetachTrailerBackground(UIElement surface) => _root.Children.Remove(surface);
 
     private void InitializeSteamTrailerPreview() => _steamTrailerPreviewTimer.Tick += SteamTrailerPreviewTimer_Tick;
 

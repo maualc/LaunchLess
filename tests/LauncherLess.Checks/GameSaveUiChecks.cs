@@ -1,6 +1,7 @@
 using LauncherLess.Desktop;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Media;
 using LauncherLess.Desktop.Services.SaveGames;
 using LauncherLess.Desktop.ViewModels;
 using System.IO;
@@ -15,7 +16,7 @@ using System.Windows.Threading;
 
 internal static partial class Program
 {
-    private static int RunGameSaveUiChecks()
+    private static int RunGameSaveUiChecks(bool trailerOnly = false)
     {
         Application? app = null;
         try
@@ -33,7 +34,7 @@ internal static partial class Program
                 + xaml[start..xaml.IndexOf("</Application.Resources>", StringComparison.Ordinal)]
                 + "</ResourceDictionary>");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var task = RunGameSaveUiChecksAsync();
+            var task = trailerOnly ? RunConsoleTrailerUiChecksAsync() : RunGameSaveUiChecksAsync();
             while (!task.IsCompleted)
             {
                 var frame = new DispatcherFrame();
@@ -42,7 +43,7 @@ internal static partial class Program
                 Dispatcher.PushFrame(frame);
             }
             task.GetAwaiter().GetResult();
-            Console.WriteLine($"PASS: {_checks} game save UI checks.");
+            Console.WriteLine($"PASS: {_checks} {(trailerOnly ? "console trailer" : "game save")} UI checks.");
             return 0;
         }
         catch (Exception error)
@@ -270,6 +271,58 @@ internal static partial class Program
             console.Close();
             vm.Dispose();
         }
+    }
+
+    private static async Task RunConsoleTrailerUiChecksAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        using var steamHttp = new HttpClient(new FakeHandler((_, _) => Json("{}")));
+        using var steamApi = new SteamWebApiClient(steamHttp);
+        var vm = new MainViewModel(library.Store, new GameLaunchService(library.Store),
+            new SteamIntegrationService(library.Store, steamApi), new SteamCredentialStore(library.Store), library.DatabasePath);
+        var console = new ControllerWindow(library.Store, vm, _ => { }, _ => { })
+        {
+            Width = 1280, Height = 720, ShowInTaskbar = false
+        };
+        try
+        {
+            console.Show();
+            await WaitForUiAsync(() => console.IsLoaded, TimeSpan.FromSeconds(10));
+            await CheckEmbeddedTrailerAsync(library, console);
+        }
+        finally { console.Close(); vm.Dispose(); }
+    }
+
+    private static async Task CheckEmbeddedTrailerAsync(TemporaryLibrary library, ControllerWindow console)
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Video", "h264-aac.mp4.b64");
+        var path = Path.Combine(library.Root, "preview.mp4");
+        await File.WriteAllBytesAsync(path, Convert.FromBase64String(await File.ReadAllTextAsync(fixture)));
+        var asset = CreateRuntimeAsset("preview", path);
+        var playlist = VideoPlaybackMediaResolver.CreatePlaylist(asset, [asset], out _, out _);
+        using var playback = new VideoPlaybackService();
+        var task = playback.PlayTrailerStreamAsync(playlist, console, preview: true, muted: true, CancellationToken.None);
+        await WaitForUiAsync(() => playback.ActiveWindow is not null, TimeSpan.FromSeconds(10));
+        var player = playback.ActiveWindow!;
+        await WaitForUiAsync(() => player.HasDisplayedFirstFrame || player.PlaybackState == VideoPlaybackState.Disposed,
+            TimeSpan.FromSeconds(30));
+        Check(player.HasDisplayedFirstFrame && !player.IsVisible && playback.IsTrailerPreviewActive,
+            "Console trailer preview renders its first frame without opening a player window");
+        var previewPath = Path.Combine(Path.GetTempPath(), "LauncherLess-Console-Trailer-" + Guid.NewGuid().ToString("N") + ".png");
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(console.ActualWidth),
+            (int)Math.Ceiling(console.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(console);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        await using (var output = File.Create(previewPath)) encoder.Save(output);
+        Console.WriteLine("TRAILER PREVIEW: " + previewPath);
+        Check(!playback.HandleControllerAction(ControllerAction.Confirm),
+            "Background trailer preview does not intercept Console controls");
+        playback.StopTrailerStream(previewOnly: true);
+        await task;
+        Check(player.PlaybackState == VideoPlaybackState.Disposed && !playback.IsTrailerPreviewActive,
+            "Stopping the background preview disposes the player and restores Console");
     }
 
     private static async Task WaitForUiAsync(Func<bool> condition, TimeSpan timeout)
