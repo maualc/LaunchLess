@@ -681,6 +681,20 @@ internal static partial class Program
         Check((background.Visibility == Visibility.Visible ? background.Opacity > .8 && scrim.Opacity > 0 : background.Opacity == 0 && scrim.Opacity == 0)
             && body.Children.OfType<System.Windows.Controls.Grid>().Any(grid => grid.ColumnDefinitions.Count == 3),
             "La ficha adapta el fondo disponible y separa la información de los logros");
+        var youtubeEditor = (Task)typeof(ControllerWindow).GetMethod("SetConsoleYouTubeTrailerAsync", flags)!.Invoke(window, [eligibleGame])!;
+        await youtubeEditor;
+        window.UpdateLayout();
+        await Task.Delay(100);
+        var youtubeModal = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
+        var youtubeInputs = ControllerDescendants(youtubeModal).OfType<System.Windows.Controls.TextBox>().ToArray();
+        var youtubeKeys = ControllerDescendants(youtubeModal).OfType<System.Windows.Controls.Button>()
+            .Select(button => button.Content as string).Where(value => value is not null).ToHashSet();
+        Check(youtubeInputs.Any(input => input.Text.StartsWith("https://youtu.be/", StringComparison.Ordinal))
+            && youtubeKeys.Contains("a") && youtubeKeys.Contains("A") && youtubeKeys.Contains("_") && youtubeKeys.Contains("-"),
+            "El editor de YouTube de Console ofrece teclado para URLs e identificadores sensibles a mayúsculas");
+        controllerInput.Invoke(window, [ControllerAction.Back]);
+        Check(typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window) is null,
+            "El mando puede cerrar el editor de enlaces de YouTube");
         foreach (var size in new[] { (1280d, 720d), (1920d, 1080d) })
         {
             window.WindowState = WindowState.Normal; window.Width = size.Item1; window.Height = size.Item2; window.UpdateLayout(); await Task.Delay(100);
