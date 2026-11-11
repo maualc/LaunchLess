@@ -14,12 +14,16 @@ internal static partial class Program
         await source.Store.SetPreferenceAsync("profile.displayName", "Ana");
         await source.Store.SetPreferenceAsync("appearance.palette", "midnight");
         await source.Store.SetPreferenceAsync("controller.monitor", "2");
+        await source.Store.SetPreferenceAsync("controller.navigation.order", "[\"Biblioteca\",\"Inicio\"]");
+        await source.Store.SetPreferenceAsync("controller.home.pinnedGames", "[\"00000000000000000000000000000001\"]");
         await source.Store.SetPreferenceAsync(LibraryStore.ChooseProfileAtStartupPreference, "true");
 
         var draft = new LauncherLess.Desktop.Models.GameDraft("Shared game", "Windows", SessionFixtureExecutable, "", AppContext.BaseDirectory,
             null, "co-op", "Lista de Ana");
         await source.Store.SaveGameAsync(draft);
         var game = (await source.Store.GetGamesAsync("Shared game", "all", LibraryStore.AllCollectionsId)).Single();
+        Check(game.StableId is { Length: 32 } && game.StableId.All(char.IsAsciiHexDigit),
+            "La consulta de juegos devuelve la identidad estable necesaria para fijarlos en Inicio");
         await source.Store.SetFavoriteAsync(game.Id, true);
         var copyId = game.Copies.Single().Id;
 
@@ -43,12 +47,17 @@ internal static partial class Program
             "Las colecciones personales no aparecen en un perfil nuevo");
         Check(await source.Store.GetPreferenceAsync("appearance.palette") is null,
             "La apariencia se guarda de forma independiente por perfil");
+        Check(await source.Store.GetPreferenceAsync("controller.navigation.order") is null
+            && await source.Store.GetPreferenceAsync("controller.home.pinnedGames") is null,
+            "El orden de Console y los juegos fijados no se comparten entre perfiles");
         Check(await source.Store.GetPreferenceAsync("controller.monitor") == "2",
             "La configuración compartida del mando permanece global");
         Check(await source.Store.GetPreferenceAsync(LibraryStore.ChooseProfileAtStartupPreference) == "true",
             "La selección opcional al iniciar permanece global");
         await source.Store.SetFavoriteAsync(game.Id, true);
         await source.Store.SetPreferenceAsync("appearance.palette", "violet");
+        await source.Store.SetPreferenceAsync("controller.navigation.order", "[\"Perfil\",\"Inicio\"]");
+        await source.Store.SetPreferenceAsync("controller.home.pinnedGames", "[\"00000000000000000000000000000002\"]");
         await source.Store.CreateCollectionAsync("Lista de Beto");
         Check(await source.ScalarAsync("SELECT COUNT(*) FROM Preferences WHERE Key='appearance.palette';") == 0
             && await source.ScalarAsync("SELECT COUNT(*) FROM ProfilePreferences WHERE Key='appearance.palette';") == 2,
@@ -59,6 +68,9 @@ internal static partial class Program
         await WriteAvatarAsync(source.Root, firstProfile.Id, firstAvatar);
         await WriteAvatarAsync(source.Root, secondProfile.Id, secondAvatar);
         await source.Store.SwitchLocalProfileAsync(firstProfile.Id);
+        Check(await source.Store.GetPreferenceAsync("controller.navigation.order") == "[\"Biblioteca\",\"Inicio\"]"
+            && await source.Store.GetPreferenceAsync("controller.home.pinnedGames") == "[\"00000000000000000000000000000001\"]",
+            "Cada perfil recupera su orden y su selección de juegos fijados");
         await source.Store.SetPreferenceAsync("profile.avatarPath", $"profiles/{firstProfile.Id}/avatar.png");
         await source.Store.SwitchLocalProfileAsync(secondProfile.Id);
         await source.Store.SetPreferenceAsync("profile.avatarPath", $"profiles/{secondProfile.Id}/avatar.png");

@@ -78,14 +78,21 @@ internal static partial class Program
                     {
                         Check(!(await ConsoleAccessibilitySettings.LoadAsync(store)).EntryAnimation,
                             "Desactivar la animación persiste en las preferencias");
-                        var page = new StackPanel();
-                        typeof(ControllerWindow).GetMethod("BuildDisplaySettings", flags)!.Invoke(window, [page]);
-                        var toggle = page.Children.OfType<CheckBox>().Single(item => Equals(item.Tag, "entry-animation"));
+                        typeof(ControllerWindow).GetField("_screen", flags)!.SetValue(window, "Ajustes");
+                        typeof(ControllerWindow).GetField("_settingsCategory", flags)!.SetValue(window, "personalization");
+                        typeof(ControllerWindow).GetMethod("Render", flags, null, Type.EmptyTypes, null)!.Invoke(window, null);
+                        window.UpdateLayout();
+                        var toggle = ControllerDescendants(window).OfType<CheckBox>().Single(item => Equals(item.Tag, "entry-animation"));
                         Check(toggle.IsChecked == false, "El ajuste refleja la preferencia guardada");
                         toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                         await Wait(() => ((ConsoleAccessibilitySettings)Field(window, "_accessibilitySettings")!).EntryAnimation);
+                        Check(!(await ConsoleAccessibilitySettings.LoadAsync(store)).EntryAnimation,
+                            "La vista previa de la animación espera a que se guarde");
+                        var save = ControllerDescendants(window).OfType<Button>().Single(item => Equals(item.Tag, "personalization-save"));
+                        save.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        await WaitUntilAsync(async () => await store.GetPreferenceAsync(ConsoleAccessibilitySettings.EntryAnimationKey) == "true", TimeSpan.FromSeconds(15));
                         Check((await ConsoleAccessibilitySettings.LoadAsync(store)).EntryAnimation,
-                            "Activar la animación desde Ajustes actualiza la preferencia persistente");
+                            "Guardar la personalización actualiza la animación de entrada persistente");
                     }
                     return;
                 }

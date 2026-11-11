@@ -87,6 +87,11 @@ internal static partial class Program
         }
         if (args.Contains("--persistence")) return RunIsolatedCheckGroup("persistence", RunPersistenceChecksAsync);
         if (args.Contains("--local-profiles")) return RunIsolatedCheckGroup("local profiles", RunLocalProfileChecksAsync);
+        if (args.Contains("--console-customization"))
+        {
+            try { RunConsoleCustomizationChecks(); Console.WriteLine($"PASS: {_checks} console customization checks."); return 0; }
+            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
         if (args.Contains("--settings-reset")) return RunIsolatedCheckGroup("settings reset", RunSettingsResetChecksAsync);
         if (args.Contains("--storefront-service")) return RunIsolatedCheckGroup("storefront service", RunStorefrontChecksAsync);
         if (args.Contains("--organization")) return RunIsolatedCheckGroup("organization", RunOrganizationChecksAsync);
