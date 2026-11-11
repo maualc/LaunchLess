@@ -26,7 +26,9 @@ public static class GameArtworkResolver
         {
             var allowedExtensions = pngOnly ? new HashSet<string>([".png"], StringComparer.OrdinalIgnoreCase)
                 : new HashSet<string>([".png", ".jpg", ".jpeg"], StringComparer.OrdinalIgnoreCase);
-            var files = Directory.EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly)
+            var directories = new[] { directory }.Concat(Directory.EnumerateDirectories(directory)
+                .Where(path => !FileAttributesOf(path).HasFlag(FileAttributes.ReparsePoint)));
+            var files = directories.SelectMany(path => Directory.EnumerateFiles(path, "*", SearchOption.TopDirectoryOnly))
                 .Where(path => allowedExtensions.Contains(Path.GetExtension(path)))
                 .Where(path => !FileAttributesOf(path).HasFlag(FileAttributes.ReparsePoint))
                 .Select(path => (Path: path, Name: Path.GetFileNameWithoutExtension(path)))

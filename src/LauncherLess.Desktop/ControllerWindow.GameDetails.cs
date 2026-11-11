@@ -10,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 
 namespace LauncherLess.Desktop;
@@ -30,6 +31,7 @@ public sealed partial class ControllerWindow
     private int _previewArtworkCandidateIndex = -1;
     private Game? _previewGame;
     private MetadataImagePresentation _previewArtworkPresentation = MetadataImagePresentation.Standard;
+    private double HomeInfoTopMargin => Math.Clamp((Height - 768) * .65, 0, Math.Min(Height * .15, 170));
 
     private void PreviewGame(Game game)
     {
@@ -51,10 +53,12 @@ public sealed partial class ControllerWindow
         AnimateGamePreview();
         _notice.Text = "";
 
-        if (!home) return;
+        if (!home) { CancelHomeScreenshots(); return; }
         _homeInfo.Children.Clear();
-        if (ResolveArtwork(game.LogoSource, 700) is { } gameLogo)
-            _homeInfo.Children.Add(new Image { Source = gameLogo, Stretch = Stretch.Uniform, Height = 78, MaxWidth = Width * .48, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) });
+        var logoHeight = Height < 900 ? 66 : Math.Clamp(Height * .12, 70, 130);
+        var gameLogo = ResolveArtwork(game.LogoSource, 700);
+        if (gameLogo is not null)
+            _homeInfo.Children.Add(new Image { Source = CropLogoTransparency(gameLogo), Stretch = Stretch.Uniform, Height = logoHeight, MaxWidth = Width * .48, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) });
         else _homeInfo.Children.Add(RawText(game.Title, 42));
         _homeInfo.Children.Add(RawText(game.SourcesLabel + " · " + game.PlaytimeLabel, 20));
 
@@ -79,8 +83,10 @@ public sealed partial class ControllerWindow
         }
 
         var summary = CreateAchievementSummary(game, true);
+        if (Height < 900) summary.Margin = new Thickness(0);
         _homeInfo.Children.Add(summary);
-        _homeInfo.Margin = new Thickness(22, Math.Clamp(Height * .15, 60, 170), 0, 0);
+        ScheduleHomeScreenshots(game);
+        _homeInfo.Margin = new Thickness(22, Math.Max(0, HomeInfoTopMargin - (gameLogo is null ? 0 : Math.Max(0, logoHeight - 78))), 0, 0);
         _homeInfo.MaxWidth = Math.Max(400, Width * .48);
         _homeInfo.HorizontalAlignment = HorizontalAlignment.Left;
         _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White);
@@ -123,6 +129,31 @@ public sealed partial class ControllerWindow
     {
         try { return presentation.Validate(); }
         catch (ArgumentOutOfRangeException) { return MetadataImagePresentation.Standard; }
+    }
+
+    private static ImageSource CropLogoTransparency(ImageSource image)
+    {
+        if (image is not BitmapSource bitmap || (long)bitmap.PixelWidth * bitmap.PixelHeight > 4_000_000) return image;
+        try
+        {
+            var pixels = new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0);
+            var stride = pixels.PixelWidth * 4;
+            var bytes = new byte[stride * pixels.PixelHeight];
+            pixels.CopyPixels(bytes, stride, 0);
+            var left = pixels.PixelWidth; var top = pixels.PixelHeight; var right = -1; var bottom = -1;
+            for (var y = 0; y < pixels.PixelHeight; y++)
+                for (var x = 0; x < pixels.PixelWidth; x++)
+                    if (bytes[y * stride + x * 4 + 3] > 8)
+                    {
+                        left = Math.Min(left, x); top = Math.Min(top, y);
+                        right = Math.Max(right, x); bottom = Math.Max(bottom, y);
+                    }
+            if (right < left || bottom < top) return image;
+            var cropped = new CroppedBitmap(bitmap, new Int32Rect(left, top, right - left + 1, bottom - top + 1));
+            cropped.Freeze();
+            return cropped;
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or NotSupportedException) { return image; }
     }
 
     private ImageSource? ResolveArtwork(string? source, int decodeSize = 1600)
@@ -539,8 +570,8 @@ public sealed partial class ControllerWindow
         });
         AutomationProperties.SetName(card, LocalizationService.Format("Abrir logros de {0}", game.Title));
         card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        card.MinHeight = fromHome ? 100 : 96;
-        card.Padding = new Thickness(fromHome ? 14 : 8);
+        card.MinHeight = fromHome ? (Height < 900 ? 80 : 100) : 96;
+        card.Padding = new Thickness(fromHome && Height >= 900 ? 14 : 8);
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(card, UsesModernConsolePresentation && !fromHome);
         panel.Children.Add(card);
         if (achievementCopies.Length == 0)

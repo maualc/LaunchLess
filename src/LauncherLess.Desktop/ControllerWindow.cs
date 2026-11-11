@@ -51,7 +51,7 @@ public sealed partial class ControllerWindow : Window
     private readonly TextBlock _notice = new() { FontSize = 19, TextWrapping = TextWrapping.Wrap };
     private readonly Border _headerSeparator = new() { Height = 1, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
     private readonly Border _footerSeparator = new() { Height = 1, Margin = new Thickness(0, 0, 0, 10), Visibility = Visibility.Collapsed };
-    private readonly Image _background = new() { Stretch = Stretch.UniformToFill };
+    private readonly Image _background = new() { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly Image _localBackground = new() { Stretch = Stretch.UniformToFill, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly Canvas _ambientBackground = new() { IsHitTestVisible = false, ClipToBounds = true, Visibility = Visibility.Collapsed };
     private readonly Border _scrim = new() { IsHitTestVisible = false, Background = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(190, 0, 0, 0), 0), new(Color.FromArgb(100, 0, 0, 0), .5), new(Color.FromArgb(15, 0, 0, 0), 1) }, new Point(0, 1), new Point(1, 0)) };
@@ -964,11 +964,12 @@ public sealed partial class ControllerWindow : Window
         else _body.Children.Add(row);
         if (home)
         {
-            _homeInfo.Margin = new Thickness(22, Math.Clamp(Height * .15, 60, 170), 0, 0);
+            _homeInfo.Margin = new Thickness(22, HomeInfoTopMargin, 0, 0);
             _homeInfo.MaxWidth = Math.Max(400, Width * .48);
             _homeInfo.HorizontalAlignment = HorizontalAlignment.Left;
             _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White);
             _body.Children.Add(_homeInfo);
+            _body.Children.Add(_homeScreenshots);
             AddConsoleNewsBand();
         }
         var chosen = _covers.FirstOrDefault(c => (long)c.Tag == _focusedGame) ?? _covers[0];

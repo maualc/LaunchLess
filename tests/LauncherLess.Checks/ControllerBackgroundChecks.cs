@@ -22,7 +22,7 @@ internal static partial class Program
         void Call(string name, params object[] args) => typeof(ControllerWindow)
             .GetMethod(name, flags, null, args.Select(argument => argument.GetType()).ToArray(), null)!.Invoke(window, args);
         var imagePath = Path.Combine(Path.GetDirectoryName(databasePath)!, "background-fixture.png");
-        var bitmap = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null, new byte[] { 60, 40, 180, 255 }, 4);
+        var bitmap = BitmapSource.Create(1920, 620, 96, 96, PixelFormats.Bgra32, null, new byte[1920 * 620 * 4], 1920 * 4);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using (var output = File.Create(imagePath)) encoder.Save(output);
@@ -42,6 +42,11 @@ internal static partial class Program
         await Choose("game");
         Call("PreviewGame", game);
         await Task.Delay(260);
+        window.UpdateLayout();
+        var origin = background.TranslatePoint(new Point(0, 0), window);
+        Check(background.ActualWidth > window.ActualWidth
+            && Math.Abs(origin.X + background.ActualWidth / 2 - window.ActualWidth / 2) < 1,
+            "Un fondo panorámico de Steam se recorta centrado en lugar de quedar alineado a la izquierda");
         Check(background.Source is not null && background.Visibility == Visibility.Visible && background.Opacity > .9,
             "Inicio muestra la imagen real del juego seleccionado");
         Set("_backgroundShading", "strong");

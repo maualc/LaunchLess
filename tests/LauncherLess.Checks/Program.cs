@@ -26,6 +26,7 @@ internal static partial class Program
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
         if (args.Contains("--desktop-gallery")) return RunDesktopMediaGalleryChecks();
+        if (args.Contains("--console-screenshots")) return RunControllerHomeFocusChecks(screenshotsOnly: true);
         if (args.Contains("--video-playback")) return RunVideoPlaybackChecksWithApplicationLoop();
         if (args.Contains("--steam-trailer-live")) return RunSteamTrailerLiveChecksWithApplicationLoop();
         if (args.Contains("--video-playback-diagnostic")) return RunVideoPlaybackDiagnosticWithApplicationLoop();
