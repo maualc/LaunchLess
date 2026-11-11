@@ -122,7 +122,7 @@ public sealed partial class LibraryStore
         var images = ids.ToDictionary(id => id, _ => new Dictionary<MetadataImageRole, GameMetadataMedia>());
         await using (var query = connection.CreateCommand())
         {
-            query.CommandText = $"SELECT GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc FROM GameMetadataMedia WHERE GameId IN ({placeholders});";
+            query.CommandText = $"SELECT GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim FROM GameMetadataMedia WHERE GameId IN ({placeholders});";
             AddGameIdParameters(query, ids);
             await using var reader = await query.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
@@ -131,7 +131,8 @@ public sealed partial class LibraryStore
                 if (!Enum.TryParse<MetadataFieldSource>(reader.GetString(3), ignoreCase: true, out var source)) source = MetadataFieldSource.Manual;
                 images[reader.GetInt64(0)][role] = new GameMetadataMedia(role, reader.GetString(2), source,
                     reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetInt64(5) != 0,
-                    DateTimeOffset.TryParse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var updated) ? updated : DateTimeOffset.MinValue);
+                    DateTimeOffset.TryParse(reader.GetString(6), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var updated) ? updated : DateTimeOffset.MinValue,
+                    new MetadataImagePresentation(reader.GetDouble(7), reader.GetDouble(8), reader.GetDouble(9), reader.GetDouble(10)));
             }
         }
         foreach (var id in ids)
@@ -190,8 +191,10 @@ public sealed partial class LibraryStore
                 projected.Add(new MetadataPreviewField(field, MetadataValueCodec.ToDisplay(field, current), MetadataValueCodec.ToDisplay(field, proposed), action));
             }
             var normalizedEdit = requestedEdit with { Fields = normalizedFields };
+            foreach (var imageEdit in requestedEdit.Images.Values)
+                imageEdit.Presentation?.Validate();
             items.Add(new MetadataPreviewItem(requestedEdit.GameId, game.Title, snapshot.Revision, normalizedEdit, projected,
-                requestedEdit.Images.Count(pair => pair.Value.Action != MetadataChangeAction.Keep), game.CoverPath));
+                requestedEdit.Images.Count(pair => pair.Value.Action != MetadataChangeAction.Keep || pair.Value.Presentation is not null), game.CoverPath));
         }
         return new MetadataBatchPreview(identity, DateTimeOffset.UtcNow, items);
     }
@@ -267,9 +270,23 @@ public sealed partial class LibraryStore
 
         foreach (var (role, edit) in item.Edit.Images)
         {
-            if (edit.Action == MetadataChangeAction.Keep) continue;
-            hasChanges = true;
+            if (edit.Action == MetadataChangeAction.Keep && edit.Presentation is null) continue;
+            var presentation = (edit.Presentation ?? MetadataImagePresentation.Standard).Validate();
             await using var save = connection.CreateCommand(); save.Transaction = transaction;
+            if (edit.Action == MetadataChangeAction.Keep)
+            {
+                save.CommandText = """
+                    UPDATE GameMetadataMedia SET FocusX=$focusX,FocusY=$focusY,Zoom=$zoom,Scrim=$scrim
+                    WHERE GameId=$game AND Role=$role
+                        AND (FocusX<>$focusX OR FocusY<>$focusY OR Zoom<>$zoom OR Scrim<>$scrim);
+                    """;
+                save.Parameters.AddWithValue("$game", item.GameId); save.Parameters.AddWithValue("$role", role.ToString());
+                save.Parameters.AddWithValue("$focusX", presentation.FocusX); save.Parameters.AddWithValue("$focusY", presentation.FocusY);
+                save.Parameters.AddWithValue("$zoom", presentation.Zoom); save.Parameters.AddWithValue("$scrim", presentation.Scrim);
+                hasChanges |= await save.ExecuteNonQueryAsync(cancellationToken) > 0;
+                continue;
+            }
+            hasChanges = true;
             if (edit.Action == MetadataChangeAction.Clear)
             {
                 save.CommandText = "DELETE FROM GameMetadataMedia WHERE GameId=$game AND Role=$role;";
@@ -279,15 +296,18 @@ public sealed partial class LibraryStore
             {
                 if (!preparedImages.TryGetValue(role, out var prepared)) throw new InvalidOperationException("Falta una imagen revisada para el cambio seleccionado.");
                 save.CommandText = """
-                    INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc)
-                    VALUES($game,$role,$path,$source,$url,$manual,$updated)
+                    INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim)
+                    VALUES($game,$role,$path,$source,$url,$manual,$updated,$focusX,$focusY,$zoom,$scrim)
                     ON CONFLICT(GameId,Role) DO UPDATE SET LocalPath=excluded.LocalPath,Source=excluded.Source,
-                        ProviderUrl=excluded.ProviderUrl,IsManual=excluded.IsManual,UpdatedAtUtc=excluded.UpdatedAtUtc;
+                        ProviderUrl=excluded.ProviderUrl,IsManual=excluded.IsManual,UpdatedAtUtc=excluded.UpdatedAtUtc,
+                        FocusX=excluded.FocusX,FocusY=excluded.FocusY,Zoom=excluded.Zoom,Scrim=excluded.Scrim;
                     """;
                 save.Parameters.AddWithValue("$game", item.GameId); save.Parameters.AddWithValue("$role", role.ToString());
                 save.Parameters.AddWithValue("$path", prepared.LocalPath); save.Parameters.AddWithValue("$source", prepared.Source.ToString());
                 save.Parameters.AddWithValue("$url", (object?)prepared.ProviderUrl ?? DBNull.Value); save.Parameters.AddWithValue("$manual", prepared.IsManual ? 1 : 0);
                 save.Parameters.AddWithValue("$updated", UtcNow());
+                save.Parameters.AddWithValue("$focusX", presentation.FocusX); save.Parameters.AddWithValue("$focusY", presentation.FocusY);
+                save.Parameters.AddWithValue("$zoom", presentation.Zoom); save.Parameters.AddWithValue("$scrim", presentation.Scrim);
             }
             await save.ExecuteNonQueryAsync(cancellationToken);
             if (role == MetadataImageRole.Cover && legacyCoverPath is not null)

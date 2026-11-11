@@ -79,6 +79,7 @@ public sealed class GameMetadataService(
         MetadataCandidate candidate,
         IEnumerable<GameMetadataField> selectedFields,
         IEnumerable<MetadataImageRole> selectedImages,
+        IReadOnlyDictionary<MetadataImageRole, MetadataImagePresentation>? imagePresentations = null,
         CancellationToken cancellationToken = default)
     {
         if (!string.Equals(candidate.Provider, provider.Name, StringComparison.Ordinal)) throw new InvalidOperationException("La coincidencia procede de un proveedor no seleccionado.");
@@ -92,7 +93,11 @@ public sealed class GameMetadataService(
         {
             if (!candidate.Images.TryGetValue(role, out var url) || string.IsNullOrWhiteSpace(url))
                 return new MetadataImageEdit(MetadataChangeAction.Keep);
-            return new MetadataImageEdit(MetadataChangeAction.Set, ProviderUrl: url, Source: MetadataFieldSource.Igdb, ProviderId: candidate.ExternalId);
+            MetadataImagePresentation? presentation = null;
+            if (imagePresentations is not null && imagePresentations.TryGetValue(role, out var selectedPresentation))
+                presentation = selectedPresentation.Validate();
+            return new MetadataImageEdit(MetadataChangeAction.Set, ProviderUrl: url, Source: MetadataFieldSource.Igdb,
+                ProviderId: candidate.ExternalId, Presentation: presentation);
         });
         return store.CreateMetadataPreviewAsync([
             new GameMetadataEdit(gameId, fields, images, ApproveAssociation: true,

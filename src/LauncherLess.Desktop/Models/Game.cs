@@ -25,7 +25,10 @@ public sealed record Game(
     public string? MetadataBackgroundPath { get; init; }
     public string? MetadataIconPath { get; init; }
     public string? MetadataLogoPath { get; init; }
-    public string? LogoSource => MetadataLogoPath;
+    public MetadataImagePresentation MetadataBackgroundPresentation { get; init; } = MetadataImagePresentation.Standard;
+    public string? LogoSource => MetadataLogoPath is { } metadataLogo && File.Exists(metadataLogo)
+        ? metadataLogo
+        : GameArtworkResolver.SteamLibraryLogo(SteamAppId);
 
     private string? SteamAppId => Copies.FirstOrDefault(copy => copy.Store == "Steam")?.ExternalId;
 
@@ -42,11 +45,8 @@ public sealed record Game(
 
     public IEnumerable<string> HeroArtworkCandidates => new string?[] { MetadataBackgroundPath }
         .Concat(Copies.Select(GameArtworkResolver.EpicBackground))
+        .Append(GameArtworkResolver.SteamLibraryHero(SteamAppId))
         .Append(GameArtworkResolver.ForSteamApp(SteamAppId, "library_hero.jpg"))
-        .Append(CoverPath)
-        .Append(MetadataCoverPath)
-        .Concat(Copies.Select(GameArtworkResolver.EpicCover))
-        .Append(GameArtworkResolver.ForSteamApp(SteamAppId, "library_600x900.jpg"))
         .Where(path => !string.IsNullOrWhiteSpace(path))
         .Select(path => path!);
 

@@ -50,6 +50,7 @@ public sealed partial class ControllerWindow : Window
     private readonly Image _background = new() { Stretch = Stretch.UniformToFill };
     private readonly Canvas _ambientBackground = new() { IsHitTestVisible = false, ClipToBounds = true, Visibility = Visibility.Collapsed };
     private readonly Border _scrim = new() { IsHitTestVisible = false, Background = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(190, 0, 0, 0), 0), new(Color.FromArgb(100, 0, 0, 0), .5), new(Color.FromArgb(15, 0, 0, 0), 1) }, new Point(0, 1), new Point(1, 0)) };
+    private readonly Border _artworkScrim = new() { IsHitTestVisible = false, Background = Brushes.Black };
     private readonly TextBlock _clock = new() { Foreground = Brushes.White, FontSize = 21, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 12) };
     private readonly FileImageConverter _images = new();
     private readonly List<Button> _covers = [];
@@ -116,7 +117,7 @@ public sealed partial class ControllerWindow : Window
         }), true);
         AddHandler(ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler((_, e) => e.Handled = true), true);
         _background.ImageFailed += BackgroundImageFailed;
-        _root.Children.Add(_background); _root.Children.Add(_ambientBackground); _root.Children.Add(_scrim); _root.Children.Add(_shell);
+        _root.Children.Add(_background); _root.Children.Add(_ambientBackground); _root.Children.Add(_scrim); _root.Children.Add(_artworkScrim); _root.Children.Add(_shell);
         InitializeAmbientBackground();
         InitializeConsolePresentation();
         _footerSeparator.SetResourceReference(Border.BackgroundProperty, "LineBrush");

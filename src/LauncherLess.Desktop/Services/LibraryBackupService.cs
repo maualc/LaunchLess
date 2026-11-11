@@ -881,10 +881,11 @@ public sealed class LibraryBackupService(LibraryStore store)
             {
                 media.Transaction = tx;
                 media.CommandText = """
-                    INSERT INTO main.GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc)
-                    SELECT $local,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc FROM incoming.GameMetadataMedia WHERE GameId=$incoming
+                    INSERT INTO main.GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim)
+                    SELECT $local,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc,FocusX,FocusY,Zoom,Scrim FROM incoming.GameMetadataMedia WHERE GameId=$incoming
                     ON CONFLICT(GameId,Role) DO UPDATE SET LocalPath=excluded.LocalPath,Source=excluded.Source,ProviderUrl=excluded.ProviderUrl,
-                        IsManual=excluded.IsManual,UpdatedAtUtc=excluded.UpdatedAtUtc
+                        IsManual=excluded.IsManual,UpdatedAtUtc=excluded.UpdatedAtUtc,FocusX=excluded.FocusX,FocusY=excluded.FocusY,
+                        Zoom=excluded.Zoom,Scrim=excluded.Scrim
                     WHERE GameMetadataMedia.IsManual=0 AND excluded.IsManual=1;
                     """;
                 media.Parameters.AddWithValue("$local", row.LocalGameId); media.Parameters.AddWithValue("$incoming", row.IncomingGameId);

@@ -945,10 +945,24 @@
                   <StackPanel>
                     <Border Height="250" Background="{DynamicResource RaisedBrush}" ClipToBounds="True">
                       <Grid>
-                        <Image Source="{Binding DataContext.SelectedHeroArtwork, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource FileImage}, ConverterParameter=1400}" Stretch="UniformToFill" />
+                        <Image Source="{Binding DataContext.SelectedHeroArtwork, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource FileImage}, ConverterParameter=1400, NotifyOnTargetUpdated=True}"
+                               Stretch="UniformToFill"
+                               RenderTransformOrigin="{Binding DataContext.SelectedHeroImageRenderOrigin, RelativeSource={RelativeSource AncestorType=Window}}"
+                               RenderTransform="{Binding DataContext.SelectedHeroImageScale, RelativeSource={RelativeSource AncestorType=Window}}"
+                               ImageFailed="SelectedHeroArtworkFailed" TargetUpdated="SelectedHeroArtworkUpdated" />
                         <Border Background="{Binding DataContext.HeroScrimBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
+                        <Border Background="#FF000000" Opacity="{Binding DataContext.SelectedHeroScrimOpacity, RelativeSource={RelativeSource AncestorType=Window}}" />
                         <Button Content="{loc:Loc Key=T_183b5a7e673384d9c87e}" Style="{StaticResource SecondaryButton}" Command="{Binding DataContext.ShowLibraryHomeCommand, RelativeSource={RelativeSource AncestorType=Window}}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="24" />
-                        <StackPanel VerticalAlignment="Bottom" Margin="30,0,30,25"><TextBlock Text="{Binding Title}" FontSize="36" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#FFFFFF" /><TextBlock Text="{Binding DataContext.SelectedGameSourcesLabel, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="#B3B3B3" Margin="0,7,0,0" /></StackPanel>
+                        <StackPanel VerticalAlignment="Bottom" Margin="30,0,30,25">
+                          <Grid Width="520" MinHeight="76" HorizontalAlignment="Left">
+                            <Image Source="{Binding LogoSource, Converter={StaticResource FileImage}, ConverterParameter=600}" MaxWidth="520" MaxHeight="76" HorizontalAlignment="Left" Stretch="Uniform"
+                                   Visibility="{Binding DataContext.HasSelectedGameLogo, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibility}}"
+                                   ImageFailed="SelectedGameLogoFailed" />
+                            <TextBlock Text="{Binding Title}" FontSize="36" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#FFFFFF"
+                                       Visibility="{Binding DataContext.HasSelectedGameLogo, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" />
+                          </Grid>
+                          <TextBlock Text="{Binding DataContext.SelectedGameSourcesLabel, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="#B3B3B3" Margin="0,7,0,0" />
+                        </StackPanel>
                       </Grid>
                     </Border>
                     <Border Background="{DynamicResource SurfaceBrush}" Padding="30,20">

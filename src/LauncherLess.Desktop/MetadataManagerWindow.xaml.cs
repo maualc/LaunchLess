@@ -8,6 +8,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Data;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace LauncherLess.Desktop;
@@ -416,7 +417,18 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
                 : currentImage is not null
                     ? currentImage.IsManual ? "Imagen manual guardada" : "Imagen de IGDB guardada"
                     : "Sin imagen";
-            CandidateImages.Add(new CandidateImageReview(role, ImageLabel(role), currentLabel, false, InvalidatePreview));
+            var backgroundOptions = role == MetadataImageRole.Background
+                ? (candidate.BackgroundImageCandidates.Count > 0 ? candidate.BackgroundImageCandidates : new[] { url })
+                    .Distinct(StringComparer.Ordinal).Select((candidateUrl, index) => new CandidateImageOption(
+                        LocalizationService.Format("Fondo {0}", index + 1), candidateUrl)).ToArray()
+                : [];
+            CandidateImageReview? review = null;
+            var currentPresentation = currentImage?.Presentation ?? MetadataImagePresentation.Standard;
+            review = new CandidateImageReview(role, ImageLabel(role), currentLabel, false, backgroundOptions, currentPresentation,
+                InvalidatePreview, selectedUrl => _ = LoadCandidateBackgroundPreviewAsync(review!, selectedUrl));
+            CandidateImages.Add(review);
+            if (review.SelectedBackgroundCandidate is { } initialBackground)
+                _ = LoadCandidateBackgroundPreviewAsync(review, initialBackground.Url);
         }
         OnPropertyChanged(nameof(CanReviewCandidate));
     }
@@ -432,6 +444,22 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
             if (ReferenceEquals(SelectedCandidate, row)) row.Thumbnail = bitmap;
         }
         catch { }
+    }
+
+    private async Task LoadCandidateBackgroundPreviewAsync(CandidateImageReview review, string url)
+    {
+        try
+        {
+            var bitmap = await _service.LoadPreviewImageAsync(url, _windowCancellation.Token);
+            if (CandidateImages.Contains(review) && review.SelectedBackgroundCandidate?.Url == url)
+                review.PreviewImage = bitmap;
+        }
+        catch (OperationCanceledException) when (_windowCancellation.IsCancellationRequested) { }
+        catch
+        {
+            if (CandidateImages.Contains(review) && review.SelectedBackgroundCandidate?.Url == url)
+                review.PreviewImage = null;
+        }
     }
 
     private async void ReviewManual_Click(object sender, RoutedEventArgs e)
@@ -458,7 +486,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
 
     private async void ReviewCandidate_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedCandidate is null || CandidateFields.Count == 0) return;
+        if (SelectedCandidate is null || CandidateFields.Count == 0 && CandidateImages.Count == 0) return;
         var ids = SelectedGameIds;
         if (ids.Length != 1) { SearchStatus = "Aprueba una coincidencia para un juego cada vez. La edición manual sí admite lotes."; return; }
         var generation = _previewGeneration;
@@ -468,7 +496,19 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
         {
             var fields = CandidateFields.Where(row => row.IsIncluded).Select(row => row.Field).ToArray();
             var images = CandidateImages.Where(row => row.IsIncluded).Select(row => row.Role).ToArray();
-            var preview = await _service.CreateCandidatePreviewAsync(ids[0], candidateRow.Candidate, fields, images);
+            var backgroundReview = CandidateImages.FirstOrDefault(row => row.Role == MetadataImageRole.Background);
+            if (images.Contains(MetadataImageRole.Background) && backgroundReview is { IsBackgroundChooser: true, SelectedBackgroundCandidate: null })
+            {
+                SearchStatus = "Elige explícitamente uno de los fondos disponibles antes de preparar los cambios.";
+                return;
+            }
+            var selectedBackground = backgroundReview?.SelectedBackgroundCandidate;
+            var candidateImages = new Dictionary<MetadataImageRole, string?>(candidateRow.Candidate.Images);
+            if (selectedBackground is not null) candidateImages[MetadataImageRole.Background] = selectedBackground.Url;
+            var reviewedCandidate = candidateRow.Candidate with { Images = candidateImages };
+            var presentations = CandidateImages.Where(row => row.Role == MetadataImageRole.Background)
+                .ToDictionary(row => row.Role, row => row.PreviewPresentation);
+            var preview = await _service.CreateCandidatePreviewAsync(ids[0], reviewedCandidate, fields, images, presentations);
             if (generation != _previewGeneration || !ids.SequenceEqual(SelectedGameIds) || !ReferenceEquals(SelectedCandidate, candidateRow))
             {
                 SearchStatus = "La selección o los valores cambiaron mientras se preparaba la vista previa. Vuelve a revisarla.";
@@ -766,12 +806,83 @@ public sealed class CandidateFieldReview(GameMetadataField field, string label, 
     public bool IsIncluded { get => _isIncluded; set { if (_isIncluded == value) return; _isIncluded = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsIncluded))); invalidate(); } }
 }
 
-public sealed class CandidateImageReview(MetadataImageRole role, string label, string currentLabel, bool isIncluded, Action invalidate) : INotifyPropertyChanged
+public sealed record CandidateImageOption(string Label, string Url);
+
+public sealed class CandidateImageReview : INotifyPropertyChanged
 {
-    private bool _isIncluded = isIncluded;
+    private readonly Action _invalidate;
+    private readonly Action<string> _backgroundSelectionChanged;
+    private bool _isIncluded;
+    private CandidateImageOption? _selectedBackgroundCandidate;
+    private BitmapSource? _previewImage;
+    private MetadataImagePresentation _previewPresentation;
+
+    public CandidateImageReview(MetadataImageRole role, string label, string currentLabel, bool isIncluded,
+        IReadOnlyList<CandidateImageOption> backgroundCandidates, MetadataImagePresentation presentation,
+        Action invalidate, Action<string> backgroundSelectionChanged)
+    {
+        Role = role;
+        Label = LocalizationService.Translate(label);
+        CurrentLabel = currentLabel;
+        _isIncluded = isIncluded;
+        _invalidate = invalidate;
+        _backgroundSelectionChanged = backgroundSelectionChanged;
+        BackgroundCandidates = new ObservableCollection<CandidateImageOption>(backgroundCandidates);
+        _selectedBackgroundCandidate = BackgroundCandidates.Count > 1 ? null : BackgroundCandidates.FirstOrDefault();
+        _previewPresentation = presentation.Validate();
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
-    public MetadataImageRole Role { get; } = role;
-    public string Label { get; } = LocalizationService.Translate(label);
-    public string CurrentLabel { get; } = currentLabel;
-    public bool IsIncluded { get => _isIncluded; set { if (_isIncluded == value) return; _isIncluded = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsIncluded))); invalidate(); } }
+    public MetadataImageRole Role { get; }
+    public string Label { get; }
+    public string CurrentLabel { get; }
+    public ObservableCollection<CandidateImageOption> BackgroundCandidates { get; }
+    public bool IsBackgroundChooser => BackgroundCandidates.Count > 1;
+    public bool HasBackgroundPreview => BackgroundCandidates.Count > 0;
+    public BitmapSource? PreviewImage { get => _previewImage; set { if (ReferenceEquals(_previewImage, value)) return; _previewImage = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PreviewImage))); } }
+    public MetadataImagePresentation PreviewPresentation => _previewPresentation;
+    public Point PreviewRenderOrigin => new(_previewPresentation.FocusX, _previewPresentation.FocusY);
+    public ScaleTransform PreviewScale => new(_previewPresentation.Zoom, _previewPresentation.Zoom);
+    public double PreviewScrimOpacity => _previewPresentation.Scrim;
+    public string FocusXLabel => LocalizationService.Translate("Centro horizontal");
+    public string FocusYLabel => LocalizationService.Translate("Centro vertical");
+    public string ZoomLabel => LocalizationService.Translate("Ampliación");
+    public string ScrimLabel => LocalizationService.Translate("Sombreado");
+    public double FocusX { get => _previewPresentation.FocusX; set => UpdatePresentation(value, _previewPresentation.FocusY, _previewPresentation.Zoom, _previewPresentation.Scrim); }
+    public double FocusY { get => _previewPresentation.FocusY; set => UpdatePresentation(_previewPresentation.FocusX, value, _previewPresentation.Zoom, _previewPresentation.Scrim); }
+    public double Zoom { get => _previewPresentation.Zoom; set => UpdatePresentation(_previewPresentation.FocusX, _previewPresentation.FocusY, value, _previewPresentation.Scrim); }
+    public double Scrim { get => _previewPresentation.Scrim; set => UpdatePresentation(_previewPresentation.FocusX, _previewPresentation.FocusY, _previewPresentation.Zoom, value); }
+
+    private void UpdatePresentation(double focusX, double focusY, double zoom, double scrim)
+    {
+        var presentation = new MetadataImagePresentation(focusX, focusY, zoom, scrim).Validate();
+        if (_previewPresentation == presentation) return;
+        _previewPresentation = presentation;
+        foreach (var property in new[] { nameof(PreviewPresentation), nameof(PreviewRenderOrigin), nameof(PreviewScale), nameof(PreviewScrimOpacity), nameof(FocusX), nameof(FocusY), nameof(Zoom), nameof(Scrim) })
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
+        _invalidate();
+    }
+    public bool IsIncluded
+    {
+        get => _isIncluded;
+        set
+        {
+            if (_isIncluded == value) return;
+            _isIncluded = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsIncluded)));
+            _invalidate();
+        }
+    }
+    public CandidateImageOption? SelectedBackgroundCandidate
+    {
+        get => _selectedBackgroundCandidate;
+        set
+        {
+            if (Equals(_selectedBackgroundCandidate, value)) return;
+            _selectedBackgroundCandidate = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedBackgroundCandidate)));
+            _invalidate();
+            if (value is not null) _backgroundSelectionChanged(value.Url);
+        }
+    }
 }

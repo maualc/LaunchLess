@@ -51,7 +51,23 @@ public sealed record GameMetadataMedia(
     MetadataFieldSource Source,
     string? ProviderUrl,
     bool IsManual,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    MetadataImagePresentation Presentation);
+
+public readonly record struct MetadataImagePresentation(double FocusX, double FocusY, double Zoom, double Scrim)
+{
+    public static MetadataImagePresentation Standard { get; } = new(0.5, 0.5, 1.0, 0.35);
+
+    public MetadataImagePresentation Validate()
+    {
+        if (!double.IsFinite(FocusX) || FocusX is < 0 or > 1
+            || !double.IsFinite(FocusY) || FocusY is < 0 or > 1
+            || !double.IsFinite(Zoom) || Zoom is < 1 or > 3
+            || !double.IsFinite(Scrim) || Scrim is < 0 or > 0.8)
+            throw new ArgumentOutOfRangeException(nameof(MetadataImagePresentation), "El encuadre o sombreado del fondo está fuera de los límites permitidos.");
+        return this;
+    }
+}
 
 public sealed record GameMetadataSnapshot(
     long GameId,
@@ -89,6 +105,8 @@ public sealed record MetadataCandidate(
     IReadOnlyDictionary<MetadataImageRole, string?> Images,
     string? Edition = null)
 {
+    public IReadOnlyList<string> BackgroundImageCandidates { get; init; } = [];
+
     public string PlatformsLabel => Platforms.Count == 0 ? LocalizationService.Translate("Plataforma sin indicar") : string.Join(" · ", Platforms);
     public string ReleaseLabel => ReleaseDate?.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture) ?? LocalizationService.Translate("Fecha sin indicar");
     public string RatingLabel => Fields.TryGetValue(GameMetadataField.ProviderRating, out var value) && !string.IsNullOrWhiteSpace(value)
@@ -107,7 +125,8 @@ public sealed record MetadataImageEdit(
     string? LocalPath = null,
     string? ProviderUrl = null,
     MetadataFieldSource Source = MetadataFieldSource.Manual,
-    string? ProviderId = null);
+    string? ProviderId = null,
+    MetadataImagePresentation? Presentation = null);
 
 public sealed record GameMetadataEdit(
     long GameId,

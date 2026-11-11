@@ -301,9 +301,13 @@ public sealed class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProv
             images[MetadataImageRole.Cover] = ImageUrl(cover, "t_cover_big");
             images[MetadataImageRole.Icon] = ImageUrl(cover, "t_thumb");
         }
-        var artwork = GetImageId(game, "artworks", firstArray: true);
-        if (artwork is not null) images[MetadataImageRole.Background] = ImageUrl(artwork, "t_1080p");
-        return new MetadataCandidate("IGDB", id, title, platforms, release, fields, images, GetString(game, "version_title"));
+        var backgrounds = GetImageIds(game, "artworks").Select(imageId => ImageUrl(imageId, "t_1080p"))
+            .Distinct(StringComparer.Ordinal).Take(12).ToArray();
+        if (backgrounds.Length > 0) images[MetadataImageRole.Background] = backgrounds[0];
+        return new MetadataCandidate("IGDB", id, title, platforms, release, fields, images, GetString(game, "version_title"))
+        {
+            BackgroundImageCandidates = backgrounds
+        };
     }
 
     private static string GetString(JsonElement element, string property) => element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? string.Empty : string.Empty;
@@ -345,6 +349,14 @@ public sealed class IgdbMetadataProvider : IGameMetadataProvider, IGameMediaProv
         }
         var id = GetString(value, "image_id");
         return id.Length is > 0 and <= 128 && id.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-') ? id : null;
+    }
+
+    private static IReadOnlyList<string> GetImageIds(JsonElement game, string property)
+    {
+        if (!game.TryGetProperty(property, out var values) || values.ValueKind != JsonValueKind.Array) return [];
+        return values.EnumerateArray().Select(item => GetString(item, "image_id"))
+            .Where(id => id.Length is > 0 and <= 128 && id.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-'))
+            .Distinct(StringComparer.Ordinal).Take(12).ToArray();
     }
 
     private static string ImageUrl(string imageId, string size) => $"https://images.igdb.com/igdb/image/upload/{size}/{imageId}.jpg";

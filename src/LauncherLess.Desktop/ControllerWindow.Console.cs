@@ -132,6 +132,7 @@ public sealed partial class ControllerWindow
             _background.Visibility = Visibility.Collapsed;
             _background.Opacity = 0;
             _scrim.Opacity = 0;
+            _artworkScrim.Opacity = 0;
             _ambientBackground.Visibility = Visibility.Collapsed;
             _ambientVisual.SetPlaybackEnabled(false);
             return;
@@ -150,11 +151,13 @@ public sealed partial class ControllerWindow
             _background.BeginAnimation(OpacityProperty, null);
             _background.Opacity = 0;
             _scrim.Opacity = 0;
+            _artworkScrim.Opacity = 0;
         }
         else
         {
             _background.Opacity = _detail is not null ? .96 : 1;
             _scrim.Opacity = _detail is not null ? .42 : 1;
+            _artworkScrim.Opacity = _previewArtworkPresentation.Scrim;
         }
         var showAmbient = !showArtwork && !coveredByBrowser && mode != "solid";
         _ambientBackground.Opacity = _ambientIntensity switch { "subtle" => .62, "intense" => 1, _ => .82 };

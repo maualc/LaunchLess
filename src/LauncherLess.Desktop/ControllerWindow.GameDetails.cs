@@ -27,26 +27,34 @@ public sealed partial class ControllerWindow
     private Button? _detailPrimaryButton;
     private string[] _previewArtworkCandidates = [];
     private int _previewArtworkCandidateIndex = -1;
+    private Game? _previewGame;
+    private MetadataImagePresentation _previewArtworkPresentation = MetadataImagePresentation.Standard;
 
     private void PreviewGame(Game game)
     {
         _focusedGame = game.Id;
         var home = _screen == "Inicio" && _detail is null;
+        _previewGame = game;
         _background.Source = null;
-        _previewArtworkCandidates = home
-            ? game.HeroArtworkCandidates.Append(game.ArtworkSource)
+        _previewArtworkCandidates = home || _detail is not null
+            ? game.HeroArtworkCandidates
                 .Where(source => !string.IsNullOrWhiteSpace(source)).Select(source => source!)
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
             : [];
         _previewArtworkCandidateIndex = -1;
-        if (home) SetNextPreviewArtwork();
+        _previewArtworkPresentation = MetadataImagePresentation.Standard;
+        _background.RenderTransformOrigin = new Point(.5, .5);
+        _background.RenderTransform = new ScaleTransform(1, 1);
+        if (home || _detail is not null) SetNextPreviewArtwork();
         else UpdateAmbientBackground();
         AnimateGamePreview();
         _notice.Text = "";
 
         if (!home) return;
         _homeInfo.Children.Clear();
-        _homeInfo.Children.Add(RawText(game.Title, 42));
+        if (ResolveArtwork(game.LogoSource, 700) is { } gameLogo)
+            _homeInfo.Children.Add(new Image { Source = gameLogo, Stretch = Stretch.Uniform, Height = 78, MaxWidth = Width * .48, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) });
+        else _homeInfo.Children.Add(RawText(game.Title, 42));
         _homeInfo.Children.Add(RawText(game.SourcesLabel + " · " + game.PlaytimeLabel, 20));
 
         var playCopy = ChoosePlayCopy(game);
@@ -92,11 +100,28 @@ public sealed partial class ControllerWindow
             var source = ResolveArtwork(_previewArtworkCandidates[_previewArtworkCandidateIndex]);
             if (source is null) continue;
             _background.Source = source;
+            var candidatePath = _previewArtworkCandidates[_previewArtworkCandidateIndex];
+            var previewGame = _previewGame;
+            _previewArtworkPresentation = previewGame is not null
+                && string.Equals(candidatePath, previewGame.MetadataBackgroundPath, StringComparison.OrdinalIgnoreCase)
+                ? SafePresentation(previewGame.MetadataBackgroundPresentation)
+                : MetadataImagePresentation.Standard with { Scrim = 0 };
+            _background.RenderTransformOrigin = new Point(_previewArtworkPresentation.FocusX, _previewArtworkPresentation.FocusY);
+            _background.RenderTransform = new ScaleTransform(_previewArtworkPresentation.Zoom, _previewArtworkPresentation.Zoom);
             UpdateAmbientBackground();
             return;
         }
         _background.Source = null;
+        _previewArtworkPresentation = MetadataImagePresentation.Standard with { Scrim = 0 };
+        _background.RenderTransformOrigin = new Point(.5, .5);
+        _background.RenderTransform = new ScaleTransform(1, 1);
         UpdateAmbientBackground();
+    }
+
+    private static MetadataImagePresentation SafePresentation(MetadataImagePresentation presentation)
+    {
+        try { return presentation.Validate(); }
+        catch (ArgumentOutOfRangeException) { return MetadataImagePresentation.Standard; }
     }
 
     private ImageSource? ResolveArtwork(string? source, int decodeSize = 1600)
@@ -146,9 +171,14 @@ public sealed partial class ControllerWindow
         identity.Children.Add(cover);
 
         var titleInformation = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var title = RawText(game.Title, 34);
-        title.TextWrapping = TextWrapping.Wrap;
-        titleInformation.Children.Add(title);
+        if (ResolveArtwork(game.LogoSource, 600) is { } logo)
+            titleInformation.Children.Add(new Image { Source = logo, Stretch = Stretch.Uniform, Height = 74, MaxWidth = 440, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) });
+        else
+        {
+            var title = RawText(game.Title, 34);
+            title.TextWrapping = TextWrapping.Wrap;
+            titleInformation.Children.Add(title);
+        }
         var company = new TextBlock { FontSize = 17, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 0), Visibility = Visibility.Collapsed };
         company.SetResourceReference(TextElement.ForegroundProperty, "MutedBrush");
         titleInformation.Children.Add(company);

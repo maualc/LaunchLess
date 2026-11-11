@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop;
 using System.IO;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
@@ -85,6 +86,21 @@ internal static partial class Program
             "IGDB convierte la identidad numérica en texto y normaliza título, plataforma y fecha");
         Check(matches[0].Images.ContainsKey(MetadataImageRole.Cover) && matches[0].Fields[GameMetadataField.Developers] == "Studio Test",
             "IGDB normaliza imágenes y desarrolladoras");
+        Check(matches[0].BackgroundImageCandidates.Count == 3
+              && matches[0].Images[MetadataImageRole.Background] == matches[0].BackgroundImageCandidates[0],
+            "IGDB conserva varios fondos como candidatos y el primero solo es una propuesta inicial");
+        var coverOnlyGame = new Game(99, "Cover only", "Windows", "", "", "", "vertical-cover.png", "", false, false, 0, null, "");
+        Check(coverOnlyGame.ArtworkSource == "vertical-cover.png" && !coverOnlyGame.HeroArtworkCandidates.Any(),
+            "La portada vertical permanece en las tarjetas y no se usa como panorámica");
+        var selectedPreviewUrl = "";
+        var imageReview = new CandidateImageReview(MetadataImageRole.Background, "Fondo", "Sin imagen", false,
+            [new CandidateImageOption("Fondo 1", "https://images.igdb.com/one.jpg"), new CandidateImageOption("Fondo 2", "https://images.igdb.com/two.jpg")],
+            MetadataImagePresentation.Standard, () => { }, url => selectedPreviewUrl = url);
+        Check(imageReview.IsBackgroundChooser && imageReview.SelectedBackgroundCandidate is null,
+            "Varios fondos no quedan escogidos hasta que el usuario los revise");
+        imageReview.SelectedBackgroundCandidate = imageReview.BackgroundCandidates[1];
+        Check(imageReview.IsBackgroundChooser && selectedPreviewUrl.EndsWith("two.jpg", StringComparison.Ordinal),
+            "El selector de fondos expone varias opciones y notifica cuál se revisa");
         var requestCount = providerHandler.RequestCount;
         await provider.SearchAsync(query);
         Check(providerHandler.RequestCount == requestCount, "La búsqueda repetida usa caché local en memoria");
@@ -125,6 +141,32 @@ internal static partial class Program
             new Dictionary<MetadataImageRole, string?>());
         using var serviceImages = new MetadataImageStore(library.Root);
         var service = new GameMetadataService(library.Store, provider, serviceImages, new LibraryOperationGate(), credentials);
+        var selectedBackgroundUrl = matches[0].BackgroundImageCandidates[2];
+        var selectedBackgroundCandidate = matches[0] with
+        {
+            Images = new Dictionary<MetadataImageRole, string?>(matches[0].Images)
+            {
+                [MetadataImageRole.Background] = selectedBackgroundUrl
+            }
+        };
+        var igdbPresentation = new MetadataImagePresentation(.62, .28, 1.4, .5);
+        var selectedBackgroundPreview = await service.CreateCandidatePreviewAsync(gameId, selectedBackgroundCandidate, [], [MetadataImageRole.Background],
+            new Dictionary<MetadataImageRole, MetadataImagePresentation> { [MetadataImageRole.Background] = igdbPresentation });
+        Check(selectedBackgroundPreview.Items[0].Edit.Images[MetadataImageRole.Background].ProviderUrl == selectedBackgroundUrl,
+            "La vista previa de IGDB conserva el fondo que seleccionó explícitamente el usuario");
+        Check(selectedBackgroundPreview.Items[0].Edit.Images[MetadataImageRole.Background].Presentation == igdbPresentation,
+            "El encuadre de la vista previa se aplicará junto con el fondo seleccionado");
+        Check(new MetadataImagePresentation(0, 1, 3, .8).Validate().Zoom == 3,
+            "El encuadre acepta los límites documentados");
+        try
+        {
+            new MetadataImagePresentation(double.NaN, .5, 1, .35).Validate();
+            throw new Exception("El encuadre aceptó valores no finitos");
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            Check(true, "El encuadre rechaza valores no finitos");
+        }
         var emptyCandidatePreview = await service.CreateCandidatePreviewAsync(gameId, missingValueCandidate, [GameMetadataField.Description], []);
         Check(emptyCandidatePreview.Items[0].Edit.Fields.Count == 0,
             "Una respuesta remota vacía no crea una acción de vaciado ni borra valores existentes");
@@ -170,6 +212,29 @@ internal static partial class Program
         Check(await library.ScalarAsync("SELECT CoverPath IS NULL FROM Games WHERE Id=" + gameId + ";") == 1
               && (await library.Store.GetGamesAsync("", "all", "Todas las colecciones")).Single(game => game.Id == gameId).MetadataCoverPath is { } selectedMetadataCover && File.Exists(selectedMetadataCover),
             "Una portada elegida reemplaza explícitamente la portada manual antigua y pasa a mostrarse desde metadatos");
+
+        var backgroundPresentation = new MetadataImagePresentation(.18, .74, 1.65, .58);
+        var backgroundPreview = await service.CreateManualPreviewAsync([gameId], new Dictionary<GameMetadataField, MetadataFieldEdit>(),
+            new Dictionary<MetadataImageRole, MetadataImageEdit>
+            {
+                [MetadataImageRole.Background] = new(MetadataChangeAction.Set, LocalPath: pngPath, Presentation: backgroundPresentation)
+            });
+        var backgroundReport = await service.ApplyPreviewAsync(backgroundPreview);
+        var backgroundSnapshot = await library.Store.GetMetadataSnapshotAsync(gameId);
+        var gameWithPresentation = (await library.Store.GetGamesAsync("", "all", "Todas las colecciones")).Single(game => game.Id == gameId);
+        Check(backgroundReport.Applied == 1 && backgroundSnapshot.Images[MetadataImageRole.Background].Presentation == backgroundPresentation
+              && gameWithPresentation.MetadataBackgroundPresentation == backgroundPresentation,
+            "La elección y el encuadre del fondo persisten y se cargan en la ficha del juego");
+        backgroundPresentation = backgroundPresentation with { FocusX = .32, Scrim = .22 };
+        var frameOnlyPreview = await service.CreateManualPreviewAsync([gameId], new Dictionary<GameMetadataField, MetadataFieldEdit>(),
+            new Dictionary<MetadataImageRole, MetadataImageEdit>
+            {
+                [MetadataImageRole.Background] = new(MetadataChangeAction.Keep, Presentation: backgroundPresentation)
+            });
+        var frameOnlyReport = await service.ApplyPreviewAsync(frameOnlyPreview);
+        Check(frameOnlyReport.Applied == 1
+              && (await library.Store.GetMetadataSnapshotAsync(gameId)).Images[MetadataImageRole.Background].Presentation == backgroundPresentation,
+            "El encuadre puede cambiarse sin volver a descargar ni reemplazar el fondo");
 
         var redirectHandler = new MetadataRedirectHandler();
         using var redirectHttp = new HttpClient(redirectHandler);
@@ -222,6 +287,10 @@ internal static partial class Program
         var restoredImage = await backupTarget.Store.GetMetadataSnapshotAsync(gameId);
         Check(restoredImage.Images.TryGetValue(MetadataImageRole.Cover, out var cover) && File.Exists(cover.LocalPath),
             "El archivo de imagen restaurado existe en la biblioteca local");
+        var restoredBackground = await backupTarget.Store.GetMetadataSnapshotAsync(gameId);
+        Check(restoredBackground.Images.TryGetValue(MetadataImageRole.Background, out var restoredHero)
+              && restoredHero.Presentation == backgroundPresentation,
+            "La copia de seguridad restaura también el encuadre y el sombreado del fondo");
     }
 
     private static Task WritePngAsync(string path)
@@ -237,7 +306,7 @@ internal static partial class Program
     private sealed class MetadataFixtureHandler : HttpMessageHandler
     {
         private const string ResultJson = """
-            [{"id":101,"name":"Sample game","version_title":"Standard Edition","summary":"Test summary","first_release_date":1577836800,"rating":82.4,"platforms":[{"name":"PC (Microsoft Windows)"}],"genres":[{"name":"Adventure"}],"involved_companies":[{"developer":true,"publisher":false,"company":{"name":"Studio Test"}}],"cover":{"image_id":"cover_test"},"artworks":[{"image_id":"art_test"}]}]
+            [{"id":101,"name":"Sample game","version_title":"Standard Edition","summary":"Test summary","first_release_date":1577836800,"rating":82.4,"platforms":[{"name":"PC (Microsoft Windows)"}],"genres":[{"name":"Adventure"}],"involved_companies":[{"developer":true,"publisher":false,"company":{"name":"Studio Test"}}],"cover":{"image_id":"cover_test"},"artworks":[{"image_id":"art_test"},{"image_id":"art_second"},{"image_id":"art_third"}]}]
             """;
         public int RequestCount { get; private set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

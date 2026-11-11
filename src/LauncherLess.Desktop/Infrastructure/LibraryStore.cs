@@ -1111,6 +1111,7 @@ public sealed partial class LibraryStore(string databasePath)
             }
         }
         var metadataImages = games.ToDictionary(game => game.Id, _ => new Dictionary<MetadataImageRole, string>());
+        var metadataBackgroundPresentations = games.ToDictionary(game => game.Id, _ => MetadataImagePresentation.Standard);
         foreach (var batch in games.Select(game => game.Id).Chunk(400))
         {
             await using var imagesCommand = connection.CreateCommand();
@@ -1121,12 +1122,16 @@ public sealed partial class LibraryStore(string databasePath)
                 parameters.Add(parameter);
                 imagesCommand.Parameters.AddWithValue(parameter, batch[index]);
             }
-            imagesCommand.CommandText = $"SELECT GameId,Role,LocalPath FROM GameMetadataMedia WHERE GameId IN ({string.Join(',', parameters)});";
+            imagesCommand.CommandText = $"SELECT GameId,Role,LocalPath,FocusX,FocusY,Zoom,Scrim FROM GameMetadataMedia WHERE GameId IN ({string.Join(',', parameters)});";
             await using var imagesReader = await imagesCommand.ExecuteReaderAsync(cancellationToken);
             while (await imagesReader.ReadAsync(cancellationToken))
             {
                 if (!Enum.TryParse<MetadataImageRole>(imagesReader.GetString(1), ignoreCase: false, out var role)) continue;
-                metadataImages[imagesReader.GetInt64(0)][role] = imagesReader.GetString(2);
+                var gameId = imagesReader.GetInt64(0);
+                metadataImages[gameId][role] = imagesReader.GetString(2);
+                if (role == MetadataImageRole.Background)
+                    metadataBackgroundPresentations[gameId] = new MetadataImagePresentation(
+                        imagesReader.GetDouble(3), imagesReader.GetDouble(4), imagesReader.GetDouble(5), imagesReader.GetDouble(6));
             }
         }
 
@@ -1144,7 +1149,8 @@ public sealed partial class LibraryStore(string databasePath)
                 MetadataCoverPath = images.GetValueOrDefault(MetadataImageRole.Cover),
                 MetadataBackgroundPath = images.GetValueOrDefault(MetadataImageRole.Background),
                 MetadataIconPath = images.GetValueOrDefault(MetadataImageRole.Icon),
-                MetadataLogoPath = images.GetValueOrDefault(MetadataImageRole.Logo)
+                MetadataLogoPath = images.GetValueOrDefault(MetadataImageRole.Logo),
+                MetadataBackgroundPresentation = metadataBackgroundPresentations[game.Id]
             };
         }).ToArray();
     }

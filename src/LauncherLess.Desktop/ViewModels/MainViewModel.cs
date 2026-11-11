@@ -248,11 +248,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             var preserveCopyId = _selectedGame?.Id == value?.Id ? _selectedCopy?.Id : null;
             if (_selectedGame?.Id != value?.Id) SelectedGameTabIndex = 0;
             _selectedGame = value;
+            _selectedHeroArtworkCandidateIndex = 0;
             if (value is not null && !IsLoading && !_applyingLibrary)
             {
                 IsLibraryHome = false;
             }
             OnPropertyChanged();
+            NotifySelectedHeroArtworkChanged();
             OnPropertyChanged(nameof(SelectedGameSourcesLabel));
             OnPropertyChanged(nameof(SelectedGamePlaytimeLabel));
             OnPropertyChanged(nameof(SelectedGameLastPlayedLabel));
@@ -285,13 +287,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
             var previousCopyId = _selectedCopy?.Id;
             _selectedCopy = value;
+            _selectedHeroArtworkCandidateIndex = 0;
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedCopyStatus));
             OnPropertyChanged(nameof(SelectedLaunchLabel));
             OnPropertyChanged(nameof(IsEpicInstallAction));
             OnPropertyChanged(nameof(IsSteamInstallAction));
             OnPropertyChanged(nameof(IsLauncherOpenAction));
-            OnPropertyChanged(nameof(SelectedHeroArtwork));
+            NotifySelectedHeroArtworkChanged();
             OnPropertyChanged(nameof(SelectedCopyPlaytimeStatus));
             OnPropertyChanged(nameof(CanSyncSelectedCopy));
             OnPropertyChanged(nameof(SelectedAchievementProviderLabel));

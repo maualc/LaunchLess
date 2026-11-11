@@ -33,10 +33,13 @@ internal static partial class Program
         await new MediaPolicyService(library.Store).SetCategoryAsync(MediaContentCategory.Images,
             new MediaContentPolicy(MediaNetworkMode.Manual, true, true));
         Check(await library.ScalarAsync("PRAGMA user_version;") == LauncherLess.Desktop.Infrastructure.DatabaseMigrations.CurrentVersion, "Migración v2 al esquema actual");
-        await library.SqlAsync("INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,IsManual,UpdatedAtUtc) VALUES(1,'Logo','synthetic.png','Manual',1,'2026-01-01T00:00:00Z');");
+        var logoPath = Path.Combine(library.Root, "synthetic.png");
+        await File.WriteAllBytesAsync(logoPath, [137, 80, 78, 71]);
+        var safeLogoPath = logoPath.Replace("'", "''", StringComparison.Ordinal);
+        await library.SqlAsync($"INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,IsManual,UpdatedAtUtc) VALUES(1,'Logo','{safeLogoPath}','Manual',1,'2026-01-01T00:00:00Z');");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameMetadataMedia WHERE GameId=1 AND Role='Logo';") == 1,
             "El esquema migrado admite un logo sin alterar los roles existentes");
-        Check((await library.Store.GetGamesAsync("Legacy Epic", "includingHidden", LibraryStore.AllCollectionsId)).Single().LogoSource == "synthetic.png",
+        Check((await library.Store.GetGamesAsync("Legacy Epic", "includingHidden", LibraryStore.AllCollectionsId)).Single().LogoSource == logoPath,
             "La lectura de biblioteca resuelve el logo guardado");
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('MediaAssets','GameMediaLinks','MediaSourceBindings');") == 3,
             "La migración crea las tablas de medios y asociaciones");
@@ -171,7 +174,7 @@ internal static partial class Program
         Check(combined.Count == 4 && combined.Count(game => game.IsHidden) == 1,
             "La lectura única para refrescar incluye juegos visibles y ocultos sin duplicarlos");
         using var interrupted = new TemporaryLibrary(); await interrupted.Store.InitializeAsync();
-        await interrupted.SqlAsync("INSERT INTO Games(Id,Title,ExecutablePath,AddedAtUtc) VALUES(1,'Migration fixture','','2026-01-01'); INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,IsManual,UpdatedAtUtc) VALUES(1,'Cover','keep.png','Manual',1,'2026-01-01'); DROP TABLE GameMediaLinks; DROP TABLE MediaSourceBindings; DROP TABLE MediaAssets; CREATE TABLE MediaAssets(Id TEXT); PRAGMA user_version=20;");
+        await interrupted.SqlAsync("INSERT INTO Games(Id,Title,ExecutablePath,AddedAtUtc) VALUES(1,'Migration fixture','','2026-01-01'); INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,IsManual,UpdatedAtUtc) VALUES(1,'Cover','keep.png','Manual',1,'2026-01-01'); ALTER TABLE GameMetadataMedia DROP COLUMN FocusX; ALTER TABLE GameMetadataMedia DROP COLUMN FocusY; ALTER TABLE GameMetadataMedia DROP COLUMN Zoom; ALTER TABLE GameMetadataMedia DROP COLUMN Scrim; DROP TABLE GameMediaLinks; DROP TABLE MediaSourceBindings; DROP TABLE MediaAssets; CREATE TABLE MediaAssets(Id TEXT); PRAGMA user_version=20;");
         try { await interrupted.Store.InitializeAsync(); throw new Exception("La migración ignoró un fallo sintético"); }
         catch (SqliteException)
         {
@@ -184,6 +187,8 @@ internal static partial class Program
         Check(await interrupted.ScalarAsync("PRAGMA user_version;") == DatabaseMigrations.CurrentVersion
             && await interrupted.ScalarAsync("SELECT COUNT(*) FROM GameMetadataMedia WHERE GameId=1 AND Role='Cover';") == 1,
             "La migración puede repetirse tras resolver el fallo sin perder la imagen anterior");
+        Check(await interrupted.ScalarAsync("SELECT FocusX=0.5 AND FocusY=0.5 AND Zoom=1.0 AND Scrim=0.35 FROM GameMetadataMedia WHERE GameId=1 AND Role='Cover';") == 1,
+            "La migración de encuadre asigna valores predeterminados a imágenes existentes");
     }
 
     private sealed class PausedMediaProvider : IGameMediaProvider

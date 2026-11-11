@@ -5,7 +5,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 21;
+    public const int CurrentVersion = 22;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -743,7 +743,8 @@ public static class DatabaseMigrations
                         IsManual INTEGER NOT NULL DEFAULT 0 CHECK(IsManual IN (0,1)),
                         UpdatedAtUtc TEXT NOT NULL,
                         PRIMARY KEY(GameId,Role));
-                    INSERT INTO GameMetadataMedia SELECT * FROM GameMetadataMedia_v20;
+                    INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc)
+                        SELECT GameId,Role,LocalPath,Source,ProviderUrl,IsManual,UpdatedAtUtc FROM GameMetadataMedia_v20;
                     DROP TABLE GameMetadataMedia_v20;
                     CREATE INDEX IX_GameMetadataMedia_Source ON GameMetadataMedia(Source,Role);
                     CREATE TABLE MediaAssets (
@@ -776,6 +777,18 @@ public static class DatabaseMigrations
                     PRAGMA user_version=21;
                     """;
                 await media.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 22)
+            {
+                await using var artworkPresentation = Command(connection, transaction);
+                artworkPresentation.CommandText = """
+                    ALTER TABLE GameMetadataMedia ADD COLUMN FocusX REAL NOT NULL DEFAULT 0.5 CHECK(FocusX >= 0 AND FocusX <= 1);
+                    ALTER TABLE GameMetadataMedia ADD COLUMN FocusY REAL NOT NULL DEFAULT 0.5 CHECK(FocusY >= 0 AND FocusY <= 1);
+                    ALTER TABLE GameMetadataMedia ADD COLUMN Zoom REAL NOT NULL DEFAULT 1.0 CHECK(Zoom >= 1 AND Zoom <= 3);
+                    ALTER TABLE GameMetadataMedia ADD COLUMN Scrim REAL NOT NULL DEFAULT 0.35 CHECK(Scrim >= 0 AND Scrim <= 0.8);
+                    PRAGMA user_version=22;
+                    """;
+                await artworkPresentation.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

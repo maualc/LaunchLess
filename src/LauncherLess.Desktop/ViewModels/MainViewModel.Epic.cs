@@ -1,6 +1,9 @@
+using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Epic;
 using LauncherLess.Desktop.Services.Epic;
 using System.Globalization;
+using System.Windows;
+using System.Windows.Media;
 
 namespace LauncherLess.Desktop.ViewModels;
 
@@ -10,6 +13,7 @@ public sealed partial class MainViewModel
     private EpicSessionManager _epicSessions = null!;
     private EpicLibrarySyncService _epicSync = null!;
     private readonly SemaphoreSlim _epicRecentImport = new(1, 1);
+    private int _selectedHeroArtworkCandidateIndex;
     private CancellationTokenSource? _epicCancellation;
     private bool _isEpicBusy;
     private bool _isEpicConnected;
@@ -39,7 +43,44 @@ public sealed partial class MainViewModel
     public string SelectedLaunchLabel => SelectedGameCopy is { } copy
         ? LocalizationService.Translate(GetCopyActionCapability(copy).Label)
         : LocalizationService.Translate("No available copy");
-    public string? SelectedHeroArtwork => SelectedGame?.CoverPath ?? SelectedGame?.MetadataBackgroundPath ?? (SelectedGameCopy is { } copy ? Services.GameArtworkResolver.EpicBackground(copy) : null) ?? SelectedGame?.HeroArtworkSource;
+    public string? SelectedHeroArtwork => SelectedGame?.HeroArtworkCandidates.ElementAtOrDefault(_selectedHeroArtworkCandidateIndex);
+    public Point SelectedHeroImageRenderOrigin => new(SelectedHeroPresentation.FocusX, SelectedHeroPresentation.FocusY);
+    public ScaleTransform SelectedHeroImageScale => new(SelectedHeroPresentation.Zoom, SelectedHeroPresentation.Zoom);
+    public double SelectedHeroScrimOpacity => SelectedGame?.MetadataBackgroundPath is not null
+        && string.Equals(SelectedHeroArtwork, SelectedGame.MetadataBackgroundPath, StringComparison.OrdinalIgnoreCase)
+            ? SelectedHeroPresentation.Scrim
+            : 0;
+    public bool HasSelectedGameLogo => !string.IsNullOrWhiteSpace(SelectedGame?.LogoSource);
+
+    public void AdvanceSelectedHeroArtwork()
+    {
+        if (SelectedGame is null) return;
+        var candidates = SelectedGame.HeroArtworkCandidates.ToArray();
+        if (_selectedHeroArtworkCandidateIndex >= candidates.Length) return;
+        _selectedHeroArtworkCandidateIndex++;
+        NotifySelectedHeroArtworkChanged();
+    }
+
+    private void NotifySelectedHeroArtworkChanged()
+    {
+        OnPropertyChanged(nameof(SelectedHeroArtwork));
+        OnPropertyChanged(nameof(SelectedHeroImageRenderOrigin));
+        OnPropertyChanged(nameof(SelectedHeroImageScale));
+        OnPropertyChanged(nameof(SelectedHeroScrimOpacity));
+        OnPropertyChanged(nameof(HasSelectedGameLogo));
+    }
+
+    private MetadataImagePresentation SelectedHeroPresentation
+    {
+        get
+        {
+            var game = SelectedGame;
+            if (game?.MetadataBackgroundPath is null || !string.Equals(SelectedHeroArtwork, game.MetadataBackgroundPath, StringComparison.OrdinalIgnoreCase))
+                return MetadataImagePresentation.Standard;
+            try { return game.MetadataBackgroundPresentation.Validate(); }
+            catch (ArgumentOutOfRangeException) { return MetadataImagePresentation.Standard; }
+        }
+    }
     public string SelectedCopyPlaytimeStatus => SelectedGameCopy?.PlaytimeStatusLabel ?? "";
     public bool EpicOnlyInstalled
     {

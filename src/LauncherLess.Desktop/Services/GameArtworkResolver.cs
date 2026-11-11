@@ -11,6 +11,50 @@ public static class GameArtworkResolver
     private static string? Existing(string? path) => path is not null && File.Exists(path) ? path : null;
     private static readonly Lazy<string?> SteamDirectory = new(FindSteamDirectory);
 
+    public static string? SteamLibraryHero(string? appId) => FindSteamLibraryAsset(appId,
+        ["library_hero", "hero", "library_header", "header"]);
+
+    public static string? SteamLibraryLogo(string? appId) => FindSteamLibraryAsset(appId, ["logo", "library_logo"], pngOnly: true);
+
+    private static string? FindSteamLibraryAsset(string? appId, IReadOnlyList<string> namePrefixes, bool pngOnly = false)
+    {
+        if (!uint.TryParse(appId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id == 0
+            || SteamDirectory.Value is not { } root) return null;
+        var directory = Path.Combine(root, "appcache", "librarycache", id.ToString(CultureInfo.InvariantCulture));
+        if (!Directory.Exists(directory)) return null;
+        try
+        {
+            var allowedExtensions = pngOnly ? new HashSet<string>([".png"], StringComparer.OrdinalIgnoreCase)
+                : new HashSet<string>([".png", ".jpg", ".jpeg"], StringComparer.OrdinalIgnoreCase);
+            var files = Directory.EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly)
+                .Where(path => allowedExtensions.Contains(Path.GetExtension(path)))
+                .Where(path => !FileAttributesOf(path).HasFlag(FileAttributes.ReparsePoint))
+                .Select(path => (Path: path, Name: Path.GetFileNameWithoutExtension(path)))
+                .ToArray();
+            foreach (var prefix in namePrefixes)
+            {
+                var match = files.Where(file => file.Name.Equals(prefix, StringComparison.OrdinalIgnoreCase)
+                        || file.Name.StartsWith(prefix + "_", StringComparison.OrdinalIgnoreCase)
+                        || file.Name.StartsWith(prefix + "-", StringComparison.OrdinalIgnoreCase)
+                        || file.Name.StartsWith(prefix + ".", StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(file => file.Name.Contains("2x", StringComparison.OrdinalIgnoreCase))
+                    .ThenBy(file => file.Name.Length)
+                    .Select(file => file.Path)
+                    .FirstOrDefault();
+                if (match is not null) return match;
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        return null;
+    }
+
+    private static FileAttributes FileAttributesOf(string path)
+    {
+        try { return File.GetAttributes(path); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        { return FileAttributes.ReparsePoint; }
+    }
+
     public static string? ForSteamApp(string? appId, string asset)
     {
         if (!uint.TryParse(appId, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
@@ -20,6 +64,8 @@ public static class GameArtworkResolver
 
         if (SteamDirectory.Value is { } root)
         {
+            var local = FindSteamLibraryAsset(appId, [Path.GetFileNameWithoutExtension(asset)]);
+            if (local is not null) return local;
             var cached = Path.Combine(root, "appcache", "librarycache", id.ToString(CultureInfo.InvariantCulture), asset);
             if (File.Exists(cached))
             {

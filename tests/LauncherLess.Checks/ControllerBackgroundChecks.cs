@@ -24,7 +24,7 @@ internal static partial class Program
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using (var output = File.Create(imagePath)) encoder.Save(output);
-        var game = ((IEnumerable<Game>)Field("_games")).First() with { CoverPath = imagePath };
+        var game = ((IEnumerable<Game>)Field("_games")).First() with { MetadataBackgroundPath = imagePath };
         var background = (Image)Field("_background");
         var ambient = (FrameworkElement)Field("_ambientBackground");
         var scrim = (FrameworkElement)Field("_scrim");

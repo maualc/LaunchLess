@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shell;
 using Shape = System.Windows.Shapes.Shape;
 using ShapePath = System.Windows.Shapes.Path;
@@ -29,6 +30,12 @@ public sealed class GameEditorWindow : Window
     private readonly Dictionary<GameMetadataField, string> _originalFields = [];
     private readonly Dictionary<MetadataImageRole, MetadataImageEdit> _images = [];
     private readonly StackPanel _metadataPanel = new(), _organization = new();
+    private Image? _backgroundPreviewImage;
+    private Border? _backgroundPreviewScrim;
+    private Slider? _backgroundFocusX;
+    private Slider? _backgroundFocusY;
+    private Slider? _backgroundZoom;
+    private Slider? _backgroundScrim;
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
     private readonly Button _save = new() { Content = LocalizationService.Translate("Guardar cambios"), IsDefault = true };
     private bool _saving;
@@ -170,14 +177,84 @@ public sealed class GameEditorWindow : Window
             var roleName = role switch { MetadataImageRole.Cover => "Carátula", MetadataImageRole.Background => "Fondo", MetadataImageRole.Logo => "Logo", _ => "Icono" };
             var path = new TextBlock { Text = snapshot.Images.TryGetValue(role, out var image) ? image.LocalPath : LocalizationService.Translate("Sin imagen manual"), TextWrapping = TextWrapping.Wrap };
             _metadataPanel.Children.Add(Label(roleName)); _metadataPanel.Children.Add(path);
+            if (role == MetadataImageRole.Background)
+            {
+                var presentation = snapshot.Images.TryGetValue(role, out var savedBackground)
+                    ? SafePresentation(savedBackground.Presentation)
+                    : MetadataImagePresentation.Standard;
+                var previewGrid = new Grid();
+                _backgroundPreviewImage = new Image { Stretch = Stretch.UniformToFill, RenderTransformOrigin = new Point(presentation.FocusX, presentation.FocusY), RenderTransform = new ScaleTransform(presentation.Zoom, presentation.Zoom) };
+                previewGrid.Children.Add(_backgroundPreviewImage);
+                _backgroundPreviewScrim = new Border { Background = Brushes.Black, Opacity = presentation.Scrim, IsHitTestVisible = false };
+                previewGrid.Children.Add(_backgroundPreviewScrim);
+                var preview = new Border { Height = 170, Margin = new Thickness(0, 0, 0, 12), BorderThickness = new Thickness(1), Child = previewGrid, ClipToBounds = true };
+                preview.SetResourceReference(BackgroundProperty, "RaisedBrush");
+                preview.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+                _metadataPanel.Children.Add(preview);
+                _backgroundFocusX = CreatePresentationSlider(0, 1, presentation.FocusX);
+                Field(_metadataPanel, "Centro horizontal", _backgroundFocusX);
+                _backgroundFocusY = CreatePresentationSlider(0, 1, presentation.FocusY);
+                Field(_metadataPanel, "Centro vertical", _backgroundFocusY);
+                _backgroundZoom = CreatePresentationSlider(1, 3, presentation.Zoom);
+                Field(_metadataPanel, "Ampliación", _backgroundZoom);
+                _backgroundScrim = CreatePresentationSlider(0, .8, presentation.Scrim);
+                Field(_metadataPanel, "Sombreado", _backgroundScrim);
+                var hasExistingImage = savedBackground is not null;
+                foreach (var slider in new[] { _backgroundFocusX, _backgroundFocusY, _backgroundZoom, _backgroundScrim })
+                    if (slider is not null) slider.IsEnabled = hasExistingImage;
+                var selectedPath = savedBackground?.LocalPath ?? _game.MetadataBackgroundPath;
+                SetBackgroundPreview(selectedPath);
+                RoutedPropertyChangedEventHandler<double> presentationChanged = (_, _) =>
+                {
+                    var edit = _images.GetValueOrDefault(MetadataImageRole.Background);
+                    if (edit?.Action == MetadataChangeAction.Clear) return;
+                    var current = CurrentBackgroundPresentation();
+                    if (edit?.Action == MetadataChangeAction.Set)
+                        _images[MetadataImageRole.Background] = edit with { Presentation = current };
+                    else
+                        _images[MetadataImageRole.Background] = new MetadataImageEdit(MetadataChangeAction.Keep, Presentation: current);
+                    if (_backgroundPreviewImage is not null)
+                    {
+                        _backgroundPreviewImage.RenderTransformOrigin = new Point(current.FocusX, current.FocusY);
+                        _backgroundPreviewImage.RenderTransform = new ScaleTransform(current.Zoom, current.Zoom);
+                    }
+                    if (_backgroundPreviewScrim is not null) _backgroundPreviewScrim.Opacity = current.Scrim;
+                };
+                _backgroundFocusX.ValueChanged += presentationChanged;
+                _backgroundFocusY.ValueChanged += presentationChanged;
+                _backgroundZoom.ValueChanged += presentationChanged;
+                _backgroundScrim.ValueChanged += presentationChanged;
+            }
             var buttons = new WrapPanel();
             buttons.Children.Add(ActionButton("Elegir archivo…", () =>
             {
                 var picker = new OpenFileDialog { Filter = $"{LocalizationService.Translate("Imágenes")}|*.png;*.jpg;*.jpeg;*.bmp;*.gif", CheckFileExists = true };
-                if (picker.ShowDialog(this) == true) { _images[role] = new(MetadataChangeAction.Set, LocalPath: picker.FileName); path.Text = picker.FileName; }
+                if (picker.ShowDialog(this) == true)
+                {
+                    var presentationForImage = role == MetadataImageRole.Background ? CurrentBackgroundPresentation() : (MetadataImagePresentation?)null;
+                    _images[role] = new MetadataImageEdit(MetadataChangeAction.Set, LocalPath: picker.FileName, Presentation: presentationForImage);
+                    path.Text = picker.FileName;
+                    if (role == MetadataImageRole.Background)
+                    {
+                        foreach (var slider in new[] { _backgroundFocusX, _backgroundFocusY, _backgroundZoom, _backgroundScrim })
+                            if (slider is not null) slider.IsEnabled = true;
+                        SetBackgroundPreview(picker.FileName);
+                    }
+                }
                 return Task.CompletedTask;
             }));
-            buttons.Children.Add(ActionButton("Quitar imagen manual", () => { _images[role] = new(MetadataChangeAction.Clear); path.Text = LocalizationService.Translate("Se quitará la imagen manual"); return Task.CompletedTask; }));
+            buttons.Children.Add(ActionButton("Quitar imagen manual", () =>
+            {
+                _images[role] = new(MetadataChangeAction.Clear);
+                path.Text = LocalizationService.Translate("Se quitará la imagen manual");
+                if (role == MetadataImageRole.Background)
+                {
+                    foreach (var slider in new[] { _backgroundFocusX, _backgroundFocusY, _backgroundZoom, _backgroundScrim })
+                        if (slider is not null) slider.IsEnabled = false;
+                    SetBackgroundPreview(null);
+                }
+                return Task.CompletedTask;
+            }));
             _metadataPanel.Children.Add(buttons);
         }
         var catalog = new MediaCatalogService(_store, jobs: _mediaJobs);
@@ -239,6 +316,43 @@ public sealed class GameEditorWindow : Window
         _ => "No disponible"
     };
     private sealed record MediaSourceChoice(GameCopy Copy, string Label);
+
+    private static Slider CreatePresentationSlider(double minimum, double maximum, double value)
+    {
+        var slider = new Slider
+        {
+            Minimum = minimum, Maximum = maximum, Value = value, TickFrequency = (maximum - minimum) / 100,
+            IsMoveToPointEnabled = true, Margin = new Thickness(0, 0, 0, 6), MinWidth = 280
+        };
+        System.Windows.Automation.AutomationProperties.SetName(slider, LocalizationService.Translate("Ajuste de fondo"));
+        return slider;
+    }
+
+    private MetadataImagePresentation CurrentBackgroundPresentation() => new MetadataImagePresentation(
+        _backgroundFocusX?.Value ?? .5, _backgroundFocusY?.Value ?? .5,
+        _backgroundZoom?.Value ?? 1, _backgroundScrim?.Value ?? .35).Validate();
+
+    private void SetBackgroundPreview(string? path)
+    {
+        if (_backgroundPreviewImage is null) return;
+        _backgroundPreviewImage.Source = null;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
+        try
+        {
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit(); bitmap.CacheOption = BitmapCacheOption.OnLoad; bitmap.DecodePixelWidth = 640;
+            bitmap.UriSource = new Uri(Path.GetFullPath(path)); bitmap.EndInit(); bitmap.Freeze();
+            _backgroundPreviewImage.Source = bitmap;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException or UriFormatException) { }
+    }
+
+    private static MetadataImagePresentation SafePresentation(MetadataImagePresentation presentation)
+    {
+        try { return presentation.Validate(); }
+        catch (ArgumentOutOfRangeException) { return MetadataImagePresentation.Standard; }
+    }
+
     private async Task SaveAsync(bool organize)
     {
         if (_saving) return;
