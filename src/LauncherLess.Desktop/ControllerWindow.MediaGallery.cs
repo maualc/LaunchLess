@@ -258,6 +258,7 @@ public sealed partial class ControllerWindow
 
     private void OpenConsoleGalleryViewer(IReadOnlyList<GameMediaEntry> entries, int index, FrameworkElement opener)
     {
+        CancelSteamTrailerPreview(stopAnyTrailer: true);
         if (entries.Count == 0 || index < 0 || index >= entries.Count || !opener.IsDescendantOf(_root)) return;
         Dismiss();
         var layout = new Grid();

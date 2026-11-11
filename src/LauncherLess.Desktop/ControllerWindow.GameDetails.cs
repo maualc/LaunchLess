@@ -139,6 +139,7 @@ public sealed partial class ControllerWindow
 
     private void RenderGameDetails(Game game)
     {
+        CancelSteamTrailerPreview(stopAnyTrailer: true);
         PreviewGame(game);
         var generation = ++_detailsRenderGeneration;
         _detailPrimaryButton = null;
@@ -213,6 +214,7 @@ public sealed partial class ControllerWindow
                 var selected = game.Copies.FirstOrDefault(copy => copy.Id.ToString(CultureInfo.InvariantCulture) == value);
                 if (selected is null) return;
                 _detailPlayCopyId = selected.Id;
+                ScheduleSteamTrailerPreview(game, selected);
                 RefreshConsoleMediaGalleryForCopy(game, selected, generation);
                 _ = RefreshDetailActionAsync(game, selected, generation);
             });
@@ -335,6 +337,7 @@ public sealed partial class ControllerWindow
         }
         else if (_detailPrimaryButton is not null) FocusFirst(_detailPrimaryButton);
         else FocusFirst(actions);
+        ScheduleSteamTrailerPreview(game, selectedCopy);
     }
 
     private async Task LoadGameDescriptionAsync(long gameId, TextBlock target, Button fullDescription,
@@ -665,6 +668,7 @@ public sealed partial class ControllerWindow
 
     private void OpenGameAchievements(Game game, GameCopy copy, bool fromHome)
     {
+        CancelSteamTrailerPreview(stopAnyTrailer: true);
         _detail = game;
         _achievementCopyId = copy.Id;
         _achievementFromHome = fromHome;

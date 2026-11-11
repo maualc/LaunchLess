@@ -30,6 +30,7 @@ public sealed partial class ControllerWindow : Window
     private readonly MediaGalleryService? _mediaGalleryService;
     private readonly PersonalMediaCatalogService? _personalMediaCatalog;
     private readonly VideoPlaybackService? _videoPlayback;
+    private readonly SteamTrailerPlaybackService? _steamTrailerPlayback;
     private readonly ControllerLibraryService _library;
     private readonly ControllerInputService _input;
     private readonly Action<int> _desktop;
@@ -95,14 +96,15 @@ public sealed partial class ControllerWindow : Window
     private Game? _detail;
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly CancellationTokenSource _discoveryCancellation = new();
-    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false, MediaGalleryService? mediaGalleryService = null, PersonalMediaCatalogService? personalMediaCatalog = null, VideoPlaybackService? videoPlayback = null)
+    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false, MediaGalleryService? mediaGalleryService = null, PersonalMediaCatalogService? personalMediaCatalog = null, VideoPlaybackService? videoPlayback = null, SteamTrailerPlaybackService? steamTrailerPlayback = null)
     {
         _storefrontView = storefronts;
-        _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store); _mediaGalleryService = mediaGalleryService; _personalMediaCatalog = personalMediaCatalog; _videoPlayback = videoPlayback;
+        _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store); _mediaGalleryService = mediaGalleryService; _personalMediaCatalog = personalMediaCatalog; _videoPlayback = videoPlayback; _steamTrailerPlayback = steamTrailerPlayback;
         if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged += PersonalMediaCatalogChanged;
         if (_personalMediaCatalog is not null) _personalCaptureThumbnails = new PersonalMediaThumbnailService(store);
-        Closed += (_, _) => { if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged -= PersonalMediaCatalogChanged; _videoPlayback?.Close(); };
+        Closed += (_, _) => { if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged -= PersonalMediaCatalogChanged; DisposeSteamTrailerPreview(); _videoPlayback?.Close(); };
         InitializeConsoleMediaGallery();
+        InitializeSteamTrailerPreview();
         _vm.MediaPolicy.Changed += MediaPolicy_Changed;
         _vm.MediaJobs.JobsChanged += MediaJobs_Changed;
         _gameInstall = new(downloads: vm.Downloads);
@@ -569,6 +571,7 @@ public sealed partial class ControllerWindow : Window
     private void ClearBindings() { foreach (var action in _unwire) action(); _unwire.Clear(); }
     private async void Go(string screen)
     {
+        CancelSteamTrailerPreview(stopAnyTrailer: true);
         _trophyLibraryGames = null; _trophyLibraryProgress = null;
         if (_searchOpen) Dismiss();
         if (!_keepAcceptedSearch) _filter = _filter with { Search = "" };
@@ -883,7 +886,12 @@ public sealed partial class ControllerWindow : Window
         return filters;
     }
 
-    private void Preview(Game game) => PreviewGame(game);
+    private void Preview(Game game)
+    {
+        PreviewGame(game);
+        if (_detail is null && (_screen is "Inicio" or "Biblioteca"))
+            ScheduleSteamTrailerPreview(game, game.Copies.FirstOrDefault(copy => copy.Store == "Steam"));
+    }
     private async Task LaunchAsync(Game game, GameCopy copy)
     {
         if (_launching) return;
@@ -891,11 +899,12 @@ public sealed partial class ControllerWindow : Window
         var current = (await _library.LoadAsync(_partial, _filter, ControllerCompatibilityFilterForCurrentScreen)).FirstOrDefault(g => g.Id == game.Id);
         var target = current?.Copies.FirstOrDefault(c => c.Id == copy.Id);
         if (current is null || target is null) throw new InvalidOperationException("La copia ha cambiado. Actualiza la biblioteca.");
+        CancelSteamTrailerPreview(stopAnyTrailer: true);
         _vm.SelectedGame = current; _vm.SelectedGameCopy = target; _launching = true;
         try { await _vm.LaunchGameCommand.ExecuteAsync(); _notice.Text = _vm.StatusMessage; }
         finally { _launching = false; }
     }
-    private void Details(Game game) => RenderGameDetails(game);
+    private void Details(Game game) { CancelSteamTrailerPreview(stopAnyTrailer: true); RenderGameDetails(game); }
     private void Achievements()
     {
         RenderGameAchievements();

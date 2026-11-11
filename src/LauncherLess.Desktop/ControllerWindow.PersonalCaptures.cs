@@ -308,6 +308,7 @@ public partial class ControllerWindow
 
     private async Task PlayPersonalCaptureAsync()
     {
+        CancelSteamTrailerPreview(stopAnyTrailer: true);
         if (_videoPlayback is null || _selectedPersonalCapture is null
             || _selectedPersonalCapture.Asset.Kind != GameMediaKind.PersonalClip) return;
         var clips = _personalCaptureItems.Select(entry => entry.Asset)
