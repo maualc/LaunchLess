@@ -148,6 +148,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public event Action<string>? DensityChanged;
     public event Action<OfferFeedSnapshot>? OffersFeedUpdated;
     public event EventHandler? GameLaunchStarting;
+    public GameLaunchService GameLauncher => _launcher;
 
     private void ForwardOffersFeedUpdate(OfferFeedSnapshot feed) => OffersFeedUpdated?.Invoke(feed);
 

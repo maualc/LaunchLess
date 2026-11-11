@@ -342,7 +342,7 @@ public sealed partial class MainViewModel
 
     public async Task LaunchManagedCopyAsync(Game game, GameCopy copy, CancellationToken ct = default)
     {
-        await _launcher.LaunchManagedAsync(copy, reservationId => _downloads.LaunchAsync(game, copy, ct, reservationId));
+        await _launcher.LaunchManagedAsync(game, copy, reservationId => _downloads.LaunchAsync(game, copy, ct, reservationId));
         await RefreshAsync(ct);
     }
 

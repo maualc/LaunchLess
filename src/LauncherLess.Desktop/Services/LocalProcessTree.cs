@@ -2,6 +2,7 @@ using Microsoft.Win32.SafeHandles;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace LauncherLess.Desktop.Services;
 
@@ -14,8 +15,11 @@ internal sealed class LocalProcessTree
     private readonly Dictionary<uint, long> _known = [];
     private readonly uint _rootId;
     private readonly long _rootCreationTicks;
+    private readonly string _rootPath;
     private long _observationStartedTicks;
     private long _observedTicks;
+    private DateTimeOffset _lastEvidenceScanUtc;
+    private GameProcessEvidence? _cachedEvidence;
 
     public LocalProcessTree(Process root, string directory)
     {
@@ -23,6 +27,11 @@ internal sealed class LocalProcessTree
         _directory = Path.GetFullPath(directory);
         _rootId = checked((uint)root.Id);
         _rootCreationTicks = root.StartTime.ToUniversalTime().Ticks;
+        string? rootPath;
+        try { rootPath = root.MainModule?.FileName; }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException or NotSupportedException)
+        { rootPath = null; }
+        _rootPath = Path.GetFullPath(rootPath ?? root.StartInfo.FileName);
         _known[_rootId] = _rootCreationTicks;
         try { CaptureDescendants(Snapshot()); }
         catch (Win32Exception) { }
@@ -31,8 +40,81 @@ internal sealed class LocalProcessTree
     public long ElapsedSeconds => Math.Max(0, Interlocked.Read(ref _observedTicks) - Interlocked.Read(ref _observationStartedTicks))
         / TimeSpan.TicksPerSecond;
 
+    public GameProcessEvidence? FindGameProcessEvidence()
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (_cachedEvidence is not null && now - _lastEvidenceScanUtc < TimeSpan.FromSeconds(1))
+            return _cachedEvidence;
+        _lastEvidenceScanUtc = now;
+        var candidates = new List<GameProcessEvidence>();
+        foreach (var (id, creationTicks) in _known)
+        {
+            if (!IsGameProcess(id, creationTicks)) continue;
+            try
+            {
+                using var process = Process.GetProcessById(checked((int)id));
+                var path = GetExecutablePath(id);
+                if (string.IsNullOrWhiteSpace(path)) continue;
+                var window = FindVisibleWindow(id);
+                if (window != 0)
+                {
+                    _ = GetWindowThreadProcessId(window, out var ownerId);
+                    if (ownerId != id || !IsWindow(window) || !IsWindowVisible(window)) window = 0;
+                }
+                candidates.Add(new((int)id, creationTicks, path, window, IsElevated(id)));
+            }
+            catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
+            {
+                // Process enumeration is inherently racy; the next observation will retry.
+            }
+        }
+
+        _cachedEvidence = candidates.OrderByDescending(candidate => candidate.WindowHandle != 0)
+            .ThenByDescending(candidate => candidate.ProcessId == _rootId)
+            .FirstOrDefault();
+        return _cachedEvidence;
+    }
+
+    private string? GetExecutablePath(uint processId)
+    {
+        if (processId == _rootId) return _rootPath;
+        using var process = OpenProcess(0x1000, false, processId);
+        if (process.IsInvalid) return null;
+        var buffer = new StringBuilder(32768);
+        var length = buffer.Capacity;
+        return QueryFullProcessImageName(process, 0, buffer, ref length) && length > 0
+            ? buffer.ToString(0, length) : null;
+    }
+
+    private static bool IsElevated(uint processId)
+    {
+        using var process = OpenProcess(0x1000, false, processId);
+        if (process.IsInvalid || !OpenProcessToken(process.DangerousGetHandle(), 0x0008, out var token)) return false;
+        try
+        {
+            var elevation = new TokenElevation();
+            return GetTokenInformation(token, 20, ref elevation, (uint)Marshal.SizeOf<TokenElevation>(), out _)
+                && elevation.TokenIsElevated != 0;
+        }
+        finally { CloseHandle(token); }
+    }
+
+    private static IntPtr FindVisibleWindow(uint processId)
+    {
+        var result = IntPtr.Zero;
+        EnumWindows((window, parameter) =>
+        {
+            _ = GetWindowThreadProcessId(window, out var ownerId);
+            if (ownerId != processId || !IsWindowVisible(window) || GetWindow(window, 4) != 0) return true;
+            result = window;
+            return false;
+        }, IntPtr.Zero);
+        return result;
+    }
+
     public async Task ObserveAsync(Func<long, Task> checkpoint, CancellationToken ct,
-        Func<Task>? observed = null, bool waitForGameDescendant = false, TimeSpan? startupTimeout = null)
+        Func<Task>? observed = null, bool waitForGameDescendant = false, TimeSpan? startupTimeout = null,
+        Action<GameProcessEvidence>? processObserved = null)
     {
         using var observerCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var rootExit = ObserveRootExitAsync(observerCancellation.Token);
@@ -74,6 +156,9 @@ internal sealed class LocalProcessTree
                     emptySince ??= _clock.Elapsed;
                     if (_clock.Elapsed - emptySince >= TimeSpan.FromSeconds(1)) return;
                 }
+
+                if (isObserved && processObserved is not null && FindGameProcessEvidence() is { } evidence)
+                    processObserved(evidence);
 
                 var observedTicks = Math.Max(0, _clock.Elapsed.Ticks - Interlocked.Read(ref _observationStartedTicks));
                 if (hasObservedGame && observedTicks - lastCheckpointTicks >= TimeSpan.FromSeconds(5).Ticks)
@@ -133,7 +218,7 @@ internal sealed class LocalProcessTree
         {
             using var process = Process.GetProcessById(checked((int)id));
             if (process.HasExited || process.StartTime.ToUniversalTime().Ticks != creationTicks) return false;
-            var file = process.MainModule?.FileName;
+            var file = GetExecutablePath(id);
             if (file is null) return false;
             var relative = Path.GetRelativePath(_directory, file);
             return !Path.IsPathRooted(relative) && relative != ".."
@@ -174,6 +259,11 @@ internal sealed class LocalProcessTree
         return entries;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TokenElevation { public uint TokenIsElevated; }
+
+    private delegate bool EnumWindowsCallback(IntPtr window, IntPtr parameter);
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct ProcessEntry
     {
@@ -187,10 +277,38 @@ internal sealed class LocalProcessTree
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern SafeFileHandle CreateToolhelp32Snapshot(uint flags, uint processId);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern SafeFileHandle OpenProcess(uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, uint processId);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "QueryFullProcessImageNameW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryFullProcessImageName(SafeFileHandle process, uint flags, StringBuilder imageName, ref int size);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool Process32FirstW(SafeFileHandle snapshot, ref ProcessEntry entry);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool Process32NextW(SafeFileHandle snapshot, ref ProcessEntry entry);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr handle);
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetTokenInformation(IntPtr tokenHandle, int tokenInformationClass,
+        ref TokenElevation tokenInformation, uint tokenInformationLength, out uint returnLength);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindow(IntPtr window);
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumWindows(EnumWindowsCallback callback, IntPtr parameter);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr GetWindow(IntPtr window, uint command);
 }
