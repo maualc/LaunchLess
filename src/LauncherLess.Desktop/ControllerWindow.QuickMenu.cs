@@ -98,12 +98,12 @@ public sealed partial class ControllerWindow
         };
 
         AddRailButton("QuickProfile", "Perfil", () => NavigateFromQuickMenu("Perfil"));
-        AddRailButton("QuickSettings", "Ajustes", () => NavigateFromQuickMenu("Ajustes"));
-        AddRailButton("QuickDesktop", "Desktop", () => { Dismiss(); Close(); });
-        _quickMenuPowerButton = AddRailButton("QuickPower", "Power", () => ToggleQuickMenuPanel(QuickMenuPanel.Power));
-        _quickMenuSoundButton = AddRailButton("QuickSound", "Sound", () => ToggleQuickMenuPanel(QuickMenuPanel.Sound));
         AddRailButton("ConsoleEditProfile", "Editar", () => _ = Safe(EditActiveProfileFromQuickMenuAsync));
         AddRailButton("QuickSwitchProfile", "Switch Profile", () => _ = Safe(OpenQuickProfileSelectorAsync));
+        AddRailButton("QuickSettings", "Ajustes", () => NavigateFromQuickMenu("Ajustes"));
+        _quickMenuSoundButton = AddRailButton("QuickSound", "Sound", () => ToggleQuickMenuPanel(QuickMenuPanel.Sound));
+        AddRailButton("QuickDesktop", "Desktop", () => { Dismiss(); Close(); });
+        _quickMenuPowerButton = AddRailButton("QuickPower", "Power", () => ToggleQuickMenuPanel(QuickMenuPanel.Power));
 
         overlay.Children.Add(rail);
         _quickMenuOverlay = overlay;
@@ -663,7 +663,6 @@ public sealed partial class ControllerWindow
         AutomationProperties.SetName(button, active
             ? $"{profile.Name}, {LocalizationService.TranslateKey("QuickProfileActive")}"
             : profile.Name);
-        AnimateQuickProfileCardOnFocus(button);
         return button;
     }
 
@@ -698,7 +697,6 @@ public sealed partial class ControllerWindow
         stack.Children.Add(label);
         button.Content = stack;
         AutomationProperties.SetName(button, LocalizationService.TranslateKey("StartupProfileAdd"));
-        AnimateQuickProfileCardOnFocus(button);
         return button;
     }
 
@@ -770,27 +768,6 @@ public sealed partial class ControllerWindow
             samples++;
         }
         return samples > 0 && equal >= samples * .92;
-    }
-
-    private void AnimateQuickProfileCardOnFocus(Button button)
-    {
-        button.RenderTransformOrigin = new Point(.5, .5);
-        var scale = new ScaleTransform(1, 1);
-        button.RenderTransform = scale;
-        button.GotKeyboardFocus += (_, _) => Animate(1.035);
-        button.LostKeyboardFocus += (_, _) => Animate(1);
-        void Animate(double target)
-        {
-            if (_reducedMotion)
-            {
-                scale.ScaleX = scale.ScaleY = target;
-                return;
-            }
-            var transition = new DoubleAnimation(target, TimeSpan.FromMilliseconds(170))
-            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, transition);
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, transition.Clone());
-        }
     }
 
     private void ShowQuickProfileCreationDialog(LocalProfileInfo? editing = null)

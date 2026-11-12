@@ -39,7 +39,7 @@ public sealed partial class ControllerWindow
         focusedLabel.RenderTransform = labelSlide;
         labelCanvas.Children.Add(focusedLabel);
         overlay.Children.Add(labelCanvas);
-        Add("ConsoleEditProfile", "Perfil", () =>
+        Add("ConsoleEditProfile", "Editar", () =>
         {
             if (_consoleSelectedProfile is { } profile) ShowQuickProfileCreationDialog(profile);
         });
