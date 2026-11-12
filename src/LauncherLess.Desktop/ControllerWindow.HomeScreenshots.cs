@@ -1,6 +1,7 @@
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Media;
+using LauncherLess.Desktop.Presentation;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
@@ -44,30 +45,29 @@ public sealed partial class ControllerWindow
     private UIElement CreateHomeScreenshotsPanel()
     {
         var panel = new Grid();
-        panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        var controls = new Grid { Margin = new Thickness(22, 0, 22, 0) };
         var button = Button(_homeTrailerAudioEnabled ? "Mute" : "Unmute", ToggleHomeTrailerAudio);
         button.Tag = "home-trailer-audio";
         button.Width = 48;
         button.MinWidth = 48;
         button.MinHeight = 48;
         button.Padding = new Thickness(8);
-        button.Margin = new Thickness(0);
+        button.Margin = new Thickness(0, 0, 22, 0);
         button.HorizontalAlignment = HorizontalAlignment.Right;
-        button.VerticalAlignment = VerticalAlignment.Center;
+        button.VerticalAlignment = VerticalAlignment.Top;
+        button.RenderTransform = new TranslateTransform(0, -48);
         button.Background = Brushes.Transparent;
         button.Visibility = _homeTrailerPreviewVisible ? Visibility.Visible : Visibility.Collapsed;
         _homeTrailerAudioButton = button;
         UpdateHomeTrailerAudioButton();
-        controls.Children.Add(button);
-        panel.Children.Add(controls);
 
         if (_homeScreenshots.Parent is Panel previousPanel)
             previousPanel.Children.Remove(_homeScreenshots);
-        Grid.SetRow(_homeScreenshots, 1);
+        Grid.SetRow(_homeScreenshots, 0);
+        Grid.SetColumn(_homeScreenshots, 0);
         panel.Children.Add(_homeScreenshots);
+        Grid.SetRow(button, 0);
+        Grid.SetColumn(button, 0);
+        panel.Children.Add(button);
         return panel;
     }
 
@@ -126,8 +126,7 @@ public sealed partial class ControllerWindow
         if (_screen != "Inicio" || _detail is not null || focused is null) return false;
         var index = _homeScreenshotCards.IndexOf(focused);
         if (index < 0) return false;
-        var nextIndex = index + (forward ? 1 : -1);
-        if (nextIndex < 0 || nextIndex >= _homeScreenshotCards.Count) return false;
+        var nextIndex = Math.Clamp(index + (forward ? 1 : -1), 0, _homeScreenshotCards.Count - 1);
         var next = _homeScreenshotCards[nextIndex];
         if (!next.Focus()) return false;
         BringConsoleFocusIntoView(next);
