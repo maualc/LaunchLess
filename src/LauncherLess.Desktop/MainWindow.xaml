@@ -776,8 +776,8 @@
                       </Border>
                       <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" Margin="5,0,3,0"
                                  FontSize="12" TextTrimming="CharacterEllipsis" />
-                      <Path Grid.Column="2" Width="10" Height="10" Stretch="Uniform" Fill="{DynamicResource AccentBrush}"
-                            Data="M10,0 L13,7 20,7 15,12 17,20 10,16 3,20 5,12 0,7 7,7 Z"
+                      <Path Grid.Column="2" Width="12" Height="12" Stretch="Uniform" Fill="{x:Static converters:ControllerIcons.FavoriteBrush}"
+                            Data="{x:Static converters:ControllerIcons.FavoriteGeometry}"
                             Visibility="{Binding IsFavorite, Converter={StaticResource BooleanToVisibility}}" />
                     </Grid>
                   </Button>
@@ -1013,7 +1013,7 @@
                     <DockPanel Margin="30,17,30,8">
                       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <ToggleButton IsChecked="{Binding IsFavorite, Mode=OneWay}" Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=Window}}" ToolTip="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" AutomationProperties.Name="{Binding DataContext.FavoriteLabel, RelativeSource={RelativeSource AncestorType=Window}}" Width="38" Height="38" Margin="6,0,0,0">
-                          <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent" Padding="7"><Path x:Name="Star" Data="M10,0 L13,7 20,7 15,12 17,20 10,16 3,20 5,12 0,7 7,7 Z" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.5" Fill="Transparent" /></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Star" Property="Fill" Value="{DynamicResource AccentBrush}" /></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
+                          <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent" Padding="7"><Path x:Name="FavoriteHeart" Data="{x:Static converters:ControllerIcons.FavoriteGeometry}" Stretch="Uniform" Stroke="{x:Static converters:ControllerIcons.FavoriteBrush}" StrokeThickness="1.7" Fill="Transparent" /></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="FavoriteHeart" Property="Fill" Value="{x:Static converters:ControllerIcons.FavoriteBrush}" /></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
                         </ToggleButton>
                         <Button Style="{StaticResource SecondaryButton}" Width="38" Height="38" Padding="9" Margin="6,0,0,0"
                                 IsEnabled="{Binding DataContext.SelectedGameCopy.IsInstalled, RelativeSource={RelativeSource AncestorType=Window}}"

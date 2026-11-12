@@ -302,7 +302,9 @@ public sealed partial class ControllerWindow
 
         var actionRow = new Grid { Margin = new Thickness(0, 0, 0, 10) };
         actionRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        actionRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(86) });
+        actionRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        actionRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        actionRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         if (selectedCopy is not null)
         {
             _detailPrimaryButton = AsyncButton(InitialActionLabel(selectedCopy), () => RunDetailPrimaryActionAsync(game, generation));
@@ -317,55 +319,68 @@ public sealed partial class ControllerWindow
             _detailPrimaryButton.FontSize = 25;
             _detailPrimaryButton.MinHeight = 64;
             _detailPrimaryButton.Height = 64;
-            _detailPrimaryButton.Margin = new Thickness(0, 0, 10, 0);
+            _detailPrimaryButton.Margin = new Thickness(0, 0, 8, 0);
             _detailPrimaryButton.HorizontalAlignment = HorizontalAlignment.Stretch;
             actionRow.Children.Add(_detailPrimaryButton);
             _ = RefreshDetailActionAsync(game, selectedCopy, generation);
         }
+
+        var favoriteLabel = game.IsFavorite ? "Quitar de favoritos" : "Añadir a favoritos";
+        var favorite = Button(favoriteLabel, () => _ = Safe(() => ToggleDetailFavoriteAsync(game, generation)));
+        favorite.Width = 64;
+        favorite.MinHeight = 64;
+        favorite.Height = 64;
+        favorite.Padding = new Thickness(0);
+        favorite.Margin = new Thickness(0, 0, 6, 0);
+        favorite.HorizontalAlignment = HorizontalAlignment.Stretch;
+        favorite.Content = new System.Windows.Shapes.Path
+        {
+            Data = LauncherLess.Desktop.Presentation.ControllerIcons.FavoriteGeometry,
+            Width = 25,
+            Height = 25,
+            Stretch = Stretch.Uniform,
+            Stroke = LauncherLess.Desktop.Presentation.ControllerIcons.FavoriteBrush,
+            StrokeThickness = 1.8,
+            StrokeLineJoin = PenLineJoin.Round,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            Fill = game.IsFavorite ? LauncherLess.Desktop.Presentation.ControllerIcons.FavoriteBrush : Brushes.Transparent
+        };
+        AutomationProperties.SetName(favorite, LocalizationService.Translate(favoriteLabel));
+        AutomationProperties.SetHelpText(favorite, LocalizationService.Translate("Añade o quita este juego de tus favoritos."));
+        if (UsesModernConsolePresentation)
+            favorite.SetResourceReference(StyleProperty, "ConsoleDetailButton");
+        Grid.SetColumn(favorite, 1);
+        actionRow.Children.Add(favorite);
+
+        var installedCopies = game.Copies.Where(copy => copy.IsInstalled).ToArray();
+        var uninstall = Button("Uninstall", () => ShowDetailUninstallOptions(game, installedCopies));
+        uninstall.Width = 64;
+        uninstall.MinHeight = 64;
+        uninstall.Height = 64;
+        uninstall.Padding = new Thickness(0);
+        uninstall.Margin = new Thickness(0, 0, 6, 0);
+        uninstall.HorizontalAlignment = HorizontalAlignment.Stretch;
+        uninstall.IsEnabled = installedCopies.Length > 0;
+        uninstall.Content = LauncherLess.Desktop.Presentation.ControllerIcons.Create("Limpiar", 22);
+        if (UsesModernConsolePresentation)
+            uninstall.SetResourceReference(StyleProperty, "ConsoleDetailButton");
+        Grid.SetColumn(uninstall, 2);
+        actionRow.Children.Add(uninstall);
+
         var more = MoreActionsButton(game, detailActionsOnly: true);
         if (UsesModernConsolePresentation)
             more.SetResourceReference(StyleProperty, "ConsoleDetailButton");
-        more.Width = double.NaN;
-        more.MinWidth = 78;
+        more.Width = 68;
+        more.MinWidth = 68;
         more.MinHeight = 64;
         more.Height = 64;
         more.Margin = new Thickness(0);
         more.HorizontalAlignment = HorizontalAlignment.Stretch;
-        Grid.SetColumn(more, 1);
+        Grid.SetColumn(more, 3);
         actionRow.Children.Add(more);
         actions.Children.Add(actionRow);
 
-        var favorite = new CheckBox { Content = LocalizationService.Translate("Favorito"), IsChecked = game.IsFavorite,
-            MinHeight = 58, Padding = new Thickness(12, 8, 12, 8), HorizontalAlignment = HorizontalAlignment.Stretch };
-        AutomationProperties.SetName(favorite, LocalizationService.Translate("Favorito"));
-        AutomationProperties.SetHelpText(favorite, LocalizationService.Translate("Añade o quita este juego de tus favoritos."));
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleFilterCheckBox(favorite, UsesModernConsolePresentation);
-        if (UsesModernConsolePresentation)
-        {
-            favorite.SetResourceReference(StyleProperty, "ConsoleDetailCheckBox");
-            favorite.MinHeight = 64;
-            favorite.Height = 64;
-            favorite.Margin = new Thickness(0);
-        }
-        favorite.Click += (_, _) => _ = Safe(() => ToggleDetailFavoriteAsync(game, generation));
-        var saveManagement = AsyncButton("GameSavesLabel", () => OpenGameSaveManagerAsync(game));
-        if (UsesModernConsolePresentation)
-        {
-            saveManagement.SetResourceReference(StyleProperty, "ConsoleDetailButton");
-            saveManagement.MinHeight = 64;
-            saveManagement.Height = 64;
-            saveManagement.HorizontalAlignment = HorizontalAlignment.Stretch;
-        }
-        var secondaryActions = new Grid();
-        secondaryActions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        secondaryActions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        favorite.Margin = new Thickness(0, 0, 5, 0);
-        saveManagement.Margin = new Thickness(5, 0, 0, 0);
-        saveManagement.HorizontalAlignment = HorizontalAlignment.Stretch;
-        secondaryActions.Children.Add(favorite);
-        Grid.SetColumn(saveManagement, 1);
-        secondaryActions.Children.Add(saveManagement);
-        actions.Children.Add(secondaryActions);
         if (_partial) actions.Children.Add(Text("Esta copia puede requerir teclado o ratón.", 17));
         information.Children.Add(actions);
 

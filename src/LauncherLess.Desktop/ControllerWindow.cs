@@ -1269,10 +1269,15 @@ public sealed partial class ControllerWindow : Window
                 _desktop(0);
                 _vm.EditGameCommand.Execute(null);
             }));
-            var installedCopies = game.Copies.Where(copy => copy.IsInstalled).ToArray();
-            var uninstall = Button("Uninstall", () => ShowDetailUninstallOptions(game, installedCopies));
-            uninstall.IsEnabled = installedCopies.Length > 0;
-            panel.Children.Add(uninstall);
+            panel.Children.Add(AsyncButton("GameSavesLabel", () => OpenGameSaveManagerAsync(game)));
+            var hiddenLabel = game.IsHidden ? "Mostrar en biblioteca" : "Ocultar juego";
+            panel.Children.Add(AsyncButton(hiddenLabel, async () =>
+            {
+                Dismiss();
+                _vm.SelectedGame = game;
+                await _vm.ToggleHiddenCommand.ExecuteAsync();
+                await ReloadAsync();
+            }));
             ShowActionMenu(panel, anchor ?? System.Windows.Input.Keyboard.FocusedElement as FrameworkElement);
             return;
         }

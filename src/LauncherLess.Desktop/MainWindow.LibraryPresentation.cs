@@ -357,7 +357,8 @@ public partial class MainWindow
     private static FrameworkElement CreateLibraryContextMenuIcon(string name)
     {
         var icon = ControllerIcons.Create(name, 16);
-        icon.SetResourceReference(Shape.StrokeProperty, "TextBrush");
+        if (name != "Favorito" && name != "Quitar favorito")
+            icon.SetResourceReference(Shape.StrokeProperty, "TextBrush");
         return icon;
     }
     private async void UninstallSelectedCopy_Click(object sender, RoutedEventArgs e)
