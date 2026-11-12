@@ -61,7 +61,7 @@ public sealed partial class ControllerWindow : Window
     private readonly Canvas _ambientBackground = new() { IsHitTestVisible = false, ClipToBounds = true, Visibility = Visibility.Collapsed };
     private readonly Border _scrim = new() { IsHitTestVisible = false, Background = new LinearGradientBrush(new GradientStopCollection { new(Color.FromArgb(190, 0, 0, 0), 0), new(Color.FromArgb(100, 0, 0, 0), .5), new(Color.FromArgb(15, 0, 0, 0), 1) }, new Point(0, 1), new Point(1, 0)) };
     private readonly Border _artworkScrim = new() { IsHitTestVisible = false, Background = Brushes.Black };
-    private readonly TextBlock _clock = new() { Foreground = Brushes.White, FontSize = 21, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 12) };
+    private readonly TextBlock _clock = new() { Foreground = Brushes.White, FontSize = 21, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 24, 12) };
     private readonly FileImageConverter _images = new();
     private readonly List<Button> _covers = [];
     private readonly Dictionary<Button, Border> _homeCoverDimmers = [];
@@ -1656,6 +1656,8 @@ public sealed partial class ControllerWindow : Window
                 }
             }
         }
+        if (ReferenceEquals(focused, _quickAudioOutputSelector) && _quickAudioOutputSelector is { } audioSelector && action == ControllerAction.Confirm)
+        { audioSelector.IsDropDownOpen = !audioSelector.IsDropDownOpen; return; }
         if (focused is ComboBox selectedCombo && action == ControllerAction.Confirm)
         { selectedCombo.SelectedIndex = (selectedCombo.SelectedIndex + 1) % Math.Max(1, selectedCombo.Items.Count); return; }
         if (focused is Slider slider && action is ControllerAction.Left or ControllerAction.Right)

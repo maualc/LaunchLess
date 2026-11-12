@@ -142,7 +142,7 @@ internal sealed class WindowsAudioEndpointService
         public readonly uint PropertyId = propertyId;
     }
 
-    [StructLayout(LayoutKind.Explicit, Size = 16)]
+    [StructLayout(LayoutKind.Explicit, Size = 24)]
     private struct PropVariant
     {
         [FieldOffset(0)] public ushort Type;
@@ -156,7 +156,7 @@ internal sealed class WindowsAudioEndpointService
         [PreserveSig] int GetDefaultAudioEndpoint(DataFlow flow, AudioRole role, out IMMDevice endpoint);
     }
 
-    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-C0A1E5E3F74A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDeviceCollection
     {
         [PreserveSig] int GetCount(out uint count);

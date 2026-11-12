@@ -408,6 +408,8 @@ public sealed partial class ControllerWindow
             Margin = new Thickness(0, 6, 0, 20),
             MinWidth = 280
         };
+        _quickAudioVolumeSlider.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleVolumeSlider");
+        AutomationProperties.SetName(_quickAudioVolumeSlider, LocalizationService.TranslateKey("QuickSystemVolume"));
         UpdateQuickAudioVolumeLabel(currentVolume);
         _quickAudioVolumeSlider.ValueChanged += (_, e) =>
         {
@@ -434,8 +436,7 @@ public sealed partial class ControllerWindow
         string? activeOutput = null;
         try { activeOutput = _systemAudio.GetDefaultOutputId(); }
         catch (Exception error) { SetQuickAudioStatus(error.Message); }
-        _quickAudioOutputSelector.SelectedItem = outputs.FirstOrDefault(output => output.Id == activeOutput)
-            ?? outputs.FirstOrDefault();
+        _quickAudioOutputSelector.SelectedItem = outputs.FirstOrDefault(output => output.Id == activeOutput);
         _quickAudioOutputSelector.IsEnabled = outputs.Length > 0;
         _quickAudioOutputSelector.SelectionChanged += (_, _) =>
         {
@@ -590,7 +591,7 @@ public sealed partial class ControllerWindow
 
             var scroll = new ScrollViewer
             {
-                Content = cards,
+                Content = new Border { Padding = new Thickness(10), Child = cards },
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -711,16 +712,20 @@ public sealed partial class ControllerWindow
                 var bitmap = new BitmapImage();
                 bitmap.BeginInit();
                 bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                bitmap.DecodePixelWidth = (int)size;
+                bitmap.DecodePixelWidth = 256;
                 bitmap.StreamSource = input;
                 bitmap.EndInit();
                 bitmap.Freeze();
-                return new Ellipse
+                var picture = new Ellipse
                 {
                     Width = size,
                     Height = size,
-                    Fill = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill }
+                    Fill = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill },
+                    SnapsToDevicePixels = true
                 };
+                if (IsPixelArtProfileAvatar(bitmap))
+                    RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.NearestNeighbor);
+                return picture;
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException or System.IO.FileFormatException) { }
@@ -746,6 +751,25 @@ public sealed partial class ControllerWindow
         fallback.Children.Add(avatar);
         fallback.Children.Add(initial);
         return fallback;
+    }
+
+    private static bool IsPixelArtProfileAvatar(BitmapSource source)
+    {
+        if (source.PixelWidth < 64 || source.PixelHeight < 64) return false;
+        var pixels = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+        var stride = pixels.PixelWidth * 4;
+        var bytes = new byte[stride * pixels.PixelHeight];
+        pixels.CopyPixels(bytes, stride, 0);
+        var equal = 0; var samples = 0;
+        for (var y = 8; y < pixels.PixelHeight - 8; y += 8)
+        for (var x = 8; x < pixels.PixelWidth - 9; x += 4)
+        {
+            var offset = y * stride + x * 4;
+            if (bytes[offset] == bytes[offset + 4] && bytes[offset + 1] == bytes[offset + 5]
+                && bytes[offset + 2] == bytes[offset + 6] && bytes[offset + 3] == bytes[offset + 7]) equal++;
+            samples++;
+        }
+        return samples > 0 && equal >= samples * .92;
     }
 
     private void AnimateQuickProfileCardOnFocus(Button button)
@@ -915,6 +939,13 @@ public sealed partial class ControllerWindow
     private bool HandleQuickMenuDirectionalInput(ControllerAction action, FrameworkElement? focused)
     {
         if (_modal?.Tag is not string tag || tag != "console-quick-menu") return false;
+        if (ReferenceEquals(focused, _quickAudioOutputSelector) && _quickAudioOutputSelector is { IsDropDownOpen: true } selector
+            && action is ControllerAction.Up or ControllerAction.Down)
+        {
+            if (selector.Items.Count > 0)
+                selector.SelectedIndex = Math.Clamp(selector.SelectedIndex + (action == ControllerAction.Down ? 1 : -1), 0, selector.Items.Count - 1);
+            return true;
+        }
         if (_quickMenuPanel is null && action is (ControllerAction.Up or ControllerAction.Down))
         {
             if (_quickMenuRailButtons.Count == 0) return true;
