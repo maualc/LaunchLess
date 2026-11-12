@@ -536,11 +536,15 @@ public sealed partial class LibraryStore(string databasePath)
                     JOIN AchievementDefinitions definition ON definition.Id=state.DefinitionId AND definition.IsActive=1
                     JOIN AchievementCatalogs catalog ON catalog.Id=definition.CatalogId
                     JOIN ProviderAccounts account ON account.Id=state.ProviderAccountId
-                    JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id
+                    JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id AND sync.Mode=state.Mode
                     WHERE state.State='Unlocked' AND sync.ProgressReadState='Current'
+                      AND (state.Mode='Default' OR (catalog.Provider='RetroAchievements' AND state.Mode IN ('Softcore','Hardcore')))
                       AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM AchievementCatalogCopies link
                         JOIN GameCopies copy ON copy.Id=link.GameCopyId JOIN ProfileScope scope ON scope.Id=copy.GameId
-                        WHERE link.CatalogId=catalog.Id))
+                        WHERE link.CatalogId=catalog.Id) OR EXISTS(SELECT 1 FROM AchievementCatalogTitles titleLink
+                        JOIN AchievementTitles title ON title.Id=titleLink.TitleId JOIN AchievementTitleBindings binding ON binding.TitleId=title.Id
+                        LEFT JOIN GameCopies copy ON copy.Id=binding.GameCopyId JOIN ProfileScope scope ON scope.Id=COALESCE(binding.GameId,copy.GameId)
+                        WHERE titleLink.CatalogId=catalog.Id))
                       AND account.ExternalAccountId=COALESCE(
                         (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
                         (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))),
@@ -550,24 +554,54 @@ public sealed partial class LibraryStore(string databasePath)
                     JOIN ProviderAccounts account ON account.Provider=catalog.Provider
                     JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id
                     WHERE definition.IsActive=1 AND sync.ProgressReadState='Current'
+                      AND (sync.Mode='Default' OR (catalog.Provider='RetroAchievements' AND sync.Mode IN ('Softcore','Hardcore')))
                       AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM AchievementCatalogCopies link
                         JOIN GameCopies copy ON copy.Id=link.GameCopyId JOIN ProfileScope scope ON scope.Id=copy.GameId
-                        WHERE link.CatalogId=catalog.Id))
+                        WHERE link.CatalogId=catalog.Id) OR EXISTS(SELECT 1 FROM AchievementCatalogTitles titleLink
+                        JOIN AchievementTitles title ON title.Id=titleLink.TitleId JOIN AchievementTitleBindings binding ON binding.TitleId=title.Id
+                        LEFT JOIN GameCopies copy ON copy.Id=binding.GameCopyId JOIN ProfileScope scope ON scope.Id=COALESCE(binding.GameId,copy.GameId)
+                        WHERE titleLink.CatalogId=catalog.Id))
                       AND account.ExternalAccountId=COALESCE(
                         (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
                         (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))),
-                   (SELECT COUNT(DISTINCT copy.GameId)
-                    FROM AchievementPlayerAwards award
-                    JOIN AchievementCatalogs catalog ON catalog.Id=award.CatalogId
-                    JOIN ProviderAccounts account ON account.Id=award.ProviderAccountId
-                    JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id
-                    JOIN AchievementCatalogCopies link ON link.CatalogId=catalog.Id
-                    JOIN GameCopies copy ON copy.Id=link.GameCopyId
-                    WHERE catalog.Provider='Epic' AND LOWER(award.AwardType)='platinum' AND sync.ProgressReadState='Current'
-                      AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=copy.GameId))
-                      AND account.ExternalAccountId=COALESCE(
-                        (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
-                        (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1)));
+                   (SELECT COUNT(DISTINCT Completed.GameId) FROM (
+                        SELECT copy.GameId
+                        FROM AchievementPlayerAwards award
+                        JOIN AchievementCatalogs catalog ON catalog.Id=award.CatalogId
+                        JOIN ProviderAccounts account ON account.Id=award.ProviderAccountId
+                        JOIN AchievementSyncStates sync ON sync.ProviderAccountId=account.Id AND sync.CatalogId=catalog.Id AND sync.Mode='Default'
+                        JOIN AchievementCatalogCopies link ON link.CatalogId=catalog.Id
+                        JOIN GameCopies copy ON copy.Id=link.GameCopyId
+                        WHERE catalog.Provider='Epic' AND LOWER(award.AwardType)='platinum' AND sync.ProgressReadState='Current'
+                          AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=copy.GameId))
+                          AND account.ExternalAccountId=COALESCE(
+                            (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
+                            (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))
+                        UNION
+                        SELECT COALESCE(binding.GameId,boundCopy.GameId) AS GameId
+                        FROM AchievementCatalogTitles catalogTitle
+                        JOIN AchievementCatalogs catalog ON catalog.Id=catalogTitle.CatalogId AND catalog.Provider='RetroAchievements'
+                        JOIN AchievementTitles title ON title.Id=catalogTitle.TitleId
+                        JOIN AchievementTitleBindings binding ON binding.TitleId=title.Id
+                        LEFT JOIN GameCopies boundCopy ON boundCopy.Id=binding.GameCopyId
+                        JOIN ProviderAccounts account ON account.Provider=catalog.Provider
+                        WHERE catalogTitle.SetRole='Main' AND catalogTitle.IsOfficial=1 AND catalogTitle.EligibleForCompletion=1
+                          AND COALESCE(binding.GameId,boundCopy.GameId) IS NOT NULL
+                          AND ($scopeEnabled=0 OR EXISTS(SELECT 1 FROM ProfileScope scope WHERE scope.Id=COALESCE(binding.GameId,boundCopy.GameId)))
+                          AND account.ExternalAccountId=COALESCE(
+                            (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
+                            (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1))
+                          AND EXISTS(
+                            SELECT 1 FROM AchievementSyncStates modeSync
+                            WHERE modeSync.ProviderAccountId=account.Id AND modeSync.CatalogId=catalog.Id
+                              AND modeSync.Mode IN ('Softcore','Hardcore') AND modeSync.ProgressReadState='Current'
+                              AND (SELECT COUNT(*) FROM AchievementDefinitions definition WHERE definition.CatalogId=catalog.Id AND definition.IsActive=1)>0
+                              AND (SELECT COUNT(*) FROM AchievementDefinitions definition WHERE definition.CatalogId=catalog.Id AND definition.IsActive=1)=
+                                  (SELECT COUNT(*) FROM AchievementDefinitions definition
+                                   JOIN AchievementPlayerStates state ON state.DefinitionId=definition.Id AND state.ProviderAccountId=account.Id
+                                        AND state.Mode=modeSync.Mode AND state.State='Unlocked'
+                                   WHERE definition.CatalogId=catalog.Id AND definition.IsActive=1))
+                    ) Completed);
             """;
         statsCommand.Parameters.AddWithValue("$cutoff", DateTimeOffset.UtcNow.AddDays(-365).ToString("O", CultureInfo.InvariantCulture));
         statsCommand.Parameters.AddWithValue("$scopeEnabled", scoped ? 1 : 0);

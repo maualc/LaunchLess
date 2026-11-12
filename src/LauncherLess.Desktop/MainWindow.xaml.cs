@@ -2486,6 +2486,26 @@ public partial class MainWindow : Window
     }
     private void CancelEpic_Click(object sender, RoutedEventArgs e) => _viewModel.CancelEpicSync();
     private void CancelAchievementQueue_Click(object sender, RoutedEventArgs e) => _viewModel.CancelAchievementQueue();
+
+    private async void ConnectRetroAchievements_Click(object sender, RoutedEventArgs e)
+    {
+        if (await _viewModel.ConnectRetroAchievementsAsync(RetroAchievementsUserNameInput.Text, RetroAchievementsApiKeyInput.Password))
+        {
+            RetroAchievementsApiKeyInput.Clear();
+            RetroAchievementsUserNameInput.Text = _viewModel.RetroAchievementsUserName;
+        }
+    }
+    private void OpenRetroAchievementsKeyPage_Click(object sender, RequestNavigateEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true })?.Dispose(); }
+        catch { _viewModel.SetStatusMessage("No se pudo abrir el panel de claves de RetroAchievements. Abre retroachievements.org e inicia sesión."); }
+        e.Handled = true;
+    }
+    private async void ConnectGuildWars2_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.ConnectGuildWars2Async(GuildWars2ApiKeyInput.Password);
+        GuildWars2ApiKeyInput.Clear();
+    }
     private async void DisconnectEpic_Click(object sender, RoutedEventArgs e)
     {
         try { await DisconnectStorefrontAccountAsync("Epic"); }

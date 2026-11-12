@@ -640,7 +640,7 @@ public sealed class LibraryBackupService(LibraryStore store)
     {
         await using var connection = await OpenDatabaseAsync(database, ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA secure_delete=ON; DELETE FROM ProviderSessions; DELETE FROM DownloadEngineProfiles; DELETE FROM DownloadJobs; DELETE FROM GameSaveTargets; DELETE FROM GameSaveSettings; UPDATE ProviderAccounts SET IsActive=0; DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE 'media.policy.%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','media.storageroots','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language'); UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END; VACUUM;";
+        command.CommandText = "PRAGMA secure_delete=ON; DELETE FROM ProviderSessions; DELETE FROM DownloadEngineProfiles; DELETE FROM DownloadJobs; DELETE FROM GameSaveTargets; DELETE FROM GameSaveSettings; UPDATE ProviderAccounts SET IsActive=0,ConnectionRevision=ConnectionRevision+1; DELETE FROM Preferences WHERE lower(Key) LIKE '%protected%' OR lower(Key) LIKE '%token%' OR lower(Key) LIKE '%secret%' OR lower(Key) LIKE '%credential%' OR lower(Key) LIKE '%apikey%' OR lower(Key) LIKE 'media.policy.%' OR lower(Key) IN ('steam.id','steam.libraryauth.method','sync.paused','startup.enabled','startup.tray','epic.bootstrap.imported','metadata.igdb.clientid','metadata.libraryidentity','media.storageroot','media.storageroots','controller.monitor','controller.startup','controller.labels','controller.swap','ui.language'); UPDATE GameCopies SET CoverCachePath=NULL,BackgroundCachePath=NULL,InstallState=CASE WHEN Store='Epic' THEN 'Unknown' ELSE InstallState END; VACUUM;";
         await command.ExecuteNonQueryAsync(ct);
     }
 
@@ -1254,12 +1254,55 @@ public sealed class LibraryBackupService(LibraryStore store)
             catalogs.Transaction = tx; catalogs.CommandText = "INSERT OR IGNORE INTO main.AchievementCatalogs(Provider,ScopeId,Locale,CatalogState,CatalogObservedAtUtc,UniqueDefinitionCount) SELECT Provider,ScopeId,Locale,CatalogState,CatalogObservedAtUtc,UniqueDefinitionCount FROM incoming.AchievementCatalogs;";
             await catalogs.ExecuteNonQueryAsync(ct);
         }
+        await using (var titles = connection.CreateCommand())
+        {
+            titles.Transaction = tx;
+            titles.CommandText = """
+                INSERT INTO main.AchievementTitles(Provider,ExternalTitleId,PlatformVariant,Title,IconUrl,SourceKind,FirstObservedAtUtc,LastObservedAtUtc,AssociationRevision)
+                SELECT Provider,ExternalTitleId,PlatformVariant,Title,IconUrl,SourceKind,FirstObservedAtUtc,LastObservedAtUtc,AssociationRevision
+                FROM incoming.AchievementTitles WHERE 1=1
+                ON CONFLICT(Provider,ExternalTitleId,PlatformVariant) DO UPDATE SET
+                    Title=CASE WHEN excluded.Title='' THEN AchievementTitles.Title ELSE excluded.Title END,
+                    IconUrl=COALESCE(excluded.IconUrl,AchievementTitles.IconUrl),
+                    LastObservedAtUtc=MAX(AchievementTitles.LastObservedAtUtc,excluded.LastObservedAtUtc);
+                INSERT OR IGNORE INTO main.AchievementCatalogTitles(CatalogId,TitleId,SetRole,IsOfficial,EligibleForCompletion)
+                SELECT c.Id,t.Id,l.SetRole,l.IsOfficial,l.EligibleForCompletion
+                FROM incoming.AchievementCatalogTitles l
+                JOIN incoming.AchievementCatalogs ic ON ic.Id=l.CatalogId
+                JOIN main.AchievementCatalogs c ON c.Provider=ic.Provider AND c.ScopeId=ic.ScopeId
+                JOIN incoming.AchievementTitles it ON it.Id=l.TitleId
+                JOIN main.AchievementTitles t ON t.Provider=it.Provider AND t.ExternalTitleId=it.ExternalTitleId AND t.PlatformVariant=it.PlatformVariant;
+                INSERT INTO main.AchievementAccountTitles(ProviderAccountId,TitleId,FirstSeenAtUtc,LastObservedAtUtc)
+                SELECT a.Id,t.Id,source.FirstSeenAtUtc,source.LastObservedAtUtc
+                FROM incoming.AchievementAccountTitles source
+                JOIN incoming.ProviderAccounts ia ON ia.Id=source.ProviderAccountId
+                JOIN main.ProviderAccounts a ON a.Provider=ia.Provider AND a.ExternalAccountId=ia.ExternalAccountId
+                JOIN incoming.AchievementTitles it ON it.Id=source.TitleId
+                JOIN main.AchievementTitles t ON t.Provider=it.Provider AND t.ExternalTitleId=it.ExternalTitleId AND t.PlatformVariant=it.PlatformVariant
+                WHERE 1=1
+                ON CONFLICT(ProviderAccountId,TitleId) DO UPDATE SET
+                    FirstSeenAtUtc=MIN(AchievementAccountTitles.FirstSeenAtUtc,excluded.FirstSeenAtUtc),
+                    LastObservedAtUtc=MAX(AchievementAccountTitles.LastObservedAtUtc,excluded.LastObservedAtUtc);
+                INSERT OR IGNORE INTO main.AchievementTitleBindings(TitleId,GameId,GameCopyId,MatchSource,MatchConfidence,AssociationRevision,UpdatedAtUtc)
+                SELECT t.Id,COALESCE(localGame.Id,localCopy.GameId),localCopy.Id,b.MatchSource,b.MatchConfidence,b.AssociationRevision,b.UpdatedAtUtc
+                FROM incoming.AchievementTitleBindings b
+                JOIN incoming.AchievementTitles it ON it.Id=b.TitleId
+                JOIN main.AchievementTitles t ON t.Provider=it.Provider AND t.ExternalTitleId=it.ExternalTitleId AND t.PlatformVariant=it.PlatformVariant
+                LEFT JOIN incoming.Games ig ON ig.Id=b.GameId
+                LEFT JOIN main.Games localGame ON localGame.StableId=ig.StableId
+                LEFT JOIN incoming.GameCopies ic ON ic.Id=b.GameCopyId
+                LEFT JOIN main.GameCopies localCopy ON localCopy.StableId=ic.StableId OR
+                    (localCopy.Store=ic.Store AND localCopy.ExternalId=ic.ExternalId AND localCopy.ProviderNamespace IS ic.ProviderNamespace AND localCopy.CatalogItemId IS ic.CatalogItemId)
+                WHERE localGame.Id IS NOT NULL OR localCopy.Id IS NOT NULL;
+                """;
+            await titles.ExecuteNonQueryAsync(ct);
+        }
         await using (var definitions = connection.CreateCommand())
         {
             definitions.Transaction = tx;
             definitions.CommandText = """
-                INSERT OR IGNORE INTO main.AchievementDefinitions(CatalogId,ExternalId,SetId,LockedName,UnlockedName,LockedDescription,UnlockedDescription,LockedIconUrl,UnlockedIconUrl,IsSecret,IsBase,ExperiencePoints,Tier,RarityPercent,IsActive)
-                SELECT d.Id,i.ExternalId,i.SetId,i.LockedName,i.UnlockedName,i.LockedDescription,i.UnlockedDescription,i.LockedIconUrl,i.UnlockedIconUrl,i.IsSecret,i.IsBase,i.ExperiencePoints,i.Tier,i.RarityPercent,i.IsActive
+                INSERT OR IGNORE INTO main.AchievementDefinitions(CatalogId,ExternalId,SetId,LockedName,UnlockedName,LockedDescription,UnlockedDescription,LockedIconUrl,UnlockedIconUrl,IsSecret,IsBase,ExperiencePoints,Tier,RarityPercent,ScoreValue,ScoreUnit,IsActive)
+                SELECT d.Id,i.ExternalId,i.SetId,i.LockedName,i.UnlockedName,i.LockedDescription,i.UnlockedDescription,i.LockedIconUrl,i.UnlockedIconUrl,i.IsSecret,i.IsBase,i.ExperiencePoints,i.Tier,i.RarityPercent,i.ScoreValue,i.ScoreUnit,i.IsActive
                 FROM incoming.AchievementDefinitions i JOIN incoming.AchievementCatalogs ic ON ic.Id=i.CatalogId JOIN main.AchievementCatalogs d ON d.Provider=ic.Provider AND d.ScopeId=ic.ScopeId;
                 """;
             await definitions.ExecuteNonQueryAsync(ct);
@@ -1274,11 +1317,11 @@ public sealed class LibraryBackupService(LibraryStore store)
         {
             states.Transaction = tx;
             states.CommandText = """
-                INSERT INTO main.AchievementSyncStates(ProviderAccountId,CatalogId,CatalogReadState,ProgressReadState,LastCatalogSuccessUtc,LastProgressSuccessUtc,LastAttemptUtc,LastErrorCategory)
-                SELECT a.Id,c.Id,s.CatalogReadState,s.ProgressReadState,s.LastCatalogSuccessUtc,s.LastProgressSuccessUtc,s.LastAttemptUtc,s.LastErrorCategory
+                INSERT INTO main.AchievementSyncStates(ProviderAccountId,CatalogId,Mode,CatalogReadState,ProgressReadState,LastCatalogSuccessUtc,LastProgressSuccessUtc,LastAttemptUtc,LastErrorCategory)
+                SELECT a.Id,c.Id,s.Mode,s.CatalogReadState,s.ProgressReadState,s.LastCatalogSuccessUtc,s.LastProgressSuccessUtc,s.LastAttemptUtc,s.LastErrorCategory
                 FROM incoming.AchievementSyncStates s JOIN incoming.ProviderAccounts ia ON ia.Id=s.ProviderAccountId JOIN main.ProviderAccounts a ON a.Provider=ia.Provider AND a.ExternalAccountId=ia.ExternalAccountId
                 JOIN incoming.AchievementCatalogs ic ON ic.Id=s.CatalogId JOIN main.AchievementCatalogs c ON c.Provider=ic.Provider AND c.ScopeId=ic.ScopeId WHERE s.ProgressReadState='Current'
-                ON CONFLICT(ProviderAccountId,CatalogId) DO UPDATE SET CatalogReadState=excluded.CatalogReadState,ProgressReadState=excluded.ProgressReadState,LastCatalogSuccessUtc=excluded.LastCatalogSuccessUtc,LastProgressSuccessUtc=excluded.LastProgressSuccessUtc,LastAttemptUtc=excluded.LastAttemptUtc,LastErrorCategory=excluded.LastErrorCategory
+                ON CONFLICT(ProviderAccountId,CatalogId,Mode) DO UPDATE SET CatalogReadState=excluded.CatalogReadState,ProgressReadState=excluded.ProgressReadState,LastCatalogSuccessUtc=excluded.LastCatalogSuccessUtc,LastProgressSuccessUtc=excluded.LastProgressSuccessUtc,LastAttemptUtc=excluded.LastAttemptUtc,LastErrorCategory=excluded.LastErrorCategory
                 WHERE excluded.LastProgressSuccessUtc IS NOT NULL AND (AchievementSyncStates.LastProgressSuccessUtc IS NULL OR excluded.LastProgressSuccessUtc>AchievementSyncStates.LastProgressSuccessUtc);
                 """;
             await states.ExecuteNonQueryAsync(ct);
@@ -1287,13 +1330,13 @@ public sealed class LibraryBackupService(LibraryStore store)
         {
             playerStates.Transaction = tx;
             playerStates.CommandText = """
-                INSERT INTO main.AchievementPlayerStates(ProviderAccountId,DefinitionId,State,Progress,ProgressTarget,UnlockedAtUtc,ObservedAtUtc)
-                SELECT a.Id,d.Id,s.State,s.Progress,s.ProgressTarget,s.UnlockedAtUtc,s.ObservedAtUtc FROM incoming.AchievementPlayerStates s
+                INSERT INTO main.AchievementPlayerStates(ProviderAccountId,DefinitionId,Mode,State,Progress,ProgressTarget,UnlockedAtUtc,ObservedAtUtc)
+                SELECT a.Id,d.Id,s.Mode,s.State,s.Progress,s.ProgressTarget,s.UnlockedAtUtc,s.ObservedAtUtc FROM incoming.AchievementPlayerStates s
                 JOIN incoming.ProviderAccounts ia ON ia.Id=s.ProviderAccountId JOIN main.ProviderAccounts a ON a.Provider=ia.Provider AND a.ExternalAccountId=ia.ExternalAccountId
                 JOIN incoming.AchievementDefinitions id ON id.Id=s.DefinitionId JOIN incoming.AchievementCatalogs ic ON ic.Id=id.CatalogId JOIN main.AchievementCatalogs c ON c.Provider=ic.Provider AND c.ScopeId=ic.ScopeId
                 JOIN main.AchievementDefinitions d ON d.CatalogId=c.Id AND d.SetId=id.SetId AND d.ExternalId=id.ExternalId
-                JOIN incoming.AchievementSyncStates sourceState ON sourceState.ProviderAccountId=s.ProviderAccountId AND sourceState.CatalogId=id.CatalogId AND sourceState.ProgressReadState='Current' WHERE 1=1
-                ON CONFLICT(ProviderAccountId,DefinitionId) DO UPDATE SET State=excluded.State,Progress=excluded.Progress,ProgressTarget=excluded.ProgressTarget,UnlockedAtUtc=excluded.UnlockedAtUtc,ObservedAtUtc=excluded.ObservedAtUtc WHERE excluded.ObservedAtUtc>AchievementPlayerStates.ObservedAtUtc;
+                JOIN incoming.AchievementSyncStates sourceState ON sourceState.ProviderAccountId=s.ProviderAccountId AND sourceState.CatalogId=id.CatalogId AND sourceState.Mode=s.Mode AND sourceState.ProgressReadState='Current' WHERE 1=1
+                ON CONFLICT(ProviderAccountId,DefinitionId,Mode) DO UPDATE SET State=excluded.State,Progress=excluded.Progress,ProgressTarget=excluded.ProgressTarget,UnlockedAtUtc=excluded.UnlockedAtUtc,ObservedAtUtc=excluded.ObservedAtUtc WHERE excluded.ObservedAtUtc>AchievementPlayerStates.ObservedAtUtc;
                 """;
             await playerStates.ExecuteNonQueryAsync(ct);
         }
@@ -1303,7 +1346,7 @@ public sealed class LibraryBackupService(LibraryStore store)
             SELECT a.Id,c.Id,s.SetId,s.AwardType,s.UnlockedAtUtc,s.ObservedAtUtc FROM incoming.AchievementPlayerAwards s
             JOIN incoming.ProviderAccounts ia ON ia.Id=s.ProviderAccountId JOIN main.ProviderAccounts a ON a.Provider=ia.Provider AND a.ExternalAccountId=ia.ExternalAccountId
             JOIN incoming.AchievementCatalogs ic ON ic.Id=s.CatalogId JOIN main.AchievementCatalogs c ON c.Provider=ic.Provider AND c.ScopeId=ic.ScopeId
-            JOIN incoming.AchievementSyncStates sourceState ON sourceState.ProviderAccountId=s.ProviderAccountId AND sourceState.CatalogId=s.CatalogId AND sourceState.ProgressReadState='Current' WHERE 1=1
+            JOIN incoming.AchievementSyncStates sourceState ON sourceState.ProviderAccountId=s.ProviderAccountId AND sourceState.CatalogId=s.CatalogId AND sourceState.Mode='Default' AND sourceState.ProgressReadState='Current' WHERE 1=1
             ON CONFLICT(ProviderAccountId,CatalogId,SetId,AwardType) DO UPDATE SET UnlockedAtUtc=excluded.UnlockedAtUtc,ObservedAtUtc=excluded.ObservedAtUtc WHERE excluded.ObservedAtUtc>AchievementPlayerAwards.ObservedAtUtc;
             """;
         await awards.ExecuteNonQueryAsync(ct);

@@ -137,28 +137,51 @@ public sealed class EpicAchievementProvider(EpicApiClient api, EpicSessionManage
     }
 }
 
-public sealed class AchievementSyncService(LibraryStore store, IEnumerable<IAchievementProvider> providers, AchievementIconCache? iconCache = null)
+public sealed class AchievementSyncService
 {
-    private readonly IAchievementProvider[] _providers = providers.ToArray();
-    private readonly Dictionary<string, SemaphoreSlim> _providerLocks = new(StringComparer.Ordinal)
+    private readonly LibraryStore store;
+    private readonly AchievementIconCache? iconCache;
+    private readonly IAchievementProvider[] _providers;
+    private readonly IAchievementTargetProvider[] _targetProviders;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _providerLocks = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _globalConcurrency = new(2, 2);
+    public AchievementProviderRegistry Registry { get; }
+
+    public AchievementSyncService(LibraryStore store, IEnumerable<IAchievementProvider> providers,
+        AchievementIconCache? iconCache = null, IEnumerable<IAchievementTargetProvider>? targetProviders = null)
     {
-        ["Steam"] = new SemaphoreSlim(1, 1),
-        ["Epic"] = new SemaphoreSlim(1, 1)
-    };
+        this.store = store;
+        this.iconCache = iconCache;
+        _providers = providers.ToArray();
+        _targetProviders = (targetProviders ?? []).ToArray();
+        Registry = new(_providers, _targetProviders);
+    }
 
     public async Task<AchievementSyncSummary> SyncAsync(GameCopy copy, CancellationToken ct = default, bool forceRefresh = true)
     {
         var provider = _providers.SingleOrDefault(item => item.CanHandle(copy));
         if (provider is null) throw new InvalidOperationException("El origen seleccionado no tiene un conector de logros.");
+        if (_targetProviders.Any(item => item.Provider == provider.Provider))
+        {
+            var target = await store.GetAchievementTargetForCopyAsync(copy, ct);
+            var context = await store.GetAchievementSyncContextAsync(target, ct: ct);
+            context = context with { LegacyCopy = copy };
+            var result = await SyncAsync(context, ct, forceRefresh);
+            if (result.CatalogComplete) await CacheIconsAsync(copy, ct);
+            return result;
+        }
         if (!forceRefresh && await store.IsAchievementProgressFreshAsync(copy, TimeSpan.FromHours(24), ct))
         {
             await CacheIconsAsync(copy, ct);
             return new(0, 0, 0, true, true, "Cached");
         }
-        var gate = _providerLocks[provider.Provider];
+        var gate = _providerLocks.GetOrAdd(provider.Provider, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct);
         try
         {
+            await _globalConcurrency.WaitAsync(ct);
+            try
+            {
             if (!forceRefresh && await store.IsAchievementProgressFreshAsync(copy, TimeSpan.FromHours(24), ct))
             {
                 await CacheIconsAsync(copy, ct);
@@ -168,7 +191,13 @@ public sealed class AchievementSyncService(LibraryStore store, IEnumerable<IAchi
             AchievementSyncSummary summary;
             try
             {
+                var target = await store.GetAchievementTargetForCopyAsync(copy, ct);
+                var context = await store.GetAchievementSyncContextAsync(target, ct: ct);
                 snapshot = await provider.ReadAsync(copy, ct);
+                if (snapshot.Progress.Account.ExternalAccountId != context.Account.ExternalAccountId)
+                    throw new AchievementProviderException(AchievementSyncFailureKind.Authentication,
+                        "El proveedor devolvió otra cuenta que la conexión activa.");
+                snapshot = snapshot with { Target = target, ExpectedConnectionRevision = context.ConnectionRevision };
                 summary = await store.SaveAchievementSnapshotAsync(snapshot, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -179,6 +208,8 @@ public sealed class AchievementSyncService(LibraryStore store, IEnumerable<IAchi
             }
             if (summary.CatalogComplete) await CacheIconsAsync(copy, ct);
             return summary;
+            }
+            finally { _globalConcurrency.Release(); }
         }
         finally { gate.Release(); }
     }
@@ -192,22 +223,130 @@ public sealed class AchievementSyncService(LibraryStore store, IEnumerable<IAchi
 
     private static string Classify(Exception exception) => exception switch
     {
-        EpicApiException { Failure: EpicFailure.Authentication } => "Autenticación",
-        EpicApiException { Failure: EpicFailure.Permission } => "Permisos",
-        EpicApiException { Failure: EpicFailure.RateLimited } => "Límite temporal",
-        EpicApiException { Failure: EpicFailure.Service } => "Servicio no disponible",
-        EpicApiException { Failure: EpicFailure.Storage } => "Almacenamiento",
-        EpicApiException { Failure: EpicFailure.Protocol } => "Respuesta incompatible",
+        AchievementProviderException { Kind: AchievementSyncFailureKind.Authentication } => "Autenticación",
+        AchievementProviderException { Kind: AchievementSyncFailureKind.Permission } => "Permisos",
+        AchievementProviderException { Kind: AchievementSyncFailureKind.RateLimited } => "Límite temporal",
+        AchievementProviderException { Kind: AchievementSyncFailureKind.ServiceUnavailable } => "Servicio no disponible",
+        AchievementProviderException { Kind: AchievementSyncFailureKind.Storage } => "Almacenamiento",
+        AchievementProviderException { Kind: AchievementSyncFailureKind.Association } => "Asociación pendiente",
+        AchievementProviderException { Kind: AchievementSyncFailureKind.Protocol } => "Respuesta incompatible",
         HttpRequestException or IOException => "Red",
         InvalidOperationException or System.Text.Json.JsonException or FormatException => "Respuesta incompatible",
         _ => "Error"
     };
 
+    public async Task<AchievementSyncSummary> SyncAsync(AchievementSyncContext context,
+        CancellationToken ct = default, bool forceRefresh = true)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (context.Target.Provider != context.Account.Provider || !AchievementMode.IsValid(context.Mode))
+            throw new InvalidOperationException("El contexto de sincronización no coincide con la cuenta o modalidad activa.");
+        var provider = _targetProviders.SingleOrDefault(item => item.Provider == context.Target.Provider)
+            ?? throw new InvalidOperationException("La fuente de logros seleccionada aún no tiene un adaptador habilitado.");
+        if (!forceRefresh && await store.IsAchievementProgressFreshAsync(context, TimeSpan.FromHours(24), ct))
+            return new(0, 0, 0, true, true, "Cached");
+
+        var gate = _providerLocks.GetOrAdd($"{provider.Provider}\0{context.Account.ExternalAccountId}", _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            await _globalConcurrency.WaitAsync(ct);
+            try
+            {
+                if (!forceRefresh && await store.IsAchievementProgressFreshAsync(context, TimeSpan.FromHours(24), ct))
+                    return new(0, 0, 0, true, true, "Cached");
+                try
+                {
+                    var catalog = await ReadWithRetryAsync(() => provider.ReadCatalogAsync(context, ct), ct);
+                    if (catalog.Provider != provider.Provider || catalog.ScopeId != context.Target.ScopeId)
+                        throw new AchievementProviderException(AchievementSyncFailureKind.Association,
+                            "El catálogo recibido pertenece a otro título o conjunto.");
+                    var progress = await ReadWithRetryAsync(() => provider.ReadProgressAsync(context, catalog, ct), ct);
+                    if (progress.Provider != provider.Provider || progress.ScopeId != context.Target.ScopeId
+                        || progress.Account.ExternalAccountId != context.Account.ExternalAccountId || progress.Mode != context.Mode)
+                        throw new AchievementProviderException(AchievementSyncFailureKind.Association,
+                            "El progreso recibido no coincide con la cuenta, el título o la modalidad seleccionados.");
+                    var snapshot = new AchievementSyncSnapshot(catalog, progress, context.Target, context.ConnectionRevision);
+                    return await store.SaveAchievementSnapshotAsync(snapshot, ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception exception)
+                {
+                    await store.RecordAchievementSyncFailureAsync(context, Classify(exception), CancellationToken.None);
+                    throw;
+                }
+            }
+            finally { _globalConcurrency.Release(); }
+        }
+        finally { gate.Release(); }
+    }
+
+    private static async Task<T> ReadWithRetryAsync<T>(Func<Task<T>> read, CancellationToken ct)
+    {
+        const int maximumAttempts = 3;
+        for (var attempt = 1; ; attempt++)
+        {
+            try { return await read(); }
+            catch (AchievementProviderException exception) when (attempt < maximumAttempts
+                && exception.Kind is AchievementSyncFailureKind.RateLimited or AchievementSyncFailureKind.ServiceUnavailable or AchievementSyncFailureKind.Network)
+            {
+                var delay = exception.RetryAfter ?? TimeSpan.FromMilliseconds(500 * (1 << (attempt - 1)));
+                if (delay > TimeSpan.FromSeconds(30)) throw;
+                if (delay > TimeSpan.Zero) await Task.Delay(delay, ct);
+            }
+            catch (Exception exception) when (attempt < maximumAttempts && exception is (HttpRequestException or IOException))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(500 * (1 << (attempt - 1))), ct);
+            }
+        }
+    }
+
+    public async Task<AchievementBatchSummary> SyncAllTitlesAsync(string providerId, string mode,
+        IProgress<AchievementSyncQueueProgress>? progress = null, CancellationToken ct = default, bool forceRefresh = false)
+    {
+        if (!AchievementMode.IsValid(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
+        var discovery = _targetProviders.OfType<IAchievementTitleDiscoverySource>()
+            .SingleOrDefault(item => item.Provider == providerId)
+            ?? throw new InvalidOperationException($"{providerId} todavía no permite descubrir títulos de historial.");
+        var identity = _targetProviders.OfType<IAchievementIdentityService>()
+            .SingleOrDefault(item => item.Provider == providerId)
+            ?? throw new InvalidOperationException($"{providerId} todavía no permite validar una cuenta.");
+        var account = await identity.ValidateIdentityAsync(ct);
+        var targets = (await discovery.DiscoverTitlesAsync(account, ct))
+            .Where(target => target.Provider == providerId && !string.IsNullOrWhiteSpace(target.ScopeId))
+            .DistinctBy(target => (target.ExternalTitleId, target.ScopeId, target.PlatformVariant))
+            .ToArray();
+        var finished = 0; var updated = 0; var cached = 0; var unsupported = 0; var notExposed = 0; var failed = 0;
+        foreach (var target in targets)
+        {
+            ct.ThrowIfCancellationRequested();
+            var outcome = "sincronizado";
+            try
+            {
+                var context = await store.GetAchievementSyncContextAsync(target, mode, ct: ct);
+                var result = await SyncAsync(context, ct, forceRefresh);
+                switch (result.Status)
+                {
+                    case "Cached": cached++; outcome = "caché reciente"; break;
+                    case "Unsupported": unsupported++; outcome = "sin logros"; break;
+                    case "NotExposed": notExposed++; outcome = "progreso no expuesto"; break;
+                    case "Private" or "PrivateOrUnavailable" or "AuthenticationRequired": notExposed++; outcome = "progreso no disponible"; break;
+                    default: updated++; outcome = result.ProgressComplete ? "sincronizado" : "parcial"; break;
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch { failed++; outcome = "error; datos previos conservados"; }
+            finished++;
+            progress?.Report(new(finished, targets.Length, $"{providerId} · {target.Title ?? target.ExternalTitleId}", outcome));
+        }
+        return new(targets.Length, updated, cached, unsupported, notExposed, failed);
+    }
+
     public async Task<AchievementBatchSummary> SyncAllAsync(IEnumerable<GameCopy> copies,
         IProgress<AchievementSyncQueueProgress>? progress = null, CancellationToken ct = default)
     {
         var candidates = copies.Where(copy => _providers.Any(provider => provider.CanHandle(copy)))
-            .GroupBy(copy => (copy.Store, Scope: copy.Store == "Steam" ? copy.ExternalId : copy.ProviderNamespace ?? ""))
+            .GroupBy(copy => (copy.Store, Scope: copy.ProviderNamespace ?? copy.ExternalId))
             .Select(group => group.First()).ToArray();
         var finished = 0; var updated = 0; var cached = 0; var unsupported = 0; var notExposed = 0; var failed = 0;
         var runIds = new Dictionary<string, string>(StringComparer.Ordinal);

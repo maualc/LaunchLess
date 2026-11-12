@@ -864,7 +864,7 @@ public sealed partial class ControllerWindow
         ProgressBar progress, TextBlock tiers, StackPanel highlights, bool includeHighlights, bool fromHome,
         Func<bool> isCurrent, CancellationToken cancellationToken)
     {
-        var view = await Task.Run(() => _store.GetAchievementViewAsync(copy.Id, cancellationToken), cancellationToken);
+        var view = await Task.Run(() => _vm.AchievementReads.GetCopyViewAsync(copy.Id, ct: cancellationToken), cancellationToken);
         if (_closed || cancellationToken.IsCancellationRequested || !isCurrent()) return;
         count.Visibility = Visibility.Visible;
         var verified = view.Achievements.Where(item => item.IsVerified).ToArray();

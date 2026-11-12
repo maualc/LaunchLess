@@ -191,6 +191,7 @@ internal static partial class Program
         using var fresh = new TemporaryLibrary();
         await fresh.Store.InitializeAsync();
         Check(await fresh.ScalarAsync("PRAGMA user_version;") == LauncherLess.Desktop.Infrastructure.DatabaseMigrations.CurrentVersion && (await fresh.Store.GetProfileAsync()).GamesTotal == 0, "Instalación nueva utilizable");
+        await DowngradeAchievementsToV26Async(fresh);
         await fresh.SqlAsync("DROP TABLE GameSaveSettings; DROP TABLE GameSaveTargets; DROP TRIGGER TR_Games_ProfileState; DROP TABLE ProfileGameCollections; DROP TABLE ProfileCollections; DROP TABLE ProfileGameState; DROP TABLE ProfilePreferences; DROP INDEX IX_PlaySessions_Profile_Game_Started; ALTER TABLE PlaySessions DROP COLUMN ProfileId; DROP TABLE LocalProfiles; DELETE FROM Preferences WHERE Key IN ('profiles.active','profiles.chooseAtStartup'); DROP TABLE MediaWatchedFolders; DROP TABLE MediaCatalogExclusions; DROP TABLE GameMediaLinks; DROP TABLE MediaAssets; DROP TABLE MediaSourceBindings; DROP INDEX IX_PlaySessions_Copy_State_Duration; DROP TABLE DownloadJobs; DROP TABLE DownloadEngineProfiles; DROP TABLE ManagedInstallReceipts; DROP TABLE RetiredCopies; ALTER TABLE GameCopies DROP COLUMN InstallBackend; ALTER TABLE GameCopies DROP COLUMN IsRetired; ALTER TABLE GameCopies DROP COLUMN RetiredAtUtc; ALTER TABLE GameCopyOwnership DROP COLUMN LastPlayedAtUtc; ALTER TABLE PlaySessions DROP COLUMN ProviderAccountExternalId; ALTER TABLE PlaySessions DROP COLUMN Provider; ALTER TABLE PlaySessions DROP COLUMN LibraryIdentity; PRAGMA user_version=10;");
         await fresh.Store.InitializeAsync();
         Check(await fresh.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='IX_PlaySessions_Copy_State_Duration';") == 1
@@ -200,6 +201,7 @@ internal static partial class Program
         Check(combined.Count == 4 && combined.Count(game => game.IsHidden) == 1,
             "La lectura única para refrescar incluye juegos visibles y ocultos sin duplicarlos");
         using var interrupted = new TemporaryLibrary(); await interrupted.Store.InitializeAsync();
+        await DowngradeAchievementsToV26Async(interrupted);
         await interrupted.SqlAsync("DROP TABLE GameSaveSettings; DROP TABLE GameSaveTargets; INSERT INTO Games(Id,Title,ExecutablePath,AddedAtUtc) VALUES(1,'Migration fixture','','2026-01-01'); INSERT INTO GameMetadataMedia(GameId,Role,LocalPath,Source,IsManual,UpdatedAtUtc) VALUES(1,'Cover','keep.png','Manual',1,'2026-01-01'); DROP TRIGGER TR_Games_ProfileState; DROP TABLE ProfileGameCollections; DROP TABLE ProfileCollections; DROP TABLE ProfileGameState; DROP TABLE ProfilePreferences; DROP INDEX IX_PlaySessions_Profile_Game_Started; ALTER TABLE PlaySessions DROP COLUMN ProfileId; DROP TABLE LocalProfiles; DELETE FROM Preferences WHERE Key IN ('profiles.active','profiles.chooseAtStartup'); ALTER TABLE GameMetadataMedia DROP COLUMN FocusX; ALTER TABLE GameMetadataMedia DROP COLUMN FocusY; ALTER TABLE GameMetadataMedia DROP COLUMN Zoom; ALTER TABLE GameMetadataMedia DROP COLUMN Scrim; DROP TABLE MediaWatchedFolders; DROP TABLE MediaCatalogExclusions; DROP TABLE GameMediaLinks; DROP TABLE MediaSourceBindings; DROP TABLE MediaAssets; CREATE TABLE MediaAssets(Id TEXT); PRAGMA user_version=20;");
         try { await interrupted.Store.InitializeAsync(); throw new Exception("La migración ignoró un fallo sintético"); }
         catch (SqliteException)
@@ -218,6 +220,51 @@ internal static partial class Program
         Check(await interrupted.ScalarAsync("SELECT FocusX=0.5 AND FocusY=0.5 AND Zoom=1.0 AND Scrim=0.35 FROM GameMetadataMedia WHERE GameId=1 AND Role='Cover';") == 1,
             "La migración de encuadre asigna valores predeterminados a imágenes existentes");
     }
+
+    private static Task DowngradeAchievementsToV26Async(TemporaryLibrary library) => library.SqlAsync("""
+        DROP TABLE AchievementTitleBindings;
+        DROP TABLE AchievementAccountTitles;
+        DROP TABLE AchievementCatalogTitles;
+        DROP TABLE AchievementTitles;
+        ALTER TABLE AchievementDefinitions DROP COLUMN ScoreValue;
+        ALTER TABLE AchievementDefinitions DROP COLUMN ScoreUnit;
+        ALTER TABLE AchievementPlayerStates RENAME TO AchievementPlayerStates_v27;
+        DROP INDEX IX_AchievementPlayerStates_Account;
+        CREATE TABLE AchievementPlayerStates (
+            Id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ProviderAccountId INTEGER NOT NULL REFERENCES ProviderAccounts(Id) ON DELETE CASCADE,
+            DefinitionId INTEGER NOT NULL REFERENCES AchievementDefinitions(Id) ON DELETE CASCADE,
+            State TEXT NOT NULL DEFAULT 'Unknown' CHECK(State IN ('Unknown','Locked','Unlocked')),
+            Progress INTEGER,
+            ProgressTarget INTEGER,
+            UnlockedAtUtc TEXT,
+            ObservedAtUtc TEXT NOT NULL,
+            UNIQUE(ProviderAccountId,DefinitionId));
+        INSERT INTO AchievementPlayerStates(Id,ProviderAccountId,DefinitionId,State,Progress,ProgressTarget,UnlockedAtUtc,ObservedAtUtc)
+            SELECT Id,ProviderAccountId,DefinitionId,State,Progress,ProgressTarget,UnlockedAtUtc,ObservedAtUtc
+            FROM AchievementPlayerStates_v27 WHERE Mode='Default';
+        DROP TABLE AchievementPlayerStates_v27;
+        CREATE INDEX IX_AchievementPlayerStates_Account ON AchievementPlayerStates(ProviderAccountId,State,UnlockedAtUtc);
+        ALTER TABLE AchievementSyncStates RENAME TO AchievementSyncStates_v27;
+        CREATE TABLE AchievementSyncStates (
+            ProviderAccountId INTEGER NOT NULL REFERENCES ProviderAccounts(Id) ON DELETE CASCADE,
+            CatalogId INTEGER NOT NULL REFERENCES AchievementCatalogs(Id) ON DELETE CASCADE,
+            CatalogReadState TEXT NOT NULL DEFAULT 'NeverSynced',
+            ProgressReadState TEXT NOT NULL DEFAULT 'NeverSynced',
+            LastCatalogSuccessUtc TEXT,
+            LastProgressSuccessUtc TEXT,
+            LastAttemptUtc TEXT,
+            LastErrorCategory TEXT,
+            PRIMARY KEY(ProviderAccountId,CatalogId));
+        INSERT INTO AchievementSyncStates(ProviderAccountId,CatalogId,CatalogReadState,ProgressReadState,
+            LastCatalogSuccessUtc,LastProgressSuccessUtc,LastAttemptUtc,LastErrorCategory)
+            SELECT ProviderAccountId,CatalogId,CatalogReadState,ProgressReadState,
+                LastCatalogSuccessUtc,LastProgressSuccessUtc,LastAttemptUtc,LastErrorCategory
+            FROM AchievementSyncStates_v27 WHERE Mode='Default';
+        DROP TABLE AchievementSyncStates_v27;
+        ALTER TABLE ProviderAccounts DROP COLUMN ConnectionRevision;
+        PRAGMA user_version=26;
+        """);
 
     private sealed class PausedMediaProvider : IGameMediaProvider
     {

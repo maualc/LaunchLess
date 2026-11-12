@@ -573,7 +573,7 @@ public sealed partial class ControllerWindow
                 games = await Task.Run(async () =>
                 {
                     var library = (await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId)).Where(game => !game.IsHidden).ToArray();
-                    var summaries = await _store.GetAchievementCardSummariesAsync();
+                    var summaries = await _vm.AchievementReads.GetCardSummariesAsync();
                     foreach (var game in library)
                     {
                         if (_closed || generation != _trophyRenderGeneration || _screen != "Logros") return library;

@@ -213,7 +213,9 @@ public sealed record GameAchievement(
     string? Tier = null,
     double? RarityPercent = null,
     bool IsVerified = true,
-    DateTimeOffset? ObservedAtUtc = null)
+    DateTimeOffset? ObservedAtUtc = null,
+    int? ScoreValue = null,
+    string? ScoreUnit = null)
 {
     public string StateLabel => LocalizationService.Translate(!IsVerified ? "Sin verificar"
         : IsUnlocked ? "Desbloqueado"
@@ -224,6 +226,7 @@ public sealed record GameAchievement(
     public string MetadataLabel => string.Join(" · ", new[]
         {
             ExperiencePoints is > 0 ? $"{ExperiencePoints} XP" : null,
+            ScoreValue is > 0 && !string.IsNullOrWhiteSpace(ScoreUnit) ? $"{ScoreValue} {ScoreUnit}" : null,
             string.IsNullOrWhiteSpace(Tier) ? null : Tier,
             RarityPercent is >= 0 and <= 100 ? $"{RarityPercent.Value.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture)} {LocalizationService.Translate("de jugadores")}" : null
         }.Where(value => value is not null));

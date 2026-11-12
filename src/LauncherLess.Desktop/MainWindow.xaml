@@ -1774,6 +1774,18 @@
                       </ItemsControl>
                     </StackPanel>
                   </Border>
+                  <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="7" Padding="16" Margin="0,14,0,0">
+                    <StackPanel>
+                      <TextBlock Text="Guild Wars 2" FontSize="17" FontWeight="SemiBold" />
+                      <TextBlock Text="Usa una clave de ArenaNet de solo lectura con los permisos account y progression. La clave se protege en este equipo; el catálogo se obtiene de la API oficial." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,12" />
+                      <WrapPanel VerticalAlignment="Center">
+                        <PasswordBox x:Name="GuildWars2ApiKeyInput" Width="360" Height="36" Padding="9,6" Margin="0,0,8,8" Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource LineBrush}" VerticalContentAlignment="Center" ToolTip="Clave API de ArenaNet" AutomationProperties.Name="Clave API de Guild Wars 2" />
+                        <Button Content="Conectar" Click="ConnectGuildWars2_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" />
+                        <Button Content="Desconectar" Command="{Binding DisconnectGuildWars2Command}" Style="{StaticResource SecondaryButton}" Margin="0,0,0,8" />
+                      </WrapPanel>
+                      <TextBlock Text="{Binding GuildWars2Status}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Border>
                 </StackPanel>
                 <StackPanel Tag="audio" Visibility="Collapsed">
                   <TextBlock Text="{loc:Loc Key=AudioMusicSettingsTitle}" FontSize="26" FontWeight="SemiBold" />
@@ -2070,6 +2082,125 @@
                       </StackPanel>
                     </Border>
                   </UniformGrid>
+                  <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="7" Padding="16" Margin="0,14,0,0">
+                    <StackPanel>
+                      <TextBlock Text="RetroAchievements" FontSize="17" FontWeight="SemiBold" />
+                      <TextBlock Text="Conecta tu cuenta para importar el historial reciente. Los títulos remotos no se añaden a la biblioteca ni se marcan como propiedad o instalación."
+                                 Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,12" />
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="12" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                          <TextBlock Text="Nombre de usuario" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                          <TextBox x:Name="RetroAchievementsUserNameInput" Height="36" Padding="9,6"
+                                   Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource TextBrush}"
+                                   BorderBrush="{DynamicResource LineBrush}" VerticalContentAlignment="Center"
+                                   ToolTip="El nombre que aparece en tu perfil de RetroAchievements, no tu correo."
+                                   AutomationProperties.Name="Nombre de usuario de RetroAchievements" />
+                          <TextBlock Text="Escribe el nombre que aparece en tu perfil, no tu correo electrónico."
+                                     Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                          <TextBlock Text="Web API key" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                          <PasswordBox x:Name="RetroAchievementsApiKeyInput" Height="36" Padding="9,6"
+                                       Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource TextBrush}"
+                                       BorderBrush="{DynamicResource LineBrush}" VerticalContentAlignment="Center"
+                                       ToolTip="Pega la Web API key de tu panel de RetroAchievements."
+                                       AutomationProperties.Name="Web API key de RetroAchievements" />
+                          <TextBlock Text="Usa Web API key; el token Connect API es distinto."
+                                     Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        </StackPanel>
+                      </Grid>
+                      <TextBlock Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,9,0,12">
+                        <Run Text="Consíguela en el panel de usuario, sección Keys. " />
+                        <Hyperlink NavigateUri="https://retroachievements.org/settings?tab=applications"
+                                   RequestNavigate="OpenRetroAchievementsKeyPage_Click"
+                                   Foreground="{DynamicResource AccentBrush}"
+                                   AutomationProperties.Name="Abrir el panel de claves de RetroAchievements">Abrir panel de claves</Hyperlink>
+                      </TextBlock>
+                      <WrapPanel VerticalAlignment="Bottom">
+                        <StackPanel Margin="0,0,12,0">
+                          <TextBlock Text="Modalidad" Style="{StaticResource SectionLabel}" Margin="0,0,0,5" />
+                          <ComboBox Width="135" Height="36" SelectedValuePath="Tag"
+                                    SelectedValue="{Binding RetroAchievementsMode, Mode=TwoWay}"
+                                    ToolTip="Elige el modo cuyo progreso quieres importar."
+                                    AutomationProperties.Name="Modalidad de RetroAchievements">
+                            <ComboBoxItem Content="Softcore" Tag="Softcore" />
+                            <ComboBoxItem Content="Hardcore" Tag="Hardcore" />
+                          </ComboBox>
+                        </StackPanel>
+                        <Button Content="Conectar" Click="ConnectRetroAchievements_Click" Style="{StaticResource PrimaryButton}" VerticalAlignment="Bottom" Margin="0,0,8,0" />
+                        <Button Content="Desconectar" Command="{Binding DisconnectRetroAchievementsCommand}" Style="{StaticResource SecondaryButton}" VerticalAlignment="Bottom" />
+                      </WrapPanel>
+                      <TextBlock Text="{Binding RetroAchievementsStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                      <ListBox ItemsSource="{Binding AchievementTitleHistory}" SelectedItem="{Binding SelectedAchievementTitleHistoryItem, Mode=TwoWay}"
+                               MaxHeight="360" Background="Transparent" BorderThickness="0" Padding="0"
+                               ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                        <ListBox.ItemContainerStyle>
+                          <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" />
+                            <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                          </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                          <DataTemplate>
+                            <Border x:Name="HistoryCard" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="11" Margin="0,0,0,6">
+                              <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                  <TextBlock Text="{Binding PlatformVariant}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0" />
+                                  <TextBlock Text="{Binding LibraryStatusLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0">
+                                  <TextBlock Text="{Binding ProgressLabel}" HorizontalAlignment="Right" />
+                                  <TextBlock Text="{Binding AssociationLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" HorizontalAlignment="Right" Margin="0,3,0,0" />
+                                </StackPanel>
+                              </Grid>
+                            </Border>
+                            <DataTemplate.Triggers>
+                              <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                <Setter TargetName="HistoryCard" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                              </DataTrigger>
+                            </DataTemplate.Triggers>
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+                      <Button Content="Vincular este título al juego seleccionado" Command="{Binding BindAchievementTitleToSelectedGameCommand}"
+                              Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,4,0,8" />
+                      <TextBlock Text="{Binding SelectedAchievementTitleStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,8" />
+                      <ListBox ItemsSource="{Binding SelectedAchievementTitleAchievements}" MaxHeight="420" Background="Transparent" BorderThickness="0" Padding="0"
+                               ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                        <ListBox.ItemContainerStyle>
+                          <Style TargetType="ListBoxItem"><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                          <DataTemplate>
+                            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,5">
+                              <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                  <TextBlock Text="{Binding Description}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="11" Margin="0,3,0,0" />
+                                  <TextBlock Text="{Binding MetadataLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0">
+                                  <TextBlock Text="{Binding StateLabel}" HorizontalAlignment="Right" />
+                                  <TextBlock Text="{Binding UnlockedAtLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" HorizontalAlignment="Right" Margin="0,3,0,0" />
+                                </StackPanel>
+                              </Grid>
+                            </Border>
+                          </DataTemplate>
+                        </ListBox.ItemTemplate>
+                      </ListBox>
+                    </StackPanel>
+                  </Border>
                 </StackPanel>
               </Border>
             </Grid>

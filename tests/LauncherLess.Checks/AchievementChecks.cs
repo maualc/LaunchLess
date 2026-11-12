@@ -24,6 +24,7 @@ internal static partial class Program
         var progress = new AchievementProgressSnapshot("Steam", "100", account,
             [new("first", null, AchievementState.Unlocked, null, null, now), new("secret", null, AchievementState.Locked, null, null, null)], [], true, "Current", now);
         var snapshot = new AchievementSyncSnapshot(catalog, progress);
+        await library.Store.EnsureAchievementAccountAsync(account);
         await library.Store.SaveAchievementSnapshotAsync(snapshot);
         await library.Store.SaveAchievementSnapshotAsync(snapshot);
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM AchievementPlayerStates;") == 2, "Repetición no duplica estados");
@@ -125,6 +126,7 @@ internal static partial class Program
             INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Synthetic award game','Epic','','2026-01-01');
             INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,ProviderNamespace) VALUES(1,'Epic','first','','scope'),(1,'Epic','second','','scope');
             """);
+        await awardsLibrary.Store.EnsureAchievementAccountAsync(awarded.Progress.Account);
         await awardsLibrary.Store.SaveAchievementSnapshotAsync(awarded);
         await awardsLibrary.Store.SaveAchievementSnapshotAsync(awarded);
         var awardProfile = await awardsLibrary.Store.GetProfileAsync();
@@ -164,6 +166,7 @@ internal static partial class Program
             INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(10,'First game','Steam','','2026-01-01'),(11,'Second game','Steam','','2026-01-01');
             INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) VALUES(10,10,'Steam','100','steam://run/100'),(11,11,'Steam','200','steam://run/200');
             """);
+        await perGameLibrary.Store.EnsureAchievementAccountAsync(account);
         var firstCatalog = new AchievementCatalogSnapshot("Steam", "100", "en",
             [new("first-a", null, "First A", "First A", "", "", null, null, false, true),
              new("first-b", null, "First B", "First B", "", "", null, null, false, true)], true, now);
@@ -183,6 +186,246 @@ internal static partial class Program
         Check(firstGameView.Achievements.Count == 2 && firstGameView.Achievements.Count(item => item.IsUnlocked) == 1
             && secondGameView.Achievements.Count == 3 && secondGameView.Achievements.Count(item => item.IsUnlocked) == 2,
             "El resumen por copia mantiene contadores distintos y no mezcla el progreso entre juegos");
+
+        await CheckRetroAchievementsAsync();
+        await CheckAchievementV26MigrationAsync();
+        await CheckGuildWars2Async();
+    }
+
+    private static async Task CheckGuildWars2Async()
+    {
+        const string apiKey = "synthetic-gw2-api-key";
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        var rateLimitedOnce = 0;
+        using var handler = new FakeHandler((request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/tokeninfo", StringComparison.Ordinal))
+                return Json("""{"id":"token-fixture","permissions":["account","progression"]}""");
+            if (path.EndsWith("/account", StringComparison.Ordinal))
+                return Json("""{"id":"gw2-account-fixture","name":"Player.1234"}""");
+            if (path.EndsWith("/achievements", StringComparison.Ordinal) && request.RequestUri.Query.Contains("ids=all", StringComparison.Ordinal))
+                return Json("""[{"id":1,"name":"Completed","description":"Complete this","type":"Default","icon":"https://render.guildwars2.com/completed.png","tiers":[{"count":1,"points":5}]},{"id":2,"name":"In progress","description":"Progress this","requirement":"Reach ten","type":"Default","flags":[],"tiers":[{"count":5,"points":5},{"count":10,"points":10}]}]""");
+            if (path.EndsWith("/account/achievements", StringComparison.Ordinal))
+            {
+                if (Interlocked.Exchange(ref rateLimitedOnce, 1) == 0)
+                {
+                    var limited = new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.TooManyRequests);
+                    limited.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.Zero);
+                    return limited;
+                }
+                var response = Json("""[{"id":1,"done":true,"current":1,"max":1},{"id":2,"done":false,"current":4,"max":10,"repeated":0}]""");
+                response.Headers.Add("X-Page-Total", "1");
+                response.Headers.Add("X-Result-Total", "2");
+                return response;
+            }
+            throw new Exception($"Unexpected Guild Wars 2 endpoint: {request.RequestUri}");
+        });
+        using var http = new System.Net.Http.HttpClient(handler);
+        var credentials = new LauncherLess.Desktop.Services.Achievements.GuildWars2CredentialStore(library.Store);
+        var provider = new LauncherLess.Desktop.Services.Achievements.GuildWars2AchievementProvider(
+            new LauncherLess.Desktop.Services.Achievements.GuildWars2ApiClient(http), credentials, library.Store);
+        var account = await provider.ConnectAsync(apiKey);
+        Check(account.ExternalAccountId == "gw2-account-fixture"
+            && (await credentials.GetAsync())?.ApiKey == apiKey
+            && await library.Store.GetPreferenceAsync("achievements.guildwars2.apiKey.protected") is { } protectedKey
+            && protectedKey != apiKey,
+            "Guild Wars 2 valida cuenta y permisos account/progression antes de proteger la clave");
+        var service = new LauncherLess.Desktop.Services.Achievements.AchievementSyncService(library.Store, [], targetProviders: [provider]);
+        var result = await service.SyncAllTitlesAsync("GuildWars2", AchievementMode.Default, forceRefresh: true);
+        var history = await library.Store.GetAchievementTitleHistoryAsync("GuildWars2");
+        var scoreRows = await library.ScalarAsync("SELECT COUNT(*) FROM AchievementDefinitions WHERE ScoreUnit='GW2 AP' AND ExperiencePoints IS NULL AND ScoreValue IS NOT NULL;");
+        Check(result.Total == 1 && result.Updated == 1 && rateLimitedOnce == 1
+            && history.Single().Unlocked == 1 && history.Single().Total == 2 && history.Single().Percent == 50d
+            && scoreRows == 2
+            && await library.ScalarAsync("SELECT ProgressTarget FROM AchievementPlayerStates state JOIN AchievementDefinitions d ON d.Id=state.DefinitionId WHERE d.ExternalId='2';") == 10,
+            "Guild Wars 2 importa progreso paginado, conserva puntos AP separados de XP y respeta Retry-After");
+
+        using var deniedLibrary = new TemporaryLibrary();
+        await deniedLibrary.Store.InitializeAsync();
+        using var deniedHandler = new FakeHandler((request, _) => Json(request.RequestUri!.AbsolutePath.EndsWith("/tokeninfo", StringComparison.Ordinal)
+            ? """{"id":"token-fixture","permissions":["account"]}"""
+            : "{}"));
+        using var deniedHttp = new System.Net.Http.HttpClient(deniedHandler);
+        var denied = new LauncherLess.Desktop.Services.Achievements.GuildWars2AchievementProvider(
+            new LauncherLess.Desktop.Services.Achievements.GuildWars2ApiClient(deniedHttp),
+            new LauncherLess.Desktop.Services.Achievements.GuildWars2CredentialStore(deniedLibrary.Store), deniedLibrary.Store);
+        try { await denied.ConnectAsync("insufficient-scope"); throw new Exception("Se aceptó una clave GW2 sin progression"); }
+        catch (LauncherLess.Desktop.Services.Achievements.AchievementProviderException exception)
+        {
+            Check(exception.Kind == AchievementSyncFailureKind.Permission
+                && await deniedLibrary.ScalarAsync("SELECT COUNT(*) FROM ProviderAccounts WHERE Provider='GuildWars2';") == 0,
+                "Guild Wars 2 rechaza claves sin permiso progression sin activar ni guardar identidad");
+        }
+    }
+
+    private static async Task CheckAchievementV26MigrationAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.SqlAsync("INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(88,'Migration fixture','Steam','','2026-01-01'); INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) VALUES(88,88,'Steam','8800','steam://run/8800');");
+        var account = new AchievementAccount("Steam", "steam-migration-fixture", "Migration fixture");
+        await library.Store.EnsureAchievementAccountAsync(account);
+        var now = DateTimeOffset.UtcNow;
+        var catalog = new AchievementCatalogSnapshot("Steam", "8800", "en",
+            [new("legacy-row", null, "Legacy", "Legacy", "", "", null, null, false, true)], true, now);
+        var progress = new AchievementProgressSnapshot("Steam", "8800", account,
+            [new("legacy-row", null, AchievementState.Unlocked, null, null, now)], [], true, "Current", now);
+        await library.Store.SaveAchievementSnapshotAsync(new(catalog, progress));
+
+        await library.SqlAsync("""
+            DROP TABLE AchievementTitleBindings;
+            DROP TABLE AchievementAccountTitles;
+            DROP TABLE AchievementCatalogTitles;
+            DROP TABLE AchievementTitles;
+            ALTER TABLE AchievementDefinitions DROP COLUMN ScoreValue;
+            ALTER TABLE AchievementDefinitions DROP COLUMN ScoreUnit;
+            ALTER TABLE AchievementPlayerStates RENAME TO AchievementPlayerStates_v27;
+            DROP INDEX IX_AchievementPlayerStates_Account;
+            CREATE TABLE AchievementPlayerStates (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ProviderAccountId INTEGER NOT NULL REFERENCES ProviderAccounts(Id) ON DELETE CASCADE,
+                DefinitionId INTEGER NOT NULL REFERENCES AchievementDefinitions(Id) ON DELETE CASCADE,
+                State TEXT NOT NULL DEFAULT 'Unknown' CHECK(State IN ('Unknown','Locked','Unlocked')),
+                Progress INTEGER,
+                ProgressTarget INTEGER,
+                UnlockedAtUtc TEXT,
+                ObservedAtUtc TEXT NOT NULL,
+                UNIQUE(ProviderAccountId,DefinitionId));
+            INSERT INTO AchievementPlayerStates(Id,ProviderAccountId,DefinitionId,State,Progress,ProgressTarget,UnlockedAtUtc,ObservedAtUtc)
+                SELECT Id,ProviderAccountId,DefinitionId,State,Progress,ProgressTarget,UnlockedAtUtc,ObservedAtUtc
+                FROM AchievementPlayerStates_v27 WHERE Mode='Default';
+            DROP TABLE AchievementPlayerStates_v27;
+            CREATE INDEX IX_AchievementPlayerStates_Account ON AchievementPlayerStates(ProviderAccountId,State,UnlockedAtUtc);
+            ALTER TABLE AchievementSyncStates RENAME TO AchievementSyncStates_v27;
+            CREATE TABLE AchievementSyncStates (
+                ProviderAccountId INTEGER NOT NULL REFERENCES ProviderAccounts(Id) ON DELETE CASCADE,
+                CatalogId INTEGER NOT NULL REFERENCES AchievementCatalogs(Id) ON DELETE CASCADE,
+                CatalogReadState TEXT NOT NULL DEFAULT 'NeverSynced',
+                ProgressReadState TEXT NOT NULL DEFAULT 'NeverSynced',
+                LastCatalogSuccessUtc TEXT,
+                LastProgressSuccessUtc TEXT,
+                LastAttemptUtc TEXT,
+                LastErrorCategory TEXT,
+                PRIMARY KEY(ProviderAccountId,CatalogId));
+            INSERT INTO AchievementSyncStates(ProviderAccountId,CatalogId,CatalogReadState,ProgressReadState,
+                LastCatalogSuccessUtc,LastProgressSuccessUtc,LastAttemptUtc,LastErrorCategory)
+                SELECT ProviderAccountId,CatalogId,CatalogReadState,ProgressReadState,
+                    LastCatalogSuccessUtc,LastProgressSuccessUtc,LastAttemptUtc,LastErrorCategory
+                FROM AchievementSyncStates_v27 WHERE Mode='Default';
+            DROP TABLE AchievementSyncStates_v27;
+            ALTER TABLE ProviderAccounts DROP COLUMN ConnectionRevision;
+            PRAGMA user_version=26;
+            """);
+        await library.Store.InitializeAsync();
+        Check(await library.ScalarAsync("PRAGMA user_version;") == LauncherLess.Desktop.Infrastructure.DatabaseMigrations.CurrentVersion
+            && await library.ScalarAsync("SELECT COUNT(*) FROM AchievementPlayerStates WHERE Mode='Default' AND State='Unlocked';") == 1
+            && await library.ScalarAsync("SELECT ConnectionRevision FROM ProviderAccounts WHERE Provider='Steam';") == 1
+            && await library.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='AchievementTitles';") == 1,
+            "Migración desde esquema 26 preserva el progreso, añade revisión de cuenta y crea el historial de títulos");
+    }
+
+    private static async Task CheckRetroAchievementsAsync()
+    {
+        const string apiKey = "synthetic-ra-api-key";
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        var rateLimitedOnce = 0;
+        using var handler = new FakeHandler((request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("API_GetUserProfile.php", StringComparison.Ordinal))
+                return Json("""{"User":"fixture-player","ULID":"ra-account-fixture","ID":123} """);
+            if (path.EndsWith("API_GetUserSummary.php", StringComparison.Ordinal))
+                return Json("""{"RecentlyPlayed":[{"GameID":42,"Title":"RA First Game","ConsoleID":4},{"GameID":43,"Title":"RA Second Game","ConsoleID":4}]}""");
+            if (path.EndsWith("API_GetGameInfoAndUserProgress.php", StringComparison.Ordinal))
+            {
+                var query = System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query);
+                var gameId = query["g"];
+                if (gameId == "42" && Interlocked.Exchange(ref rateLimitedOnce, 1) == 0)
+                {
+                    var limited = new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.TooManyRequests);
+                    limited.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.Zero);
+                    return limited;
+                }
+                return gameId switch
+                {
+                    "42" => Json("""{"ID":42,"Title":"RA First Game","ParentGameID":0,"NumAchievements":2,"Achievements":{"4201":{"ID":4201,"Title":"First","Description":"First description","Points":5,"BadgeName":"00123","DateEarned":"2026-10-01 12:00:00","DateEarnedHardcore":"2026-10-02 12:00:00"},"4202":{"ID":4202,"Title":"Second","Description":"Second description","Points":10,"BadgeName":"00456","DateEarned":"2026-10-03 12:00:00","DateEarnedHardcore":"2026-10-04 12:00:00"}}}"""),
+                    "43" => Json("""{"ID":43,"Title":"RA Second Game","ParentGameID":0,"NumAchievements":2,"Achievements":{"4301":{"ID":4301,"Title":"First","Description":"First description","Points":5,"BadgeName":"00789","DateEarned":null,"DateEarnedHardcore":"2026-10-05 12:00:00"},"4302":{"ID":4302,"Title":"Second","Description":"Second description","Points":10,"BadgeName":"00987","DateEarned":null,"DateEarnedHardcore":null}}}"""),
+                    _ => new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.NotFound)
+                };
+            }
+            throw new Exception($"Unexpected RetroAchievements endpoint: {path}");
+        });
+        using var http = new System.Net.Http.HttpClient(handler);
+        var credentials = new LauncherLess.Desktop.Services.Achievements.RetroAchievementsCredentialStore(library.Store);
+        var ra = new LauncherLess.Desktop.Services.Achievements.RetroAchievementsAchievementProvider(
+            new LauncherLess.Desktop.Services.Achievements.RetroAchievementsApiClient(http), credentials, library.Store);
+
+        var account = await ra.ConnectAsync("fixture-player", apiKey);
+        Check(account.ExternalAccountId == "ra-account-fixture"
+            && await library.Store.GetPreferenceAsync("achievements.retroachievements.apiKey.protected") is { } protectedKey
+            && protectedKey != apiKey
+            && (await credentials.GetAsync())?.ApiKey == apiKey,
+            "RetroAchievements valida la identidad y protege la clave local con DPAPI");
+        var service = new LauncherLess.Desktop.Services.Achievements.AchievementSyncService(library.Store, [], targetProviders: [ra]);
+        var softcore = await service.SyncAllTitlesAsync("RetroAchievements", AchievementMode.Softcore, forceRefresh: true);
+        var hardcore = await service.SyncAllTitlesAsync("RetroAchievements", AchievementMode.Hardcore, forceRefresh: true);
+        Check(softcore.Total == 2 && softcore.Updated == 2 && hardcore.Total == 2 && hardcore.Updated == 2
+            && rateLimitedOnce == 1,
+            "RetroAchievements sincroniza Softcore y Hardcore y reintenta después de un 429 según Retry-After");
+
+        var recent = await library.Store.GetAchievementTitleHistoryAsync("RetroAchievements", AchievementMode.Softcore);
+        Check(recent.Count == 2 && recent.All(item => !item.IsOwned && !item.IsInstalled)
+            && recent.Any(item => item.ExternalTitleId == "42" && item.Unlocked == 2 && item.Percent == 100d)
+            && recent.Any(item => item.ExternalTitleId == "43" && item.Unlocked == 0 && item.Total == 2),
+            "El historial RA conserva el progreso por modalidad sin atribuir propiedad ni instalación");
+        await library.SqlAsync("INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(42,'RA First Game','RetroAchievements','','2026-01-01'),(43,'RA Second Game','RetroAchievements','','2026-01-01');");
+        await library.Store.BindAchievementTitleAsync("RetroAchievements", "42", "4", 42, null);
+        await library.Store.BindAchievementTitleAsync("RetroAchievements", "43", "4", 43, null);
+        var profile = await library.Store.GetProfileAsync();
+        Check(profile.AchievementsHundredPercentGames == 1 && profile.PlatinumGames == 1,
+            "RA concede un platino por juego vinculado al completar el conjunto principal en cualquier modalidad");
+        var hardHistory = await library.Store.GetAchievementTitleHistoryAsync("RetroAchievements", AchievementMode.Hardcore);
+        Check(hardHistory.Single(item => item.ExternalTitleId == "42").Percent == 100d
+            && hardHistory.Single(item => item.ExternalTitleId == "43").Percent == 50d,
+            "RetroAchievements mantiene fechas y porcentajes Hardcore separados de Softcore");
+        var titleView = await library.Store.GetAchievementTitleViewAsync("RetroAchievements", "42", "4", AchievementMode.Softcore);
+        Check(titleView.Achievements.Count == 2 && titleView.Achievements.All(item => item.IsUnlocked)
+            && titleView.Achievements.All(item => item.MetadataLabel.Contains("puntos RetroAchievements", StringComparison.Ordinal)),
+            "La consulta común abre el detalle de un título remoto y muestra su unidad de puntos");
+
+        var context = await library.Store.GetAchievementSyncContextAsync(
+            new AchievementTarget("RetroAchievements", "42", "42", "4", "RA First Game"), AchievementMode.Softcore);
+        var definitions = new[]
+        {
+            new AchievementDefinition("4201", "main", "First", "First", "", "", null, null, false, true,
+                ScoreValue: 5, ScoreUnit: "puntos RetroAchievements"),
+            new AchievementDefinition("4202", "main", "Second", "Second", "", "", null, null, false, true,
+                ScoreValue: 10, ScoreUnit: "puntos RetroAchievements")
+        };
+        var partialCatalog = new AchievementCatalogSnapshot("RetroAchievements", "42", "en", definitions, true,
+            DateTimeOffset.UtcNow, SetRole: "Main", IsOfficialSet: true, EligibleForCompletion: true);
+        var partialProgress = new AchievementProgressSnapshot("RetroAchievements", "42", account,
+            [new("4202", "main", AchievementState.Locked, null, null, null)], [], false, "Partial",
+            DateTimeOffset.UtcNow, Mode: AchievementMode.Softcore);
+        await library.Store.SaveAchievementSnapshotAsync(new(partialCatalog, partialProgress, context.Target, context.ConnectionRevision));
+        var afterPartial = await library.Store.GetAchievementTitleHistoryAsync("RetroAchievements", AchievementMode.Softcore);
+        Check(afterPartial.Single(item => item.ExternalTitleId == "42").Unlocked == 1
+            && afterPartial.Single(item => item.ExternalTitleId == "42").Percent < 0
+            && afterPartial.Single(item => item.ExternalTitleId == "43").Unlocked == 0,
+            "Una respuesta RA parcial actualiza los estados recibidos y no convierte los restantes en cero");
+        var partialTitleView = await library.Store.GetAchievementTitleViewAsync("RetroAchievements", "42", "4", AchievementMode.Softcore);
+        Check(partialTitleView.Achievements.Count(item => item.IsUnlocked) == 1 && !partialTitleView.ProgressComplete,
+            "El detalle remoto refleja estados parciales y conserva los demás logros");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM AchievementDefinitions WHERE ScoreUnit='puntos RetroAchievements' AND ScoreValue IS NOT NULL AND ExperiencePoints IS NULL;") == 4,
+            "Los puntos de RetroAchievements se conservan como unidad distinta de XP");
+
+        await ra.DisconnectAsync(CancellationToken.None);
+        Check(await credentials.GetAsync() is null
+            && await library.ScalarAsync("SELECT COUNT(*) FROM ProviderAccounts WHERE Provider='RetroAchievements' AND IsActive=1;") == 0,
+            "Desconectar RetroAchievements elimina el secreto y conserva el historial local");
     }
 
     private sealed class SnapshotAchievementProvider(AchievementSyncSnapshot snapshot) : LauncherLess.Desktop.Services.Achievements.IAchievementProvider

@@ -6,7 +6,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 26;
+    public const int CurrentVersion = 28;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -946,6 +946,96 @@ public static class DatabaseMigrations
                     PRAGMA user_version=26;
                     """;
                 await gameSaves.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 27)
+            {
+                await using var achievements = Command(connection, transaction);
+                achievements.CommandText = """
+                    ALTER TABLE ProviderAccounts ADD COLUMN ConnectionRevision INTEGER NOT NULL DEFAULT 1;
+                    ALTER TABLE AchievementPlayerStates RENAME TO AchievementPlayerStates_v26;
+                    DROP INDEX IF EXISTS IX_AchievementPlayerStates_Account;
+                    CREATE TABLE AchievementPlayerStates (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        ProviderAccountId INTEGER NOT NULL REFERENCES ProviderAccounts(Id) ON DELETE CASCADE,
+                        DefinitionId INTEGER NOT NULL REFERENCES AchievementDefinitions(Id) ON DELETE CASCADE,
+                        Mode TEXT NOT NULL DEFAULT 'Default' CHECK(Mode IN ('Default','Softcore','Hardcore')),
+                        State TEXT NOT NULL DEFAULT 'Unknown' CHECK(State IN ('Unknown','Locked','Unlocked')),
+                        Progress INTEGER,
+                        ProgressTarget INTEGER,
+                        UnlockedAtUtc TEXT,
+                        ObservedAtUtc TEXT NOT NULL,
+                        UNIQUE(ProviderAccountId, DefinitionId, Mode));
+                    INSERT INTO AchievementPlayerStates(ProviderAccountId,DefinitionId,Mode,State,Progress,ProgressTarget,UnlockedAtUtc,ObservedAtUtc)
+                        SELECT ProviderAccountId,DefinitionId,'Default',State,Progress,ProgressTarget,UnlockedAtUtc,ObservedAtUtc
+                        FROM AchievementPlayerStates_v26;
+                    DROP TABLE AchievementPlayerStates_v26;
+                    CREATE INDEX IX_AchievementPlayerStates_Account ON AchievementPlayerStates(ProviderAccountId, Mode, State, UnlockedAtUtc);
+
+                    ALTER TABLE AchievementSyncStates RENAME TO AchievementSyncStates_v26;
+                    CREATE TABLE AchievementSyncStates (
+                        ProviderAccountId INTEGER NOT NULL REFERENCES ProviderAccounts(Id) ON DELETE CASCADE,
+                        CatalogId INTEGER NOT NULL REFERENCES AchievementCatalogs(Id) ON DELETE CASCADE,
+                        Mode TEXT NOT NULL DEFAULT 'Default' CHECK(Mode IN ('Default','Softcore','Hardcore')),
+                        CatalogReadState TEXT NOT NULL DEFAULT 'NeverSynced',
+                        ProgressReadState TEXT NOT NULL DEFAULT 'NeverSynced',
+                        LastCatalogSuccessUtc TEXT,
+                        LastProgressSuccessUtc TEXT,
+                        LastAttemptUtc TEXT,
+                        LastErrorCategory TEXT,
+                        PRIMARY KEY(ProviderAccountId,CatalogId,Mode));
+                    INSERT INTO AchievementSyncStates(ProviderAccountId,CatalogId,Mode,CatalogReadState,ProgressReadState,
+                        LastCatalogSuccessUtc,LastProgressSuccessUtc,LastAttemptUtc,LastErrorCategory)
+                        SELECT ProviderAccountId,CatalogId,'Default',CatalogReadState,ProgressReadState,
+                            LastCatalogSuccessUtc,LastProgressSuccessUtc,LastAttemptUtc,LastErrorCategory
+                        FROM AchievementSyncStates_v26;
+                    DROP TABLE AchievementSyncStates_v26;
+
+                    CREATE TABLE AchievementTitles (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Provider TEXT NOT NULL,
+                        ExternalTitleId TEXT NOT NULL,
+                        PlatformVariant TEXT NOT NULL DEFAULT '',
+                        Title TEXT NOT NULL DEFAULT '',
+                        IconUrl TEXT,
+                        SourceKind TEXT NOT NULL DEFAULT 'Remote',
+                        FirstObservedAtUtc TEXT NOT NULL,
+                        LastObservedAtUtc TEXT NOT NULL,
+                        AssociationRevision INTEGER NOT NULL DEFAULT 1,
+                        UNIQUE(Provider,ExternalTitleId,PlatformVariant));
+                    CREATE TABLE AchievementCatalogTitles (
+                        CatalogId INTEGER NOT NULL REFERENCES AchievementCatalogs(Id) ON DELETE CASCADE,
+                        TitleId INTEGER NOT NULL REFERENCES AchievementTitles(Id) ON DELETE CASCADE,
+                        SetRole TEXT NOT NULL DEFAULT 'Main',
+                        IsOfficial INTEGER NOT NULL DEFAULT 1 CHECK(IsOfficial IN (0,1)),
+                        EligibleForCompletion INTEGER NOT NULL DEFAULT 1 CHECK(EligibleForCompletion IN (0,1)),
+                        PRIMARY KEY(CatalogId,TitleId));
+                    CREATE TABLE AchievementAccountTitles (
+                        ProviderAccountId INTEGER NOT NULL REFERENCES ProviderAccounts(Id) ON DELETE CASCADE,
+                        TitleId INTEGER NOT NULL REFERENCES AchievementTitles(Id) ON DELETE CASCADE,
+                        FirstSeenAtUtc TEXT NOT NULL,
+                        LastObservedAtUtc TEXT NOT NULL,
+                        PRIMARY KEY(ProviderAccountId,TitleId));
+                    CREATE TABLE AchievementTitleBindings (
+                        TitleId INTEGER PRIMARY KEY REFERENCES AchievementTitles(Id) ON DELETE CASCADE,
+                        GameId INTEGER REFERENCES Games(Id) ON DELETE SET NULL,
+                        GameCopyId INTEGER REFERENCES GameCopies(Id) ON DELETE SET NULL,
+                        MatchSource TEXT NOT NULL,
+                        MatchConfidence TEXT NOT NULL DEFAULT 'Confirmed',
+                        AssociationRevision INTEGER NOT NULL DEFAULT 1,
+                        UpdatedAtUtc TEXT NOT NULL,
+                        CHECK(GameId IS NOT NULL OR GameCopyId IS NOT NULL));
+                    CREATE INDEX IX_AchievementTitles_ProviderTitle ON AchievementTitles(Provider,ExternalTitleId);
+                    CREATE INDEX IX_AchievementAccountTitles_Recent ON AchievementAccountTitles(ProviderAccountId,LastObservedAtUtc DESC);
+                    CREATE INDEX IX_AchievementCatalogTitles_Title ON AchievementCatalogTitles(TitleId,CatalogId);
+                    PRAGMA user_version=27;
+                    """;
+                await achievements.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 28)
+            {
+                await using var achievementScores = Command(connection, transaction);
+                achievementScores.CommandText = "ALTER TABLE AchievementDefinitions ADD COLUMN ScoreValue INTEGER; ALTER TABLE AchievementDefinitions ADD COLUMN ScoreUnit TEXT; PRAGMA user_version=28;";
+                await achievementScores.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }
