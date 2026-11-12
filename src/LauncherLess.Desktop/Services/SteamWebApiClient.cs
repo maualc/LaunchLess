@@ -9,6 +9,7 @@ namespace LauncherLess.Desktop.Services;
 
 public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : IDisposable
 {
+    private readonly SteamStoreAppSearchService _storeAppSearch = new();
     private readonly HttpClient _httpClient = httpClient ?? new HttpClient
     {
         Timeout = TimeSpan.FromSeconds(30)
@@ -162,6 +163,9 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
         }
         return new SteamStoreMetadata(appId, fields, support);
     }
+
+    public Task<uint?> FindExactAppIdByTitleAsync(string title, CancellationToken cancellationToken = default) =>
+        _storeAppSearch.FindExactAppIdByTitleAsync(title, cancellationToken);
 
     private static string? ReadReleaseDate(JsonElement data)
     {
@@ -363,6 +367,7 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
 
     public void Dispose()
     {
+        _storeAppSearch.Dispose();
         if (_ownsClient)
         {
             _httpClient.Dispose();

@@ -49,12 +49,11 @@ public sealed partial class EpicApiClient
     {
         var tags = TryProperty(product, "tags");
         if (tags.ValueKind != JsonValueKind.Array) return ControllerSupport.Unknown;
-        foreach (var tag in tags.EnumerateArray())
-        {
-            var name = CatalogText(tag, "name")?.Trim();
-            if (name is not null && new[] { "Controller Support", "Full Controller Support", "Compatibilidad con mando", "Compatible con mando", "Compatibilidad con mandos", "Compatibilidad total con mando" }.Contains(name, StringComparer.OrdinalIgnoreCase)) return ControllerSupport.Full;
-            if (string.Equals(name, "Partial Controller Support", StringComparison.OrdinalIgnoreCase)) return ControllerSupport.Partial;
-        }
+        var names = tags.EnumerateArray().Select(tag => CatalogText(tag, "name")?.Trim())
+            .Where(name => !string.IsNullOrWhiteSpace(name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (names.Contains("Partial Controller Support")) return ControllerSupport.Partial;
+        if (new[] { "Controller Support", "Full Controller Support", "Compatibilidad con mando", "Compatible con mando", "Compatibilidad con mandos", "Compatibilidad total con mando" }
+            .Any(names.Contains)) return ControllerSupport.Full;
         return ControllerSupport.Unknown;
     }
 

@@ -280,7 +280,7 @@ public sealed partial class LibraryStore
 
     private sealed record MediaCleanupCandidate(string AssetId, string LocalPath, string? ContentHash, bool IsProtected);
 
-    public async Task<long> SetMediaSourceAsync(long gameId, string provider, string productId, CancellationToken ct = default)
+    public async Task<long> SetMediaSourceAsync(long gameId, string provider, string productId, CancellationToken ct = default, bool exactSteamTitleMatch = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(provider);
         ArgumentException.ThrowIfNullOrWhiteSpace(productId);
@@ -291,7 +291,7 @@ public sealed partial class LibraryStore
         if (string.Equals(provider, "Steam", StringComparison.OrdinalIgnoreCase))
         {
             var matches = await ScalarAsync(connection, tx, "SELECT COUNT(*) FROM GameCopies WHERE GameId=$game AND Store='Steam' AND ExternalId=$product AND IsRetired=0;", ct, ("$game", gameId), ("$product", productId));
-            if (Convert.ToInt64(matches, CultureInfo.InvariantCulture) == 0)
+            if (Convert.ToInt64(matches, CultureInfo.InvariantCulture) == 0 && !exactSteamTitleMatch)
                 throw new InvalidOperationException("El producto no corresponde a una copia Steam del juego.");
             provider = "Steam";
         }
@@ -467,7 +467,7 @@ public sealed partial class LibraryStore
         command.Transaction = tx;
         command.CommandText = provider == "IGDB"
             ? "SELECT AssociatedExternalId,Revision FROM GameMetadata WHERE GameId=$game AND AssociatedProvider='IGDB' AND AssociatedExternalId IS NOT NULL;"
-            : "SELECT ExternalProductId,Revision FROM MediaSourceBindings b WHERE GameId=$game AND Provider=$provider AND ($provider<>'Steam' OR EXISTS(SELECT 1 FROM GameCopies c WHERE c.GameId=b.GameId AND c.Store='Steam' AND c.ExternalId=b.ExternalProductId AND c.IsRetired=0));";
+            : "SELECT ExternalProductId,Revision FROM MediaSourceBindings b WHERE GameId=$game AND Provider=$provider ;";
         command.Parameters.AddWithValue("$game", gameId);
         command.Parameters.AddWithValue("$provider", provider);
         await using var reader = await command.ExecuteReaderAsync(ct);

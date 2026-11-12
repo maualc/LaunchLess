@@ -29,11 +29,12 @@ public sealed record Game(
     public string? MetadataLogoPath { get; init; }
     public MetadataImagePresentation MetadataBackgroundPresentation { get; init; } = MetadataImagePresentation.Standard;
     public string? StableId { get; init; }
+    public string? MediaSteamAppId { get; init; }
     public string? LogoSource => MetadataLogoPath is { } metadataLogo && File.Exists(metadataLogo)
         ? metadataLogo
-        : GameArtworkResolver.SteamLibraryLogo(SteamAppId);
+        : GameArtworkResolver.SteamLibraryLogo(SteamAppId) ?? GameArtworkResolver.ForSteamApp(SteamAppId, "logo.png");
 
-    private string? SteamAppId => SourceCopies.FirstOrDefault(copy => copy.Store == "Steam")?.ExternalId;
+    private string? SteamAppId => SourceCopies.FirstOrDefault(copy => copy.Store == "Steam")?.ExternalId ?? MediaSteamAppId;
 
     public string? IconSource => CoverPath ?? MetadataIconPath
         ?? SourceCopies.Select(copy => copy.IconUrl).FirstOrDefault(icon => !string.IsNullOrWhiteSpace(icon))

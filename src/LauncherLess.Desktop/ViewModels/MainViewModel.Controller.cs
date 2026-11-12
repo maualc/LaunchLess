@@ -1,6 +1,7 @@
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services;
+using System.Collections.Concurrent;
 
 namespace LauncherLess.Desktop.ViewModels;
 
@@ -15,37 +16,68 @@ public sealed partial class MainViewModel
             var games = await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, cancellationToken);
             var preferences = await _store.GetControllerPreferencesAsync();
             var changed = 0;
+            var storefrontIds = LauncherLess.Desktop.Services.Storefronts.ConnectionProviderRegistry.All
+                .Select(provider => provider.Id).ToHashSet(StringComparer.Ordinal);
+            var steamAppLookups = new ConcurrentDictionary<string, Lazy<Task<uint?>>>(StringComparer.OrdinalIgnoreCase);
             var copies = games.SelectMany(game => game.Copies.Select(copy => (Game: game, Copy: copy)))
-                .Where(item => item.Copy.Store == "Steam" || item.Copy.Store == "Epic" && IsEpicConnected)
+                .Where(item => !item.Copy.IsRetired && storefrontIds.Contains(item.Copy.Store))
                 .Where(item => !preferences.ContainsKey(ControllerLibraryService.OverrideKey(item.Copy)))
                 .Where(item => !preferences.TryGetValue(ControllerLibraryService.SupportKey(item.Copy), out var support) || support == "Unknown")
-                .Where(item => !preferences.TryGetValue("controller.discovery." + item.Copy.Store + "." + item.Copy.ExternalId, out var time)
+                .Where(item => !preferences.TryGetValue("controller.discovery.v2." + item.Copy.Store + "." + item.Copy.ExternalId, out var time)
                     || !DateTimeOffset.TryParse(time, out var attempt) || attempt < DateTimeOffset.UtcNow.AddHours(-6))
                 .OrderByDescending(item => item.Copy.IsInstalled).ThenByDescending(item => item.Game.LastPlayedAtUtc).ToArray();
             await Parallel.ForEachAsync(copies, new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = cancellationToken }, async (item, ct) =>
             {
                 if (_disposed) return;
-                await _store.SetPreferenceAsync("controller.discovery." + item.Copy.Store + "." + item.Copy.ExternalId, DateTimeOffset.UtcNow.ToString("O"), ct);
+                await _store.SetPreferenceAsync("controller.discovery.v2." + item.Copy.Store + "." + item.Copy.ExternalId, DateTimeOffset.UtcNow.ToString("O"), ct);
                 try
                 {
                     if (item.Copy.Store == "Steam")
                     {
                         await _steam.EnsureSteamStoreMetadataAsync(item.Game.Id, item.Copy.ExternalId, ct);
+                        Interlocked.Increment(ref changed);
+                        return;
                     }
-                    else if (item.Copy.ProviderNamespace is { } sandbox && item.Copy.CatalogItemId is { } catalog)
+
+                    if (item.Copy.Store == "Epic" && IsEpicConnected
+                        && item.Copy.ProviderNamespace is { } sandbox && item.Copy.CatalogItemId is { } catalog)
                     {
-                        var session = await _epicSessions.GetValidAsync(ct: ct);
-                        var metadata = await EpicApi.GetStoreMetadataAsync(session, new(sandbox, catalog, item.Copy.ArtifactId ?? item.Copy.ExternalId, "LIVE", item.Game.Title), ct);
-                        if (metadata.ControllerSupport != ControllerSupport.Unknown)
+                        try
                         {
-                            await _store.SetPreferenceAsync(ControllerLibraryService.SupportKey(item.Copy), metadata.ControllerSupport.ToString(), ct);
-                            await _store.SetPreferenceAsync("controller.source." + item.Copy.Store + "." + item.Copy.ExternalId, "Epic Store · " + sandbox, ct);
+                            var session = await _epicSessions.GetValidAsync(ct: ct);
+                            var epicMetadata = await EpicApi.GetStoreMetadataAsync(session,
+                                new(sandbox, catalog, item.Copy.ArtifactId ?? item.Copy.ExternalId, "LIVE", item.Game.Title), ct);
+                            if (epicMetadata.ControllerSupport != ControllerSupport.Unknown)
+                            {
+                                await _store.SetPreferenceAsync(ControllerLibraryService.SupportKey(item.Copy), epicMetadata.ControllerSupport.ToString(), ct);
+                                await _store.SetPreferenceAsync("controller.source." + item.Copy.Store + "." + item.Copy.ExternalId, "Epic Store · " + sandbox, ct);
+                                Interlocked.Increment(ref changed);
+                                return;
+                            }
+                        }
+                        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                        catch (Exception) { }
+                    }
+
+                    var title = string.IsNullOrWhiteSpace(item.Copy.SourceTitle) ? item.Game.Title : item.Copy.SourceTitle;
+                    var lookup = steamAppLookups.GetOrAdd(title, value => new Lazy<Task<uint?>>(
+                        () => _steam.FindExactAppIdByTitleAsync(value, ct), LazyThreadSafetyMode.ExecutionAndPublication));
+                    var steamAppId = await lookup.Value;
+                    if (steamAppId is { } matchedAppId)
+                    {
+                        var steamMetadata = await _steam.GetStoreMetadataAsync(matchedAppId, ct);
+                        if (steamMetadata?.ControllerSupport is ControllerSupport.Full or ControllerSupport.Partial)
+                        {
+                            await _store.SetPreferenceAsync(ControllerLibraryService.SupportKey(item.Copy),
+                                steamMetadata.ControllerSupport.ToString(), ct);
+                            await _store.SetPreferenceAsync("controller.source." + item.Copy.Store + "." + item.Copy.ExternalId,
+                                $"Steam Store · coincidencia exacta · {matchedAppId}", ct);
                         }
                     }
                     Interlocked.Increment(ref changed);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-                catch (Exception error) when (error is Models.Epic.EpicApiException or System.Net.Http.HttpRequestException or TaskCanceledException or ObjectDisposedException) { }
+                catch (Exception) { }
             });
             return changed;
         }

@@ -49,10 +49,9 @@ public sealed class SteamTrailerPlaybackService : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(owner);
-        if (copy is null || !string.Equals(copy.Store, "Steam", StringComparison.Ordinal)
-            || !uint.TryParse(copy.ExternalId, System.Globalization.NumberStyles.None,
-                System.Globalization.CultureInfo.InvariantCulture, out var appId) || appId == 0)
-            return false;
+        if (copy?.IsRetired == true) return false;
+        var confirmedSteamCopy = TryGetSteamAppId(copy, out var appId);
+        if (!confirmedSteamCopy && copy?.Store == "Steam") return false;
 
         using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         CancellationTokenSource? previous;
@@ -68,6 +67,17 @@ public sealed class SteamTrailerPlaybackService : IDisposable
 
         try
         {
+            if (!confirmedSteamCopy)
+            {
+                var search = await _jobs.EnqueueAsync($"{game.Title} · Steam", GameMediaKind.Trailer,
+                    MediaNetworkOperation.CatalogQuery, trigger, MediaWorkClass.ProviderQuery,
+                    (_, token) => _provider.FindExactAppIdByTitleAsync(game.Title, token), request.Token);
+                var matchedAppId = await search.Completion;
+                request.Token.ThrowIfCancellationRequested();
+                if (matchedAppId is null) return false;
+                appId = matchedAppId.Value;
+            }
+
             var appIdText = appId.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var cached = await FindCachedTrailerAsync(game.Id, appIdText, request.Token);
             if (cached is not null)
@@ -79,11 +89,21 @@ public sealed class SteamTrailerPlaybackService : IDisposable
                 return true;
             }
 
-            var context = await _catalog.CaptureQueryAsync(game.Id, copy.Id, "Steam", request.Token);
-            if (context.GameCopyId != copy.Id || context.ExternalProductId != appIdText)
-                return false;
-
-            var candidates = await _catalog.FindCandidatesAsync(context, _provider, GameMediaKind.Trailer, trigger, request.Token);
+            IReadOnlyList<MediaCandidate> candidates;
+            if (confirmedSteamCopy)
+            {
+                var context = await _catalog.CaptureQueryAsync(game.Id, copy!.Id, "Steam", request.Token);
+                if (context.GameCopyId != copy.Id || context.ExternalProductId != appIdText)
+                    return false;
+                candidates = await _catalog.FindCandidatesAsync(context, _provider, GameMediaKind.Trailer, trigger, request.Token);
+            }
+            else
+            {
+                var lookup = await _jobs.EnqueueAsync($"{game.Title} · Steam trailers", GameMediaKind.Trailer,
+                    MediaNetworkOperation.CatalogQuery, trigger, MediaWorkClass.ProviderQuery,
+                    (_, token) => _provider.FindCandidatesForAppAsync(appId, token), request.Token);
+                candidates = await lookup.Completion;
+            }
             request.Token.ThrowIfCancellationRequested();
             var playlist = VideoPlaybackMediaResolver.CreateTrailerPlaylist(candidates, out _);
             if (playlist.Count == 0) return false;

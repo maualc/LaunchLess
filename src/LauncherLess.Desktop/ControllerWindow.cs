@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -263,62 +263,75 @@ public sealed partial class ControllerWindow : Window
         _vm.DownloadJobs.CollectionChanged += DownloadJobs_CollectionChanged;
         _vm.Downloads.JobChanged += DownloadQueue_JobChanged;
         _refresh.Tick += async (_, _) => { _clock.Text = DateTime.Now.ToString("HH:mm"); if (IsActive && _modal is null && _detail is null && _screen is "Inicio" or "Biblioteca") await Safe(ReloadAsync); };
+        SourceInitialized += (_, _) => SetMonitor(Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
         Loaded += async (_, _) =>
         {
             try
             {
-                _partial = await _store.GetPreferenceAsync("controller.partial") != "false";
-                _libraryCompatibleOnly = await _store.GetPreferenceAsync(LibraryCompatibleOnlyPreferenceKey) == "true";
-                _startInConsole = await _store.GetPreferenceAsync("controller.startup") == "true";
-                _returnShortcutEnabled = await _store.GetPreferenceAsync("controller.returnShortcutEnabled") != "false";
+                var preferences = await Task.Run(() => _store.GetControllerPreferencesAsync());
+                Task<string?> ReadPreferenceAsync(string key) => Task.FromResult(
+                    preferences.TryGetValue(key, out var value) ? value : null);
+                _partial = await ReadPreferenceAsync("controller.partial") != "false";
+                _libraryCompatibleOnly = await ReadPreferenceAsync(LibraryCompatibleOnlyPreferenceKey) == "true";
+                _startInConsole = await ReadPreferenceAsync("controller.startup") == "true";
+                _returnShortcutEnabled = await ReadPreferenceAsync("controller.returnShortcutEnabled") != "false";
                 _input.BackgroundReturnEnabled = _returnShortcutEnabled;
-                _reducedMotion = await _store.GetPreferenceAsync("controller.reducedMotion") == "true";
+                _reducedMotion = await ReadPreferenceAsync("controller.reducedMotion") == "true";
                 _accessibilitySettings = await ConsoleAccessibilitySettings.LoadAsync(_store);
                 _mediaPolicySettings = await _vm.MediaPolicy.LoadAsync();
                 _vm.MediaJobs.SetPauseHeavyWorkWhileGameRuns(_mediaPolicySettings.PauseHeavyWorkWhileGameRuns);
-                await RefreshMediaStorageUsageAsync();
-                _consolePaletteLinked = await _store.GetPreferenceAsync("controller.appearance.linked") != "false";
-                _consoleSurfacePalette = AppearancePaletteService.NormalizeSurface(await _store.GetPreferenceAsync("controller.appearance.surface"));
-                _consoleAccentPalette = AppearancePaletteService.NormalizeAccent(await _store.GetPreferenceAsync("controller.appearance.accent"));
-                _consoleIconColor = NormalizeConsoleIconColor(await _store.GetPreferenceAsync("controller.appearance.iconColor"));
-                _consoleGridSize = NormalizeConsoleGrid(await _store.GetPreferenceAsync("controller.library.gridSize"));
-                _ambientStyle = ConsoleAmbientBackground.NormalizeStyle(await _store.GetPreferenceAsync(ConsoleAmbientBackground.PreferenceKey));
+                // Storage inventory is loaded on demand from Media settings.
+                _consolePaletteLinked = await ReadPreferenceAsync("controller.appearance.linked") != "false";
+                _consoleSurfacePalette = AppearancePaletteService.NormalizeSurface(await ReadPreferenceAsync("controller.appearance.surface"));
+                _consoleAccentPalette = AppearancePaletteService.NormalizeAccent(await ReadPreferenceAsync("controller.appearance.accent"));
+                _consoleIconColor = NormalizeConsoleIconColor(await ReadPreferenceAsync("controller.appearance.iconColor"));
+                _consoleGridSize = NormalizeConsoleGrid(await ReadPreferenceAsync("controller.library.gridSize"));
+                _ambientStyle = ConsoleAmbientBackground.NormalizeStyle(await ReadPreferenceAsync(ConsoleAmbientBackground.PreferenceKey));
                 _ambientVisual.StyleId = _ambientStyle;
-                var savedAmbientMode = await _store.GetPreferenceAsync("controller.background.mode");
+                var savedAmbientMode = await ReadPreferenceAsync("controller.background.mode");
                 _ambientMode = NormalizeConsoleBackgroundMode(savedAmbientMode, allowLocal: true);
-                var savedHomeBackground = await _store.GetPreferenceAsync(HomeBackgroundPreferenceKey);
+                var savedHomeBackground = await ReadPreferenceAsync(HomeBackgroundPreferenceKey);
                 _homeBackgroundMode = NormalizeConsoleBackgroundMode(savedHomeBackground, allowLocal: true, fallback: _ambientMode);
-                var savedIntensity = await _store.GetPreferenceAsync("controller.background.intensity");
+                var savedIntensity = await ReadPreferenceAsync("controller.background.intensity");
                 _ambientIntensity = savedIntensity is "subtle" or "intense" ? savedIntensity : "normal";
-                _backgroundShading = NormalizeBackgroundShading(await _store.GetPreferenceAsync("controller.background.shading"));
-                _localBackgroundPath = await _store.GetPreferenceAsync("controller.background.localImage") ?? "";
-                _localBackgroundZoom = NormalizeBackgroundZoom(await _store.GetPreferenceAsync("controller.background.localZoom"));
-                _localBackgroundX = NormalizeBackgroundOffset(await _store.GetPreferenceAsync("controller.background.localX"));
-                _localBackgroundY = NormalizeBackgroundOffset(await _store.GetPreferenceAsync("controller.background.localY"));
+                _backgroundShading = NormalizeBackgroundShading(await ReadPreferenceAsync("controller.background.shading"));
+                _localBackgroundPath = await ReadPreferenceAsync("controller.background.localImage") ?? "";
+                _localBackgroundZoom = NormalizeBackgroundZoom(await ReadPreferenceAsync("controller.background.localZoom"));
+                _localBackgroundX = NormalizeBackgroundOffset(await ReadPreferenceAsync("controller.background.localX"));
+                _localBackgroundY = NormalizeBackgroundOffset(await ReadPreferenceAsync("controller.background.localY"));
                 _localBackgroundImage = await LoadConsoleBackgroundImageAsync(_localBackgroundPath);
                 _localBackground.Source = _localBackgroundImage;
-                _navigationOrder = ControllerNavigationOrder.Normalize(await _store.GetPreferenceAsync(ControllerAppearancePreferences.NavigationOrderPreference), NavigationSections);
+                _navigationOrder = ControllerNavigationOrder.Normalize(await ReadPreferenceAsync(ControllerAppearancePreferences.NavigationOrderPreference), NavigationSections);
                 ApplyNavigationOrder(_navigationOrder);
-                var savedParticles = await _store.GetPreferenceAsync("controller.background.particles");
+                var savedParticles = await ReadPreferenceAsync("controller.background.particles");
                 _ambientVisual.ParticleDensity = savedParticles switch { "none" => 0, "reduced" => .5, _ => 1 };
                 ApplyConsolePalette();
                 ApplyAccessibilityAppearance();
                 _input.NavigationRepeat = _accessibilitySettings.NavigationRepeat;
-                _labels = NormalizeControllerLabels(await _store.GetPreferenceAsync("controller.labels"));
-                var last = await _store.GetPreferenceAsync("controller.lastPreset");
+                _labels = NormalizeControllerLabels(await ReadPreferenceAsync("controller.labels"));
+                var last = await ReadPreferenceAsync("controller.lastPreset");
                 _filter = (await _library.PresetsAsync()).FirstOrDefault(p => p.Id == last) ?? _filter;
                 _screenFilters["Inicio"] = _filter;
                 _screenFilters["Biblioteca"] = _filter;
-                var monitor = await _store.GetPreferenceAsync("controller.monitor");
+                var monitor = await ReadPreferenceAsync("controller.monitor");
                 SetMonitor(Forms.Screen.AllScreens.FirstOrDefault(s => s.DeviceName == monitor) ?? Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
                 Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
                 var entryAnimation = playEntryAnimation ? PlayEntryAnimationAsync() : Task.CompletedTask;
-                await ReloadAsync();
+                var initialLibrary = _library.LoadAsync(_partial, _filter, ControllerCompatibilityFilterForCurrentScreen);
                 await entryAnimation;
+                if (_closed) return;
+                _games = (await initialLibrary).ToList();
+                Render();
                 if (_closed) return;
                 _shell.Visibility = Visibility.Visible;
                 FinishEntryAnimation();
-                Render();
+                var initialCover = _covers.FirstOrDefault(c => (long)c.Tag == _focusedGame) ?? _covers.FirstOrDefault();
+                if (initialCover is not null)
+                {
+                    initialCover.Focus();
+                    if (initialCover.Tag is long gameId && _games.FirstOrDefault(g => g.Id == gameId) is { } initialGame)
+                        Preview(initialGame);
+                }
                 if (_vm.GameLauncher.LatestLaunch is { IsTerminal: false } latestLaunch)
                     UpdateLaunchPresentation(latestLaunch);
                 _refresh.Start();
@@ -808,7 +821,7 @@ public sealed partial class ControllerWindow : Window
         _libraryPager.HorizontalAlignment = HorizontalAlignment.Right;
         _bodyScroll.VerticalScrollBarVisibility = _screen == "Biblioteca" ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden;
         ApplyConsoleShellPresentation();
-        ClearBindings(); _body.Children.Clear(); _covers.Clear(); _homeCoverDimmers.Clear(); StopHomeCoverScrollAnimation(); _homeGamesScrollViewer = null; _consoleNewsPanel = null;
+        ClearBindings(); _body.Children.Clear(); _covers.Clear(); _homeCoverArtwork.Clear(); _homeCoverDimmers.Clear(); StopHomeCoverScrollAnimation(); _homeGamesScrollViewer = null; _consoleNewsPanel = null;
         _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
         _utilities.Visibility = _screen == "Ofertas" ? Visibility.Collapsed : Visibility.Visible;
         _bodyScroll.Visibility = _screen is "Ofertas" or "Navegador" or "Tiendas" ? Visibility.Collapsed : Visibility.Visible;
@@ -929,7 +942,10 @@ public sealed partial class ControllerWindow : Window
             var art = new Grid { Height = home ? homeCoverBase - 11 : double.NaN, ClipToBounds = true };
             art.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
             var initials = RawText(game.Initials, 40); initials.HorizontalAlignment = HorizontalAlignment.Center; initials.VerticalAlignment = VerticalAlignment.Center; art.Children.Add(initials);
-            art.Children.Add(new Image { Source = _images.Convert(game.ArtworkSource!, typeof(ImageSource), 320, System.Globalization.CultureInfo.CurrentCulture) as ImageSource, Stretch = Stretch.UniformToFill });
+            var coverImage = new Image { Stretch = Stretch.UniformToFill };
+            art.Children.Add(coverImage);
+            if (home) _homeCoverArtwork[card] = (coverImage, game);
+            else coverImage.Source = _images.Convert(game.ArtworkSource!, typeof(ImageSource), 320, System.Globalization.CultureInfo.CurrentCulture) as ImageSource;
             Border? homeCoverDimmer = null;
             if (home)
             {
@@ -952,7 +968,12 @@ public sealed partial class ControllerWindow : Window
             card.Content = cardContent;
             if (homeCoverDimmer is not null) _homeCoverDimmers[card] = homeCoverDimmer;
             if (home) card.RequestBringIntoView += (_, e) => e.Handled = true;
-            card.GotKeyboardFocus += (_, _) => Preview(game);
+            card.GotKeyboardFocus += (_, _) =>
+            {
+                if (home && coverImage.Source is null) coverImage.Source = ResolveArtwork(game.ArtworkSource, 320);
+                QueueVisibleHomeCoverArtwork();
+                Preview(game);
+            };
             var column = home ? _covers.Count : _covers.Count % LibraryColumns;
             var columns = home ? Math.Min(pageSize, games.Count) : LibraryColumns;
             card.RenderTransformOrigin = new Point(column == 0 ? 0 : column == columns - 1 ? 1 : .5, 0);
@@ -979,6 +1000,8 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Inicio")
         {
             _homeGamesScrollViewer = new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            _homeGamesScrollViewer.ScrollChanged += (_, _) => QueueVisibleHomeCoverArtwork();
+            _homeGamesScrollViewer.Loaded += (_, _) => QueueVisibleHomeCoverArtwork();
             _body.Children.Add(_homeGamesScrollViewer);
         }
         else if (libraryLayout is not null) { Grid.SetRow(row, libraryCardsRow); libraryLayout.Children.Add(row); }
@@ -1027,15 +1050,40 @@ public sealed partial class ControllerWindow : Window
         return filters;
     }
 
-    private void Preview(Game game)
+    private readonly Dictionary<Button, (Image Image, Game Game)> _homeCoverArtwork = new();
+    private bool _homeCoverArtworkQueued;
+    private void QueueVisibleHomeCoverArtwork()
     {
+        if (_homeCoverArtworkQueued || _closed) return;
+        _homeCoverArtworkQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
+        {
+            _homeCoverArtworkQueued = false;
+            if (_closed || _screen != "Inicio" || _homeGamesScrollViewer is not { } viewport) return;
+            foreach (var (card, artwork) in _homeCoverArtwork)
+            {
+                if (artwork.Image.Source is not null || !card.IsLoaded || !card.IsDescendantOf(viewport)) continue;
+                var bounds = card.TransformToAncestor(viewport).TransformBounds(new Rect(card.RenderSize));
+                if (bounds.Right < -320 || bounds.Left > viewport.ActualWidth + 320) continue;
+                artwork.Image.Source = ResolveArtwork(artwork.Game.ArtworkSource, 320);
+            }
+        }));
+    }
+
+    private int _previewRequest;
+    private void Preview(Game game) => _ = Safe(() => PreviewDeferredAsync(game));
+    private async Task PreviewDeferredAsync(Game game)
+    {
+        var request = ++_previewRequest;
+        await Task.Delay(250);
+        if (_closed || request != _previewRequest || _modal is not null) return;
         var homePreview = _screen == "Inicio" && _detail is null;
-        var steamCopy = game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam");
-        if (homePreview && _focusedGame == game.Id && _steamTrailerPreviewGame?.Id == game.Id
-            && _steamTrailerPreviewCopy?.Id == steamCopy?.Id) return;
+        var trailerCopy = game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam" && !copy.IsRetired)
+            ?? game.SourceCopies.FirstOrDefault(copy => !copy.IsRetired);
+        if (homePreview && _previewGame?.Id == game.Id && _homeInfo.Children.Count > 0) return;
 
         PreviewGame(game);
-        if (homePreview) ScheduleSteamTrailerPreview(game, steamCopy);
+        if (homePreview) ScheduleSteamTrailerPreview(game, trailerCopy);
     }
     private async Task LaunchAsync(Game game, GameCopy copy)
     {

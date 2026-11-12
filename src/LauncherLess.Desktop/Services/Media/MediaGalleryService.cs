@@ -1,4 +1,4 @@
-using LauncherLess.Desktop.Infrastructure;
+﻿using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services.Metadata;
 
@@ -114,10 +114,14 @@ public sealed class MediaGalleryService : IDisposable
     }
 
     public async Task<MediaGalleryLoadResult> LoadAsync(Game game, GameCopy? selectedCopy, MediaRequestTrigger trigger,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, Func<MediaGalleryLoadResult, Task>? updated = null)
     {
         ArgumentNullException.ThrowIfNull(game);
         var existing = await GetGameEntriesAsync(game.Id, cancellationToken);
+        if (trigger == MediaRequestTrigger.Selection && existing.Any(entry =>
+            entry.Asset.Kind == GameMediaKind.PromotionalScreenshot
+            && entry.Asset.Availability == MediaAvailability.LocalReady))
+            return new MediaGalleryLoadResult(existing, MediaGalleryLoadState.Ready);
         MediaQueryContext? context = null;
         IGameMediaProvider? provider = null;
         IReadOnlyList<MediaCandidate> candidates = Array.Empty<MediaCandidate>();
@@ -138,6 +142,30 @@ public sealed class MediaGalleryService : IDisposable
                 return new MediaGalleryLoadResult(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception) { providerFailed = true; }
+        }
+
+        if (candidates.Count == 0 && selectedCopy?.Store != "Steam")
+        {
+            try
+            {
+                await _policy.EnsureAllowedAsync(GameMediaKind.PromotionalScreenshot,
+                    MediaNetworkOperation.CatalogQuery, trigger, cancellationToken);
+                var sources = await _catalog.GetSourcesAsync(game.Id, cancellationToken);
+                if (!sources.Any(source => source.Provider == "Steam"))
+                {
+                    using var search = new SteamStoreAppSearchService();
+                    var appId = await search.FindExactAppIdByTitleAsync(game.Title, cancellationToken);
+                    if (appId is not null)
+                        await _store.SetMediaSourceAsync(game.Id, "Steam", appId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), cancellationToken, exactSteamTitleMatch: true);
+                }
+                context = await _catalog.CaptureQueryAsync(game.Id, null, "Steam", cancellationToken);
+                provider = _steam;
+                candidates = await _catalog.FindCandidatesAsync(context, provider, GameMediaKind.PromotionalScreenshot, trigger, cancellationToken);
+                hadConfirmedSource = true;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (MediaPolicyDeniedException) { throw; }
             catch (Exception) { providerFailed = true; }
         }
 
@@ -168,7 +196,8 @@ public sealed class MediaGalleryService : IDisposable
 
         try
         {
-            await StoreCandidatesAsync(context, provider, candidates.Take(InitialProviderLimit), trigger, existing, cancellationToken);
+            if (updated is not null) await updated(new MediaGalleryLoadResult(existing, MediaGalleryLoadState.Ready));
+            await StoreCandidatesAsync(context, provider, candidates.Take(InitialProviderLimit), trigger, existing, cancellationToken, updated);
         }
         catch (MediaPolicyDeniedException)
         {
@@ -211,7 +240,7 @@ public sealed class MediaGalleryService : IDisposable
 
     private async Task StoreCandidatesAsync(MediaQueryContext context, IGameMediaProvider provider,
         IEnumerable<MediaCandidate> candidates, MediaRequestTrigger trigger, IReadOnlyList<GameMediaEntry> existing,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Func<MediaGalleryLoadResult, Task>? updated = null)
     {
         var reusedStorage = await MediaStorageSettings.CreateStoreAsync(_store, cancellationToken, _jobs);
         using var transfer = provider switch
@@ -247,6 +276,8 @@ public sealed class MediaGalleryService : IDisposable
                 assetToLink.Id, context.Provider, context.ExternalProductId, candidate.ProviderMediaId,
                 candidate.SortOrder, false, context.AssociationRevision), assetToLink));
             if (candidate.ProviderMediaId is { } savedId) storedIds.Add(savedId);
+            if (updated is not null)
+                await updated(new MediaGalleryLoadResult(await GetGameEntriesAsync(context.GameId, cancellationToken), MediaGalleryLoadState.Ready));
         }
     }
 

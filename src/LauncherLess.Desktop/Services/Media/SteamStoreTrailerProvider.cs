@@ -12,6 +12,7 @@ public sealed class SteamStoreTrailerProvider : IGameMediaProvider, IDisposable
     private const int MaximumTrailers = 12;
     private const string TrailerHost = "video.akamai.steamstatic.com";
     private readonly HttpClient _http;
+    private readonly SteamStoreAppSearchService _appSearch;
     private readonly bool _ownsHttp;
 
     public SteamStoreTrailerProvider(HttpClient? httpClient = null)
@@ -20,6 +21,7 @@ public sealed class SteamStoreTrailerProvider : IGameMediaProvider, IDisposable
         _ownsHttp = httpClient is null;
         _http.Timeout = TimeSpan.FromSeconds(20);
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("LauncherLess/1.0 (+https://github.com/maualc/LauncherLess)");
+        _appSearch = new SteamStoreAppSearchService(_http);
     }
 
     public async Task<IReadOnlyList<MediaCandidate>> FindCandidatesAsync(MediaQueryContext context, CancellationToken cancellationToken)
@@ -31,26 +33,43 @@ public sealed class SteamStoreTrailerProvider : IGameMediaProvider, IDisposable
             || appId == 0)
             throw new InvalidDataException("Steam trailers require the AppID from a confirmed Steam copy.");
 
-        var endpoint = new Uri($"https://store.steampowered.com/api/appdetails?appids={appId.ToString(CultureInfo.InvariantCulture)}&cc=us&l=english");
+        return await FindCandidatesForAppAsync(appId, cancellationToken);
+    }
+
+    internal Task<uint?> FindExactAppIdByTitleAsync(string title, CancellationToken cancellationToken) =>
+        _appSearch.FindExactAppIdByTitleAsync(title, cancellationToken);
+
+    internal async Task<IReadOnlyList<MediaCandidate>> FindCandidatesForAppAsync(uint appId, CancellationToken cancellationToken)
+    {
+        if (appId == 0) throw new ArgumentOutOfRangeException(nameof(appId));
+        var appIdText = appId.ToString(CultureInfo.InvariantCulture);
+        var endpoint = new Uri($"https://store.steampowered.com/api/appdetails?appids={appIdText}&cc=us&l=english");
         using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Redirect or HttpStatusCode.SeeOther
-            or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
+        if (IsRedirect(response.StatusCode))
             throw new InvalidDataException("Steam returned an unexpected redirect while looking up trailers.");
         response.EnsureSuccessStatusCode();
         var payload = await ReadBoundedAsync(response, cancellationToken);
-        try { return ParseCandidates(payload, context); }
+        try { return ParseCandidates(payload, appIdText); }
         catch (JsonException exception) { throw new InvalidDataException("Steam returned an invalid trailer list.", exception); }
     }
 
     internal static IReadOnlyList<MediaCandidate> ParseCandidates(byte[] payload, MediaQueryContext context)
     {
-        ArgumentNullException.ThrowIfNull(payload);
         ArgumentNullException.ThrowIfNull(context);
+        return ParseCandidates(payload, context.ExternalProductId);
+    }
+
+    internal static IReadOnlyList<MediaCandidate> ParseCandidates(byte[] payload, string appId)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        if (!uint.TryParse(appId, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedAppId) || parsedAppId == 0)
+            return Array.Empty<MediaCandidate>();
+        appId = parsedAppId.ToString(CultureInfo.InvariantCulture);
         using var document = JsonDocument.Parse(payload, new JsonDocumentOptions { MaxDepth = 24 });
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object
-            || !root.TryGetProperty(context.ExternalProductId, out var app)
+            || !root.TryGetProperty(appId, out var app)
             || app.ValueKind != JsonValueKind.Object
             || !app.TryGetProperty("success", out var success)
             || success.ValueKind != JsonValueKind.True
@@ -60,7 +79,6 @@ public sealed class SteamStoreTrailerProvider : IGameMediaProvider, IDisposable
             || movies.ValueKind != JsonValueKind.Array)
             return Array.Empty<MediaCandidate>();
 
-        var appId = context.ExternalProductId;
         var candidates = new List<MediaCandidate>(Math.Min(MaximumTrailers, movies.GetArrayLength()));
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var movie in movies.EnumerateArray())
@@ -82,6 +100,9 @@ public sealed class SteamStoreTrailerProvider : IGameMediaProvider, IDisposable
         }
         return candidates;
     }
+
+    private static bool IsRedirect(HttpStatusCode statusCode) => statusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Redirect
+        or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
 
     internal static bool IsApprovedManifestUri(Uri uri, string appId)
     {

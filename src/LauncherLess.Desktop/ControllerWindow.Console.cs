@@ -1,4 +1,4 @@
-using System.Collections.Specialized;
+﻿using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
@@ -162,7 +162,6 @@ public sealed partial class ControllerWindow
         }
         var home = _screen == "Inicio" && _detail is null;
         var mode = home ? _homeBackgroundMode : _ambientMode;
-        if (_detail is not null && mode == "game") mode = "ambient";
         var offerDetail = _screen == "Ofertas" && _storeRoute == ControllerStoreRoute.Detail;
         if (offerDetail && mode == "game") mode = "ambient";
         var showingGameArtwork = (_detail is not null || (home && _focusedGame.HasValue))
@@ -371,7 +370,7 @@ public sealed partial class ControllerWindow
             var isSelected = index == selectedIndex;
             var offset = selectedIndex < 0 || index == selectedIndex ? 0
                 : index < selectedIndex ? -extraWidth * anchor : extraWidth * (1 - anchor);
-            AnimateCover(_covers[index], zoomSelected is not null && isSelected ? HomeCoverSelectionScale : 1, offset, HomeCoverTransitionDurationMs);
+            AnimateCover(_covers[index], zoomSelected is not null && isSelected ? HomeCoverSelectionScale : 1, offset, Math.Abs(index - (selectedIndex < 0 ? _covers.FindIndex(c => c.Tag is long id && id == _focusedGame) : selectedIndex)) <= 14 ? HomeCoverTransitionDurationMs : 0);
             AnimateHomeCoverDimmer(_covers[index], selectedIndex < 0 || isSelected ? 0 : HomeCoverDimOpacity);
         }
 
@@ -536,8 +535,10 @@ public sealed partial class ControllerWindow
         Animate(position, TranslateTransform.XProperty, offset);
         void Animate(Animatable transform, DependencyProperty property, double value)
         {
-            var previous = (double)transform.GetValue(property); transform.BeginAnimation(property, null); transform.SetValue(property, value);
-            if (!MotionEnabled) return;
+            var previous = (double)transform.GetValue(property);
+            if (Math.Abs(previous - value) < .001 && !transform.HasAnimatedProperties) return;
+            transform.BeginAnimation(property, null); transform.SetValue(property, value);
+            if (!MotionEnabled || durationMilliseconds <= 0) return;
             var animation = new DoubleAnimation(previous, value, TimeSpan.FromMilliseconds(durationMilliseconds))
             { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
             if (property == ScaleTransform.ScaleYProperty)

@@ -11,6 +11,12 @@ public sealed class SteamIntegrationService(LibraryStore store, SteamWebApiClien
     private const int MetadataImportBatchSize = 8;
     private readonly ConcurrentDictionary<(long GameId, uint AppId), SemaphoreSlim> _metadataLocks = new();
 
+    public Task<uint?> FindExactAppIdByTitleAsync(string title, CancellationToken cancellationToken = default) =>
+        api.FindExactAppIdByTitleAsync(title, cancellationToken);
+
+    public Task<SteamStoreMetadata?> GetStoreMetadataAsync(uint appId, CancellationToken cancellationToken = default) =>
+        api.GetStoreMetadataAsync(appId, cancellationToken);
+
     public async Task<SteamSyncReport> SyncLibraryAsync(
         string apiKey,
         string steamId,

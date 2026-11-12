@@ -1,4 +1,4 @@
-using LauncherLess.Desktop.Models;
+﻿using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Media;
 using LauncherLess.Desktop.Presentation;
@@ -34,6 +34,7 @@ public sealed partial class ControllerWindow
     }
 
     private readonly List<FrameworkElement> _homeScreenshotCards = [];
+    private readonly Dictionary<string, Border> _homeScreenshotCardsByAsset = new(StringComparer.Ordinal);
     private readonly List<HomeScreenshotShimmer> _homeScreenshotShimmers = [];
     private readonly HashSet<string> _homeScreenshotAnimatedAssetIds = new(StringComparer.Ordinal);
     private CancellationTokenSource? _homeScreenshotsCancellation;
@@ -205,6 +206,7 @@ public sealed partial class ControllerWindow
         ClearHomeScreenshotShimmers();
         _homeScreenshotCards.Clear();
         _homeScreenshotAnimatedAssetIds.Clear();
+        _homeScreenshotCardsByAsset.Clear();
         _homeScreenshots.Content = null;
         _homeScreenshots.ScrollToHorizontalOffset(0);
         _homeScreenshots.Visibility = Visibility.Collapsed;
@@ -214,7 +216,11 @@ public sealed partial class ControllerWindow
     {
         BindHomeScreenshotInput();
         CancelHomeScreenshots();
-        if (_mediaGalleryService is null || !game.SourceCopies.Any(copy => copy.Store == "Steam" && !copy.IsRetired)) return;
+        if (_mediaGalleryService is null) return;
+        var loading = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6) };
+        for (var index = 0; index < 6; index++) loading.Children.Add(CreateHomeScreenshotLoadingCard(index));
+        _homeScreenshots.Content = loading;
+        _homeScreenshots.Visibility = Visibility.Visible;
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_discoveryCancellation.Token);
         _homeScreenshotsCancellation = cancellation;
         _ = LoadHomeScreenshotsAsync(game, cancellation);
@@ -227,22 +233,72 @@ public sealed partial class ControllerWindow
         MediaGalleryLoadResult? cached = null;
         bool Current() => !token.IsCancellationRequested && !_closed && _screen == "Inicio"
             && _detail is null && _previewGame?.Id == game.Id && ReferenceEquals(_homeScreenshotsCancellation, cancellation);
+        var logoUpdated = false;
+        async Task UpdateLogoAsync()
+        {
+            if (logoUpdated || !Current()) return;
+            var sources = await _store.GetMediaSourcesAsync(game.Id, token);
+            if (Current() && sources.FirstOrDefault(source => source.Provider == "Steam") is { } steamSource)
+            {
+                logoUpdated = true;
+                var enriched = game with { MediaSteamAppId = steamSource.ExternalProductId };
+                _previewGame = enriched;
+                if (ResolveArtwork(enriched.LogoSource, 700) is { } logo && _homeInfo.Children.Count > 0)
+                {
+                    var title = _homeInfo.Children[0];
+                    _homeInfo.Children.RemoveAt(0);
+                    var logoHost = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
+                    logoHost.Children.Add(title);
+                    var logoImage = new Image { Source = logo, Stretch = Stretch.Uniform,
+                        Height = Height < 900 ? 66 : Math.Clamp(Height * .12, 70, 130),
+                        MaxWidth = Width * .48, HorizontalAlignment = HorizontalAlignment.Left };
+                    logoHost.Children.Add(logoImage);
+                    if (logo is System.Windows.Media.Imaging.BitmapImage { IsDownloading: true } downloading)
+                        downloading.DownloadCompleted += (_, _) =>
+                        {
+                            if (_closed || _previewGame?.Id != game.Id) return;
+                            if (logo is not System.Windows.Media.Imaging.BitmapSource bitmap || bitmap.PixelWidth <= 1 || bitmap.PixelHeight <= 1) return;
+                            title.Visibility = Visibility.Collapsed;
+                            AnimateHomeGameLogo(logoImage);
+                        };
+                    else if (logo.Width > 1)
+                    {
+                        title.Visibility = Visibility.Collapsed;
+                        AnimateHomeGameLogo(logoImage);
+                    }
+                    _homeInfo.Children.Insert(0, logoHost);
+                }
+            }
+        }
+        async Task PublishAsync(MediaGalleryLoadResult partial)
+        {
+            if (!Current()) return;
+            await UpdateLogoAsync();
+            if (Current() && partial.Entries.Count > 0)
+                await RenderHomeScreenshotsAsync(partial, service, Current, token, showLoadingPlaceholders: true);
+        }
         try
         {
-            await Task.Delay(450, token);
             cached = await service.GetCachedAsync(game.Id, token);
             if (!Current()) return;
             var settings = await _vm.MediaPolicy.LoadAsync(token);
             if (!Current()) return;
             var canLoad = settings.Images.NetworkMode == MediaNetworkMode.OnSelection
                 && settings.Images.AllowPersistentDownloads;
-            await RenderHomeScreenshotsAsync(cached, service, Current, token, showLoadingPlaceholders: canLoad);
+            await UpdateLogoAsync();
+            await RenderHomeScreenshotsAsync(cached, service, Current, token, showLoadingPlaceholders: canLoad && !cached.Entries.Any(entry => entry.Asset.Availability == MediaAvailability.LocalReady));
 
             if (canLoad)
             {
-                var copy = game.SourceCopies.First(item => item.Store == "Steam" && !item.IsRetired);
-                var loaded = await service.LoadAsync(game, copy, MediaRequestTrigger.Selection, token);
-                if (Current()) await RenderHomeScreenshotsAsync(loaded, service, Current, token, showLoadingPlaceholders: false);
+                await Task.Delay(350, token);
+                var copy = game.SourceCopies.FirstOrDefault(item => item.Store == "Steam" && !item.IsRetired)
+                    ?? game.SourceCopies.FirstOrDefault(item => !item.IsRetired);
+                var loaded = await service.LoadAsync(game, copy, MediaRequestTrigger.Selection, token, PublishAsync);
+                if (Current())
+                {
+                    await RenderHomeScreenshotsAsync(loaded, service, Current, token, showLoadingPlaceholders: false);
+                    await UpdateLogoAsync();
+                }
             }
             else if (_homeScreenshots.Visibility != Visibility.Visible)
             {
@@ -254,13 +310,13 @@ public sealed partial class ControllerWindow
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (MediaPolicyDeniedException)
         {
-            if (Current() && cached is not null)
-                await RenderHomeScreenshotsAsync(cached, service, Current, token, showLoadingPlaceholders: false);
+            if (Current())
+                await RenderHomeScreenshotsAsync(await service.GetCachedAsync(game.Id, token), service, Current, token, showLoadingPlaceholders: false);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            if (Current() && cached is not null)
-                await RenderHomeScreenshotsAsync(cached, service, Current, token, showLoadingPlaceholders: false);
+            if (Current())
+                await RenderHomeScreenshotsAsync(await service.GetCachedAsync(game.Id, token), service, Current, token, showLoadingPlaceholders: false);
         }
         finally
         {
@@ -281,11 +337,19 @@ public sealed partial class ControllerWindow
         KeyboardNavigation.SetTabNavigation(row, KeyboardNavigationMode.Continue);
         KeyboardNavigation.SetDirectionalNavigation(row, KeyboardNavigationMode.Continue);
         var imageIndex = 0;
+        var preparedCards = new List<Border>();
         foreach (var entry in result.Entries.Where(item => item.Asset.Kind == GameMediaKind.PromotionalScreenshot
-                     && item.Link.Provider == "Steam" && item.Asset.Availability == MediaAvailability.LocalReady))
+                     && (item.Link.Provider is "Steam" or "IGDB")
+                     && item.Asset.Availability == MediaAvailability.LocalReady))
         {
             try
             {
+                if (_homeScreenshotCardsByAsset.TryGetValue(entry.Asset.Id, out var existingCard))
+                {
+                    imageIndex++;
+                    preparedCards.Add(existingCard);
+                    continue;
+                }
                 var thumbnail = await service.GetThumbnailPathAsync(entry.Asset, 600, token);
                 if (!current()) return;
                 if (ResolveArtwork(thumbnail, 600) is not { } imageSource) continue;
@@ -298,17 +362,22 @@ public sealed partial class ControllerWindow
                     Focusable = true, Child = image
                 };
                 KeyboardNavigation.SetIsTabStop(card, true);
-                AutomationProperties.SetName(card, "Steam · " + _previewGame?.Title);
+                AutomationProperties.SetName(card, entry.Link.Provider + " · " + _previewGame?.Title);
                 card.PreviewMouseDown += (_, _) => { card.Focus(); BringConsoleFocusIntoView(card); };
                 card.GotKeyboardFocus += (_, _) => BringConsoleFocusIntoView(card);
-                if (_homeScreenshotAnimatedAssetIds.Add(entry.Asset.Id))
-                    AnimateHomeScreenshotEntrance(image, imageIndex - 1);
-                _homeScreenshotCards.Add(card);
-                row.Children.Add(card);
+                AnimateHomeScreenshotEntrance(image, imageIndex - 1);
+                _homeScreenshotCardsByAsset[entry.Asset.Id] = card;
+                preparedCards.Add(card);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException) { }
         }
         if (!current()) return;
+        foreach (var card in preparedCards)
+        {
+            if (card.Parent is Panel previousParent) previousParent.Children.Remove(card);
+            row.Children.Add(card);
+            _homeScreenshotCards.Add(card);
+        }
         if (showLoadingPlaceholders)
             for (var index = row.Children.Count; index < 6; index++) row.Children.Add(CreateHomeScreenshotLoadingCard(index));
         _homeScreenshots.Content = row;
@@ -376,7 +445,7 @@ public sealed partial class ControllerWindow
         var shift = new TranslateTransform(0, 14);
         image.RenderTransform = shift;
         image.Opacity = 0;
-        image.Loaded += (_, _) =>
+        void Start()
         {
             if (!MotionEnabled) { image.Opacity = 1; shift.Y = 0; return; }
             var duration = TimeSpan.FromMilliseconds(380);
@@ -393,6 +462,13 @@ public sealed partial class ControllerWindow
             rise.Completed += (_, _) => { shift.BeginAnimation(TranslateTransform.YProperty, null); shift.Y = 0; };
             image.BeginAnimation(UIElement.OpacityProperty, fade);
             shift.BeginAnimation(TranslateTransform.YProperty, rise);
-        };
+        }
+        if (image.IsLoaded) Start();
+        else
+        {
+            RoutedEventHandler? loaded = null;
+            loaded = (_, _) => { image.Loaded -= loaded; Start(); };
+            image.Loaded += loaded;
+        }
     }
 }

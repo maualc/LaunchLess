@@ -27,7 +27,6 @@ public sealed class SteamStoreScreenshotProvider : IGameMediaProvider, IDisposab
     {
         ArgumentNullException.ThrowIfNull(context);
         if (!string.Equals(context.Provider, "Steam", StringComparison.Ordinal)
-            || context.GameCopyId is null
             || !uint.TryParse(context.ExternalProductId, NumberStyles.None, CultureInfo.InvariantCulture, out var appId)
             || appId == 0)
             throw new InvalidDataException("La galería Steam requiere el AppID de una copia Steam confirmada.");

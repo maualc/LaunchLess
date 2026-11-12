@@ -1,4 +1,4 @@
-using LauncherLess.Desktop.Models;
+﻿using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Achievements;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
@@ -45,16 +45,14 @@ public sealed partial class ControllerWindow
         var home = _screen == "Inicio" && _detail is null;
         _previewGame = game;
         _background.Source = null;
-        _previewArtworkCandidates = home
-            ? game.HeroArtworkCandidates
-                .Where(source => !string.IsNullOrWhiteSpace(source)).Select(source => source!)
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
-            : [];
+        _previewArtworkCandidates = game.HeroArtworkCandidates
+            .Where(source => !string.IsNullOrWhiteSpace(source)).Select(source => source!)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         _previewArtworkCandidateIndex = -1;
         _previewArtworkPresentation = MetadataImagePresentation.Standard;
         _background.RenderTransformOrigin = new Point(.5, .5);
         _background.RenderTransform = new ScaleTransform(1, 1);
-        if (home) SetNextPreviewArtwork();
+        if (_previewArtworkCandidates.Length > 0) SetNextPreviewArtwork();
         else UpdateAmbientBackground();
         AnimateGamePreview();
         _notice.Text = "";
@@ -74,8 +72,25 @@ public sealed partial class ControllerWindow
                 MaxWidth = Width * .48, HorizontalAlignment = HorizontalAlignment.Left,
                 Margin = new Thickness(0, 0, 0, 8)
             };
-            AnimateHomeGameLogo(logo);
-            _homeInfo.Children.Add(logo);
+            var logoHost = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
+            var fallbackTitle = RawText(game.Title, 42);
+            logoHost.Children.Add(fallbackTitle);
+            logoHost.Children.Add(logo);
+            void Ready()
+            {
+                if (gameLogo is not BitmapSource bitmap || bitmap.PixelWidth <= 1 || bitmap.PixelHeight <= 1) return;
+                fallbackTitle.Visibility = Visibility.Collapsed;
+                AnimateHomeGameLogo(logo);
+            }
+            if (gameLogo is BitmapImage { IsDownloading: true } pendingLogo)
+            {
+                pendingLogo.DownloadCompleted += (_, _) =>
+                {
+                    if (!_closed && _previewGame?.Id == game.Id) Ready();
+                };
+            }
+            else Ready();
+            _homeInfo.Children.Add(logoHost);
         }
         else _homeInfo.Children.Add(RawText(game.Title, 42));
         _homeInfo.Children.Add(HomeSourceAndPlaytime(game));
@@ -139,7 +154,7 @@ public sealed partial class ControllerWindow
         var rise = new TranslateTransform(0, 12);
         logo.RenderTransform = rise;
         logo.Opacity = 0;
-        logo.Loaded += (_, _) =>
+        void Start()
         {
             if (!MotionEnabled)
             {
@@ -156,7 +171,14 @@ public sealed partial class ControllerWindow
             enter.Completed += (_, _) => { rise.BeginAnimation(TranslateTransform.YProperty, null); rise.Y = 0; };
             logo.BeginAnimation(UIElement.OpacityProperty, fade);
             rise.BeginAnimation(TranslateTransform.YProperty, enter);
-        };
+        }
+        if (logo.IsLoaded) Start();
+        else
+        {
+            RoutedEventHandler? loaded = null;
+            loaded = (_, _) => { logo.Loaded -= loaded; Start(); };
+            logo.Loaded += loaded;
+        }
     }
 
     private Button CreateHomeFavoriteButton(Game game)
@@ -341,7 +363,8 @@ public sealed partial class ControllerWindow
         PreviewGame(game);
         var generation = ++_detailsRenderGeneration;
         _detailPrimaryButton = null;
-        if (_detailPlayCopyId is null || game.Copies.All(copy => copy.Id != _detailPlayCopyId))
+        var actionCopies = GetGameActionCopies(game);
+        if (_detailPlayCopyId is null || actionCopies.All(copy => copy.Id != _detailPlayCopyId))
             _detailPlayCopyId = ChoosePlayCopy(game)?.Id;
 
         var layout = new Grid
@@ -400,20 +423,24 @@ public sealed partial class ControllerWindow
         else information.Children.Add(identity);
 
         var actions = new StackPanel { Margin = new Thickness(0, 0, 0, 20) };
-        var selectedCopy = game.Copies.FirstOrDefault(copy => copy.Id == _detailPlayCopyId);
+        var selectedCopy = actionCopies.FirstOrDefault(copy => copy.Id == _detailPlayCopyId);
+        var partialSupportNotice = _partial ? Text("Esta copia puede requerir teclado o ratón.", 17) : null;
+        if (partialSupportNotice is not null) partialSupportNotice.Visibility = Visibility.Collapsed;
         if (_screen == "Biblioteca" && !_libraryCompatibleOnly && game.Copies.Count == 0)
             actions.Children.Add(Text("No hay juegos con compatibilidad verificada para este mando.", 17));
-        if (game.Copies.Count > 1)
+        if (actionCopies.Count > 1)
         {
-            var copyOptions = game.Copies.Select(copy => (copy.Id.ToString(CultureInfo.InvariantCulture), copy.DisplayLabel)).ToArray();
-            var selector = CreateConsoleValueSelector("detail-copy", "Copia", "Elige qué copia usar al iniciar este juego.", "Biblioteca",
+            var copyOptions = actionCopies.Select(copy => (copy.Id.ToString(CultureInfo.InvariantCulture), copy.DisplayLabel)).ToArray();
+            var selector = CreateConsoleValueSelector("detail-copy", "Copia", "Elige qué copia instalar o iniciar.", "Biblioteca",
                 selectedCopy?.Id.ToString(CultureInfo.InvariantCulture) ?? copyOptions[0].Item1, copyOptions, value =>
             {
-                var selected = game.Copies.FirstOrDefault(copy => copy.Id.ToString(CultureInfo.InvariantCulture) == value);
+                var selected = actionCopies.FirstOrDefault(copy => copy.Id.ToString(CultureInfo.InvariantCulture) == value);
                 if (selected is null) return;
                 _detailPlayCopyId = selected.Id;
                 ScheduleSteamTrailerPreview(game, selected);
                 _ = RefreshDetailActionAsync(game, selected, generation);
+                if (partialSupportNotice is not null)
+                    _ = RefreshPartialSupportNoticeAsync(game, selected, generation, partialSupportNotice);
             });
             selector.Row.Margin = new Thickness(0, 0, 0, 12);
             actions.Children.Add(selector.Row);
@@ -500,7 +527,11 @@ public sealed partial class ControllerWindow
         actionRow.Children.Add(more);
         actions.Children.Add(actionRow);
 
-        if (_partial) actions.Children.Add(Text("Esta copia puede requerir teclado o ratón.", 17));
+        if (partialSupportNotice is not null)
+        {
+            actions.Children.Add(partialSupportNotice);
+            _ = RefreshPartialSupportNoticeAsync(game, selectedCopy, generation, partialSupportNotice);
+        }
         information.Children.Add(actions);
 
         var details = new StackPanel();
@@ -674,6 +705,18 @@ public sealed partial class ControllerWindow
         AutomationProperties.SetName(_detailPrimaryButton, LocalizationService.Translate(capability.Label));
     }
 
+    private async Task RefreshPartialSupportNoticeAsync(Game game, GameCopy? copy, int generation, TextBlock notice)
+    {
+        notice.Visibility = Visibility.Collapsed;
+        if (!_partial || copy is null) return;
+        ControllerSupport support;
+        try { support = await _library.SupportAsync(copy); }
+        catch (Exception) { return; }
+        if (_closed || _detail?.Id != game.Id || generation != _detailsRenderGeneration
+            || _detailPlayCopyId != copy.Id) return;
+        notice.Visibility = support == ControllerSupport.Partial ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private async Task RefreshHomeActionAsync(Game game, GameCopy copy, Button button)
     {
         var capability = _gameInstall.GetActionCapability(copy);
@@ -713,10 +756,27 @@ public sealed partial class ControllerWindow
         await ReloadAsync();
     }
 
-    private GameCopy? ChoosePlayCopy(Game game) => game.Copies.FirstOrDefault(copy => copy.IsInstalled)
-        ?? game.Copies.FirstOrDefault(copy => copy.Store == "Steam")
-        ?? game.Copies.FirstOrDefault(copy => copy.Store == "Epic")
-        ?? game.Copies.FirstOrDefault();
+    private IReadOnlyList<GameCopy> GetGameActionCopies(Game game)
+    {
+        var compatibleIds = game.Copies.Select(copy => copy.Id).ToHashSet();
+        return game.SourceCopies.Where(copy => !copy.IsRetired
+                && (string.IsNullOrEmpty(_filter.Provider) || copy.Store == _filter.Provider)
+                && (!_filter.Installed || copy.IsInstalled))
+            .Where(copy => compatibleIds.Contains(copy.Id) || !copy.IsInstalled)
+            .ToArray();
+    }
+
+    private bool IsInstallAction(GameCopy copy) => _gameInstall.GetActionCapability(copy).ActionId is "install.managed" or "install.client";
+
+    private GameCopy? ChoosePlayCopy(Game game)
+    {
+        var copies = GetGameActionCopies(game);
+        var compatibleIds = game.Copies.Select(copy => copy.Id).ToHashSet();
+        return copies.FirstOrDefault(copy => compatibleIds.Contains(copy.Id) && copy.IsInstalled)
+            ?? copies.FirstOrDefault(copy => compatibleIds.Contains(copy.Id))
+            ?? copies.FirstOrDefault(copy => IsInstallAction(copy) && !copy.IsInstalled)
+            ?? copies.FirstOrDefault(copy => !copy.IsInstalled);
+    }
 
     private string InitialActionLabel(GameCopy copy) => _gameInstall.GetActionCapability(copy).Label;
 
@@ -748,7 +808,7 @@ public sealed partial class ControllerWindow
     private async Task RunDetailPrimaryActionAsync(Game game, int generation)
     {
         if (_closed || generation != _detailsRenderGeneration || _detail?.Id != game.Id) return;
-        var copy = game.Copies.FirstOrDefault(item => item.Id == _detailPlayCopyId);
+        var copy = GetGameActionCopies(game).FirstOrDefault(item => item.Id == _detailPlayCopyId);
         if (copy is null) throw new InvalidOperationException("Selecciona una copia disponible para este juego.");
         await RunPrimaryActionAsync(game, copy);
     }
