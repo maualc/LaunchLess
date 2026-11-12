@@ -38,7 +38,6 @@ public sealed partial class ControllerWindow
     private TextBlock? _quickAudioStatus;
     private QuickMenuPanel? _quickMenuPanel;
     private bool _quickAudioUpdating;
-    private double _quickMenuRailRightMargin = 32;
 
     private void QuickMenu()
     {
@@ -55,36 +54,47 @@ public sealed partial class ControllerWindow
         _quickMenuRailButtons.Clear();
 
         var overlay = new Grid { Tag = "console-quick-menu", Background = Brushes.Transparent };
-        var dimmer = new Border { Background = new SolidColorBrush(Color.FromArgb(168, 0, 0, 0)) };
-        dimmer.MouseLeftButtonDown += (_, e) =>
+        var vignette = new RadialGradientBrush
         {
-            if (ReferenceEquals(e.OriginalSource, dimmer)) { Dismiss(); e.Handled = true; }
+            Center = new Point(.5, .48),
+            GradientOrigin = new Point(.5, .48),
+            RadiusX = .72,
+            RadiusY = .78,
+            SpreadMethod = GradientSpreadMethod.Pad,
+            GradientStops = new GradientStopCollection
+            {
+                new(Color.FromArgb(48, 0, 0, 0), 0),
+                new(Color.FromArgb(92, 0, 0, 0), .48),
+                new(Color.FromArgb(160, 0, 0, 0), .78),
+                new(Color.FromArgb(220, 0, 0, 0), 1)
+            }
         };
-        overlay.Children.Add(dimmer);
+        overlay.Children.Add(new Border { Background = vignette, IsHitTestVisible = false });
+        var clickSurface = new Border { Background = Brushes.Transparent };
+        clickSurface.MouseLeftButtonDown += (_, e) =>
+        {
+            if (ReferenceEquals(e.OriginalSource, clickSurface)) { Dismiss(); e.Handled = true; }
+        };
+        overlay.Children.Add(clickSurface);
 
-        var height = Math.Max(1, _root.ActualHeight);
-        var anchorTop = Math.Max(24, height * .035);
-        if (_quickMenuButton is { IsVisible: true } anchor)
+        var menuButtonBounds = _quickMenuButton is { IsVisible: true } menuButton
+            ? menuButton.TransformToAncestor(_root).TransformBounds(new Rect(menuButton.RenderSize))
+            : new Rect(_root.ActualWidth - 52, 24, 32, 32);
+        var railTop = Math.Clamp(menuButtonBounds.Bottom + 14, 18, Math.Max(18, _root.ActualHeight - 120));
+        var railBottom = 18d;
+        var railWidth = Math.Clamp(_root.ActualWidth / 14, 96, 128);
+        var railRight = Math.Max(18, _root.ActualWidth - menuButtonBounds.Left - menuButtonBounds.Width / 2 - railWidth / 2);
+        var railHeight = Math.Max(1, _root.ActualHeight - railTop - railBottom);
+        var itemHeight = railHeight / 6;
+        var rail = new StackPanel
         {
-            var anchorBounds = GetConsoleFocusBounds(anchor);
-            anchorTop = anchorBounds.Top;
-            _quickMenuRailRightMargin = Math.Max(16, _root.ActualWidth - anchorBounds.Right);
-        }
-        else _quickMenuRailRightMargin = 32;
-        var minimumRailHeight = 6 * 64d;
-        anchorTop = Math.Clamp(anchorTop, 12, Math.Max(12, height - minimumRailHeight - 12));
-        var rail = new Border
-        {
-            Width = 82,
-            Height = Math.Max(minimumRailHeight, height - anchorTop - 20),
-            Padding = new Thickness(8),
-            Margin = new Thickness(0, anchorTop, _quickMenuRailRightMargin, 20),
+            Orientation = Orientation.Vertical,
+            Width = railWidth,
+            Height = railHeight,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
-            Child = new UniformGrid { Rows = 6, Columns = 1 }
+            Margin = new Thickness(0, railTop, railRight, railBottom)
         };
-        rail.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
-        var railItems = (UniformGrid)rail.Child;
 
         AddRailButton("QuickProfile", "Perfil", () => NavigateFromQuickMenu("Perfil"));
         AddRailButton("QuickSettings", "Ajustes", () => NavigateFromQuickMenu("Ajustes"));
@@ -116,21 +126,63 @@ public sealed partial class ControllerWindow
             var label = LocalizationService.TranslateKey(resourceKey);
             var button = RawButton(label, action);
             button.Tag = "quick-menu-icon:" + resourceKey;
-            button.Width = 58;
-            button.Height = 58;
-            button.MinHeight = 58;
-            button.Margin = new Thickness(0, 3, 0, 3);
-            button.Padding = new Thickness(14);
+            var itemWidth = railWidth;
+            var ringSize = Math.Clamp(itemHeight - 24, 44, 66);
+            button.Width = itemWidth;
+            button.Height = itemHeight;
+            button.MinHeight = 0;
+            button.Margin = new Thickness(0);
+            button.Padding = new Thickness(0);
             button.HorizontalAlignment = HorizontalAlignment.Center;
             button.VerticalAlignment = VerticalAlignment.Center;
-            button.SetResourceReference(FrameworkElement.StyleProperty, "DownloadSelectionButton");
+            button.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleQuickMenuButton");
             button.SetResourceReference(ForegroundProperty, "ConsoleIconBrush");
+            button.Background = Brushes.Transparent;
+            button.BorderBrush = Brushes.Transparent;
+            button.BorderThickness = new Thickness(0);
+            button.FocusVisualStyle = null;
             var path = ControllerIcons.Create(icon, 28);
             path.SetBinding(Shape.StrokeProperty, new Binding(nameof(Foreground)) { Source = button });
-            button.Content = path;
+            var ring = new Border
+            {
+                Width = ringSize,
+                Height = ringSize,
+                CornerRadius = new CornerRadius(ringSize / 2),
+                BorderThickness = new Thickness(1),
+                BorderBrush = Brushes.Transparent,
+                Background = Brushes.Transparent,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = path,
+                RenderTransformOrigin = new Point(.5, .5),
+                RenderTransform = new ScaleTransform(1, 1)
+            };
+            var caption = new TextBlock
+            {
+                Text = label,
+                FontSize = 14,
+                FontWeight = FontWeights.SemiBold,
+                TextAlignment = TextAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                MaxWidth = itemWidth,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Height = Math.Max(18, itemHeight - ringSize - 6),
+                Margin = new Thickness(0, 2, 0, 0),
+                Visibility = Visibility.Hidden,
+                Opacity = 0
+            };
+            caption.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            var item = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Center };
+            item.Children.Add(ring);
+            item.Children.Add(caption);
+            button.Content = item;
             button.ToolTip = label;
             AutomationProperties.SetName(button, label);
-            railItems.Children.Add(button);
+            button.GotKeyboardFocus += (_, _) => SetQuickMenuSelection(button, ring, caption, selected: true);
+            button.LostKeyboardFocus += (_, _) => SetQuickMenuSelection(button, ring, caption,
+                selected: IsQuickMenuPanelOpenFor(button));
+            rail.Children.Add(button);
             _quickMenuRailButtons.Add(button);
             return button;
         }
@@ -138,7 +190,7 @@ public sealed partial class ControllerWindow
 
     private void AnimateQuickMenuButton(Button button, int index)
     {
-        var translation = new TranslateTransform(0, -20);
+        var translation = new TranslateTransform(0, -12);
         button.RenderTransform = translation;
         if (_reducedMotion)
         {
@@ -150,7 +202,7 @@ public sealed partial class ControllerWindow
         button.Opacity = 0;
         var duration = TimeSpan.FromMilliseconds(190);
         var delay = TimeSpan.FromMilliseconds(index * 58);
-        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var easing = new ExponentialEase { Exponent = 5, EasingMode = EasingMode.EaseOut };
         var fade = new DoubleAnimation(0, 1, duration)
         {
             BeginTime = delay,
@@ -164,7 +216,7 @@ public sealed partial class ControllerWindow
             button.Opacity = 1;
         };
         button.BeginAnimation(OpacityProperty, fade);
-        var rise = new DoubleAnimation(-20, 0, duration)
+        var rise = new DoubleAnimation(-12, 0, duration)
         {
             BeginTime = delay,
             EasingFunction = easing,
@@ -178,6 +230,51 @@ public sealed partial class ControllerWindow
         };
         translation.BeginAnimation(TranslateTransform.YProperty, rise);
     }
+
+    private void SetQuickMenuSelection(Button button, Border ring, TextBlock caption, bool selected)
+    {
+        var scale = (ScaleTransform)ring.RenderTransform;
+        if (selected)
+        {
+            ring.SetResourceReference(Border.BorderBrushProperty, "TextBrush");
+            ring.Background = new SolidColorBrush(Color.FromArgb(34, 255, 255, 255));
+            caption.Visibility = Visibility.Visible;
+            caption.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(130))
+            { EasingFunction = new ExponentialEase { Exponent = 4, EasingMode = EasingMode.EaseOut } });
+            AnimateScale(1.12);
+            return;
+        }
+
+        ring.BorderBrush = Brushes.Transparent;
+        ring.Background = Brushes.Transparent;
+        var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(110))
+        { EasingFunction = new ExponentialEase { Exponent = 4, EasingMode = EasingMode.EaseOut } };
+        fade.Completed += (_, _) =>
+        {
+            if (!button.IsKeyboardFocused) caption.Visibility = Visibility.Hidden;
+        };
+        caption.BeginAnimation(OpacityProperty, fade);
+        AnimateScale(1);
+
+        void AnimateScale(double target)
+        {
+            if (_reducedMotion)
+            {
+                scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                scale.ScaleX = scale.ScaleY = target;
+                return;
+            }
+            var transition = new DoubleAnimation(target, TimeSpan.FromMilliseconds(160))
+            { EasingFunction = new ExponentialEase { Exponent = 4, EasingMode = EasingMode.EaseOut } };
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, transition);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, transition.Clone());
+        }
+    }
+
+    private bool IsQuickMenuPanelOpenFor(Button button) =>
+        _quickMenuPanel == QuickMenuPanel.Power && ReferenceEquals(button, _quickMenuPowerButton)
+        || _quickMenuPanel == QuickMenuPanel.Sound && ReferenceEquals(button, _quickMenuSoundButton);
 
     private void NavigateFromQuickMenu(string screen)
     {
@@ -199,11 +296,12 @@ public sealed partial class ControllerWindow
         var anchorIndex = panel == QuickMenuPanel.Power ? 3 : 4;
         var anchorBounds = _quickMenuRailButtons[anchorIndex].TransformToAncestor(_root)
             .TransformBounds(new Rect(_quickMenuRailButtons[anchorIndex].RenderSize));
-        var popupWidth = Math.Min(390, Math.Max(280, _root.ActualWidth - 180));
+        var popupWidth = Math.Min(390, Math.Max(280, _root.ActualWidth - 48));
         var popupHeight = Math.Min(Math.Max(300, _root.ActualHeight - 48), 460);
         var top = Math.Clamp(anchorBounds.Top + anchorBounds.Height / 2 - popupHeight / 2,
             20, Math.Max(20, _root.ActualHeight - popupHeight - 20));
-        var left = Math.Max(20, _root.ActualWidth - _quickMenuRailRightMargin - 82 - 14 - popupWidth);
+        var left = Math.Clamp(anchorBounds.Left - popupWidth - 14,
+            20, Math.Max(20, _root.ActualWidth - popupWidth - 20));
         var popup = new Border
         {
             Tag = "quick-menu-child",
@@ -752,27 +850,39 @@ public sealed partial class ControllerWindow
     private bool HandleQuickMenuDirectionalInput(ControllerAction action, FrameworkElement? focused)
     {
         if (_modal?.Tag is not string tag || tag != "console-quick-menu") return false;
+        if (_quickMenuPanel is null && action is (ControllerAction.Up or ControllerAction.Down))
+        {
+            if (_quickMenuRailButtons.Count == 0) return true;
+            var index = _quickMenuRailButtons.FindIndex(button => ReferenceEquals(button, focused));
+            if (index >= 0)
+                _quickMenuRailButtons[(index + (action == ControllerAction.Down ? 1 : _quickMenuRailButtons.Count - 1))
+                    % _quickMenuRailButtons.Count].Focus();
+            return true;
+        }
+        if (_quickMenuPanel is null && action is (ControllerAction.Left or ControllerAction.Right))
+        {
+            if (action == ControllerAction.Left && ReferenceEquals(focused, _quickMenuPowerButton))
+                ToggleQuickMenuPanel(QuickMenuPanel.Power);
+            else if (action == ControllerAction.Left && ReferenceEquals(focused, _quickMenuSoundButton))
+                ToggleQuickMenuPanel(QuickMenuPanel.Sound);
+            return true;
+        }
         if (action is ControllerAction.Up or ControllerAction.Down)
         {
-            var items = _quickMenuPanel is null
-                ? _quickMenuRailButtons.Cast<Control>().ToList()
-                : _quickMenuPopup is null
-                    ? new List<Control>()
-                    : Descendants(_quickMenuPopup).OfType<Control>()
-                        .Where(control => control.Focusable && control.IsEnabled && control.IsVisible
-                            && control is ButtonBase or ComboBox or TextBoxBase or Slider)
-                        .ToList();
+            if (_quickMenuPanel is null) return true;
+            var items = _quickMenuPopup is null
+                ? new List<Control>()
+                : Descendants(_quickMenuPopup).OfType<Control>()
+                    .Where(control => control.Focusable && control.IsEnabled && control.IsVisible
+                        && control is ButtonBase or ComboBox or TextBoxBase or Slider)
+                    .ToList();
             if (items.Count == 0) return true;
             var index = items.FindIndex(item => ReferenceEquals(item, focused));
             items[(index + (action == ControllerAction.Down ? 1 : items.Count - 1)) % items.Count].Focus();
             return true;
         }
-        if (action == ControllerAction.Right && _quickMenuPanel is null)
-        {
-            if (ReferenceEquals(focused, _quickMenuPowerButton)) { ToggleQuickMenuPanel(QuickMenuPanel.Power); return true; }
-            if (ReferenceEquals(focused, _quickMenuSoundButton)) { ToggleQuickMenuPanel(QuickMenuPanel.Sound); return true; }
-        }
-        if (action == ControllerAction.Left && _quickMenuPanel is not null && focused is ButtonBase)
+        if (action is (ControllerAction.Left or ControllerAction.Right)
+            && _quickMenuPanel is not null && focused is ButtonBase)
         {
             BackQuickMenu();
             return true;

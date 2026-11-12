@@ -263,6 +263,8 @@ public sealed partial class ControllerWindow
 
     private void UpdateConsoleFocus(bool animateTransition = true)
     {
+        if (_modal?.Tag is string modalTag && modalTag == "console-quick-menu")
+        { _consoleFocus.Visibility = Visibility.Collapsed; return; }
         if (_focusTarget is not { IsKeyboardFocusWithin: true, IsVisible: true } target || !target.IsDescendantOf(_root))
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
         if (target is ListBox or ScrollViewer or ScrollContentPresenter || ReferenceEquals(target, _inlineSearch))
