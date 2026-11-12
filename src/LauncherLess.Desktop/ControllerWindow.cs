@@ -25,6 +25,7 @@ public sealed partial class ControllerWindow : Window
     private sealed record ControllerViewPosition(string? StableGameId, int PreviousIndex, int Page, double ScrollOffset, ControllerFilter Filter);
     private static readonly string[] NavigationSections =
         ["Inicio", "Biblioteca", "Logros", "Ofertas", "Tiendas", "Descargas", "Capturas", "Navegador"];
+    private const int HomeRecentGameLimit = 11;
     public string SyncStatus { get; set; } = LocalizationService.Translate("Consulta el estado de sincronización en Conexiones.");
     private readonly LibraryStore _store;
     private readonly MainViewModel _vm;
@@ -680,11 +681,11 @@ public sealed partial class ControllerWindow : Window
                 else
                 {
                     var previousOrder = _screen == "Inicio"
-                        ? OrderHomeGames(_games).Take(11).ToArray()
+                        ? OrderVisibleHomeGames(_games).ToArray()
                         : _games.ToArray();
                     var oldIndex = Array.FindIndex(previousOrder, game => game.Id == openDetail.Id);
                     var nextOrder = _screen == "Inicio"
-                        ? OrderHomeGames(result).Take(11).ToArray()
+                        ? OrderVisibleHomeGames(result).ToArray()
                         : result.ToArray();
                     _detail = null;
                     _achievementPage = false;
@@ -770,8 +771,18 @@ public sealed partial class ControllerWindow : Window
     private List<Game> GetVisibleGames(string screen)
     {
         if (screen == "Inicio")
-            return OrderHomeGames(_games).Take(11).ToList();
+            return OrderVisibleHomeGames(_games);
         return _games;
+    }
+
+    private static List<Game> OrderVisibleHomeGames(IEnumerable<Game> games)
+    {
+        var ordered = OrderHomeGames(games).ToArray();
+        var recent = ordered.Take(HomeRecentGameLimit).ToArray();
+        var recentIds = recent.Select(game => game.Id).ToHashSet();
+        return recent.Concat(ordered.Where(game => !recentIds.Contains(game.Id)
+                && game.Copies.Any(copy => copy.Store == "Steam" && !copy.IsRetired)))
+            .ToList();
     }
 
     private static IOrderedEnumerable<Game> OrderHomeGames(IEnumerable<Game> games) => games
@@ -846,7 +857,7 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Descargas") { RenderDownloads(); return; }
         if (_screen == "Capturas") { RenderPersonalCaptures(); return; }
         var games = home ? GetVisibleGames("Inicio") : _games;
-        var pageSize = home ? 12 : LibraryPageSize;
+        var pageSize = home ? Math.Max(1, games.Count) : LibraryPageSize;
         var pageCount = Math.Max(1, (games.Count + pageSize - 1) / pageSize);
         _page = Math.Clamp(_page, 0, pageCount - 1);
         Button? libraryFilterButton = _screen == "Biblioteca" ? RenderLibraryPager(games.Count, pageCount) : null;
@@ -933,7 +944,11 @@ public sealed partial class ControllerWindow : Window
                 Grid.SetRow(metadata, 2); cardLayout.Children.Add(metadata);
             }
             card.Content = cardContent;
-            card.GotKeyboardFocus += (_, _) => Preview(game);
+            card.GotKeyboardFocus += (_, _) =>
+            {
+                if (home) card.BringIntoView();
+                Preview(game);
+            };
             var column = home ? _covers.Count : _covers.Count % LibraryColumns;
             var columns = home ? Math.Min(pageSize, games.Count) : LibraryColumns;
             card.RenderTransformOrigin = new Point(column == 0 ? 0 : column == columns - 1 ? 1 : .5, 0);
@@ -957,7 +972,7 @@ public sealed partial class ControllerWindow : Window
             };
             row.Children.Add(card); _covers.Add(card);
         }
-        if (_screen == "Inicio") _body.Children.Add(new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        if (_screen == "Inicio") _body.Children.Add(new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
         else if (libraryLayout is not null) { Grid.SetRow(row, libraryCardsRow); libraryLayout.Children.Add(row); }
         else _body.Children.Add(row);
         if (home)
