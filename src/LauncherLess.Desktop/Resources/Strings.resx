@@ -4621,4 +4621,6 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="QuickCreateProfile" xml:space="preserve"><value>Create profile</value></data>
   <data name="QuickCancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="QuickProfileNameRequired" xml:space="preserve"><value>Enter a profile name.</value></data>
+  <data name="ControllerLibraryGameVisibilityTitle" xml:space="preserve"><value>Games to show</value></data>
+  <data name="ControllerLibraryGameVisibilityDescription" xml:space="preserve"><value>Choose whether Home and Library show all games or only games compatible with a controller.</value></data>
 </root>

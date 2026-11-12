@@ -214,7 +214,7 @@ public sealed partial class ControllerWindow
     {
         BindHomeScreenshotInput();
         CancelHomeScreenshots();
-        if (_mediaGalleryService is null || !game.Copies.Any(copy => copy.Store == "Steam" && !copy.IsRetired)) return;
+        if (_mediaGalleryService is null || !game.SourceCopies.Any(copy => copy.Store == "Steam" && !copy.IsRetired)) return;
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_discoveryCancellation.Token);
         _homeScreenshotsCancellation = cancellation;
         _ = LoadHomeScreenshotsAsync(game, cancellation);
@@ -240,7 +240,7 @@ public sealed partial class ControllerWindow
 
             if (canLoad)
             {
-                var copy = game.Copies.First(item => item.Store == "Steam" && !item.IsRetired);
+                var copy = game.SourceCopies.First(item => item.Store == "Steam" && !item.IsRetired);
                 var loaded = await service.LoadAsync(game, copy, MediaRequestTrigger.Selection, token);
                 if (Current()) await RenderHomeScreenshotsAsync(loaded, service, Current, token, showLoadingPlaceholders: false);
             }

@@ -59,7 +59,7 @@ public sealed class ControllerLibraryService(LibraryStore store)
         {
             var copies = new List<GameCopy>();
             var matchingCopies = 0;
-            foreach (var copy in game.Copies)
+            foreach (var copy in game.SourceCopies)
             {
                 if (copy.IsRetired
                     || filter.Provider.Length > 0 && filter.Provider != copy.Store
@@ -71,9 +71,15 @@ public sealed class ControllerLibraryService(LibraryStore store)
             if ((compatibleOnly ? copies.Count == 0 : matchingCopies == 0)
                 || filter.Favorites && !game.IsFavorite || collection is not null && !collection.GameIds.Contains(game.Id)
                 || !game.Title.Contains(filter.Search, StringComparison.CurrentCultureIgnoreCase)) continue;
-            result.Add(game with { AvailableCopies = copies });
+            result.Add(game with { AllCopies = game.SourceCopies, AvailableCopies = copies });
         }
-        return (filter.Sort switch { "Recent" => result.OrderByDescending(g => g.LastPlayedAtUtc).ThenBy(g => g.Title), "Playtime" => result.OrderByDescending(g => g.PlaytimeSeconds).ThenBy(g => g.Title), _ => result.OrderBy(g => g.Title) }).ToArray();
+        var compatibleFirst = result.OrderByDescending(game => game.Copies.Count > 0);
+        return (filter.Sort switch
+        {
+            "Recent" => compatibleFirst.ThenByDescending(game => game.LastPlayedAtUtc).ThenBy(game => game.Title),
+            "Playtime" => compatibleFirst.ThenByDescending(game => game.PlaytimeSeconds).ThenBy(game => game.Title),
+            _ => compatibleFirst.ThenBy(game => game.Title)
+        }).ToArray();
     }
     public async Task<List<ControllerFilter>> PresetsAsync()
     {

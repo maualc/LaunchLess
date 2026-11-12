@@ -33,7 +33,7 @@ public sealed partial class ControllerWindow
         activity.Children.Add(RawText(_vm.LocalGameActivityById.TryGetValue(game.Id, out var local)
             ? LocalizationService.FormatKey("SelectedGameLocalActivity", local.SessionCount, Game.FormatDuration(local.TrackedSeconds))
             : LocalizationService.TranslateKey("ActivityNoLocalSessions"), 16));
-        var storeSeconds = game.Copies.Where(copy => copy.PlaytimeState is "Available" or "Stale")
+        var storeSeconds = game.SourceCopies.Where(copy => copy.PlaytimeState is "Available" or "Stale")
             .Sum(copy => copy.PlaytimeSeconds);
         activity.Children.Add(RawText(LocalizationService.TranslateKey("ActivityStoreTime") + ": " + Game.FormatDuration(storeSeconds), 15));
         information.Children.Add(activity);

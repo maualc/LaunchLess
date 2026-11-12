@@ -227,7 +227,7 @@ public sealed partial class ControllerWindow
     private UIElement HomeSourceAndPlaytime(Game game)
     {
         var line = RawText("", 20);
-        var copies = game.Copies.GroupBy(copy => copy.DisplayLabel, StringComparer.Ordinal).Select(group => group.First()).ToArray();
+        var copies = game.SourceCopies.GroupBy(copy => copy.DisplayLabel, StringComparer.Ordinal).Select(group => group.First()).ToArray();
         for (var index = 0; index < copies.Length; index++)
         {
             if (index > 0) line.Inlines.Add(new Run(" · "));
@@ -755,8 +755,14 @@ public sealed partial class ControllerWindow
 
     private StackPanel CreateAchievementSummary(Game game, bool fromHome)
     {
-        var panel = new StackPanel { Margin = new Thickness(0, 18, 0, 4), MaxWidth = fromHome ? 620 : double.PositiveInfinity };
-        var achievementCopies = game.Copies.Where(copy => copy.Store is "Steam" or "Epic").ToArray();
+        var summaryHeight = fromHome ? (Height < 900 ? 80 : 100) : 96;
+        var panel = new StackPanel { Margin = new Thickness(0, 18, 0, 4), MaxWidth = fromHome ? 620 : double.PositiveInfinity, MinHeight = summaryHeight };
+        var achievementCopies = game.SourceCopies.Where(copy => copy.Store is "Steam" or "Epic").ToArray();
+        if (achievementCopies.Length == 0)
+        {
+            panel.Visibility = Visibility.Hidden;
+            return panel;
+        }
         var selector = new ComboBox
         {
             ItemsSource = achievementCopies, DisplayMemberPath = "DisplayLabel", FontSize = 19,
@@ -765,21 +771,16 @@ public sealed partial class ControllerWindow
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleComboBox(selector, UsesModernConsolePresentation && !fromHome);
         panel.Children.Add(selector);
 
-        var card = Button(achievementCopies.Length == 0 ? "Este origen no ofrece logros" : "Cargando logros…", () =>
+        var card = Button("Cargando logros…", () =>
         {
             if (selector.SelectedItem is GameCopy copy) OpenGameAchievements(game, copy, fromHome);
         });
         AutomationProperties.SetName(card, LocalizationService.Format("Abrir logros de {0}", game.Title));
         card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        card.MinHeight = fromHome ? (Height < 900 ? 80 : 100) : 96;
+        card.MinHeight = summaryHeight;
         card.Padding = new Thickness(fromHome && Height >= 900 ? 14 : 8);
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(card, UsesModernConsolePresentation && !fromHome);
         panel.Children.Add(card);
-        if (achievementCopies.Length == 0)
-        {
-            card.IsEnabled = false;
-            return panel;
-        }
 
         var content = new StackPanel();
         var heading = new StackPanel { Orientation = Orientation.Horizontal };
@@ -812,6 +813,8 @@ public sealed partial class ControllerWindow
         async Task SelectCopyAsync(GameCopy copy, bool persist)
         {
             var request = ++selectionGeneration;
+            panel.Visibility = Visibility.Visible;
+            card.Visibility = Visibility.Visible;
             card.Content = content;
             card.IsEnabled = true;
             count.Text = LocalizationService.Format("Cargando logros de {0}…", copy.DisplayLabel);
@@ -825,7 +828,7 @@ public sealed partial class ControllerWindow
             try
             {
                 if (persist) await _store.SetPreferenceAsync(AchievementCopyPreference(gameId), copy.Id.ToString(CultureInfo.InvariantCulture), cancellationToken);
-                await LoadAchievementSummaryAsync(game, copy, card, count, progress, tiers, highlights, !fromHome, fromHome,
+                await LoadAchievementSummaryAsync(game, copy, panel, card, count, progress, tiers, highlights, !fromHome, fromHome,
                     () => request == selectionGeneration && generation == _achievementSummaryGeneration && (fromHome
                         ? _screen == "Inicio" && _detail is null && _focusedGame == gameId
                         : _detail?.Id == gameId), cancellationToken);
@@ -860,36 +863,42 @@ public sealed partial class ControllerWindow
 
     private static string AchievementCopyPreference(long gameId) => $"controller.achievements.copy.{gameId}";
 
-    private async Task LoadAchievementSummaryAsync(Game game, GameCopy copy, Button card, TextBlock count,
+    private async Task LoadAchievementSummaryAsync(Game game, GameCopy copy, StackPanel panel, Button card, TextBlock count,
         ProgressBar progress, TextBlock tiers, StackPanel highlights, bool includeHighlights, bool fromHome,
         Func<bool> isCurrent, CancellationToken cancellationToken)
     {
         var view = await Task.Run(() => _vm.AchievementReads.GetCopyViewAsync(copy.Id, ct: cancellationToken), cancellationToken);
         if (_closed || cancellationToken.IsCancellationRequested || !isCurrent()) return;
-        count.Visibility = Visibility.Visible;
         var verified = view.Achievements.Where(item => item.IsVerified).ToArray();
+        var unavailableStatus = view.Status.Contains("no publica logros", StringComparison.OrdinalIgnoreCase)
+            || view.Status.Contains("no ofrece logros sincronizables", StringComparison.OrdinalIgnoreCase)
+            || view.Status.Contains("no expone el progreso", StringComparison.OrdinalIgnoreCase)
+            || view.Status.Contains("does not publish achievements", StringComparison.OrdinalIgnoreCase)
+            || view.Status.Contains("does not expose progress", StringComparison.OrdinalIgnoreCase);
+        if (verified.Length == 0 || unavailableStatus)
+        {
+            count.Text = string.Empty;
+            card.Visibility = Visibility.Hidden;
+            panel.Visibility = Visibility.Visible;
+            return;
+        }
+
+        panel.Visibility = Visibility.Visible;
+        card.Visibility = Visibility.Visible;
+        count.Visibility = Visibility.Visible;
         var unlocked = verified.Count(item => item.IsUnlocked);
         var known = verified.Count(item => item.State != AchievementState.Unknown);
         var complete = view.CatalogComplete && view.ProgressComplete && verified.Length == view.Achievements.Count
             && verified.Length > 0 && verified.All(item => item.State != AchievementState.Unknown);
 
-        if (view.CatalogComplete && verified.Length == 0)
-            count.Text = LocalizationService.Translate("Este juego no tiene logros publicados.");
-        else if (verified.Length > 0)
-            count.Text = complete
-                ? (unlocked == verified.Length
-                    ? LocalizationService.Format("{0} de {1} · Completado al 100 %", unlocked, verified.Length)
-                    : LocalizationService.Format("{0} de {1} · {2} completado", unlocked, verified.Length,
-                        ((double)unlocked / verified.Length).ToString("P0", CultureInfo.CurrentCulture)))
-                : (known == 0
-                    ? LocalizationService.Format("{0} logros en el catálogo · progreso desconocido", verified.Length)
-                    : LocalizationService.Format("{0} de {1} desbloqueados · progreso incompleto", unlocked, verified.Length));
-        else
-        {
-            var synchronizedStatus = view.Status.Contains("Progreso sincronizado", StringComparison.OrdinalIgnoreCase);
-            count.Text = synchronizedStatus ? "" : LocalizationService.Translate(view.Status);
-            count.Visibility = synchronizedStatus ? Visibility.Collapsed : Visibility.Visible;
-        }
+        count.Text = complete
+            ? (unlocked == verified.Length
+                ? LocalizationService.Format("{0} de {1} · Completado al 100 %", unlocked, verified.Length)
+                : LocalizationService.Format("{0} de {1} · {2} completado", unlocked, verified.Length,
+                    ((double)unlocked / verified.Length).ToString("P0", CultureInfo.CurrentCulture)))
+            : (known == 0
+                ? LocalizationService.Format("{0} logros en el catálogo", verified.Length)
+                : LocalizationService.Format("{0} de {1} desbloqueados · progreso incompleto", unlocked, verified.Length));
 
         progress.Visibility = complete ? Visibility.Visible : Visibility.Collapsed;
         progress.Value = complete ? (double)unlocked / verified.Length : 0;
@@ -1008,11 +1017,11 @@ public sealed partial class ControllerWindow
         _body.Children.Clear();
         var game = _detail!;
         _vm.SelectedGame = game;
-        var available = game.Copies.Where(copy => copy.Store is "Steam" or "Epic").ToArray();
+        var available = game.SourceCopies.Where(copy => copy.Store is "Steam" or "Epic").ToArray();
         var chosen = available.FirstOrDefault(copy => copy.Id == _achievementCopyId)
             ?? available.FirstOrDefault(copy => copy.Store == "Steam")
             ?? available.FirstOrDefault(copy => copy.Store == "Epic")
-            ?? game.Copies.FirstOrDefault();
+            ?? game.SourceCopies.FirstOrDefault();
         if (chosen is not null)
         {
             _achievementCopyId = chosen.Id;

@@ -1076,6 +1076,22 @@ public sealed partial class ControllerWindow
 
     private void BuildLibrarySettings(Panel page)
     {
+        AddSettingsChoice(page, "library-game-visibility",
+            LocalizationService.TranslateKey("ControllerLibraryGameVisibilityTitle"),
+            LocalizationService.TranslateKey("ControllerLibraryGameVisibilityDescription"),
+            LocalizationService.Translate(_libraryCompatibleOnly ? "Compatible con mando" : "Todos los juegos"),
+            "Biblioteca", [("all", "Todos los juegos"), ("compatible", "Compatible con mando")], async value =>
+            {
+                var compatibleOnly = value == "compatible";
+                if (_libraryCompatibleOnly == compatibleOnly) return true;
+                try
+                {
+                    await _store.SetPreferenceAsync(LibraryCompatibleOnlyPreferenceKey, compatibleOnly ? "true" : "false");
+                    _libraryCompatibleOnly = compatibleOnly;
+                    return true;
+                }
+                catch (Exception error) { Fail(error); return false; }
+            }, selectedId: _libraryCompatibleOnly ? "compatible" : "all");
         AddSettingsChoice(page, "library-grid", "Tamaño de las carátulas", "Elige entre ver más juegos o carátulas de mayor tamaño.",
             LocalizationService.Translate(_consoleGridSize switch { "more" => "Más juegos", "large" => "Carátulas grandes", _ => "Equilibrado" }),
             "Biblioteca", [("more", "Más juegos"), ("balanced", "Equilibrado"), ("large", "Carátulas grandes")], async value =>

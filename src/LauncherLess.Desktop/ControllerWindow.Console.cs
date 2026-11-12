@@ -41,11 +41,17 @@ public sealed partial class ControllerWindow
     private readonly Border _consoleFocus = new() { BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(6), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     private readonly Canvas _focusLayer = new() { IsHitTestVisible = false, ClipToBounds = true };
     private FrameworkElement? _focusTarget;
+    private Button? _retainedHomeCoverFocus;
     private FrameworkElement? _focusSizeSnapTarget;
     private Rect _focusRect;
     private Rect _focusClipRect = Rect.Empty;
     private bool _homeCoverFocusFollowActive;
     private long _homeCoverFocusFollowUntil;
+    private bool _homeCoverScrollAnimationActive;
+    private long _homeCoverScrollAnimationStartedAt;
+    private double _homeCoverScrollAnimationStartOffset;
+    private double _homeCoverScrollAnimationCurrentOffset;
+    private double _homeCoverScrollAnimationTargetOffset;
     private bool _consoleFocusUpdateQueued;
     private bool _consoleFocusUpdateAnimateQueued;
     private bool _achievementPage;
@@ -80,7 +86,7 @@ public sealed partial class ControllerWindow
                 }
                 target = VisualTreeHelper.GetParent(target);
             }
-            _focusTarget = null; _consoleFocus.Visibility = Visibility.Collapsed;
+            _focusTarget = null; _retainedHomeCoverFocus = null; _consoleFocus.Visibility = Visibility.Collapsed;
         }), true);
         _root.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, _) => ScheduleConsoleFocusUpdate()), true);
         _root.LayoutUpdated += (_, _) => ScheduleConsoleFocusUpdate();
@@ -122,8 +128,20 @@ public sealed partial class ControllerWindow
             _ambientVisual.Width = _ambientBackground.ActualWidth;
             _ambientVisual.Height = _ambientBackground.ActualHeight;
         };
-        Activated += (_, _) => { UpdateAmbientBackground(); UpdateControllerBrowserActivity(); };
-        Deactivated += (_, _) => { UpdateAmbientBackground(); UpdateControllerBrowserActivity(); };
+        Activated += (_, _) =>
+        {
+            UpdateAmbientBackground();
+            UpdateControllerBrowserActivity();
+            ScheduleConsoleFocusUpdate();
+        };
+        Deactivated += (_, _) =>
+        {
+            _retainedHomeCoverFocus = _modal is null && _screen == "Inicio" && _detail is null
+                && _focusTarget is Button cover && _covers.Contains(cover) ? cover : null;
+            UpdateAmbientBackground();
+            UpdateControllerBrowserActivity();
+            ScheduleConsoleFocusUpdate();
+        };
         StateChanged += (_, _) => { UpdateAmbientBackground(); UpdateControllerBrowserActivity(); };
     }
 
@@ -209,6 +227,7 @@ public sealed partial class ControllerWindow
 
     private void MoveConsoleFocus(FrameworkElement button)
     {
+        _retainedHomeCoverFocus = null;
         _focusTarget = button;
         if (IsSelectorPopupFocus(button)) _focusSizeSnapTarget = button;
         else if (!ReferenceEquals(button, _focusSizeSnapTarget)) _focusSizeSnapTarget = null;
@@ -265,7 +284,12 @@ public sealed partial class ControllerWindow
     {
         if (_modal?.Tag is string modalTag && modalTag == "console-quick-menu")
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
-        if (_focusTarget is not { IsKeyboardFocusWithin: true, IsVisible: true } target || !target.IsDescendantOf(_root))
+        var target = _focusTarget is { IsKeyboardFocusWithin: true, IsVisible: true } focused
+            ? focused
+            : _retainedHomeCoverFocus is { IsVisible: true, IsEnabled: true } retained && retained.IsDescendantOf(_root)
+                ? retained
+                : null;
+        if (target is null || !target.IsDescendantOf(_root))
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
         if (target is ListBox or ScrollViewer or ScrollContentPresenter || ReferenceEquals(target, _inlineSearch))
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
@@ -332,26 +356,141 @@ public sealed partial class ControllerWindow
 
     private void AnimateHomeCoverSelection(Button? selected)
     {
-        if (selected is null) StopHomeCoverFocusFollow();
+        if (selected is null)
+        {
+            StopHomeCoverFocusFollow();
+            StopHomeCoverScrollAnimation();
+        }
         else BeginHomeCoverFocusFollow();
         var selectedIndex = selected is null ? -1 : _covers.IndexOf(selected);
         var zoomSelected = _accessibilitySettings.FocusCoverZoom ? selected : null;
-        var extraWidth = zoomSelected?.ActualWidth * .25 ?? 0;
+        var extraWidth = zoomSelected?.ActualWidth * (HomeCoverSelectionScale - 1) ?? 0;
         var anchor = selected?.RenderTransformOrigin.X ?? 0;
         for (var index = 0; index < _covers.Count; index++)
         {
+            var isSelected = index == selectedIndex;
             var offset = selectedIndex < 0 || index == selectedIndex ? 0
                 : index < selectedIndex ? -extraWidth * anchor : extraWidth * (1 - anchor);
-            AnimateCover(_covers[index], zoomSelected is not null && index == selectedIndex ? 1.25 : 1, offset);
+            AnimateCover(_covers[index], zoomSelected is not null && isSelected ? HomeCoverSelectionScale : 1, offset, HomeCoverTransitionDurationMs);
+            AnimateHomeCoverDimmer(_covers[index], selectedIndex < 0 || isSelected ? 0 : HomeCoverDimOpacity);
         }
+
+        if (selected is not null) QueueHomeCoverPosition(selected);
+    }
+
+    private void AnimateHomeCoverDimmer(Button card, double opacity)
+    {
+        if (!_homeCoverDimmers.TryGetValue(card, out var dimmer)) return;
+        var previous = dimmer.Opacity;
+        dimmer.BeginAnimation(UIElement.OpacityProperty, null);
+        dimmer.Opacity = opacity;
+        if (!MotionEnabled || Math.Abs(previous - opacity) < .001) return;
+        dimmer.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(previous, opacity, TimeSpan.FromMilliseconds(HomeCoverTransitionDurationMs))
+        { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
+    }
+
+    private void QueueHomeCoverPosition(Button selected)
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (_closed || _screen != "Inicio" || _detail is not null
+                || !ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, selected)) return;
+            PositionHomeCoverInRail(selected);
+        }));
+    }
+
+    private void PositionHomeCoverInRail(Button selected)
+    {
+        var scrollViewer = _homeGamesScrollViewer;
+        if (scrollViewer is null || scrollViewer.Content is not Panel row) return;
+        var selectedIndex = _covers.IndexOf(selected);
+        if (selectedIndex < 0) return;
+        if (selectedIndex < HomeCoverSelectedSlot)
+        {
+            AnimateHomeCoverScrollTo(0);
+            return;
+        }
+
+        var selectedCenter = row.Margin.Left;
+        foreach (var card in _covers)
+        {
+            selectedCenter += card.Margin.Left;
+            if (ReferenceEquals(card, selected))
+            {
+                selectedCenter += card.ActualWidth / 2;
+                break;
+            }
+            selectedCenter += card.ActualWidth + card.Margin.Right;
+        }
+
+        var targetCard = _covers[HomeCoverSelectedSlot];
+        var targetCenter = row.Margin.Left + _covers.Take(HomeCoverSelectedSlot)
+            .Sum(card => card.Margin.Left + card.ActualWidth + card.Margin.Right)
+            + targetCard.Margin.Left + targetCard.ActualWidth / 2;
+        AnimateHomeCoverScrollTo(Math.Clamp(selectedCenter - targetCenter, 0, scrollViewer.ScrollableWidth));
+    }
+
+    private void AnimateHomeCoverScrollTo(double targetOffset)
+    {
+        var scrollViewer = _homeGamesScrollViewer;
+        if (scrollViewer is null) return;
+        targetOffset = Math.Clamp(targetOffset, 0, scrollViewer.ScrollableWidth);
+        var currentOffset = _homeCoverScrollAnimationActive
+            ? _homeCoverScrollAnimationCurrentOffset
+            : scrollViewer.HorizontalOffset;
+        if (!MotionEnabled || Math.Abs(targetOffset - currentOffset) < .5)
+        {
+            StopHomeCoverScrollAnimation();
+            _homeCoverScrollAnimationCurrentOffset = targetOffset;
+            scrollViewer.ScrollToHorizontalOffset(targetOffset);
+            return;
+        }
+
+        _homeCoverScrollAnimationStartedAt = Stopwatch.GetTimestamp();
+        _homeCoverScrollAnimationStartOffset = currentOffset;
+        _homeCoverScrollAnimationCurrentOffset = currentOffset;
+        _homeCoverScrollAnimationTargetOffset = targetOffset;
+        if (_homeCoverScrollAnimationActive) return;
+        _homeCoverScrollAnimationActive = true;
+        CompositionTarget.Rendering += HomeCoverScrollAnimation_Rendering;
+    }
+
+    private void HomeCoverScrollAnimation_Rendering(object? sender, EventArgs e)
+    {
+        var scrollViewer = _homeGamesScrollViewer;
+        if (_closed || _screen != "Inicio" || scrollViewer is null)
+        {
+            StopHomeCoverScrollAnimation();
+            return;
+        }
+
+        var elapsed = (Stopwatch.GetTimestamp() - _homeCoverScrollAnimationStartedAt) / (double)Stopwatch.Frequency;
+        var progress = Math.Clamp(elapsed / (HomeCoverTransitionDurationMs / 1000d), 0, 1);
+        var eased = 1 - Math.Pow(1 - progress, 3);
+        _homeCoverScrollAnimationCurrentOffset = _homeCoverScrollAnimationStartOffset
+            + (_homeCoverScrollAnimationTargetOffset - _homeCoverScrollAnimationStartOffset) * eased;
+        scrollViewer.ScrollToHorizontalOffset(_homeCoverScrollAnimationCurrentOffset);
+
+        if (progress < 1) return;
+        _homeCoverScrollAnimationCurrentOffset = _homeCoverScrollAnimationTargetOffset;
+        scrollViewer.ScrollToHorizontalOffset(_homeCoverScrollAnimationCurrentOffset);
+        StopHomeCoverScrollAnimation();
+    }
+
+    private void StopHomeCoverScrollAnimation()
+    {
+        if (!_homeCoverScrollAnimationActive) return;
+        CompositionTarget.Rendering -= HomeCoverScrollAnimation_Rendering;
+        _homeCoverScrollAnimationActive = false;
     }
 
     private void BeginHomeCoverFocusFollow()
     {
-        if (!MotionEnabled || !_accessibilitySettings.FocusCoverZoom) return;
-        // Keep the shared outline attached to the rendered cover while its
-        // 100 ms zoom and neighbor-spacing animations are in flight.
-        _homeCoverFocusFollowUntil = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 140 / 1000;
+        if (!MotionEnabled) return;
+        // Track the focused cover while its zoom, spacing, dimming and rail
+        // movement settle into their new positions.
+        _homeCoverFocusFollowUntil = Stopwatch.GetTimestamp()
+            + Stopwatch.Frequency * HomeCoverTransitionDurationMs / 1000;
         if (_homeCoverFocusFollowActive) return;
         _homeCoverFocusFollowActive = true;
         CompositionTarget.Rendering += HomeCoverFocusFollow_Rendering;
@@ -382,7 +521,7 @@ public sealed partial class ControllerWindow
         _homeCoverFocusFollowActive = false;
     }
 
-    private void AnimateCover(Button card, double scale, double offset = 0)
+    private void AnimateCover(Button card, double scale, double offset = 0, int durationMilliseconds = 100)
     {
         if (card.RenderTransform is not TransformGroup group)
         {
@@ -399,7 +538,7 @@ public sealed partial class ControllerWindow
         {
             var previous = (double)transform.GetValue(property); transform.BeginAnimation(property, null); transform.SetValue(property, value);
             if (!MotionEnabled) return;
-            var animation = new DoubleAnimation(previous, value, TimeSpan.FromMilliseconds(100))
+            var animation = new DoubleAnimation(previous, value, TimeSpan.FromMilliseconds(durationMilliseconds))
             { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
             if (property == ScaleTransform.ScaleYProperty)
                 animation.Completed += (_, _) =>
@@ -417,26 +556,27 @@ public sealed partial class ControllerWindow
     {
         _background.BeginAnimation(OpacityProperty, null);
         if (MotionEnabled && _background.Visibility == Visibility.Visible && _background.Opacity > 0)
-            _background.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, _background.Opacity, TimeSpan.FromMilliseconds(230)) { FillBehavior = FillBehavior.Stop });
+            _background.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, _background.Opacity, TimeSpan.FromMilliseconds(HomeCoverTransitionDurationMs))
+            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
     }
 
     private void AddTrophySummary(Panel panel, FrameworkElement toolbar)
     {
         var summary = new StackPanel { Margin = new Thickness(0, 0, 0, 18) };
-        var hideEmptyOrSynchronized = new HideEmptyOrSynchronizedAchievementStatusConverter();
+        var hideUnavailableAchievementStatus = new HideUnavailableAchievementStatusConverter();
         var count = Text("", 26); count.Margin = new Thickness(0, 4, 0, 6);
         count.SetBinding(TextBlock.TextProperty, new Binding("SelectedAchievementCountLabel"));
-        count.SetBinding(UIElement.VisibilityProperty, new Binding("SelectedAchievementCountLabel") { Converter = hideEmptyOrSynchronized });
+        count.SetBinding(UIElement.VisibilityProperty, new Binding("SelectedAchievementCountLabel") { Converter = hideUnavailableAchievementStatus });
         summary.Children.Add(count);
         var progressLabel = Text("", 20); progressLabel.Margin = new Thickness(0, 0, 0, 10);
         progressLabel.SetBinding(TextBlock.TextProperty, new Binding("SelectedAchievementProgressLabel"));
-        progressLabel.SetBinding(UIElement.VisibilityProperty, new Binding("SelectedAchievementProgressLabel") { Converter = hideEmptyOrSynchronized });
+        progressLabel.SetBinding(UIElement.VisibilityProperty, new Binding("SelectedAchievementProgressLabel") { Converter = hideUnavailableAchievementStatus });
         summary.Children.Add(progressLabel);
         foreach (var (path, size) in new[] { ("SelectedPlatinumLabel", 22), ("SelectedOfficialAwardLabel", 18) })
         {
             var label = Text("", size); label.Margin = new Thickness(0, 0, 0, 6);
             label.SetBinding(TextBlock.TextProperty, new Binding(path));
-            label.SetBinding(UIElement.VisibilityProperty, new Binding(path) { Converter = hideEmptyOrSynchronized });
+            label.SetBinding(UIElement.VisibilityProperty, new Binding(path) { Converter = hideUnavailableAchievementStatus });
             summary.Children.Add(label);
         }
         var progress = new ProgressBar { Maximum = 1, Height = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
@@ -482,12 +622,26 @@ public sealed partial class ControllerWindow
         _unwire.Add(() => { disposed = true; _vm.SelectedAchievements.CollectionChanged -= changed; }); Refresh();
     }
 
-    private sealed class HideEmptyOrSynchronizedAchievementStatusConverter : IValueConverter
+    private sealed class HideUnavailableAchievementStatusConverter : IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
         {
             var text = value?.ToString();
-            return string.IsNullOrWhiteSpace(text) || text.Contains("Progreso sincronizado", StringComparison.OrdinalIgnoreCase)
+            var unavailable = text is not null && (
+                text.Contains("no publica logros", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("no ofrece logros", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("no tiene logros", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("no expone el progreso", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("no están disponibles", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("no estan disponibles", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("progreso desconocido", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("progreso no disponible", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("perfil privado", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("does not publish achievements", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("does not expose progress", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("progress unknown", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("achievements are not available", StringComparison.OrdinalIgnoreCase));
+            return string.IsNullOrWhiteSpace(text) || text.Contains("Progreso sincronizado", StringComparison.OrdinalIgnoreCase) || unavailable
                 ? Visibility.Collapsed : Visibility.Visible;
         }
 

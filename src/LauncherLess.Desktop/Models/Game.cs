@@ -20,6 +20,8 @@ public sealed record Game(
     IReadOnlyList<GameCopy>? AvailableCopies = null)
 {
     public IReadOnlyList<GameCopy> Copies => AvailableCopies ?? [];
+    public IReadOnlyList<GameCopy>? AllCopies { get; init; }
+    public IReadOnlyList<GameCopy> SourceCopies => AllCopies ?? AvailableCopies ?? [];
     public string SidebarGroup => LocalizationService.Translate(IsFavorite ? "Favoritos" : "Todos");
     public string? MetadataCoverPath { get; init; }
     public string? MetadataBackgroundPath { get; init; }
@@ -31,21 +33,21 @@ public sealed record Game(
         ? metadataLogo
         : GameArtworkResolver.SteamLibraryLogo(SteamAppId);
 
-    private string? SteamAppId => Copies.FirstOrDefault(copy => copy.Store == "Steam")?.ExternalId;
+    private string? SteamAppId => SourceCopies.FirstOrDefault(copy => copy.Store == "Steam")?.ExternalId;
 
     public string? IconSource => CoverPath ?? MetadataIconPath
-        ?? Copies.Select(copy => copy.IconUrl).FirstOrDefault(icon => !string.IsNullOrWhiteSpace(icon))
-        ?? MetadataCoverPath ?? Copies.Select(GameArtworkResolver.EpicCover).FirstOrDefault(path=>path is not null);
+        ?? SourceCopies.Select(copy => copy.IconUrl).FirstOrDefault(icon => !string.IsNullOrWhiteSpace(icon))
+        ?? MetadataCoverPath ?? SourceCopies.Select(GameArtworkResolver.EpicCover).FirstOrDefault(path=>path is not null);
 
     public string? ArtworkSource => CoverPath ?? MetadataCoverPath
-        ?? Copies.Select(GameArtworkResolver.EpicCover).FirstOrDefault(path => path is not null)
+        ?? SourceCopies.Select(GameArtworkResolver.EpicCover).FirstOrDefault(path => path is not null)
         ?? GameArtworkResolver.ForSteamApp(SteamAppId, "library_600x900.jpg");
 
     public bool IsEpicArtwork => CoverPath is null && MetadataCoverPath is null
-        && Copies.FirstOrDefault(copy => GameArtworkResolver.EpicCover(copy) is not null)?.Store == "Epic";
+        && SourceCopies.FirstOrDefault(copy => GameArtworkResolver.EpicCover(copy) is not null)?.Store == "Epic";
 
     public IEnumerable<string> HeroArtworkCandidates => new string?[] { MetadataBackgroundPath }
-        .Concat(Copies.Select(GameArtworkResolver.EpicBackground))
+        .Concat(SourceCopies.Select(GameArtworkResolver.EpicBackground))
         .Append(GameArtworkResolver.SteamLibraryHero(SteamAppId))
         .Append(GameArtworkResolver.ForSteamApp(SteamAppId, "library_hero.jpg"))
         .Where(path => !string.IsNullOrWhiteSpace(path))
@@ -53,11 +55,11 @@ public sealed record Game(
 
     public string? HeroArtworkSource => HeroArtworkCandidates.FirstOrDefault();
 
-    public string SourcesLabel => string.Join(" · ", Copies.Select(copy => copy.DisplayLabel).Distinct());
+    public string SourcesLabel => string.Join(" · ", SourceCopies.Select(copy => copy.DisplayLabel).Distinct());
 
-    public string CopiesLabel => Copies.Count > 1 ? LocalizationService.Format("{0} copias disponibles", Copies.Count) : SourcesLabel;
+    public string CopiesLabel => SourceCopies.Count > 1 ? LocalizationService.Format("{0} copias disponibles", SourceCopies.Count) : SourcesLabel;
 
-    public string PlaytimeLabel => PlaytimeSeconds==0 && Copies.Count>0 && Copies.All(c=>c.Store is "Epic" or "GOG" or "Amazon" && c.PlaytimeState=="Unknown") ? LocalizationService.Translate("Horas sin datos") : FormatDuration(PlaytimeSeconds);
+    public string PlaytimeLabel => PlaytimeSeconds==0 && SourceCopies.Count>0 && SourceCopies.All(c=>c.Store is "Epic" or "GOG" or "Amazon" && c.PlaytimeState=="Unknown") ? LocalizationService.Translate("Horas sin datos") : FormatDuration(PlaytimeSeconds);
 
     public string LastPlayedLabel => LastPlayedAtUtc is null
         ? LocalizationService.Translate(PlaytimeSeconds > 0 ? "Última partida no disponible" : "Sin última partida registrada")
@@ -66,15 +68,15 @@ public sealed record Game(
     public string Initials => string.Concat(Title.Split(' ', StringSplitOptions.RemoveEmptyEntries)
         .Take(2).Select(word => char.ToUpperInvariant(word[0])));
 
-    public bool IsInstalled => Copies.Count > 0
-        ? Copies.Any(copy => copy.IsInstalled)
+    public bool IsInstalled => SourceCopies.Count > 0
+        ? SourceCopies.Any(copy => copy.IsInstalled)
         : File.Exists(ExecutablePath);
 
-    public bool HasSteamCopy => Copies.Any(copy => copy.Store == "Steam");
+    public bool HasSteamCopy => SourceCopies.Any(copy => copy.Store == "Steam");
 
     public string AvailabilityLabel => LocalizationService.Translate(IsInstalled
         ? "Instalado en este equipo"
-        : HasSteamCopy ? "Disponible en la biblioteca de Steam" : Copies.Any(copy => copy.Store is "Epic" or "GOG" or "Amazon") ? "Guardado en tu biblioteca · consulta la copia para ver su cuenta" : "No se encuentra el ejecutable");
+        : HasSteamCopy ? "Disponible en la biblioteca de Steam" : SourceCopies.Any(copy => copy.Store is "Epic" or "GOG" or "Amazon") ? "Guardado en tu biblioteca · consulta la copia para ver su cuenta" : "No se encuentra el ejecutable");
 
     public static string FormatDuration(long totalSeconds)
     {

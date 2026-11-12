@@ -4621,4 +4621,6 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="QuickCreateProfile" xml:space="preserve"><value>Crear perfil</value></data>
   <data name="QuickCancel" xml:space="preserve"><value>Cancelar</value></data>
   <data name="QuickProfileNameRequired" xml:space="preserve"><value>Escribe un nombre para el perfil.</value></data>
+  <data name="ControllerLibraryGameVisibilityTitle" xml:space="preserve"><value>Juegos mostrados</value></data>
+  <data name="ControllerLibraryGameVisibilityDescription" xml:space="preserve"><value>Elige si Inicio y Biblioteca muestran todos los juegos o solo los compatibles con mando.</value></data>
 </root>

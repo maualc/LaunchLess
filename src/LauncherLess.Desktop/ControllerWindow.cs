@@ -25,7 +25,10 @@ public sealed partial class ControllerWindow : Window
     private sealed record ControllerViewPosition(string? StableGameId, int PreviousIndex, int Page, double ScrollOffset, ControllerFilter Filter);
     private static readonly string[] NavigationSections =
         ["Inicio", "Biblioteca", "Logros", "Ofertas", "Tiendas", "Descargas", "Capturas", "Navegador"];
-    private const int HomeRecentGameLimit = 11;
+    private const int HomeCoverSelectedSlot = 2;
+    private const int HomeCoverTransitionDurationMs = 240;
+    private const double HomeCoverSelectionScale = 1.25 * 1.05;
+    private const double HomeCoverDimOpacity = .16;
     public string SyncStatus { get; set; } = LocalizationService.Translate("Consulta el estado de sincronización en Conexiones.");
     private readonly LibraryStore _store;
     private readonly MainViewModel _vm;
@@ -61,6 +64,8 @@ public sealed partial class ControllerWindow : Window
     private readonly TextBlock _clock = new() { Foreground = Brushes.White, FontSize = 21, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 0, 12) };
     private readonly FileImageConverter _images = new();
     private readonly List<Button> _covers = [];
+    private readonly Dictionary<Button, Border> _homeCoverDimmers = [];
+    private ScrollViewer? _homeGamesScrollViewer;
     private readonly Dictionary<string, Button> _navButtons = [];
     private GameSaveManagerWindow? _gameSaveWindow;
     private string _lastSignature = "";
@@ -71,7 +76,7 @@ public sealed partial class ControllerWindow : Window
     private long? _focusedGame;
     private int _page, _generation;
     private bool _partial = true, _closed, _launching, _refreshing, _reducedMotion;
-    private bool _libraryCompatibleOnly = true;
+    private bool _libraryCompatibleOnly;
     private bool _startInConsole;
     private bool _returnShortcutEnabled = true;
     private bool _consolePaletteLinked = true;
@@ -93,7 +98,7 @@ public sealed partial class ControllerWindow : Window
     private const string HomeBackgroundPreferenceKey = "controller.background.homeMode";
     private const string LibraryCompatibleOnlyPreferenceKey = "controller.library.compatibleOnly";
     private string _homeBackgroundMode = "game";
-    private bool ControllerCompatibilityFilterForCurrentScreen => _screen != "Biblioteca" || _libraryCompatibleOnly;
+    private bool ControllerCompatibilityFilterForCurrentScreen => _libraryCompatibleOnly;
     private ConsoleAccessibilitySettings _accessibilitySettings = new();
     private MediaSettingsSnapshot _mediaPolicySettings = MediaSettingsSnapshot.Defaults;
     private MediaStorageUsage? _mediaStorageUsage;
@@ -263,7 +268,7 @@ public sealed partial class ControllerWindow : Window
             try
             {
                 _partial = await _store.GetPreferenceAsync("controller.partial") != "false";
-                _libraryCompatibleOnly = await _store.GetPreferenceAsync(LibraryCompatibleOnlyPreferenceKey) != "false";
+                _libraryCompatibleOnly = await _store.GetPreferenceAsync(LibraryCompatibleOnlyPreferenceKey) == "true";
                 _startInConsole = await _store.GetPreferenceAsync("controller.startup") == "true";
                 _returnShortcutEnabled = await _store.GetPreferenceAsync("controller.returnShortcutEnabled") != "false";
                 _input.BackgroundReturnEnabled = _returnShortcutEnabled;
@@ -336,7 +341,7 @@ public sealed partial class ControllerWindow : Window
                 _storefrontView.ControllerContentChanged -= ScheduleAccessibilityAppearance;
                 _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
             }
-            _closed = true; AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; _consoleSimilarGamesPanel = null; _consoleSimilarGamesGameId = null; _consoleNewsPanel = null; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            _closed = true; AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; _consoleSimilarGamesPanel = null; _consoleSimilarGamesGameId = null; _consoleNewsPanel = null; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
@@ -703,7 +708,9 @@ public sealed partial class ControllerWindow : Window
             }
             _games = result.ToList();
             RestorePendingViewPosition();
-            var signature = ControllerCompatibilityFilterForCurrentScreen + "|" + string.Join("|", result.Select(g => $"{g.Id}:{g.Title}:{g.IsFavorite}:{g.PlaytimeSeconds}:{string.Join(',', g.Copies.Select(c => c.Id + c.InstallState))}"));
+            var signature = ControllerCompatibilityFilterForCurrentScreen + "|" + string.Join("|", result.Select(g =>
+                $"{g.Id}:{g.Title}:{g.IsFavorite}:{g.PlaytimeSeconds}:{g.ArtworkSource}:{g.IconSource}:{g.HeroArtworkSource}:{g.LogoSource}:"
+                + string.Join(',', g.SourceCopies.Select(c => $"{c.Id}:{c.InstallState}:{c.IconUrl}:{c.CoverCachePath}:{c.BackgroundCachePath}"))));
             if (_games.Count > 0 && signature == _lastSignature && _body.Children.Count > 0) return;
             _lastSignature = signature;
             Render();
@@ -776,20 +783,13 @@ public sealed partial class ControllerWindow : Window
     }
 
     private static List<Game> OrderVisibleHomeGames(IEnumerable<Game> games)
-    {
-        var ordered = OrderHomeGames(games).ToArray();
-        var recent = ordered.Take(HomeRecentGameLimit).ToArray();
-        var recentIds = recent.Select(game => game.Id).ToHashSet();
-        return recent.Concat(ordered.Where(game => !recentIds.Contains(game.Id)
-                && game.Copies.Any(copy => copy.Store == "Steam" && !copy.IsRetired)))
-            .ToList();
-    }
+        => OrderHomeGames(games).ToList();
 
     private static IOrderedEnumerable<Game> OrderHomeGames(IEnumerable<Game> games) => games
-        .OrderByDescending(game => game.IsFavorite)
-        .ThenByDescending(game => game.LastPlayedAtUtc.HasValue)
+        .OrderByDescending(game => game.Copies.Count > 0)
+        .ThenByDescending(game => game.IsFavorite)
+        .ThenBy(game => game.LastPlayedAtUtc is null)
         .ThenByDescending(game => game.LastPlayedAtUtc)
-        .ThenByDescending(game => game.PlaytimeSeconds)
         .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase);
 
     private void ScheduleAccessibilityAppearance()
@@ -808,7 +808,7 @@ public sealed partial class ControllerWindow : Window
         _libraryPager.HorizontalAlignment = HorizontalAlignment.Right;
         _bodyScroll.VerticalScrollBarVisibility = _screen == "Biblioteca" ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden;
         ApplyConsoleShellPresentation();
-        ClearBindings(); _body.Children.Clear(); _covers.Clear(); _consoleNewsPanel = null;
+        ClearBindings(); _body.Children.Clear(); _covers.Clear(); _homeCoverDimmers.Clear(); StopHomeCoverScrollAnimation(); _homeGamesScrollViewer = null; _consoleNewsPanel = null;
         _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
         _utilities.Visibility = _screen == "Ofertas" ? Visibility.Collapsed : Visibility.Visible;
         _bodyScroll.Visibility = _screen is "Ofertas" or "Navegador" or "Tiendas" ? Visibility.Collapsed : Visibility.Visible;
@@ -906,9 +906,9 @@ public sealed partial class ControllerWindow : Window
             else FocusFirst(_body);
             return;
         }
-        // Only materialize one viewport-sized page; stable IDs preserve focus across pages.
+        // Home keeps its full horizontal rail; the library materializes one page at a time.
         var homeCoverBase = Math.Clamp(Width * .066, 84, 130) * 1.1;
-        var coverExpansion = home ? homeCoverBase * .25 : 0;
+        var coverExpansion = home ? homeCoverBase * (HomeCoverSelectionScale - 1) : 0;
         Panel row = _screen == "Inicio" ? new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10 + coverExpansion, 12, 10 + coverExpansion, 12 + coverExpansion) } : new UniformGrid { Columns = LibraryColumns, Rows = LibraryRows, Margin = new Thickness(8, 5, 8, 15) };
         foreach (var game in games.Skip(_page * pageSize).Take(pageSize))
         {
@@ -930,6 +930,12 @@ public sealed partial class ControllerWindow : Window
             art.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
             var initials = RawText(game.Initials, 40); initials.HorizontalAlignment = HorizontalAlignment.Center; initials.VerticalAlignment = VerticalAlignment.Center; art.Children.Add(initials);
             art.Children.Add(new Image { Source = _images.Convert(game.ArtworkSource!, typeof(ImageSource), 320, System.Globalization.CultureInfo.CurrentCulture) as ImageSource, Stretch = Stretch.UniformToFill });
+            Border? homeCoverDimmer = null;
+            if (home)
+            {
+                homeCoverDimmer = new Border { Background = Brushes.Black, Opacity = 0, IsHitTestVisible = false };
+                art.Children.Add(homeCoverDimmer);
+            }
             if (cardLayout is null) cardContent.Children.Add(art);
             else { Grid.SetRow(art, 0); cardLayout.Children.Add(art); }
             if (!home)
@@ -944,11 +950,9 @@ public sealed partial class ControllerWindow : Window
                 Grid.SetRow(metadata, 2); cardLayout.Children.Add(metadata);
             }
             card.Content = cardContent;
-            card.GotKeyboardFocus += (_, _) =>
-            {
-                if (home) card.BringIntoView();
-                Preview(game);
-            };
+            if (homeCoverDimmer is not null) _homeCoverDimmers[card] = homeCoverDimmer;
+            if (home) card.RequestBringIntoView += (_, e) => e.Handled = true;
+            card.GotKeyboardFocus += (_, _) => Preview(game);
             var column = home ? _covers.Count : _covers.Count % LibraryColumns;
             var columns = home ? Math.Min(pageSize, games.Count) : LibraryColumns;
             card.RenderTransformOrigin = new Point(column == 0 ? 0 : column == columns - 1 ? 1 : .5, 0);
@@ -972,7 +976,11 @@ public sealed partial class ControllerWindow : Window
             };
             row.Children.Add(card); _covers.Add(card);
         }
-        if (_screen == "Inicio") _body.Children.Add(new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        if (_screen == "Inicio")
+        {
+            _homeGamesScrollViewer = new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            _body.Children.Add(_homeGamesScrollViewer);
+        }
         else if (libraryLayout is not null) { Grid.SetRow(row, libraryCardsRow); libraryLayout.Children.Add(row); }
         else _body.Children.Add(row);
         if (home)
@@ -986,7 +994,10 @@ public sealed partial class ControllerWindow : Window
             AddConsoleNewsBand();
         }
         var chosen = _covers.FirstOrDefault(c => (long)c.Tag == _focusedGame) ?? _covers[0];
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (!_closed && _modal is null) chosen.Focus(); }));
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (!_closed && _modal is null && _pendingViewPosition is null) chosen.Focus();
+        }));
     }
 
     private Button RenderLibraryPager(int gameCount, int pageCount)
@@ -1019,7 +1030,7 @@ public sealed partial class ControllerWindow : Window
     private void Preview(Game game)
     {
         var homePreview = _screen == "Inicio" && _detail is null;
-        var steamCopy = game.Copies.FirstOrDefault(copy => copy.Store == "Steam");
+        var steamCopy = game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam");
         if (homePreview && _focusedGame == game.Id && _steamTrailerPreviewGame?.Id == game.Id
             && _steamTrailerPreviewCopy?.Id == steamCopy?.Id) return;
 
@@ -1568,6 +1579,8 @@ public sealed partial class ControllerWindow : Window
         if (_modal is null && action == ControllerAction.Up && ReturnHomeScreenshotFocusToActions(focused)) return;
         if (_modal is null && (action is ControllerAction.Left or ControllerAction.Right)
             && MoveHomeScreenshotFocus(focused, action == ControllerAction.Right)) return;
+        if (_modal is null && (action is ControllerAction.Left or ControllerAction.Right)
+            && MoveHomeCoverFocus(focused, action == ControllerAction.Right)) return;
         if (_modal is null && _screen == "Perfil" && HandleConsoleProfileDirectionalInput(focused, action)) return;
         if (_modal is null && focused is Button { Tag: long } cover && _screen == "Biblioteca" && action is ControllerAction.Left or ControllerAction.Right)
         {
@@ -1641,11 +1654,32 @@ public sealed partial class ControllerWindow : Window
         if (System.Windows.Input.Keyboard.FocusedElement is not Button focused) return;
         if (action == ControllerAction.Up) return;
         if (action == ControllerAction.Down)
-        { if (_screen == "Navegador") { _browserToolbarMode = true; FocusBrowserToolbar(); }
-          else FocusFirst(_screen == "Tiendas" ? _storefrontRoot : _screen == "Ofertas" ? _storeRoot : _body); return; }
+        {
+            if (_screen == "Navegador") { _browserToolbarMode = true; FocusBrowserToolbar(); }
+            else if (_screen == "Inicio" && _detail is null && _focusedGame is { } gameId
+                && _covers.FirstOrDefault(cover => cover.Tag is long id && id == gameId && cover.IsEnabled && cover.IsVisible) is { } selectedCover)
+            {
+                selectedCover.Focus();
+                BringConsoleFocusIntoView(selectedCover);
+            }
+            else FocusFirst(_screen == "Tiendas" ? _storefrontRoot : _screen == "Ofertas" ? _storeRoot : _body);
+            return;
+        }
         var navigation = _navigationOrder.Select(name => _navButtons[name]).Concat(_utilities.Children.OfType<Button>()).Where(button => button.IsVisible && button.IsEnabled).ToArray();
         var index = Array.IndexOf(navigation, focused);
         if (index >= 0) navigation[(index + (action == ControllerAction.Left ? navigation.Length - 1 : 1)) % navigation.Length].Focus();
+    }
+
+    private bool MoveHomeCoverFocus(FrameworkElement? focused, bool forward)
+    {
+        if (_screen != "Inicio" || _detail is not null || focused is not Button cover) return false;
+        var index = _covers.IndexOf(cover);
+        if (index < 0) return false;
+
+        var nextIndex = index + (forward ? 1 : -1);
+        if (nextIndex >= 0 && nextIndex < _covers.Count && _covers[nextIndex].Focus())
+            BringConsoleFocusIntoView(_covers[nextIndex]);
+        return true;
     }
 
     private void ApplyNavigationOrder(IReadOnlyList<string> order)

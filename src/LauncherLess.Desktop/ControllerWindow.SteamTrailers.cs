@@ -13,6 +13,7 @@ public sealed partial class ControllerWindow
     private CancellationTokenSource? _steamTrailerPreviewCancellation;
     private Game? _steamTrailerPreviewGame;
     private GameCopy? _steamTrailerPreviewCopy;
+    private long? _steamTrailerPreviewSelectionCopyId;
     private Border? _detailTrailerHost;
     private int _steamTrailerPreviewGeneration;
 
@@ -41,18 +42,20 @@ public sealed partial class ControllerWindow
 
     private void ScheduleSteamTrailerPreview(Game game, GameCopy? copy)
     {
+        var selectionCopyId = copy?.Id;
         var sameSelection = _steamTrailerPreviewGame?.Id == game.Id
-            && _steamTrailerPreviewCopy?.Id == copy?.Id;
+            && _steamTrailerPreviewSelectionCopyId == selectionCopyId;
         CancelSteamTrailerPreview(stopAnyTrailer: !sameSelection);
         if (_closed) return;
 
-        var hasSteamCopy = game.Copies.Any(item => !item.IsRetired
+        var steamCopy = game.SourceCopies.FirstOrDefault(item => !item.IsRetired
             && string.Equals(item.Store, "Steam", StringComparison.Ordinal));
-        if (_detail is not null && !hasSteamCopy)
+        if (_detail is not null && steamCopy is null)
         {
             if (_mediaGalleryService is null || _youtubeTrailerEmbed is null) return;
             _steamTrailerPreviewGame = game;
             _steamTrailerPreviewCopy = copy;
+            _steamTrailerPreviewSelectionCopyId = selectionCopyId;
             var generation = _steamTrailerPreviewGeneration;
             var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_discoveryCancellation.Token);
             _steamTrailerPreviewCancellation = cancellation;
@@ -61,10 +64,11 @@ public sealed partial class ControllerWindow
             return;
         }
 
-        if (_steamTrailerPlayback is null || copy is null || _detail is null && _screen != "Inicio"
-            || !string.Equals(copy.Store, "Steam", StringComparison.Ordinal)) return;
+        var trailerCopy = steamCopy ?? (copy?.Store == "Steam" ? copy : null);
+        if (_steamTrailerPlayback is null || trailerCopy is null || _detail is null && _screen != "Inicio") return;
         _steamTrailerPreviewGame = game;
-        _steamTrailerPreviewCopy = copy;
+        _steamTrailerPreviewCopy = trailerCopy;
+        _steamTrailerPreviewSelectionCopyId = selectionCopyId;
         _steamTrailerPreviewTimer.Stop();
         if (_detail is not null)
         {
@@ -86,6 +90,7 @@ public sealed partial class ControllerWindow
         _steamTrailerPreviewCancellation = null;
         _steamTrailerPreviewGame = null;
         _steamTrailerPreviewCopy = null;
+        _steamTrailerPreviewSelectionCopyId = null;
         try { cancellation?.Cancel(); } catch (ObjectDisposedException) { }
         _steamTrailerPlayback?.StopTrailerStream(previewOnly: !stopAnyTrailer);
         _youtubeTrailerEmbed?.Stop();
@@ -95,7 +100,7 @@ public sealed partial class ControllerWindow
         CancellationToken cancellationToken)
     {
         bool IsStillSelected() => generation == _steamTrailerPreviewGeneration && _detail?.Id == game.Id
-            && _detailPlayCopyId == copy?.Id && _screen is "Inicio" or "Biblioteca";
+            && _detailPlayCopyId == _steamTrailerPreviewSelectionCopyId && _screen is "Inicio" or "Biblioteca";
         try
         {
             var embed = _youtubeTrailerEmbed;
@@ -158,7 +163,7 @@ public sealed partial class ControllerWindow
             || _steamTrailerPreviewGame is not { } game || _steamTrailerPreviewCopy is not { } copy) return;
         var generation = _steamTrailerPreviewGeneration;
         bool IsStillSelected() => generation == _steamTrailerPreviewGeneration && (_detail is not null
-            ? _detail.Id == game.Id && _detailPlayCopyId == copy.Id
+            ? _detail.Id == game.Id && _detailPlayCopyId == _steamTrailerPreviewSelectionCopyId
             : _screen == "Inicio" && _focusedGame == game.Id);
         try
         {
