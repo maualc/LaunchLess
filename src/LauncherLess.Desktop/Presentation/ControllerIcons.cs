@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Media;
 using System.Windows.Shapes;
 
@@ -55,7 +55,7 @@ public static class ControllerIcons
                 "Desktop" => "M2,3 H22 V17 H2 Z M8,21 H16 M12,17 V21",
                 "Power" => "M12,2 V12 M6,5 A9,9 0 1 0 18,5",
                 "Sound" => "M3,9 H7 L12,5 V19 L7,15 H3 Z M16,9 C18,10 18,14 16,15 M18,6 C22,9 22,15 18,18",
-                "Switch Profile" => "M16,6 A5,5 0 1 1 6,6 A5,5 0 1 1 16,6 M1,23 C1,12 21,12 21,23 M17,3 H23 M20,0 V6",
+                "Switch Profile" => "M3,7 H21 M17,3 L21,7 L17,11 M21,17 H3 M7,13 L3,17 L7,21",
                 "Shutdown" => "M12,2 V12 M6,5 A9,9 0 1 0 18,5",
                 "Sleep" => "M18,3 A9,9 0 1 0 21,18 A8,8 0 0 1 18,3 Z",
                 "Restart" => "M22,6 V1 M22,6 H17 M21,6 A10,10 0 1 0 22,12",

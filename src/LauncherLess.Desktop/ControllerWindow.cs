@@ -1680,7 +1680,8 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Up && IsNavigationButton(next) && _modal is null) { FocusCurrentSection(); return; }
         if (action == ControllerAction.Up && _modal is null && focused is not null && IsInside(focused, _contentHost)
             && (next is null || !IsInside(next, _contentHost))) { FocusCurrentSection(); return; }
-        if (_modal is not null && action is ControllerAction.Up or ControllerAction.Down)
+        if (_modal is not null && !Equals(_quickProfileCreationLayer?.Tag, "quick-profile-create")
+            && action is ControllerAction.Up or ControllerAction.Down)
         {
             var controls = Descendants(_modal).OfType<Control>().Where(c => c.Focusable && c.IsEnabled && c.IsVisible && c is ButtonBase or ComboBox or TextBox or Slider or ListBox).ToList();
             var index = controls.FindIndex(c => c == focused);

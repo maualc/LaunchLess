@@ -134,32 +134,36 @@ public sealed partial class ControllerWindow
 
     private void AddProfileNameKeyboard(Panel container, TextBox name)
     {
-        var keys = new UniformGrid { Columns = 10, Margin = new Thickness(0, 0, 0, 12) };
-        foreach (var character in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+        var keys = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+        for (var column = 0; column < 10; column++) keys.ColumnDefinitions.Add(new ColumnDefinition());
+        for (var row = 0; row < 5; row++) keys.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        void AddKey(string label, int row, int column, int span, Action action, string? icon = null)
         {
-            var letter = character.ToString();
-            var key = RawButton(letter, () =>
-            {
-                if (name.Text.Length < name.MaxLength) name.Text += letter;
-                name.CaretIndex = name.Text.Length;
-            });
+            var key = RawButton(label, action);
             key.Tag = "console-profile-name-key";
-            key.MinHeight = 46;
-            key.Margin = new Thickness(3);
-            key.Padding = new Thickness(2);
-            keys.Children.Add(key);
+            key.MinHeight = 46; key.Margin = new Thickness(3); key.Padding = new Thickness(2);
+            if (icon is not null)
+            {
+                var glyph = ControllerIcons.Create(icon, 24);
+                glyph.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
+                key.Content = glyph;
+                AutomationProperties.SetName(key, label);
+            }
+            Grid.SetRow(key, row); Grid.SetColumn(key, column); Grid.SetColumnSpan(key, span); keys.Children.Add(key);
         }
+        const string characters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        for (var i = 0; i < characters.Length; i++)
+        {
+            var letter = characters[i].ToString();
+            var row = i / 10; var column = i % 10;
+            if (row == 3) column += 2;
+            AddKey(letter, row, column, 1, () => { if (name.Text.Length < name.MaxLength) name.Text += letter; name.CaretIndex = name.Text.Length; });
+        }
+        AddKey(LocalizationService.TranslateKey("ConsoleKeyboardSpace"), 4, 2, 4,
+            () => { if (name.Text.Length < name.MaxLength) name.Text += " "; }, "Espacio");
+        AddKey(LocalizationService.TranslateKey("ConsoleKeyboardBackspace"), 4, 6, 2,
+            () => { if (name.Text.Length > 0) name.Text = name.Text[..^1]; }, "Borrar");
         container.Children.Add(keys);
-        var controls = new WrapPanel { Margin = new Thickness(3, 0, 0, 12) };
-        controls.Children.Add(RawButton(LocalizationService.TranslateKey("ConsoleKeyboardSpace"), () =>
-        {
-            if (name.Text.Length < name.MaxLength) name.Text += " ";
-        }));
-        controls.Children.Add(RawButton(LocalizationService.TranslateKey("ConsoleKeyboardBackspace"), () =>
-        {
-            if (name.Text.Length > 0) name.Text = name.Text[..^1];
-        }));
-        container.Children.Add(controls);
     }
 
     private Func<BitmapSource?> AddConsoleAvatarPicker(StackPanel content, LocalProfileInfo? editing)
@@ -170,38 +174,17 @@ public sealed partial class ControllerWindow
         content.Children.Add(heading);
         var choices = new UniformGrid { Columns = 6 };
         Button? selectedButton = null;
-        foreach (var style in ConsoleAvatarStyles)
-        foreach (var seed in ConsoleAvatarSeeds)
+        void SelectAvatar(Button button)
         {
-            var bitmap = new BitmapImage(new Uri($"pack://application:,,,/Assets/Avatars/{style}-{seed}.png"));
-            bitmap.Freeze();
-            var button = RawButton(style + " · " + seed, () => { });
-            button.MinHeight = 76;
-            button.Margin = new Thickness(4);
-            button.Padding = new Thickness(6);
-            button.Content = new System.Windows.Shapes.Ellipse { Width = 64, Height = 64,
-                Fill = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill } };
-            button.Click += (_, _) =>
-            {
-                if (selectedButton is not null) selectedButton.BorderThickness = new Thickness(0);
-                selected = bitmap;
-                selectedButton = button;
-                button.SetResourceReference(BorderBrushProperty, "AccentBrush");
-                button.BorderThickness = new Thickness(3);
-            };
-            choices.Children.Add(button);
-            if (editing is null && selected is null)
-            {
-                selected = bitmap; selectedButton = button;
-                button.SetResourceReference(BorderBrushProperty, "AccentBrush");
-                button.BorderThickness = new Thickness(3);
-            }
+            if (selectedButton?.Content is System.Windows.Shapes.Ellipse previous) { previous.Stroke = Brushes.Transparent; previous.StrokeThickness = 0; }
+            if (selectedButton?.Content is Border previousBorder) { previousBorder.BorderThickness = new Thickness(0); }
+            selectedButton = button;
+            if (button.Content is System.Windows.Shapes.Ellipse ellipse) { ellipse.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "AccentBrush"); ellipse.StrokeThickness = 3; }
+            if (button.Content is Border border) { border.SetResourceReference(Border.BorderBrushProperty, "AccentBrush"); border.BorderThickness = new Thickness(3); }
         }
-        var scroll = new ScrollViewer { Content = choices, MaxHeight = Math.Clamp(Height * .32, 150, 280),
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        content.Children.Add(scroll);
         var ownStatus = QuickMenuText("", 16);
-        content.Children.Add(Button(LocalizationService.TranslateKey("ConsoleOwnAvatar"), () =>
+        Button? own = null;
+        own = RawButton(LocalizationService.TranslateKey("ConsoleOwnAvatar"), () =>
         {
             var picker = new Microsoft.Win32.OpenFileDialog { Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif", CheckFileExists = true };
             if (picker.ShowDialog(this) != true) return;
@@ -210,11 +193,45 @@ public sealed partial class ControllerWindow
                 if (new FileInfo(picker.FileName).Length > AvatarInputLimitBytes)
                     throw new InvalidOperationException(LocalizationService.TranslateKey("ConsoleAvatarTooLarge"));
                 selected = DecodeProfileImage(picker.FileName);
-                if (selectedButton is not null) selectedButton.BorderThickness = new Thickness(0);
+                if (own is not null) SelectAvatar(own);
                 ownStatus.Text = Path.GetFileName(picker.FileName);
             }
             catch (Exception error) { ownStatus.Text = LocalizationService.Translate(error.Message); }
-        }, translate: false));
+        });
+        own.Tag = "console-avatar-choice"; own.MinHeight = 76; own.Margin = new Thickness(4); own.Padding = new Thickness(6);
+        own.SetResourceReference(StyleProperty, "ConsoleQuickMenuButton");
+        var addIcon = ControllerIcons.Create("Add profile", 36);
+        addIcon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
+        own.Content = new Border { Tag = "console-profile-avatar", Width = 64, Height = 64, CornerRadius = new CornerRadius(32), Child = addIcon };
+        choices.Children.Add(own);
+        foreach (var style in ConsoleAvatarStyles)
+        foreach (var seed in ConsoleAvatarSeeds)
+        {
+            var bitmap = new BitmapImage(new Uri($"pack://application:,,,/Assets/Avatars/{style}-{seed}.png"));
+            bitmap.Freeze();
+            var button = RawButton(style + " · " + seed, () => { });
+            button.Tag = "console-avatar-choice";
+            button.MinHeight = 76;
+            button.Margin = new Thickness(4);
+            button.Padding = new Thickness(6);
+            button.SetResourceReference(StyleProperty, "ConsoleQuickMenuButton");
+            button.Content = new System.Windows.Shapes.Ellipse { Tag = "console-profile-avatar", Width = 64, Height = 64,
+                Fill = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill } };
+            button.Click += (_, _) =>
+            {
+                selected = bitmap;
+                SelectAvatar(button);
+            };
+            choices.Children.Add(button);
+            if (editing is null && selected is null)
+            {
+                selected = bitmap;
+                SelectAvatar(button);
+            }
+        }
+        var scroll = new ScrollViewer { Content = choices, MaxHeight = Math.Clamp(Height * .32, 150, 280),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        content.Children.Add(scroll);
         content.Children.Add(ownStatus);
         return () => selected;
     }

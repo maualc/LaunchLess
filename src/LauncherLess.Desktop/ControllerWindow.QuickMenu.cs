@@ -86,7 +86,7 @@ public sealed partial class ControllerWindow
         var railWidth = Math.Clamp(_root.ActualWidth / 14, 96, 128);
         var railRight = Math.Max(18, _root.ActualWidth - menuButtonBounds.Left - menuButtonBounds.Width / 2 - railWidth / 2);
         var railHeight = Math.Max(1, _root.ActualHeight - railTop - railBottom);
-        var itemHeight = railHeight / 6;
+        var itemHeight = railHeight / 7;
         var rail = new StackPanel
         {
             Orientation = Orientation.Vertical,
@@ -102,6 +102,7 @@ public sealed partial class ControllerWindow
         AddRailButton("QuickDesktop", "Desktop", () => { Dismiss(); Close(); });
         _quickMenuPowerButton = AddRailButton("QuickPower", "Power", () => ToggleQuickMenuPanel(QuickMenuPanel.Power));
         _quickMenuSoundButton = AddRailButton("QuickSound", "Sound", () => ToggleQuickMenuPanel(QuickMenuPanel.Sound));
+        AddRailButton("ConsoleEditProfile", "Editar", () => _ = Safe(EditActiveProfileFromQuickMenuAsync));
         AddRailButton("QuickSwitchProfile", "Switch Profile", () => _ = Safe(OpenQuickProfileSelectorAsync));
 
         overlay.Children.Add(rail);
@@ -142,8 +143,20 @@ public sealed partial class ControllerWindow
             button.BorderBrush = Brushes.Transparent;
             button.BorderThickness = new Thickness(0);
             button.FocusVisualStyle = null;
-            var path = ControllerIcons.Create(icon, 28);
-            path.SetBinding(Shape.StrokeProperty, new Binding(nameof(Foreground)) { Source = button });
+            UIElement iconContent;
+            if (resourceKey == "QuickProfile")
+            {
+                var avatar = new Grid { Width = 32, Height = 32 };
+                ProfileAvatarIcon.SetImage(avatar, null);
+                _ = ProfileAvatarIcon.RefreshAsync(avatar, _store);
+                iconContent = avatar;
+            }
+            else
+            {
+                var path = ControllerIcons.Create(icon, 28);
+                path.SetBinding(Shape.StrokeProperty, new Binding(nameof(Foreground)) { Source = button });
+                iconContent = path;
+            }
             var ring = new Border
             {
                 Width = ringSize,
@@ -154,7 +167,7 @@ public sealed partial class ControllerWindow
                 Background = Brushes.Transparent,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-                Child = path,
+                Child = iconContent,
                 RenderTransformOrigin = new Point(.5, .5),
                 RenderTransform = new ScaleTransform(1, 1)
             };
@@ -494,6 +507,14 @@ public sealed partial class ControllerWindow
         return label;
     }
 
+    private async Task EditActiveProfileFromQuickMenuAsync()
+    {
+        var profile = await _store.GetActiveLocalProfileAsync();
+        await OpenQuickProfileSelectorAsync();
+        if (!_closed && _modal?.Tag is string tag && tag == "console-profile-switcher")
+            ShowQuickProfileCreationDialog(profile);
+    }
+
     private async Task OpenQuickProfileSelectorAsync()
     {
         var returnFocus = _quickMenuButton;
@@ -753,8 +774,12 @@ public sealed partial class ControllerWindow
         if (_quickMenuOverlay is not null) return;
         var overlay = _modal as Grid;
         if (overlay is null) return;
-        var layer = new Grid { Tag = "quick-profile-create" };
-        var dimmer = new Border { Background = new SolidColorBrush(Color.FromArgb(152, 0, 0, 0)) };
+        var layer = new Grid { Tag = "quick-profile-create", Background = Brushes.Black };
+        var stars = new ConsoleAmbientBackground { StyleId = "black-stars", ParticleDensity = 1, IsHitTestVisible = false };
+        layer.Children.Add(stars);
+        layer.Unloaded += (_, _) => stars.Dispose();
+        stars.SetPlaybackEnabled(_accessibilitySettings.AnimateBackground && MotionEnabled);
+        var dimmer = new Border { Background = Brushes.Transparent };
         dimmer.MouseLeftButtonDown += (_, e) =>
         {
             if (ReferenceEquals(e.OriginalSource, dimmer)) { CloseQuickProfileCreationDialog(); e.Handled = true; }
@@ -766,8 +791,10 @@ public sealed partial class ControllerWindow
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch
         };
-        panel.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
+        panel.Background = Brushes.Transparent;
         var layout = new Grid();
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var content = new StackPanel { Margin = new Thickness(0, 0, 24, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -785,21 +812,14 @@ public sealed partial class ControllerWindow
         _quickProfileNameInput.Text = editing?.Name ?? "";
         content.Children.Add(_quickProfileNameInput);
         AddProfileNameKeyboard(content, _quickProfileNameInput);
-        var achievementTitle = QuickMenuText(LocalizationService.Translate("Logros"), 30);
-        achievementTitle.Margin = new Thickness(0, 0, 0, 12);
-        right.Children.Add(achievementTitle);
-        var achievementDescription = QuickMenuText(LocalizationService.TranslateKey("ConsoleProfileAchievementsDescription"), 18);
-        achievementDescription.TextWrapping = TextWrapping.Wrap;
-        achievementDescription.Margin = new Thickness(0, 0, 0, 24);
-        right.Children.Add(achievementDescription);
         var avatarSelection = AddConsoleAvatarPicker(right, editing);
         var status = QuickMenuText("", 16);
         status.TextWrapping = TextWrapping.Wrap;
         status.Margin = new Thickness(0, 0, 0, 10);
         content.Children.Add(status);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 20, 0, 8) };
         var cancel = RawButton(LocalizationService.TranslateKey("QuickCancel"), CloseQuickProfileCreationDialog);
-        cancel.MinHeight = 54;
+        cancel.MinHeight = 60; cancel.Height = 60; cancel.MinWidth = 180;
         cancel.Margin = new Thickness(0, 0, 10, 0);
         cancel.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDetailButton");
         actions.Children.Add(cancel);
@@ -833,10 +853,12 @@ public sealed partial class ControllerWindow
                 _quickProfileCreateButton.IsEnabled = true;
             }
         }));
-        _quickProfileCreateButton.MinHeight = 54;
+        _quickProfileCreateButton.MinHeight = 60; _quickProfileCreateButton.Height = 60; _quickProfileCreateButton.MinWidth = 180;
         _quickProfileCreateButton.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDetailButton");
         actions.Children.Add(_quickProfileCreateButton);
-        content.Children.Add(actions);
+        Grid.SetRow(actions, 1);
+        Grid.SetColumnSpan(actions, 2);
+        layout.Children.Add(actions);
         panel.Child = layout;
         layer.Children.Add(panel);
         foreach (UIElement sibling in overlay.Children) sibling.IsEnabled = false;

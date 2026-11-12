@@ -275,7 +275,7 @@ public sealed partial class ControllerWindow
     private Rect GetConsoleFocusBounds(FrameworkElement target)
     {
         var outlineTarget = target;
-        if (target.Tag is string profileTag && profileTag.StartsWith("quick-profile-", StringComparison.Ordinal))
+        if (target.Tag is string profileTag && (profileTag.StartsWith("quick-profile-", StringComparison.Ordinal) || profileTag == "console-avatar-choice"))
             outlineTarget = Descendants(target).OfType<FrameworkElement>()
                 .FirstOrDefault(element => Equals(element.Tag, "console-profile-avatar")) ?? target;
         var rect = outlineTarget.TransformToAncestor(_root).TransformBounds(new Rect(outlineTarget.RenderSize));
@@ -303,7 +303,7 @@ public sealed partial class ControllerWindow
         var rect = GetConsoleFocusBounds(target);
         _consoleFocus.CornerRadius = (string.Equals(target.Tag as string, "console-home-favorite", StringComparison.Ordinal)
             || target.Tag is string profileActionTag && (profileActionTag.StartsWith("console-profile-action:", StringComparison.Ordinal)
-                || profileActionTag.StartsWith("quick-profile-", StringComparison.Ordinal)))
+                || profileActionTag.StartsWith("quick-profile-", StringComparison.Ordinal) || profileActionTag == "console-avatar-choice"))
             ? new CornerRadius(Math.Min(rect.Width, rect.Height) / 2)
             : UsesModernConsoleFocusPresentation ? new CornerRadius(0) : new CornerRadius(6);
         var visibleRect = GetVisibleFocusOutlineBounds(target, rect);
