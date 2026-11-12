@@ -24,7 +24,7 @@ public sealed partial class ControllerWindow : Window
 {
     private sealed record ControllerViewPosition(string? StableGameId, int PreviousIndex, int Page, double ScrollOffset, ControllerFilter Filter);
     private static readonly string[] NavigationSections =
-        ["Inicio", "Biblioteca", "Logros", "Ofertas", "Tiendas", "Descargas", "Capturas", "Navegador", "Perfil", "Ajustes"];
+        ["Inicio", "Biblioteca", "Logros", "Ofertas", "Tiendas", "Descargas", "Capturas", "Navegador"];
     public string SyncStatus { get; set; } = LocalizationService.Translate("Consulta el estado de sincronización en Conexiones.");
     private readonly LibraryStore _store;
     private readonly MainViewModel _vm;
@@ -158,8 +158,8 @@ public sealed partial class ControllerWindow : Window
         _utilities.Children.Add(_clock);
         var nav = new System.Windows.Controls.Primitives.UniformGrid
         {
-            Columns = 10,
-            Width = 880,
+            Columns = NavigationSections.Length,
+            Width = NavigationSections.Length * 88,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -1003,9 +1003,13 @@ public sealed partial class ControllerWindow : Window
 
     private void Preview(Game game)
     {
+        var homePreview = _screen == "Inicio" && _detail is null;
+        var steamCopy = game.Copies.FirstOrDefault(copy => copy.Store == "Steam");
+        if (homePreview && _focusedGame == game.Id && _steamTrailerPreviewGame?.Id == game.Id
+            && _steamTrailerPreviewCopy?.Id == steamCopy?.Id) return;
+
         PreviewGame(game);
-        if (_detail is null && _screen == "Inicio")
-            ScheduleSteamTrailerPreview(game, game.Copies.FirstOrDefault(copy => copy.Store == "Steam"));
+        if (homePreview) ScheduleSteamTrailerPreview(game, steamCopy);
     }
     private async Task LaunchAsync(Game game, GameCopy copy)
     {
@@ -1021,6 +1025,16 @@ public sealed partial class ControllerWindow : Window
         finally { _launching = false; }
     }
     private void Details(Game game) { CancelSteamTrailerPreview(stopAnyTrailer: true); RenderGameDetails(game); }
+    private void OpenGameDetails(Game game)
+    {
+        SaveCurrentViewPosition();
+        _vm.SelectLibraryGameCommand.Execute(game);
+        _detail = game;
+        _achievementPage = false;
+        _achievementFromHome = false;
+        _achievementFromTrophyLibrary = false;
+        Render();
+    }
     private void Achievements()
     {
         RenderGameAchievements();
@@ -1529,6 +1543,7 @@ public sealed partial class ControllerWindow : Window
             _quickProfileCreateButton?.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             return;
         }
+        if (_modal is null && action == ControllerAction.Up && ReturnHomeAchievementFocusToPlay(focused)) return;
         if (_modal is null && action == ControllerAction.Up && ReturnHomeActionFocusToGame(focused)) return;
         if (_modal is null && action == ControllerAction.Up && ReturnHomeScreenshotFocusToActions(focused)) return;
         if (_modal is null && (action is ControllerAction.Left or ControllerAction.Right)

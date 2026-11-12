@@ -138,10 +138,10 @@ public sealed partial class ControllerWindow
         if (_screen != "Inicio" || _detail is not null || focused is null
             || !_homeScreenshotCards.Contains(focused)) return false;
 
-        var target = _homePrimaryActionButton is { IsEnabled: true, IsVisible: true } primary
-            ? primary
-            : _homeAchievementButton is { IsEnabled: true, IsVisible: true } achievement
-                ? achievement
+        var target = _homeAchievementButton is { IsEnabled: true, IsVisible: true } achievement
+            ? achievement
+            : _homePrimaryActionButton is { IsEnabled: true, IsVisible: true } primary
+                ? primary
                 : _focusedGame is { } gameId
                     ? _covers.FirstOrDefault(cover => cover.Tag is long id && id == gameId && cover.IsVisible)
                     : null;

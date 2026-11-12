@@ -561,6 +561,16 @@ public sealed partial class ControllerWindow
         return true;
     }
 
+    private bool ReturnHomeAchievementFocusToPlay(FrameworkElement? focused)
+    {
+        if (_screen != "Inicio" || _detail is not null
+            || !ReferenceEquals(focused, _homeAchievementButton)
+            || _homePrimaryActionButton is not { IsEnabled: true, IsVisible: true } play
+            || !play.Focus()) return false;
+        BringConsoleFocusIntoView(play);
+        return true;
+    }
+
     private async Task ToggleDetailFavoriteAsync(Game game, int generation)
     {
         _vm.SelectedGame = game;
@@ -643,7 +653,15 @@ public sealed partial class ControllerWindow
         heading.Children.Add(new TextBlock { Text = LocalizationService.Translate("  Tus logros"), FontSize = 21, FontWeight = FontWeights.SemiBold });
         content.Children.Add(heading);
         var count = new TextBlock { Text = LocalizationService.Translate("Cargando progreso guardado…"), FontSize = 18, Margin = new Thickness(0, 8, 0, 2), TextWrapping = TextWrapping.Wrap };
-        var progress = new ProgressBar { Maximum = 1, Height = 6, Margin = new Thickness(0, 7, 0, 4), Visibility = Visibility.Collapsed };
+        var progress = new ProgressBar
+        {
+            Maximum = 1,
+            Width = fromHome ? 373 : double.NaN,
+            HorizontalAlignment = fromHome ? HorizontalAlignment.Left : HorizontalAlignment.Stretch,
+            Height = 6,
+            Margin = new Thickness(0, 7, 0, 4),
+            Visibility = Visibility.Collapsed
+        };
         var tiers = new TextBlock { FontSize = 16, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         var highlights = new StackPanel { Margin = new Thickness(0, fromHome ? 14 : 4, 0, 0), Visibility = Visibility.Collapsed };
         content.Children.Add(count); content.Children.Add(progress); content.Children.Add(tiers); content.Children.Add(highlights);
@@ -735,7 +753,7 @@ public sealed partial class ControllerWindow
         else
         {
             var synchronizedStatus = view.Status.Contains("Progreso sincronizado", StringComparison.OrdinalIgnoreCase);
-            count.Text = synchronizedStatus ? "" : view.Status;
+            count.Text = synchronizedStatus ? "" : LocalizationService.Translate(view.Status);
             count.Visibility = synchronizedStatus ? Visibility.Collapsed : Visibility.Visible;
         }
 

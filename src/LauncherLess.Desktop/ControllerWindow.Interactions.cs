@@ -67,7 +67,11 @@ public sealed partial class ControllerWindow
     private Button MoreActionsButton(Game game, bool detailActionsOnly = false)
     {
         Button button = null!;
-        button = Button("Más acciones", () => Context(game, button, detailActionsOnly));
+        button = Button("Más acciones", () =>
+        {
+            if (detailActionsOnly) Context(game, button, detailActionsOnly);
+            else OpenGameDetails(game);
+        });
         var dots = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         for (var i = 0; i < 3; i++)
         {

@@ -595,13 +595,13 @@ public sealed partial class LibraryStore
             : syncStatus switch
             {
                 "Current" => "Progreso sincronizado",
-                "NotExposed" => "El proveedor no expone el progreso de esta cuenta para este juego",
+                "NotExposed" => $"{provider} no expone el progreso de esta cuenta para este juego.",
                 "PrivateOrUnavailable" => "Perfil privado o progreso no disponible en el proveedor",
                 "Private" => "Steam mantiene privados los detalles de juegos de esta cuenta. Revisa su configuración de privacidad.",
                 "AuthenticationRequired" => "Vuelve a conectar esta cuenta para consultar el progreso",
-                "Unsupported" => "Este juego no publica logros compatibles",
+                "Unsupported" => $"{provider} no publica logros para este juego.",
                 "Partial" => "Respuesta parcial · se conservan los datos anteriores",
-                _ => catalogState == "Unsupported" ? "Este juego no publica logros compatibles" : "Aún no se ha sincronizado el progreso"
+                _ => catalogState == "Unsupported" ? $"{provider} no publica logros para este juego." : "Aún no se ha sincronizado el progreso"
             };
         if (!string.IsNullOrWhiteSpace(lastError))
             status = $"Consulta fallida ({lastError}) · se muestran los datos guardados";
