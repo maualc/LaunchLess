@@ -1638,15 +1638,15 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         await ToggleFavoriteForGameAsync(SelectedGame);
     }
 
-    public async Task ToggleFavoriteForGameAsync(Game? game)
+    public async Task<bool> ToggleFavoriteForGameAsync(Game? game)
     {
-        if (game is null) return;
+        if (game is null) return false;
         var isFavorite = !game.IsFavorite;
         try { await _store.SetFavoriteAsync(game.Id, isFavorite); }
         catch (Exception error)
         {
             StatusMessage = LocalizationService.Format("Could not save this change: {0}", LocalizationService.Translate(error.Message));
-            return;
+            return false;
         }
 
         var preserveHomeSelection = IsLibraryHome && SelectedGame?.Id == game.Id;
@@ -1660,6 +1660,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             StatusMessage = LocalizationService.Translate("The favorite was saved, but the library view could not refresh. Refresh the library to see the latest data.");
         }
+        return true;
     }
 
     private async Task ToggleHiddenAsync()

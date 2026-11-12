@@ -10,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 
@@ -26,9 +27,11 @@ public sealed partial class ControllerWindow
     private int _detailsRenderGeneration;
     private bool _achievementFromHome;
     private bool _restoreHomeAchievementFocus;
+    private bool _restoreHomeFavoriteFocus;
     private bool _restoreDetailAchievementFocus;
     private Button? _detailPrimaryButton;
     private Button? _homePrimaryActionButton;
+    private Button? _homeFavoriteButton;
     private Button? _homeAchievementButton;
     private string[] _previewArtworkCandidates = [];
     private int _previewArtworkCandidateIndex = -1;
@@ -59,15 +62,26 @@ public sealed partial class ControllerWindow
         if (!home) { CancelHomeScreenshots(); return; }
         _homeInfo.Children.Clear();
         _homePrimaryActionButton = null;
+        _homeFavoriteButton = null;
         _homeAchievementButton = null;
         var logoHeight = Height < 900 ? 66 : Math.Clamp(Height * .12, 70, 130);
         var gameLogo = ResolveArtwork(game.LogoSource, 700);
         if (gameLogo is not null)
-            _homeInfo.Children.Add(new Image { Source = CropLogoTransparency(gameLogo), Stretch = Stretch.Uniform, Height = logoHeight, MaxWidth = Width * .48, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) });
+        {
+            var logo = new Image
+            {
+                Source = CropLogoTransparency(gameLogo), Stretch = Stretch.Uniform, Height = logoHeight,
+                MaxWidth = Width * .48, HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 0, 0, 8)
+            };
+            AnimateHomeGameLogo(logo);
+            _homeInfo.Children.Add(logo);
+        }
         else _homeInfo.Children.Add(RawText(game.Title, 42));
         _homeInfo.Children.Add(HomeSourceAndPlaytime(game));
 
         var playCopy = ChoosePlayCopy(game);
+        var actions = new WrapPanel();
         if (playCopy is not null)
         {
             var play = AsyncButton(InitialActionLabel(playCopy), () => RunPrimaryActionAsync(game, playCopy));
@@ -81,12 +95,13 @@ public sealed partial class ControllerWindow
             play.MinHeight = 58;
             if (!playCopy.IsInstalled && (playCopy.Store is "Steam" or "Epic"))
                 _ = RefreshHomeActionAsync(game, playCopy, play);
-            var actions = new WrapPanel();
             actions.Children.Add(play);
-            actions.Children.Add(MoreActionsButton(game));
             _homePrimaryActionButton = play;
-            _homeInfo.Children.Add(actions);
         }
+        actions.Children.Add(MoreActionsButton(game));
+        _homeFavoriteButton = CreateHomeFavoriteButton(game);
+        actions.Children.Add(_homeFavoriteButton);
+        _homeInfo.Children.Add(actions);
 
         var summary = CreateAchievementSummary(game, true);
         _homeAchievementButton = summary.Children.OfType<Button>().FirstOrDefault();
@@ -102,6 +117,110 @@ public sealed partial class ControllerWindow
         {
             _restoreHomeAchievementFocus = false;
             FocusFirst(summary);
+        }
+        if (_restoreHomeFavoriteFocus && _homeFavoriteButton is { } favorite)
+        {
+            _restoreHomeFavoriteFocus = false;
+            _ = Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!_closed && ReferenceEquals(_homeFavoriteButton, favorite) && favorite.IsVisible && favorite.IsEnabled)
+                {
+                    favorite.Focus();
+                    BringConsoleFocusIntoView(favorite);
+                }
+            }));
+        }
+    }
+
+    private void AnimateHomeGameLogo(Image logo)
+    {
+        if (!MotionEnabled) return;
+
+        var rise = new TranslateTransform(0, 12);
+        logo.RenderTransform = rise;
+        logo.Opacity = 0;
+        logo.Loaded += (_, _) =>
+        {
+            if (!MotionEnabled)
+            {
+                logo.Opacity = 1;
+                rise.Y = 0;
+                return;
+            }
+
+            var duration = TimeSpan.FromMilliseconds(300);
+            var easing = new ExponentialEase { Exponent = 5, EasingMode = EasingMode.EaseOut };
+            var fade = new DoubleAnimation(0, 1, duration) { EasingFunction = easing, FillBehavior = FillBehavior.Stop };
+            var enter = new DoubleAnimation(12, 0, duration) { EasingFunction = easing, FillBehavior = FillBehavior.Stop };
+            fade.Completed += (_, _) => { logo.BeginAnimation(UIElement.OpacityProperty, null); logo.Opacity = 1; };
+            enter.Completed += (_, _) => { rise.BeginAnimation(TranslateTransform.YProperty, null); rise.Y = 0; };
+            logo.BeginAnimation(UIElement.OpacityProperty, fade);
+            rise.BeginAnimation(TranslateTransform.YProperty, enter);
+        };
+    }
+
+    private Button CreateHomeFavoriteButton(Game game)
+    {
+        var label = game.IsFavorite ? "Quitar de favoritos" : "Añadir a favoritos";
+        System.Windows.Shapes.Path heart = new()
+        {
+            Data = ControllerIcons.FavoriteGeometry,
+            Width = 26,
+            Height = 26,
+            Stretch = Stretch.Uniform,
+            Stroke = ControllerIcons.FavoriteBrush,
+            StrokeThickness = 1.8,
+            StrokeLineJoin = PenLineJoin.Round,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            Fill = game.IsFavorite ? ControllerIcons.FavoriteBrush : Brushes.Transparent
+        };
+        Button button = null!;
+        button = Button(label, () => _ = Safe(() => ToggleHomeFavoriteAsync(game, button, heart)));
+        button.Tag = "console-home-favorite";
+        button.Width = 58;
+        button.Height = 58;
+        button.MinWidth = 58;
+        button.MinHeight = 58;
+        button.Padding = new Thickness(0);
+        button.SetResourceReference(StyleProperty, "ConsoleHomeFavoriteButton");
+        button.Content = new Border
+        {
+            Width = 58,
+            Height = 58,
+            CornerRadius = new CornerRadius(29),
+            Background = Brushes.Transparent,
+            Child = heart
+        };
+        AutomationProperties.SetName(button, LocalizationService.Translate(label));
+        AutomationProperties.SetHelpText(button, LocalizationService.Translate("Añade o quita este juego de tus favoritos."));
+        return button;
+    }
+
+    private async Task ToggleHomeFavoriteAsync(Game game, Button button, System.Windows.Shapes.Path heart)
+    {
+        button.IsEnabled = false;
+        try
+        {
+            if (!await _vm.ToggleFavoriteForGameAsync(game)) return;
+            var isFavorite = !game.IsFavorite;
+            heart.Fill = isFavorite ? ControllerIcons.FavoriteBrush : Brushes.Transparent;
+            var label = LocalizationService.Translate(isFavorite ? "Quitar de favoritos" : "Añadir a favoritos");
+            AutomationProperties.SetName(button, label);
+            if (_closed || _screen != "Inicio" || _detail is not null || _focusedGame != game.Id) return;
+
+            _restoreHomeFavoriteFocus = true;
+            await ReloadAsync();
+            if (_restoreHomeFavoriteFocus)
+            {
+                _restoreHomeFavoriteFocus = false;
+                if (_homeFavoriteButton is { IsVisible: true, IsEnabled: true } favorite && favorite.Focus())
+                    BringConsoleFocusIntoView(favorite);
+            }
+        }
+        finally
+        {
+            if (button.IsVisible) button.IsEnabled = true;
         }
     }
 
@@ -568,7 +687,7 @@ public sealed partial class ControllerWindow
     private bool ReturnHomeActionFocusToGame(FrameworkElement? focused)
     {
         if (_screen != "Inicio" || _detail is not null
-            || focused is not Button { Tag: "console-play" or "console-game-actions" }
+            || focused is not Button { Tag: "console-play" or "console-game-actions" or "console-home-favorite" }
             || _focusedGame is not { } gameId) return false;
         var cover = _covers.FirstOrDefault(item => item.Tag is long id && id == gameId && item.IsVisible);
         if (cover is null || !cover.Focus()) return false;
@@ -706,7 +825,7 @@ public sealed partial class ControllerWindow
             try
             {
                 if (persist) await _store.SetPreferenceAsync(AchievementCopyPreference(gameId), copy.Id.ToString(CultureInfo.InvariantCulture), cancellationToken);
-                await LoadAchievementSummaryAsync(game, copy, card, count, progress, tiers, highlights, !fromHome,
+                await LoadAchievementSummaryAsync(game, copy, card, count, progress, tiers, highlights, !fromHome, fromHome,
                     () => request == selectionGeneration && generation == _achievementSummaryGeneration && (fromHome
                         ? _screen == "Inicio" && _detail is null && _focusedGame == gameId
                         : _detail?.Id == gameId), cancellationToken);
@@ -742,7 +861,7 @@ public sealed partial class ControllerWindow
     private static string AchievementCopyPreference(long gameId) => $"controller.achievements.copy.{gameId}";
 
     private async Task LoadAchievementSummaryAsync(Game game, GameCopy copy, Button card, TextBlock count,
-        ProgressBar progress, TextBlock tiers, StackPanel highlights, bool includeHighlights,
+        ProgressBar progress, TextBlock tiers, StackPanel highlights, bool includeHighlights, bool fromHome,
         Func<bool> isCurrent, CancellationToken cancellationToken)
     {
         var view = await Task.Run(() => _store.GetAchievementViewAsync(copy.Id, cancellationToken), cancellationToken);
@@ -774,17 +893,19 @@ public sealed partial class ControllerWindow
 
         progress.Visibility = complete ? Visibility.Visible : Visibility.Collapsed;
         progress.Value = complete ? (double)unlocked / verified.Length : 0;
-        var tierRows = new List<string>();
-        foreach (var tier in new[] { ("Bronze", "Bronce"), ("Silver", "Plata"), ("Gold", "Oro"), ("Platinum", "Platino") })
-        {
-            var items = verified.Where(item => string.Equals(item.Tier, tier.Item1, StringComparison.OrdinalIgnoreCase)).ToArray();
-            if (items.Length > 0) tierRows.Add($"{LocalizationService.Translate(tier.Item2)}: {items.Count(item => item.IsUnlocked)}/{items.Length}");
-        }
-        var awards = (view.Awards ?? []).GroupBy(award => award.AwardType, StringComparer.OrdinalIgnoreCase)
-            .Select(group => $"{LocalizationService.Translate(TranslateAward(group.Key))} × {group.Count()}").ToArray();
         var extras = new List<string>();
-        if (tierRows.Count > 0) extras.AddRange(tierRows);
-        if (awards.Length > 0) extras.Add(LocalizationService.Format("Premios oficiales de Epic: {0}", string.Join(", ", awards)));
+        var hideEpicMedalSummary = fromHome && string.Equals(copy.Store, "Epic", StringComparison.OrdinalIgnoreCase);
+        if (!hideEpicMedalSummary)
+        {
+            foreach (var tier in new[] { ("Bronze", "Bronce"), ("Silver", "Plata"), ("Gold", "Oro"), ("Platinum", "Platino") })
+            {
+                var items = verified.Where(item => string.Equals(item.Tier, tier.Item1, StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (items.Length > 0) extras.Add($"{LocalizationService.Translate(tier.Item2)}: {items.Count(item => item.IsUnlocked)}/{items.Length}");
+            }
+            var awards = (view.Awards ?? []).GroupBy(award => award.AwardType, StringComparer.OrdinalIgnoreCase)
+                .Select(group => $"{LocalizationService.Translate(TranslateAward(group.Key))} × {group.Count()}").ToArray();
+            if (awards.Length > 0) extras.Add(LocalizationService.Format("Premios oficiales de Epic: {0}", string.Join(", ", awards)));
+        }
         tiers.Text = string.Join(" · ", extras);
         tiers.Visibility = extras.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 

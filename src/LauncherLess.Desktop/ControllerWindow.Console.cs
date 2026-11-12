@@ -273,8 +273,10 @@ public sealed partial class ControllerWindow
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
         var snapFocusSize = IsSelectorPopupFocus(target) || ReferenceEquals(target, _focusSizeSnapTarget);
         if (ReferenceEquals(target, _focusSizeSnapTarget)) _focusSizeSnapTarget = null;
-        _consoleFocus.CornerRadius = UsesModernConsoleFocusPresentation ? new CornerRadius(0) : new CornerRadius(6);
         var rect = GetConsoleFocusBounds(target);
+        _consoleFocus.CornerRadius = string.Equals(target.Tag as string, "console-home-favorite", StringComparison.Ordinal)
+            ? new CornerRadius(Math.Min(rect.Width, rect.Height) / 2)
+            : UsesModernConsoleFocusPresentation ? new CornerRadius(0) : new CornerRadius(6);
         var visibleRect = GetVisibleFocusOutlineBounds(target, rect);
         if (visibleRect.IsEmpty)
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
