@@ -4602,4 +4602,23 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="StartupProfileName" xml:space="preserve"><value>Nombre del perfil</value></data>
   <data name="StartupProfileInstruction" xml:space="preserve"><value>Selecciona un perfil para continuar.</value></data>
   <data name="StartupProfileChoose" xml:space="preserve"><value>Seleccionar perfil {0}</value></data>
+  <data name="QuickProfile" xml:space="preserve"><value>Perfil</value></data>
+  <data name="QuickSettings" xml:space="preserve"><value>Ajustes</value></data>
+  <data name="QuickDesktop" xml:space="preserve"><value>Escritorio</value></data>
+  <data name="QuickPower" xml:space="preserve"><value>Energía</value></data>
+  <data name="QuickSound" xml:space="preserve"><value>Sonido</value></data>
+  <data name="QuickSwitchProfile" xml:space="preserve"><value>Cambiar perfil</value></data>
+  <data name="QuickShutdown" xml:space="preserve"><value>Apagar</value></data>
+  <data name="QuickSleep" xml:space="preserve"><value>Suspender</value></data>
+  <data name="QuickRestart" xml:space="preserve"><value>Reiniciar</value></data>
+  <data name="QuickExit" xml:space="preserve"><value>Salir de LauncherLess</value></data>
+  <data name="QuickSystemVolume" xml:space="preserve"><value>Volumen del sistema</value></data>
+  <data name="QuickAudioOutput" xml:space="preserve"><value>Salida de audio</value></data>
+  <data name="QuickProfilesHeading" xml:space="preserve"><value>¿Quién usa LauncherLess?</value></data>
+  <data name="QuickProfileActive" xml:space="preserve"><value>En uso</value></data>
+  <data name="QuickAddProfileHeading" xml:space="preserve"><value>Añadir perfil</value></data>
+  <data name="QuickProfileName" xml:space="preserve"><value>Nombre del perfil</value></data>
+  <data name="QuickCreateProfile" xml:space="preserve"><value>Crear perfil</value></data>
+  <data name="QuickCancel" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="QuickProfileNameRequired" xml:space="preserve"><value>Escribe un nombre para el perfil.</value></data>
 </root>

@@ -640,7 +640,11 @@ public sealed partial class ControllerWindow
         var picker = new StartupProfileWindow(_store, this);
         picker.ShowDialog();
         if (!picker.ProfileChanged || _closed) return;
+        await ReloadAfterLocalProfileSwitchAsync();
+    }
 
+    private async Task ReloadAfterLocalProfileSwitchAsync()
+    {
         CancelSteamTrailerPreview(stopAnyTrailer: true);
         _focusedGame = null;
         _detail = null;

@@ -152,7 +152,9 @@ public sealed partial class ControllerWindow : Window
         var header = new Grid { Margin = new Thickness(0, 0, 0, 14) };
         var headerLayout = new DockPanel();
         _searchButton = IconButton("Buscar", Search); _utilities.Children.Add(_searchButton);
-        _utilities.Children.Add(IconButton("Actualizar", () => _ = Safe(async () => { if (_screen == "Ofertas") await RefreshControllerStoreAsync(); else { await _vm.RefreshAsync(); await ReloadAsync(); } }))); _utilities.Children.Add(IconButton("Menú", QuickMenu));
+        _utilities.Children.Add(IconButton("Actualizar", () => _ = Safe(async () => { if (_screen == "Ofertas") await RefreshControllerStoreAsync(); else { await _vm.RefreshAsync(); await ReloadAsync(); } })));
+        _quickMenuButton = IconButton("Menú", QuickMenu);
+        _utilities.Children.Add(_quickMenuButton);
         _utilities.Children.Add(_clock);
         var nav = new System.Windows.Controls.Primitives.UniformGrid
         {
@@ -1201,122 +1203,6 @@ public sealed partial class ControllerWindow : Window
         return button;
     }
 
-    private void QuickMenu()
-    {
-        Dismiss();
-        _returnFocus = System.Windows.Input.Keyboard.FocusedElement;
-
-        var rows = new StackPanel();
-        void AddRow(string label, string icon, Action action)
-        {
-            var button = Button(label, action);
-            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleActionRow(button, modern: true);
-            button.Tag = "quick-menu:" + label;
-            button.MinHeight = 72;
-            button.Margin = new Thickness(0);
-            button.Padding = new Thickness(16, 9, 12, 9);
-
-            var leading = ControllerIcons.Create(icon, 27);
-            leading.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
-            var title = Text(label, 26);
-            title.Margin = new Thickness(0);
-            title.TextWrapping = TextWrapping.Wrap;
-            var main = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            main.Children.Add(title);
-            var trailing = Text("›", 34);
-            trailing.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-            trailing.Margin = new Thickness(8, 0, 0, 0);
-            button.Content = LauncherLess.Desktop.Presentation.ConsoleComponents.CreateRowContent(leading, main, trailing);
-            AutomationProperties.SetName(button, LocalizationService.Translate(label));
-            rows.Children.Add(button);
-
-            var divider = new Border { Height = 1, Margin = new Thickness(48, 0, 0, 0) };
-            divider.SetResourceReference(Border.BackgroundProperty, "LineBrush");
-            rows.Children.Add(divider);
-        }
-
-        foreach (var screen in new[] { "Inicio", "Biblioteca", "Ofertas", "Tiendas", "Descargas", "Perfil", "Ajustes" })
-            AddRow(screen, screen, () => { Dismiss(); Go(screen); });
-        AddRow(LocalizationService.TranslateKey("SurpriseInstalled"), "Jugar", () => SurpriseConsoleGame(SurpriseGameScope.Installed));
-        AddRow(LocalizationService.TranslateKey("SurpriseNoLocalSession"), "Jugar", () => SurpriseConsoleGame(SurpriseGameScope.NoLocalSession));
-        AddRow(LocalizationService.TranslateKey("SurpriseLibrary"), "Jugar", () => SurpriseConsoleGame(SurpriseGameScope.Library));
-        AddRow(_vm.Audio.PlayPauseLabel, "Ajustes", () => { Dismiss(); _vm.Audio.PlayPause(); });
-        AddRow(LocalizationService.TranslateKey("AudioPrevious"), "Ajustes", () => { Dismiss(); _vm.Audio.Previous(); });
-        AddRow(LocalizationService.TranslateKey("AudioNext"), "Ajustes", () => { Dismiss(); _vm.Audio.Next(); });
-        AddRow(LocalizationService.TranslateKey("AudioMuteToggle"), "Ajustes", () => { Dismiss(); _vm.Audio.IsMuted = !_vm.Audio.IsMuted; });
-        var musicGame = _detail ?? _games.FirstOrDefault(game => game.Id == _focusedGame);
-        if (musicGame is not null)
-        {
-            AddRow(LocalizationService.TranslateKey("AudioAssignCurrentTrack"), "Ajustes",
-                () => _ = Safe(async () => { await _vm.Audio.AssignCurrentTrackToGameAsync(musicGame.Id); Dismiss(); }));
-            if (_vm.Audio.HasSelectedGameTrack)
-                AddRow(LocalizationService.TranslateKey("AudioClearGameTrack"), "Ajustes",
-                    () => _ = Safe(async () => { await _vm.Audio.ClearGameTrackForSelectedGameAsync(); Dismiss(); }));
-            AddRow(LocalizationService.TranslateKey("YouTubeTrailerOpen"), "Biblioteca",
-                () => { Dismiss(); _ = Safe(() => OpenConsoleYouTubeTrailerAsync(musicGame)); });
-            AddRow(LocalizationService.TranslateKey("YouTubeTrailerSet"), "Biblioteca",
-                () => { Dismiss(); _ = Safe(() => SetConsoleYouTubeTrailerAsync(musicGame)); });
-            AddRow(LocalizationService.TranslateKey("YouTubeSearchButton"), "Biblioteca",
-                () => { Dismiss(); _ = Safe(() => SearchConsoleYouTubeTrailerAsync(musicGame)); });
-        }
-        if (_vm.YouTubeTrailers.IsExternalPlaybackActive)
-            AddRow(LocalizationService.TranslateKey("YouTubeTrailerFinished"), "Ajustes",
-                () => { Dismiss(); _vm.YouTubeTrailers.FinishExternalPlayback(); });
-        if (_vm.GameLauncher.ActiveGameLaunch is { Process.WindowHandle: not 0 })
-        {
-            AddRow("GameLaunchReturnToGame", "Biblioteca", ReturnToGame);
-            AddRow("GameLaunchCloseGame", "Cerrar", () => _ = CloseActiveGameAsync());
-        }
-        AddRow("Actualizar biblioteca", "Actualizar", () => _ = Safe(async () => { await _vm.RefreshAsync(); Dismiss(); await ReloadAsync(); }));
-        AddRow("Conexiones y sincronización", "Conexiones", () => _desktop(3));
-        AddRow("Volver al escritorio", "Pantalla", Close);
-
-        var heading = new StackPanel();
-        var title = Text("LauncherLess", 36);
-        title.Margin = new Thickness(16, 0, 0, 14);
-        heading.Children.Add(title);
-        var headingRule = new Border { Height = 1, Margin = new Thickness(0, 0, 0, 8) };
-        headingRule.SetResourceReference(Border.BackgroundProperty, "LineBrush");
-        heading.Children.Add(headingRule);
-
-        var back = CreateConsoleBackRow(Dismiss);
-        back.Tag = "quick-menu:back";
-
-        var dock = new DockPanel { LastChildFill = true };
-        DockPanel.SetDock(heading, Dock.Top); dock.Children.Add(heading);
-        DockPanel.SetDock(back, Dock.Bottom); dock.Children.Add(back);
-        dock.Children.Add(new ScrollViewer
-        {
-            Content = FocusOutlineViewport(rows),
-            Focusable = false,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
-        });
-
-        var rightMargin = Math.Clamp(ActualWidth * .085, 32, 164);
-        var panelWidth = Math.Min(Math.Clamp(ActualWidth * .18, 320, 380), Math.Max(260, ActualWidth - rightMargin - 32));
-        var panel = new Border
-        {
-            Tag = "console-quick-menu",
-            Width = panelWidth,
-            MaxHeight = Math.Max(320, ActualHeight - 64),
-            Padding = new Thickness(18, 16, 18, 12),
-            Margin = new Thickness(0, Math.Max(32, ActualHeight * .04), rightMargin, 24),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top,
-            Child = dock
-        };
-        panel.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
-        AutomationProperties.SetName(panel, LocalizationService.Translate("Menú"));
-        _modal = panel;
-        _root.Children.Add(panel);
-        _shell.IsEnabled = false;
-        KeyboardNavigation.SetTabNavigation(panel, KeyboardNavigationMode.Cycle);
-        KeyboardNavigation.SetDirectionalNavigation(panel, KeyboardNavigationMode.Cycle);
-        FocusFirst(rows);
-        ScheduleAccessibilityAppearance();
-    }
-
     private void ApplyConsoleOverlayStyles(Panel content)
     {
         foreach (var control in Descendants(content).OfType<Control>())
@@ -1549,6 +1435,8 @@ public sealed partial class ControllerWindow : Window
     }
     private void Back()
     {
+        if (_modal?.Tag is string modalTag && modalTag is "console-quick-menu" or "console-profile-switcher")
+        { BackQuickMenu(); return; }
         if (_modal is not null) { Dismiss(); return; }
         if (_screen == "Descargas" && _downloadSelectorOpen) { CloseConsoleDownloadSelection(); return; }
         if (_screen == "Ajustes" && BackSettings()) return;
@@ -1625,7 +1513,7 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Back) { Back(); return; }
         if (action == ControllerAction.Menu)
         {
-            if (_modal is not null) Dismiss();
+            if (_modal is not null) Back();
             else if (_detail is { } detail) Context(detail);
             else if (_screen is ("Inicio" or "Biblioteca") && _focusedGame is { } gameId && _games.FirstOrDefault(game => game.Id == gameId) is { } selectedGame) Context(selectedGame);
             else QuickMenu();
@@ -1634,6 +1522,13 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Search && _modal is null) { Search(); return; }
         if (action == ControllerAction.Context && _modal is null) { if (_screen is ("Inicio" or "Biblioteca") && _focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game); return; }
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
+        if (HandleQuickMenuDirectionalInput(action, focused)) return;
+        if (_modal?.Tag is string profileTag && profileTag == "console-profile-switcher"
+            && _quickProfileCreationLayer is not null && action == ControllerAction.Confirm)
+        {
+            _quickProfileCreateButton?.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            return;
+        }
         if (_modal is null && action == ControllerAction.Up && ReturnHomeActionFocusToGame(focused)) return;
         if (_modal is null && action == ControllerAction.Up && ReturnHomeScreenshotFocusToActions(focused)) return;
         if (_modal is null && (action is ControllerAction.Left or ControllerAction.Right)
@@ -1694,8 +1589,6 @@ public sealed partial class ControllerWindow : Window
         if (_modal is not null && action is ControllerAction.Up or ControllerAction.Down)
         {
             var controls = Descendants(_modal).OfType<Control>().Where(c => c.Focusable && c.IsEnabled && c.IsVisible && c is ButtonBase or ComboBox or TextBox or Slider or ListBox).ToList();
-            if (Equals(_modal.Tag, "console-quick-menu"))
-                controls = controls.OrderBy(control => Equals(control.Tag, "quick-menu:back") ? 1 : 0).ToList();
             var index = controls.FindIndex(c => c == focused);
             if (controls.Count > 0) { var target = controls[(index + (action == ControllerAction.Down ? 1 : controls.Count - 1)) % controls.Count]; target.Focus(); BringConsoleFocusIntoView(target); }
             return;
