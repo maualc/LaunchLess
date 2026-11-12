@@ -18,12 +18,12 @@ internal static class LocalProfileAvatarStorage
     public static string GetFullPath(string databasePath, LocalProfileInfo profile, bool createPath = false)
     {
         var relative = ResolveRelativePath(profile) ?? (createPath ? RelativePathFor(profile.Id) : string.Empty);
-        if (relative.Length == 0) throw new InvalidOperationException("El perfil no tiene una imagen de avatar válida.");
+        if (relative.Length == 0) throw new InvalidOperationException("El perfil no tiene una imagen de avatar vÃ¡lida.");
         var root = Path.GetDirectoryName(Path.GetFullPath(databasePath))!;
         var full = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
         var prefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         if (!full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("La ubicación del avatar no es válida.");
+            throw new InvalidOperationException("La ubicaciÃ³n del avatar no es vÃ¡lida.");
         return full;
     }
 }
@@ -49,7 +49,7 @@ public sealed partial class LibraryStore
         await using var connection = await OpenAsync(ct);
         var activeId = await GetActiveLocalProfileIdAsync(connection, null, ct);
         return await ReadLocalProfileAsync(connection, null, activeId, ct)
-            ?? throw new InvalidOperationException("No hay ningún perfil local disponible.");
+            ?? throw new InvalidOperationException("No hay ningÃºn perfil local disponible.");
     }
 
     public async Task<string> GetActiveLocalProfileIdAsync(CancellationToken ct = default)
@@ -87,9 +87,30 @@ public sealed partial class LibraryStore
             DateTimeOffset.Parse(createdAtUtc, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind));
     }
 
+    public async Task<string?> GetLocalProfilePreferenceAsync(string profileId, string key, CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        return await GetProfilePreferenceAsync(connection, null, profileId, key, ct);
+    }
+
+    public async Task UpdateLocalProfileIdentityAsync(string profileId, string name, string? avatarPath, CancellationToken ct = default)
+    {
+        if (avatarPath is not null && avatarPath != LocalProfileAvatarStorage.RelativePathFor(profileId)
+            && avatarPath != LocalProfileAvatarStorage.LegacyRelativePath)
+            throw new ArgumentException("La ubicación del avatar no es válida.", nameof(avatarPath));
+        await using var connection = await OpenAsync(ct);
+        await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        if (await ReadLocalProfileAsync(connection, tx, profileId, ct) is null)
+            throw new InvalidOperationException("El perfil ya no existe.");
+        await SetProfilePreferenceAsync(connection, tx, profileId, "profile.displayName", name, ct);
+        if (avatarPath is not null)
+            await SetProfilePreferenceAsync(connection, tx, profileId, "profile.avatarPath", avatarPath, ct);
+        await tx.CommitAsync(ct);
+    }
+
     public async Task SwitchLocalProfileAsync(string profileId, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(profileId)) throw new ArgumentException("El perfil seleccionado no es válido.", nameof(profileId));
+        if (string.IsNullOrWhiteSpace(profileId)) throw new ArgumentException("El perfil seleccionado no es vÃ¡lido.", nameof(profileId));
         await using var connection = await OpenAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
         await using var exists = connection.CreateCommand();
@@ -152,7 +173,7 @@ public sealed partial class LibraryStore
         command.Transaction = transaction;
         command.CommandText = "SELECT COALESCE((SELECT Value FROM Preferences WHERE Key='profiles.active' AND EXISTS(SELECT 1 FROM LocalProfiles WHERE Id=Value)),(SELECT Id FROM LocalProfiles ORDER BY CreatedAtUtc,Name COLLATE NOCASE,Id LIMIT 1));";
         return (string?)await command.ExecuteScalarAsync(ct)
-            ?? throw new InvalidOperationException("No hay ningún perfil local disponible.");
+            ?? throw new InvalidOperationException("No hay ningÃºn perfil local disponible.");
     }
 
     internal static async Task SetGlobalPreferenceAsync(SqliteConnection connection, SqliteTransaction transaction,

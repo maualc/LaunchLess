@@ -316,26 +316,24 @@ public sealed partial class ControllerWindow : Window
                 var monitor = await ReadPreferenceAsync("controller.monitor");
                 SetMonitor(Forms.Screen.AllScreens.FirstOrDefault(s => s.DeviceName == monitor) ?? Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
                 Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
-                var entryAnimation = playEntryAnimation ? PlayEntryAnimationAsync() : Task.CompletedTask;
-                var initialLibrary = _library.LoadAsync(_partial, _filter, ControllerCompatibilityFilterForCurrentScreen);
-                await entryAnimation;
+                var entry = playEntryAnimation ? PlayEntryAnimationAsync() : Task.CompletedTask;
+                await OpenQuickProfileSelectorAsync();
+                await entry;
                 if (_closed) return;
-                _games = (await initialLibrary).ToList();
-                Render();
-                if (_closed) return;
-                _shell.Visibility = Visibility.Visible;
-                FinishEntryAnimation();
-                var initialCover = _covers.FirstOrDefault(c => (long)c.Tag == _focusedGame) ?? _covers.FirstOrDefault();
-                if (initialCover is not null)
+                if (_entryOverlay is not null && MotionEnabled)
                 {
-                    initialCover.Focus();
-                    if (initialCover.Tag is long gameId && _games.FirstOrDefault(g => g.Id == gameId) is { } initialGame)
-                        Preview(initialGame);
+                    var complete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    var fade = new System.Windows.Media.Animation.DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(350));
+                    fade.Completed += (_, _) => complete.TrySetResult();
+                    _entryOverlay.BeginAnimation(OpacityProperty, fade);
+                    await Task.WhenAny(complete.Task, Task.Delay(450));
                 }
+                FinishEntryAnimation();
+                _shell.Visibility = Visibility.Visible;
                 if (_vm.GameLauncher.LatestLaunch is { IsTerminal: false } latestLaunch)
                     UpdateLaunchPresentation(latestLaunch);
                 _refresh.Start();
-                _ = DiscoverCompatibilityAsync();
+
             }
             catch (Exception error)
             {
@@ -680,7 +678,7 @@ public sealed partial class ControllerWindow : Window
     }
     private async Task ReloadAsync()
     {
-        if (_closed || _modal is not null) return;
+        if (_closed || _modal is not null && !_consoleProfileSigningIn) return;
         if (_screen == "Capturas") { await Safe(() => LoadPersonalCapturesAsync(scan: true)); return; }
         if (_screen is "Navegador" or "Tiendas" or "Descargas") { Render(); return; }
         if (_screen == "Ofertas") { await LoadControllerStoreAsync(); return; }
@@ -1076,7 +1074,7 @@ public sealed partial class ControllerWindow : Window
     {
         var request = ++_previewRequest;
         await Task.Delay(250);
-        if (_closed || request != _previewRequest || _modal is not null) return;
+        if (_closed || request != _previewRequest || _modal is not null || _consoleProfileEntryRequired || _consoleProfileSigningIn) return;
         var homePreview = _screen == "Inicio" && _detail is null;
         var trailerCopy = game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam" && !copy.IsRetired)
             ?? game.SourceCopies.FirstOrDefault(copy => !copy.IsRetired);
@@ -1574,7 +1572,7 @@ public sealed partial class ControllerWindow : Window
     {
         if (_gameSaveWindow is { IsVisible: true }) { HandleGameSaveWindowInput(action); return; }
         if (_videoPlayback?.HandleControllerAction(action) == true) return;
-        if (_entryOverlay is not null) return;
+        if (_entryOverlay is not null || _consoleProfileSigningIn) return;
         if (_launchOverlay is not null && action == ControllerAction.Back) { DismissLaunchOverlayByUser(); return; }
         var physicalConfirm = action == ControllerAction.Confirm;
         Mouse.OverrideCursor = Cursors.None;
@@ -1617,7 +1615,7 @@ public sealed partial class ControllerWindow : Window
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
         if (HandleQuickMenuDirectionalInput(action, focused)) return;
         if (_modal?.Tag is string profileTag && profileTag == "console-profile-switcher"
-            && _quickProfileCreationLayer is not null && action == ControllerAction.Confirm)
+            && _quickProfileCreationLayer is not null && focused is TextBox && action == ControllerAction.Confirm)
         {
             _quickProfileCreateButton?.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             return;

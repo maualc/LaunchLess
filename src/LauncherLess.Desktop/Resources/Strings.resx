@@ -4623,4 +4623,14 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="QuickProfileNameRequired" xml:space="preserve"><value>Enter a profile name.</value></data>
   <data name="ControllerLibraryGameVisibilityTitle" xml:space="preserve"><value>Games to show</value></data>
   <data name="ControllerLibraryGameVisibilityDescription" xml:space="preserve"><value>Choose whether Home and Library show all games or only games compatible with a controller.</value></data>
+  <data name="ConsoleEditProfile" xml:space="preserve"><value>Edit profile · F2</value></data>
+  <data name="ConsoleDeleteProfile" xml:space="preserve"><value>Remove profile · Del</value></data>
+  <data name="ConsoleDeleteProfileMessage" xml:space="preserve"><value>Remove this local profile? Its profile preferences and local history will be removed. Installed games will stay on this PC.</value></data>
+  <data name="ConsoleChooseAvatar" xml:space="preserve"><value>Choose your avatar</value></data>
+  <data name="ConsoleOwnAvatar" xml:space="preserve"><value>Use a picture from this PC</value></data>
+  <data name="ConsoleAvatarTooLarge" xml:space="preserve"><value>Choose an image smaller than 20 MB.</value></data>
+  <data name="ConsoleSaveProfile" xml:space="preserve"><value>Save profile</value></data>
+  <data name="ConsoleProfileAchievementsDescription" xml:space="preserve"><value>Achievements will appear when available for this profile.</value></data>
+  <data name="ConsoleKeyboardSpace" xml:space="preserve"><value>Space</value></data>
+  <data name="ConsoleKeyboardBackspace" xml:space="preserve"><value>Delete character</value></data>
 </root>

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
@@ -41,6 +41,7 @@ public sealed partial class ControllerWindow
 
     private void QuickMenu()
     {
+        if (_consoleProfileEntryRequired || _consoleProfileSigningIn) return;
         if (_modal?.Tag is string tag && tag == "console-quick-menu")
         {
             BackQuickMenu();
@@ -73,7 +74,7 @@ public sealed partial class ControllerWindow
         var clickSurface = new Border { Background = Brushes.Transparent };
         clickSurface.MouseLeftButtonDown += (_, e) =>
         {
-            if (ReferenceEquals(e.OriginalSource, clickSurface)) { Dismiss(); e.Handled = true; }
+            if (ReferenceEquals(e.OriginalSource, clickSurface) && !_consoleProfileEntryRequired) { Dismiss(); e.Handled = true; }
         };
         overlay.Children.Add(clickSurface);
 
@@ -500,6 +501,9 @@ public sealed partial class ControllerWindow
         {
             var profiles = await _store.GetLocalProfilesAsync();
             var activeId = await _store.GetActiveLocalProfileIdAsync();
+            CancelSteamTrailerPreview(stopAnyTrailer: true);
+            CancelHomeScreenshots();
+            _consoleSelectedProfile = profiles.FirstOrDefault(profile => profile.Id == activeId);
             Dismiss();
             var overlay = new Grid { Tag = "console-profile-switcher", Background = Brushes.Black };
             var starryBackground = new ConsoleAmbientBackground
@@ -511,12 +515,28 @@ public sealed partial class ControllerWindow
                 VerticalAlignment = VerticalAlignment.Stretch
             };
             overlay.Children.Add(starryBackground);
+            var profileBackground = new Image { Stretch = Stretch.UniformToFill, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            overlay.Children.Add(profileBackground);
+            var backgroundGeneration = 0;
+            async Task ShowProfileBackgroundAsync(LocalProfileInfo profile)
+            {
+                var generation = ++backgroundGeneration;
+                var style = await _store.GetLocalProfilePreferenceAsync(profile.Id, ConsoleAmbientBackground.PreferenceKey);
+                var mode = await _store.GetLocalProfilePreferenceAsync(profile.Id, "controller.background.mode");
+                var path = await _store.GetLocalProfilePreferenceAsync(profile.Id, "controller.background.localImage");
+                var image = mode == "local" ? await LoadConsoleBackgroundImageAsync(path) : null;
+                if (_closed || generation != backgroundGeneration || !ReferenceEquals(_modal, overlay)) return;
+                starryBackground.StyleId = ConsoleAmbientBackground.NormalizeStyle(style);
+                profileBackground.Source = image;
+                profileBackground.Visibility = image is null ? Visibility.Collapsed : Visibility.Visible;
+                starryBackground.Visibility = image is null && mode != "solid" ? Visibility.Visible : Visibility.Collapsed;
+            }
             overlay.Unloaded += (_, _) => starryBackground.Dispose();
             starryBackground.SetPlaybackEnabled(true);
             var clickSurface = new Border { Background = Brushes.Transparent };
             clickSurface.MouseLeftButtonDown += (_, e) =>
             {
-                if (ReferenceEquals(e.OriginalSource, clickSurface)) { Dismiss(); e.Handled = true; }
+                if (ReferenceEquals(e.OriginalSource, clickSurface) && !_consoleProfileEntryRequired) { Dismiss(); e.Handled = true; }
             };
             overlay.Children.Add(clickSurface);
 
@@ -539,6 +559,7 @@ public sealed partial class ControllerWindow
             {
                 var isActive = profile.Id == activeId;
                 var card = CreateQuickProfileCard(profile, isActive, async () => await SelectQuickProfileAsync(profile.Id));
+                card.GotKeyboardFocus += (_, _) => { _consoleSelectedProfile = profile; _ = Safe(() => ShowProfileBackgroundAsync(profile)); };
                 cards.Children.Add(card);
                 if (isActive) activeCard = card;
             }
@@ -556,6 +577,7 @@ public sealed partial class ControllerWindow
             };
             content.Children.Add(scroll);
             overlay.Children.Add(content);
+            AddConsoleProfileActions(overlay);
 
             _quickMenuOverlay = null;
             _quickMenuPopup = null;
@@ -584,21 +606,20 @@ public sealed partial class ControllerWindow
     {
         var button = RawButton(profile.Name, () => _ = Safe(select));
         button.Tag = "quick-profile-card:" + profile.Id;
-        button.Width = 218;
-        button.Height = 308;
+        button.Width = 190;
+        button.Height = 270;
         button.Margin = new Thickness(12, 4, 12, 4);
         button.Padding = new Thickness(16, 20, 16, 16);
         button.HorizontalContentAlignment = HorizontalAlignment.Center;
-        button.VerticalContentAlignment = VerticalAlignment.Center;
-        button.SetResourceReference(FrameworkElement.StyleProperty, "DownloadSelectionButton");
-        if (active)
-        {
-            button.BorderBrush = TryFindResource("AccentBrush") as Brush;
-            button.BorderThickness = new Thickness(2);
-        }
+        button.VerticalContentAlignment = VerticalAlignment.Top;
+        button.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleQuickMenuButton");
+        button.Background = Brushes.Transparent;
+        button.BorderThickness = new Thickness(0);
 
         var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        stack.Children.Add(CreateQuickProfileAvatar(profile, 142));
+        var avatar = (FrameworkElement)CreateQuickProfileAvatar(profile, 142);
+        avatar.Tag = "console-profile-avatar";
+        stack.Children.Add(avatar);
         var name = QuickMenuText(profile.Name, 24);
         name.TextAlignment = TextAlignment.Center;
         name.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -628,19 +649,22 @@ public sealed partial class ControllerWindow
     {
         var button = RawButton(LocalizationService.TranslateKey("StartupProfileAdd"), static () => { });
         button.Tag = "quick-profile-add";
-        button.Width = 218;
-        button.Height = 308;
+        button.Width = 190;
+        button.Height = 270;
         button.Margin = new Thickness(12, 4, 12, 4);
         button.Padding = new Thickness(16, 20, 16, 16);
         button.HorizontalContentAlignment = HorizontalAlignment.Center;
-        button.VerticalContentAlignment = VerticalAlignment.Center;
-        button.SetResourceReference(FrameworkElement.StyleProperty, "DownloadSelectionButton");
+        button.VerticalContentAlignment = VerticalAlignment.Top;
+        button.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleQuickMenuButton");
+        button.Background = Brushes.Transparent;
+        button.BorderThickness = new Thickness(0);
         var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var circle = new Border
         {
-            Width = 126,
-            Height = 126,
-            CornerRadius = new CornerRadius(63),
+            Tag = "console-profile-avatar",
+            Width = 142,
+            Height = 142,
+            CornerRadius = new CornerRadius(71),
             Background = new SolidColorBrush(Color.FromArgb(54, 255, 255, 255)),
             Child = ControllerIcons.Create("Add profile", 50)
         };
@@ -724,7 +748,7 @@ public sealed partial class ControllerWindow
         }
     }
 
-    private void ShowQuickProfileCreationDialog()
+    private void ShowQuickProfileCreationDialog(LocalProfileInfo? editing = null)
     {
         if (_quickMenuOverlay is not null) return;
         var overlay = _modal as Grid;
@@ -738,21 +762,37 @@ public sealed partial class ControllerWindow
         layer.Children.Add(dimmer);
         var panel = new Border
         {
-            Width = Math.Min(520, Math.Max(320, _root.ActualWidth - 60)),
-            Padding = new Thickness(30),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
+            Padding = new Thickness(44, 28, 44, 28),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch
         };
         panel.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
-        var content = new StackPanel();
-        var title = QuickMenuText(LocalizationService.TranslateKey("QuickAddProfileHeading"), 30);
+        var layout = new Grid();
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var content = new StackPanel { Margin = new Thickness(0, 0, 24, 0), VerticalAlignment = VerticalAlignment.Center };
+        var right = new StackPanel { Margin = new Thickness(24, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(right, 1);
+        layout.Children.Add(content);
+        layout.Children.Add(right);
+        var title = QuickMenuText(LocalizationService.TranslateKey(editing is null ? "QuickAddProfileHeading" : "ConsoleEditProfile"), 30);
         title.FontWeight = FontWeights.SemiBold;
         title.Margin = new Thickness(0, 0, 0, 18);
         content.Children.Add(title);
         content.Children.Add(QuickMenuText(LocalizationService.TranslateKey("QuickProfileName"), 18));
         _quickProfileNameInput = new TextBox { MaxLength = 32, MinHeight = 54, Margin = new Thickness(0, 8, 0, 14) };
         ConsoleComponents.StyleTextBox(_quickProfileNameInput, modern: true);
+        _quickProfileNameInput.Text = editing?.Name ?? "";
         content.Children.Add(_quickProfileNameInput);
+        AddProfileNameKeyboard(content, _quickProfileNameInput);
+        var achievementTitle = QuickMenuText(LocalizationService.Translate("Logros"), 30);
+        achievementTitle.Margin = new Thickness(0, 0, 0, 12);
+        right.Children.Add(achievementTitle);
+        var achievementDescription = QuickMenuText(LocalizationService.TranslateKey("ConsoleProfileAchievementsDescription"), 18);
+        achievementDescription.TextWrapping = TextWrapping.Wrap;
+        achievementDescription.Margin = new Thickness(0, 0, 0, 24);
+        right.Children.Add(achievementDescription);
+        var avatarSelection = AddConsoleAvatarPicker(right, editing);
         var status = QuickMenuText("", 16);
         status.TextWrapping = TextWrapping.Wrap;
         status.Margin = new Thickness(0, 0, 0, 10);
@@ -763,7 +803,7 @@ public sealed partial class ControllerWindow
         cancel.Margin = new Thickness(0, 0, 10, 0);
         cancel.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDetailButton");
         actions.Children.Add(cancel);
-        _quickProfileCreateButton = RawButton(LocalizationService.TranslateKey("QuickCreateProfile"), () => _ = Safe(async () =>
+        _quickProfileCreateButton = RawButton(LocalizationService.TranslateKey(editing is null ? "QuickCreateProfile" : "ConsoleSaveProfile"), () => _ = Safe(async () =>
         {
             var name = _quickProfileNameInput?.Text.Trim() ?? "";
             if (name.Length == 0)
@@ -776,11 +816,16 @@ public sealed partial class ControllerWindow
             _quickProfileCreateButton.IsEnabled = false;
             try
             {
-                var profile = await _store.CreateLocalProfileAsync(name);
-                await _store.SwitchLocalProfileAsync(profile.Id);
+                var profile = editing ?? await _store.CreateLocalProfileAsync(name);
+                try { await SaveConsoleProfileIdentityAsync(profile, name, avatarSelection()); }
+                catch
+                {
+                    if (editing is null) await _store.DeleteLocalProfileAsync(profile.Id);
+                    throw;
+                }
+                _consoleProfileReloadRequired = true;
                 _quickProfileCreationLayer = null;
-                Dismiss();
-                await ReloadAfterLocalProfileSwitchAsync();
+                await OpenQuickProfileSelectorAsync();
             }
             catch (Exception error)
             {
@@ -792,36 +837,32 @@ public sealed partial class ControllerWindow
         _quickProfileCreateButton.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDetailButton");
         actions.Children.Add(_quickProfileCreateButton);
         content.Children.Add(actions);
-        panel.Child = content;
+        panel.Child = layout;
         layer.Children.Add(panel);
+        foreach (UIElement sibling in overlay.Children) sibling.IsEnabled = false;
         overlay.Children.Add(layer);
         _quickProfileCreationLayer = layer;
         KeyboardNavigation.SetTabNavigation(layer, KeyboardNavigationMode.Cycle);
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => _quickProfileNameInput?.Focus()));
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            var firstKey = Descendants(layer).OfType<Button>().FirstOrDefault(button => Equals(button.Tag, "console-profile-name-key"));
+            if (firstKey is not null) firstKey.Focus(); else _quickProfileNameInput?.Focus();
+        }));
     }
 
     private void CloseQuickProfileCreationDialog()
     {
         if (_quickProfileCreationLayer is null) return;
         (_modal as Grid)?.Children.Remove(_quickProfileCreationLayer);
+        if (_modal is Grid overlay)
+            foreach (UIElement sibling in overlay.Children) sibling.IsEnabled = true;
         _quickProfileCreationLayer = null;
         _quickProfileNameInput = null;
         _quickProfileCreateButton = null;
         _quickProfileAddButton?.Focus();
     }
 
-    private async Task SelectQuickProfileAsync(string profileId)
-    {
-        var activeId = await _store.GetActiveLocalProfileIdAsync();
-        if (string.Equals(activeId, profileId, StringComparison.Ordinal))
-        {
-            Dismiss();
-            return;
-        }
-        await _store.SwitchLocalProfileAsync(profileId);
-        Dismiss();
-        await ReloadAfterLocalProfileSwitchAsync();
-    }
+    private async Task SelectQuickProfileAsync(string profileId) => await EnterConsoleProfileAsync(profileId);
 
     private void BackQuickMenu()
     {
@@ -832,6 +873,8 @@ public sealed partial class ControllerWindow
         }
         if (_modal?.Tag is string tag && tag == "console-profile-switcher")
         {
+            if (_consoleProfileSigningIn) return;
+            if (_consoleProfileEntryRequired) { Close(); return; }
             Dismiss();
             return;
         }

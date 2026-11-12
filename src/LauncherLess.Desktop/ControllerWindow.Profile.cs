@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -699,7 +699,7 @@ public sealed partial class ControllerWindow
         ApplyAccessibilityAppearance();
         _input.NavigationRepeat = _accessibilitySettings.NavigationRepeat;
         await _vm.LoadAsync();
-        Go(_screen);
+        await GoCoreAsync(_screen, useCurrentFilter: false);
     }
 
     private void ChooseProfileAvatar(Image avatar, TextBlock initials, Button removeAvatar)
