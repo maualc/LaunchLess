@@ -4637,4 +4637,20 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="T_4b631ca47b82adf2e0f8" xml:space="preserve"><value>Los logros sin rareza no tienen categoría.</value></data>
   <data name="T_2cd57ffcea5003e57185" xml:space="preserve"><value>Aquí aparecerán tus logros conseguidos con rareza conocida.</value></data>
   <data name="T_17723a254d1635b70f69" xml:space="preserve"><value>Cargando rareza de los logros de Steam…</value></data>
+  <data name="T_a815ae5c0fb8fe158138" xml:space="preserve"><value>Steam Families · instalado</value></data>
+  <data name="T_479e8f24045da605a1f6" xml:space="preserve"><value>Steam Families · compartido · no instalado</value></data>
+  <data name="T_d609b5f185b80a498238" xml:space="preserve"><value>No aparece en la última biblioteca de Steam</value></data>
+  <data name="T_c8acdf2196ccbdc349f8" xml:space="preserve"><value>Sincronización terminada con {0} errores. Revisa Conexiones.</value></data>
+  <data name="T_cd3f662fad88db68d769" xml:space="preserve"><value>Sincronización completada.</value></data>
+  <data name="T_e05cf9e816f8605273f1" xml:space="preserve"><value>No se pudieron actualizar los logros de {0} juegos. Los datos guardados se conservan.</value></data>
+  <data name="T_b323c581630f88991d27" xml:space="preserve"><value>Vuelve a conectar GOG para actualizar la biblioteca.</value></data>
+  <data name="T_8e5035b45ee982c88646" xml:space="preserve"><value>La sesión guardada de GOG pertenece a otra cuenta. Vuelve a conectar GOG.</value></data>
+  <data name="T_47c07b8b0cb195a29fb0" xml:space="preserve"><value>La cuenta de Steam cambió durante la sincronización. Vuelve a conectar Steam.</value></data>
+  <data name="T_38c2493b747d2441f56a" xml:space="preserve"><value>La sesión de Steam cambió durante la verificación.</value></data>
+  <data name="T_1cb72239844fb1aaf0d4" xml:space="preserve"><value>La sesión de Steam ha caducado o pertenece a otra cuenta. Vuelve a conectar Steam.</value></data>
+  <data name="T_a0d8b0b87e16ce6a3a7c" xml:space="preserve"><value>Espera a que termine la sincronización de Epic.</value></data>
+  <data name="T_fe4f45fbfb4b7eac3340" xml:space="preserve"><value>Quedan fichas por completar en próximas sincronizaciones.</value></data>
+  <data name="T_be339290e40d36642599" xml:space="preserve"><value>Steam rechazó la sesión. Vuelve a conectar Steam desde Conexiones.</value></data>
+  <data name="T_9ce7e9e5cafd55a60f8a" xml:space="preserve"><value>Steam limitó temporalmente las consultas. Vuelve a intentarlo más tarde.</value></data>
+  <data name="T_97b39b059b5bfde81aa5" xml:space="preserve"><value>Steam no pudo completar la consulta. Los datos guardados se conservan.</value></data>
 </root>

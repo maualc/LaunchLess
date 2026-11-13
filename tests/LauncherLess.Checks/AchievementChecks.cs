@@ -146,6 +146,10 @@ internal static partial class Program
         var cached = await queue.SyncAllAsync(candidates);
         Check(cached.Cached == 1 && provider.ReadCount == 1 && (await awardsLibrary.Store.GetProfileAsync()).PlatinumGames == 1,
             "Reimportar reutiliza progreso reciente y no duplica premios");
+        var forced = await queue.SyncAllAsync(candidates, forceRefresh: true);
+        Check(forced.Updated == 1 && forced.Cached == 0 && provider.ReadCount == 2
+            && (await awardsLibrary.Store.GetProfileAsync()).PlatinumGames == 1,
+            "La sincronización manual fuerza lectura nueva sin duplicar premios");
         var noAchievementsRequests = 0;
         using var noAchievementsHandler = new FakeHandler((request, number) =>
         {

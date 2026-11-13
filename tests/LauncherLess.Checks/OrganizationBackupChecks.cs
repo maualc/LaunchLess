@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
 using Microsoft.Data.Sqlite;
 using System.IO;
@@ -84,6 +85,7 @@ internal static partial class Program
 
     private static async Task RunBackupChecksAsync()
     {
+        await RunFamilyBackupChecksAsync();
         using var source = new TemporaryLibrary(); await source.Store.InitializeAsync();
         var cover = Path.Combine(source.Root, "manual.png"); await File.WriteAllBytesAsync(cover, [137, 80, 78, 71]);
         await source.SqlAsync("""
@@ -209,5 +211,20 @@ internal static partial class Program
         }
         try { await targetBackup.InspectAsync(traversal); throw new Exception("Se aceptó una ruta fuera del respaldo"); }
         catch (InvalidDataException) { Check(true, "Se rechazan rutas Zip Slip antes de extraer la copia"); }
+    }
+
+    private static async Task RunFamilyBackupChecksAsync()
+    {
+        using var source = new TemporaryLibrary(); await source.Store.InitializeAsync();
+        using var target = new TemporaryLibrary(); await target.Store.InitializeAsync();
+        await source.Store.UpsertSteamGamesAsync([new SteamOwnedGame(620, "Shared backup game", 7200, null,
+            IsFamilyShared: true, OwnerSteamIds: ["76561198000000002"])], "76561198000000000");
+        var backup = Path.Combine(source.Root, "family.llbackup");
+        await new LibraryBackupService(source.Store).ExportAsync(backup);
+        var service = new LibraryBackupService(target.Store);
+        await service.RestoreMergeAsync(backup);
+        await service.RestoreMergeAsync(backup);
+        Check(await target.ScalarAsync("SELECT COUNT(*) FROM GameCopyOwnership WHERE IsFamilyShared=1 AND PlaytimeSeconds=7200 AND OwnerSteamIds='[\"76561198000000002\"]';") == 1,
+            "Combinar respaldos conserva procedencia, propietarios y horas familiares sin duplicarlos");
     }
 }

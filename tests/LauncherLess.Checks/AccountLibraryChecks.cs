@@ -90,6 +90,9 @@ internal static partial class Program
             Check(await amazonLibrary.Store.RetireImportedProviderCopiesAsync("Amazon") == 1
                 && await amazonLibrary.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Store='Amazon' AND IsRetired=1") == 1,
                 "Amazon permite retirar importaciones conservando la ficha y el historial");
+            await amazonLibrary.Store.ApplyAmazonAccountLibraryIfUnchangedAsync(snapshot, [4, 5, 6], [4, 5, 6], restoreRemoved: false);
+            Check(await amazonLibrary.ScalarAsync("SELECT IsRetired FROM GameCopies WHERE Store='Amazon'") == 1,
+                "La sincronización automática Amazon respeta las importaciones retiradas por el usuario");
             await amazonLibrary.Store.ApplyAmazonAccountLibraryAsync(snapshot, [4, 5, 6]);
             Check(await amazonLibrary.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Store='Amazon' AND IsRetired=0") == 1
                 && await amazonLibrary.ScalarAsync("SELECT COUNT(*) FROM GameCopies WHERE Store='Amazon'") == 1,

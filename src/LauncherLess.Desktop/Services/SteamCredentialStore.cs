@@ -10,6 +10,10 @@ public sealed class SteamCredentialStore(LibraryStore store)
 
     public async Task SaveAsync(string apiKey, string steamId, CancellationToken cancellationToken = default)
     {
+        SteamIntegrationService.ValidateCredentials(apiKey, steamId);
+        Authentication.SteamWebSessionCandidate? webSession = null;
+        try { webSession = await new Authentication.SteamWebSessionStore(store).GetAsync(cancellationToken); }
+        catch (CryptographicException) { }
         var plainKey = Encoding.UTF8.GetBytes(apiKey);
         byte[] protectedKey;
         try
@@ -27,7 +31,7 @@ public sealed class SteamCredentialStore(LibraryStore store)
             {
                 ["steam.apiKey.protected"] = Convert.ToBase64String(protectedKey),
                 ["steam.id"] = steamId,
-                ["steam.libraryAuth.method"] = "api"
+                ["steam.libraryAuth.method"] = webSession?.AccountId == steamId ? "web" : "api"
             }, cancellationToken);
         }
         finally

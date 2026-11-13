@@ -139,10 +139,12 @@ public partial class MainWindow : Window
         _viewModel.ManageGroupsRequested += ManageGroupsRequested;
         _viewModel.CoverSizeChanged += CoverSizePreferenceChanged;
         _viewModel.DensityChanged += ApplyDensity;
+        _viewModel.RenewSteamSessionAsync = (session, ct) => new LauncherLess.Desktop.Services.Authentication.SavedStoreSessionReader(
+            () => new System.Windows.Interop.WindowInteropHelper(this).Handle).RenewSteamAsync(session, _steamApi, ct);
         _syncCoordinator = new SyncCoordinator(store,
-            provider => (provider == "Steam" ? _viewModel.IsSteamLibraryConnected : _viewModel.IsEpicConnected),
-            (provider, ct) => provider == "Steam" ? _viewModel.SyncSteamInBackgroundAsync(ct) : _viewModel.SyncEpicInBackgroundAsync(ct),
-            (provider, full, ct) => _viewModel.SyncAchievementsInBackgroundAsync(provider, full, ct),
+            provider => _viewModel.ConnectionCards.Any(card => card.Provider == provider && card.IsConnected && !card.NeedsReconnect),
+            (provider, ct) => OnSyncDispatcherAsync(() => SyncProviderLibraryAsync(provider, ct)),
+            (provider, full, ct) => OnSyncDispatcherAsync(() => _viewModel.SyncAchievementsInBackgroundAsync(provider, full, ct)),
             new WindowsConnectivityMonitor(),
             syncOffers: async ct =>
             {
@@ -153,10 +155,19 @@ public partial class MainWindow : Window
             },
             offersNeedContinuation: ct => _offersService.HasPendingCatalogsAsync(
                 _viewModel.CurrentOfferCountry, _viewModel.CurrentOfferStoreIds, ct),
-            canSyncAchievements: provider => (provider == "Steam" ? _viewModel.IsSteamConnected : _viewModel.IsEpicConnected));
+            canSyncAchievements: provider => provider switch
+            {
+                "Steam" => _viewModel.IsSteamConnected && !_viewModel.SteamNeedsReconnect,
+                "Epic" => _viewModel.IsEpicConnected && !_viewModel.EpicNeedsReconnect,
+                "RetroAchievements" => _viewModel.IsRetroAchievementsConnected,
+                "GuildWars2" => _viewModel.IsGuildWars2Connected,
+                _ => false
+            },
+            syncSteamMetadata: ct => OnSyncDispatcherAsync(() => _viewModel.SyncSteamMetadataAsync(ct)));
         _viewModel.OffersManuallyRefreshed += items => _ = RecordManualOfferRefreshAsync(items);
         _trayIcon = CreateTrayIcon();
         _syncCoordinator.ReconnectRequired += provider => _ = ShowReconnectNotificationAsync(provider);
+        _syncCoordinator.SyncFailed += SyncCoordinator_SyncFailed;
         _syncCoordinator.StatusChanged += SyncCoordinator_StatusChanged;
         _syncTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         _syncTimer.Tick += async (_, _) =>
@@ -2181,6 +2192,8 @@ public partial class MainWindow : Window
             if (_viewModel.IsSteamConnected) await _syncCoordinator.RecordManualLibrarySuccessAsync("Steam", imported);
             card.OperationStatus = LocalizationService.Translate("Syncing Steam achievements…");
             var achievements = await _viewModel.SyncAchievementsInBackgroundAsync("Steam", true, _exitCancellation.Token);
+            await _syncCoordinator.RecordManualSyncSuccessAsync("achievements-weekly", "Steam", achievements,
+                TimeSpan.FromDays(7), _exitCancellation.Token);
             card.OperationStatus = LocalizationService.Format("Library synchronized: {0} games. Achievements updated for {1} games.", imported, achievements);
             await _viewModel.RefreshConnectionCardsAsync(_exitCancellation.Token);
         }
@@ -2289,6 +2302,7 @@ public partial class MainWindow : Window
                 else if (dialog.RequiresReauthentication)
                 {
                     _viewModel.MarkGogReconnectRequired();
+                    await _store.SetPreferenceAsync("gog.libraryAuth.needsReconnect", "true", _exitCancellation.Token);
                     card.OperationStatus = LocalizationService.Translate("Reconnect to GOG to update this library.");
                     card.HasOperationError = true;
                 }

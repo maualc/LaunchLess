@@ -112,15 +112,15 @@ public sealed partial class LibraryStore
     }
 
     public Task<AccountLibraryReport> ApplyAmazonAccountLibraryIfUnchangedAsync(AccountLibrarySnapshot snapshot, byte[] protectedProfile,
-        byte[]? expectedProfile, CancellationToken ct = default)
+        byte[]? expectedProfile, CancellationToken ct = default, bool restoreRemoved = true)
     {
         if (snapshot.Provider != "Amazon" || protectedProfile is not { Length: > 0 })
             throw new ArgumentException("Falta el perfil protegido de Amazon.");
-        return ApplyAccountLibraryCoreAsync(snapshot, protectedProfile, expectedProfile, true, ct);
+        return ApplyAccountLibraryCoreAsync(snapshot, protectedProfile, expectedProfile, true, ct, restoreRemoved);
     }
 
     private async Task<AccountLibraryReport> ApplyAccountLibraryCoreAsync(AccountLibrarySnapshot snapshot, byte[]? protectedProfile,
-        byte[]? expectedProfile, bool requireUnchangedProfile, CancellationToken ct)
+        byte[]? expectedProfile, bool requireUnchangedProfile, CancellationToken ct, bool restoreRemoved = true)
     {
         if (snapshot.Provider is not ("GOG" or "Amazon") || string.IsNullOrWhiteSpace(snapshot.AccountId) || string.IsNullOrWhiteSpace(snapshot.DisplayName)
             || snapshot.Games.Any(game => string.IsNullOrWhiteSpace(game.Id) || string.IsNullOrWhiteSpace(game.Title) || game.PlaytimeSeconds < 0)
@@ -209,7 +209,7 @@ public sealed partial class LibraryStore
                 ON CONFLICT(Engine) DO UPDATE SET ProtectedPayload=excluded.ProtectedPayload,UpdatedAtUtc=excluded.UpdatedAtUtc,AccountExternalId=excluded.AccountExternalId;
                 """, ("$payload", protectedProfile), ("$now", now), ("$account", snapshot.AccountId));
             await profile.ExecuteNonQueryAsync(ct);
-            await RestoreRemovedImportsCoreAsync(connection, transaction, snapshot.Provider, snapshot.AccountId, ct);
+            if (restoreRemoved) await RestoreRemovedImportsCoreAsync(connection, transaction, snapshot.Provider, snapshot.AccountId, ct);
         }
         await transaction.CommitAsync(ct);
         return new(added, linked, updated, snapshot.Games.Count);

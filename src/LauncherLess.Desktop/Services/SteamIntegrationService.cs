@@ -11,6 +11,9 @@ public sealed class SteamIntegrationService(LibraryStore store, SteamWebApiClien
     private const int MetadataImportBatchSize = 8;
     private readonly ConcurrentDictionary<(long GameId, uint AppId), SemaphoreSlim> _metadataLocks = new();
 
+    public Task<IReadOnlyList<SteamOwnedGame>> ReadApiLibraryAsync(string apiKey, string steamId, CancellationToken ct) =>
+        api.GetOwnedGamesAsync(apiKey, steamId, ct);
+
     public Task<uint?> FindExactAppIdByTitleAsync(string title, CancellationToken cancellationToken = default) =>
         api.FindExactAppIdByTitleAsync(title, cancellationToken);
 
@@ -58,9 +61,9 @@ public sealed class SteamIntegrationService(LibraryStore store, SteamWebApiClien
         return report;
     }
 
-    public async Task<SteamSyncReport> EnrichLibraryMetadataAsync(SteamSyncReport report, CancellationToken cancellationToken = default, IProgress<int>? progress = null)
+    public async Task<SteamSyncReport> EnrichLibraryMetadataAsync(SteamSyncReport report, CancellationToken cancellationToken = default, IProgress<int>? progress = null, int batchSize = MetadataImportBatchSize)
     {
-        var targets = await store.GetStoreMetadataImportTargetsAsync("Steam", MetadataImportBatchSize, cancellationToken);
+        var targets = await store.GetStoreMetadataImportTargetsAsync("Steam", batchSize, cancellationToken);
         var updated = 0;
         var finished = 0;
         await Parallel.ForEachAsync(targets, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken }, async (target, ct) =>
@@ -70,7 +73,8 @@ public sealed class SteamIntegrationService(LibraryStore store, SteamWebApiClien
             progress?.Report(50 + Interlocked.Increment(ref finished) * 50 / Math.Max(1, targets.Count));
         });
         progress?.Report(100);
-        return report with { MetadataGamesUpdated = updated };
+        var pending = (await store.GetStoreMetadataImportTargetsAsync("Steam", 1, cancellationToken)).Count > 0;
+        return report with { MetadataGamesUpdated = updated, HasPendingMetadata = pending };
     }
 
     public async Task<bool> EnsureSteamStoreMetadataAsync(long gameId, string externalId, CancellationToken cancellationToken = default)

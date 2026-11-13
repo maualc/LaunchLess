@@ -59,7 +59,8 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
         });
         using var document = await GetJsonAsync(uri, cancellationToken, webSession: true);
         var owned = ParseOwnedGames(document, requireCompleteResponse: true);
-        return await IncludeFamilyGamesAsync(owned, accessToken, steamId, cancellationToken);
+        var games = await IncludeFamilyGamesAsync(owned, accessToken, steamId, cancellationToken);
+        return await ApplyParentalSettingsAsync(games, accessToken, steamId, cancellationToken);
     }
 
     private static IReadOnlyList<SteamOwnedGame> ParseOwnedGames(JsonDocument document, bool requireCompleteResponse)
@@ -307,7 +308,17 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
 
     private async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken cancellationToken, bool allowUnavailablePlayerStats = false, bool webSession = false)
     {
-        using var response = await _httpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        using var response = await GetResponseWithRetryAsync(uri, cancellationToken);
+        // Steam can return HTTP 200 with a failed unified-service result. Never
+        // interpret that response as a successfully emptied family library.
+        if (response.IsSuccessStatusCode && response.Headers.TryGetValues("X-eresult", out var results)
+            && results.FirstOrDefault() is { } result && result != "1")
+        {
+            if (result is "5" or "15" or "63" or "65")
+                throw new ProviderConnectionRequiredException("Steam rechazó la sesión. Vuelve a conectar Steam desde Conexiones.");
+            if (result == "84") throw new HttpRequestException("Steam limitó temporalmente las consultas. Vuelve a intentarlo más tarde.", null, HttpStatusCode.TooManyRequests);
+            throw new InvalidOperationException("Steam no pudo completar la consulta. Los datos guardados se conservan.");
+        }
         if (!response.IsSuccessStatusCode)
         {
             // Steam uses 400/403 for unavailable per-game statistics as well as access failures.
@@ -331,11 +342,11 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
             {
                 if (webSession)
                     throw new ProviderConnectionRequiredException("La sesión web de Steam ha caducado o ya no permite consultar la biblioteca. Vuelve a conectar Steam desde la página oficial.");
-                throw new InvalidOperationException("Steam rechazó el acceso (HTTP 403). Revisa la clave Web API y los permisos del perfil desde Conexiones antes de volver a sincronizar.");
+                throw new ProviderConnectionRequiredException($"Steam rechazó el acceso (HTTP {(int)response.StatusCode}). Sustituye la clave Web API desde Conexiones y comprueba los permisos del perfil.");
             }
             if (webSession && response.StatusCode == System.Net.HttpStatusCode.BadRequest)
                 throw new ProviderConnectionRequiredException("Steam ya no acepta esta sesión web. Vuelve a conectar Steam desde la página oficial; la biblioteca guardada se conserva.");
-            throw new InvalidOperationException($"Steam respondió con el código HTTP {(int)response.StatusCode}. Vuelve a intentarlo más tarde.");
+            throw new HttpRequestException($"Steam respondió con el código HTTP {(int)response.StatusCode}. Vuelve a intentarlo más tarde.", null, response.StatusCode);
         }
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
@@ -346,6 +357,22 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
         catch (JsonException)
         {
             throw new InvalidOperationException("Steam devolvió una respuesta que LauncherLess no pudo interpretar.");
+        }
+    }
+
+    private async Task<HttpResponseMessage> GetResponseWithRetryAsync(Uri uri, CancellationToken ct)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            var response = await _httpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (attempt >= 2 || (response.StatusCode != HttpStatusCode.TooManyRequests && (int)response.StatusCode < 500))
+                return response;
+            var delay = response.Headers.RetryAfter?.Delta
+                ?? (response.Headers.RetryAfter?.Date is { } retryAt ? retryAt - DateTimeOffset.UtcNow : TimeSpan.FromSeconds(2 << attempt));
+            // Leave long throttles to the persisted queue instead of blocking the connection UI.
+            if (delay > TimeSpan.FromSeconds(30)) return response;
+            response.Dispose();
+            await Task.Delay(delay < TimeSpan.Zero ? TimeSpan.Zero : delay, ct);
         }
     }
 

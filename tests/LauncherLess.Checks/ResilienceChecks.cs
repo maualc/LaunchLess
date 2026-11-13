@@ -15,6 +15,7 @@ internal static partial class Program
 
     private static async Task RunResilienceChecksAsync()
     {
+        using var mediaHttp = new HttpClient(new FakeHandler((_, _) => new HttpResponseMessage(HttpStatusCode.NotFound)));
         var brokenRequests=0;
         using(var api=new EpicApiClient(new HttpClient(new FakeHandler((_,_)=>{brokenRequests++;throw new IOException("access-test");})),FastOptions))
             await RejectAsync(()=>api.GetLibraryAsync(TestSession()),EpicFailure.Service);
@@ -67,7 +68,8 @@ internal static partial class Program
                 return Json("[]");
             })),FastOptions);
             var sessions=new EpicSessionManager(api,new(library.Store)); await sessions.SaveAsync(TestSession());
-            using var sync=new EpicLibrarySyncService(api,sessions,library.Store,new EmptyEpicScanner());
+            using var mediaCache = new EpicCatalogCache(Path.Combine(library.Root, "media"), mediaHttp);
+            using var sync=new EpicLibrarySyncService(api,sessions,library.Store,new EmptyEpicScanner(), mediaCache);
             var report=await sync.SyncAsync(false);
             Check(renewals==1 && report.Added==1,$"401 renueva una vez y repite inventario · renovaciones {renewals} · añadidos {report.Added}");
             Check(report.PlaytimeUnavailable==1,"Contador ausente se distingue de error");
@@ -79,15 +81,6 @@ internal static partial class Program
             await sessions.SaveAsync(TestSession()); renewals=0;
             await Task.WhenAll(Enumerable.Range(0,6).Select(_=>sessions.GetValidAsync(true,rejectedAccessToken:"access-test")));
             Check(renewals==1,"Renovación concurrente se realiza una vez");
-            using var steamApi=new SteamWebApiClient();
-            var vm=new MainViewModel(library.Store,new(library.Store),new(library.Store,steamApi),new(library.Store),library.DatabasePath);
-            await vm.LoadAsync();
-            var epic=vm.Games.Single().Copies.Single(); vm.SelectedGameCopy=epic;
-            Check(vm.Games.Single().PlaytimeLabel==LocalizationService.Translate("Horas sin datos"),"No presenta una sesión desconocida como cero ni como nunca jugada");
-            Check(vm.IsEpicInstallAction && vm.SelectedLaunchLabel==LocalizationService.Translate("Descargar con LauncherLess"),"Copia Epic propia no instalada ofrece la descarga integrada");
-            var installed=epic with{InstallState="Installed",WorkingDirectory=library.Root}; vm.SelectedGameCopy=installed;
-            Check(!vm.IsEpicInstallAction && vm.SelectedLaunchLabel==LocalizationService.Translate("Jugar"),"Copia instalada ofrece jugar");
-            vm.Dispose();
             await library.Store.ReconcileEpicInstallationsAsync(new([new("Epic","app","Game","com.epicgames.launcher://apps/app","",library.Root)],true));
             await library.Store.ReconcileEpicInstallationsAsync(new([],false,1));
             Check((await library.Store.GetGamesAsync("","all","Todas las colecciones")).Single().Copies.Single().IsInstalled,"Escaneo incompleto no invalida instalación");
@@ -99,7 +92,8 @@ internal static partial class Program
             await library.Store.InitializeAsync();
             using var api=new EpicApiClient(new HttpClient(new FakeHandler((request,_)=> request.RequestUri!.Query.Contains("cursor=")?new(HttpStatusCode.ServiceUnavailable):Json("{\"records\":[{\"namespace\":\"ns\",\"catalogItemId\":\"cat\",\"appName\":\"app\"}],\"responseMetadata\":{\"nextCursor\":\"more\"}}"))),FastOptions);
             var sessions=new EpicSessionManager(api,new(library.Store));await sessions.SaveAsync(TestSession());
-            using var sync=new EpicLibrarySyncService(api,sessions,library.Store,new EmptyEpicScanner());
+            using var mediaCache = new EpicCatalogCache(Path.Combine(library.Root, "media"), mediaHttp);
+            using var sync=new EpicLibrarySyncService(api,sessions,library.Store,new EmptyEpicScanner(), mediaCache);
             await RejectAsync(()=>sync.SyncAsync(false),EpicFailure.Service);
             Check(!sync.LastInventoryCommitted && (await library.Store.GetProfileAsync()).GamesTotal==0,"Fallo de página no publica inventario parcial");
         }
@@ -115,7 +109,8 @@ internal static partial class Program
                 ?Json("{\"cat\":{\"title\":\"Game\",\"categories\":[{\"path\":\"applications\"}]}}")
                 :Json(OneLibrary))),FastOptions);
             var sessions=new EpicSessionManager(api,new(cancelled.Store));await sessions.SaveAsync(TestSession());
-            using var sync=new EpicLibrarySyncService(api,sessions,cancelled.Store,new EmptyEpicScanner());
+            using var mediaCache = new EpicCatalogCache(Path.Combine(cancelled.Root, "media"), mediaHttp);
+            using var sync=new EpicLibrarySyncService(api,sessions,cancelled.Store,new EmptyEpicScanner(), mediaCache);
             using var cancellation=new CancellationTokenSource();
             var progress=new InlineProgress(message=>{if(message.StartsWith("Guardando la biblioteca"))cancellation.Cancel();});
             try{await sync.SyncAsync(false,progress,cancellation.Token);throw new Exception("Se ignoró cancelar antes de guardar");}

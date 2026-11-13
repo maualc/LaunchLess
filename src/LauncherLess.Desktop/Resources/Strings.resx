@@ -4637,4 +4637,20 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="T_4b631ca47b82adf2e0f8" xml:space="preserve"><value>Achievements without rarity have no category.</value></data>
   <data name="T_2cd57ffcea5003e57185" xml:space="preserve"><value>Your unlocked achievements with known rarity will appear here.</value></data>
   <data name="T_17723a254d1635b70f69" xml:space="preserve"><value>Loading Steam achievement rarity…</value></data>
+  <data name="T_a815ae5c0fb8fe158138" xml:space="preserve"><value>Steam Families · installed</value></data>
+  <data name="T_479e8f24045da605a1f6" xml:space="preserve"><value>Steam Families · shared · not installed</value></data>
+  <data name="T_d609b5f185b80a498238" xml:space="preserve"><value>Missing from the latest Steam library</value></data>
+  <data name="T_c8acdf2196ccbdc349f8" xml:space="preserve"><value>Sync finished with {0} errors. Check Connections.</value></data>
+  <data name="T_cd3f662fad88db68d769" xml:space="preserve"><value>Sync completed.</value></data>
+  <data name="T_e05cf9e816f8605273f1" xml:space="preserve"><value>Achievements could not be updated for {0} games. Saved data is kept.</value></data>
+  <data name="T_b323c581630f88991d27" xml:space="preserve"><value>Reconnect GOG to update the library.</value></data>
+  <data name="T_8e5035b45ee982c88646" xml:space="preserve"><value>The saved GOG session belongs to another account. Reconnect GOG.</value></data>
+  <data name="T_47c07b8b0cb195a29fb0" xml:space="preserve"><value>The Steam account changed during sync. Reconnect Steam.</value></data>
+  <data name="T_38c2493b747d2441f56a" xml:space="preserve"><value>The Steam session changed during verification.</value></data>
+  <data name="T_1cb72239844fb1aaf0d4" xml:space="preserve"><value>The Steam session has expired or belongs to another account. Reconnect Steam.</value></data>
+  <data name="T_a0d8b0b87e16ce6a3a7c" xml:space="preserve"><value>Wait for the Epic sync to finish.</value></data>
+  <data name="T_fe4f45fbfb4b7eac3340" xml:space="preserve"><value>Remaining game metadata will be completed during subsequent syncs.</value></data>
+  <data name="T_be339290e40d36642599" xml:space="preserve"><value>Steam rejected the session. Reconnect Steam from Connections.</value></data>
+  <data name="T_9ce7e9e5cafd55a60f8a" xml:space="preserve"><value>Steam has temporarily limited requests. Try again later.</value></data>
+  <data name="T_97b39b059b5bfde81aa5" xml:space="preserve"><value>Steam could not complete the request. Saved data is kept.</value></data>
 </root>

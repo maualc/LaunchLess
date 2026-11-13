@@ -57,12 +57,21 @@ public partial class MainWindow
             }
             else if (provider == "GOG")
             {
-                if (changeAccount) _viewModel.MarkGogReconnectRequired();
+                if (changeAccount)
+                {
+                    _viewModel.MarkGogReconnectRequired();
+                    await _store.SetPreferenceAsync("gog.libraryAuth.needsReconnect", "true", _exitCancellation.Token);
+                }
                 var dialog = new StoreAccountWindow(provider, autoImport: true, forceSignIn: changeAccount) { Owner = this };
                 dialog.ProgressChanged += message => progress?.Invoke(message);
                 if (dialog.ShowDialog() == true && dialog.Result is { } gog)
                     validation = new() { Provider = provider, AccountId = gog.AccountId, DisplayName = gog.DisplayName, Gog = gog };
-                else if (dialog.RequiresReauthentication) progress?.Invoke("ReauthenticationRequired");
+                else if (dialog.RequiresReauthentication)
+                {
+                    _viewModel.MarkGogReconnectRequired();
+                    await _store.SetPreferenceAsync("gog.libraryAuth.needsReconnect", "true", _exitCancellation.Token);
+                    progress?.Invoke("ReauthenticationRequired");
+                }
             }
             else if (provider == "Amazon")
             {

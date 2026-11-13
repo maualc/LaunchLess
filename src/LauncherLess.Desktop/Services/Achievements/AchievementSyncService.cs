@@ -317,6 +317,7 @@ public sealed class AchievementSyncService
             .DistinctBy(target => (target.ExternalTitleId, target.ScopeId, target.PlatformVariant))
             .ToArray();
         var finished = 0; var updated = 0; var cached = 0; var unsupported = 0; var notExposed = 0; var failed = 0;
+        AchievementSyncFailureKind? failureKind = null;
         foreach (var target in targets)
         {
             ct.ThrowIfCancellationRequested();
@@ -335,15 +336,15 @@ public sealed class AchievementSyncService
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch { failed++; outcome = "error; datos previos conservados"; }
+            catch (Exception error) { failed++; failureKind ??= BatchFailureKind(error); outcome = "error; datos previos conservados"; }
             finished++;
             progress?.Report(new(finished, targets.Length, $"{providerId} · {target.Title ?? target.ExternalTitleId}", outcome));
         }
-        return new(targets.Length, updated, cached, unsupported, notExposed, failed);
+        return new(targets.Length, updated, cached, unsupported, notExposed, failed, failureKind);
     }
 
     public async Task<AchievementBatchSummary> SyncAllAsync(IEnumerable<GameCopy> copies,
-        IProgress<AchievementSyncQueueProgress>? progress = null, CancellationToken ct = default)
+        IProgress<AchievementSyncQueueProgress>? progress = null, CancellationToken ct = default, bool forceRefresh = false)
     {
         var candidates = copies.Where(copy => _providers.Any(provider => provider.CanHandle(copy)))
             .GroupBy(copy => (copy.Store, Scope: copy.ProviderNamespace ?? copy.ExternalId))
@@ -351,6 +352,7 @@ public sealed class AchievementSyncService
         var finished = 0; var updated = 0; var cached = 0; var unsupported = 0; var notExposed = 0; var failed = 0;
         var runIds = new Dictionary<string, string>(StringComparer.Ordinal);
         var interrupted = false;
+        var firstFailureKind = 0;
         try
         {
             foreach (var group in candidates.GroupBy(copy => copy.Store, StringComparer.Ordinal))
@@ -364,7 +366,7 @@ public sealed class AchievementSyncService
                     string outcome;
                     try
                     {
-                        var result = await SyncAsync(copy, token, forceRefresh: false);
+                        var result = await SyncAsync(copy, token, forceRefresh: forceRefresh);
                         var itemStatus = result.Status switch
                         {
                             "Cached" => "Cached",
@@ -395,6 +397,7 @@ public sealed class AchievementSyncService
                     }
                     catch (Exception exception)
                     {
+                        Interlocked.CompareExchange(ref firstFailureKind, (int)BatchFailureKind(exception) + 1, 0);
                         Interlocked.Increment(ref failed); outcome = "error; caché conservada";
                         if (runIds.TryGetValue(copy.Store, out var runId))
                             await store.RecordAchievementSyncRunItemAsync(runId, copy, "Failed", Classify(exception), CancellationToken.None);
@@ -413,6 +416,18 @@ public sealed class AchievementSyncService
             foreach (var runId in runIds.Values)
                 await store.FinishAchievementSyncRunAsync(runId, interrupted ? "Interrupted" : failed > 0 ? "CompletedWithErrors" : "Completed", CancellationToken.None);
         }
-        return new(candidates.Length, updated, cached, unsupported, notExposed, failed);
+        return new(candidates.Length, updated, cached, unsupported, notExposed, failed,
+            firstFailureKind == 0 ? null : (AchievementSyncFailureKind)(firstFailureKind - 1));
     }
+
+    private static AchievementSyncFailureKind BatchFailureKind(Exception error) => SyncFailureClassifier.Classify(error) switch
+    {
+        SyncFailureCategory.Authentication => AchievementSyncFailureKind.Authentication,
+        SyncFailureCategory.Permission => AchievementSyncFailureKind.Permission,
+        SyncFailureCategory.RateLimited => AchievementSyncFailureKind.RateLimited,
+        SyncFailureCategory.Service => AchievementSyncFailureKind.ServiceUnavailable,
+        SyncFailureCategory.Offline or SyncFailureCategory.Timeout => AchievementSyncFailureKind.Network,
+        SyncFailureCategory.Storage => AchievementSyncFailureKind.Storage,
+        _ => AchievementSyncFailureKind.Protocol
+    };
 }

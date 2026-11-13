@@ -25,9 +25,12 @@ public sealed partial class MainViewModel
     private async Task LoadAccountLibrariesAsync(CancellationToken ct = default)
     {
         GogConnectionStatus = await _store.GetAccountLibraryStatusAsync("GOG", ct);
+        var library = await _store.GetAccountLibrarySummaryAsync("GOG", ct);
+        _gogLibraryNeedsReconnect = await _store.GetPreferenceAsync("gog.libraryAuth.needsReconnect", ct) == "true";
+        _gogLibrarySessionVerified = library.IsActive && library.HasImportedLibrary && !_gogLibraryNeedsReconnect;
     }
 
-    public async Task ImportAccountLibraryAsync(AccountLibrarySnapshot snapshot, CancellationToken ct = default, bool throwOnFailure = false)
+    public async Task ImportAccountLibraryAsync(AccountLibrarySnapshot snapshot, CancellationToken ct = default, bool throwOnFailure = false, bool restoreRemoved = true)
     {
         if (IsLoading || IsEpicBusy)
         {
@@ -38,11 +41,12 @@ public sealed partial class MainViewModel
         {
             IsLoading = true; StatusMessage = LocalizationService.Format("Importando la biblioteca de {0}…", snapshot.Provider);
             var report = await Task.Run(() => _store.ApplyAccountLibraryAsync(snapshot, ct), ct);
-            await _store.RestoreRemovedImportsAsync(snapshot.Provider, snapshot.AccountId, ct);
+            if (restoreRemoved) await _store.RestoreRemovedImportsAsync(snapshot.Provider, snapshot.AccountId, ct);
             _gogLibrarySessionVerified = true;
             _gogLibraryNeedsReconnect = false;
+            await _store.DeletePreferencesAsync(["gog.libraryAuth.needsReconnect"], ct);
             await LoadAccountLibrariesAsync(ct);
-            await RefreshAsync(ct);
+            await RefreshAsync(ct, throwOnFailure: true);
             await RefreshConnectionCardsAsync(ct);
             StatusMessage = LocalizationService.Format("{0}: {1} juegos · {2} añadidos · {3} copias agrupadas · {4} actualizados.", snapshot.Provider, report.Total, report.Added, report.Linked, report.Updated);
         }

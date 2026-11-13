@@ -852,8 +852,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    public async Task<bool> RefreshAsync(CancellationToken cancellationToken = default, bool preserveGallery = false)
+    public async Task<bool> RefreshAsync(CancellationToken cancellationToken = default, bool preserveGallery = false, bool throwOnFailure = false)
     {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+            return await dispatcher.InvokeAsync(() => RefreshAsync(cancellationToken, preserveGallery, throwOnFailure)).Task.Unwrap();
         var generation = Interlocked.Increment(ref _refreshGeneration);
         IsLoading = true;
         try
@@ -938,6 +941,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         catch (Exception exception)
         {
             if (!_disposed && generation == _refreshGeneration) StatusMessage = LocalizationService.Format("No se pudo actualizar la biblioteca: {0}", LocalizationService.Translate(exception.Message));
+            if (throwOnFailure) throw;
             return false;
         }
         finally { if (!_disposed && generation == _refreshGeneration) IsLoading = false; }
@@ -1207,10 +1211,19 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             SteamIntegrationService.ValidateCredentials(apiKey, steamId);
             IsLoading = true;
             StatusMessage = LocalizationService.Translate("Syncing the Steam library.");
-            var report = await _steam.SyncLibraryAsync(apiKey, steamId, cancellationToken, SteamSyncProgress(reportToCard));
+            SteamWebSessionCandidate? matchingWebSession = null;
+            try { matchingWebSession = await _steamWebSessions.GetAsync(cancellationToken); }
+            catch (System.Security.Cryptography.CryptographicException) { }
+            SteamSyncReport report;
+            if (matchingWebSession?.AccountId == steamId)
+            {
+                // Validate the replacement key before saving it; keep the family-capable session.
+                await _steam.ReadApiLibraryAsync(apiKey, steamId, cancellationToken);
+                report = await SyncSteamWebLibraryAsync(matchingWebSession, cancellationToken, SteamSyncProgress(reportToCard));
+            }
+            else report = await _steam.SyncLibraryAsync(apiKey, steamId, cancellationToken, SteamSyncProgress(reportToCard));
             await _store.RestoreRemovedImportsAsync("Steam", steamId, cancellationToken);
             await _steamCredentials.SaveAsync(apiKey, steamId, cancellationToken);
-            await _store.SetPreferenceAsync("steam.libraryAuth.method", "api", cancellationToken);
             await SetSteamReconnectRequiredAsync(false, cancellationToken);
             await LoadSteamConnectionStateAsync(cancellationToken);
             if (report.TotalGames > 0)
@@ -1218,7 +1231,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 ResetLibraryFilters();
             }
 
-            if (!await RefreshAsync(cancellationToken))
+            if (!await RefreshAsync(cancellationToken, throwOnFailure: true))
             {
                 return report.TotalGames;
             }
@@ -1227,6 +1240,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             {
                 SelectedPageIndex = 0;
                 StatusMessage = LocalizationService.Format("Steam sincronizado: {0} juegos · {1} añadidos · {2} copias agrupadas · {3} actualizados · {4} fichas completadas.", report.TotalGames, report.AddedGames, report.LinkedCopies, report.UpdatedGames, report.MetadataGamesUpdated);
+                if (report.HasPendingMetadata) StatusMessage += " " + LocalizationService.Translate("Quedan fichas por completar en próximas sincronizaciones.");
             }
             else
             {
@@ -1236,9 +1250,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         catch (ProviderConnectionRequiredException exception)
         {
-            IsSteamLibraryConnected = false;
-            IsSteamConnected = false;
-            await SetSteamReconnectRequiredAsync(true, cancellationToken);
+            // A rejected replacement key must not invalidate the previously saved connection.
             StatusMessage = LocalizationService.Format("No se pudo sincronizar Steam: {0}", LocalizationService.Translate(exception.Message));
             throw;
         }
@@ -1280,6 +1292,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             ? "Los logros se pueden sincronizar con la sesión de Steam Community."
             : "Para sincronizar logros, conecta Steam Community o configura una clave API.";
         StatusMessage = LocalizationService.Format("Steam sincronizado: {0} juegos · {1} añadidos · {2} copias agrupadas · {3} actualizados · {4} fichas completadas. {5}", enriched.TotalGames, enriched.AddedGames, enriched.LinkedCopies, enriched.UpdatedGames, enriched.MetadataGamesUpdated, LocalizationService.Translate(achievementAccess));
+        if (enriched.HasPendingMetadata) StatusMessage += " " + LocalizationService.Translate("Quedan fichas por completar en próximas sincronizaciones.");
         return enriched.TotalGames;
     }
 
@@ -1299,10 +1312,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 webSession ??= await _steamWebSessions.GetAsync(ct);
                 if (webSession is null)
                     throw new ProviderConnectionRequiredException("La sesión web de Steam necesita reconexión. Vuelve a conectar Steam.");
-                var webReport = await _steam.SyncLibraryWithAccessTokenAsync(webSession.AuthorizationToken, webSession.AccountId, ct, SteamSyncProgress(reportToCard));
+                var webReport = await SyncSteamWebLibraryAsync(webSession, ct, SteamSyncProgress(reportToCard));
                 await SetSteamReconnectRequiredAsync(false, ct);
                 if (restoreRemoved) await _store.RestoreRemovedImportsAsync("Steam", webSession.AccountId, ct);
-                await RefreshAsync(ct);
+                await RefreshAsync(ct, throwOnFailure: true);
                 return webReport.TotalGames;
             }
 
@@ -1314,16 +1327,24 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             var report = await _steam.SyncLibraryAsync(apiKey, steamId, ct, SteamSyncProgress(reportToCard));
             await SetSteamReconnectRequiredAsync(false, ct);
             if (restoreRemoved) await _store.RestoreRemovedImportsAsync("Steam", steamId, ct);
-            await RefreshAsync(ct);
+            await RefreshAsync(ct, throwOnFailure: true);
             return report.TotalGames;
         }
         catch (ProviderConnectionRequiredException)
         {
             IsSteamLibraryConnected = false;
+            IsSteamConnected = false;
             await SetSteamReconnectRequiredAsync(true, ct);
             SteamConnectionStatus = "La sesión de Steam necesita reconexión. La biblioteca guardada se conserva.";
             throw;
         }
+    }
+
+    public async Task<int> SyncSteamMetadataAsync(CancellationToken ct = default)
+    {
+        var report = await _steam.EnrichLibraryMetadataAsync(new SteamSyncReport(0, 0, 0, 0), ct, batchSize: 30);
+        if (report.MetadataGamesUpdated > 0) await RefreshAsync(ct, preserveGallery: true, throwOnFailure: true);
+        return report.MetadataGamesUpdated;
     }
 
     public async Task<int> SyncAchievementsInBackgroundAsync(string provider, bool full, CancellationToken ct = default)
@@ -1339,7 +1360,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             var titleSummary = await _achievementSync.SyncAllTitlesAsync(provider, mode,
                 ct: ct, forceRefresh: full);
             await RefreshAchievementTitleHistoryAsync(ct);
-            await RefreshAsync(ct, preserveGallery: true);
+            await RefreshAsync(ct, preserveGallery: true, throwOnFailure: true);
+            if (titleSummary.Failed > 0)
+                throw new AchievementProviderException(titleSummary.FailureKind ?? AchievementSyncFailureKind.Unknown,
+                    LocalizationService.Format("No se pudieron actualizar los logros de {0} juegos. Los datos guardados se conservan.", titleSummary.Failed));
             return titleSummary.Updated;
         }
         var candidates = await _store.GetAchievementSyncCandidatesAsync(ct);
@@ -1349,16 +1373,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             candidates = candidates.Where(copy => copy.GameAddedAtUtc >= cutoff || copy.LastPlayedAtUtc >= cutoff).ToArray();
         }
         var matching = candidates.Where(copy => copy.Store == provider).ToArray();
-        var updated = 0;
-        foreach (var copy in matching)
-        {
-            ct.ThrowIfCancellationRequested();
-            var result = await _achievementSync.SyncAsync(copy, ct, forceRefresh: full);
-            if (result.Status != "Cached" && result.ProgressComplete) updated++;
-        }
-        await RefreshAsync(ct, preserveGallery: true);
+        var summary = await _achievementSync.SyncAllAsync(matching, ct: ct, forceRefresh: full);
+        await RefreshAsync(ct, preserveGallery: true, throwOnFailure: true);
         if (SelectedGameCopy is { } selected) await LoadSelectedAchievementsAsync();
-        return updated;
+        if (summary.Failed > 0)
+            throw new AchievementProviderException(summary.FailureKind ?? AchievementSyncFailureKind.Unknown,
+                LocalizationService.Format("No se pudieron actualizar los logros de {0} juegos. Los datos guardados se conservan.", summary.Failed));
+        return summary.Updated;
     }
 
     public async Task ScanInstalledStoreGamesAsync(CancellationToken cancellationToken = default)
@@ -1583,6 +1604,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             LauncherLess.Desktop.Services.Authentication.SteamWebSessionCandidate? webSession;
             try { webSession = await _steamWebSessions.GetAsync(cancellationToken); }
             catch (System.Security.Cryptography.CryptographicException) { webSession = null; webSessionUnavailable = true; }
+            if (activeMethod == "api" && webSession?.AccountId == SteamProfileId)
+            {
+                // Older builds switched away from the family-capable session when saving a key.
+                activeMethod = "web";
+                await _store.SetPreferenceAsync("steam.libraryAuth.method", activeMethod, cancellationToken);
+            }
             if (string.IsNullOrWhiteSpace(activeMethod))
             {
                 activeMethod = webSession is not null ? "web" : hasApiCredentials ? "api" : null;
@@ -1703,11 +1730,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 AchievementQueueStatus = LocalizationService.Format("{0}/{1} · {2} · {3}", update.Finished, update.Total, update.Item, LocalizationService.Translate(update.Outcome)) + $" ({(update.Total == 0 ? 100 : update.Finished * 100 / update.Total)}%)");
             var result = candidates.Length == 0
                 ? new AchievementBatchSummary(0, 0, 0, 0, 0, 0)
-                : await _achievementSync.SyncAllAsync(candidates, progress, cancellation.Token);
+                : await _achievementSync.SyncAllAsync(candidates, progress, cancellation.Token, forceRefresh: true);
             if (includeRetroAchievements)
             {
                 var retro = await _achievementSync.SyncAllTitlesAsync("RetroAchievements", RetroAchievementsMode,
-                    progress, cancellation.Token);
+                    progress, cancellation.Token, forceRefresh: true);
                 result = new(result.Total + retro.Total, result.Updated + retro.Updated, result.Cached + retro.Cached,
                     result.Unsupported + retro.Unsupported, result.NotExposed + retro.NotExposed, result.Failed + retro.Failed);
                 await RefreshAchievementTitleHistoryAsync(cancellation.Token);
@@ -1715,7 +1742,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             if (includeGuildWars2)
             {
                 var guildWars = await _achievementSync.SyncAllTitlesAsync("GuildWars2", AchievementMode.Default,
-                    progress, cancellation.Token);
+                    progress, cancellation.Token, forceRefresh: true);
                 result = new(result.Total + guildWars.Total, result.Updated + guildWars.Updated, result.Cached + guildWars.Cached,
                     result.Unsupported + guildWars.Unsupported, result.NotExposed + guildWars.NotExposed, result.Failed + guildWars.Failed);
                 await RefreshAchievementTitleHistoryAsync(cancellation.Token);

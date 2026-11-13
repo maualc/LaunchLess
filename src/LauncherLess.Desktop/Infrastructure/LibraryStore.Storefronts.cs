@@ -54,6 +54,7 @@ public sealed partial class LibraryStore
 
     private static string[] ConnectionPreferenceKeys(string provider) => provider == "Steam"
         ? ["steam.webSession.protected.v1", "steam.libraryAuth.method", "steam.libraryAuth.needsReconnect", "steam.apiKey.protected", "steam.id", "achievement.profile.Steam"]
+        : provider == "GOG" ? ["achievement.profile.GOG", "gog.libraryAuth.needsReconnect"]
         : [$"achievement.profile.{provider}"];
 
     public async Task<(string AccountId, string Name)?> GetStorefrontAccountAsync(string provider, CancellationToken ct = default)
@@ -70,7 +71,7 @@ public sealed partial class LibraryStore
     {
         await using var connection = await OpenAsync(ct);
         await using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider='GOG';";
+        command.CommandText = "UPDATE ProviderAccounts SET IsActive=0 WHERE Provider='GOG'; DELETE FROM Preferences WHERE Key='gog.libraryAuth.needsReconnect';";
         await command.ExecuteNonQueryAsync(ct);
     }
 

@@ -1,33 +1,51 @@
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Downloads;
+using LauncherLess.Desktop.Services.Authentication;
 
 namespace LauncherLess.Desktop.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    public Func<SteamWebSessionCandidate, CancellationToken, Task<SteamWebSessionValidation>>? RenewSteamSessionAsync { get; set; }
+
+    private async Task<SteamSyncReport> SyncSteamWebLibraryAsync(SteamWebSessionCandidate session, CancellationToken ct, IProgress<int> progress)
+    {
+        try { return await _steam.SyncLibraryWithAccessTokenAsync(session.AuthorizationToken, session.AccountId, ct, progress); }
+        catch (ProviderConnectionRequiredException) when (RenewSteamSessionAsync is not null)
+        {
+            var validation = await RenewSteamSessionAsync(session, ct);
+            var current = await _steamWebSessions.GetAsync(ct);
+            if (validation.Candidate.AccountId != session.AccountId || current?.AccountId != session.AccountId
+                || current.ProfileId != session.ProfileId)
+                throw new ProviderConnectionRequiredException("La cuenta de Steam cambió durante la sincronización. Vuelve a conectar Steam.");
+            await _steamWebSessions.SaveAsync(validation, ct);
+            return await _steam.ImportLibrarySnapshotAsync(validation.Games, session.AccountId, ct, progress);
+        }
+    }
     private bool _amazonLibrarySessionVerified;
     private bool _amazonNeedsReconnect;
 
-    public async Task ActivateAmazonLibraryAsync(AccountLibrarySnapshot snapshot, byte[] protectedProfile, byte[]? expectedProfile, CancellationToken ct = default)
+    public async Task ActivateAmazonLibraryAsync(AccountLibrarySnapshot snapshot, byte[] protectedProfile, byte[]? expectedProfile, CancellationToken ct = default, bool restoreRemoved = true)
     {
-        await _store.ApplyAmazonAccountLibraryIfUnchangedAsync(snapshot, protectedProfile, expectedProfile, ct);
+        await _store.ApplyAmazonAccountLibraryIfUnchangedAsync(snapshot, protectedProfile, expectedProfile, ct, restoreRemoved);
         _amazonLibrarySessionVerified = true;
         _amazonNeedsReconnect = false;
-        await RefreshAsync(ct);
+        await RefreshAsync(ct, throwOnFailure: true);
         await RefreshConnectionCardsAsync(ct);
     }
 
-    public async Task<int> SyncAmazonLibraryAsync(CancellationToken ct = default)
+    public async Task<int> SyncAmazonLibraryAsync(CancellationToken ct = default, bool restoreRemoved = true)
     {
         var account = await _store.GetStorefrontAccountAsync("Amazon", ct)
-            ?? throw new InvalidOperationException("Vuelve a conectar la cuenta de Amazon.");
+            ?? throw new ProviderConnectionRequiredException("Vuelve a conectar la cuenta de Amazon.");
         var candidate = await _store.GetDownloadEngineProfileAsync("Nile", ct)
-            ?? throw new InvalidOperationException("Vuelve a conectar la cuenta de Amazon.");
+            ?? throw new ProviderConnectionRequiredException("Vuelve a conectar la cuenta de Amazon.");
         try
         {
             var verifier = new NileCandidateVerifier(new DownloadEngineProfileHost(_store));
             var result = await verifier.VerifyProfileAsync(candidate, account.AccountId, account.Name, ct);
-            try { await ActivateAmazonLibraryAsync(result.Snapshot, result.ProtectedProfile, candidate, ct); }
+            try { await ActivateAmazonLibraryAsync(result.Snapshot, result.ProtectedProfile, candidate, ct, restoreRemoved); }
             finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(result.ProtectedProfile); }
             return result.Snapshot.Games.Count;
         }
@@ -36,7 +54,7 @@ public sealed partial class MainViewModel
         {
             _amazonLibrarySessionVerified = false;
             _amazonNeedsReconnect = true;
-            throw new InvalidOperationException("No se pudo abrir la sesión guardada de Amazon. Vuelve a conectar la cuenta.");
+            throw new ProviderConnectionRequiredException("No se pudo abrir la sesión guardada de Amazon. Vuelve a conectar la cuenta.");
         }
         finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(candidate); }
     }

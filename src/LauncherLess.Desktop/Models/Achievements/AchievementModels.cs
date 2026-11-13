@@ -148,7 +148,8 @@ public enum AchievementSyncFailureKind
 
 public sealed record AchievementSyncSummary(int Definitions, int Unlocked, int Awards, bool CatalogComplete, bool ProgressComplete, string Status);
 public sealed record AchievementSyncQueueProgress(int Finished, int Total, string Item, string Outcome);
-public sealed record AchievementBatchSummary(int Total, int Updated, int Cached, int Unsupported, int NotExposed, int Failed);
+public sealed record AchievementBatchSummary(int Total, int Updated, int Cached, int Unsupported, int NotExposed, int Failed,
+    AchievementSyncFailureKind? FailureKind = null);
 
 public sealed record AchievementCopyView(
     string Provider,

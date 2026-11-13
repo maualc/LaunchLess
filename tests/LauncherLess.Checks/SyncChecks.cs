@@ -1,6 +1,7 @@
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Connectivity;
+using System.Net.Http;
 
 internal static partial class Program
 {
@@ -192,6 +193,48 @@ internal static partial class Program
         releaseFirstCall.TrySetResult();
         await initialTick.WaitAsync(TimeSpan.FromSeconds(5));
         Check(coalescedCalls == 2, "Varias peticiones forzadas durante un tick se agrupan en una sola pasada posterior");
+
+        using var allLibrary = new TemporaryLibrary(); await allLibrary.Store.InitializeAsync();
+        var libraries = new List<string>(); var achievements = new List<string>(); var failuresReported = 0;
+        await using var allCoordinator = new SyncCoordinator(allLibrary.Store,
+            provider => provider is "Steam" or "Epic" or "GOG" or "Amazon",
+            (provider, _) => { libraries.Add(provider); if (provider == "Epic") throw new HttpRequestException("synthetic", null, System.Net.HttpStatusCode.TooManyRequests); return Task.FromResult(1); },
+            (provider, _, _) => { achievements.Add(provider); return Task.FromResult(1); },
+            canSyncAchievements: provider => provider is "Steam" or "Epic" or "RetroAchievements" or "GuildWars2");
+        allCoordinator.SyncFailed += (provider, category) =>
+        {
+            Check(provider == "Epic" && category == SyncFailureCategory.RateLimited, "El fallo identifica proveedor y límite temporal de peticiones");
+            failuresReported++;
+        };
+        await allCoordinator.SyncNowAsync();
+        Check(libraries.SequenceEqual(["Steam", "Epic", "GOG", "Amazon"])
+            && achievements.SequenceEqual(["Steam", "Epic", "RetroAchievements", "GuildWars2"]),
+            "Sync now incluye cuatro bibliotecas y las fuentes exclusivas de logros sin inventar bibliotecas");
+        Check(failuresReported == 1 && allCoordinator.Status.FailedJobs == 1
+            && await allLibrary.Store.GetSyncJobAsync("library", "Epic") is { State: "Failed", LastErrorCategory: "RateLimited" },
+            "Un proveedor fallido no bloquea los siguientes ni se presenta como éxito global");
+        var throttled = await allLibrary.Store.GetSyncJobAsync("library", "Epic");
+        Check(throttled?.DueAtUtc == throttled?.LastRunAtUtc?.AddMinutes(5),
+            "Un límite de peticiones programa un reintento corto persistente");
+        await allLibrary.Store.SaveSyncJobAsync("library", "Epic", "", DateTimeOffset.UtcNow.AddMinutes(-6), "Failed", 1,
+            "RateLimited", TimeSpan.FromMinutes(5));
+        await allCoordinator.TickAsync();
+        Check(libraries.Count == 5 && libraries[^1] == "Epic",
+            "El coordinador respeta el reintento persistido en vez de esperar cuatro horas");
+        Check(SyncFailureClassifier.Classify(new ProviderConnectionRequiredException("synthetic")) == SyncFailureCategory.Authentication
+            && SyncFailureClassifier.Classify(new LauncherLess.Desktop.Services.AccountLibraries.AccountLibraryException("synthetic", "Http403")) == SyncFailureCategory.Authentication,
+            "Steam y GOG distinguen una sesión rechazada de un fallo de protocolo");
+
+        using var metadataLibrary = new TemporaryLibrary(); await metadataLibrary.Store.InitializeAsync();
+        var metadataRuns = 0; var metadataLibraries = 0;
+        await using var metadataCoordinator = new SyncCoordinator(metadataLibrary.Store, provider => provider == "Steam",
+            (_, _) => Task.FromResult(++metadataLibraries), (_, _, _) => Task.FromResult(0), canSyncAchievements: _ => false,
+            syncSteamMetadata: _ => Task.FromResult(++metadataRuns));
+        await metadataCoordinator.TickAsync();
+        await metadataLibrary.Store.SaveSyncJobAsync("metadata", "Steam", "", DateTimeOffset.UtcNow.AddMinutes(-2), "Succeeded", 1, cadence: TimeSpan.FromMinutes(1));
+        await metadataCoordinator.TickAsync();
+        Check(metadataRuns == 2 && metadataLibraries == 1,
+            "Los metadatos continúan sin repetir la biblioteca ni esperar al intervalo de cuatro horas");
     }
 
     private static async Task WaitForAsync(Func<bool> condition, TimeSpan timeout)

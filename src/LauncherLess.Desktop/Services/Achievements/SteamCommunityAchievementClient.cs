@@ -14,7 +14,7 @@ namespace LauncherLess.Desktop.Services.Achievements;
 /// a Web API key for ISteamUserStats; this client uses only Steam Community's own first-party page
 /// and never sends the stored browser cookies to another host.
 /// </summary>
-public sealed class SteamCommunityAchievementClient
+public sealed class SteamCommunityAchievementClient(HttpClient? httpClient = null)
 {
     private static readonly Uri CookieScope = new("https://steamcommunity.com/");
     private const int MaximumPageBytes = 12 * 1024 * 1024;
@@ -25,7 +25,7 @@ public sealed class SteamCommunityAchievementClient
         ArgumentNullException.ThrowIfNull(session);
         if (!session.AchievementsAvailable)
             throw new InvalidOperationException("La sesión de Steam no contiene una autorización de Steam Community. Vuelve a conectar Steam desde la página oficial.");
-        if (!uint.TryParse(session.AccountId, NumberStyles.None, CultureInfo.InvariantCulture, out var accountId) || accountId == 0)
+        if (!ulong.TryParse(session.AccountId, NumberStyles.None, CultureInfo.InvariantCulture, out var accountId) || accountId == 0)
             throw new InvalidOperationException("La sesión de Steam no tiene un SteamID válido.");
         if (appId == 0) throw new InvalidOperationException("La copia seleccionada no tiene un AppID de Steam válido.");
 
@@ -36,7 +36,8 @@ public sealed class SteamCommunityAchievementClient
             UseCookies = true,
             CookieContainer = BuildCookieContainer(session.CommunityCookies)
         };
-        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+        var client = httpClient ?? new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+        using var ownedClient = httpClient is null ? client : null;
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("text/html"));
         client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en-US,en;q=0.9");
@@ -48,7 +49,7 @@ public sealed class SteamCommunityAchievementClient
         if (!response.IsSuccessStatusCode)
         {
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                throw new InvalidOperationException("Steam Community rechazó la sesión. Vuelve a conectar Steam desde la página oficial; los logros guardados se conservan.");
+                throw new ProviderConnectionRequiredException("Steam Community rechazó la sesión. Vuelve a conectar Steam desde la página oficial; los logros guardados se conservan.");
             throw new InvalidOperationException($"Steam Community respondió con el código HTTP {(int)response.StatusCode}. Los logros guardados se conservan.");
         }
 
@@ -96,7 +97,7 @@ public sealed class SteamCommunityAchievementClient
         if (!root.TryGetProperty("UserConfig", out var userConfig)
             || !userConfig.TryGetProperty("logged_in", out var loggedIn) || loggedIn.ValueKind != JsonValueKind.True
             || !string.Equals(ReadScalar(userConfig, "steamid"), expectedSteamId, StringComparison.Ordinal))
-            throw new InvalidOperationException("Steam Community no autenticó la cuenta conectada. Vuelve a iniciar sesión; no se guardaron datos de otra cuenta.");
+            throw new ProviderConnectionRequiredException("Steam Community no autenticó la cuenta conectada. Vuelve a iniciar sesión; no se guardaron datos de otra cuenta.");
 
         if (!root.TryGetProperty("renderContext", out var renderContext)
             || !renderContext.TryGetProperty("queryData", out var queryData))

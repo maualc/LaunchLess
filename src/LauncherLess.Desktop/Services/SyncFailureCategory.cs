@@ -24,6 +24,13 @@ public static class SyncFailureClassifier
     public static SyncFailureCategory Classify(Exception error) => error switch
     {
         ProviderConnectionRequiredException => SyncFailureCategory.Authentication,
+        Achievements.AchievementProviderException { Kind: Models.Achievements.AchievementSyncFailureKind.Authentication } => SyncFailureCategory.Authentication,
+        Achievements.AchievementProviderException { Kind: Models.Achievements.AchievementSyncFailureKind.Permission } => SyncFailureCategory.Permission,
+        Achievements.AchievementProviderException { Kind: Models.Achievements.AchievementSyncFailureKind.RateLimited } => SyncFailureCategory.RateLimited,
+        Achievements.AchievementProviderException { Kind: Models.Achievements.AchievementSyncFailureKind.Network or Models.Achievements.AchievementSyncFailureKind.ServiceUnavailable } => SyncFailureCategory.Service,
+        Achievements.AchievementProviderException { Kind: Models.Achievements.AchievementSyncFailureKind.Storage } => SyncFailureCategory.Storage,
+        AccountLibraries.AccountLibraryException { Code: "Http401" or "Http403" } => SyncFailureCategory.Authentication,
+        AccountLibraries.AccountLibraryException { Code: "Http429" } => SyncFailureCategory.RateLimited,
         EpicApiException { Failure: EpicFailure.Authentication } => SyncFailureCategory.Authentication,
         EpicApiException { Failure: EpicFailure.Permission } => SyncFailureCategory.Permission,
         EpicApiException { Failure: EpicFailure.RateLimited } => SyncFailureCategory.RateLimited,
@@ -37,6 +44,9 @@ public static class SyncFailureClassifier
         OfferApiException => SyncFailureCategory.Service,
         OperationCanceledException => SyncFailureCategory.Timeout,
         TimeoutException => SyncFailureCategory.Timeout,
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.TooManyRequests } => SyncFailureCategory.RateLimited,
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized } => SyncFailureCategory.Authentication,
+        HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden } => SyncFailureCategory.Permission,
         HttpRequestException => SyncFailureCategory.Service,
         UnauthorizedAccessException => SyncFailureCategory.Permission,
         SqliteException => SyncFailureCategory.Storage,

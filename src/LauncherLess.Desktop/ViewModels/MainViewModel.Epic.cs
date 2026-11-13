@@ -231,7 +231,7 @@ public sealed partial class MainViewModel
     public async Task<int> SyncEpicInBackgroundAsync(CancellationToken ct = default)
     {
         if (!IsEpicConnected) throw new InvalidOperationException("Vuelve a conectar Epic para actualizar la biblioteca.");
-        if (IsEpicBusy) return 0;
+        if (IsEpicBusy) throw new InvalidOperationException("Espera a que termine la sincronización de Epic.");
         IsEpicBusy = true; IsLoading = true; EpicStateLabel = "Sincronizando en segundo plano";
         try
         {
@@ -240,7 +240,7 @@ public sealed partial class MainViewModel
             await ImportEpicRecentGamesAsync(ct);
             await LoadEpicConnectionAsync(ct);
             ResetLibraryFilters();
-            await RefreshAsync(ct);
+            await RefreshAsync(ct, throwOnFailure: true);
             EpicStateLabel = "Sesión guardada";
             return report.TotalItems;
         }

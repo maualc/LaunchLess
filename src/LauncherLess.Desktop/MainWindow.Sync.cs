@@ -1,5 +1,6 @@
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Connectivity;
+using LauncherLess.Desktop.Services.Authentication;
 
 namespace LauncherLess.Desktop;
 
@@ -7,6 +8,59 @@ public partial class MainWindow
 {
     private string? _lastSyncPresentationKey;
     private SyncCoordinatorStatus? _lastSyncCoordinatorStatus;
+
+    private Task<T> OnSyncDispatcherAsync<T>(Func<Task<T>> action) => Dispatcher.CheckAccess()
+        ? action() : Dispatcher.InvokeAsync(action).Task.Unwrap();
+
+    private async Task<int> SyncProviderLibraryAsync(string provider, CancellationToken ct)
+    {
+        var reader = new SavedStoreSessionReader(() => new System.Windows.Interop.WindowInteropHelper(this).Handle);
+        try
+        {
+            int count;
+            switch (provider)
+            {
+                case "Steam":
+                    count = await _viewModel.SyncSteamInBackgroundAsync(ct);
+                    break;
+                case "Epic": count = await _viewModel.SyncEpicInBackgroundAsync(ct); break;
+                case "Amazon": count = await _viewModel.SyncAmazonLibraryAsync(ct, restoreRemoved: false); break;
+                case "GOG":
+                    var account = await _store.GetStorefrontAccountAsync("GOG", ct)
+                        ?? throw new ProviderConnectionRequiredException("Vuelve a conectar GOG para actualizar la biblioteca.");
+                    var gogProfile = (await _storefrontSessions.GetAsync("GOG", ct)).ProfileId;
+                    var snapshot = await reader.ReadGogAsync(account.AccountId, ct, gogProfile);
+                    await _viewModel.ImportAccountLibraryAsync(snapshot, ct, throwOnFailure: true, restoreRemoved: false);
+                    count = snapshot.Games.Count;
+                    break;
+                default: throw new InvalidOperationException("La tienda no tiene un conector de biblioteca.");
+            }
+            await _viewModel.RefreshConnectionCardsAsync(ct);
+            var card = _viewModel.ConnectionCards.First(item => item.Provider == provider);
+            card.HasOperationError = false;
+            card.OperationStatus = LocalizationService.Format("Library synchronized: {0} games.", count);
+            return count;
+        }
+        catch (Exception error) when (provider == "GOG" && SyncFailureClassifier.Classify(error) == SyncFailureCategory.Authentication)
+        {
+            _viewModel.MarkGogReconnectRequired();
+            await _store.SetPreferenceAsync("gog.libraryAuth.needsReconnect", "true", CancellationToken.None);
+            await _viewModel.RefreshConnectionCardsAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
+    private void SyncCoordinator_SyncFailed(string provider, SyncFailureCategory category)
+    {
+        if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            var card = _viewModel.ConnectionCards.FirstOrDefault(item => item.Provider == provider);
+            if (card is null) return;
+            card.HasOperationError = true;
+            card.OperationStatus = LocalizationService.Format("No se pudo completar la sincronización: {0}", $"{provider} · {category}");
+        }));
+    }
 
     private void SyncCoordinator_StatusChanged(SyncCoordinatorStatus status)
     {
@@ -25,21 +79,19 @@ public partial class MainWindow
                 ? "Conexión recuperada; esperando estabilidad"
                 : status.IsInMaintenance
                     ? "Biblioteca en mantenimiento"
-                    : status.IsManuallyPaused
-                        ? "Sincronización automática pausada"
-                        : status.HasPendingManualRequest
+                    : status.HasPendingManualRequest
                             ? "Sincronización manual pendiente"
                             : status.IsRunning
                                 ? "Sincronizando bibliotecas y logros"
-                                : "Sincronización lista");
+                                : status.IsManuallyPaused ? "Sincronización automática pausada" : "Sincronización lista");
         if (status.IsRunning) trayText += $" ({status.Percentage}%)";
         _trayIcon.Text = $"LauncherLess · {trayText}";
         if (_controllerWindow is not null) _controllerWindow.SyncStatus = trayText;
         var presentationKey = status.Connectivity == ConnectivityState.Unavailable ? "offline"
             : status.IsWaitingForNetwork ? "reconnecting"
             : status.IsInMaintenance ? "maintenance"
-            : status.IsManuallyPaused ? "paused"
             : status.IsRunning ? "running"
+            : status.IsManuallyPaused ? "paused"
             : null;
         if (presentationKey != _lastSyncPresentationKey)
         {
@@ -48,11 +100,15 @@ public partial class MainWindow
                 "offline" => "Sin conexión. Las sincronizaciones pendientes se reanudarán cuando vuelva la red.",
                 "reconnecting" => "Conexión recuperada. Esperando a que se estabilice antes de sincronizar.",
                 "maintenance" => "Protegiendo la biblioteca durante una operación de mantenimiento…",
+                "paused" when _lastSyncCoordinatorStatus?.IsRunning == true && status.FailedJobs > 0 =>
+                    LocalizationService.Format("Sincronización terminada con {0} errores. Revisa Conexiones.", status.FailedJobs),
                 "paused" => "La sincronización automática está pausada.",
                 "running" => "Sincronizando bibliotecas y logros…",
                 _ when _lastSyncCoordinatorStatus?.IsWaitingForNetwork == true => "Conexión estable. Se revisarán las tareas pendientes.",
                 _ when _lastSyncPresentationKey == "paused" => "La sincronización automática se ha reanudado.",
-                _ when _lastSyncPresentationKey == "running" => "",
+                _ when _lastSyncPresentationKey == "running" => status.FailedJobs > 0
+                    ? LocalizationService.Format("Sincronización terminada con {0} errores. Revisa Conexiones.", status.FailedJobs)
+                    : "Sincronización completada.",
                 _ => null
             };
             _lastSyncPresentationKey = presentationKey;

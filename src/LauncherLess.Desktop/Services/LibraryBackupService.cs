@@ -1234,12 +1234,14 @@ public sealed class LibraryBackupService(LibraryStore store)
         {
             ownership.Transaction = tx;
                 ownership.CommandText = """
-                INSERT INTO main.GameCopyOwnership(AccountId,GameCopyId,IsPresent,LastSeenAtUtc,LastCompleteSyncId,PlaytimeSeconds,PlaytimeObservedAtUtc,LastPlayedAtUtc)
-                SELECT a.Id,d.Id,o.IsPresent,o.LastSeenAtUtc,o.LastCompleteSyncId,o.PlaytimeSeconds,o.PlaytimeObservedAtUtc,o.LastPlayedAtUtc FROM incoming.GameCopyOwnership o
+                INSERT INTO main.GameCopyOwnership(AccountId,GameCopyId,IsPresent,LastSeenAtUtc,LastCompleteSyncId,PlaytimeSeconds,PlaytimeObservedAtUtc,LastPlayedAtUtc,IsFamilyShared,OwnerSteamIds)
+                SELECT a.Id,d.Id,o.IsPresent,o.LastSeenAtUtc,o.LastCompleteSyncId,o.PlaytimeSeconds,o.PlaytimeObservedAtUtc,o.LastPlayedAtUtc,o.IsFamilyShared,o.OwnerSteamIds FROM incoming.GameCopyOwnership o
                 JOIN incoming.ProviderAccounts ia ON ia.Id=o.AccountId JOIN main.ProviderAccounts a ON a.Provider=ia.Provider AND a.ExternalAccountId=ia.ExternalAccountId
                 JOIN incoming.GameCopies ic ON ic.Id=o.GameCopyId JOIN main.GameCopies d ON d.StableId=ic.StableId OR (d.Store=ic.Store AND d.ExternalId=ic.ExternalId AND d.ProviderNamespace IS ic.ProviderNamespace AND d.CatalogItemId IS ic.CatalogItemId)
                 WHERE 1=1
                 ON CONFLICT(AccountId,GameCopyId) DO UPDATE SET
+                    IsFamilyShared=CASE WHEN excluded.LastSeenAtUtc IS NOT NULL AND (GameCopyOwnership.LastSeenAtUtc IS NULL OR excluded.LastSeenAtUtc>GameCopyOwnership.LastSeenAtUtc) THEN excluded.IsFamilyShared ELSE GameCopyOwnership.IsFamilyShared END,
+                    OwnerSteamIds=CASE WHEN excluded.LastSeenAtUtc IS NOT NULL AND (GameCopyOwnership.LastSeenAtUtc IS NULL OR excluded.LastSeenAtUtc>GameCopyOwnership.LastSeenAtUtc) THEN excluded.OwnerSteamIds ELSE GameCopyOwnership.OwnerSteamIds END,
                     IsPresent=CASE WHEN excluded.LastSeenAtUtc IS NOT NULL AND (GameCopyOwnership.LastSeenAtUtc IS NULL OR excluded.LastSeenAtUtc>GameCopyOwnership.LastSeenAtUtc) THEN excluded.IsPresent ELSE GameCopyOwnership.IsPresent END,
                     LastSeenAtUtc=CASE WHEN excluded.LastSeenAtUtc IS NOT NULL AND (GameCopyOwnership.LastSeenAtUtc IS NULL OR excluded.LastSeenAtUtc>GameCopyOwnership.LastSeenAtUtc) THEN excluded.LastSeenAtUtc ELSE GameCopyOwnership.LastSeenAtUtc END,
                     LastCompleteSyncId=CASE WHEN excluded.LastSeenAtUtc IS NOT NULL AND (GameCopyOwnership.LastSeenAtUtc IS NULL OR excluded.LastSeenAtUtc>GameCopyOwnership.LastSeenAtUtc) THEN excluded.LastCompleteSyncId ELSE GameCopyOwnership.LastCompleteSyncId END,

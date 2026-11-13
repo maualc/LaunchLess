@@ -16,7 +16,7 @@ public sealed record SyncCoordinatorStatus(
     bool IsRunning,
     bool HasPendingManualRequest,
     bool IsInMaintenance,
-    string? ActiveProvider, int Percentage = 0);
+    string? ActiveProvider, int Percentage = 0, int FailedJobs = 0);
 
 public sealed class SyncCoordinator : IAsyncDisposable
 {
@@ -27,12 +27,15 @@ public sealed class SyncCoordinator : IAsyncDisposable
     private readonly Func<string, bool, CancellationToken, Task<int>> _syncAchievements;
     private readonly Func<CancellationToken, Task<int>>? _syncOffers;
     private readonly Func<CancellationToken, Task<bool>>? _offersNeedContinuation;
+    private readonly Func<CancellationToken, Task<int>>? _syncSteamMetadata;
     private readonly IConnectivityMonitor? _connectivityMonitor;
     private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _reconnectDebounce;
     private readonly object _stateGate = new();
     private readonly SemaphoreSlim _maintenanceSerial = new(1, 1);
-    private readonly SemaphoreSlim _providerSlots = new(2, 2);
+    // ViewModels apply library snapshots and share loading state. Serialize providers;
+    // each connector retains its own bounded concurrency for network enrichment.
+    private readonly SemaphoreSlim _providerSlots = new(1, 1);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _providerGates = new(StringComparer.OrdinalIgnoreCase);
     private readonly CancellationTokenSource _lifetime = new();
     private CancellationTokenSource _networkCancellation = new();
@@ -48,6 +51,8 @@ public sealed class SyncCoordinator : IAsyncDisposable
     private long _connectivityGeneration;
     private string? _activeProvider;
     private int _syncWorkTotal, _syncWorkFinished;
+    private int _failedJobs;
+    private static readonly string[] Providers = ["Steam", "Epic", "GOG", "Amazon", "RetroAchievements", "GuildWars2"];
 
     public SyncCoordinator(LibraryStore store, Func<string, bool> canSync,
         Func<string, CancellationToken, Task<int>> syncLibrary,
@@ -57,7 +62,8 @@ public sealed class SyncCoordinator : IAsyncDisposable
         TimeSpan? reconnectDebounce = null,
         Func<CancellationToken, Task<int>>? syncOffers = null,
         Func<CancellationToken, Task<bool>>? offersNeedContinuation = null,
-        Func<string, bool>? canSyncAchievements = null)
+        Func<string, bool>? canSyncAchievements = null,
+        Func<CancellationToken, Task<int>>? syncSteamMetadata = null)
     {
         _store = store;
         _canSync = canSync;
@@ -66,6 +72,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
         _syncAchievements = syncAchievements;
         _syncOffers = syncOffers;
         _offersNeedContinuation = offersNeedContinuation;
+        _syncSteamMetadata = syncSteamMetadata;
         _connectivityMonitor = connectivityMonitor;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _reconnectDebounce = reconnectDebounce ?? TimeSpan.FromSeconds(3);
@@ -75,6 +82,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
 
     public event Action<string>? ReconnectRequired;
     public event Action<string>? SyncCompleted;
+    public event Action<string, SyncFailureCategory>? SyncFailed;
     public event Action<SyncCoordinatorStatus>? StatusChanged;
 
     public bool CancelPendingManualSync()
@@ -205,6 +213,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
                     _activeTick = completion;
                     networkToken = _networkCancellation.Token;
                     _forcePending = false;
+                    _failedJobs = 0;
                     status = SnapshotUnsafe();
                 }
             }
@@ -245,9 +254,9 @@ public sealed class SyncCoordinator : IAsyncDisposable
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            // A single provider or storage fault must not stop the periodic coordinator.
+            ReportFailure("Sync", SyncFailureClassifier.Classify(error));
         }
         finally
         {
@@ -269,8 +278,8 @@ public sealed class SyncCoordinator : IAsyncDisposable
         var librarySyncEnabled = force || !bool.TryParse(syncSetting ?? "true", out var enabled) || enabled;
         var offersSetting = await _store.GetPreferenceAsync("offers.autoRefresh", ct).ConfigureAwait(false);
         var offersEnabled = !bool.TryParse(offersSetting ?? "true", out var autoRefresh) || autoRefresh;
-        var providersForPass = librarySyncEnabled ? new[] { "Steam", "Epic" }.Where(_canSync).ToArray() : [];
-        lock (_stateGate) { _syncWorkFinished = 0; _syncWorkTotal = providersForPass.Sum(provider => 1 + (_canSyncAchievements(provider) ? force ? 1 : 2 : 0)) + (offersEnabled && _syncOffers is not null ? 1 : 0); }
+        var providersForPass = librarySyncEnabled ? Providers.Where(provider => _canSync(provider) || _canSyncAchievements(provider)).ToArray() : [];
+        lock (_stateGate) { _syncWorkFinished = 0; _syncWorkTotal = providersForPass.Sum(provider => (_canSync(provider) ? 1 : 0) + (_canSyncAchievements(provider) ? force ? 1 : 2 : 0) + (provider == "Steam" && _canSync(provider) && _syncSteamMetadata is not null ? 1 : 0)) + (offersEnabled && _syncOffers is not null ? 1 : 0); }
         var jobs = new List<Task>();
         if (librarySyncEnabled)
         {
@@ -335,7 +344,8 @@ public sealed class SyncCoordinator : IAsyncDisposable
             SetActiveProvider(provider);
             var intervalText = await _store.GetPreferenceAsync("sync.intervalHours", ct).ConfigureAwait(false) ?? "4";
             var interval = int.TryParse(intervalText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours) && hours is 1 or 4 or 12 or 24 ? hours : 4;
-            await RunTrackedJobAsync("library", provider, TimeSpan.FromHours(interval), force, token => _syncLibrary(provider, token), ct, networkToken, callerToken).ConfigureAwait(false);
+            if (_canSync(provider))
+                await RunTrackedJobAsync("library", provider, TimeSpan.FromHours(interval), force, token => _syncLibrary(provider, token), ct, networkToken, callerToken).ConfigureAwait(false);
             if (_canSyncAchievements(provider) && force)
                 await RunTrackedJobAsync("achievements-weekly", provider, TimeSpan.FromDays(7), true,
                     token => _syncAchievements(provider, true, token), ct, networkToken, callerToken).ConfigureAwait(false);
@@ -346,6 +356,9 @@ public sealed class SyncCoordinator : IAsyncDisposable
                 await RunTrackedJobAsync("achievements-weekly", provider, TimeSpan.FromDays(7), false,
                     token => _syncAchievements(provider, true, token), ct, networkToken, callerToken).ConfigureAwait(false);
             }
+            if (provider == "Steam" && _canSync(provider) && _syncSteamMetadata is not null)
+                await RunTrackedJobAsync("metadata", provider, TimeSpan.FromMinutes(1), false,
+                    _syncSteamMetadata, ct, networkToken, callerToken).ConfigureAwait(false);
         }
         finally
         {
@@ -372,7 +385,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
     {
         var job = await _store.GetSyncJobAsync(kind, provider, ct: ct).ConfigureAwait(false);
         var now = _timeProvider.GetUtcNow();
-        var dueAt = job?.LastRunAtUtc?.Add(cadence) ?? job?.DueAtUtc;
+        var dueAt = job?.State == "Failed" ? job.DueAtUtc : job?.LastRunAtUtc?.Add(cadence) ?? job?.DueAtUtc;
         if (!force && job?.State != "Pending" && dueAt is { } due && due > now) return;
         var startedAt = _timeProvider.GetUtcNow();
         var runId = Guid.NewGuid().ToString("N");
@@ -424,9 +437,12 @@ public sealed class SyncCoordinator : IAsyncDisposable
             }
 
             var category = failureCategory.ToString();
-            await _store.SaveSyncJobAsync(kind, provider, "", startedAt, needsReconnect ? "NeedsReconnect" : "Failed", attempts + (callStarted ? 1 : 0), category, cadence, CancellationToken.None).ConfigureAwait(false);
+            var retryCadence = failureCategory == SyncFailureCategory.RateLimited ? TimeSpan.FromMinutes(5)
+                : transportFailure ? TimeSpan.FromMinutes(2) : cadence;
+            await _store.SaveSyncJobAsync(kind, provider, "", startedAt, needsReconnect ? "NeedsReconnect" : "Failed", attempts + (callStarted ? 1 : 0), category, retryCadence, CancellationToken.None).ConfigureAwait(false);
             if (runStarted) await _store.FinishSyncRunAsync(runId, needsReconnect ? "NeedsReconnect" : "Failed", 0, category, CancellationToken.None).ConfigureAwait(false);
             if (needsReconnect && job?.State != "NeedsReconnect") RaiseReconnectRequired(provider);
+            ReportFailure(provider, failureCategory);
         }
     }
 
@@ -574,6 +590,14 @@ public sealed class SyncCoordinator : IAsyncDisposable
         RaiseStatus(status);
     }
 
+    private void ReportFailure(string provider, SyncFailureCategory category)
+    {
+        lock (_stateGate) _failedJobs++;
+        if (SyncFailed is { } handlers)
+            foreach (Action<string, SyncFailureCategory> handler in handlers.GetInvocationList())
+                try { handler(provider, category); } catch { }
+    }
+
     private SyncCoordinatorStatus SnapshotUnsafe() => new(
         _connectivity,
         _isManuallyPaused,
@@ -581,7 +605,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
         _activeTick is not null,
         _forcePending,
         _isInMaintenance,
-        _activeProvider, _syncWorkTotal == 0 ? 0 : Math.Clamp(_syncWorkFinished * 100 / _syncWorkTotal, 0, 100));
+        _activeProvider, _syncWorkTotal == 0 ? 0 : Math.Clamp(_syncWorkFinished * 100 / _syncWorkTotal, 0, 100), _failedJobs);
 
     private void RaiseStatus(SyncCoordinatorStatus status)
     {

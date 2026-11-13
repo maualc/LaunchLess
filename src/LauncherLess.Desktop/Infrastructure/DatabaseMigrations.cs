@@ -6,7 +6,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 28;
+    public const int CurrentVersion = 29;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1036,6 +1036,25 @@ public static class DatabaseMigrations
                 await using var achievementScores = Command(connection, transaction);
                 achievementScores.CommandText = "ALTER TABLE AchievementDefinitions ADD COLUMN ScoreValue INTEGER; ALTER TABLE AchievementDefinitions ADD COLUMN ScoreUnit TEXT; PRAGMA user_version=28;";
                 await achievementScores.ExecuteNonQueryAsync(ct);
+            }
+            if (version < 29)
+            {
+                await using var familyAccess = Command(connection, transaction);
+                foreach (var (name, declaration) in new[] {
+                    ("IsFamilyShared", "INTEGER NOT NULL DEFAULT 0 CHECK(IsFamilyShared IN (0,1))"),
+                    ("OwnerSteamIds", "TEXT NOT NULL DEFAULT '[]'") })
+                {
+                    familyAccess.CommandText = "SELECT COUNT(*) FROM pragma_table_info('GameCopyOwnership') WHERE name=$name;";
+                    familyAccess.Parameters.Clear();
+                    familyAccess.Parameters.AddWithValue("$name", name);
+                    if (Convert.ToInt32(await familyAccess.ExecuteScalarAsync(ct)) != 0) continue;
+                    familyAccess.CommandText = $"ALTER TABLE GameCopyOwnership ADD COLUMN {name} {declaration};";
+                    familyAccess.Parameters.Clear();
+                    await familyAccess.ExecuteNonQueryAsync(ct);
+                }
+                familyAccess.CommandText = "PRAGMA user_version=29;";
+                familyAccess.Parameters.Clear();
+                await familyAccess.ExecuteNonQueryAsync(ct);
             }
             transaction.Commit();
         }

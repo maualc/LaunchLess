@@ -215,5 +215,7 @@
   "Added {0} to the download queue.",
   "Speed limit set to {0} MiB/s for game downloads.",
   "Estimated transfer: {0}",
-  "Verifying files · {0}%"
+  "Verifying files · {0}%",
+  "Sincronización terminada con {0} errores. Revisa Conexiones.",
+  "No se pudieron actualizar los logros de {0} juegos. Los datos guardados se conservan."
 ]

@@ -109,6 +109,7 @@ internal static partial class Program
             Check(query["access_token"] == sessionToken && query["key"] is null, "Steam biblioteca usa access_token aislado");
             if (request.RequestUri.AbsolutePath.Contains("GetFamilyGroupForUser"))
                 return Json("""{"response":{"is_not_member_of_any_group":true}}""");
+            if (request.RequestUri.AbsolutePath.Contains("GetParentalSettings")) return Json("""{"response":{"settings":{}}}""");
             return Json("{\"response\":{\"game_count\":1,\"games\":[{\"appid\":620,\"name\":\"Portal 2\",\"playtime_forever\":10}]}}");
         }))))
         {
@@ -168,6 +169,12 @@ internal static partial class Program
             Check(await sessionStore.GetActiveMethodAsync() == "web", "Método Steam web activado en la misma escritura");
             Check(await apiCredentials.GetSteamIdAsync() == "76561198000000001", "Conectar la cuenta web no reasocia la clave API existente");
             Check((await sessionStore.GetAsync())?.AuthorizationToken == sessionToken, "Token Steam protegido se puede recuperar");
+            await apiCredentials.SaveAsync("synthetic-replacement-key", steamId);
+            Check(await apiCredentials.GetApiKeyAsync() == "synthetic-replacement-key" && await sessionStore.GetActiveMethodAsync() == "web",
+                "Sustituir la API de la misma cuenta conserva el método web y sus familias");
+            await apiCredentials.SaveAsync("synthetic-other-account-key", "76561198000000001");
+            Check(await sessionStore.GetActiveMethodAsync() == "api" && (await sessionStore.GetAsync())?.AccountId == steamId,
+                "La API de otra cuenta no reutiliza una sesión familiar ajena");
             await sessionStore.RemoveAllAsync();
             Check(await store.GetPreferenceAsync(SteamWebSessionStore.PreferenceName) is null
                 && await store.GetPreferenceAsync("steam.apiKey.protected") is null, "Desconectar elimina ambas credenciales");

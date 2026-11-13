@@ -861,11 +861,12 @@ public sealed partial class LibraryStore(string databasePath)
                 ownership.Transaction = (SqliteTransaction)transaction;
                 ownership.CommandText = """
                     INSERT INTO GameCopyOwnership(AccountId,GameCopyId,IsPresent,LastSeenAtUtc,LastCompleteSyncId,
-                        PlaytimeSeconds,PlaytimeObservedAtUtc,LastPlayedAtUtc)
-                    VALUES($account,$copy,1,$now,$run,$playtime,$now,$lastPlayed)
+                        PlaytimeSeconds,PlaytimeObservedAtUtc,LastPlayedAtUtc,IsFamilyShared,OwnerSteamIds)
+                    VALUES($account,$copy,1,$now,$run,$playtime,$now,$lastPlayed,$shared,$owners)
                     ON CONFLICT(AccountId,GameCopyId) DO UPDATE SET IsPresent=1,LastSeenAtUtc=excluded.LastSeenAtUtc,
                         LastCompleteSyncId=excluded.LastCompleteSyncId,PlaytimeSeconds=excluded.PlaytimeSeconds,
-                        PlaytimeObservedAtUtc=excluded.PlaytimeObservedAtUtc,LastPlayedAtUtc=excluded.LastPlayedAtUtc;
+                        PlaytimeObservedAtUtc=excluded.PlaytimeObservedAtUtc,LastPlayedAtUtc=excluded.LastPlayedAtUtc,
+                        IsFamilyShared=excluded.IsFamilyShared,OwnerSteamIds=excluded.OwnerSteamIds;
                     """;
                 ownership.Parameters.AddWithValue("$account", accountId);
                 ownership.Parameters.AddWithValue("$copy", copyId.Value);
@@ -873,6 +874,8 @@ public sealed partial class LibraryStore(string databasePath)
                 ownership.Parameters.AddWithValue("$run", runId);
                 ownership.Parameters.AddWithValue("$playtime", steamGame.PlaytimeSeconds);
                 ownership.Parameters.AddWithValue("$lastPlayed", lastPlayedAt);
+                ownership.Parameters.AddWithValue("$shared", steamGame.IsFamilyShared ? 1 : 0);
+                ownership.Parameters.AddWithValue("$owners", System.Text.Json.JsonSerializer.Serialize(steamGame.OwnerSteamIds ?? []));
                 await ownership.ExecuteNonQueryAsync(cancellationToken);
             }
         }
@@ -1181,6 +1184,7 @@ public sealed partial class LibraryStore(string databasePath)
                          AND s.State IN ('Running', 'Finished', 'Interrupted') AND c.PlaytimeState NOT IN ('Available','Stale')), 0),
                        c.LastPlayedAtUtc, c.IconUrl,c.ProviderNamespace,c.CatalogItemId,c.ArtifactId,c.InstallState,
                        CASE
+                         WHEN c.Store='Steam' AND EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1 AND o.IsPresent=1 AND o.IsFamilyShared=1) THEN 'SharedAccount'
                          WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1 AND o.IsPresent=1) THEN 'CurrentAccount'
                          WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId WHERE o.GameCopyId=c.Id AND a.IsActive=1) THEN 'Missing'
                          WHEN EXISTS(SELECT 1 FROM GameCopyOwnership o WHERE o.GameCopyId=c.Id) THEN

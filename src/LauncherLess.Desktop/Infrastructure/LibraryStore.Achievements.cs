@@ -156,6 +156,10 @@ public sealed partial class LibraryStore
         await using var command = AchievementCommand(connection, null, """
             SELECT c.Id,c.GameId,c.Store,c.ExternalId,c.ProviderNamespace,c.LastPlayedAtUtc,c.LastSyncedAtUtc,g.AddedAtUtc FROM GameCopies c JOIN Games g ON g.Id=c.GameId
             WHERE EXISTS(SELECT 1 FROM ProviderAccounts a WHERE a.Provider=c.Store AND a.IsActive=1)
+              AND c.IsRetired=0
+              AND (NOT EXISTS(SELECT 1 FROM GameCopyOwnership o WHERE o.GameCopyId=c.Id)
+                   OR EXISTS(SELECT 1 FROM GameCopyOwnership o JOIN ProviderAccounts a ON a.Id=o.AccountId
+                             WHERE o.GameCopyId=c.Id AND a.IsActive=1 AND o.IsPresent=1))
             ORDER BY c.Store,c.Id;
             """);
         var result = new List<GameCopy>();

@@ -149,7 +149,14 @@ public sealed record GameCopy(
     public string StatusLabel => IsRetired ? LocalizationService.Translate("Copia retirada de la biblioteca")
         : IsManagedInstallation && IsInstalled ? LocalizationService.Translate("Installed with LauncherLess") : LocalizationService.Translate(Store switch
     {
-        "Steam" => IsInstalled ? "Instalado en Steam" : "Disponible en la biblioteca de Steam · no instalado",
+        "Steam" => OwnershipStatus switch
+        {
+            "SharedAccount" => IsInstalled ? "Steam Families · instalado" : "Steam Families · compartido · no instalado",
+            "Missing" => "No aparece en la última biblioteca de Steam",
+            "OtherAccount" => "Guardado de otra cuenta · verifica el acceso en el cliente",
+            "Disconnected" => "Cuenta sin conexión · acceso sin verificar",
+            _ => IsInstalled ? "Instalado en Steam" : "Disponible en la biblioteca de Steam · no instalado"
+        },
         "GOG" => OwnershipStatus switch
         {
             "OtherAccount" => "Guardado de otra cuenta · verifica el acceso en el cliente",
@@ -243,9 +250,12 @@ public sealed record SteamOwnedGame(
     string Name,
     long PlaytimeSeconds,
     DateTimeOffset? LastPlayedAtUtc,
-    string? IconUrl = null);
+    string? IconUrl = null,
+    bool IsFamilyShared = false,
+    IReadOnlyList<string>? OwnerSteamIds = null);
 
-public sealed record SteamSyncReport(int AddedGames, int LinkedCopies, int UpdatedGames, int TotalGames, int MetadataGamesUpdated = 0);
+public sealed record SteamSyncReport(int AddedGames, int LinkedCopies, int UpdatedGames, int TotalGames, int MetadataGamesUpdated = 0,
+    bool HasPendingMetadata = false);
 
 public sealed record InstalledGameImport(
     string Store,

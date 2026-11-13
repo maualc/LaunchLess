@@ -100,6 +100,7 @@ internal static partial class Program
         if (args.Contains("--backup")) return RunIsolatedCheckGroup("backup", RunBackupChecksAsync);
         if (args.Contains("--metadata")) return RunIsolatedCheckGroup("metadata", RunMetadataChecksAsync);
         if (args.Contains("--sync")) return RunIsolatedCheckGroup("sync", RunSyncChecksAsync);
+        if (args.Contains("--sync-ui")) return RunSyncUiChecks();
         if (args.Contains("--local-session")) return RunIsolatedCheckGroup("local sessions", RunLocalSessionChecksAsync);
         if (args.Contains("--media")) return RunIsolatedCheckGroup("media", RunMediaChecksAsync);
         if (args.Contains("--audio")) return RunIsolatedCheckGroup("audio", RunAudioChecksAsync);
