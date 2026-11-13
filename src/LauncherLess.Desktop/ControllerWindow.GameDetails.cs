@@ -35,6 +35,8 @@ public sealed partial class ControllerWindow
     private Button? _homeAchievementButton;
     private string[] _previewArtworkCandidates = [];
     private int _previewArtworkCandidateIndex = -1;
+    private int _previewArtworkGeneration;
+    private bool _previewArtworkPending;
     private Game? _previewGame;
     private MetadataImagePresentation _previewArtworkPresentation = MetadataImagePresentation.Standard;
     private double HomeInfoTopMargin => Math.Clamp((Height - 768) * .65, 0, Math.Min(Height * .15, 170));
@@ -55,22 +57,18 @@ public sealed partial class ControllerWindow
 
     private void PreviewGame(Game game)
     {
+        ++_previewRequest;
+        _homePreviewPending = false;
         if (game.MediaSteamAppId is null && _homeMediaSteamIds.TryGetValue(game.Id, out var mediaId))
             game = game with { MediaSteamAppId = mediaId };
         _focusedGame = game.Id;
         var home = _screen == "Inicio" && _detail is null;
         _previewGame = game;
-        _background.Source = null;
         _previewArtworkCandidates = game.HeroArtworkCandidates
             .Where(source => !string.IsNullOrWhiteSpace(source)).Select(source => source!)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         _previewArtworkCandidateIndex = -1;
-        _previewArtworkPresentation = MetadataImagePresentation.Standard;
-        _background.RenderTransformOrigin = new Point(.5, .5);
-        _background.RenderTransform = new ScaleTransform(1, 1);
-        if (_previewArtworkCandidates.Length > 0) SetNextPreviewArtwork();
-        else UpdateAmbientBackground();
-        AnimateGamePreview();
+        SetNextPreviewArtwork();
         _notice.Text = "";
 
         if (!home) { CancelHomeScreenshots(); return; }
@@ -118,6 +116,7 @@ public sealed partial class ControllerWindow
             }
             else Ready();
         }
+        AnimateHomeGameTitle(titleSlot);
         _homeInfo.Children.Add(titleSlot);
         _homeInfo.Children.Add(HomeSourceAndPlaytime(game));
 
@@ -148,6 +147,7 @@ public sealed partial class ControllerWindow
         _homeAchievementButton = summary.Children.OfType<Button>().FirstOrDefault();
         if (Height < 900) summary.Margin = new Thickness(0);
         _homeInfo.Children.Add(summary);
+        _homeMediaRefreshRequired = false;
         ScheduleHomeScreenshots(game);
         _homeInfo.Margin = new Thickness(22, Math.Max(0, HomeInfoTopMargin - Math.Max(0, logoHeight - 78)), 0, 0);
         _homeInfo.MaxWidth = Math.Max(400, Width * .48);
@@ -171,6 +171,19 @@ public sealed partial class ControllerWindow
                 }
             }));
         }
+    }
+
+    private void AnimateHomeGameTitle(UIElement title)
+    {
+        if (!MotionEnabled || _consoleProfileSigningIn) return;
+        var rise = new TranslateTransform();
+        title.RenderTransform = rise;
+        var duration = TimeSpan.FromMilliseconds(260);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        title.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration)
+            { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
+        rise.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(10, 0, duration)
+            { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
     }
 
     private void AnimateHomeGameLogo(Image logo, Action? completed = null)
@@ -320,22 +333,50 @@ public sealed partial class ControllerWindow
 
     private void SetNextPreviewArtwork()
     {
+        var generation = ++_previewArtworkGeneration;
         while (++_previewArtworkCandidateIndex < _previewArtworkCandidates.Length)
         {
-            var source = ResolveArtwork(_previewArtworkCandidates[_previewArtworkCandidateIndex]);
-            if (source is null) continue;
-            _background.Source = source;
             var candidatePath = _previewArtworkCandidates[_previewArtworkCandidateIndex];
+            var source = ResolveArtwork(candidatePath);
+            if (source is null) continue;
             var previewGame = _previewGame;
-            _previewArtworkPresentation = previewGame is not null
+            var presentation = previewGame is not null
                 && string.Equals(candidatePath, previewGame.MetadataBackgroundPath, StringComparison.OrdinalIgnoreCase)
                 ? SafePresentation(previewGame.MetadataBackgroundPresentation)
                 : MetadataImagePresentation.Standard with { Scrim = 0 };
-            _background.RenderTransformOrigin = new Point(_previewArtworkPresentation.FocusX, _previewArtworkPresentation.FocusY);
-            _background.RenderTransform = new ScaleTransform(_previewArtworkPresentation.Zoom, _previewArtworkPresentation.Zoom);
-            UpdateAmbientBackground();
+            void Show()
+            {
+                if (_closed || generation != _previewArtworkGeneration) return;
+                _previewArtworkPending = false;
+                if (MotionEnabled && _background.Visibility == Visibility.Visible && _background.Source is not null)
+                {
+                    _outgoingGameBackground.Source = _background.Source;
+                    _outgoingGameBackground.RenderTransformOrigin = _background.RenderTransformOrigin;
+                    _outgoingGameBackground.RenderTransform = _background.RenderTransform.CloneCurrentValue();
+                    _outgoingGameBackground.Opacity = _background.Opacity;
+                    _outgoingGameBackground.Visibility = Visibility.Visible;
+                }
+                _background.Source = source;
+                _previewArtworkPresentation = presentation;
+                _background.RenderTransformOrigin = new Point(presentation.FocusX, presentation.FocusY);
+                _background.RenderTransform = new ScaleTransform(presentation.Zoom, presentation.Zoom);
+                UpdateAmbientBackground();
+                AnimateGamePreview();
+            }
+            if (source is BitmapImage { IsDownloading: true } downloading)
+            {
+                _previewArtworkPending = true;
+                downloading.DownloadCompleted += (_, _) => Show();
+                downloading.DownloadFailed += (_, _) =>
+                {
+                    if (!_closed && generation == _previewArtworkGeneration) SetNextPreviewArtwork();
+                };
+            }
+            else Show();
             return;
         }
+        _previewArtworkPending = false;
+        ClearOutgoingGameBackground();
         _background.Source = null;
         _previewArtworkPresentation = MetadataImagePresentation.Standard with { Scrim = 0 };
         _background.RenderTransformOrigin = new Point(.5, .5);

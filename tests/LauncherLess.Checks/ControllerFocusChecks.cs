@@ -182,6 +182,51 @@ internal static partial class Program
             Check(titleSlot.Children.OfType<TextBlock>().Single().Visibility == Visibility.Collapsed
                 && titleSlot.Children.OfType<Image>().Single() is { Opacity: 1, HasAnimatedProperties: false },
                 "Volver a un juego muestra directamente el logotipo guardado");
+            Check(titleSlot.HasAnimatedProperties, "El titulo preparado anima su entrada sin mostrar el texto de reserva");
+            await Task.Delay(300);
+            Check(!titleSlot.HasAnimatedProperties || titleSlot.Opacity == 1,
+                "El titulo termina visible al acabar su animacion");
+
+            var deferred = typeof(ControllerWindow).GetMethod("PreviewDeferredAsync", flags)!;
+            var stableTitle = info.Children[0];
+            var pendingPreviews = new List<Task>();
+            for (var index = 0; index < 6; index++)
+            {
+                pendingPreviews.Add((Task)deferred.Invoke(window, [index % 2 == 0 ? games.Last() : gameWithLogo])!);
+                await Task.Delay(60);
+                Check(ReferenceEquals(stableTitle, info.Children[0]),
+                    "Recorrer la fila conserva el titulo anterior sin construir informacion intermedia");
+            }
+            await Task.WhenAll(pendingPreviews);
+            Check(((LauncherLess.Desktop.Models.Game)typeof(ControllerWindow).GetField("_previewGame", flags)!.GetValue(window)!).Id == gameWithLogo.Id,
+                "Al detenerse se muestra el ultimo destino de la secuencia");
+            stableTitle = info.Children[0];
+            var finalPreview = (Task)deferred.Invoke(window, [games.Last()])!;
+            await Task.Delay(150);
+            Check(ReferenceEquals(stableTitle, info.Children[0]), "La informacion espera a que el usuario se detenga");
+            await finalPreview;
+            Check(!ReferenceEquals(stableTitle, info.Children[0]), "Solo el destino estable actualiza la informacion");
+
+            typeof(ControllerWindow).GetField("_homeBackgroundMode", flags)!.SetValue(window, "game");
+            preview.Invoke(window, [gameWithLogo with { MetadataBackgroundPath = logoPath }]);
+            await Task.Delay(300);
+            var background = (Image)typeof(ControllerWindow).GetField("_background", flags)!.GetValue(window)!;
+            var previousSource = background.Source;
+            preview.Invoke(window, [games.Last() with { MetadataBackgroundPath = logoPath }]);
+            var outgoing = (Image)typeof(ControllerWindow).GetField("_outgoingGameBackground", flags)!.GetValue(window)!;
+            await Task.Delay(35);
+            Check(ReferenceEquals(outgoing.Source, previousSource) && outgoing.Visibility == Visibility.Visible
+                && background.HasAnimatedProperties && background.Opacity < 1,
+                $"El fondo anterior permanece durante el fundido del nuevo: previous={previousSource is not null}, outgoing={outgoing.Source is not null}, visible={outgoing.Visibility}, animated={background.HasAnimatedProperties}, opacity={background.Opacity}, same={ReferenceEquals(outgoing.Source, previousSource)}");
+            await Task.Delay(320);
+            Check(outgoing.Source is null && background.Opacity == 1,
+                "El fundido libera el fondo anterior y deja visible el nuevo");
+            typeof(ControllerWindow).GetField("_reducedMotion", flags)!.SetValue(window, true);
+            preview.Invoke(window, [gameWithLogo with { MetadataBackgroundPath = logoPath }]);
+            Check(!background.HasAnimatedProperties && outgoing.Source is null
+                && !((Grid)info.Children[0]).HasAnimatedProperties,
+                "Reducir movimiento presenta fondo y titulo sin animacion");
+
             using var input = new ControllerInputService(new ControllerFixtureBackend());
             input.FastHorizontalNavigation = () => true;
             var received = new List<ControllerAction>();

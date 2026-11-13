@@ -330,20 +330,22 @@ public sealed partial class ControllerWindow
             if (initialGame is not null) PreviewGame(initialGame);
             if (MotionEnabled)
             {
-                var remaining = 700 - selectionStarted.Elapsed.TotalMilliseconds;
+                var remaining = 850 - selectionStarted.Elapsed.TotalMilliseconds;
                 if (remaining > 0) await Task.Delay(TimeSpan.FromMilliseconds(remaining));
                 if (_closed) return;
             }
             _shell.Opacity = 1;
             _shell.UpdateLayout();
             AnimateConsoleProfileArrival();
+            var arrival = MotionEnabled ? Task.Delay(1050) : Task.CompletedTask;
             if (MotionEnabled)
             {
                 var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(520));
+                var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(850));
                 fade.Completed += (_, _) => completion.TrySetResult();
                 overlay.BeginAnimation(OpacityProperty, fade);
-                await Task.WhenAny(completion.Task, Task.Delay(600));
+                await Task.WhenAny(completion.Task, Task.Delay(950));
+                await arrival;
             }
             if (_closed) return;
             Dismiss();
@@ -379,8 +381,8 @@ public sealed partial class ControllerWindow
         if (!MotionEnabled) return;
         // Animate content layers independently; leave the background and focus transforms intact.
         foreach (var child in _shell.Children.OfType<UIElement>())
-            if (!ReferenceEquals(child, _contentHost)) Reveal(child, 100, 480);
-        Reveal(_contentHost, 160, 520);
+            if (!ReferenceEquals(child, _contentHost)) Reveal(child, 0, 650);
+        Reveal(_contentHost, 0, 750);
         var visibleIndex = 0;
         foreach (var card in _covers)
         {
@@ -388,16 +390,16 @@ public sealed partial class ControllerWindow
             if (_homeGamesScrollViewer is null) break;
             var bounds = card.TransformToAncestor(_homeGamesScrollViewer).TransformBounds(new Rect(card.RenderSize));
             if (bounds.Right < 0 || bounds.Left > _homeGamesScrollViewer.ActualWidth) continue;
-            Reveal(card, 200 + Math.Min(visibleIndex++, 7) * 35, 460);
+            Reveal(card, 80 + Math.Min(visibleIndex++, 7) * 25, 650);
         }
-        Reveal(_homeInfo, 480, 440);
+        Reveal(_homeInfo, 300, 650);
         if (_homeGamesScrollViewer is { } rail)
         {
             // Expand the complete rail without disturbing each cover's focus transform.
             var expansion = new ScaleTransform(1, 1);
             rail.RenderTransformOrigin = new Point(0, .5);
             rail.RenderTransform = expansion;
-            var grow = new DoubleAnimation(.86, 1, TimeSpan.FromMilliseconds(760))
+            var grow = new DoubleAnimation(.94, 1, TimeSpan.FromMilliseconds(1050))
             {
                 EasingFunction = new ExponentialEase { Exponent = 5, EasingMode = EasingMode.EaseOut },
                 FillBehavior = FillBehavior.Stop

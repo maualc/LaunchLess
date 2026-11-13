@@ -56,6 +56,7 @@ public sealed partial class ControllerWindow : Window
     private readonly TextBlock _notice = new() { FontSize = 19, TextWrapping = TextWrapping.Wrap };
     private readonly Border _headerSeparator = new() { Height = 1, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
     private readonly Border _footerSeparator = new() { Height = 1, Margin = new Thickness(0, 0, 0, 10), Visibility = Visibility.Collapsed };
+    private readonly Image _outgoingGameBackground = new() { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     private readonly Image _background = new() { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly Image _localBackground = new() { Stretch = Stretch.UniformToFill, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private readonly Canvas _ambientBackground = new() { IsHitTestVisible = false, ClipToBounds = true, Visibility = Visibility.Collapsed };
@@ -148,7 +149,7 @@ public sealed partial class ControllerWindow : Window
         }), true);
         AddHandler(ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler((_, e) => e.Handled = true), true);
         _background.ImageFailed += BackgroundImageFailed;
-        _root.Children.Add(_background); _root.Children.Add(_localBackground); _root.Children.Add(_ambientBackground); _root.Children.Add(_scrim); _root.Children.Add(_artworkScrim); _root.Children.Add(_shell);
+        _root.Children.Add(_outgoingGameBackground); _root.Children.Add(_background); _root.Children.Add(_localBackground); _root.Children.Add(_ambientBackground); _root.Children.Add(_scrim); _root.Children.Add(_artworkScrim); _root.Children.Add(_shell);
         InitializeAmbientBackground();
         InitializeConsolePresentation();
         _footerSeparator.SetResourceReference(Border.BackgroundProperty, "LineBrush");
@@ -979,9 +980,8 @@ public sealed partial class ControllerWindow : Window
             if (home) card.RequestBringIntoView += (_, e) => e.Handled = true;
             card.GotKeyboardFocus += (_, _) =>
             {
-                if (home && coverImage.Source is null) coverImage.Source = ResolveArtwork(game.ArtworkSource, 320);
-                QueueVisibleHomeCoverArtwork();
                 Preview(game);
+                if (!home) QueueVisibleHomeCoverArtwork();
             };
             var column = home ? _covers.Count : _covers.Count % LibraryColumns;
             var columns = home ? Math.Min(pageSize, games.Count) : LibraryColumns;
@@ -1068,7 +1068,7 @@ public sealed partial class ControllerWindow : Window
         Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
         {
             _homeCoverArtworkQueued = false;
-            if (_closed || _screen != "Inicio" || _homeGamesScrollViewer is not { } viewport) return;
+            if (_closed || _homePreviewPending || _screen != "Inicio" || _homeGamesScrollViewer is not { } viewport) return;
             foreach (var (card, artwork) in _homeCoverArtwork)
             {
                 if (artwork.Image.Source is not null || !card.IsLoaded || !card.IsDescendantOf(viewport)) continue;
@@ -1080,19 +1080,48 @@ public sealed partial class ControllerWindow : Window
     }
 
     private int _previewRequest;
+    private bool _homePreviewPending;
+    private bool _homeMediaRefreshRequired;
     private void Preview(Game game) => _ = Safe(() => PreviewDeferredAsync(game));
     private async Task PreviewDeferredAsync(Game game)
     {
         var request = ++_previewRequest;
-        await Task.Delay(100);
-        if (_closed || request != _previewRequest || _modal is not null || _consoleProfileEntryRequired || _consoleProfileSigningIn) return;
-        var homePreview = _screen == "Inicio" && _detail is null;
-        var trailerCopy = game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam" && !copy.IsRetired)
-            ?? game.SourceCopies.FirstOrDefault(copy => !copy.IsRetired);
-        if (homePreview && _previewGame?.Id == game.Id && _homeInfo.Children.Count > 0) return;
-
-        PreviewGame(game);
-        if (homePreview) ScheduleSteamTrailerPreview(game, trailerCopy);
+        var screen = _screen;
+        var homePreview = screen == "Inicio" && _detail is null;
+        _focusedGame = game.Id;
+        if (homePreview)
+        {
+            _homePreviewPending = true;
+            ++_previewArtworkGeneration;
+            // Retain the displayed media, but prevent further work for it during browsing.
+            _homeMediaRefreshRequired |= _homeScreenshotsCancellation is not null;
+            _homeScreenshotsCancellation?.Cancel();
+            _steamTrailerPreviewTimer.Stop();
+            _steamTrailerPreviewCancellation?.Cancel();
+        }
+        try
+        {
+            await Task.Delay(350);
+            if (_closed || request != _previewRequest || _screen != screen || _detail is not null
+                || _modal is not null || _consoleProfileEntryRequired || _consoleProfileSigningIn) return;
+            _homePreviewPending = false;
+            QueueVisibleHomeCoverArtwork();
+            var trailerCopy = game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam" && !copy.IsRetired)
+                ?? game.SourceCopies.FirstOrDefault(copy => !copy.IsRetired);
+            if (homePreview && _previewGame?.Id == game.Id && _homeInfo.Children.Count > 0 && !_previewArtworkPending)
+            {
+                if (_homeMediaRefreshRequired) ScheduleHomeScreenshots(game);
+                _homeMediaRefreshRequired = false;
+                ScheduleSteamTrailerPreview(game, trailerCopy);
+                return;
+            }
+            PreviewGame(game);
+            if (homePreview) ScheduleSteamTrailerPreview(game, trailerCopy);
+        }
+        finally
+        {
+            if (request == _previewRequest) _homePreviewPending = false;
+        }
     }
     private async Task LaunchAsync(Game game, GameCopy copy)
     {

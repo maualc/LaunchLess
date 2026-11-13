@@ -151,6 +151,7 @@ public sealed partial class ControllerWindow
         if (_closed) return;
         if (_accessibilitySettings.HighContrast || SystemParameters.HighContrast)
         {
+            ClearOutgoingGameBackground();
             _background.BeginAnimation(OpacityProperty, null);
             _background.Visibility = Visibility.Collapsed;
             _background.Opacity = 0;
@@ -173,6 +174,7 @@ public sealed partial class ControllerWindow
         _background.Visibility = showArtwork ? Visibility.Visible : Visibility.Collapsed;
         if (!showArtwork)
         {
+            ClearOutgoingGameBackground();
             _background.BeginAnimation(OpacityProperty, null);
             _background.Opacity = 0;
             _scrim.Opacity = 0;
@@ -562,12 +564,29 @@ public sealed partial class ControllerWindow
         }
     }
 
+    private void ClearOutgoingGameBackground()
+    {
+        _outgoingGameBackground.Source = null;
+        _outgoingGameBackground.Visibility = Visibility.Collapsed;
+    }
+
     private void AnimateGamePreview()
     {
         _background.BeginAnimation(OpacityProperty, null);
-        if (MotionEnabled && _background.Visibility == Visibility.Visible && _background.Opacity > 0)
-            _background.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, _background.Opacity, TimeSpan.FromMilliseconds(HomeCoverTransitionDurationMs))
-            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
+        if (!MotionEnabled || _consoleProfileSigningIn || _background.Visibility != Visibility.Visible || _background.Opacity <= 0)
+        {
+            ClearOutgoingGameBackground();
+            return;
+        }
+        // The previous image remains opaque until the new one has fully arrived.
+        var source = _background.Source;
+        var fade = new DoubleAnimation(0, _background.Opacity, TimeSpan.FromMilliseconds(280))
+        { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
+        fade.Completed += (_, _) =>
+        {
+            if (ReferenceEquals(_background.Source, source)) ClearOutgoingGameBackground();
+        };
+        _background.BeginAnimation(OpacityProperty, fade);
     }
 
     private void AddTrophySummary(Panel panel, FrameworkElement toolbar)
