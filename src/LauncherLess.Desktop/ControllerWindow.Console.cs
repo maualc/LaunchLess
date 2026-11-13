@@ -748,6 +748,8 @@ public sealed partial class ControllerWindow
     private IReadOnlyList<ConsoleTrophyEntry>? _consoleTrophyEntries;
     private Dictionary<long, (int Unlocked, int Total, double Percent)> _trophyCardCopies = [];
     private int _trophyPagingFocus;
+    private Game[] _sortedTrophyGames = [];
+    private readonly List<Button> _trophyGameButtons = [];
     private long? _focusedTrophyGame;
     private bool _achievementFromTrophyLibrary;
     private bool _restoreTrophyFocus;
@@ -779,6 +781,7 @@ public sealed partial class ControllerWindow
     private async void TrophyLibrary()
     {
         var generation = ++_trophyRenderGeneration;
+        _trophyGameButtons.Clear();
         _body.Children.Add(Text("Tus trofeos", 36));
         var gamesPanel = new StackPanel(); _body.Children.Add(gamesPanel);
         try
@@ -818,6 +821,7 @@ public sealed partial class ControllerWindow
                 _ => games.OrderByDescending(game => progressByGame[game.Id].Percent).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase)
             }).ToArray();
             if (_closed || _screen != "Logros" || generation != _trophyRenderGeneration) return;
+            _sortedTrophyGames = games;
             var pageCount = ConsoleTrophies.PageCount(games.Length);
             _page = Math.Clamp(_page, 0, pageCount - 1);
             _bodyScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
@@ -852,6 +856,7 @@ public sealed partial class ControllerWindow
                 });
                 LauncherLess.Desktop.Presentation.ConsoleComponents.StyleCardButton(button, UsesModernConsolePresentation);
                 button.Tag = game.Id;
+                _trophyGameButtons.Add(button);
                 button.GotKeyboardFocus += (_, _) => { _trophyPagingFocus = 0; _focusedTrophyGame = game.Id; };
                 button.Padding = new Thickness(compact ? 5 : 8);
                 if (compact) button.Margin = new Thickness(0, 0, 12, 6);

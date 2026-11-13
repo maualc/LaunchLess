@@ -57,8 +57,11 @@ public sealed partial class ControllerWindow
         }));
     }
 
+    private int _libraryPagingFocus;
+
     private void ChangeLibraryPage(int delta)
     {
+        _libraryPagingFocus = delta;
         _page = Math.Clamp(_page + delta, 0, Math.Max(0, (_games.Count - 1) / LibraryPageSize));
         _focusedGame = _games.ElementAtOrDefault(_page * LibraryPageSize)?.Id;
         Render();

@@ -58,7 +58,6 @@ public sealed partial class ControllerWindow
     private void PreviewGame(Game game)
     {
         ++_previewRequest;
-        _homePreviewPending = false;
         if (game.MediaSteamAppId is null && _homeMediaSteamIds.TryGetValue(game.Id, out var mediaId))
             game = game with { MediaSteamAppId = mediaId };
         _focusedGame = game.Id;

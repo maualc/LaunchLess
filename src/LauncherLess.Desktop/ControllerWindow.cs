@@ -1207,7 +1207,17 @@ public sealed partial class ControllerWindow : Window
         var chosen = _covers.FirstOrDefault(c => (long)c.Tag == _focusedGame) ?? _covers[0];
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
-            if (!_closed && _modal is null && _pendingViewPosition is null) chosen.Focus();
+            if (!_closed && _modal is null && _pendingViewPosition is null)
+            {
+                var pagingDirection = _libraryPagingFocus;
+                _libraryPagingFocus = 0;
+                var pagingTarget = _libraryPager.Children.OfType<StackPanel>().SelectMany(panel => panel.Children.OfType<Button>())
+                    .FirstOrDefault(button => Equals(button.Tag, pagingDirection < 0 ? "library-previous" : "library-next") && button.IsEnabled)
+                    ?? _libraryPager.Children.OfType<StackPanel>().SelectMany(panel => panel.Children.OfType<Button>())
+                        .FirstOrDefault(button => button.IsEnabled && button.Tag is string tag && tag.StartsWith("library-"));
+                if (_screen == "Biblioteca" && pagingDirection != 0 && pagingTarget is not null) pagingTarget.Focus();
+                else chosen.Focus();
+            }
         }));
     }
 
@@ -1221,6 +1231,7 @@ public sealed partial class ControllerWindow : Window
         paging.Children.Add(filters);
 
         var previous = IconButton("Página anterior", () => ChangeLibraryPage(-1));
+        previous.Tag = "library-previous";
         previous.IsEnabled = _page > 0;
         paging.Children.Add(previous);
 
@@ -1231,6 +1242,7 @@ public sealed partial class ControllerWindow : Window
         paging.Children.Add(pageLabel);
 
         var next = IconButton("Página siguiente", () => ChangeLibraryPage(1));
+        next.Tag = "library-next";
         next.IsEnabled = _page + 1 < pageCount;
         paging.Children.Add(next);
         _libraryPager.Children.Add(paging);
@@ -1281,7 +1293,7 @@ public sealed partial class ControllerWindow : Window
         Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
         {
             _homeCoverArtworkQueued = false;
-            if (_closed || _homePreviewPending || _screen != "Inicio" || _homeGamesScrollViewer is not { } viewport) return;
+            if (_closed || _screen != "Inicio" || _homeGamesScrollViewer is not { } viewport) return;
             foreach (var (card, artwork) in _homeCoverArtwork)
             {
                 if (artwork.PrimaryLoadQueued || !card.IsLoaded || !card.IsDescendantOf(viewport)) continue;
@@ -1295,7 +1307,6 @@ public sealed partial class ControllerWindow : Window
     }
 
     private int _previewRequest;
-    private bool _homePreviewPending;
     private bool _homeMediaRefreshRequired;
     private void Preview(Game game) => _ = Safe(() => PreviewDeferredAsync(game));
     private async Task PreviewDeferredAsync(Game game)
@@ -1306,7 +1317,6 @@ public sealed partial class ControllerWindow : Window
         _focusedGame = game.Id;
         if (homePreview)
         {
-            _homePreviewPending = true;
             ++_previewArtworkGeneration;
             // Retain the displayed media, but prevent further work for it during browsing.
             _homeMediaRefreshRequired |= _homeScreenshotsCancellation is not null;
@@ -1314,30 +1324,23 @@ public sealed partial class ControllerWindow : Window
             _steamTrailerPreviewTimer.Stop();
             _steamTrailerPreviewCancellation?.Cancel();
         }
-        try
+        await Task.Delay(350);
+        if (_closed || request != _previewRequest || _screen != screen || _detail is not null
+            || _modal is not null || _consoleProfileEntryRequired || _consoleProfileSigningIn) return;
+        QueueVisibleHomeCoverArtwork();
+        var trailerCopy = game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam" && !copy.IsRetired)
+            ?? game.SourceCopies.FirstOrDefault(copy => !copy.IsRetired);
+        if (homePreview && _previewGame?.Id == game.Id && _homeInfo.Children.Count > 0 && !_previewArtworkPending)
         {
-            await Task.Delay(350);
-            if (_closed || request != _previewRequest || _screen != screen || _detail is not null
-                || _modal is not null || _consoleProfileEntryRequired || _consoleProfileSigningIn) return;
-            _homePreviewPending = false;
-            QueueVisibleHomeCoverArtwork();
-            var trailerCopy = game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam" && !copy.IsRetired)
-                ?? game.SourceCopies.FirstOrDefault(copy => !copy.IsRetired);
-            if (homePreview && _previewGame?.Id == game.Id && _homeInfo.Children.Count > 0 && !_previewArtworkPending)
-            {
-                if (_homeMediaRefreshRequired) ScheduleHomeScreenshots(game);
-                _homeMediaRefreshRequired = false;
-                ScheduleSteamTrailerPreview(game, trailerCopy);
-                return;
-            }
-            PreviewGame(game);
-            if (homePreview) ScheduleSteamTrailerPreview(game, trailerCopy);
+            if (_homeMediaRefreshRequired) ScheduleHomeScreenshots(game);
+            _homeMediaRefreshRequired = false;
+            ScheduleSteamTrailerPreview(game, trailerCopy);
+            return;
         }
-        finally
-        {
-            if (request == _previewRequest) _homePreviewPending = false;
-        }
+        PreviewGame(game);
+        if (homePreview) ScheduleSteamTrailerPreview(game, trailerCopy);
     }
+
     private async Task LaunchAsync(Game game, GameCopy copy)
     {
         if (_launching) return;
@@ -1912,6 +1915,7 @@ public sealed partial class ControllerWindow : Window
         if (_modal is null && (action is ControllerAction.Left or ControllerAction.Right)
             && MoveHomeCoverFocus(focused, action == ControllerAction.Right)) return;
         if (_modal is null && _screen == "Perfil" && HandleConsoleProfileDirectionalInput(focused, action)) return;
+        if (HandleTrophyLibraryPageInput(action, focused)) return;
         if (_modal is null && focused is Button { Tag: long } cover && _screen == "Biblioteca" && action is ControllerAction.Left or ControllerAction.Right)
         {
             var index = _covers.IndexOf(cover);

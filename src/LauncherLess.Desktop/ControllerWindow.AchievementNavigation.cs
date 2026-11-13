@@ -80,6 +80,31 @@ public sealed partial class ControllerWindow
         return false;
     }
 
+    private bool HandleTrophyLibraryPageInput(ControllerAction action, FrameworkElement? focused)
+    {
+        if (_screen != "Logros" || _detail is not null || _achievementPage || _modal is not null
+            || action is not (ControllerAction.Left or ControllerAction.Right) || focused is not Button button) return false;
+        var index = _trophyGameButtons.IndexOf(button);
+        if (index < 0) return false;
+        var columns = _page == 0 ? 2 : 3;
+        var row = index / columns;
+        var forward = action == ControllerAction.Right;
+        var atEdge = forward ? index % columns == columns - 1 || index == _trophyGameButtons.Count - 1 : index % columns == 0;
+        if (!atEdge) return false;
+        var destination = _page + (forward ? 1 : -1);
+        if (destination < 0 || destination >= Presentation.ConsoleTrophies.PageCount(_sortedTrophyGames.Length)) return false;
+        var destinationColumns = destination == 0 ? 2 : 3;
+        var offset = Presentation.ConsoleTrophies.PageOffset(destination);
+        var count = Math.Min(Presentation.ConsoleTrophies.PageSize(destination), _sortedTrophyGames.Length - offset);
+        var target = Math.Min(count - 1, row * destinationColumns + (forward ? 0 : destinationColumns - 1));
+        _focusedTrophyGame = _sortedTrophyGames[offset + target].Id;
+        _page = destination;
+        _trophyPagingFocus = 0;
+        _restoreTrophyFocus = true;
+        Render();
+        return true;
+    }
+
     private void UpdateAchievementEdgeFade()
     {
         var height = _achievementListScroll.ViewportHeight;
