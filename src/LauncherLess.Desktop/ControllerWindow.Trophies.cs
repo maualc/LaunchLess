@@ -16,6 +16,39 @@ namespace LauncherLess.Desktop;
 public sealed partial class ControllerWindow
 {
     private bool _rareTrophyClosing;
+    private bool _steamRarityRunning;
+    private DateTimeOffset _steamRarityLastAttemptUtc;
+
+    private async Task BackfillConsoleSteamRarityAsync()
+    {
+        if ((_consoleTrophyEntries ?? []).All(entry => entry.Achievement.Provider != "Steam" || entry.Achievement.RarityPercent.HasValue)) return;
+        if (_steamRarityRunning || DateTimeOffset.UtcNow - _steamRarityLastAttemptUtc < TimeSpan.FromMinutes(10)) return;
+        _steamRarityRunning = true;
+        _steamRarityLastAttemptUtc = DateTimeOffset.UtcNow;
+        var status = LocalizationService.Translate("Cargando rareza de los logros de Steam…");
+        try
+        {
+            _notice.Text = status;
+            var result = await Task.Run(() => Services.Achievements.SteamAchievementRarity.BackfillAsync(_store, _discoveryCancellation.Token));
+            if (_closed || result.Updated == 0) return;
+            _trophyLibraryGames = null; _trophyLibraryProgress = null;
+            if (_achievementPage && _vm.SelectedGameCopy?.Store == "Steam")
+                await _vm.ReloadSelectedAchievementCacheAsync();
+            else if (_screen == "Logros" && _detail is null && _modal is null)
+            {
+                if (System.Windows.Input.Keyboard.FocusedElement is Button { Tag: long gameId })
+                { _focusedTrophyGame = gameId; _restoreTrophyFocus = true; }
+                Render();
+            }
+        }
+        catch (OperationCanceledException) when (_discoveryCancellation.IsCancellationRequested) { }
+        catch (Exception error) { System.Diagnostics.Debug.WriteLine("Steam rarity backfill: " + error.GetType().Name); }
+        finally
+        {
+            _steamRarityRunning = false;
+            if (!_closed && _notice.Text == status) _notice.Text = "";
+        }
+    }
 
     private void AnimateTrophyEntrance(FrameworkElement content, bool detail)
     {

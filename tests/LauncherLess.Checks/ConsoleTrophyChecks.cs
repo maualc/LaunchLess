@@ -113,6 +113,9 @@ internal static partial class Program
         var vm = new MainViewModel(library.Store, new GameLaunchService(library.Store), new SteamIntegrationService(library.Store, steam), new SteamCredentialStore(library.Store), library.DatabasePath);
         var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { });
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        // This UI fixture uses synthetic app IDs. Public metadata is tested below
+        // with an injected HTTP client, never against Steam's live service.
+        typeof(ControllerWindow).GetField("_steamRarityLastAttemptUtc", flags)!.SetValue(window, DateTimeOffset.UtcNow);
         var output = Path.GetFullPath("artifacts/console-trophies"); Directory.CreateDirectory(output);
         void Call(string method, params object[] args) => typeof(ControllerWindow).GetMethods(flags).Single(info => info.Name == method && info.GetParameters().Length == args.Length).Invoke(window, args);
         IEnumerable<T> Find<T>() => ControllerDescendants(window).OfType<T>();

@@ -123,6 +123,8 @@ internal static partial class Program
             catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
         }
         if (args.Contains("--console-trophies")) return RunConsoleTrophyChecks();
+        if (args.Contains("--steam-rarity")) return RunIsolatedCheckGroup("Steam rarity", RunSteamRarityChecksAsync);
+        if (args.Contains("--fill-steam-rarity-cache")) return FillLocalSteamRarityAsync().GetAwaiter().GetResult();
         if (args.Contains("--achievements"))
         {
             try { RunAchievementChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} comprobaciones de logros."); return 0; }

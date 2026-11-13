@@ -1743,6 +1743,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public void CancelAchievementQueue() => _achievementQueueCancellation?.Cancel();
 
+    public Task ReloadSelectedAchievementCacheAsync() => LoadSelectedAchievementsAsync();
+
     private async Task LoadSelectedAchievementsAsync()
     {
         _achievementCancellation?.Cancel();

@@ -899,6 +899,7 @@ public sealed partial class ControllerWindow
               _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => { if (generation == _trophyRenderGeneration && _screen == "Logros" && target is not null) { target.Focus(); BringConsoleFocusIntoView(target); } })); }
             else FocusFirst(gamesPanel);
             ScheduleAccessibilityAppearance();
+            _ = BackfillConsoleSteamRarityAsync();
         }
         catch (Exception error) { if (!_closed && _screen == "Logros") gamesPanel.Children.Add(RawText(LocalizationService.Translate("No se pudieron cargar los juegos: ") + error.Message, 22)); }
     }
