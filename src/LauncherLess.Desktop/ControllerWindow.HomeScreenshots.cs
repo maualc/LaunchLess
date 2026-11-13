@@ -243,6 +243,7 @@ public sealed partial class ControllerWindow
                 logoUpdated = true;
                 var enriched = game with { MediaSteamAppId = steamSource.ExternalProductId };
                 _previewGame = enriched;
+                _homeMediaSteamIds[game.Id] = steamSource.ExternalProductId;
                 if (ResolveArtwork(enriched.LogoSource, 700) is { } logo && _homeInfo.Children.Count > 0)
                 {
                     var title = _homeInfo.Children[0];
@@ -258,13 +259,14 @@ public sealed partial class ControllerWindow
                         {
                             if (_closed || _previewGame?.Id != game.Id) return;
                             if (logo is not System.Windows.Media.Imaging.BitmapSource bitmap || bitmap.PixelWidth <= 1 || bitmap.PixelHeight <= 1) return;
+                            logoImage.Source = PrepareHomeLogo(enriched.LogoSource!, logo);
                             title.Visibility = Visibility.Collapsed;
                             AnimateHomeGameLogo(logoImage);
                         };
                     else if (logo.Width > 1)
                     {
+                        logoImage.Source = PrepareHomeLogo(enriched.LogoSource!, logo);
                         title.Visibility = Visibility.Collapsed;
-                        AnimateHomeGameLogo(logoImage);
                     }
                     _homeInfo.Children.Insert(0, logoHost);
                 }

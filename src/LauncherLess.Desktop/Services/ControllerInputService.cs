@@ -104,6 +104,7 @@ public sealed class ControllerInputService : IDisposable
     private bool _backgroundShortcutRaised;
     private string _lastDeviceName;
     public ControllerNavigationRepeat NavigationRepeat { get; set; } = ControllerNavigationRepeat.Normal;
+    public Func<bool> FastHorizontalNavigation { get; set; } = () => false;
     public bool BackgroundReturnEnabled { get; set; } = true;
     public Func<bool> OwnsFocus { get; set; } = () => false;
     public bool IsDown(ControllerAction action) => _down.Contains(action);
@@ -178,7 +179,12 @@ public sealed class ControllerInputService : IDisposable
             var direction = action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right;
             if (fresh || direction && intervals.Repeat > 0 && now >= _repeat)
             {
-                if (direction) _repeat = now.AddMilliseconds(fresh ? intervals.Initial : intervals.Repeat);
+                var rail = action is ControllerAction.Left or ControllerAction.Right
+                    && NavigationRepeat is ControllerNavigationRepeat.Normal or ControllerNavigationRepeat.Fast
+                    && FastHorizontalNavigation();
+                var delay = fresh ? intervals.Initial : intervals.Repeat;
+                if (rail) delay = fresh ? 280 : NavigationRepeat == ControllerNavigationRepeat.Fast ? 45 : 60;
+                if (direction) _repeat = now.AddMilliseconds(delay);
                 Action?.Invoke(action);
             }
         }

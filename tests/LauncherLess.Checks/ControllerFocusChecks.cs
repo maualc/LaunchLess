@@ -87,6 +87,28 @@ internal static partial class Program
                 await CheckControllerBrowserLifecycleAsync(window, library.Root);
                 return;
             }
+            await WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<Button>()
+                .Any(button => (button.Tag as string)?.StartsWith("quick-profile-card:") == true)), TimeSpan.FromSeconds(10));
+            var profile = ControllerDescendants(window).OfType<Button>()
+                .First(button => (button.Tag as string)?.StartsWith("quick-profile-card:") == true);
+            profile.Focus();
+            await Task.Delay(190);
+            var profileAction = ControllerDescendants(window).OfType<Button>()
+                .First(button => (button.Tag as string)?.StartsWith("console-profile-action:") == true);
+            profileAction.Focus();
+            await Task.Delay(35);
+            var profileFrame = (Border)typeof(ControllerWindow).GetField("_consoleFocus", flags)!.GetValue(window)!;
+            Check(profileFrame.CornerRadius.TopLeft >= Math.Min(profileFrame.Width, profileFrame.Height) / 2,
+                "El foco conserva extremos circulares durante el movimiento del avatar a las acciones");
+            var enter = (Task)typeof(ControllerWindow).GetMethod("EnterConsoleProfileAsync", flags)!
+                .Invoke(window, [(profile.Tag as string)!["quick-profile-card:".Length..]])!;
+            await Task.Delay(350);
+            CaptureConsole("profile-selected");
+            await Task.Delay(550);
+            CaptureConsole("profile-arrival");
+            await enter;
+            await Task.Delay(950);
+            CaptureConsole("profile-ready");
             var coversField = typeof(ControllerWindow).GetField("_covers", flags)!;
             await WaitUntilAsync(() => Task.FromResult(((System.Collections.IList)coversField.GetValue(window)!).Count == 2), TimeSpan.FromSeconds(10));
             await Task.Delay(180);
@@ -109,6 +131,18 @@ internal static partial class Program
                 return;
             }
 
+            void CaptureConsole(string name)
+            {
+                window.UpdateLayout();
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)window.ActualWidth,
+                    (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(window);
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+                Directory.CreateDirectory("work/console-motion");
+                using var file = File.Create($"work/console-motion/{name}.png");
+                encoder.Save(file);
+            }
             var covers = ((System.Collections.IList)coversField.GetValue(window)!).Cast<Button>().ToArray();
             covers[0].Focus();
             await Task.Delay(150);
@@ -119,16 +153,52 @@ internal static partial class Program
             Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, covers[1]),
                 "Mover a la derecha enfoca la portada siguiente");
             var scale = ((TransformGroup)covers[1].RenderTransform).Children.OfType<ScaleTransform>().Single();
-            Check(scale.HasAnimatedProperties && scale.ScaleX is > 1 and < 1.25,
+            Check(scale.HasAnimatedProperties && scale.ScaleX is > 1 and < 1.3125,
                 "La portada de destino se observa a mitad de la animación de selección");
             CheckFocusFrameMatches(covers[1], window, flags, "durante la ampliación");
 
             await Task.Delay(160);
             window.UpdateLayout();
-            Check(Math.Abs(scale.ScaleX - 1.25) < .001, "La portada alcanza su escala seleccionada");
+            Check(Math.Abs(scale.ScaleX - 1.3125) < .001, "La portada alcanza su escala seleccionada");
             CheckFocusFrameMatches(covers[1], window, flags, "al terminar la ampliación");
             Check(!(bool)typeof(ControllerWindow).GetField("_homeCoverFocusFollowActive", flags)!.GetValue(window)!,
                 "El seguimiento del marco termina junto con la animación de la portada");
+
+            var logoPath = Path.Combine(library.Root, "test-logo.png");
+            var logoBitmap = System.Windows.Media.Imaging.BitmapSource.Create(2, 2, 96, 96,
+                PixelFormats.Bgra32, null, Enumerable.Repeat((byte)255, 16).ToArray(), 8);
+            var logoEncoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            logoEncoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(logoBitmap));
+            using (var file = File.Create(logoPath)) logoEncoder.Save(file);
+            var games = (IEnumerable<LauncherLess.Desktop.Models.Game>)typeof(ControllerWindow).GetField("_games", flags)!.GetValue(window)!;
+            var gameWithLogo = games.First() with { MetadataLogoPath = logoPath };
+            var preview = typeof(ControllerWindow).GetMethod("PreviewGame", flags)!;
+            preview.Invoke(window, [gameWithLogo]);
+            preview.Invoke(window, [games.Last()]);
+            GC.Collect(); GC.WaitForPendingFinalizers();
+            preview.Invoke(window, [gameWithLogo]);
+            var info = (StackPanel)typeof(ControllerWindow).GetField("_homeInfo", flags)!.GetValue(window)!;
+            var titleSlot = (Grid)info.Children[0];
+            Check(titleSlot.Children.OfType<TextBlock>().Single().Visibility == Visibility.Collapsed
+                && titleSlot.Children.OfType<Image>().Single() is { Opacity: 1, HasAnimatedProperties: false },
+                "Volver a un juego muestra directamente el logotipo guardado");
+            using var input = new ControllerInputService(new ControllerFixtureBackend());
+            input.FastHorizontalNavigation = () => true;
+            var received = new List<ControllerAction>();
+            input.Action += received.Add;
+            var now = DateTime.UtcNow;
+            input.Process([], true, now);
+            input.Process([ControllerAction.Right], true, now);
+            input.Process([ControllerAction.Right], true, now.AddMilliseconds(280));
+            input.Process([ControllerAction.Right], true, now.AddMilliseconds(340));
+            Check(received.Count == 3, "La fila avanza cada 60 ms tras la primera repeticion");
+            input.NavigationRepeat = ControllerNavigationRepeat.None;
+            input.Process([], true, now.AddSeconds(1));
+            var before = received.Count;
+            input.Process([ControllerAction.Right], true, now.AddSeconds(1));
+            input.Process([ControllerAction.Right], true, now.AddSeconds(2));
+            Check(received.Count == before + 1, "La fila respeta la opcion sin repeticion");
+
         }
         finally
         {

@@ -27,10 +27,11 @@ public sealed partial class ControllerWindow
     {
         var actions = new WrapPanel
         {
+            Tag = "console-profile-actions",
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
             Margin = new Thickness(24, 0, 24, 38)
         };
-        var labelCanvas = new Canvas { IsHitTestVisible = false };
+        var labelCanvas = new Canvas { Tag = "console-profile-action-label", IsHitTestVisible = false };
         var focusedLabel = QuickMenuText("", 18);
         focusedLabel.Width = 260;
         focusedLabel.TextAlignment = TextAlignment.Center;
@@ -271,11 +272,16 @@ public sealed partial class ControllerWindow
         overlay.IsEnabled = false;
         var profileCards = Descendants(overlay).OfType<Button>()
             .Where(button => button.Tag is string tag && tag.StartsWith("quick-profile-", StringComparison.Ordinal)).ToArray();
+        var chrome = Descendants(overlay).OfType<FrameworkElement>().Where(element =>
+            element.Tag is string tag && tag is "console-profile-heading" or "console-profile-actions" or "console-profile-action-label").ToArray();
         var selectionStarted = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             if (MotionEnabled)
             {
+                _consoleFocus.Visibility = Visibility.Collapsed;
+                foreach (var element in chrome)
+                    element.BeginAnimation(OpacityProperty, new DoubleAnimation(element.Opacity, 0, TimeSpan.FromMilliseconds(240)));
                 foreach (var card in profileCards)
                 {
                     var selected = Equals(card.Tag, "quick-profile-card:" + profileId);
@@ -299,6 +305,8 @@ public sealed partial class ControllerWindow
             _homeInfo.Children.Clear();
             if (activeId != profileId || _consoleProfileReloadRequired)
             {
+                _homeLogos.Clear();
+                _homeMediaSteamIds.Clear();
                 await _store.SwitchLocalProfileAsync(profileId);
                 await ReloadAfterLocalProfileSwitchAsync();
                 _consoleProfileReloadRequired = false;
@@ -322,7 +330,7 @@ public sealed partial class ControllerWindow
             if (initialGame is not null) PreviewGame(initialGame);
             if (MotionEnabled)
             {
-                var remaining = 220 - selectionStarted.Elapsed.TotalMilliseconds;
+                var remaining = 700 - selectionStarted.Elapsed.TotalMilliseconds;
                 if (remaining > 0) await Task.Delay(TimeSpan.FromMilliseconds(remaining));
                 if (_closed) return;
             }
@@ -332,10 +340,10 @@ public sealed partial class ControllerWindow
             if (MotionEnabled)
             {
                 var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(260));
+                var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(520));
                 fade.Completed += (_, _) => completion.TrySetResult();
                 overlay.BeginAnimation(OpacityProperty, fade);
-                await Task.WhenAny(completion.Task, Task.Delay(320));
+                await Task.WhenAny(completion.Task, Task.Delay(600));
             }
             if (_closed) return;
             Dismiss();
@@ -345,6 +353,7 @@ public sealed partial class ControllerWindow
         {
             overlay.BeginAnimation(OpacityProperty, null);
             overlay.Opacity = 1; overlay.IsEnabled = true;
+            foreach (var element in chrome) element.BeginAnimation(OpacityProperty, null);
             foreach (var card in profileCards)
             {
                 card.BeginAnimation(OpacityProperty, null);
@@ -370,8 +379,8 @@ public sealed partial class ControllerWindow
         if (!MotionEnabled) return;
         // Animate content layers independently; leave the background and focus transforms intact.
         foreach (var child in _shell.Children.OfType<UIElement>())
-            if (!ReferenceEquals(child, _contentHost)) Reveal(child, 60, 260);
-        Reveal(_contentHost, 120, 260);
+            if (!ReferenceEquals(child, _contentHost)) Reveal(child, 100, 480);
+        Reveal(_contentHost, 160, 520);
         var visibleIndex = 0;
         foreach (var card in _covers)
         {
@@ -379,9 +388,23 @@ public sealed partial class ControllerWindow
             if (_homeGamesScrollViewer is null) break;
             var bounds = card.TransformToAncestor(_homeGamesScrollViewer).TransformBounds(new Rect(card.RenderSize));
             if (bounds.Right < 0 || bounds.Left > _homeGamesScrollViewer.ActualWidth) continue;
-            Reveal(card, 180 + Math.Min(visibleIndex++, 7) * 45, 280);
+            Reveal(card, 200 + Math.Min(visibleIndex++, 7) * 35, 460);
         }
-        Reveal(_homeInfo, 430, 320);
+        Reveal(_homeInfo, 480, 440);
+        if (_homeGamesScrollViewer is { } rail)
+        {
+            // Expand the complete rail without disturbing each cover's focus transform.
+            var expansion = new ScaleTransform(1, 1);
+            rail.RenderTransformOrigin = new Point(0, .5);
+            rail.RenderTransform = expansion;
+            var grow = new DoubleAnimation(.86, 1, TimeSpan.FromMilliseconds(760))
+            {
+                EasingFunction = new ExponentialEase { Exponent = 5, EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.Stop
+            };
+            expansion.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+            expansion.BeginAnimation(ScaleTransform.ScaleYProperty, grow.Clone());
+        }
 
         static void Reveal(UIElement element, int delay, int duration)
         {

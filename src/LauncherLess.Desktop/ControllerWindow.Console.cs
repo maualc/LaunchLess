@@ -286,7 +286,7 @@ public sealed partial class ControllerWindow
 
     private void UpdateConsoleFocus(bool animateTransition = true)
     {
-        if (_modal?.Tag is string modalTag && modalTag == "console-quick-menu")
+        if (_consoleProfileSigningIn || _modal?.Tag is string modalTag && modalTag == "console-quick-menu")
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
         var target = _focusTarget is { IsKeyboardFocusWithin: true, IsVisible: true } focused
             ? focused
@@ -305,7 +305,7 @@ public sealed partial class ControllerWindow
         _consoleFocus.CornerRadius = (string.Equals(target.Tag as string, "console-home-favorite", StringComparison.Ordinal)
             || target.Tag is string profileActionTag && (profileActionTag.StartsWith("console-profile-action:", StringComparison.Ordinal)
                 || profileActionTag.StartsWith("quick-profile-", StringComparison.Ordinal) || profileActionTag == "console-avatar-choice"))
-            ? new CornerRadius(Math.Min(rect.Width, rect.Height) / 2)
+            ? new CornerRadius(10000)
             : UsesModernConsoleFocusPresentation ? new CornerRadius(0) : new CornerRadius(6);
         var visibleRect = GetVisibleFocusOutlineBounds(target, rect);
         if (visibleRect.IsEmpty)
@@ -387,6 +387,7 @@ public sealed partial class ControllerWindow
     private void AnimateHomeCoverDimmer(Button card, double opacity)
     {
         if (!_homeCoverDimmers.TryGetValue(card, out var dimmer)) return;
+        if (Math.Abs((double)dimmer.GetAnimationBaseValue(UIElement.OpacityProperty) - opacity) < .001) return;
         var previous = dimmer.Opacity;
         dimmer.BeginAnimation(UIElement.OpacityProperty, null);
         dimmer.Opacity = opacity;
@@ -542,8 +543,9 @@ public sealed partial class ControllerWindow
         Animate(position, TranslateTransform.XProperty, offset);
         void Animate(Animatable transform, DependencyProperty property, double value)
         {
+            // Preserve animations already travelling to this destination during rapid input.
+            if (Math.Abs((double)transform.GetAnimationBaseValue(property) - value) < .001) return;
             var previous = (double)transform.GetValue(property);
-            if (Math.Abs(previous - value) < .001 && !transform.HasAnimatedProperties) return;
             transform.BeginAnimation(property, null); transform.SetValue(property, value);
             if (!MotionEnabled || durationMilliseconds <= 0) return;
             var animation = new DoubleAnimation(previous, value, TimeSpan.FromMilliseconds(durationMilliseconds))

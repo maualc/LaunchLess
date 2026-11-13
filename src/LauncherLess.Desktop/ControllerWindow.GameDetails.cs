@@ -39,8 +39,24 @@ public sealed partial class ControllerWindow
     private MetadataImagePresentation _previewArtworkPresentation = MetadataImagePresentation.Standard;
     private double HomeInfoTopMargin => Math.Clamp((Height - 768) * .65, 0, Math.Min(Height * .15, 170));
 
+    // Keep a bounded set of prepared titles alive between visits. The shared image
+    // converter deliberately holds only weak references.
+    private readonly Dictionary<string, ImageSource> _homeLogos = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<long, string> _homeMediaSteamIds = new();
+
+    private ImageSource PrepareHomeLogo(string source, ImageSource image)
+    {
+        if (_homeLogos.TryGetValue(source, out var ready)) return ready;
+        ready = CropLogoTransparency(image);
+        if (_homeLogos.Count >= 96) _homeLogos.Remove(_homeLogos.Keys.First());
+        _homeLogos[source] = ready;
+        return ready;
+    }
+
     private void PreviewGame(Game game)
     {
+        if (game.MediaSteamAppId is null && _homeMediaSteamIds.TryGetValue(game.Id, out var mediaId))
+            game = game with { MediaSteamAppId = mediaId };
         _focusedGame = game.Id;
         var home = _screen == "Inicio" && _detail is null;
         _previewGame = game;
@@ -63,7 +79,9 @@ public sealed partial class ControllerWindow
         _homeFavoriteButton = null;
         _homeAchievementButton = null;
         var logoHeight = Height < 900 ? 66 : Math.Clamp(Height * .12, 70, 130);
-        var gameLogo = ResolveArtwork(game.LogoSource, 700);
+        var logoSource = game.LogoSource;
+        var gameLogo = logoSource is not null && _homeLogos.TryGetValue(logoSource, out var preparedLogo)
+            ? preparedLogo : ResolveArtwork(logoSource, 700);
         var titleSlot = new Grid
         {
             Height = logoHeight + 8,
@@ -80,7 +98,7 @@ public sealed partial class ControllerWindow
         {
             var logo = new Image
             {
-                Source = CropLogoTransparency(gameLogo), Stretch = Stretch.Uniform, Height = logoHeight,
+                Source = gameLogo, Stretch = Stretch.Uniform, Height = logoHeight,
                 MaxWidth = Width * .48, HorizontalAlignment = HorizontalAlignment.Left,
                 Margin = new Thickness(0, 0, 0, 8)
             };
@@ -88,10 +106,8 @@ public sealed partial class ControllerWindow
             void Ready()
             {
                 if (gameLogo is not BitmapSource bitmap || bitmap.PixelWidth <= 1 || bitmap.PixelHeight <= 1) return;
-                if (!MotionEnabled)
-                    fallbackTitle.Visibility = Visibility.Collapsed;
-                else
-                    AnimateHomeGameLogo(logo, () => fallbackTitle.Visibility = Visibility.Collapsed);
+                logo.Source = PrepareHomeLogo(logoSource!, gameLogo);
+                fallbackTitle.Visibility = Visibility.Collapsed;
             }
             if (gameLogo is BitmapImage { IsDownloading: true } pendingLogo)
             {

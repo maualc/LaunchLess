@@ -26,7 +26,7 @@ public sealed partial class ControllerWindow : Window
     private static readonly string[] NavigationSections =
         ["Inicio", "Biblioteca", "Logros", "Ofertas", "Tiendas", "Descargas", "Capturas", "Navegador"];
     private const int HomeCoverSelectedSlot = 2;
-    private const int HomeCoverTransitionDurationMs = 240;
+    private const int HomeCoverTransitionDurationMs = 140;
     private const double HomeCoverSelectionScale = 1.25 * 1.05;
     private const double HomeCoverDimOpacity = .16;
     public string SyncStatus { get; set; } = LocalizationService.Translate("Consulta el estado de sincronización en Conexiones.");
@@ -229,7 +229,12 @@ public sealed partial class ControllerWindow : Window
             _storefrontView.ControllerContentChanged += ScheduleAccessibilityAppearance;
         }
         _contentHost.Children.Add(_storefrontRoot);
-        _input = new(new SdlGamepadBackend()) { OwnsFocus = () => _videoPlayback?.IsWindowActive == true || IsActive && IsVisible && _entryOverlay is null };
+        _input = new(new SdlGamepadBackend())
+        {
+            OwnsFocus = () => _videoPlayback?.IsWindowActive == true || IsActive && IsVisible && _entryOverlay is null,
+            FastHorizontalNavigation = () => _modal is null && _screen == "Inicio" && _detail is null
+                && System.Windows.Input.Keyboard.FocusedElement is Button cover && _covers.Contains(cover)
+        };
         _notice.Foreground = Brushes.White;
         UpdateControllerHints();
         _input.Action += Input;
@@ -1079,7 +1084,7 @@ public sealed partial class ControllerWindow : Window
     private async Task PreviewDeferredAsync(Game game)
     {
         var request = ++_previewRequest;
-        await Task.Delay(250);
+        await Task.Delay(100);
         if (_closed || request != _previewRequest || _modal is not null || _consoleProfileEntryRequired || _consoleProfileSigningIn) return;
         var homePreview = _screen == "Inicio" && _detail is null;
         var trailerCopy = game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam" && !copy.IsRetired)

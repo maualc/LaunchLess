@@ -569,6 +569,7 @@ public sealed partial class ControllerWindow
                 Margin = new Thickness(42, 28, 42, 28)
             };
             var heading = QuickMenuText(LocalizationService.TranslateKey("QuickProfilesHeading"), 42);
+            heading.Tag = "console-profile-heading";
             heading.FontWeight = FontWeights.SemiBold;
             heading.TextAlignment = TextAlignment.Center;
             heading.HorizontalAlignment = HorizontalAlignment.Center;
