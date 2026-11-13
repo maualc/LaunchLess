@@ -1145,6 +1145,7 @@ public sealed partial class ControllerWindow
     private void RenderGameAchievements()
     {
         _achievementPage = true;
+        ApplyConsoleShellPresentation();
         ClearBindings();
         _consoleFocus.Visibility = Visibility.Collapsed;
         _body.Children.Clear();
@@ -1162,8 +1163,33 @@ public sealed partial class ControllerWindow
         }
 
         var panel = new StackPanel();
-        panel.Children.Add(Button(_achievementFromHome ? "Volver a Inicio" : "Volver al juego", Back));
-        panel.Children.Add(RawText(game.Title + " · " + LocalizationService.Translate("Logros"), 32));
+        var title = new Grid { Tag = "achievement-game-title", Height = 76, MaxWidth = 620,
+            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 12) };
+        AutomationProperties.SetName(title, game.Title);
+        var fallback = RawText(game.Title, 32);
+        fallback.VerticalAlignment = VerticalAlignment.Center;
+        title.Children.Add(fallback);
+        var logoSource = game.LogoSource;
+        if (logoSource is null && _homeMediaSteamIds.TryGetValue(game.Id, out var appId))
+            logoSource = (game with { MediaSteamAppId = appId }).LogoSource;
+        if (ResolveArtwork(logoSource, 700) is { } artwork)
+        {
+            var logo = new Image { Stretch = Stretch.Uniform, MaxHeight = 76, MaxWidth = 620,
+                HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
+            title.Children.Add(logo);
+            void ShowLogo()
+            {
+                if (_closed || _detail?.Id != game.Id || !_achievementPage
+                    || artwork is not BitmapSource bitmap || bitmap.PixelWidth <= 1 || bitmap.PixelHeight <= 1) return;
+                logo.Source = PrepareHomeLogo(logoSource!, artwork);
+                fallback.Visibility = Visibility.Collapsed;
+                logo.Visibility = Visibility.Visible;
+            }
+            if (artwork is BitmapImage { IsDownloading: true } downloading)
+                downloading.DownloadCompleted += (_, _) => ShowLogo();
+            else ShowLogo();
+        }
+        panel.Children.Add(title);
         var controls = new StackPanel();
         if (available.Length > 1)
         {
@@ -1220,10 +1246,13 @@ public sealed partial class ControllerWindow
         NotifyCollectionChangedEventHandler visibleChanged = (_, _) => ScheduleAccessibilityAppearance();
         _vm.VisibleAchievements.CollectionChanged += visibleChanged;
         _unwire.Add(() => _vm.VisibleAchievements.CollectionChanged -= visibleChanged);
+        // Reserve room inside the list viewport for the external focus outline on all edges.
+        list.Padding = new Thickness(FocusOutlineExtent);
+        Grid.SetIsSharedSizeScope(list, true);
         panel.Children.Add(list);
         _body.Children.Add(panel);
         AnimateTrophyEntrance(panel, false);
-        FocusFirst(panel);
+        _achievementBackButton?.Focus();
         ScheduleAccessibilityAppearance();
     }
 }

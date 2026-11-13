@@ -182,13 +182,71 @@ internal static partial class Program
                 Check(System.Windows.DependencyPropertyHelper.GetValueSource(body.Children[0], UIElement.OpacityProperty).IsAnimated,
                     "Entering a game's achievements starts its page transition");
             }
+            await Task.Delay(500);
+            var titleArtwork = new DrawingVisual();
+            using (var drawing = titleArtwork.RenderOpen())
+                drawing.DrawText(new FormattedText("FIXTURE GAME", System.Globalization.CultureInfo.InvariantCulture,
+                    FlowDirection.LeftToRight, new Typeface("Segoe UI"), 42, Brushes.White, 1), new Point(0, 0));
+            var titleBitmap = new RenderTargetBitmap(340, 64, 96, 96, PixelFormats.Pbgra32); titleBitmap.Render(titleArtwork);
+            var titleEncoder = new PngBitmapEncoder(); titleEncoder.Frames.Add(BitmapFrame.Create(titleBitmap));
+            var titlePath = Path.Combine(library.Root, "fixture-logo.png");
+            using (var titleFile = File.Create(titlePath)) titleEncoder.Save(titleFile);
+            var detail = (Game)typeof(ControllerWindow).GetField("_detail", flags)!.GetValue(window)!;
+            typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(window, detail with { MetadataLogoPath = titlePath });
+            Call("RenderGameAchievements");
             await Task.Delay(500); window.UpdateLayout(); Capture("game-achievements-1920");
+            var titleHost = Find<Grid>().Single(grid => Equals(grid.Tag, "achievement-game-title"));
+            Check(titleHost.Children.OfType<Image>().Single().IsVisible
+                && titleHost.Children.OfType<TextBlock>().Single().Visibility == Visibility.Collapsed,
+                "Game achievements show the title artwork instead of fallback text");
             var list = Find<ListBox>().Single(box => box.ItemsSource == vm.VisibleAchievements);
             Check(list.Items.Count == 16, "Game detail reads the selected game's achievement list");
-            var row = ControllerDescendants(list).OfType<Grid>().First(grid => grid.ColumnDefinitions.Count == 3);
+            var row = ControllerDescendants(list).OfType<Grid>().First(grid => Equals(grid.Tag, "achievement-row"));
             Check(row.ActualHeight < 120 && ControllerDescendants(row).OfType<TextBlock>().Any(text => Grid.GetColumn(text) == 2 && text.Text.Contains("Descripción")), "Compact rows place the description beside the title and state");
+            var utilities = (Panel)typeof(ControllerWindow).GetField("_utilities", flags)!.GetValue(window)!;
+            var menu = (Button)typeof(ControllerWindow).GetField("_quickMenuButton", flags)!.GetValue(window)!;
+            Check(utilities.Children.OfType<UIElement>().Where(item => item.IsVisible).SequenceEqual(new UIElement[] { menu })
+                && !((FrameworkElement)typeof(ControllerWindow).GetField("_headerNavigationBar", flags)!.GetValue(window)!).IsVisible,
+                "Game achievements expose only the sidebar button in the top bar");
+            var backButton = Find<Button>().Single(button => Equals(button.Tag, "achievement-back"));
+            var header = (FrameworkElement)typeof(ControllerWindow).GetField("_headerOverlayHost", flags)!.GetValue(window)!;
+            var backBounds = backButton.TransformToAncestor(header).TransformBounds(new Rect(backButton.RenderSize));
+            var menuBounds = menu.TransformToAncestor(header).TransformBounds(new Rect(menu.RenderSize));
+            Check(backButton.IsVisible && backBounds.Left < menuBounds.Left && Math.Abs(backBounds.Top - menuBounds.Top) < 1
+                && backBounds.Width < 300 && Math.Abs(backBounds.Height - menuBounds.Height) < 1,
+                "The compact back button shares the top row with the sidebar menu");
+            Check(!((Panel)titleHost.Parent).Children.OfType<Button>().Any(),
+                "The achievements content starts with the title without allocating a back-button row");
+            Check(row.ColumnDefinitions.Count == 4 && ControllerDescendants(row).OfType<StackPanel>()
+                .Any(item => Equals(item.Tag, "achievement-grade") && Grid.GetColumn(item) == 3
+                    && ControllerDescendants(item).OfType<System.Windows.Shapes.Path>().Any()),
+                "The grade and its trophy icon occupy the trailing column");
+            foreach (var size in new[] { new Size(1920, 1080), new Size(1280, 720) })
+            {
+                window.Width = size.Width; window.Height = size.Height; window.UpdateLayout();
+                await Task.Delay(450); window.UpdateLayout();
+                list = Find<ListBox>().Single(box => box.ItemsSource == vm.VisibleAchievements);
+                foreach (var index in new[] { 0, 7, 15 })
+                {
+                    list.SelectedIndex = index;
+                    list.UpdateLayout();
+                    var item = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(index);
+                    item.Focus(); item.BringIntoView();
+                    await Task.Delay(230); window.UpdateLayout();
+                    var root = (FrameworkElement)typeof(ControllerWindow).GetField("_root", flags)!.GetValue(window)!;
+                    var expected = item.TransformToAncestor(root).TransformBounds(new Rect(item.RenderSize)); expected.Inflate(3, 3);
+                    var visible = (Rect)typeof(ControllerWindow).GetMethod("GetVisibleFocusOutlineBounds", flags)!.Invoke(window, [item, expected])!;
+                    Check(!visible.IsEmpty && Math.Abs(visible.Width - expected.Width) < .75 && Math.Abs(visible.Height - expected.Height) < .75,
+                        $"The achievement outline fits all viewport edges at {size.Width} for row {index}: expected={expected}, visible={visible}");
+                }
+                Capture($"game-achievements-focus-{size.Width}");
+            }
             typeof(ControllerWindow).GetField("_reducedMotion", flags)!.SetValue(window, true);
             Call("Back"); await Task.Delay(150);
+            Check(((FrameworkElement)typeof(ControllerWindow).GetField("_headerNavigationBar", flags)!.GetValue(window)!).IsVisible
+                && ((TextBlock)typeof(ControllerWindow).GetField("_clock", flags)!.GetValue(window)!).IsVisible,
+                "Leaving game achievements restores the navigation and clock");
+            Check(!backButton.IsVisible, "Leaving achievements hides its dedicated back button");
             var noMotionRare = Find<Button>().First(button => button.Tag is string tag && tag.StartsWith("rare-trophy-"));
             noMotionRare.Focus(); noMotionRare.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var overlay = Find<Grid>().Single(grid => Equals(grid.Tag, "rare-trophy-detail"));

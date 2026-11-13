@@ -103,15 +103,16 @@ public sealed partial class ControllerWindow
     {
         // Profile owns vertical movement through the same scroll view. Move only enough
         // to reveal the selected control and its exterior focus frame.
-        if (_modal is null && _screen == "Perfil")
+        if (_modal is null && (_screen == "Perfil" || _achievementPage))
         {
             var presenter = Descendants(_bodyScroll).OfType<ScrollContentPresenter>().FirstOrDefault(item => item.IsVisible);
             // Header buttons and controls detached during navigation are outside this viewport.
             if (presenter is null || !target.IsDescendantOf(presenter)) { target.BringIntoView(); return; }
             var bounds = target.TransformToAncestor(presenter).TransformBounds(new Rect(target.RenderSize));
             var offset = _bodyScroll.VerticalOffset;
-            if (bounds.Top < 3) offset += bounds.Top - 3;
-            else if (bounds.Bottom + 3 > presenter.ActualHeight) offset += bounds.Bottom + 3 - presenter.ActualHeight;
+            var inset = _achievementPage ? FocusOutlineExtent : 3;
+            if (bounds.Top < inset) offset += bounds.Top - inset;
+            else if (bounds.Bottom + inset > presenter.ActualHeight) offset += bounds.Bottom + inset - presenter.ActualHeight;
             _bodyScroll.ScrollToVerticalOffset(offset);
             return;
         }
@@ -691,9 +692,9 @@ public sealed partial class ControllerWindow
                       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                       xmlns:p="clr-namespace:LauncherLess.Desktop.Presentation;assembly=LauncherLess">
           <DataTemplate.Resources><p:FileImageConverter x:Key="Artwork" /><p:ConsoleTrophyGradeConverter x:Key="Grade" /></DataTemplate.Resources>
-          <Grid Margin="12,10">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="80"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
-            <Grid Width="64" Height="64" VerticalAlignment="Top" Margin="0,0,16,0">
+          <Grid Margin="8,6" Tag="achievement-row">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="72"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/><ColumnDefinition Width="Auto" SharedSizeGroup="AchievementGrade"/></Grid.ColumnDefinitions>
+            <Grid Width="56" Height="56" VerticalAlignment="Center" Margin="0,0,16,0">
               <Border Background="{DynamicResource RaisedBrush}" CornerRadius="5"/>
               <Path Data="M7,2 H17 V9 C17,16 7,16 7,9 Z M7,4 H2 V7 C2,11 5,12 8,12 M17,4 H22 V7 C22,11 19,12 16,12 M12,14 V20 M7,22 H17"
                     Width="34" Height="34" Stretch="Uniform" StrokeThickness="1.6">
@@ -714,10 +715,27 @@ public sealed partial class ControllerWindow
                 <TextBlock Text="{Binding StateLabel}" FontSize="17" Foreground="{DynamicResource AccentBrush}" Margin="0,0,14,0"/>
                 <TextBlock Text="{Binding UnlockedAtLabel}" FontSize="17" Foreground="{DynamicResource MutedBrush}"/>
               </WrapPanel>
-              <TextBlock Text="{Binding Converter={StaticResource Grade}, ConverterParameter=label}" FontSize="16" Foreground="{DynamicResource MutedBrush}"/>
+
 
             </StackPanel>
             <TextBlock Grid.Column="2" Text="{Binding Description}" FontSize="19" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="24,0,8,0"/>
+            <StackPanel Grid.Column="3" Tag="achievement-grade" Orientation="Horizontal" VerticalAlignment="Center" Margin="24,0,0,0">
+              <StackPanel.Style><Style TargetType="StackPanel"><Style.Triggers>
+                <DataTrigger Binding="{Binding Converter={StaticResource Grade}}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+              </Style.Triggers></Style></StackPanel.Style>
+              <Path Data="M7,2 H17 V9 C17,16 7,16 7,9 Z M7,4 H2 V7 C2,11 5,12 8,12 M17,4 H22 V7 C22,11 19,12 16,12 M12,14 V20 M7,22 H17"
+                    Width="24" Height="26" Stretch="Uniform" StrokeThickness="1.6" Margin="0,0,8,0">
+                <Path.Style><Style TargetType="Path"><Setter Property="Stroke" Value="{DynamicResource MutedBrush}"/>
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Converter={StaticResource Grade}}" Value="Gold"><Setter Property="Stroke" Value="#E8C46A"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Converter={StaticResource Grade}}" Value="Silver"><Setter Property="Stroke" Value="#C0C4CC"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Converter={StaticResource Grade}}" Value="Bronze"><Setter Property="Stroke" Value="#D79A70"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Converter={StaticResource Grade}}" Value="Platinum"><Setter Property="Stroke" Value="#C8D9FF"/></DataTrigger>
+                  </Style.Triggers>
+                </Style></Path.Style>
+              </Path>
+              <TextBlock Text="{Binding Converter={StaticResource Grade}, ConverterParameter=label}" FontSize="16" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+            </StackPanel>
           </Grid>
         </DataTemplate>
         """);

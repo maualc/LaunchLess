@@ -42,6 +42,8 @@ public sealed partial class ControllerWindow : Window
     private readonly Action<int> _desktop;
     private readonly Action<string> _openOffer;
     private readonly Grid _root = new();
+    private FrameworkElement? _headerNavigationBar;
+    private Button? _achievementBackButton;
     private readonly DockPanel _shell = new() { Margin = new Thickness(40, 22, 40, 18), Visibility = Visibility.Hidden };
     private readonly StackPanel _body = new();
     private readonly StackPanel _libraryPager = new() { HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
@@ -188,6 +190,7 @@ public sealed partial class ControllerWindow : Window
             _navButtons[name] = button; nav.Children.Add(button);
         }
         var navigationBar = new DockPanel { LastChildFill = false, VerticalAlignment = VerticalAlignment.Center };
+        _headerNavigationBar = navigationBar;
         _leftNavigationShoulder = NavigationShoulderHint("L1");
         _rightNavigationShoulder = NavigationShoulderHint("R1");
         navigationBar.Children.Add(_leftNavigationShoulder);
@@ -195,6 +198,16 @@ public sealed partial class ControllerWindow : Window
         navigationBar.Children.Add(_navigationContent);
         navigationBar.Children.Add(_rightNavigationShoulder);
         DockPanel.SetDock(_utilities, Dock.Right); headerLayout.Children.Add(_utilities);
+        _achievementBackButton = Button("Volver al juego", Back);
+        _achievementBackButton.Tag = "achievement-back";
+        _achievementBackButton.MinWidth = 190;
+        _achievementBackButton.MinHeight = 0;
+        _achievementBackButton.Height = 48;
+        _achievementBackButton.Margin = new Thickness(0, 0, 12, 12);
+        _achievementBackButton.VerticalAlignment = VerticalAlignment.Top;
+        _achievementBackButton.Visibility = Visibility.Collapsed;
+        DockPanel.SetDock(_achievementBackButton, Dock.Left);
+        headerLayout.Children.Add(_achievementBackButton);
         headerLayout.Children.Add(navigationBar);
         header.Children.Add(headerLayout);
         _headerSeparator.SetResourceReference(Border.BackgroundProperty, "LineBrush");
@@ -209,6 +222,11 @@ public sealed partial class ControllerWindow : Window
             new RequestBringIntoViewEventHandler((_, args) =>
             {
                 if (_screen == "Perfil") args.Handled = true;
+                if (_achievementPage && args.TargetObject is FrameworkElement target)
+                {
+                    args.Handled = true;
+                    BringConsoleFocusIntoView(target);
+                }
             }), true);
         _bodyScroll.ScrollChanged += (_, args) =>
         {
@@ -467,7 +485,23 @@ public sealed partial class ControllerWindow : Window
             _browserKeyboard.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
             _browserKeyboard.BorderThickness = new Thickness(2);
         }
-        _headerSeparator.Visibility = modern ? Visibility.Visible : Visibility.Collapsed;
+        var achievementDetail = _achievementPage && _detail is not null;
+        if (_achievementBackButton is not null)
+        {
+            _achievementBackButton.Visibility = achievementDetail ? Visibility.Visible : Visibility.Collapsed;
+            var label = LocalizationService.Translate(_achievementFromHome ? "Volver a Inicio" : "Volver al juego");
+            _achievementBackButton.Content = label;
+            AutomationProperties.SetName(_achievementBackButton, label);
+            ConsoleComponents.StyleButton(_achievementBackButton, modern);
+        }
+        if (_headerNavigationBar is not null)
+            _headerNavigationBar.Visibility = achievementDetail ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var control in _utilities.Children.OfType<UIElement>())
+            control.Visibility = !achievementDetail || ReferenceEquals(control, _quickMenuButton)
+                ? Visibility.Visible : Visibility.Collapsed;
+        if (_quickMenuButton is not null)
+            _quickMenuButton.Margin = achievementDetail ? new Thickness(18, 0, 24, 12) : new Thickness(0, 0, 10, 8);
+        _headerSeparator.Visibility = modern && !achievementDetail ? Visibility.Visible : Visibility.Collapsed;
         _footerSeparator.Visibility = modern ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -1628,6 +1662,7 @@ public sealed partial class ControllerWindow : Window
         }
         if (action is ControllerAction.Next or ControllerAction.Previous && _modal is null)
         {
+        if (_achievementPage) return;
         var screens = _navigationOrder.ToArray(); var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : screens.Length - 1)) % screens.Length]); return;
         }
         if (_screen == "Tiendas" && _modal is null && _storefrontView is not null
@@ -1715,7 +1750,11 @@ public sealed partial class ControllerWindow : Window
         { combo.SelectedIndex = Math.Clamp(combo.SelectedIndex + (action == ControllerAction.Right ? 1 : -1), 0, combo.Items.Count - 1); return; }
         if (ParentList(focused) is { } list && action is ControllerAction.Up or ControllerAction.Down)
         {
-            if (action == ControllerAction.Up && list.SelectedIndex <= 0 && _modal is null) { FocusCurrentSection(); return; }
+            if (action == ControllerAction.Up && list.SelectedIndex <= 0 && _modal is null)
+            {
+                FocusCurrentSection();
+                return;
+            }
             list.SelectedIndex = Math.Clamp(list.SelectedIndex + (action == ControllerAction.Down ? 1 : -1), 0, list.Items.Count - 1);
             if (list.SelectedItem is not null) { list.ScrollIntoView(list.SelectedItem); if (_achievementPage && list.ItemContainerGenerator.ContainerFromItem(list.SelectedItem) is FrameworkElement item) { item.Focus(); item.BringIntoView(); } } return;
         }
@@ -1737,6 +1776,7 @@ public sealed partial class ControllerWindow : Window
     private bool IsNavigationButton(IInputElement? element) => element is Button button && (_navButtons.Values.Contains(button) || _utilities.Children.Contains(button));
     private bool FocusCurrentSection()
     {
+        if (_modal is null && _achievementPage && _achievementBackButton is { IsVisible: true } back) return back.Focus();
         if (_modal is not null || !_navButtons.TryGetValue(_screen, out var button) || !button.IsEnabled || !button.IsVisible) return false;
         button.Focus(); BringConsoleFocusIntoView(button); return true;
     }
