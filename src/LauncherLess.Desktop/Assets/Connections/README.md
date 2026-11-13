@@ -1,5 +1,7 @@
 # Connection logos
 
-Bundled SVG marks come from Simple Icons (https://simpleicons.org/), retrieved from its official CDN. Simple Icons is released under CC0 1.0 Universal (https://github.com/simple-icons/simpleicons/blob/develop/LICENSE.md). Logos are loaded from the application package; they are never fetched at runtime.
+Except for Green Man Gaming, bundled SVG marks come from Simple Icons (https://simpleicons.org/), retrieved from its official CDN. Simple Icons is released under CC0 1.0 Universal (https://github.com/simple-icons/simpleicons/blob/develop/LICENSE.md). Logos are loaded from the application package; they are never fetched at runtime.
 
 The Amazon Games logo is adapted from the user-provided white wordmark. Its black background was removed while preserving the antialiased logo edges. The transparent PNG is bundled with the application and is never fetched at runtime.
+
+The Green Man Gaming icon is provided by Green Man Gaming, distributed via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Green_Man_Gaming_Icon.svg) as a public-domain text/logo mark. It is bundled for store identification. The SVG retains the supplied path geometry; editor metadata was removed.

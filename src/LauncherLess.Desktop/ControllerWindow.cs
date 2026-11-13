@@ -716,6 +716,7 @@ public sealed partial class ControllerWindow : Window
         CancelSteamTrailerPreview(stopAnyTrailer: true);
         _trophyLibraryGames = null; _trophyLibraryProgress = null;
         if (_searchOpen) Dismiss();
+        if (_screen == "Ofertas" && screen != "Ofertas") SuspendControllerStorePreview();
         if (preserveFilter)
         {
             _screenFilters[screen] = _filter;
@@ -998,6 +999,7 @@ public sealed partial class ControllerWindow : Window
         _utilities.Visibility = _screen == "Ofertas" ? Visibility.Collapsed : Visibility.Visible;
         _bodyScroll.Visibility = _achievementPage || _screen is "Ofertas" or "Navegador" or "Tiendas" ? Visibility.Collapsed : Visibility.Visible;
         _storeRoot.Visibility = _screen == "Ofertas" ? Visibility.Visible : Visibility.Collapsed;
+        _storeBackgroundSurface.Visibility = _storeRoot.Visibility;
         _storefrontRoot.Visibility = _screen == "Tiendas" ? Visibility.Visible : Visibility.Collapsed;
         _browserRoot.Visibility = _screen == "Navegador" ? Visibility.Visible : Visibility.Collapsed;
         _consoleFocus.Visibility = Visibility.Collapsed;

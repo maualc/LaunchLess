@@ -122,7 +122,8 @@ public sealed class FileImageConverter : IValueConverter
 
         try
         {
-            var decodeWidth = int.TryParse(parameter?.ToString(), out var width) ? Math.Clamp(width, 24, 1600) : 480;
+            var decodeWidth = parameter?.ToString() == "native" ? 0
+                : int.TryParse(parameter?.ToString(), out var width) ? Math.Clamp(width, 24, 1600) : 480;
             var cacheKey = $"{decodeWidth}:{path}";
             if (_images.TryGetValue(cacheKey, out var cached) && cached.TryGetTarget(out var existing))
             {

@@ -86,6 +86,12 @@ public sealed class OfferArtworkImage : Image
 
     public bool HasLoadedImage => (bool)GetValue(HasLoadedImageProperty);
 
+    // A panoramic background may be cropped or scaled to the viewport, but a store
+    // thumbnail must never be promoted to a full-screen background.
+    public int MinimumSourcePixelWidth { get; init; }
+    public int MinimumSourcePixelHeight { get; init; }
+
+    public event EventHandler? ImageLoaded;
     public event EventHandler? SourcesExhausted;
 
     private static void OnSourcesChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args) =>
@@ -114,7 +120,11 @@ public sealed class OfferArtworkImage : Image
         while (sources is not null && _nextSource < sources.Count)
         {
             var source = sources[_nextSource++];
-            var converted = converter.Convert(source, typeof(ImageSource), DecodePixelWidth.ToString(CultureInfo.InvariantCulture), CultureInfo.CurrentCulture);
+            // DecodePixelWidth can upscale a thumbnail before we inspect it. Quality
+            // thresholds must use the original pixels, not the decoder's enlarged copy.
+            var decodeSize = MinimumSourcePixelWidth > 0 || MinimumSourcePixelHeight > 0
+                ? "native" : DecodePixelWidth.ToString(CultureInfo.InvariantCulture);
+            var converted = converter.Convert(source, typeof(ImageSource), decodeSize, CultureInfo.CurrentCulture);
             if (converted is not ImageSource imageSource) continue;
 
             if (imageSource is not BitmapImage bitmap)
@@ -122,6 +132,7 @@ public sealed class OfferArtworkImage : Image
                 if (ExpectedOrientation != OfferArtworkOrientation.Any) continue;
                 Source = imageSource;
                 SetValue(HasLoadedImagePropertyKey, true);
+                ImageLoaded?.Invoke(this, EventArgs.Empty);
                 return;
             }
 
@@ -141,9 +152,7 @@ public sealed class OfferArtworkImage : Image
                 continue;
             }
 
-            Source = bitmap;
-            if (generation == _generation && ReferenceEquals(_activeBitmap, bitmap))
-                SetValue(HasLoadedImagePropertyKey, true);
+            PresentBitmap(bitmap, generation);
             return;
         }
 
@@ -167,9 +176,7 @@ public sealed class OfferArtworkImage : Image
             DetachDownloadHandlers();
             if (IsSuitableImage(bitmap))
             {
-                Source = bitmap;
-                if (generation == _generation && ReferenceEquals(_activeBitmap, bitmap))
-                    SetValue(HasLoadedImagePropertyKey, true);
+                PresentBitmap(bitmap, generation);
                 return;
             }
             MoveToNextSource();
@@ -186,12 +193,31 @@ public sealed class OfferArtworkImage : Image
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs args)
     {
-        if (_activeBitmap is { IsDownloading: false } bitmap
+        if (MinimumSourcePixelWidth == 0 && MinimumSourcePixelHeight == 0
+            && _activeBitmap is { IsDownloading: false } bitmap
             && ReferenceEquals(Source, bitmap)
             && !IsSuitableImage(bitmap))
         {
             MoveToNextSource();
         }
+    }
+
+    private void PresentBitmap(BitmapImage original, int generation)
+    {
+        if (generation != _generation || !ReferenceEquals(_activeBitmap, original)) return;
+        var display = original;
+        if ((MinimumSourcePixelWidth > 0 || MinimumSourcePixelHeight > 0)
+            && original.PixelWidth > DecodePixelWidth && Sources is { } sources && _nextSource > 0)
+        {
+            var decoded = (SourceConverter ?? DefaultConverter).Convert(sources[_nextSource - 1], typeof(ImageSource),
+                DecodePixelWidth.ToString(CultureInfo.InvariantCulture), CultureInfo.CurrentCulture);
+            if (decoded is BitmapImage { IsDownloading: false, PixelWidth: > 0 } sized) display = sized;
+        }
+        _activeBitmap = display;
+        Source = display;
+        if (generation != _generation || !ReferenceEquals(_activeBitmap, display)) return;
+        SetValue(HasLoadedImagePropertyKey, true);
+        ImageLoaded?.Invoke(this, EventArgs.Empty);
     }
 
     private void MoveToNextSource()
@@ -206,6 +232,7 @@ public sealed class OfferArtworkImage : Image
 
     private bool IsSuitableImage(BitmapSource bitmap) =>
         bitmap.PixelWidth > 0 && bitmap.PixelHeight > 0
+        && bitmap.PixelWidth >= MinimumSourcePixelWidth && bitmap.PixelHeight >= MinimumSourcePixelHeight
         && MatchesExpectedOrientation(bitmap) && (AllowUpscaling || HasEnoughResolution(bitmap));
 
     private bool MatchesExpectedOrientation(BitmapSource bitmap)

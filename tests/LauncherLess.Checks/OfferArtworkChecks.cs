@@ -46,6 +46,24 @@ internal static partial class Program
             Check(image.Source is BitmapImage bitmap && bitmap.PixelHeight > bitmap.PixelWidth && image.HasLoadedImage,
                 "Cover slot skips landscape images and accepts portrait artwork");
 
+            var panorama = CreateArtwork("library-hero.png", 1920, 620, Colors.Orange);
+            var thumbnail = CreateArtwork("store-header.png", 460, 215, Colors.Purple);
+            var backdrop = new OfferArtworkImage
+            {
+                SourceConverter = converter, ExpectedOrientation = OfferArtworkOrientation.Landscape,
+                DecodePixelWidth = 1600, AllowUpscaling = true,
+                MinimumSourcePixelWidth = 960, MinimumSourcePixelHeight = 300,
+                Width = 1450, Height = 800, Stretch = Stretch.UniformToFill
+            };
+            backdrop.Measure(new System.Windows.Size(1450, 800));
+            backdrop.Arrange(new System.Windows.Rect(0, 0, 1450, 800));
+            backdrop.Sources = new[] { thumbnail, panorama };
+            Check(backdrop.HasLoadedImage && backdrop.Source is BitmapSource loaded && loaded.PixelWidth >= 960,
+                "A library hero remains valid when cropped to a tall background; a store thumbnail is skipped");
+            backdrop.Sources = new[] { thumbnail };
+            Check(!backdrop.HasLoadedImage && backdrop.Source is null,
+                "A low-resolution header cannot be enlarged into a background or retain the previous panorama");
+
             string CreateArtwork(string name, int width, int height, Color color)
             {
                 var pixels = new byte[width * height * 4];

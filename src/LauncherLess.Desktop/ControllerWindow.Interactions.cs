@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -139,6 +139,7 @@ public sealed partial class ControllerWindow
         if (_searchOpen) { _inlineSearch.Focus(); return; }
         Dismiss(); _returnFocus = offers ? System.Windows.Input.Keyboard.FocusedElement : _searchButton;
         _searchOpen = true; _searchingOffers = offers;
+        _storeInlineSearchOriginalQuery = offers ? _storeQuery : null;
         _inlineSearch.BorderThickness = new Thickness(0);
         _inlineSearch.Text = _achievementPage ? _vm.SelectedAchievementSearchText : _downloadSelectorOpen ? _downloadSearch : offers ? _storeQuery.Search : _filter.Search; _inlineSearch.Select(_inlineSearch.Text.Length, 0);
         AutomationProperties.SetName(_inlineSearch, LocalizationService.Translate(offers ? "Buscar ofertas" : "Buscar juego"));
@@ -214,9 +215,39 @@ public sealed partial class ControllerWindow
         var query = _inlineSearch.Text.Trim();
         if (_achievementPage) { Dismiss(); _vm.SelectedAchievementSearchText = query; Render(); return; }
         if (_downloadSelectorOpen) { Dismiss(); _downloadSearch = query; _downloadPage = 0; Render(); return; }
+        var searchingOffers = _searchingOffers;
+        var offerBaseline = searchingOffers ? _storeInlineSearchOriginalQuery ?? _storeQuery : null;
+        var offerBaselineWasListing = _storeShowFullListing;
+        var offerBaselineFocusKey = _storeReturnFocusKey;
+        var offerBaselineShelfKey = _storeReturnShelfKey;
+        var offerBaselineOffset = _storeScroller.VerticalOffset;
         Dismiss();
-        if (_searchingOffers)
-        { _storeQuery = _storeQuery with { Search = query }; _storePage = 0; RenderControllerStore(); return; }
+        if (searchingOffers)
+        {
+            if (!string.IsNullOrWhiteSpace(query) && offerBaseline is not null)
+            {
+                _storeSearchReturnQuery = offerBaseline;
+                _storeSearchReturnShowFullListing = offerBaselineWasListing;
+                _storeSearchReturnFocusKey = offerBaselineFocusKey;
+                _storeSearchReturnShelfKey = offerBaselineShelfKey;
+                _storeSearchReturnOffset = offerBaselineOffset;
+                var category = !offerBaselineWasListing && offerBaseline.Category == ControllerStoreCategory.Featured
+                    ? ControllerStoreCategory.All : offerBaseline.Category;
+                _storeQuery = offerBaseline with { Category = category, Search = query };
+                _storeShowFullListing = true;
+            }
+            else
+            {
+                _storeQuery = (offerBaseline ?? _storeQuery) with { Search = query };
+                _storeShowFullListing = offerBaselineWasListing;
+                ClearControllerStoreSearchReturnState();
+            }
+            _storePreviewItem = _storeSnapshot is null ? null
+                : ControllerStoreCatalogService.Query(_storeSnapshot, _storeQuery).FirstOrDefault();
+            _storeReturnFocusKey = _storePreviewItem?.OfferKey ?? "store:store:all";
+            _storeReturnShelfKey = null;
+            RenderControllerStore(); return;
+        }
         _filter = _filter with { Search = query }; _keepAcceptedSearch = true; Go("Biblioteca");
     }
 
@@ -233,7 +264,11 @@ public sealed partial class ControllerWindow
             UpdateControllerHints(browser: false);
             return;
         }
-        if (_searchingOffers) _storeQuery = _storeQuery with { Search = "" };
+        if (_searchingOffers)
+        {
+            if (_storeInlineSearchOriginalQuery is { } originalQuery) _storeQuery = originalQuery;
+            _storeInlineSearchOriginalQuery = null;
+        }
         else _filter = _filter with { Search = "" };
         var generation = _generation;
         var offers = _searchingOffers;

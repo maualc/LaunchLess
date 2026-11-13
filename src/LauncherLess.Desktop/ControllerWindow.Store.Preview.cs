@@ -1,0 +1,313 @@
+﻿using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Models.Offers;
+using LauncherLess.Desktop.Presentation;
+using LauncherLess.Desktop.Services.Offers;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+
+namespace LauncherLess.Desktop;
+
+public sealed partial class ControllerWindow
+{
+    private string? _storeBackdropOfferKey;
+
+    private void UpdateControllerStorePreview(ControllerStoreItem? item)
+    {
+        _storePreviewItem = item;
+        RenderControllerStorePreviewInfo(item);
+        var key = ControllerStoreBackdropKey(item);
+        if (string.Equals(key, _storeBackdropOfferKey, StringComparison.OrdinalIgnoreCase)) return;
+
+        _storePreviewDelay.Stop();
+        var generation = ++_storePreviewGeneration;
+        _storeBackdropOfferKey = key;
+        if (item is null)
+        {
+            ClearControllerStoreBackdrop(generation);
+            return;
+        }
+        FadeStoreBackdrop(_storeBackdropA, 0);
+        FadeStoreBackdrop(_storeBackdropB, 0);
+        _storePreviewDelay.Start();
+    }
+
+    private void RenderControllerStorePreviewInfo(ControllerStoreItem? item)
+    {
+        _storePreviewInfo.Children.Clear();
+        if (item is null)
+        {
+            _storePreviewInfo.Children.Add(PreviewText("Explora las ofertas disponibles", 30, FontWeights.SemiBold));
+            return;
+        }
+
+        var compact = _storePreviewInfo.MaxHeight < 170;
+        var storeLine = new StackPanel { Orientation = Orientation.Horizontal };
+        if (CreateOfferStoreLogo(item.Offer.Store, 21) is { } logo) storeLine.Children.Add(logo);
+        storeLine.Children.Add(PreviewText(OfferStoreName(item.Offer.Store), 15, FontWeights.SemiBold, muted: true));
+        storeLine.Margin = new Thickness(0, 0, 0, 5);
+        _storePreviewInfo.Children.Add(storeLine);
+
+        var title = PreviewText(item.Offer.Title, compact ? 28 : Math.Clamp(42 * LibraryTextScale, 32, 48), FontWeights.SemiBold);
+        title.TextWrapping = compact ? TextWrapping.NoWrap : TextWrapping.Wrap;
+        title.TextTrimming = TextTrimming.WordEllipsis;
+        title.MaxHeight = compact ? 38 : 104 * LibraryTextScale;
+        AutomationProperties.SetName(title, item.Offer.Title);
+        _storePreviewInfo.Children.Add(title);
+
+        var facts = new List<string>();
+        if (item.Offer.ReleaseDate is { } released)
+            facts.Add(released.ToLocalTime().ToString("d", System.Globalization.CultureInfo.CurrentCulture));
+        if (item.Offer.ProductKindLabel is { Length: > 0 } productKind)
+            facts.Add(productKind);
+        if (facts.Count > 0 && !compact)
+        {
+            var factLine = PreviewText(string.Join("  ·  ", facts), 16, FontWeights.Normal, muted: true);
+            factLine.Margin = new Thickness(0, 6, 0, 0);
+            _storePreviewInfo.Children.Add(factLine);
+        }
+
+        var priceLine = new WrapPanel { Margin = new Thickness(0, compact ? 7 : 11, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var promotion = StoreBadge(StoreDiscountText(item.Offer));
+        promotion.Margin = new Thickness(0, 0, 10, 5);
+        priceLine.Children.Add(promotion);
+        if (item.Offer.OriginalPrice is { } original)
+        {
+            var oldPrice = PreviewText(original.ToDisplayString(), 18, FontWeights.Normal, muted: true);
+            oldPrice.TextDecorations = TextDecorations.Strikethrough;
+            oldPrice.VerticalAlignment = VerticalAlignment.Center;
+            oldPrice.Margin = new Thickness(0, 0, 10, 5);
+            priceLine.Children.Add(oldPrice);
+        }
+        var currentPrice = PreviewText(item.Offer.CardPriceLabel, compact ? 24 : 28, FontWeights.SemiBold);
+        currentPrice.VerticalAlignment = VerticalAlignment.Center;
+        currentPrice.Margin = new Thickness(0, 0, 10, 5);
+        priceLine.Children.Add(currentPrice);
+        if (item.OwnedGameId.HasValue)
+        {
+            var owned = StoreBadge(LocalizationService.Translate("En tu biblioteca"), subdued: true);
+            owned.VerticalAlignment = VerticalAlignment.Center;
+            owned.Margin = new Thickness(2, 0, 0, 5);
+            priceLine.Children.Add(owned);
+        }
+        if (item.IsTracked)
+        {
+            var tracked = StoreBadge(LocalizationService.Translate("En seguimiento"), subdued: true);
+            tracked.VerticalAlignment = VerticalAlignment.Center;
+            tracked.Margin = new Thickness(7, 0, 0, 5);
+            priceLine.Children.Add(tracked);
+        }
+        _storePreviewInfo.Children.Add(priceLine);
+
+        var notes = new List<string>();
+        if (item.Offer.EndsAtUtc is { } expiry)
+            notes.Add(LocalizationService.Translate("Termina ") + expiry.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture));
+        else if (item.Offer.GetPromotionState(DateTimeOffset.UtcNow) == OfferPromotionState.Upcoming
+            && item.Offer.StartsAtUtc is { } starts)
+            notes.Add(LocalizationService.Translate("Disponible ") + starts.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture));
+        if (!string.IsNullOrWhiteSpace(item.Offer.Conditions)) notes.Add(CleanStoreDescription(item.Offer.Conditions));
+        if (notes.Count > 0 && !compact)
+        {
+            var note = PreviewText(string.Join("  ·  ", notes), 15, FontWeights.Normal, muted: true);
+            note.Margin = new Thickness(0, 2, 0, 0);
+            note.TextWrapping = TextWrapping.Wrap;
+            note.MaxHeight = 42;
+            _storePreviewInfo.Children.Add(note);
+        }
+
+        if (!compact && !string.IsNullOrWhiteSpace(item.Offer.Description))
+        {
+            var description = PreviewText(CleanStoreDescription(item.Offer.Description), 17, FontWeights.Normal);
+            description.Margin = new Thickness(0, 9, 0, 0);
+            description.TextWrapping = TextWrapping.Wrap;
+            description.TextTrimming = TextTrimming.WordEllipsis;
+            description.MaxHeight = 66 * LibraryTextScale;
+            _storePreviewInfo.Children.Add(description);
+        }
+    }
+
+    private static string OfferStoreName(string store) => store.Trim().ToLowerInvariant() switch
+    {
+        "gog.com" or "gog" => "GOG",
+        "epic" or "epic games" or "epic games store" => "Epic",
+        "steam" => "Steam",
+        "humble" or "humble bundle" => "Humble",
+        "green man gaming" or "gmg" => "Green Man Gaming",
+        _ => store.Trim()
+    };
+
+    private static FrameworkElement? CreateOfferStoreLogo(string store, double size)
+    {
+        var name = OfferStoreName(store);
+        var asset = name switch
+        {
+            "Steam" => "steam", "GOG" => "gogdotcom", "Epic" => "epicgames",
+            "Humble" => "humblebundle", "Green Man Gaming" => "greenmangaming", _ => null
+        };
+        if (asset is null) return null;
+        if (HomeStoreLogoGeometryConverter.Convert(asset, typeof(Geometry), null!,
+            System.Globalization.CultureInfo.InvariantCulture) is not Geometry geometry) return null;
+        var path = new System.Windows.Shapes.Path { Data = geometry, Stretch = Stretch.Uniform };
+        path.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "TextBrush");
+        return new Viewbox { Width = size, Height = size, Child = path,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0) };
+    }
+
+    private TextBlock PreviewText(string value, double size, FontWeight weight, bool muted = false)
+    {
+        var text = new TextBlock
+        {
+            Text = value,
+            FontSize = size,
+            FontWeight = weight,
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        text.SetResourceReference(TextBlock.ForegroundProperty, muted ? "MutedBrush" : "TextBrush");
+        return text;
+    }
+
+    private Border StoreBadge(string value, bool subdued = false)
+    {
+        var badge = new Border
+        {
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(8, 3, 8, 4),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        badge.SetResourceReference(Border.BackgroundProperty, subdued ? "RaisedBrush" : "OfferDiscountBrush");
+        var label = new TextBlock
+        {
+            Text = value,
+            FontSize = Math.Clamp(15 * LibraryTextScale, 12, 17),
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        label.SetResourceReference(TextBlock.ForegroundProperty, subdued ? "TextBrush" : "AccentTextBrush");
+        badge.Child = label;
+        AutomationProperties.SetName(badge, value);
+        return badge;
+    }
+
+    private void ShowControllerStoreBackdrop(long generation)
+    {
+        if (_closed || generation != _storePreviewGeneration || _storePreviewItem is null) return;
+        var snapshot = _storeSnapshot;
+        if (snapshot is null)
+        {
+            ClearControllerStoreBackdrop(generation);
+            return;
+        }
+
+        var target = _storeBackdropFront ? _storeBackdropB : _storeBackdropA;
+        var previous = _storeBackdropFront ? _storeBackdropA : _storeBackdropB;
+        DetachStoreBackdropHandlers(target);
+        target.Tag = generation;
+        var sources = ControllerStoreBackdropSources(_storePreviewItem);
+
+        EventHandler loaded = (_, _) =>
+        {
+            if (target.Tag is not long current || current != generation || generation != _storePreviewGeneration || !target.HasLoadedImage) return;
+            DetachStoreBackdropHandlers(target);
+            _storeBackdropFront = target == _storeBackdropA;
+            FadeStoreBackdrop(target, 1);
+            FadeStoreBackdrop(previous, 0);
+        };
+        EventHandler exhausted = (_, _) =>
+        {
+            if (target.Tag is not long current || current != generation || generation != _storePreviewGeneration) return;
+            DetachStoreBackdropHandlers(target);
+            target.Source = null;
+            FadeStoreBackdrop(target, 0);
+        };
+        _storeImageLoadedHandlers[target] = loaded;
+        _storeImageExhaustedHandlers[target] = exhausted;
+        target.ImageLoaded += loaded;
+        target.SourcesExhausted += exhausted;
+
+        target.Sources = sources;
+    }
+
+    private string? ControllerStoreBackdropKey(ControllerStoreItem? item) => item is null
+        ? null
+        : item.OfferKey + "\u001f" + string.Join("\u001f", ControllerStoreBackdropSources(item));
+
+    private IReadOnlyList<string> ControllerStoreBackdropSources(ControllerStoreItem item)
+    {
+        var sources = new List<string>();
+        if (_storeSnapshot is not null && ResolveStoreBannerArtwork(_storeSnapshot, item).WideImage is { } wideImage)
+            sources.Add(wideImage);
+        foreach (var source in OfferArtworkResolver.GetHeroSources(item.Offer,
+            _storePopularity.Find(item.Offer)?.SteamAppId))
+            if (!sources.Contains(source, StringComparer.OrdinalIgnoreCase)) sources.Add(source);
+        return sources;
+    }
+
+    private void ClearControllerStoreBackdrop(long generation)
+    {
+        foreach (var image in new[] { _storeBackdropA, _storeBackdropB })
+        {
+            DetachStoreBackdropHandlers(image);
+            image.Tag = generation;
+            image.Sources = Array.Empty<string>();
+            FadeStoreBackdrop(image, 0);
+        }
+        _storeBackdropOfferKey = null;
+    }
+
+    private void SuspendControllerStorePreview()
+    {
+        _storeBackgroundSurface.Visibility = Visibility.Collapsed;
+        _storePreviewDelay.Stop();
+        var generation = ++_storePreviewGeneration;
+        foreach (var image in new[] { _storeBackdropA, _storeBackdropB })
+        {
+            DetachStoreBackdropHandlers(image);
+            image.Tag = generation;
+            image.Sources = Array.Empty<string>();
+            FadeStoreBackdrop(image, 0);
+        }
+        _storeBackdropOfferKey = null;
+    }
+
+    private void DetachStoreBackdropHandlers(OfferArtworkImage image)
+    {
+        if (_storeImageLoadedHandlers.Remove(image, out var loaded)) image.ImageLoaded -= loaded;
+        if (_storeImageExhaustedHandlers.Remove(image, out var exhausted)) image.SourcesExhausted -= exhausted;
+    }
+
+    private void FadeStoreBackdrop(Image image, double opacity)
+    {
+        if (_accessibilitySettings.AnimateBackground)
+            image.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(opacity, TimeSpan.FromMilliseconds(220))
+            {
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+            });
+        else
+        {
+            image.BeginAnimation(UIElement.OpacityProperty, null);
+            image.Opacity = opacity;
+        }
+    }
+
+    private OfferArtworkImage StoreOfferWideImage(IReadOnlyList<string> sources, int width)
+    {
+        var image = new OfferArtworkImage
+        {
+            SourceConverter = _images,
+            DecodePixelWidth = Math.Clamp(width, 480, 1600),
+            Stretch = Stretch.UniformToFill,
+            ExpectedOrientation = OfferArtworkOrientation.Landscape,
+            AllowUpscaling = true,
+            MinimumSourcePixelWidth = 320,
+            MinimumSourcePixelHeight = 120,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch
+        };
+        image.Sources = sources;
+        return image;
+    }
+}

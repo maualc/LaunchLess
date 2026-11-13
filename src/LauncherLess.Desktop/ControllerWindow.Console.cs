@@ -101,6 +101,14 @@ public sealed partial class ControllerWindow
 
     private void BringConsoleFocusIntoView(FrameworkElement target)
     {
+        if (_screen == "Ofertas" && (target is not Button offerCard || !_storeCarouselContexts.ContainsKey(offerCard)))
+            CancelOfferScroll(_storeScroller);
+        if (_modal is null && _screen == "Ofertas" && target is Button card
+            && _storeCarouselContexts.TryGetValue(card, out var shelf))
+        {
+            BringControllerStoreShelfIntoView(shelf, card);
+            return;
+        }
         // Profile owns vertical movement through the same scroll view. Move only enough
         // to reveal the selected control and its exterior focus frame.
         if (_modal is null && (_screen == "Perfil" || _achievementPage))
@@ -171,7 +179,7 @@ public sealed partial class ControllerWindow
         var showingGameArtwork = (_detail is not null || (home && _focusedGame.HasValue))
             && _background.Source is not null && mode == "game";
         var showingLocalArtwork = mode == "local" && _localBackground.Source is not null;
-        var coveredByBrowser = _screen is "Navegador" or "Tiendas";
+        var coveredByBrowser = _screen is "Navegador" or "Tiendas" or "Ofertas";
         var showArtwork = !coveredByBrowser && showingGameArtwork;
         _background.Visibility = showArtwork ? Visibility.Visible : Visibility.Collapsed;
         if (!showArtwork)
