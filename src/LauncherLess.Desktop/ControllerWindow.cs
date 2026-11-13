@@ -1119,7 +1119,21 @@ public sealed partial class ControllerWindow : Window
             var initials = RawText(game.Initials, 40); initials.HorizontalAlignment = HorizontalAlignment.Center; initials.VerticalAlignment = VerticalAlignment.Center; art.Children.Add(initials);
             var coverImage = new Image { Stretch = Stretch.UniformToFill };
             art.Children.Add(coverImage);
-            if (home) _homeCoverArtwork[card] = (coverImage, game);
+            if (home)
+            {
+                var fallbackScrim = new Border { Background = Brushes.Black, Opacity = .2, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+                var fallbackLogo = new Image { Stretch = Stretch.Uniform, Margin = new Thickness(8), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+                art.Children.Add(fallbackScrim);
+                art.Children.Add(fallbackLogo);
+                var artwork = new HomeCoverArtwork(game, coverImage, fallbackScrim, fallbackLogo, initials);
+                coverImage.ImageFailed += (_, _) => ShowHomeCoverFallback(artwork);
+                fallbackLogo.ImageFailed += (_, _) =>
+                {
+                    fallbackLogo.Source = null;
+                    if (coverImage.Source is null) initials.Visibility = Visibility.Visible;
+                };
+                _homeCoverArtwork[card] = artwork;
+            }
             else coverImage.Source = _images.Convert(game.ArtworkSource!, typeof(ImageSource), 320, System.Globalization.CultureInfo.CurrentCulture) as ImageSource;
             Border? homeCoverDimmer = null;
             if (home)
@@ -1224,8 +1238,42 @@ public sealed partial class ControllerWindow : Window
         return filters;
     }
 
-    private readonly Dictionary<Button, (Image Image, Game Game)> _homeCoverArtwork = new();
+    private sealed class HomeCoverArtwork(Game game, Image image, Border scrim, Image logo, TextBlock initials)
+    {
+        public Game Game { get; } = game;
+        public Image Image { get; } = image;
+        public Border Scrim { get; } = scrim;
+        public Image Logo { get; } = logo;
+        public TextBlock Initials { get; } = initials;
+        public bool FallbackAttempted { get; set; }
+        public bool PrimaryLoadQueued { get; set; }
+    }
+
+    private readonly Dictionary<Button, HomeCoverArtwork> _homeCoverArtwork = new();
     private bool _homeCoverArtworkQueued;
+
+    private void ShowHomeCoverFallback(HomeCoverArtwork artwork)
+    {
+        if (artwork.FallbackAttempted)
+        {
+            artwork.Image.Source = null;
+            artwork.Scrim.Visibility = Visibility.Collapsed;
+            artwork.Logo.Source = null;
+            artwork.Logo.Visibility = Visibility.Collapsed;
+            artwork.Initials.Visibility = Visibility.Visible;
+            return;
+        }
+
+        artwork.FallbackAttempted = true;
+        var background = ResolveArtwork(artwork.Game.HeroArtworkSource, 320);
+        var logo = ResolveArtwork(artwork.Game.LogoSource, 256);
+        artwork.Image.Source = background;
+        artwork.Scrim.Visibility = background is null ? Visibility.Collapsed : Visibility.Visible;
+        artwork.Logo.Source = logo;
+        artwork.Logo.Visibility = logo is null ? Visibility.Collapsed : Visibility.Visible;
+        artwork.Initials.Visibility = background is null && logo is null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void QueueVisibleHomeCoverArtwork()
     {
         if (_homeCoverArtworkQueued || _closed) return;
@@ -1236,10 +1284,12 @@ public sealed partial class ControllerWindow : Window
             if (_closed || _homePreviewPending || _screen != "Inicio" || _homeGamesScrollViewer is not { } viewport) return;
             foreach (var (card, artwork) in _homeCoverArtwork)
             {
-                if (artwork.Image.Source is not null || !card.IsLoaded || !card.IsDescendantOf(viewport)) continue;
+                if (artwork.PrimaryLoadQueued || !card.IsLoaded || !card.IsDescendantOf(viewport)) continue;
                 var bounds = card.TransformToAncestor(viewport).TransformBounds(new Rect(card.RenderSize));
                 if (bounds.Right < -320 || bounds.Left > viewport.ActualWidth + 320) continue;
+                artwork.PrimaryLoadQueued = true;
                 artwork.Image.Source = ResolveArtwork(artwork.Game.ArtworkSource, 320);
+                if (artwork.Image.Source is null) ShowHomeCoverFallback(artwork);
             }
         }));
     }
