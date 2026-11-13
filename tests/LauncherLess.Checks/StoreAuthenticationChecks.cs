@@ -107,6 +107,8 @@ internal static partial class Program
         {
             var query = HttpUtility.ParseQueryString(request.RequestUri!.Query);
             Check(query["access_token"] == sessionToken && query["key"] is null, "Steam biblioteca usa access_token aislado");
+            if (request.RequestUri.AbsolutePath.Contains("GetFamilyGroupForUser"))
+                return Json("""{"response":{"is_not_member_of_any_group":true}}""");
             return Json("{\"response\":{\"game_count\":1,\"games\":[{\"appid\":620,\"name\":\"Portal 2\",\"playtime_forever\":10}]}}");
         }))))
         {
@@ -134,6 +136,7 @@ internal static partial class Program
             catch (InvalidOperationException exception) { Check(exception.Message.Contains("juego incompleto", StringComparison.OrdinalIgnoreCase), "No descarta en silencio elementos incompletos de la biblioteca"); }
         }
 
+        await RunSteamFamilyChecksAsync();
         var coordinator = new StoreAuthenticationCoordinator();
         var first = coordinator.TryBegin("Steam");
         Check(first is not null && coordinator.TryBegin("Steam") is null, "Solo un inicio Steam simultáneo");

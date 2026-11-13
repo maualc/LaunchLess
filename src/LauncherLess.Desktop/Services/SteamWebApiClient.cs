@@ -58,7 +58,8 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
             ["input_json"] = input
         });
         using var document = await GetJsonAsync(uri, cancellationToken, webSession: true);
-        return ParseOwnedGames(document, requireCompleteResponse: true);
+        var owned = ParseOwnedGames(document, requireCompleteResponse: true);
+        return await IncludeFamilyGamesAsync(owned, accessToken, steamId, cancellationToken);
     }
 
     private static IReadOnlyList<SteamOwnedGame> ParseOwnedGames(JsonDocument document, bool requireCompleteResponse)
@@ -72,6 +73,11 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
 
         if (!response.TryGetProperty("games", out var games) || games.ValueKind != JsonValueKind.Array)
         {
+            // Protobuf JSON can omit an empty repeated field, including for family-only accounts.
+            if (!response.TryGetProperty("games", out _)
+                && response.TryGetProperty("game_count", out var emptyCount)
+                && emptyCount.ValueKind == JsonValueKind.Number && emptyCount.TryGetInt32(out var count) && count == 0)
+                return [];
             if (requireCompleteResponse)
                 throw new InvalidOperationException("Steam devolvió una biblioteca incompleta. Los juegos guardados se conservan; vuelve a conectar Steam más tarde.");
             return [];
