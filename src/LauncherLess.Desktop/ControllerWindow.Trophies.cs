@@ -210,14 +210,25 @@ public sealed partial class ControllerWindow
         Line(ConsoleTrophies.GradeLabel(ConsoleTrophies.Grade(achievement)) + $" · {achievement.RarityPercent:0.#}%", 19);
         if (achievement.UnlockedAtUtc is { } date)
             Line(LocalizationService.Translate("Conseguido") + " " + date.ToLocalTime().ToString("g", CultureInfo.CurrentCulture), 18, true);
-        var close = Button("Cerrar", CloseRareTrophy); close.HorizontalAlignment = HorizontalAlignment.Center; close.Margin = new Thickness(0, 24, 0, 0); content.Children.Add(close);
-        var scrim = new Grid { Background = new SolidColorBrush(Color.FromArgb(235, 0, 0, 0)), Tag = "rare-trophy-detail" };
+        var scrim = new Grid { Background = new SolidColorBrush(Color.FromArgb(235, 0, 0, 0)), Tag = "rare-trophy-detail", Focusable = true };
+        var backHint = new StackPanel
+        {
+            Tag = "rare-trophy-back-hint", Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(40, 0, 40, 24), IsHitTestVisible = false
+        };
+        backHint.Children.Add(ControllerIcons.CreateFaceButton("Circle", 22));
+        var backLabel = Text("Volver", 18);
+        backLabel.Margin = new Thickness(8, 0, 0, 0);
+        backLabel.VerticalAlignment = VerticalAlignment.Center;
+        backHint.Children.Add(backLabel);
+        scrim.Children.Add(backHint);
         scrim.Children.Add(content); _modal = scrim; _root.Children.Add(scrim); _shell.IsEnabled = false;
         KeyboardNavigation.SetTabNavigation(scrim, KeyboardNavigationMode.Cycle);
         KeyboardNavigation.SetDirectionalNavigation(scrim, KeyboardNavigationMode.Cycle);
         AnimateTrophyEntrance(content, true);
         if (MotionEnabled)
             scrim.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)) { FillBehavior = FillBehavior.Stop });
-        close.Focus(); ScheduleAccessibilityAppearance();
+        scrim.Focus(); ScheduleAccessibilityAppearance();
     }
 }

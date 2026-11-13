@@ -155,6 +155,24 @@ internal static partial class Program
             await Task.Delay(350); Capture("rare-detail-1920");
             Call("Back"); await Task.Delay(220);
             Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, rare[0]), "Closing the detail restores the originating icon focus");
+            foreach (var faceButton in new[] { ControllerAction.Confirm, ControllerAction.Back, ControllerAction.Context, ControllerAction.Search })
+            {
+                rare[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Task.Delay(35);
+                var detailOverlay = Find<Grid>().Single(grid => Equals(grid.Tag, "rare-trophy-detail"));
+                Check(!ControllerDescendants(detailOverlay).OfType<Button>().Any(), "Achievement details do not contain a Close button");
+                var backHint = ControllerDescendants(detailOverlay).OfType<StackPanel>().Single(panel => Equals(panel.Tag, "rare-trophy-back-hint"));
+                Check(backHint.HorizontalAlignment == HorizontalAlignment.Right && backHint.VerticalAlignment == VerticalAlignment.Bottom
+                    && ControllerDescendants(backHint).OfType<System.Windows.Shapes.Path>().Any()
+                    && ControllerDescendants(backHint).OfType<TextBlock>().Any(text => text.Text == LocalizationService.Translate("Volver")),
+                    "Achievement details display the circle and localized Back hint at bottom right");
+                Call("Input", faceButton);
+                await Task.Delay(200);
+                Check(!Find<Grid>().Any(grid => Equals(grid.Tag, "rare-trophy-detail"))
+                    && ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, rare[0]),
+                    "Every face button closes achievement details and restores focus: " + faceButton);
+            }
+
             foreach (var expected in new[] { 12, 3 })
             {
                 Find<Button>().Single(button => Equals(button.Tag, "trophy-next")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -228,6 +246,52 @@ internal static partial class Program
                 window.Width = size.Width; window.Height = size.Height; window.UpdateLayout();
                 await Task.Delay(450); window.UpdateLayout();
                 list = Find<ListBox>().Single(box => box.ItemsSource == vm.VisibleAchievements);
+                var toolbarButtons = ((Button[])typeof(ControllerWindow).GetField("_achievementToolbarButtons", flags)!.GetValue(window)!)
+                    .Where(button => button.IsEnabled && button.IsVisible).ToArray();
+                backButton.Focus(); Call("Input", ControllerAction.Right);
+                Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, menu), "Right connects Back to the sidebar menu");
+                Call("Input", ControllerAction.Left);
+                Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, backButton), "Left connects the sidebar menu to Back");
+                Call("Input", ControllerAction.Down);
+                Check(list.SelectedIndex == 0 && System.Windows.Input.Keyboard.FocusedElement is ListBoxItem,
+                    "Down from Back enters the first achievement");
+                Call("Input", ControllerAction.Up);
+                Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, toolbarButtons[0]),
+                    "Up from the first achievement returns to Search");
+                Call("Input", ControllerAction.Left);
+                Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, backButton), "Left from Search reaches Back");
+                Call("Input", ControllerAction.Down); Call("Input", ControllerAction.Up);
+                foreach (var toolbarButton in toolbarButtons)
+                {
+                    Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, toolbarButton), "Toolbar navigation skips disabled buttons");
+                    Call("Input", ControllerAction.Up);
+                    Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, menu), "Up from every toolbar button reaches the sidebar menu");
+                    Call("Input", ControllerAction.Down);
+                    Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, toolbarButton), "Down from the menu restores the toolbar position");
+                    Call("Input", ControllerAction.Right);
+                }
+                Call("Input", ControllerAction.Down); Call("Input", ControllerAction.Left);
+                Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, backButton), "Left from the first achievement returns to Back");
+                Call("Input", ControllerAction.Down); Call("Input", ControllerAction.Down); Call("Input", ControllerAction.Up);
+                Check(list.SelectedIndex == 0, "Achievement navigation moves down and back up without trapping focus");
+                var source = System.Windows.PresentationSource.FromVisual(window)!;
+                var up = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, source, 0, System.Windows.Input.Key.Up)
+                { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent };
+                typeof(ControllerWindow).GetMethod("KeyInput", flags)!.Invoke(window, [window, up]);
+                Check(up.Handled && ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, toolbarButtons[0]),
+                    "Physical keyboard arrows use the same exit from the achievement list");
+                var scroll = (ScrollViewer)typeof(ControllerWindow).GetField("_achievementListScroll", flags)!.GetValue(window)!;
+                scroll.ScrollToTop(); await Task.Delay(60);
+                var mask = (LinearGradientBrush)scroll.OpacityMask;
+                Check(mask is not null && mask.GradientStops[0].Color.A == 255 && mask.GradientStops[3].Color.A == 0,
+                    "The top of the list fades only its overflowing bottom edge");
+                scroll.ScrollToVerticalOffset(scroll.ScrollableHeight / 2); await Task.Delay(60);
+                Check(((LinearGradientBrush)scroll.OpacityMask).GradientStops[0].Color.A == 0
+                    && ((LinearGradientBrush)scroll.OpacityMask).GradientStops[3].Color.A == 0,
+                    "Scrolling through achievements fades both clipped edges");
+                scroll.ScrollToBottom(); await Task.Delay(60);
+                Check(((LinearGradientBrush)scroll.OpacityMask).GradientStops[3].Color.A == 255,
+                    "The end of the list keeps its last achievement fully visible");
                 var fixedTitle = Find<Grid>().Single(grid => Equals(grid.Tag, "achievement-game-title"));
                 var titlePosition = fixedTitle.TransformToAncestor(window).Transform(new Point());
                 foreach (var index in new[] { 0, 7, 15 })

@@ -1242,6 +1242,7 @@ public sealed partial class ControllerWindow
         var sortIcon = ControllerIcons.Create("Biblioteca", 26);
         StyleToolbar(order.Row, sortIcon); toolbar.Children.Add(order.Row);
         StyleToolbar(filter.Row, DownloadFilterIcon()); toolbar.Children.Add(filter.Row);
+        _achievementToolbarButtons = [search, sync, order.Row, filter.Row];
         AddTrophySummary(panel, toolbar);
         panel.Children.Add(controls);
         var list = new ListBox { FontSize = 22, HorizontalContentAlignment = HorizontalAlignment.Stretch, ItemsSource = _vm.VisibleAchievements, ItemTemplate = AchievementRowTemplate() };

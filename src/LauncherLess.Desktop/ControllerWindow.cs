@@ -252,7 +252,9 @@ public sealed partial class ControllerWindow : Window
         _achievementListScroll.ScrollChanged += (_, _) =>
         {
             if (_achievementPage && _modal is null) _viewScrollOffsets[CurrentScrollKey] = _achievementListScroll.VerticalOffset;
+            UpdateAchievementEdgeFade();
         };
+        _achievementListScroll.SizeChanged += (_, _) => UpdateAchievementEdgeFade();
         _achievementListScroll.AddHandler(FrameworkElement.RequestBringIntoViewEvent,
             new RequestBringIntoViewEventHandler((_, args) =>
             {
@@ -524,6 +526,7 @@ public sealed partial class ControllerWindow : Window
             _quickMenuButton.Margin = achievementDetail ? new Thickness(18, 0, 24, 12) : new Thickness(0, 0, 10, 8);
         _headerSeparator.Visibility = modern && !achievementDetail ? Visibility.Visible : Visibility.Collapsed;
         _footerSeparator.Visibility = modern ? Visibility.Visible : Visibility.Collapsed;
+        UpdateAchievementEdgeFade();
     }
 
     private static Border NavigationShoulderHint(string label)
@@ -1712,7 +1715,21 @@ public sealed partial class ControllerWindow : Window
     {
         if (_entryOverlay is not null) { e.Handled = true; return; }
         if (_launchOverlay is not null && e.Key == Key.Escape) { DismissLaunchOverlayByUser(); e.Handled = true; return; }
+        if (_modal?.Tag is "rare-trophy-detail" && e.Key is Key.Escape or Key.Return or Key.Space)
+        {
+            CloseRareTrophy();
+            e.Handled = true;
+            return;
+        }
         if (_searchOpen && HandleInlineSearchKey(e)) return;
+        if (_achievementPage && _modal is null && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
+        {
+            Input(e.Key switch { Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down,
+                Key.Left => ControllerAction.Left, _ => ControllerAction.Right });
+            Mouse.OverrideCursor = null;
+            e.Handled = true;
+            return;
+        }
         if (_screen == "Tiendas" && _modal is null) { if (e.Key == Key.F11) { Close(); e.Handled = true; } return; }
         if (_screen == "Navegador" && _modal is null && HandleBrowserPhysicalKey(e)) return;
         if (e.Key == Key.Up && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement screenshot
@@ -1732,6 +1749,12 @@ public sealed partial class ControllerWindow : Window
     }
     private void Input(ControllerAction action)
     {
+        if (_modal?.Tag is "rare-trophy-detail")
+        {
+            if (action is ControllerAction.Confirm or ControllerAction.Back or ControllerAction.Context or ControllerAction.Search)
+                CloseRareTrophy();
+            return;
+        }
         if (_gameSaveWindow is { IsVisible: true }) { HandleGameSaveWindowInput(action); return; }
         if (_videoPlayback?.HandleControllerAction(action) == true) return;
         if (_entryOverlay is not null || _consoleProfileSigningIn) return;
@@ -1755,6 +1778,7 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Tiendas" && _modal is null && _storefrontView is not null
             && !(IsNavigationButton(System.Windows.Input.Keyboard.FocusedElement) && _storefrontView.ControllerToolbar))
         { _storefrontView.HandleAction(action, _input.IsDown(ControllerAction.LeftTrigger), _input.IsDown(ControllerAction.Search)); return; }
+        if (HandleAchievementDirectionalInput(action, System.Windows.Input.Keyboard.FocusedElement as FrameworkElement)) return;
         if (_modal is null && (_screen != "Navegador" || _browserToolbarMode) && IsNavigationButton(System.Windows.Input.Keyboard.FocusedElement)
             && action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right)
         { MoveNavigationFocus(action); return; }
