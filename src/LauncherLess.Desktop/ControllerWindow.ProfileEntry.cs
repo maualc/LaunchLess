@@ -269,14 +269,27 @@ public sealed partial class ControllerWindow
         if (_consoleProfileSigningIn || _modal is not Grid overlay) return;
         _consoleProfileSigningIn = true;
         overlay.IsEnabled = false;
+        var profileCards = Descendants(overlay).OfType<Button>()
+            .Where(button => button.Tag is string tag && tag.StartsWith("quick-profile-", StringComparison.Ordinal)).ToArray();
+        var selectionStarted = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             if (MotionEnabled)
             {
-                foreach (var card in Descendants(overlay).OfType<Button>().Where(button => button.Tag is string tag && tag.StartsWith("quick-profile-")))
+                foreach (var card in profileCards)
                 {
                     var selected = Equals(card.Tag, "quick-profile-card:" + profileId);
-                    if (!selected) card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(170)));
+                    if (!selected) card.BeginAnimation(OpacityProperty, new DoubleAnimation(card.Opacity, 0, TimeSpan.FromMilliseconds(170)));
+                    else if (Descendants(card).OfType<FrameworkElement>().FirstOrDefault(element => Equals(element.Tag, "console-profile-avatar")) is { } avatar)
+                    {
+                        var scale = new ScaleTransform();
+                        avatar.RenderTransformOrigin = new Point(.5, .5);
+                        avatar.RenderTransform = scale;
+                        var grow = new DoubleAnimation(1, 1.10, TimeSpan.FromMilliseconds(220))
+                        { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+                        scale.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+                        scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+                    }
                 }
             }
             var activeId = await _store.GetActiveLocalProfileIdAsync();
@@ -293,6 +306,29 @@ public sealed partial class ControllerWindow
             else await GoCoreAsync("Inicio", useCurrentFilter: false);
             if (_closed) return;
             _consoleProfileEntryRequired = false;
+            // Enter at the start of the displayed rail, regardless of the previous focus.
+            // Use the home ordering rather than the library's underlying storage order.
+            var initialGame = GetVisibleGames("Inicio").FirstOrDefault();
+            _focusedGame = initialGame?.Id;
+            _page = 0;
+            _pendingViewPosition = null;
+            _viewPositions.Remove("Inicio");
+            _viewScrollOffsets[CurrentScrollKey] = 0;
+            _returnFocus = null;
+            Render();
+            _bodyScroll.ScrollToTop();
+            _homeGamesScrollViewer?.ScrollToLeftEnd();
+            // Prepare the first game before revealing Console, avoiding an empty frame.
+            if (initialGame is not null) PreviewGame(initialGame);
+            if (MotionEnabled)
+            {
+                var remaining = 220 - selectionStarted.Elapsed.TotalMilliseconds;
+                if (remaining > 0) await Task.Delay(TimeSpan.FromMilliseconds(remaining));
+                if (_closed) return;
+            }
+            _shell.Opacity = 1;
+            _shell.UpdateLayout();
+            AnimateConsoleProfileArrival();
             if (MotionEnabled)
             {
                 var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -304,25 +340,59 @@ public sealed partial class ControllerWindow
             if (_closed) return;
             Dismiss();
             _shell.Opacity = 1;
-            if (MotionEnabled)
-            {
-                var shift = new TranslateTransform(32, 0);
-                _shell.RenderTransform = shift;
-                var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
-                _shell.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(420)) { EasingFunction = easing, FillBehavior = FillBehavior.Stop });
-                shift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(32, 0, TimeSpan.FromMilliseconds(420)) { EasingFunction = easing, FillBehavior = FillBehavior.Stop });
-            }
         }
         catch
         {
             overlay.BeginAnimation(OpacityProperty, null);
             overlay.Opacity = 1; overlay.IsEnabled = true;
+            foreach (var card in profileCards)
+            {
+                card.BeginAnimation(OpacityProperty, null);
+                if (Descendants(card).OfType<FrameworkElement>().FirstOrDefault(element => Equals(element.Tag, "console-profile-avatar")) is { } avatar)
+                    avatar.RenderTransform = Transform.Identity;
+            }
             _shell.Opacity = 1;
             throw;
         }
         finally { _consoleProfileSigningIn = false; }
         RestoreScreenFocusFallback();
-        if (_focusedGame is { } id && _games.FirstOrDefault(game => game.Id == id) is { } game) Preview(game);
+        if (_focusedGame is { } id && _games.FirstOrDefault(game => game.Id == id) is { } game)
+        {
+            var trailerCopy = game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam" && !copy.IsRetired)
+                ?? game.SourceCopies.FirstOrDefault(copy => !copy.IsRetired);
+            ScheduleSteamTrailerPreview(game, trailerCopy);
+        }
         _ = DiscoverCompatibilityAsync();
     }
+
+    private void AnimateConsoleProfileArrival()
+    {
+        if (!MotionEnabled) return;
+        // Animate content layers independently; leave the background and focus transforms intact.
+        foreach (var child in _shell.Children.OfType<UIElement>())
+            if (!ReferenceEquals(child, _contentHost)) Reveal(child, 60, 260);
+        Reveal(_contentHost, 120, 260);
+        var visibleIndex = 0;
+        foreach (var card in _covers)
+        {
+            // Offscreen covers are ready immediately when the user scrolls to them.
+            if (_homeGamesScrollViewer is null) break;
+            var bounds = card.TransformToAncestor(_homeGamesScrollViewer).TransformBounds(new Rect(card.RenderSize));
+            if (bounds.Right < 0 || bounds.Left > _homeGamesScrollViewer.ActualWidth) continue;
+            Reveal(card, 180 + Math.Min(visibleIndex++, 7) * 45, 280);
+        }
+        Reveal(_homeInfo, 430, 320);
+
+        static void Reveal(UIElement element, int delay, int duration)
+        {
+            var animation = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+            animation.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            animation.KeyFrames.Add(new DiscreteDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(delay))));
+            animation.KeyFrames.Add(new EasingDoubleKeyFrame(element.Opacity,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(delay + duration)),
+                new CubicEase { EasingMode = EasingMode.EaseOut }));
+            element.BeginAnimation(OpacityProperty, animation);
+        }
+    }
+
 }

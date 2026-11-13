@@ -717,7 +717,10 @@ public sealed partial class ControllerWindow : Window
                     }
                 }
             }
-            _games = result.ToList();
+            _games = _screen == "Biblioteca"
+                ? result.OrderByDescending(game => game.PlaytimeSeconds)
+                    .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToList()
+                : result.ToList();
             RestorePendingViewPosition();
             var signature = ControllerCompatibilityFilterForCurrentScreen + "|" + string.Join("|", result.Select(g =>
                 $"{g.Id}:{g.Title}:{g.IsFavorite}:{g.PlaytimeSeconds}:{g.ArtworkSource}:{g.IconSource}:{g.HeroArtworkSource}:{g.LogoSource}:"
@@ -867,7 +870,10 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Ofertas") { RenderControllerStore(); return; }
         if (_screen == "Descargas") { RenderDownloads(); return; }
         if (_screen == "Capturas") { RenderPersonalCaptures(); return; }
-        var games = home ? GetVisibleGames("Inicio") : _games;
+        var games = home ? GetVisibleGames("Inicio") : _screen == "Biblioteca"
+            ? _games.OrderByDescending(game => game.PlaytimeSeconds)
+                .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToList()
+            : _games;
         var pageSize = home ? Math.Max(1, games.Count) : LibraryPageSize;
         var pageCount = Math.Max(1, (games.Count + pageSize - 1) / pageSize);
         _page = Math.Clamp(_page, 0, pageCount - 1);

@@ -1,4 +1,4 @@
-﻿using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Achievements;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
@@ -64,6 +64,18 @@ public sealed partial class ControllerWindow
         _homeAchievementButton = null;
         var logoHeight = Height < 900 ? 66 : Math.Clamp(Height * .12, 70, 130);
         var gameLogo = ResolveArtwork(game.LogoSource, 700);
+        var titleSlot = new Grid
+        {
+            Height = logoHeight + 8,
+            MaxWidth = Width * .48,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Bottom
+        };
+        var fallbackTitle = RawText(game.Title, 42);
+        fallbackTitle.TextTrimming = TextTrimming.CharacterEllipsis;
+        fallbackTitle.TextWrapping = TextWrapping.NoWrap;
+        fallbackTitle.VerticalAlignment = VerticalAlignment.Bottom;
+        titleSlot.Children.Add(fallbackTitle);
         if (gameLogo is not null)
         {
             var logo = new Image
@@ -72,15 +84,14 @@ public sealed partial class ControllerWindow
                 MaxWidth = Width * .48, HorizontalAlignment = HorizontalAlignment.Left,
                 Margin = new Thickness(0, 0, 0, 8)
             };
-            var logoHost = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
-            var fallbackTitle = RawText(game.Title, 42);
-            logoHost.Children.Add(fallbackTitle);
-            logoHost.Children.Add(logo);
+            titleSlot.Children.Add(logo);
             void Ready()
             {
                 if (gameLogo is not BitmapSource bitmap || bitmap.PixelWidth <= 1 || bitmap.PixelHeight <= 1) return;
-                fallbackTitle.Visibility = Visibility.Collapsed;
-                AnimateHomeGameLogo(logo);
+                if (!MotionEnabled)
+                    fallbackTitle.Visibility = Visibility.Collapsed;
+                else
+                    AnimateHomeGameLogo(logo, () => fallbackTitle.Visibility = Visibility.Collapsed);
             }
             if (gameLogo is BitmapImage { IsDownloading: true } pendingLogo)
             {
@@ -90,9 +101,8 @@ public sealed partial class ControllerWindow
                 };
             }
             else Ready();
-            _homeInfo.Children.Add(logoHost);
         }
-        else _homeInfo.Children.Add(RawText(game.Title, 42));
+        _homeInfo.Children.Add(titleSlot);
         _homeInfo.Children.Add(HomeSourceAndPlaytime(game));
 
         var playCopy = ChoosePlayCopy(game);
@@ -123,7 +133,7 @@ public sealed partial class ControllerWindow
         if (Height < 900) summary.Margin = new Thickness(0);
         _homeInfo.Children.Add(summary);
         ScheduleHomeScreenshots(game);
-        _homeInfo.Margin = new Thickness(22, Math.Max(0, HomeInfoTopMargin - (gameLogo is null ? 0 : Math.Max(0, logoHeight - 78))), 0, 0);
+        _homeInfo.Margin = new Thickness(22, Math.Max(0, HomeInfoTopMargin - Math.Max(0, logoHeight - 78)), 0, 0);
         _homeInfo.MaxWidth = Math.Max(400, Width * .48);
         _homeInfo.HorizontalAlignment = HorizontalAlignment.Left;
         _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White);
@@ -147,7 +157,7 @@ public sealed partial class ControllerWindow
         }
     }
 
-    private void AnimateHomeGameLogo(Image logo)
+    private void AnimateHomeGameLogo(Image logo, Action? completed = null)
     {
         if (!MotionEnabled) return;
 
@@ -167,7 +177,12 @@ public sealed partial class ControllerWindow
             var easing = new ExponentialEase { Exponent = 5, EasingMode = EasingMode.EaseOut };
             var fade = new DoubleAnimation(0, 1, duration) { EasingFunction = easing, FillBehavior = FillBehavior.Stop };
             var enter = new DoubleAnimation(12, 0, duration) { EasingFunction = easing, FillBehavior = FillBehavior.Stop };
-            fade.Completed += (_, _) => { logo.BeginAnimation(UIElement.OpacityProperty, null); logo.Opacity = 1; };
+            fade.Completed += (_, _) =>
+            {
+                logo.BeginAnimation(UIElement.OpacityProperty, null);
+                logo.Opacity = 1;
+                completed?.Invoke();
+            };
             enter.Completed += (_, _) => { rise.BeginAnimation(TranslateTransform.YProperty, null); rise.Y = 0; };
             logo.BeginAnimation(UIElement.OpacityProperty, fade);
             rise.BeginAnimation(TranslateTransform.YProperty, enter);
