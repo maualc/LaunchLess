@@ -390,6 +390,10 @@ public sealed partial class ControllerWindow : Window
         };
         Closed += (_, _) =>
         {
+            ++_screenTransitionGeneration;
+            PageTransitions.Reset(_contentHost);
+            PageTransitions.Reset(_screenTransitionGhost);
+            _screenTransitionGhost.Source = null;
             DiscardControllerAppearanceDraft();
             FinishEntryAnimation();
             _input.Sampled -= StorefrontSampled;
@@ -691,9 +695,15 @@ public sealed partial class ControllerWindow : Window
     private void ClearBindings() { foreach (var action in _unwire) action(); _unwire.Clear(); }
     private async void Go(string screen) => await GoCoreAsync(screen, useCurrentFilter: false);
 
+    private async void GoInDirection(string screen, int transitionDirection) =>
+        await GoCoreWithDirectionAsync(screen, useCurrentFilter: false, transitionDirection);
+
     private async void GoWithFilter(string screen) => await GoCoreAsync(screen, useCurrentFilter: true);
 
-    private async Task GoCoreAsync(string screen, bool useCurrentFilter)
+    private Task GoCoreAsync(string screen, bool useCurrentFilter) =>
+        GoCoreWithDirectionAsync(screen, useCurrentFilter, transitionDirection: null);
+
+    private async Task GoCoreWithDirectionAsync(string screen, bool useCurrentFilter, int? transitionDirection)
     {
         var keepAcceptedSearch = _keepAcceptedSearch;
         var preserveFilter = useCurrentFilter || keepAcceptedSearch;
@@ -733,9 +743,9 @@ public sealed partial class ControllerWindow : Window
         _downloadSelectorOpen = false;
         _screen = screen; _detail = null; _page = _pendingViewPosition?.Page ?? 0;
         _lastSignature = "";
-        if (screen == "Tiendas") { Render(); _storefrontView?.ActivatePresentation(); if (_storefrontView is not null) await Safe(() => _storefrontView.OpenAsync(_storefrontView.SelectedProvider)); return; }
-        if (screen == "Navegador") { Mouse.OverrideCursor = Cursors.None; Render(); ActivateControllerBrowser(); return; }
-        Render();
+        if (screen == "Tiendas") { RenderWithDirection(transitionDirection); _storefrontView?.ActivatePresentation(); if (_storefrontView is not null) await Safe(() => _storefrontView.OpenAsync(_storefrontView.SelectedProvider)); return; }
+        if (screen == "Navegador") { Mouse.OverrideCursor = Cursors.None; RenderWithDirection(transitionDirection); ActivateControllerBrowser(); return; }
+        RenderWithDirection(transitionDirection);
         if (screen == "Capturas") { await Safe(() => LoadPersonalCapturesAsync(scan: true)); return; }
         if (screen is "Ajustes" or "Perfil" or "Logros" or "Descargas") return;
         await Safe(ReloadAsync);
@@ -801,17 +811,21 @@ public sealed partial class ControllerWindow : Window
         }
         finally { if (generation == _generation) _refreshing = false; }
     }
-    private void Render()
+    private void Render() => RenderWithDirection(transitionDirection: null);
+
+    private void RenderWithDirection(int? transitionDirection)
     {
         var key = CurrentScrollKey + ":" + _settingsCategory + ":" + _storeRoute + ":" + _downloadSelectorOpen;
-        var changed = _presentedScreenKey != key;
+        var previousKey = _presentedScreenKey;
+        var changed = previousKey != key;
         _presentedScreenKey = key;
         var generation = changed ? ++_screenTransitionGeneration : _screenTransitionGeneration;
-        var animate = changed && MotionEnabled && !_consoleProfileSigningIn && !_consoleProfileEntryRequired && _modal is null;
+        var direction = ScreenTransitionDirection(previousKey, key, transitionDirection);
+        var animate = changed && previousKey is not null && MotionEnabled && !_consoleProfileSigningIn && !_consoleProfileEntryRequired && _modal is null;
         if (changed)
         {
             CaptureOutgoingScreen(animate);
-            _contentHost.BeginAnimation(OpacityProperty, null);
+            PageTransitions.Reset(_contentHost);
             _contentHost.Opacity = animate ? 0 : 1;
         }
         var savedOffset = _viewScrollOffsets.GetValueOrDefault(CurrentScrollKey, 0);
@@ -823,25 +837,53 @@ public sealed partial class ControllerWindow : Window
             {
                 if (_closed || generation != _screenTransitionGeneration) return;
                 _contentHost.UpdateLayout();
-                PageTransitions.Reveal(_contentHost, MotionEnabled);
-                var fade = new System.Windows.Media.Animation.DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(240))
-                { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
-                fade.Completed += (_, _) =>
+                void RevealDestination()
                 {
-                    if (generation != _screenTransitionGeneration) return;
+                    if (_closed || generation != _screenTransitionGeneration) return;
+                    PageTransitions.Reset(_screenTransitionGhost);
                     _screenTransitionGhost.Visibility = Visibility.Collapsed;
                     _screenTransitionGhost.Source = null;
-                };
-                _screenTransitionGhost.BeginAnimation(OpacityProperty, fade);
+                    PageTransitions.Reveal(_contentHost, MotionEnabled, direction, () =>
+                    {
+                        if (!_closed && generation == _screenTransitionGeneration) UpdateConsoleFocus(animateTransition: false);
+                    });
+                }
+                // Finish the old page before revealing the new one; readable pages never overlap.
+                if (_screenTransitionGhost.Source is null) RevealDestination();
+                else PageTransitions.Exit(_screenTransitionGhost, MotionEnabled, direction, RevealDestination);
             }));
+    }
+
+    private int ScreenTransitionDirection(string? previous, string next, int? requestedDirection)
+    {
+        if (requestedDirection is -1 or 1) return requestedDirection.Value;
+        static int Depth(string key) => key.Contains(":achievements:") ? 2 : key.Contains(":detail:") ? 1 : 0;
+        if (previous is null) return 1;
+        var oldSection = previous.Split(':')[0];
+        var newSection = next.Split(':')[0];
+        if (oldSection == newSection) return Depth(next) < Depth(previous) ? -1 : 1;
+
+        int Position(string screen)
+        {
+            for (var index = 0; index < _navigationOrder.Count; index++)
+                if (string.Equals(_navigationOrder[index], screen, StringComparison.Ordinal)) return index;
+            return screen switch
+            {
+                "Perfil" => _navigationOrder.Count,
+                "Ajustes" => _navigationOrder.Count + 1,
+                _ => _navigationOrder.Count
+            };
+        }
+
+        return Position(newSection) < Position(oldSection) ? -1 : 1;
     }
 
     private void CaptureOutgoingScreen(bool animate)
     {
-        _screenTransitionGhost.BeginAnimation(OpacityProperty, null);
+        PageTransitions.Reset(_screenTransitionGhost);
         _screenTransitionGhost.Visibility = Visibility.Collapsed;
         _screenTransitionGhost.Source = null;
-        if (!animate || !_contentHost.IsVisible || _contentHost.ActualWidth < 1 || _contentHost.ActualHeight < 1) return;
+        if (!animate || !_contentHost.IsVisible || _contentHost.Opacity < .01 || _contentHost.ActualWidth < 1 || _contentHost.ActualHeight < 1) return;
         // Keep the outgoing frame during layout/focus restoration, avoiding a blank flash.
         var bounds = _contentHost.TransformToAncestor(_root).TransformBounds(new Rect(_contentHost.RenderSize));
         var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
@@ -1773,7 +1815,11 @@ public sealed partial class ControllerWindow : Window
         if (action is ControllerAction.Next or ControllerAction.Previous && _modal is null)
         {
         if (_achievementPage) return;
-        var screens = _navigationOrder.ToArray(); var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : screens.Length - 1)) % screens.Length]); return;
+        var screens = _navigationOrder.ToArray();
+        var index = Array.IndexOf(screens, _screen);
+        var transitionDirection = action == ControllerAction.Next ? 1 : -1;
+        GoInDirection(screens[(index + (transitionDirection > 0 ? 1 : screens.Length - 1)) % screens.Length], transitionDirection);
+        return;
         }
         if (_screen == "Tiendas" && _modal is null && _storefrontView is not null
             && !(IsNavigationButton(System.Windows.Input.Keyboard.FocusedElement) && _storefrontView.ControllerToolbar))

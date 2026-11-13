@@ -56,7 +56,7 @@ public sealed partial class ControllerWindow
     private bool _consoleFocusUpdateQueued;
     private bool _consoleFocusUpdateAnimateQueued;
     private bool _achievementPage;
-    private bool MotionEnabled => !_reducedMotion && SystemParameters.ClientAreaAnimation;
+    private bool MotionEnabled => !_reducedMotion && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
     private const double FocusOutlineClearance = 4;
     private const double FocusOutlineExtent = FocusOutlineClearance + 3;
     private readonly ConsoleAmbientBackground _ambientVisual = new();
@@ -297,7 +297,8 @@ public sealed partial class ControllerWindow
             : _retainedHomeCoverFocus is { IsVisible: true, IsEnabled: true } retained && retained.IsDescendantOf(_root)
                 ? retained
                 : null;
-        if (target is null || !target.IsDescendantOf(_root))
+        if (target is null || !target.IsDescendantOf(_root)
+            || target.IsDescendantOf(_contentHost) && _contentHost.Opacity < .99)
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
         if (target is ListBox or ScrollViewer or ScrollContentPresenter || ReferenceEquals(target, _inlineSearch))
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }

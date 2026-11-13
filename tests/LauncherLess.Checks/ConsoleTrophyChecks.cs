@@ -314,9 +314,11 @@ internal static partial class Program
             var transitionSurface = (UIElement)typeof(ControllerWindow).GetField("_contentHost", flags)!.GetValue(window)!;
             Call("Back");
             await Task.Delay(35);
-            Check(transitionSurface.HasAnimatedProperties, "Returning from game achievements animates the destination");
+            var outgoingTransition = (Image)typeof(ControllerWindow).GetField("_screenTransitionGhost", flags)!.GetValue(window)!;
+            Check(outgoingTransition.HasAnimatedProperties && transitionSurface.Opacity == 0,
+                "Returning from achievements finishes the outgoing page before showing its destination");
             Capture("transition-back");
-            await Task.Delay(300);
+            await Task.Delay(600);
             var transitionGeneration = (int)typeof(ControllerWindow).GetField("_screenTransitionGeneration", flags)!.GetValue(window)!;
             Call("Render");
             await Task.Delay(50);
@@ -324,7 +326,7 @@ internal static partial class Program
                 && !transitionSurface.HasAnimatedProperties && transitionSurface.Opacity == 1,
                 "Refreshing the same screen does not restart its transition or flash");
             GameGrid().Children.OfType<Button>().First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await Task.Delay(350);
+            await Task.Delay(600);
             typeof(ControllerWindow).GetField("_reducedMotion", flags)!.SetValue(window, true);
             Call("Back"); await Task.Delay(150);
             Check(((FrameworkElement)typeof(ControllerWindow).GetField("_headerNavigationBar", flags)!.GetValue(window)!).IsVisible
@@ -341,9 +343,13 @@ internal static partial class Program
             {
                 var navigation = (Task)typeof(ControllerWindow).GetMethod("GoCoreAsync", flags)!.Invoke(window, [destination, false])!;
                 await Task.Delay(35);
-                Check(transitionSurface.HasAnimatedProperties, "Screen navigation animates " + destination);
+                Check(outgoingTransition.HasAnimatedProperties && transitionSurface.Opacity == 0,
+                    "Screen navigation hides the destination during exit: " + destination);
                 await navigation;
-                await Task.Delay(280);
+                await Task.Delay(270);
+                Check(outgoingTransition.Source is null && transitionSurface.HasAnimatedProperties && transitionSurface.Opacity > 0,
+                    "Screen entrance starts after releasing the outgoing page: " + destination);
+                await Task.Delay(350);
                 Check(!transitionSurface.HasAnimatedProperties && transitionSurface.Opacity == 1,
                     "Screen navigation settles without residual opacity clocks: " + destination);
                 var outgoingFrame = (Image)typeof(ControllerWindow).GetField("_screenTransitionGhost", flags)!.GetValue(window)!;
@@ -351,6 +357,19 @@ internal static partial class Program
                     "Screen navigation releases the outgoing frame: " + destination);
             }
 
+            foreach (var destination in new[] { "Biblioteca", "Perfil", "Ajustes" })
+            {
+                await (Task)typeof(ControllerWindow).GetMethod("GoCoreAsync", flags)!.Invoke(window, [destination, false])!;
+                await Task.Delay(45);
+            }
+            await Task.Delay(650);
+            Check(transitionSurface.Opacity == 1 && !transitionSurface.HasAnimatedProperties
+                && outgoingTransition.Source is null && outgoingTransition.Visibility == Visibility.Collapsed,
+                "Rapid navigation cancels stale exits and leaves the latest page fully visible");
+            typeof(ControllerWindow).GetField("_reducedMotion", flags)!.SetValue(window, true);
+            await (Task)typeof(ControllerWindow).GetMethod("GoCoreAsync", flags)!.Invoke(window, ["Perfil", false])!;
+            Check(transitionSurface.Opacity == 1 && !transitionSurface.HasAnimatedProperties && outgoingTransition.Source is null,
+                "Reduced motion switches pages immediately without retaining an outgoing frame");
         }
         catch
         {
