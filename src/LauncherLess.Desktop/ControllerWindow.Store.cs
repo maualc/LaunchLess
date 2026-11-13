@@ -376,12 +376,38 @@ public sealed partial class ControllerWindow
         }
         AddControllerStoreStoreTabs(snapshot);
         if (!IsControllerStoreListing)
+        {
             RenderControllerStoreHome(snapshot);
+            SyncControllerStoreHomePreview(restoreFocusKey);
+        }
         else RenderControllerStoreListing(snapshot);
         UpdateControllerStorePreview(_storePreviewItem);
         _storeReturnFocusKey = restoreFocusKey;
         _storeReturnShelfKey = restoreShelfKey;
         RestoreControllerStoreFocus();
+    }
+
+    private void SyncControllerStoreHomePreview(string focusKey)
+    {
+        var focusedCard = _storeItemFocusKeys.FirstOrDefault(entry =>
+            string.Equals(entry.Value, focusKey, StringComparison.OrdinalIgnoreCase)).Key;
+        if (focusedCard is not null)
+        {
+            var focusedOfferKey = focusedCard.Tag?.ToString();
+            if (!string.IsNullOrWhiteSpace(focusedOfferKey))
+                _storePreviewItem = _storeSnapshot?.All.FirstOrDefault(item =>
+                    item.OfferKey.Equals(focusedOfferKey, StringComparison.OrdinalIgnoreCase));
+            return;
+        }
+
+        // The default focus is the store selector. The preview should still match
+        // the first game presented in the editorial shelves, not catalogue order.
+        if (!focusKey.StartsWith("store:store:", StringComparison.OrdinalIgnoreCase)) return;
+        var firstCard = _storeCarouselRows.FirstOrDefault()?.Cards.FirstOrDefault();
+        var firstOfferKey = firstCard?.Tag?.ToString();
+        if (string.IsNullOrWhiteSpace(firstOfferKey)) return;
+        _storePreviewItem = _storeSnapshot?.All.FirstOrDefault(item =>
+            item.OfferKey.Equals(firstOfferKey, StringComparison.OrdinalIgnoreCase));
     }
 
     private void AddControllerStoreStoreTabs(ControllerStoreSnapshot snapshot)
@@ -733,8 +759,8 @@ public sealed partial class ControllerWindow
         content.Children.Add(titleRow);
         var priceRow = new Grid { Margin = new Thickness(0, 3, 0, 0) };
         priceRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        priceRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         priceRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        priceRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var currentPrice = new TextBlock
         {
             Text = price,
@@ -760,13 +786,14 @@ public sealed partial class ControllerWindow
                 VerticalAlignment = VerticalAlignment.Center
             };
             oldPriceText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-            Grid.SetColumn(oldPriceText, 1);
+            oldPriceText.HorizontalAlignment = HorizontalAlignment.Right;
+            Grid.SetColumn(oldPriceText, 2);
             priceRow.Children.Add(oldPriceText);
         }
         var discount = new TextBlock { Text = StoreDiscountText(item.Offer), FontSize = 14,
             FontWeight = FontWeights.Bold, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         discount.SetResourceReference(TextBlock.ForegroundProperty, "OfferDiscountBrush");
-        Grid.SetColumn(discount, 2); priceRow.Children.Add(discount);
+        Grid.SetColumn(discount, 1); priceRow.Children.Add(discount);
         content.Children.Add(priceRow);
         band.Child = content;
         Grid.SetRow(band, 1);
