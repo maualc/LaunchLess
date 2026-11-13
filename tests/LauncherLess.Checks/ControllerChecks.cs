@@ -1180,7 +1180,8 @@ internal static partial class Program
         vm.SelectedAchievements.Add(sampleAchievement); vm.VisibleAchievements.Add(sampleAchievement); window.UpdateLayout(); await Task.Delay(150);
         Check((bool)typeof(ControllerWindow).GetField("_achievementPage", flags)!.GetValue(window)! && typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window) is null,
             "Los logros ocupan una pantalla del modo mando sin abrir un modal");
-        Check(ControllerDescendants(window).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text.Contains(LocalizationService.Translate("Gold") + "  1 / 1")), "Los trofeos cuentan únicamente las categorías verificadas del proveedor");
+        Check(ControllerDescendants(window).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == LauncherLess.Desktop.Presentation.ConsoleTrophies.GradeLabel("Gold"))
+            && LauncherLess.Desktop.Presentation.ConsoleTrophies.Grade(sampleAchievement) == "", "Console no inventa una categoría cuando el proveedor no expone porcentaje de rareza");
         var detailImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); detailImage.Render(window);
         var detailEncoder = new PngBitmapEncoder(); detailEncoder.Frames.Add(BitmapFrame.Create(detailImage)); using (var detailFile = File.Create(Path.Combine(output, "achievement-detail.png"))) detailEncoder.Save(detailFile);
         typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null);

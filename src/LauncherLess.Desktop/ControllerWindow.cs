@@ -241,7 +241,7 @@ public sealed partial class ControllerWindow : Window
         _input.Sampled += StorefrontSampled;
         PreviewKeyDown += KeyInput;
         PreviewMouseMove += (_, _) => Mouse.OverrideCursor = null;
-        SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas" or "Perfil" or "Ajustes"))) Render(); };
+        SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas" or "Perfil" or "Ajustes" or "Logros"))) Render(); };
         Activated += async (_, _) =>
         {
             await Safe(async () =>
@@ -1534,6 +1534,7 @@ public sealed partial class ControllerWindow : Window
     {
         if (_modal?.Tag is string modalTag && modalTag is "console-quick-menu" or "console-profile-switcher")
         { BackQuickMenu(); return; }
+        if (_modal?.Tag is "rare-trophy-detail") { CloseRareTrophy(); return; }
         if (_modal is not null) { Dismiss(); return; }
         if (_screen == "Descargas" && _downloadSelectorOpen) { CloseConsoleDownloadSelection(); return; }
         if (_screen == "Ajustes" && BackSettings()) return;

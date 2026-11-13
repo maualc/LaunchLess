@@ -4633,4 +4633,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ConsoleProfileAchievementsDescription" xml:space="preserve"><value>Achievements will appear when available for this profile.</value></data>
   <data name="ConsoleKeyboardSpace" xml:space="preserve"><value>Space</value></data>
   <data name="ConsoleKeyboardBackspace" xml:space="preserve"><value>Delete character</value></data>
+  <data name="T_9ebe147df39ab3dc7e51" xml:space="preserve"><value>Your rarest achievements</value></data>
+  <data name="T_4b631ca47b82adf2e0f8" xml:space="preserve"><value>Achievements without rarity have no category.</value></data>
+  <data name="T_2cd57ffcea5003e57185" xml:space="preserve"><value>Your unlocked achievements with known rarity will appear here.</value></data>
 </root>

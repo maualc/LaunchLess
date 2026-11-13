@@ -2,6 +2,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -579,13 +580,6 @@ public sealed partial class ControllerWindow
         progressLabel.SetBinding(TextBlock.TextProperty, new Binding("SelectedAchievementProgressLabel"));
         progressLabel.SetBinding(UIElement.VisibilityProperty, new Binding("SelectedAchievementProgressLabel") { Converter = hideUnavailableAchievementStatus });
         summary.Children.Add(progressLabel);
-        foreach (var (path, size) in new[] { ("SelectedPlatinumLabel", 22), ("SelectedOfficialAwardLabel", 18) })
-        {
-            var label = Text("", size); label.Margin = new Thickness(0, 0, 0, 6);
-            label.SetBinding(TextBlock.TextProperty, new Binding(path));
-            label.SetBinding(UIElement.VisibilityProperty, new Binding(path) { Converter = hideUnavailableAchievementStatus });
-            summary.Children.Add(label);
-        }
         var progress = new ProgressBar { Maximum = 1, Height = 6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) };
         progress.SetBinding(ProgressBar.ValueProperty, new Binding("SelectedAchievementProgress") { Mode = BindingMode.OneWay });
         var progressRow = new Grid { Margin = new Thickness(0, 0, 0, 12) };
@@ -599,17 +593,33 @@ public sealed partial class ControllerWindow
             if (args.PropertyName is nameof(MainViewModel.HasVerifiedAchievementProgress) or nameof(MainViewModel.SelectedAchievementProgress)) UpdateProgressVisibility();
         };
         _vm.PropertyChanged += summaryChanged; _unwire.Add(() => _vm.PropertyChanged -= summaryChanged); UpdateProgressVisibility();
-        var tiers = new WrapPanel(); summary.Children.Add(tiers); panel.Children.Add(summary);
+        var tiers = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24, 0, 0, 16) };
+        var header = new Grid();
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
+        var labels = new StackPanel();
+        summary.Children.Remove(count); summary.Children.Remove(progressLabel);
+        labels.Children.Add(count); labels.Children.Add(progressLabel); header.Children.Add(labels);
+        var officialAward = Text("", 16); officialAward.Margin = new Thickness(0, 0, 0, 6);
+        officialAward.SetBinding(TextBlock.TextProperty, new Binding("SelectedOfficialAwardLabel"));
+        officialAward.SetBinding(UIElement.VisibilityProperty, new Binding("SelectedOfficialAwardLabel") { Converter = hideUnavailableAchievementStatus });
+        labels.Children.Add(officialAward);
+        Grid.SetColumn(tiers, 1); header.Children.Add(tiers); summary.Children.Insert(0, header); panel.Children.Add(summary);
         void Refresh()
         {
             tiers.Children.Clear();
-            foreach (var tier in new[] { ("Platinum", "Platinum", "#F2F2F2"), ("Gold", "Gold", "#D4AF37"), ("Silver", "Silver", "#C0C0C0"), ("Bronze", "Bronze", "#CD7F32") })
+            foreach (var grade in new[] { "Platinum", "Gold", "Silver", "Bronze" })
             {
-                var known = _vm.SelectedAchievements.Where(a => a.IsVerified && string.Equals(a.Tier, tier.Item1, StringComparison.OrdinalIgnoreCase)).ToArray();
-                if (known.Length == 0) continue;
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 28, 8) };
-                var icon = ControllerIcons.Create("Logros", 28); icon.Stroke = (Brush)new BrushConverter().ConvertFromString(tier.Item3)!;
-                row.Children.Add(icon); row.Children.Add(new TextBlock { Text = $"  {LocalizationService.Translate(tier.Item2)}  {known.Count(a => a.IsUnlocked)} / {known.Length}", FontSize = 21 }); tiers.Children.Add(row);
+                var known = _vm.SelectedAchievements.Where(a => a.IsVerified && ConsoleTrophies.Grade(a) == grade).ToArray();
+                var unlocked = grade == "Platinum" ? (_vm.HasVerifiedAchievementProgress && _vm.SelectedAchievementProgress >= 1 ? 1 : 0) : known.Count(a => a.IsUnlocked);
+                var total = grade == "Platinum" ? (_vm.SelectedAchievements.Any(a => a.IsVerified) ? 1 : 0) : known.Length;
+                var row = new StackPanel { Margin = new Thickness(0, 0, 26, 4) };
+                var number = new StackPanel { Orientation = Orientation.Horizontal };
+                var icon = ControllerIcons.Create("Logros", 27); icon.Stroke = TrophyBrush(grade);
+                number.Children.Add(icon); number.Children.Add(new TextBlock { Text = $"  {unlocked} / {total}", FontSize = 23 }); row.Children.Add(number);
+                var label = RawText(ConsoleTrophies.GradeLabel(grade), 14); label.Margin = new Thickness(0, 5, 0, 0); label.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); row.Children.Add(label);
+                AutomationProperties.SetName(row, ConsoleTrophies.GradeLabel(grade) + $" {unlocked} / {total}");
+                tiers.Children.Add(row);
             }
         }
 
@@ -659,19 +669,19 @@ public sealed partial class ControllerWindow
         <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                       xmlns:p="clr-namespace:LauncherLess.Desktop.Presentation;assembly=LauncherLess">
-          <DataTemplate.Resources><p:FileImageConverter x:Key="Artwork" /></DataTemplate.Resources>
-          <Grid Margin="12,14">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="80"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <DataTemplate.Resources><p:FileImageConverter x:Key="Artwork" /><p:ConsoleTrophyGradeConverter x:Key="Grade" /></DataTemplate.Resources>
+          <Grid Margin="12,10">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="80"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
             <Grid Width="64" Height="64" VerticalAlignment="Top" Margin="0,0,16,0">
               <Border Background="{DynamicResource RaisedBrush}" CornerRadius="5"/>
               <Path Data="M7,2 H17 V9 C17,16 7,16 7,9 Z M7,4 H2 V7 C2,11 5,12 8,12 M17,4 H22 V7 C22,11 19,12 16,12 M12,14 V20 M7,22 H17"
                     Width="34" Height="34" Stretch="Uniform" StrokeThickness="1.6">
                 <Path.Style><Style TargetType="Path"><Setter Property="Stroke" Value="{DynamicResource MutedBrush}"/>
                   <Style.Triggers>
-                    <DataTrigger Binding="{Binding Tier}" Value="Gold"><Setter Property="Stroke" Value="#D4AF37"/></DataTrigger>
-                    <DataTrigger Binding="{Binding Tier}" Value="Silver"><Setter Property="Stroke" Value="#C0C0C0"/></DataTrigger>
-                    <DataTrigger Binding="{Binding Tier}" Value="Bronze"><Setter Property="Stroke" Value="#CD7F32"/></DataTrigger>
-                    <DataTrigger Binding="{Binding Tier}" Value="Platinum"><Setter Property="Stroke" Value="#F2F2F2"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Converter={StaticResource Grade}}" Value="Gold"><Setter Property="Stroke" Value="#D4AF37"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Converter={StaticResource Grade}}" Value="Silver"><Setter Property="Stroke" Value="#C0C0C0"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Converter={StaticResource Grade}}" Value="Bronze"><Setter Property="Stroke" Value="#CD7F32"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Converter={StaticResource Grade}}" Value="Platinum"><Setter Property="Stroke" Value="#F2F2F2"/></DataTrigger>
                   </Style.Triggers>
                 </Style></Path.Style>
               </Path>
@@ -679,10 +689,14 @@ public sealed partial class ControllerWindow
             </Grid>
             <StackPanel Grid.Column="1">
               <TextBlock Text="{Binding Name}" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap"/>
-              <TextBlock Text="{Binding Description}" FontSize="19" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,5,0,0"/>
-              <TextBlock Text="{Binding StateLabel}" FontSize="17" Foreground="{DynamicResource AccentBrush}" Margin="0,8,0,0"/>
-              <TextBlock Text="{Binding DetailLabel}" FontSize="16" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+              <WrapPanel Margin="0,5,16,0">
+                <TextBlock Text="{Binding StateLabel}" FontSize="17" Foreground="{DynamicResource AccentBrush}" Margin="0,0,14,0"/>
+                <TextBlock Text="{Binding UnlockedAtLabel}" FontSize="17" Foreground="{DynamicResource MutedBrush}"/>
+              </WrapPanel>
+              <TextBlock Text="{Binding Converter={StaticResource Grade}, ConverterParameter=label}" FontSize="16" Foreground="{DynamicResource MutedBrush}"/>
+
             </StackPanel>
+            <TextBlock Grid.Column="2" Text="{Binding Description}" FontSize="19" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="24,0,8,0"/>
           </Grid>
         </DataTemplate>
         """);
@@ -690,6 +704,8 @@ public sealed partial class ControllerWindow
     private int _trophyRenderGeneration;
     private Game[]? _trophyLibraryGames;
     private Dictionary<long, (int Unlocked, int Total, double Percent)>? _trophyLibraryProgress;
+    private IReadOnlyList<ConsoleTrophyEntry>? _consoleTrophyEntries;
+    private Dictionary<long, (int Unlocked, int Total, double Percent)> _trophyCardCopies = [];
     private int _trophyPagingFocus;
     private long? _focusedTrophyGame;
     private bool _achievementFromTrophyLibrary;
@@ -698,7 +714,7 @@ public sealed partial class ControllerWindow
     private sealed class TrophyGridHeightConverter : IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture)
-            => Math.Max(160, (value is double height ? height : 440) - 200);
+            => Math.Max(160, (value is double height ? height : 440) - 132);
         public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) => Binding.DoNothing;
     }
 
@@ -723,7 +739,6 @@ public sealed partial class ControllerWindow
     {
         var generation = ++_trophyRenderGeneration;
         _body.Children.Add(Text("Tus trofeos", 36));
-        BoundText(_body, "Profile.AchievementCountLabel", 24);
         var gamesPanel = new StackPanel(); _body.Children.Add(gamesPanel);
         try
         {
@@ -731,27 +746,29 @@ public sealed partial class ControllerWindow
             var games = _trophyLibraryGames;
             if (games is null)
             {
+                var entries = await _store.GetConsoleTrophiesAsync();
+                if (_closed || _screen != "Logros" || generation != _trophyRenderGeneration) return;
+                Dictionary<long, (int Unlocked, int Total, double Percent)> cardCopies = [];
                 games = await Task.Run(async () =>
                 {
                     var library = (await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId)).Where(game => !game.IsHidden).ToArray();
                     var summaries = await _vm.AchievementReads.GetCardSummariesAsync();
+                    cardCopies = summaries;
                     foreach (var game in library)
                     {
                         if (_closed || generation != _trophyRenderGeneration || _screen != "Logros") return library;
-                        var best = (Unlocked: 0, Total: 0, Percent: -1d);
-                        foreach (var copy in game.Copies.Where(copy => copy.Store is "Steam" or "Epic"))
-                        {
-                            if (_closed || generation != _trophyRenderGeneration || _screen != "Logros") return library;
-                            var summary = summaries.GetValueOrDefault(copy.Id, (Unlocked: 0, Total: 0, Percent: -1d));
-                            if (summary.Percent > best.Percent || best.Total == 0) best = summary;
-                        }
-                        progressByGame[game.Id] = best;
+                        progressByGame[game.Id] = game.Copies.Where(copy => copy.Store is "Steam" or "Epic")
+                            .Select(copy => summaries.GetValueOrDefault(copy.Id, (Unlocked: 0, Total: 0, Percent: -1d)))
+                            .OrderByDescending(summary => summary.Percent).ThenByDescending(summary => summary.Total)
+                            .FirstOrDefault((Unlocked: 0, Total: 0, Percent: -1d));
                     }
                     return library;
                 });
                 if (_closed || _screen != "Logros" || generation != _trophyRenderGeneration) return;
                 _trophyLibraryGames = games;
                 _trophyLibraryProgress = progressByGame;
+                _consoleTrophyEntries = entries;
+                _trophyCardCopies = cardCopies;
             }
             games = (_trophySort switch
             {
@@ -760,18 +777,33 @@ public sealed partial class ControllerWindow
                 _ => games.OrderByDescending(game => progressByGame[game.Id].Percent).ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase)
             }).ToArray();
             if (_closed || _screen != "Logros" || generation != _trophyRenderGeneration) return;
-            _page = Math.Clamp(_page, 0, Math.Max(0, (games.Length - 1) / 12));
+            var pageCount = ConsoleTrophies.PageCount(games.Length);
+            _page = Math.Clamp(_page, 0, pageCount - 1);
             _bodyScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
-            var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3, Rows = 4,
-                Height = Math.Max(240, _contentHost.ActualHeight - 200), Margin = new Thickness(0, 0, 0, 6) };
-            grid.SetBinding(HeightProperty, new Binding(nameof(ActualHeight)) { Source = _contentHost, Converter = new TrophyGridHeightConverter() });
-            gamesPanel.Children.Add(grid);
-            foreach (var game in games.Skip(_page * 12).Take(12))
+            var page = new Grid { Margin = new Thickness(0, 12, 0, 6) };
+            page.SetBinding(HeightProperty, new Binding(nameof(ActualHeight)) { Source = _contentHost, Converter = new TrophyGridHeightConverter() });
+            var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = _page == 0 ? 2 : 3, Rows = 4 };
+            var entriesByCopy = (_consoleTrophyEntries ?? []).GroupBy(entry => entry.CopyId).ToDictionary(group => group.Key, group => group.ToArray());
+            if (_page == 0)
             {
+                page.ColumnDefinitions.Add(new ColumnDefinition());
+                page.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
+                page.Children.Add(CreateTrophyOverview(games, progressByGame));
+                Grid.SetColumn(grid, 1);
+            }
+            page.Children.Add(grid); gamesPanel.Children.Add(page);
+            foreach (var game in games.Skip(ConsoleTrophies.PageOffset(_page)).Take(ConsoleTrophies.PageSize(_page)))
+            {
+                var compact = ActualHeight < 850;
+                var bestCopy = game.Copies.Where(copy => entriesByCopy.ContainsKey(copy.Id))
+                    .OrderByDescending(copy => _trophyCardCopies.GetValueOrDefault(copy.Id, (Unlocked: 0, Total: 0, Percent: -1d)).Percent)
+                    .ThenByDescending(copy => _trophyCardCopies.GetValueOrDefault(copy.Id).Total).ThenBy(copy => copy.Id).FirstOrDefault();
                 var button = RawButton(game.Title + " · " + LocalizationService.Translate("Ver logros"), () =>
                 {
                     _focusedTrophyGame = game.Id;
                     _achievementFromTrophyLibrary = true;
+                    _achievementFromHome = false;
+                    _achievementCopyId = bestCopy?.Id;
                     _detail = game;
                     _achievementPage = true;
                     _vm.SelectLibraryGameCommand.Execute(game);
@@ -780,7 +812,8 @@ public sealed partial class ControllerWindow
                 LauncherLess.Desktop.Presentation.ConsoleComponents.StyleCardButton(button, UsesModernConsolePresentation);
                 button.Tag = game.Id;
                 button.GotKeyboardFocus += (_, _) => { _trophyPagingFocus = 0; _focusedTrophyGame = game.Id; };
-                button.Padding = new Thickness(8);
+                button.Padding = new Thickness(compact ? 5 : 8);
+                if (compact) button.Margin = new Thickness(0, 0, 12, 6);
                 button.BorderThickness = new Thickness(1);
                 button.SetResourceReference(BorderBrushProperty, "LineBrush");
                 button.ClipToBounds = true;
@@ -801,7 +834,7 @@ public sealed partial class ControllerWindow
                 {
                     var trophy = new Image
                     {
-                        Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Assets/Brand/platinum-trophy.png")),
+                        Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/LauncherLess;component/Assets/Brand/platinum-trophy.png")),
                         Width = Width >= 1400 ? 78 : 56,
                         Margin = new Thickness(10, 0, 0, 0),
                         Stretch = Stretch.Uniform,
@@ -810,15 +843,26 @@ public sealed partial class ControllerWindow
                     DockPanel.SetDock(trophy, Dock.Right);
                     heading.Children.Add(trophy);
                 }
-                heading.Children.Add(new TextBlock { Text = game.Title, FontSize = Width >= 1400 ? 21 : 17,
-                    VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis });
+                var details = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                details.Children.Add(new TextBlock { Text = game.Title, FontSize = compact ? 17 : 21,
+                    TextWrapping = compact ? TextWrapping.NoWrap : TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = compact ? 24 : 56 });
+                if (bestCopy is not null)
+                {
+                    if (!compact)
+                    {
+                        var provider = RawText(bestCopy.Store, 13); provider.Margin = new Thickness(0, 4, 0, 0);
+                        provider.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); details.Children.Add(provider);
+                    }
+                    details.Children.Add(CreateTrophyGradeCounts(entriesByCopy[bestCopy.Id].Select(entry => entry.Achievement).ToArray(), compact ? 12 : 14, false));
+                }
+                heading.Children.Add(details);
                 content.Children.Add(heading);
                 var footer = new StackPanel { Margin = new Thickness(0, 5, 0, 0) };
                 var progress = new ProgressBar { Minimum = 0, Maximum = 100, Value = Math.Max(0, stats.Percent), Height = 4 };
                 progress.SetResourceReference(ForegroundProperty, "AccentBrush"); footer.Children.Add(progress);
-                footer.Children.Add(new TextBlock { Text = stats.Percent >= 0
+                footer.Children.Add(new TextBlock { Text = (compact && bestCopy is not null ? bestCopy.Store + " · " : "") + (stats.Percent >= 0
                     ? $"{stats.Unlocked} / {stats.Total} · {stats.Percent:0}%"
-                    : $"{stats.Unlocked} / {stats.Total} · " + LocalizationService.Translate("Progreso incompleto"), FontSize = 15 });
+                    : $"{stats.Unlocked} / {stats.Total} · " + LocalizationService.Translate("Progreso incompleto")), FontSize = compact ? 12 : 15 });
                 Grid.SetRow(footer, 1); content.Children.Add(footer);
                 button.Content = content; button.HorizontalContentAlignment = HorizontalAlignment.Stretch; grid.Children.Add(button);
             }
@@ -830,11 +874,12 @@ public sealed partial class ControllerWindow
                 var previous = IconButton("Página anterior", () => { _page--; _trophyPagingFocus = -1; Render(); });
                 previous.IsEnabled = _page > 0;
                 paging.Children.Add(previous);
-                var pageLabel = Text($"{_page + 1} / {Math.Max(1, (games.Length + 11) / 12)}", 19);
+                var pageLabel = Text($"{_page + 1} / {pageCount}", 19);
                 pageLabel.VerticalAlignment = VerticalAlignment.Center; pageLabel.Margin = new Thickness(8, 0, 18, 8);
                 paging.Children.Add(pageLabel);
                 var next = IconButton("Página siguiente", () => { _page++; _trophyPagingFocus = 1; Render(); });
-                next.IsEnabled = (_page + 1) * 12 < games.Length;
+                next.Tag = "trophy-next";
+                next.IsEnabled = _page + 1 < pageCount;
                 paging.Children.Add(next);
                 _libraryPager.HorizontalAlignment = HorizontalAlignment.Right;
                 _libraryPager.Children.Add(paging); _libraryPager.Visibility = Visibility.Visible;

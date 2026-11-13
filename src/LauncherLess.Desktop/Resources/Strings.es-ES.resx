@@ -4633,4 +4633,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ConsoleProfileAchievementsDescription" xml:space="preserve"><value>Los logros aparecerán cuando estén disponibles para este perfil.</value></data>
   <data name="ConsoleKeyboardSpace" xml:space="preserve"><value>Espacio</value></data>
   <data name="ConsoleKeyboardBackspace" xml:space="preserve"><value>Borrar carácter</value></data>
+  <data name="T_9ebe147df39ab3dc7e51" xml:space="preserve"><value>Tus logros más raros</value></data>
+  <data name="T_4b631ca47b82adf2e0f8" xml:space="preserve"><value>Los logros sin rareza no tienen categoría.</value></data>
+  <data name="T_2cd57ffcea5003e57185" xml:space="preserve"><value>Aquí aparecerán tus logros conseguidos con rareza conocida.</value></data>
 </root>

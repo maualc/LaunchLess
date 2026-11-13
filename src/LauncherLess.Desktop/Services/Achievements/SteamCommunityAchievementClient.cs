@@ -53,7 +53,8 @@ public sealed class SteamCommunityAchievementClient
         }
 
         var html = await ReadBoundedAsync(response.Content, MaximumPageBytes, ct);
-        return ParseAchievementPage(html, session.AccountId, appId);
+        var snapshot = ParseAchievementPage(html, session.AccountId, appId);
+        return await SteamAchievementRarity.EnrichAsync(snapshot, appId, ct);
     }
 
     private static CookieContainer BuildCookieContainer(IReadOnlyList<SteamCommunityCookie> source)

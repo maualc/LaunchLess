@@ -87,9 +87,10 @@ public sealed partial class SteamWebApiClient
 
         var progressComplete = catalogComplete && definitions.Count > 0 && definitions.All(definition => playerStates.ContainsKey(definition.ExternalId));
         var states = progressComplete ? definitions.Select(definition => playerStates[definition.ExternalId]).ToArray() : [];
-        return new AchievementSyncSnapshot(catalog,
+        var snapshot = new AchievementSyncSnapshot(catalog,
             new AchievementProgressSnapshot("Steam", appId.ToString(CultureInfo.InvariantCulture), new("Steam", steamId, steamId),
                 states, [], progressComplete, progressComplete ? "Current" : catalogStatus == "Unsupported" ? "Unsupported" : "Partial", DateTimeOffset.UtcNow));
+        return await Achievements.SteamAchievementRarity.EnrichAsync(snapshot, appId, ct, _httpClient);
     }
 
     private static string? PublicIcon(JsonElement item, string name)

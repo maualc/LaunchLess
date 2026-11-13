@@ -1,0 +1,204 @@
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using LauncherLess.Desktop;
+using LauncherLess.Desktop.Infrastructure;
+using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Models.Achievements;
+using LauncherLess.Desktop.Presentation;
+using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.ViewModels;
+
+internal static partial class Program
+{
+    private static int RunConsoleTrophyChecks()
+    {
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        try
+        {
+            LocalizationService.SetLanguage("es-ES");
+            var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
+            var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
+            app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(
+                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">"
+                + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            var task = RunConsoleTrophyChecksAsync();
+            while (!task.IsCompleted)
+            {
+                var frame = new DispatcherFrame();
+                Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                Dispatcher.PushFrame(frame);
+            }
+            task.GetAwaiter().GetResult();
+            Console.WriteLine($"PASS: {_checks} console trophy checks.");
+            return 0;
+        }
+        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        finally { app.Shutdown(); }
+    }
+
+    private static async Task RunConsoleTrophyChecksAsync()
+    {
+        var sample = new GameAchievement("a", "Achievement", "Description", null, true, DateTimeOffset.UtcNow, false, Tier: "Gold");
+        foreach (var (rarity, expected) in new (double?, string)[] { (0, "Gold"), (4.999, "Gold"), (5, "Silver"), (24.999, "Silver"), (25, "Bronze"), (100, "Bronze"), (null, ""), (-1, ""), (101, ""), (double.NaN, "") })
+            Check(ConsoleTrophies.Grade(sample with { RarityPercent = rarity }) == expected, $"Percentage classification: {rarity} -> {expected}");
+        foreach (var count in new[] { 0, 1, 8, 9, 20, 21, 32, 33 })
+        {
+            var pages = Enumerable.Range(0, ConsoleTrophies.PageCount(count)).SelectMany(page => Enumerable.Range(0, count).Skip(ConsoleTrophies.PageOffset(page)).Take(ConsoleTrophies.PageSize(page))).ToArray();
+            Check(pages.SequenceEqual(Enumerable.Range(0, count)), $"Pagination covers {count} games without omissions or repeats");
+        }
+        var raritySnapshot = new AchievementSyncSnapshot(
+            new("Steam", "100", "en-US", [new("a", null, "A", "A", "", "", null, null, false, true), new("b", null, "B", "B", "", "", null, null, false, true)], true, DateTimeOffset.UtcNow),
+            new("Steam", "100", new("Steam", "fixture", "Fixture"), [], [], true, "Current", DateTimeOffset.UtcNow));
+        var publicRequest = false;
+        using (var rarityHttp = new System.Net.Http.HttpClient(new FakeHandler((request, _) =>
+        {
+            publicRequest = request.RequestUri!.AbsolutePath.Contains("GetGlobalAchievementPercentagesForApp") && request.RequestUri.Query == "?gameid=100";
+            return Json("""{"achievementpercentages":{"achievements":[{"name":"a","percent":"4.5"},{"name":"b","percent":101}]}}""");
+        })))
+        {
+            var enriched = await LauncherLess.Desktop.Services.Achievements.SteamAchievementRarity.EnrichAsync(raritySnapshot, 100, client: rarityHttp);
+            Check(publicRequest && enriched.Catalog.Definitions[0].RarityPercent == 4.5 && enriched.Catalog.Definitions[1].RarityPercent is null,
+                "Steam reads public percentages by achievement ID and rejects values outside 0–100");
+            Check(ReferenceEquals(enriched.Progress, raritySnapshot.Progress), "Rarity enrichment preserves authoritative player progress");
+        }
+        using (var unavailableHttp = new System.Net.Http.HttpClient(new FakeHandler((_, _) => new(System.Net.HttpStatusCode.ServiceUnavailable))))
+            Check(ReferenceEquals(await LauncherLess.Desktop.Services.Achievements.SteamAchievementRarity.EnrichAsync(raritySnapshot, 100, client: unavailableHttp), raritySnapshot), "Unavailable rarity does not block achievement synchronization");
+        using var library = new TemporaryLibrary(); await library.Store.InitializeAsync();
+        await library.Store.SetPreferenceAsync("console.entryAnimation", "false");
+        await library.Store.SetPreferenceAsync("ui.language", "es-ES");
+        await library.SqlAsync("""
+            WITH RECURSIVE n(Id) AS (SELECT 1 UNION ALL SELECT Id+1 FROM n WHERE Id<23)
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) SELECT Id,'Juego de prueba '||printf('%02d',Id),'Windows','','2026-01-01' FROM n;
+            INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) SELECT Id,Id,'Steam',CAST(Id AS TEXT),'' FROM Games;
+            INSERT INTO Preferences(Key,Value) SELECT 'controller.override.Steam.'||Id,'Full' FROM Games;
+            """);
+        var account = new AchievementAccount("Steam", "console-fixture", "Fixture");
+        await library.Store.EnsureAchievementAccountAsync(account);
+        var now = DateTimeOffset.UtcNow;
+        for (var game = 1; game <= 23; game++)
+        {
+            var definitions = Enumerable.Range(0, 16).Select(i => new AchievementDefinition(i.ToString(), null,
+                "Logro " + i, "Logro " + i, "Descripción del desafío para comprobar el espacio disponible.", "Descripción del desafío para comprobar el espacio disponible.",
+                null, null, i == 15, true, Tier: "Gold", RarityPercent: i == 14 ? null : i * 6d)).ToArray();
+            var states = definitions.Select((definition, i) => new AchievementPlayerState(definition.ExternalId, null,
+                i < Math.Max(1, 17 - game) ? AchievementState.Unlocked : AchievementState.Locked, null, null, i < Math.Max(1, 17 - game) ? now.AddDays(-i) : null)).ToArray();
+            var snapshot = new AchievementSyncSnapshot(new("Steam", game.ToString(), "es-ES", definitions, true, now),
+                new("Steam", game.ToString(), account, states, [], true, "Current", now));
+            await library.Store.SaveAchievementSnapshotAsync(snapshot);
+            if (game == 1)
+            {
+                await library.Store.SaveAchievementSnapshotAsync(snapshot with { Catalog = snapshot.Catalog with { Definitions = definitions.Select(item => item with { RarityPercent = null }).ToArray() } });
+                Check((await library.Store.GetAchievementViewAsync(1)).Achievements.Single(item => item.ExternalId == "0").RarityPercent == 0,
+                    "A later missing rarity response retains a cached zero-percent achievement");
+            }
+        }
+        var data = await library.Store.GetConsoleTrophiesAsync();
+        Check(data.Count == 23 * 16 && data.All(entry => entry.Achievement.IsVerified), "Bulk overview loads the current catalog");
+        Check(data.Any(entry => entry.Achievement.Name == "Logro oculto" && entry.Achievement.IconUrl is null), "Locked secrets remain concealed");
+        var other = account with { ExternalAccountId = "second-fixture" };
+        await library.Store.EnsureAchievementAccountAsync(other);
+        Check((await library.Store.GetConsoleTrophiesAsync()).All(entry => !entry.Achievement.IsUnlocked), "Account selection excludes another player's unlocks");
+        await library.Store.EnsureAchievementAccountAsync(account);
+
+        using var http = new System.Net.Http.HttpClient(new FakeHandler((_, _) => Json("{}")));
+        using var steam = new SteamWebApiClient(http);
+        var vm = new MainViewModel(library.Store, new GameLaunchService(library.Store), new SteamIntegrationService(library.Store, steam), new SteamCredentialStore(library.Store), library.DatabasePath);
+        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { });
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var output = Path.GetFullPath("artifacts/console-trophies"); Directory.CreateDirectory(output);
+        void Call(string method, params object[] args) => typeof(ControllerWindow).GetMethods(flags).Single(info => info.Name == method && info.GetParameters().Length == args.Length).Invoke(window, args);
+        IEnumerable<T> Find<T>() => ControllerDescendants(window).OfType<T>();
+        UniformGrid GameGrid() => Find<UniformGrid>().Single(grid => grid.Rows == 4);
+        void Capture(string name)
+        {
+            window.UpdateLayout();
+            var bitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); bitmap.Render(window);
+            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var file = File.Create(Path.Combine(output, name + ".png")); encoder.Save(file);
+        }
+        try
+        {
+            window.Show(); await Task.Delay(400); Call("Dismiss");
+            window.WindowState = WindowState.Normal; window.Width = 1920; window.Height = 1080;
+            Call("Go", "Logros");
+            await WaitUntilAsync(() => Task.FromResult(Find<UniformGrid>().Any(grid => grid.Rows == 4 && grid.Children.Count == 8)), TimeSpan.FromSeconds(15));
+            await Task.Delay(200);
+            window.UpdateLayout();
+            Check(GameGrid().Columns == 2 && Find<FrameworkElement>().Any(e => Equals(e.Tag, "trophy-overview")), "First page reserves a summary column and eight games");
+            var rare = Find<Button>().Where(button => button.Tag is string tag && tag.StartsWith("rare-trophy-")).ToArray();
+            Check(rare.Length == 12, "Rarest earned achievements expose twelve selectable buttons");
+            var overview = Find<FrameworkElement>().Single(e => Equals(e.Tag, "trophy-overview"));
+            Check(overview.ActualHeight > 300 && rare.All(button => button.ActualHeight > 48), "Overview icons retain usable controller targets");
+            Capture("overview-1920");
+            rare[0].Focus(); rare[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(Find<FrameworkElement>().Any(e => Equals(e.Tag, "rare-trophy-detail")), "Selecting a rare achievement opens its detail");
+            if ((bool)typeof(ControllerWindow).GetProperty("MotionEnabled", flags)!.GetValue(window)!)
+            {
+                await Task.Delay(30);
+                var animatedOverlay = Find<Grid>().Single(grid => Equals(grid.Tag, "rare-trophy-detail"));
+                Check(System.Windows.DependencyPropertyHelper.GetValueSource(animatedOverlay, UIElement.OpacityProperty).IsAnimated,
+                    "Opening an achievement starts its fade transition");
+            }
+            await Task.Delay(350); Capture("rare-detail-1920");
+            Call("Back"); await Task.Delay(220);
+            Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, rare[0]), "Closing the detail restores the originating icon focus");
+            foreach (var expected in new[] { 12, 3 })
+            {
+                Find<Button>().Single(button => Equals(button.Tag, "trophy-next")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Task.Delay(120); window.UpdateLayout();
+                Check(GameGrid().Columns == 3 && GameGrid().Children.Count == expected, "Subsequent pages hold twelve games and the final remainder");
+            }
+            Check(!Find<Button>().Single(button => Equals(button.Tag, "trophy-next")).IsEnabled, "Last page disables the next arrow");
+            Capture("page-three-1920");
+            typeof(ControllerWindow).GetField("_page", flags)!.SetValue(window, 0); Call("Render"); await Task.Delay(120);
+            window.Width = 1280; window.Height = 720; window.UpdateLayout(); await Task.Delay(120); Capture("overview-1280");
+            var smallRare = Find<Button>().Where(button => button.Tag is string tag && tag.StartsWith("rare-trophy-")).ToArray();
+            Check(smallRare.Length == 12 && smallRare.All(button => button.ActualWidth > 40 && button.ActualHeight > 32), "720p retains all twelve selectable rare icons");
+            var viewport = (FrameworkElement)typeof(ControllerWindow).GetField("_bodyScroll", flags)!.GetValue(window)!;
+            Check(smallRare.All(button => button.TransformToAncestor(viewport).TransformBounds(new Rect(button.RenderSize)).Bottom <= viewport.ActualHeight + 1),
+                "All twelve rare icons fit inside the 720p viewport without clipping");
+            Check(GameGrid().Children.OfType<Button>().All(button => ControllerDescendants(button).OfType<TextBlock>()
+                .Any(text => text.Text.StartsWith("Juego de prueba") && text.ActualHeight >= 18 && text.TransformToAncestor(button).TransformBounds(new Rect(text.RenderSize)).Top >= 0)),
+                "All eight 720p cards retain a visible game title");
+            window.Width = 1920; window.Height = 1080;
+            window.UpdateLayout(); await Task.Delay(160);
+            var firstGame = GameGrid().Children.OfType<Button>().First(); firstGame.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if ((bool)typeof(ControllerWindow).GetProperty("MotionEnabled", flags)!.GetValue(window)!)
+            {
+                await Task.Delay(30);
+                var body = (Panel)typeof(ControllerWindow).GetField("_body", flags)!.GetValue(window)!;
+                await WaitUntilAsync(() => Task.FromResult(System.Windows.DependencyPropertyHelper.GetValueSource(body.Children[0], UIElement.OpacityProperty).IsAnimated), TimeSpan.FromSeconds(2));
+                Check(System.Windows.DependencyPropertyHelper.GetValueSource(body.Children[0], UIElement.OpacityProperty).IsAnimated,
+                    "Entering a game's achievements starts its page transition");
+            }
+            await Task.Delay(500); window.UpdateLayout(); Capture("game-achievements-1920");
+            var list = Find<ListBox>().Single(box => box.ItemsSource == vm.VisibleAchievements);
+            Check(list.Items.Count == 16, "Game detail reads the selected game's achievement list");
+            var row = ControllerDescendants(list).OfType<Grid>().First(grid => grid.ColumnDefinitions.Count == 3);
+            Check(row.ActualHeight < 120 && ControllerDescendants(row).OfType<TextBlock>().Any(text => Grid.GetColumn(text) == 2 && text.Text.Contains("Descripción")), "Compact rows place the description beside the title and state");
+            typeof(ControllerWindow).GetField("_reducedMotion", flags)!.SetValue(window, true);
+            Call("Back"); await Task.Delay(150);
+            var noMotionRare = Find<Button>().First(button => button.Tag is string tag && tag.StartsWith("rare-trophy-"));
+            noMotionRare.Focus(); noMotionRare.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var overlay = Find<Grid>().Single(grid => Equals(grid.Tag, "rare-trophy-detail"));
+            Check(!System.Windows.DependencyPropertyHelper.GetValueSource(overlay, UIElement.OpacityProperty).IsAnimated, "Reduced motion opens achievements without animation clocks");
+            Call("Back"); Check(!Find<Grid>().Any(grid => Equals(grid.Tag, "rare-trophy-detail")), "Reduced motion closes the detail immediately");
+        }
+        catch
+        {
+            Console.Error.WriteLine("Screen=" + typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window));
+            Console.Error.WriteLine(string.Join(" | ", Find<TextBlock>().Select(text => text.Text).TakeLast(35)));
+            Capture("failure");
+            throw;
+        }
+        finally { window.Close(); vm.Dispose(); }
+    }
+}

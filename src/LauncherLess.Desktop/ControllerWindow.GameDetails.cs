@@ -1155,7 +1155,7 @@ public sealed partial class ControllerWindow
         StyleToolbar(filter.Row, DownloadFilterIcon()); toolbar.Children.Add(filter.Row);
         AddTrophySummary(panel, toolbar);
         panel.Children.Add(controls);
-        var list = new ListBox { FontSize = 22, ItemsSource = _vm.VisibleAchievements, ItemTemplate = AchievementRowTemplate() };
+        var list = new ListBox { FontSize = 22, HorizontalContentAlignment = HorizontalAlignment.Stretch, ItemsSource = _vm.VisibleAchievements, ItemTemplate = AchievementRowTemplate() };
         ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
         ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleAchievementList(list, UsesModernConsolePresentation);
@@ -1165,6 +1165,7 @@ public sealed partial class ControllerWindow
         _unwire.Add(() => _vm.VisibleAchievements.CollectionChanged -= visibleChanged);
         panel.Children.Add(list);
         _body.Children.Add(panel);
+        AnimateTrophyEntrance(panel, false);
         FocusFirst(panel);
         ScheduleAccessibilityAppearance();
     }

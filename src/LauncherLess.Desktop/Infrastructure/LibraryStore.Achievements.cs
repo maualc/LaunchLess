@@ -448,7 +448,7 @@ public sealed partial class LibraryStore
                     LockedDescription=excluded.LockedDescription,UnlockedDescription=excluded.UnlockedDescription,
                     LockedIconUrl=excluded.LockedIconUrl,UnlockedIconUrl=excluded.UnlockedIconUrl,IsSecret=excluded.IsSecret,
                     IsBase=excluded.IsBase,ExperiencePoints=excluded.ExperiencePoints,Tier=excluded.Tier,
-                    RarityPercent=excluded.RarityPercent,ScoreValue=excluded.ScoreValue,ScoreUnit=excluded.ScoreUnit,IsActive=1;
+                    RarityPercent=COALESCE(excluded.RarityPercent,AchievementDefinitions.RarityPercent),ScoreValue=excluded.ScoreValue,ScoreUnit=excluded.ScoreUnit,IsActive=1;
                 """, ("$catalog", catalogId), ("$external", definition.ExternalId), ("$set", definition.SetId ?? ""),
                 ("$locked", definition.LockedName), ("$unlocked", definition.UnlockedName),
                 ("$lockedDescription", definition.LockedDescription), ("$unlockedDescription", definition.UnlockedDescription),
