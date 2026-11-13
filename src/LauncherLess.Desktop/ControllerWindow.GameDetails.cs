@@ -1149,6 +1149,12 @@ public sealed partial class ControllerWindow
         ClearBindings();
         _consoleFocus.Visibility = Visibility.Collapsed;
         _body.Children.Clear();
+        _bodyScroll.Visibility = Visibility.Collapsed;
+        _achievementSurface.Children.Clear();
+        _achievementSurface.RowDefinitions.Clear();
+        _achievementSurface.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _achievementSurface.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        _achievementSurface.Visibility = Visibility.Visible;
         var game = _detail!;
         _vm.SelectedGame = game;
         var available = game.SourceCopies.Where(copy => copy.Store is "Steam" or "Epic").ToArray();
@@ -1249,9 +1255,10 @@ public sealed partial class ControllerWindow
         // Reserve room inside the list viewport for the external focus outline on all edges.
         list.Padding = new Thickness(FocusOutlineExtent);
         Grid.SetIsSharedSizeScope(list, true);
-        panel.Children.Add(list);
-        _body.Children.Add(panel);
-        AnimateTrophyEntrance(panel, false);
+        _achievementSurface.Children.Add(FocusOutlineViewport(panel));
+        _achievementListScroll.Content = list;
+        Grid.SetRow(_achievementListScroll, 1);
+        _achievementSurface.Children.Add(_achievementListScroll);
         _achievementBackButton?.Focus();
         ScheduleAccessibilityAppearance();
     }

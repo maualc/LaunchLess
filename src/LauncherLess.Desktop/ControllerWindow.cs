@@ -49,6 +49,13 @@ public sealed partial class ControllerWindow : Window
     private readonly StackPanel _libraryPager = new() { HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed };
     private readonly ScrollViewer _bodyScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly Grid _contentHost = new();
+    private readonly Grid _achievementSurface = new() { Visibility = Visibility.Collapsed };
+    private readonly ScrollViewer _achievementListScroll = new()
+    { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+    private readonly Image _screenTransitionGhost = new()
+    { Visibility = Visibility.Collapsed, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    private string? _presentedScreenKey;
+    private int _screenTransitionGeneration;
     private readonly Grid _storefrontRoot = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(-32, 0, -32, -18) };
     private readonly StorefrontBrowserView? _storefrontView;
     private readonly Grid _browserRoot = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(-32, 0, -32, -18) };
@@ -154,6 +161,8 @@ public sealed partial class ControllerWindow : Window
         _root.Children.Add(_outgoingGameBackground); _root.Children.Add(_background); _root.Children.Add(_localBackground); _root.Children.Add(_ambientBackground); _root.Children.Add(_scrim); _root.Children.Add(_artworkScrim); _root.Children.Add(_shell);
         InitializeAmbientBackground();
         InitializeConsolePresentation();
+        Panel.SetZIndex(_screenTransitionGhost, 90);
+        _root.Children.Add(_screenTransitionGhost);
         _footerSeparator.SetResourceReference(Border.BackgroundProperty, "LineBrush");
         var footer = new StackPanel(); footer.Children.Add(_footerSeparator); footer.Children.Add(_notice); footer.Children.Add(_hints);
         DockPanel.SetDock(footer, Dock.Bottom); _shell.Children.Add(footer);
@@ -240,6 +249,18 @@ public sealed partial class ControllerWindow : Window
             if (_screen == "Perfil") args.Handled = true;
         };
         _bodyScroll.SizeChanged += BodyScroll_SizeChanged;
+        _achievementListScroll.ScrollChanged += (_, _) =>
+        {
+            if (_achievementPage && _modal is null) _viewScrollOffsets[CurrentScrollKey] = _achievementListScroll.VerticalOffset;
+        };
+        _achievementListScroll.AddHandler(FrameworkElement.RequestBringIntoViewEvent,
+            new RequestBringIntoViewEventHandler((_, args) =>
+            {
+                if (!_achievementPage || args.TargetObject is not FrameworkElement target) return;
+                args.Handled = true;
+                BringConsoleFocusIntoView(target);
+            }), true);
+        _contentHost.Children.Add(_achievementSurface);
         _contentHost.Children.Add(_bodyScroll); InitializeControllerStoreSurface(); InitializeControllerBrowserSurface(); _contentHost.Children.Add(_browserRoot); _shell.Children.Add(_contentHost);
         if (_storefrontView is not null)
         {
@@ -779,19 +800,81 @@ public sealed partial class ControllerWindow : Window
     }
     private void Render()
     {
+        var key = CurrentScrollKey + ":" + _settingsCategory + ":" + _storeRoute + ":" + _downloadSelectorOpen;
+        var changed = _presentedScreenKey != key;
+        _presentedScreenKey = key;
+        var generation = changed ? ++_screenTransitionGeneration : _screenTransitionGeneration;
+        var animate = changed && MotionEnabled && !_consoleProfileSigningIn && !_consoleProfileEntryRequired && _modal is null;
+        if (changed)
+        {
+            CaptureOutgoingScreen(animate);
+            _contentHost.BeginAnimation(OpacityProperty, null);
+            _contentHost.Opacity = animate ? 0 : 1;
+        }
+        var savedOffset = _viewScrollOffsets.GetValueOrDefault(CurrentScrollKey, 0);
         RenderCore();
         ApplyAccessibilityAppearance();
-        RestoreBodyScrollPosition();
+        RestoreBodyScrollPosition(savedOffset);
+        if (animate)
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (_closed || generation != _screenTransitionGeneration) return;
+                _contentHost.UpdateLayout();
+                PageTransitions.Reveal(_contentHost, MotionEnabled);
+                var fade = new System.Windows.Media.Animation.DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(240))
+                { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
+                fade.Completed += (_, _) =>
+                {
+                    if (generation != _screenTransitionGeneration) return;
+                    _screenTransitionGhost.Visibility = Visibility.Collapsed;
+                    _screenTransitionGhost.Source = null;
+                };
+                _screenTransitionGhost.BeginAnimation(OpacityProperty, fade);
+            }));
     }
 
-    private void RestoreBodyScrollPosition()
+    private void CaptureOutgoingScreen(bool animate)
+    {
+        _screenTransitionGhost.BeginAnimation(OpacityProperty, null);
+        _screenTransitionGhost.Visibility = Visibility.Collapsed;
+        _screenTransitionGhost.Source = null;
+        if (!animate || !_contentHost.IsVisible || _contentHost.ActualWidth < 1 || _contentHost.ActualHeight < 1) return;
+        // Keep the outgoing frame during layout/focus restoration, avoiding a blank flash.
+        var bounds = _contentHost.TransformToAncestor(_root).TransformBounds(new Rect(_contentHost.RenderSize));
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+            (int)Math.Ceiling(bounds.Width), (int)Math.Ceiling(bounds.Height), 96, 96, PixelFormats.Pbgra32);
+        var frame = new DrawingVisual();
+        using (var drawing = frame.RenderOpen())
+        {
+            var brush = new VisualBrush(_contentHost)
+            {
+                ViewboxUnits = BrushMappingMode.Absolute,
+                Viewbox = new Rect(_contentHost.RenderSize),
+                Stretch = Stretch.Fill
+            };
+            drawing.DrawRectangle(brush, null, new Rect(bounds.Size));
+        }
+        bitmap.Render(frame);
+        bitmap.Freeze();
+        _screenTransitionGhost.Source = bitmap;
+        _screenTransitionGhost.Width = bounds.Width;
+        _screenTransitionGhost.Height = bounds.Height;
+        _screenTransitionGhost.Margin = new Thickness(bounds.Left, bounds.Top, 0, 0);
+        _screenTransitionGhost.Opacity = 1;
+        _screenTransitionGhost.Visibility = Visibility.Visible;
+    }
+
+    private void RestoreBodyScrollPosition(double offset)
     {
         var key = CurrentScrollKey;
-        if (_screen == "Ajustes" || !_viewScrollOffsets.TryGetValue(key, out var offset)) return;
+        if (_screen == "Ajustes") return;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
-            if (!_closed && _modal is null && CurrentScrollKey == key && _bodyScroll.Visibility == Visibility.Visible)
-                _bodyScroll.ScrollToVerticalOffset(offset);
+            if (!_closed && _modal is null && CurrentScrollKey == key)
+            {
+                var scroll = _achievementPage ? _achievementListScroll : _bodyScroll;
+                if (scroll.Visibility == Visibility.Visible) scroll.ScrollToVerticalOffset(offset);
+            }
         }));
     }
 
@@ -862,10 +945,13 @@ public sealed partial class ControllerWindow : Window
         _libraryPager.HorizontalAlignment = HorizontalAlignment.Right;
         _bodyScroll.VerticalScrollBarVisibility = _screen == "Biblioteca" ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden;
         ApplyConsoleShellPresentation();
+        _achievementListScroll.Content = null;
+        _achievementSurface.Children.Clear();
+        _achievementSurface.Visibility = Visibility.Collapsed;
         ClearBindings(); _body.Children.Clear(); _covers.Clear(); _homeCoverArtwork.Clear(); _homeCoverDimmers.Clear(); StopHomeCoverScrollAnimation(); _homeGamesScrollViewer = null; _consoleNewsPanel = null;
         _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
         _utilities.Visibility = _screen == "Ofertas" ? Visibility.Collapsed : Visibility.Visible;
-        _bodyScroll.Visibility = _screen is "Ofertas" or "Navegador" or "Tiendas" ? Visibility.Collapsed : Visibility.Visible;
+        _bodyScroll.Visibility = _achievementPage || _screen is "Ofertas" or "Navegador" or "Tiendas" ? Visibility.Collapsed : Visibility.Visible;
         _storeRoot.Visibility = _screen == "Ofertas" ? Visibility.Visible : Visibility.Collapsed;
         _storefrontRoot.Visibility = _screen == "Tiendas" ? Visibility.Visible : Visibility.Collapsed;
         _browserRoot.Visibility = _screen == "Navegador" ? Visibility.Visible : Visibility.Collapsed;
@@ -1593,6 +1679,7 @@ public sealed partial class ControllerWindow : Window
         }
         if (_screen == "Tiendas" && _storefrontRoot.IsVisible) { FocusFirst(_storefrontRoot); return; }
         if (_screen == "Ofertas" && _storeRoot.IsVisible) { FocusFirst(_storeRoot); return; }
+        if (_achievementPage && _achievementBackButton is { IsVisible: true } back) { back.Focus(); return; }
         if (_detailPrimaryButton is { IsVisible: true, IsEnabled: true }) { _detailPrimaryButton.Focus(); return; }
         var selectedCard = _covers.FirstOrDefault(card => card.Tag is long id && id == _focusedGame && card.IsEnabled && card.IsVisible);
         if (selectedCard is not null) { selectedCard.Focus(); return; }

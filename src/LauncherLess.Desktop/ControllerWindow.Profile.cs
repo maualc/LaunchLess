@@ -92,7 +92,8 @@ public sealed partial class ControllerWindow
     private void ControllerProfileSampled(ControllerSample sample)
     {
         var now = DateTime.UtcNow;
-        if (_closed || !IsVisible || !IsActive || (_screen != "Perfil" && !_achievementPage) || _modal is not null || _bodyScroll.Visibility != Visibility.Visible)
+        var viewport = _achievementPage ? _achievementListScroll : _bodyScroll;
+        if (_closed || !IsVisible || !IsActive || (_screen != "Perfil" && !_achievementPage) || _modal is not null || viewport.Visibility != Visibility.Visible)
         {
             _profileLastSampleUtc = default;
             return;
@@ -105,7 +106,7 @@ public sealed partial class ControllerWindow
 
         var scroll = _achievementPage ? (sample.RightTrigger > 16000 ? 1d : 0d) : BrowserAxis(sample.RightY);
         if (scroll != 0)
-            _bodyScroll.ScrollToVerticalOffset(_bodyScroll.VerticalOffset + scroll * 1100 * elapsed);
+            viewport.ScrollToVerticalOffset(viewport.VerticalOffset + scroll * 1100 * elapsed);
     }
 
     private void RenderConsoleProfile()

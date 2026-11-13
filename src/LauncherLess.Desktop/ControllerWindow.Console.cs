@@ -105,15 +105,16 @@ public sealed partial class ControllerWindow
         // to reveal the selected control and its exterior focus frame.
         if (_modal is null && (_screen == "Perfil" || _achievementPage))
         {
-            var presenter = Descendants(_bodyScroll).OfType<ScrollContentPresenter>().FirstOrDefault(item => item.IsVisible);
-            // Header buttons and controls detached during navigation are outside this viewport.
-            if (presenter is null || !target.IsDescendantOf(presenter)) { target.BringIntoView(); return; }
+            var scroll = _achievementPage ? _achievementListScroll : _bodyScroll;
+            var presenter = Descendants(scroll).OfType<ScrollContentPresenter>().FirstOrDefault(item => item.IsVisible);
+            // The fixed achievements header does not participate in list scrolling.
+            if (presenter is null || !target.IsDescendantOf(presenter)) return;
             var bounds = target.TransformToAncestor(presenter).TransformBounds(new Rect(target.RenderSize));
-            var offset = _bodyScroll.VerticalOffset;
+            var offset = scroll.VerticalOffset;
             var inset = _achievementPage ? FocusOutlineExtent : 3;
             if (bounds.Top < inset) offset += bounds.Top - inset;
             else if (bounds.Bottom + inset > presenter.ActualHeight) offset += bounds.Bottom + inset - presenter.ActualHeight;
-            _bodyScroll.ScrollToVerticalOffset(offset);
+            scroll.ScrollToVerticalOffset(offset);
             return;
         }
 

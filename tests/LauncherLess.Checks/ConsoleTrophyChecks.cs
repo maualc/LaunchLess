@@ -129,7 +129,9 @@ internal static partial class Program
         }
         try
         {
-            window.Show(); await Task.Delay(400); Call("Dismiss");
+            window.Show(); await Task.Delay(400);
+            var profileId = await library.Store.GetActiveLocalProfileIdAsync();
+            await (Task)typeof(ControllerWindow).GetMethod("EnterConsoleProfileAsync", flags)!.Invoke(window, [profileId])!;
             window.WindowState = WindowState.Normal; window.Width = 1920; window.Height = 1080;
             Call("Go", "Logros");
             await WaitUntilAsync(() => Task.FromResult(Find<UniformGrid>().Any(grid => grid.Rows == 4 && grid.Children.Count == 8)), TimeSpan.FromSeconds(15));
@@ -177,9 +179,9 @@ internal static partial class Program
             if ((bool)typeof(ControllerWindow).GetProperty("MotionEnabled", flags)!.GetValue(window)!)
             {
                 await Task.Delay(30);
-                var body = (Panel)typeof(ControllerWindow).GetField("_body", flags)!.GetValue(window)!;
-                await WaitUntilAsync(() => Task.FromResult(System.Windows.DependencyPropertyHelper.GetValueSource(body.Children[0], UIElement.OpacityProperty).IsAnimated), TimeSpan.FromSeconds(2));
-                Check(System.Windows.DependencyPropertyHelper.GetValueSource(body.Children[0], UIElement.OpacityProperty).IsAnimated,
+                var surface = (UIElement)typeof(ControllerWindow).GetField("_contentHost", flags)!.GetValue(window)!;
+                await WaitUntilAsync(() => Task.FromResult(System.Windows.DependencyPropertyHelper.GetValueSource(surface, UIElement.OpacityProperty).IsAnimated), TimeSpan.FromSeconds(2));
+                Check(System.Windows.DependencyPropertyHelper.GetValueSource(surface, UIElement.OpacityProperty).IsAnimated,
                     "Entering a game's achievements starts its page transition");
             }
             await Task.Delay(500);
@@ -226,6 +228,8 @@ internal static partial class Program
                 window.Width = size.Width; window.Height = size.Height; window.UpdateLayout();
                 await Task.Delay(450); window.UpdateLayout();
                 list = Find<ListBox>().Single(box => box.ItemsSource == vm.VisibleAchievements);
+                var fixedTitle = Find<Grid>().Single(grid => Equals(grid.Tag, "achievement-game-title"));
+                var titlePosition = fixedTitle.TransformToAncestor(window).Transform(new Point());
                 foreach (var index in new[] { 0, 7, 15 })
                 {
                     list.SelectedIndex = index;
@@ -233,6 +237,8 @@ internal static partial class Program
                     var item = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(index);
                     item.Focus(); item.BringIntoView();
                     await Task.Delay(230); window.UpdateLayout();
+                    Check((fixedTitle.TransformToAncestor(window).Transform(new Point()) - titlePosition).Length < .75,
+                        "Scrolling achievements leaves the game header fixed");
                     var root = (FrameworkElement)typeof(ControllerWindow).GetField("_root", flags)!.GetValue(window)!;
                     var expected = item.TransformToAncestor(root).TransformBounds(new Rect(item.RenderSize)); expected.Inflate(3, 3);
                     var visible = (Rect)typeof(ControllerWindow).GetMethod("GetVisibleFocusOutlineBounds", flags)!.Invoke(window, [item, expected])!;
@@ -241,6 +247,20 @@ internal static partial class Program
                 }
                 Capture($"game-achievements-focus-{size.Width}");
             }
+            var transitionSurface = (UIElement)typeof(ControllerWindow).GetField("_contentHost", flags)!.GetValue(window)!;
+            Call("Back");
+            await Task.Delay(35);
+            Check(transitionSurface.HasAnimatedProperties, "Returning from game achievements animates the destination");
+            Capture("transition-back");
+            await Task.Delay(300);
+            var transitionGeneration = (int)typeof(ControllerWindow).GetField("_screenTransitionGeneration", flags)!.GetValue(window)!;
+            Call("Render");
+            await Task.Delay(50);
+            Check((int)typeof(ControllerWindow).GetField("_screenTransitionGeneration", flags)!.GetValue(window)! == transitionGeneration
+                && !transitionSurface.HasAnimatedProperties && transitionSurface.Opacity == 1,
+                "Refreshing the same screen does not restart its transition or flash");
+            GameGrid().Children.OfType<Button>().First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(350);
             typeof(ControllerWindow).GetField("_reducedMotion", flags)!.SetValue(window, true);
             Call("Back"); await Task.Delay(150);
             Check(((FrameworkElement)typeof(ControllerWindow).GetField("_headerNavigationBar", flags)!.GetValue(window)!).IsVisible
@@ -252,6 +272,21 @@ internal static partial class Program
             var overlay = Find<Grid>().Single(grid => Equals(grid.Tag, "rare-trophy-detail"));
             Check(!System.Windows.DependencyPropertyHelper.GetValueSource(overlay, UIElement.OpacityProperty).IsAnimated, "Reduced motion opens achievements without animation clocks");
             Call("Back"); Check(!Find<Grid>().Any(grid => Equals(grid.Tag, "rare-trophy-detail")), "Reduced motion closes the detail immediately");
+            typeof(ControllerWindow).GetField("_reducedMotion", flags)!.SetValue(window, false);
+            foreach (var destination in new[] { "Biblioteca", "Perfil", "Ajustes", "Logros" })
+            {
+                var navigation = (Task)typeof(ControllerWindow).GetMethod("GoCoreAsync", flags)!.Invoke(window, [destination, false])!;
+                await Task.Delay(35);
+                Check(transitionSurface.HasAnimatedProperties, "Screen navigation animates " + destination);
+                await navigation;
+                await Task.Delay(280);
+                Check(!transitionSurface.HasAnimatedProperties && transitionSurface.Opacity == 1,
+                    "Screen navigation settles without residual opacity clocks: " + destination);
+                var outgoingFrame = (Image)typeof(ControllerWindow).GetField("_screenTransitionGhost", flags)!.GetValue(window)!;
+                Check(outgoingFrame.Source is null && outgoingFrame.Visibility == Visibility.Collapsed,
+                    "Screen navigation releases the outgoing frame: " + destination);
+            }
+
         }
         catch
         {
