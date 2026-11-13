@@ -1614,6 +1614,7 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Context && _modal is null) { if (_screen is ("Inicio" or "Biblioteca") && _focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game); return; }
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
         if (HandleQuickMenuDirectionalInput(action, focused)) return;
+        if (HandleConsoleProfileSwitcherDirectionalInput(action, focused)) return;
         if (_modal?.Tag is string profileTag && profileTag == "console-profile-switcher"
             && _quickProfileCreationLayer is not null && focused is TextBox && action == ControllerAction.Confirm)
         {

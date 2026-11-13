@@ -816,7 +816,8 @@ public sealed partial class ControllerWindow
     private StackPanel CreateAchievementSummary(Game game, bool fromHome)
     {
         var summaryHeight = fromHome ? (Height < 900 ? 80 : 100) : 96;
-        var panel = new StackPanel { Margin = new Thickness(0, 18, 0, 4), MaxWidth = fromHome ? 620 : double.PositiveInfinity, MinHeight = summaryHeight };
+        var panel = new StackPanel { Margin = new Thickness(0, 18, 0, 4), MaxWidth = fromHome ? 620 : double.PositiveInfinity, MinHeight = summaryHeight,
+            HorizontalAlignment = fromHome ? HorizontalAlignment.Left : HorizontalAlignment.Stretch };
         var achievementCopies = game.SourceCopies.Where(copy => copy.Store is "Steam" or "Epic").ToArray();
         if (achievementCopies.Length == 0)
         {
@@ -838,7 +839,7 @@ public sealed partial class ControllerWindow
         AutomationProperties.SetName(card, LocalizationService.Format("Abrir logros de {0}", game.Title));
         card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         card.MinHeight = summaryHeight;
-        card.Padding = new Thickness(fromHome && Height >= 900 ? 14 : 8);
+        card.Padding = fromHome ? new Thickness(0, 8, 0, 8) : new Thickness(8);
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(card, UsesModernConsolePresentation && !fromHome);
         panel.Children.Add(card);
 

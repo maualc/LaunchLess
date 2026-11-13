@@ -887,6 +887,64 @@ public sealed partial class ControllerWindow
 
     private async Task SelectQuickProfileAsync(string profileId) => await EnterConsoleProfileAsync(profileId);
 
+    private bool HandleConsoleProfileSwitcherDirectionalInput(ControllerAction action, FrameworkElement? focused)
+    {
+        if (_modal?.Tag is not string tag || tag != "console-profile-switcher"
+            || _quickProfileCreationLayer is not null
+            || action is not (ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right)
+            || focused is not Button current || current.Tag is not string currentTag)
+            return false;
+
+        var profiles = Descendants(_modal).OfType<Button>()
+            .Where(button => button.IsVisible && button.IsEnabled
+                && (button.Tag is string itemTag
+                    && (itemTag.StartsWith("quick-profile-card:", StringComparison.Ordinal) || itemTag == "quick-profile-add")))
+            .OrderBy(CenterX)
+            .ToList();
+        var actions = Descendants(_modal).OfType<Button>()
+            .Where(button => button.IsVisible && button.IsEnabled
+                && button.Tag is string itemTag
+                && itemTag.StartsWith("console-profile-action:", StringComparison.Ordinal))
+            .OrderBy(CenterX)
+            .ToList();
+
+        var isProfile = currentTag.StartsWith("quick-profile-card:", StringComparison.Ordinal) || currentTag == "quick-profile-add";
+        var row = isProfile ? profiles : actions;
+        if (!row.Contains(current)) return false;
+
+        if (action is ControllerAction.Left or ControllerAction.Right)
+        {
+            var index = row.IndexOf(current);
+            var nextIndex = Math.Clamp(index + (action == ControllerAction.Right ? 1 : -1), 0, row.Count - 1);
+            if (nextIndex != index) FocusSwitcherButton(row[nextIndex]);
+            return true;
+        }
+
+        var targetRow = isProfile ? actions : profiles;
+        if ((isProfile && action == ControllerAction.Up) || (!isProfile && action == ControllerAction.Down))
+            return true;
+
+        if (targetRow.Count > 0)
+        {
+            var center = CenterX(current);
+            var target = targetRow.MinBy(button => Math.Abs(CenterX(button) - center));
+            if (target is not null) FocusSwitcherButton(target);
+        }
+        return true;
+
+        double CenterX(Button button)
+        {
+            var bounds = button.TransformToAncestor(_root).TransformBounds(new Rect(button.RenderSize));
+            return bounds.Left + bounds.Width / 2;
+        }
+    }
+
+    private void FocusSwitcherButton(Button button)
+    {
+        button.Focus();
+        BringConsoleFocusIntoView(button);
+    }
+
     private void BackQuickMenu()
     {
         if (_quickProfileCreationLayer is not null)
