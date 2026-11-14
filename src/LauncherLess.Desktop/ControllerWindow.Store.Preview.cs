@@ -2,6 +2,7 @@
 using LauncherLess.Desktop.Models.Offers;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services.Offers;
+using LauncherLess.Desktop.Services;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -207,6 +208,8 @@ public sealed partial class ControllerWindow
         DetachStoreBackdropHandlers(target);
         target.Tag = generation;
         var sources = ControllerStoreBackdropSources(_storePreviewItem);
+        var previewItem = _storePreviewItem;
+        var steamFallbackRequested = false;
 
         EventHandler loaded = (_, _) =>
         {
@@ -216,12 +219,18 @@ public sealed partial class ControllerWindow
             FadeStoreBackdrop(target, 1);
             FadeStoreBackdrop(previous, 0);
         };
-        EventHandler exhausted = (_, _) =>
+        EventHandler exhausted = null!;
+        exhausted = (_, _) =>
         {
             if (target.Tag is not long current || current != generation || generation != _storePreviewGeneration) return;
             DetachStoreBackdropHandlers(target);
             target.Source = null;
             FadeStoreBackdrop(target, 0);
+            if (!steamFallbackRequested)
+            {
+                steamFallbackRequested = true;
+                _ = LoadSteamBackdropAsync();
+            }
         };
         _storeImageLoadedHandlers[target] = loaded;
         _storeImageExhaustedHandlers[target] = exhausted;
@@ -229,6 +238,32 @@ public sealed partial class ControllerWindow
         target.SourcesExhausted += exhausted;
 
         target.Sources = sources;
+
+        async Task LoadSteamBackdropAsync()
+        {
+            try
+            {
+                var offer = previewItem.Offer;
+                var confirmedAppId = offer.Provider.Equals("SteamStore", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(offer.StoreProductType, "app", StringComparison.OrdinalIgnoreCase)
+                        ? offer.StoreProductId : _storePopularity.Find(offer)?.SteamAppId;
+                var appId = await _storeArtworkSearch.FindSteamAppIdAsync(offer.Title, confirmedAppId, _storeLifetime.Token);
+                if (appId is null || _closed || _storeLifetime.IsCancellationRequested
+                    || generation != _storePreviewGeneration || target.Tag is not long current || current != generation) return;
+                var hero = GameArtworkResolver.ForSteamApp(appId, "library_hero.jpg");
+                if (string.IsNullOrWhiteSpace(hero)) return;
+                // Reattach for the fallback image; the same generation checks keep
+                // a late search from replacing the newly focused offer's backdrop.
+                _storeImageLoadedHandlers[target] = loaded;
+                _storeImageExhaustedHandlers[target] = exhausted;
+                target.ImageLoaded += loaded;
+                target.SourcesExhausted += exhausted;
+                target.Sources = new[] { hero };
+            }
+            catch (OperationCanceledException) when (_storeLifetime.IsCancellationRequested) { }
+            catch (Exception error) when (error is System.Net.Http.HttpRequestException or IOException
+                or InvalidOperationException or UnauthorizedAccessException) { }
+        }
     }
 
     private string? ControllerStoreBackdropKey(ControllerStoreItem? item) => item is null
