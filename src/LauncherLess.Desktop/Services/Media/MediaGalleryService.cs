@@ -1,6 +1,7 @@
 ﻿using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services.Metadata;
+using System.Net.Http;
 
 namespace LauncherLess.Desktop.Services.Media;
 
@@ -80,19 +81,36 @@ public sealed class MediaGalleryService : IDisposable
     private readonly MediaCatalogService _catalog;
     private readonly SteamStoreScreenshotProvider _steam;
     private readonly IgdbMetadataProvider _igdb;
+    private readonly Lazy<EpicStoreScreenshotProvider> _epic;
     private readonly IGameMediaProvider _igdbVideos;
+    private readonly Func<string, CancellationToken, Task<uint?>>? _steamTitleSearch;
+    private readonly Func<HttpMessageHandler>? _downloadHandler;
 
     public MediaGalleryService(LibraryStore store, MediaPolicyService policy, MediaWorkQueue jobs,
         SteamStoreScreenshotProvider steam, IgdbMetadataProvider igdb)
+        : this(store, policy, jobs, steam, igdb, null, null, null) { }
+
+    // Checks replace the Steam title search and the image transfers, which otherwise reach the network on their own.
+    internal MediaGalleryService(LibraryStore store, MediaPolicyService policy, MediaWorkQueue jobs,
+        SteamStoreScreenshotProvider steam, IgdbMetadataProvider igdb, EpicStoreScreenshotProvider? epic,
+        Func<string, CancellationToken, Task<uint?>>? steamTitleSearch, Func<HttpMessageHandler>? downloadHandler)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _policy = policy ?? throw new ArgumentNullException(nameof(policy));
         _jobs = jobs ?? throw new ArgumentNullException(nameof(jobs));
         _steam = steam ?? throw new ArgumentNullException(nameof(steam));
         _igdb = igdb ?? throw new ArgumentNullException(nameof(igdb));
+        // Only created when a caller asks for Epic's store images (Console), never for the desktop gallery.
+        _epic = epic is null ? new Lazy<EpicStoreScreenshotProvider>(() => new EpicStoreScreenshotProvider()) : new Lazy<EpicStoreScreenshotProvider>(epic);
+        _steamTitleSearch = steamTitleSearch;
+        _downloadHandler = downloadHandler;
         _catalog = new MediaCatalogService(store, policy, jobs);
         _igdbVideos = new IgdbGameVideoProvider(_igdb);
     }
+
+    // The sources whose official images belong in the Console home strip; manual and personal files do not.
+    public static bool IsPromotionalProvider(string provider) =>
+        provider is "Steam" or "IGDB" or EpicStoreScreenshotProvider.ProviderName;
 
     public async Task<IReadOnlyList<MediaCandidate>> GetIgdbTrailerCandidatesAsync(long gameId, long? copyId,
         MediaRequestTrigger trigger, CancellationToken cancellationToken = default)
@@ -113,8 +131,9 @@ public sealed class MediaGalleryService : IDisposable
         return await storage.GetThumbnailAsync(asset, maximumDimension, cancellationToken);
     }
 
+    // includeEpicStore: also try the Epic Games Store page of a confirmed Epic copy (used by Console; the desktop gallery leaves it off).
     public async Task<MediaGalleryLoadResult> LoadAsync(Game game, GameCopy? selectedCopy, MediaRequestTrigger trigger,
-        CancellationToken cancellationToken = default, Func<MediaGalleryLoadResult, Task>? updated = null)
+        CancellationToken cancellationToken = default, Func<MediaGalleryLoadResult, Task>? updated = null, bool includeEpicStore = false)
     {
         ArgumentNullException.ThrowIfNull(game);
         var existing = await GetGameEntriesAsync(game.Id, cancellationToken);
@@ -154,8 +173,7 @@ public sealed class MediaGalleryService : IDisposable
                 var sources = await _catalog.GetSourcesAsync(game.Id, cancellationToken);
                 if (!sources.Any(source => source.Provider == "Steam"))
                 {
-                    using var search = new SteamStoreAppSearchService();
-                    var appId = await search.FindExactAppIdByTitleAsync(game.Title, cancellationToken);
+                    var appId = await FindSteamAppIdByTitleAsync(game.Title, cancellationToken);
                     if (appId is not null)
                         await _store.SetMediaSourceAsync(game.Id, "Steam", appId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), cancellationToken, exactSteamTitleMatch: true);
                 }
@@ -166,6 +184,29 @@ public sealed class MediaGalleryService : IDisposable
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (MediaPolicyDeniedException) { throw; }
+            catch (InvalidOperationException) when (includeEpicStore) { } // not a Steam game: the Epic step below decides, this is no failure
+            catch (Exception) { providerFailed = true; }
+        }
+
+        // A confirmed Epic copy identifies its store page by itself: no title search is needed to find its images.
+        if (candidates.Count == 0 && includeEpicStore)
+        {
+            try
+            {
+                var epic = _epic.Value;
+                var epicCopyId = selectedCopy is { Store: "Epic", IsRetired: false } ? selectedCopy.Id : (long?)null;
+                var epicContext = await _catalog.CaptureQueryAsync(game.Id, epicCopyId, EpicStoreScreenshotProvider.ProviderName, cancellationToken);
+                context = epicContext;
+                hadConfirmedSource = true;
+                provider = epic;
+                candidates = await _catalog.FindCandidatesAsync(epicContext, epic, GameMediaKind.PromotionalScreenshot, trigger, cancellationToken);
+            }
+            catch (MediaPolicyDeniedException)
+            {
+                return new MediaGalleryLoadResult(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (InvalidOperationException) { }
             catch (Exception) { providerFailed = true; }
         }
 
@@ -243,13 +284,19 @@ public sealed class MediaGalleryService : IDisposable
         CancellationToken cancellationToken, Func<MediaGalleryLoadResult, Task>? updated = null)
     {
         var reusedStorage = await MediaStorageSettings.CreateStoreAsync(_store, cancellationToken, _jobs);
+        MediaDownloadService Transfer(string providerName, IEnumerable<string> hosts, Func<Uri, bool> uriPolicy) =>
+            _downloadHandler is null
+                ? new MediaDownloadService(reusedStorage, _policy, providerName, hosts, uriPolicy, _jobs)
+                : new MediaDownloadService(reusedStorage, _policy, providerName, hosts, uriPolicy, _downloadHandler(), _jobs);
         using var transfer = provider switch
         {
-            SteamStoreScreenshotProvider => new MediaDownloadService(reusedStorage, _policy, "Steam",
-                ["shared.akamai.steamstatic.com", "cdn.akamai.steamstatic.com"], SteamStoreScreenshotProvider.IsApprovedScreenshotUri, _jobs),
-            IgdbMetadataProvider => new MediaDownloadService(reusedStorage, _policy, "IGDB",
+            SteamStoreScreenshotProvider => Transfer("Steam",
+                ["shared.akamai.steamstatic.com", "cdn.akamai.steamstatic.com"], SteamStoreScreenshotProvider.IsApprovedScreenshotUri),
+            IgdbMetadataProvider => Transfer("IGDB",
                 ["images.igdb.com"], uri => uri.IsAbsoluteUri && uri.Scheme == Uri.UriSchemeHttps
-                    && uri.Port == 443 && uri.IdnHost.Equals("images.igdb.com", StringComparison.OrdinalIgnoreCase), _jobs),
+                    && uri.Port == 443 && uri.IdnHost.Equals("images.igdb.com", StringComparison.OrdinalIgnoreCase)),
+            EpicStoreScreenshotProvider => Transfer(EpicStoreScreenshotProvider.ProviderName,
+                EpicStoreScreenshotProvider.ApprovedImageHosts, EpicStoreScreenshotProvider.IsApprovedImageUri),
             _ => throw new InvalidOperationException("No hay un servicio de descarga para el proveedor de la galería.")
         };
 
@@ -281,6 +328,13 @@ public sealed class MediaGalleryService : IDisposable
         }
     }
 
+    private async Task<uint?> FindSteamAppIdByTitleAsync(string title, CancellationToken cancellationToken)
+    {
+        if (_steamTitleSearch is not null) return await _steamTitleSearch(title, cancellationToken);
+        using var search = new SteamStoreAppSearchService();
+        return await search.FindExactAppIdByTitleAsync(title, cancellationToken);
+    }
+
     private async Task<IReadOnlyList<GameMediaEntry>> GetGameEntriesAsync(long gameId, CancellationToken cancellationToken)
     {
         var entries = await _catalog.GetPageAsync(gameId, 0, 101, cancellationToken);
@@ -297,6 +351,7 @@ public sealed class MediaGalleryService : IDisposable
     {
         _steam.Dispose();
         _igdb.Dispose();
+        if (_epic.IsValueCreated) _epic.Value.Dispose();
     }
 
     private sealed class IgdbGameVideoProvider(IgdbMetadataProvider provider) : IGameMediaProvider

@@ -296,7 +296,7 @@ public sealed partial class ControllerWindow
                 await Task.Delay(350, token);
                 var copy = game.SourceCopies.FirstOrDefault(item => item.Store == "Steam" && !item.IsRetired)
                     ?? game.SourceCopies.FirstOrDefault(item => !item.IsRetired);
-                var loaded = await service.LoadAsync(game, copy, MediaRequestTrigger.Selection, token, PublishAsync);
+                var loaded = await service.LoadAsync(game, copy, MediaRequestTrigger.Selection, token, PublishAsync, includeEpicStore: true);
                 if (Current())
                 {
                     await RenderHomeScreenshotsAsync(loaded, service, Current, token, showLoadingPlaceholders: false);
@@ -342,7 +342,7 @@ public sealed partial class ControllerWindow
         var imageIndex = 0;
         var preparedCards = new List<Border>();
         foreach (var entry in result.Entries.Where(item => item.Asset.Kind == GameMediaKind.PromotionalScreenshot
-                     && (item.Link.Provider is "Steam" or "IGDB")
+                     && MediaGalleryService.IsPromotionalProvider(item.Link.Provider)
                      && item.Asset.Availability == MediaAvailability.LocalReady))
         {
             try

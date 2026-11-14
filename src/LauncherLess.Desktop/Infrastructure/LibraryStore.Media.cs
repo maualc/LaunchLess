@@ -473,6 +473,11 @@ public sealed partial class LibraryStore
         await using var reader = await command.ExecuteReaderAsync(ct);
         string product; long revision;
         if (await reader.ReadAsync(ct)) { product = reader.GetString(0); revision = reader.GetInt64(1); }
+        else if (provider == "Epic")
+        {
+            await reader.DisposeAsync();
+            (product, revision) = await ReadEpicCopyNamespaceAsync(connection, tx, gameId, copyId, ct);
+        }
         else
         {
             await reader.DisposeAsync();
@@ -490,11 +495,30 @@ public sealed partial class LibraryStore
         if (copyId is not null)
         {
             var valid = await ScalarAsync(connection, tx,
-                "SELECT COUNT(*) FROM GameCopies WHERE Id=$copy AND GameId=$game AND IsRetired=0 AND ($provider<>'Steam' OR (Store='Steam' AND ExternalId=$product));",
+                "SELECT COUNT(*) FROM GameCopies WHERE Id=$copy AND GameId=$game AND IsRetired=0 AND ($provider<>'Steam' OR (Store='Steam' AND ExternalId=$product)) AND ($provider<>'Epic' OR (Store='Epic' AND ProviderNamespace=$product));",
                 ct, ("$copy", copyId.Value), ("$game", gameId), ("$provider", provider), ("$product", product));
             if (Convert.ToInt64(valid, CultureInfo.InvariantCulture) != 1)
                 throw new InvalidOperationException("La copia ya no pertenece al juego o a la fuente seleccionada.");
         }
         return (product, revision);
+    }
+
+    // The store page of an Epic game is identified by the namespace its library copy already carries.
+    private static async Task<(string Product, long Revision)> ReadEpicCopyNamespaceAsync(SqliteConnection connection, SqliteTransaction tx,
+        long gameId, long? copyId, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand(); command.Transaction = tx;
+        command.CommandText = """
+            SELECT DISTINCT ProviderNamespace FROM GameCopies
+            WHERE GameId=$game AND Store='Epic' AND IsRetired=0 AND ProviderNamespace IS NOT NULL AND ProviderNamespace<>''
+              AND ($copy IS NULL OR Id=$copy)
+            ORDER BY ProviderNamespace LIMIT 2;
+            """;
+        command.Parameters.AddWithValue("$game", gameId); command.Parameters.AddWithValue("$copy", (object?)copyId ?? DBNull.Value);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) throw new InvalidOperationException("No existe una copia de Epic confirmada para este juego.");
+        var product = reader.GetString(0);
+        if (await reader.ReadAsync(ct)) throw new InvalidOperationException("Elige una copia de Epic para consultar sus medios.");
+        return (product, 0);
     }
 }

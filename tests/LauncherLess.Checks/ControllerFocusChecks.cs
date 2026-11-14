@@ -69,6 +69,7 @@ internal static partial class Program
         if (screenshotsOnly)
         {
             await CheckConsoleHomeScreenshotsAsync(library, vm);
+            await CheckConsoleEpicScreenshotsAsync(library, vm);
             return;
         }
         if (entryAnimationOnly)

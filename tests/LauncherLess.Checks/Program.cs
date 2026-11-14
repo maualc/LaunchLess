@@ -111,6 +111,7 @@ internal static partial class Program
         if (args.Contains("--protocol-launch")) return RunIsolatedCheckGroup("protocol launches", RunProtocolLaunchChecksAsync);
         if (args.Contains("--launch-readiness")) return RunIsolatedCheckGroup("launch readiness", RunLaunchReadinessPolicyChecksAsync);
         if (args.Contains("--media")) return RunIsolatedCheckGroup("media", RunMediaChecksAsync);
+        if (args.Contains("--epic-store-live")) return RunIsolatedCheckGroup("Epic store media (live)", RunEpicStoreLiveChecksAsync);
         if (args.Contains("--audio")) return RunIsolatedCheckGroup("audio", RunAudioChecksAsync);
         if (args.Contains("--youtube-trailer")) return RunIsolatedCheckGroup("youtube-trailer", RunYouTubeTrailerChecksAsync);
         if (args.Contains("--game-saves")) return RunIsolatedCheckGroup("game-saves", RunGameSaveChecksAsync);
