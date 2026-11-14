@@ -16,6 +16,8 @@ public sealed partial class ControllerWindow
     private InAppNotificationHost? _notifications;
     private bool _notifySessionSummary = true, _notifySound = true, _notifyReconnect = true, _notifyPriceAlerts = true,
         _notifyDownloadsCompleted = true, _notifyDownloadsFailed = true;
+    // a choice of this PC, not of a profile: read once when Console starts (Settings > General)
+    private bool _launchAudioReadiness = true;
 
     private void InitializeNotifications()
     {

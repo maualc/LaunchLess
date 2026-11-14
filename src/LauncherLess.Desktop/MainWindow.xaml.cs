@@ -512,6 +512,7 @@ public partial class MainWindow : Window
             ConsoleEntryAnimationToggle.IsChecked = _consoleAccessibilitySettings.EntryAnimation;
             ConsoleReducedMotionToggle.IsChecked = string.Equals(await _store.GetPreferenceAsync("controller.reducedMotion"), "true", StringComparison.OrdinalIgnoreCase);
 
+            LaunchAudioReadinessToggle.IsChecked = await ReadBooleanPreferenceAsync(GameLaunchService.AudioReadinessPreference, true);
             await LoadNotificationSettingsControlsAsync();
             lock (_downloadNotificationGate)
             {

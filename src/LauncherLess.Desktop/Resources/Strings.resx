@@ -4681,4 +4681,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="NotificationSoundTitle" xml:space="preserve"><value>Notification sound</value></data>
   <data name="NotificationSoundDescription" xml:space="preserve"><value>Play a sound when a notice appears.</value></data>
   <data name="NotificationChoiceDescription" xml:space="preserve"><value>Shown inside LauncherLess, or as a Windows balloon when it is hidden.</value></data>
+  <data name="LaunchSettingsTitle" xml:space="preserve"><value>Starting games</value></data>
+  <data name="LaunchAudioReadinessTitle" xml:space="preserve"><value>Detect the game by its sound</value></data>
+  <data name="LaunchAudioReadinessDescription" xml:space="preserve"><value>Close the launch screen sooner when the game's own window is already playing sound. Silent games keep the usual wait.</value></data>
 </root>

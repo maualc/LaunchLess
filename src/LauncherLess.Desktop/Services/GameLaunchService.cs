@@ -19,6 +19,18 @@ public sealed partial class GameLaunchService(LibraryStore store)
     public event Action? TrackingFailed;
     public event Action<GameLaunchSnapshot>? LaunchChanged;
     public event Action<GameSessionSummary>? SessionCompleted;
+    public const string AudioReadinessPreference = "launch.audioReadiness";
+    internal Func<int, bool> AudibleProcess { get; set; } = GameAudioActivity.IsAudible;
+
+    // Read once per launch. The choice belongs to this PC (not to a profile) and is on unless switched off.
+    private async Task<GameWindowReadiness> CreateReadinessAsync(string gameTitle)
+    {
+        string? stored = null;
+        try { stored = await store.GetPreferenceAsync(AudioReadinessPreference); }
+        catch (Exception error) when (error is InvalidOperationException or Microsoft.Data.Sqlite.SqliteException) { }
+        var useAudio = !string.Equals(stored, "false", StringComparison.OrdinalIgnoreCase);
+        return new GameWindowReadiness(gameTitle, useAudio ? AudibleProcess : null);
+    }
     public bool HasActiveGameSession => !_launcherSessions.IsEmpty;
     public bool IsGameSessionActive(long gameId) => _launches.Values.Any(launch => launch.GameId == gameId && !launch.IsTerminal);
     public GameLaunchSnapshot? LatestLaunch => _launches.Values.OrderByDescending(launch => launch.UpdatedAtUtc).FirstOrDefault();
@@ -535,7 +547,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         {
             var state = "Finished";
             GameProcessEvidence? latestEvidence = null;
-            var readiness = new GameWindowReadiness(reservation.GameTitle);
+            var readiness = await CreateReadinessAsync(reservation.GameTitle);
             bool? wasReady = null;
             try
             {
@@ -597,7 +609,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             var state = "Finished";
             var observedGame = false;
             GameProcessEvidence? latestEvidence = null;
-            var readiness = new GameWindowReadiness(reservation.GameTitle);
+            var readiness = await CreateReadinessAsync(reservation.GameTitle);
             bool? wasReady = null;
             try
             {

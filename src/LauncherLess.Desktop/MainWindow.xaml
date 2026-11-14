@@ -1470,6 +1470,14 @@
                                 Checked="CloseToTrayToggle_Changed" Unchecked="CloseToTrayToggle_Changed" />
                     </StackPanel>
                   </Border>
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
+                      <TextBlock Text="{loc:Loc Key=LaunchSettingsTitle}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,7" />
+                      <CheckBox x:Name="LaunchAudioReadinessToggle" Content="{loc:Loc Key=LaunchAudioReadinessTitle}" Margin="0,5,0,0"
+                                Checked="LaunchAudioReadinessToggle_Changed" Unchecked="LaunchAudioReadinessToggle_Changed" />
+                      <TextBlock Text="{loc:Loc Key=LaunchAudioReadinessDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="24,4,0,0" />
+                    </StackPanel>
+                  </Border>
                   <Button Content="{loc:Loc Key=T_1d321d8f9e8bb466141d}" Click="ResetSettings_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" />
                 </StackPanel>
                 <StackPanel Tag="appearance" Visibility="Collapsed">

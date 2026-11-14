@@ -89,6 +89,13 @@ public partial class MainWindow
         finally { _loadingSettings = wasLoading; }
     }
 
+    // launch screen: release it sooner when the game's own window is already playing sound (Settings > General)
+    private async void LaunchAudioReadinessToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _loadingSettings) return;
+        await SaveSettingPreferenceAsync(GameLaunchService.AudioReadinessPreference, LaunchAudioReadinessToggle.IsChecked == true ? "true" : "false");
+    }
+
     // Console can switch profiles while this window is hidden: when it comes back on a different profile, its toggles follow
     private async Task RefreshNotificationSettingsIfProfileChangedAsync()
     {

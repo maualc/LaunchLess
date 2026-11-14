@@ -4681,4 +4681,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="NotificationSoundTitle" xml:space="preserve"><value>Sonido de avisos</value></data>
   <data name="NotificationSoundDescription" xml:space="preserve"><value>Reproduce un sonido cuando aparece un aviso.</value></data>
   <data name="NotificationChoiceDescription" xml:space="preserve"><value>Se muestra dentro de LauncherLess, o como globo de Windows si la ventana está oculta.</value></data>
+  <data name="LaunchSettingsTitle" xml:space="preserve"><value>Inicio de juegos</value></data>
+  <data name="LaunchAudioReadinessTitle" xml:space="preserve"><value>Detectar el juego por su sonido</value></data>
+  <data name="LaunchAudioReadinessDescription" xml:space="preserve"><value>Cierra antes la pantalla de lanzamiento cuando la ventana del juego ya suena. Los juegos sin sonido mantienen la espera habitual.</value></data>
 </root>

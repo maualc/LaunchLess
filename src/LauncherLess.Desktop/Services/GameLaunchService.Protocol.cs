@@ -15,7 +15,7 @@ public sealed partial class GameLaunchService
     private async Task TrackProtocolGameAsync(Models.GameCopy copy, LaunchReservation reservation, CancellationToken ct)
     {
         var observer = new GameInstallationProcessObserver(copy.WorkingDirectory, reservation.RequestedAtUtcTicks);
-        var readiness = new GameWindowReadiness(reservation.GameTitle);
+        var readiness = await CreateReadinessAsync(reservation.GameTitle);
         var clock = Stopwatch.StartNew();
         TimeSpan? emptySince = null, windowGoneSince = null, runningSince = null;
         TimeSpan lastSeen = TimeSpan.Zero;

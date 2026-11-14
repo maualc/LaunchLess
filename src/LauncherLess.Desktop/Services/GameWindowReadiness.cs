@@ -7,7 +7,8 @@ namespace LauncherLess.Desktop.Services;
 
 // A splash/anti-cheat popup is not the game. Only a stable full-monitor window or a
 // normal captioned game window can release the cover. Silent/windowed games still work.
-internal sealed class GameWindowReadiness(string? gameTitle = null)
+// isAudible (optional): whether the window's process is playing sound; it only shortens the wait for a window already usable.
+internal sealed class GameWindowReadiness(string? gameTitle = null, Func<int, bool>? isAudible = null)
 {
     private readonly GameLaunchReadinessPolicy _policy = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -17,7 +18,8 @@ internal sealed class GameWindowReadiness(string? gameTitle = null)
         var handle = evidence.WindowHandle;
         var usable = handle != 0 && IsMainGameWindow(handle, gameTitle)
             && SendMessageTimeout(handle, 0, 0, 0, 2, 100, out _) != 0;
-        return _policy.Observe(handle, evidence.ProcessId, usable, usable && IsFullMonitor(handle), _clock.Elapsed);
+        var audible = usable && isAudible is not null && isAudible(evidence.ProcessId);
+        return _policy.Observe(handle, evidence.ProcessId, usable, usable && IsFullMonitor(handle), _clock.Elapsed, audible);
     }
 
     public static nint FindWindow(uint processId, bool mainOnly = false)

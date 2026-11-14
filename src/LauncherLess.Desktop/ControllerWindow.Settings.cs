@@ -1141,6 +1141,13 @@ public sealed partial class ControllerWindow
                 _startInConsole = value;
                 return true;
             }, icon: "Ajustes");
+        AddSettingsToggle(page, "launch-audio-readiness", "LaunchAudioReadinessTitle", "LaunchAudioReadinessDescription",
+            _launchAudioReadiness, GameLaunchService.AudioReadinessPreference, settings => settings, async value =>
+            {
+                await _store.SetPreferenceAsync(GameLaunchService.AudioReadinessPreference, value ? "true" : "false");
+                _launchAudioReadiness = value;
+                return true;
+            }, icon: "Jugar");
         AddSettingsChoice(page, "language", "Idioma de la aplicación", "Cambia el idioma de LauncherLess.",
             LocalizationService.Languages.FirstOrDefault(option => option.Code == LocalizationService.CurrentCode)?.NativeName ?? "English",
             "Ajustes", LocalizationService.Languages.Select(option => (option.Code, option.NativeName)).ToArray(), async value =>
