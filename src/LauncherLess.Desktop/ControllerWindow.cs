@@ -338,7 +338,7 @@ public sealed partial class ControllerWindow : Window
                 _storefrontView.ControllerContentChanged -= ScheduleAccessibilityAppearance;
                 _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
             }
-            _closed = true; AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; _consoleSimilarGamesPanel = null; _consoleSimilarGamesGameId = null; _consoleNewsPanel = null; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            _closed = true; _launchLifetime?.Dispose(); RemoveLaunchOverlay(); AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; _consoleSimilarGamesPanel = null; _consoleSimilarGamesGameId = null; _consoleNewsPanel = null; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
@@ -1790,7 +1790,12 @@ public sealed partial class ControllerWindow : Window
             return;
         }
         if (_entryOverlay is not null) { e.Handled = true; return; }
-        if (_launchOverlay is not null && e.Key == Key.Escape) { DismissLaunchOverlayByUser(); e.Handled = true; return; }
+        if (_launchOverlay is not null)
+        {
+            if (e.Key == Key.Escape) { DismissLaunchOverlayByUser(); e.Handled = true; }
+            else if (e.Key is not (Key.Tab or Key.Return or Key.Space or Key.Left or Key.Right or Key.Up or Key.Down)) e.Handled = true;
+            return;
+        }
         if (_modal?.Tag is "rare-trophy-detail" && e.Key is Key.Escape or Key.Return or Key.Space)
         {
             CloseRareTrophy();
@@ -1851,7 +1856,17 @@ public sealed partial class ControllerWindow : Window
         if (_gameSaveWindow is { IsVisible: true }) { HandleGameSaveWindowInput(action); return; }
         if (_videoPlayback?.HandleControllerAction(action) == true) return;
         if (_entryOverlay is not null || _consoleProfileSigningIn) return;
-        if (_launchOverlay is not null && action == ControllerAction.Back) { DismissLaunchOverlayByUser(); return; }
+        if (_launchOverlay is not null)
+        {
+            if (action == ControllerAction.Back) DismissLaunchOverlayByUser();
+            else if (action == ControllerAction.Confirm && System.Windows.Input.Keyboard.FocusedElement is Button launchAction)
+                launchAction.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            else if (action is ControllerAction.Left or ControllerAction.Up)
+                _launchOverlay.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous));
+            else if (action is ControllerAction.Right or ControllerAction.Down)
+                _launchOverlay.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+            return;
+        }
         var physicalConfirm = action == ControllerAction.Confirm;
         Mouse.OverrideCursor = Cursors.None;
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");

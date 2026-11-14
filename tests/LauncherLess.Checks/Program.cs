@@ -26,6 +26,7 @@ internal static partial class Program
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
         if (args.Contains("--desktop-gallery")) return RunDesktopMediaGalleryChecks();
+        if (args.Contains("--game-launch-scene")) return RunControllerHomeFocusChecks(launchOnly: true);
         if (args.Contains("--console-screenshots")) return RunControllerHomeFocusChecks(screenshotsOnly: true);
         if (args.Contains("--video-playback")) return RunVideoPlaybackChecksWithApplicationLoop();
         if (args.Contains("--steam-trailer-live")) return RunSteamTrailerLiveChecksWithApplicationLoop();
@@ -102,6 +103,7 @@ internal static partial class Program
         if (args.Contains("--sync")) return RunIsolatedCheckGroup("sync", RunSyncChecksAsync);
         if (args.Contains("--sync-ui")) return RunSyncUiChecks();
         if (args.Contains("--local-session")) return RunIsolatedCheckGroup("local sessions", RunLocalSessionChecksAsync);
+        if (args.Contains("--protocol-launch")) return RunIsolatedCheckGroup("protocol launches", RunProtocolLaunchChecksAsync);
         if (args.Contains("--media")) return RunIsolatedCheckGroup("media", RunMediaChecksAsync);
         if (args.Contains("--audio")) return RunIsolatedCheckGroup("audio", RunAudioChecksAsync);
         if (args.Contains("--youtube-trailer")) return RunIsolatedCheckGroup("youtube-trailer", RunYouTubeTrailerChecksAsync);
@@ -169,6 +171,7 @@ internal static partial class Program
             return RunIsolatedCheckGroup("resiliencia", () => RunInSpanishAndEnglishAsync(RunResilienceChecksAsync));
         }
         if (args.Contains("--controller-library")) return ReportControllerLibrary();
+        if (args.Length >= 1 && args[0] == "--window-session-fixture") return RunWindowSessionFixture(args.Length > 1 ? args[1] : "Synthetic game");
         if (args.Length >= 2 && args[0] is "--session-fixture" or "--session-fixture-parent") return RunSessionFixture(args);
         if (args.Length == 2 && args[0] == "--connect-store") return ConnectStore(args[1]);
         if (args.Contains("--achievement-import-status")) return ReadAchievementImportStatusAsync(args.Contains("--diagnose")).GetAwaiter().GetResult();

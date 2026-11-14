@@ -5,8 +5,9 @@ using System.Runtime.InteropServices;
 
 namespace LauncherLess.Desktop.Services;
 
-public sealed class GameLaunchService(LibraryStore store)
+public sealed partial class GameLaunchService(LibraryStore store)
 {
+    internal Func<ProcessStartInfo, Process?> StartProtocolProcess { get; set; } = Process.Start;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<long, byte> _launcherSessions = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<long, Task> _tracking = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, LaunchReservation> _launchReservations = new(StringComparer.Ordinal);
@@ -69,7 +70,12 @@ public sealed class GameLaunchService(LibraryStore store)
 
     public bool TryFocusActiveGame(out string message)
     {
-        var evidence = ActiveGameLaunch?.Process;
+        return TryFocusGame(ActiveGameLaunch?.LaunchId ?? "", out message);
+    }
+
+    internal bool TryFocusGame(string launchId, out string message)
+    {
+        var evidence = _launches.TryGetValue(launchId, out var launch) && !launch.IsTerminal ? launch.Process : null;
         if (evidence is null || !IsWindowOwnedBy(evidence))
         {
             message = LocalizationService.TranslateKey("GameLaunchWindowNotIdentified");
@@ -266,7 +272,7 @@ public sealed class GameLaunchService(LibraryStore store)
                 if(protocol is null) throw new InvalidOperationException("Instala o abre el cliente oficial de Epic Games para iniciar o instalar este juego.");
             }
             Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
-            var launcherProcess = Process.Start(new ProcessStartInfo
+            var launcherProcess = StartProtocolProcess(new ProcessStartInfo
             {
                 FileName = copy.Store == "Epic" && !copy.IsInstalled ? "com.epicgames.launcher://library" : copy.LaunchTarget,
                 UseShellExecute = true
@@ -280,7 +286,14 @@ public sealed class GameLaunchService(LibraryStore store)
                 SessionChanged?.Invoke();
             }
             reservation.SetDeadline(DateTimeOffset.UtcNow + ProtocolHandoffTimeout);
-            QueueProtocolTimeout(reservationKey, reservation);
+            if (Directory.Exists(copy.WorkingDirectory) && copy.IsInstalled)
+            {
+                reservation.TryAttachTracking();
+                _launcherSessions.TryAdd(copy.Id, 0);
+                QueueTracking(copy.Id, reservationKey, reservation,
+                    ct => TrackProtocolGameAsync(copy, reservation, ct), cancellationToken);
+            }
+            else QueueProtocolTimeout(reservationKey, reservation);
             return;
         }
 
@@ -476,6 +489,8 @@ public sealed class GameLaunchService(LibraryStore store)
         {
             var state = "Finished";
             GameProcessEvidence? latestEvidence = null;
+            var readiness = new GameWindowReadiness(reservation.GameTitle);
+            bool? wasReady = null;
             try
             {
                 await tree.ObserveAsync(async seconds =>
@@ -484,13 +499,19 @@ public sealed class GameLaunchService(LibraryStore store)
                     SessionChanged?.Invoke();
                 }, cancellationToken, processObserved: evidence =>
                 {
-                    if (latestEvidence is not null && latestEvidence == evidence) return;
+                    var ready = readiness.IsReady(evidence);
+                    if (latestEvidence == evidence && wasReady == ready) return;
                     latestEvidence = evidence;
-                    if (evidence.WindowHandle != 0)
+                    wasReady = ready;
+                    if (ready)
+                    {
                         Publish(reservation, GameLaunchState.WindowAvailable,
                             LocalizationService.TranslateKey("GameLaunchWindowAvailable"), evidence);
-                    Publish(reservation, GameLaunchState.Running,
-                        LocalizationService.TranslateKey("GameLaunchRunning"), evidence);
+                        Publish(reservation, GameLaunchState.Running,
+                            LocalizationService.TranslateKey("GameLaunchRunning"), evidence);
+                    }
+                    else Publish(reservation, GameLaunchState.GameObserved,
+                        LocalizationService.TranslateKey("GameLaunchObserved"), evidence);
                 });
             }
             catch (OperationCanceledException)
@@ -529,6 +550,8 @@ public sealed class GameLaunchService(LibraryStore store)
             var state = "Finished";
             var observedGame = false;
             GameProcessEvidence? latestEvidence = null;
+            var readiness = new GameWindowReadiness(reservation.GameTitle);
+            bool? wasReady = null;
             try
             {
                 await tree.ObserveAsync(async seconds =>
@@ -547,13 +570,19 @@ public sealed class GameLaunchService(LibraryStore store)
                 }, waitForGameDescendant: true, startupTimeout: TimeSpan.FromMinutes(2),
                     processObserved: evidence =>
                     {
-                        if (latestEvidence is not null && latestEvidence == evidence) return;
+                        var ready = readiness.IsReady(evidence);
+                        if (latestEvidence == evidence && wasReady == ready) return;
                         latestEvidence = evidence;
-                        if (evidence.WindowHandle != 0)
+                        wasReady = ready;
+                        if (ready)
+                        {
                             Publish(reservation, GameLaunchState.WindowAvailable,
                                 LocalizationService.TranslateKey("GameLaunchWindowAvailable"), evidence);
-                        Publish(reservation, GameLaunchState.Running,
-                            LocalizationService.TranslateKey("GameLaunchRunning"), evidence);
+                            Publish(reservation, GameLaunchState.Running,
+                                LocalizationService.TranslateKey("GameLaunchRunning"), evidence);
+                        }
+                        else Publish(reservation, GameLaunchState.GameObserved,
+                            LocalizationService.TranslateKey("GameLaunchObserved"), evidence);
                     });
             }
             catch (OperationCanceledException)

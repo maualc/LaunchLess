@@ -86,7 +86,7 @@ internal sealed class LocalProcessTree
             ? buffer.ToString(0, length) : null;
     }
 
-    private static bool IsElevated(uint processId)
+    internal static bool IsElevated(uint processId)
     {
         using var process = OpenProcess(0x1000, false, processId);
         if (process.IsInvalid || !OpenProcessToken(process.DangerousGetHandle(), 0x0008, out var token)) return false;
@@ -101,6 +101,8 @@ internal sealed class LocalProcessTree
 
     private static IntPtr FindVisibleWindow(uint processId)
     {
+        var main = GameWindowReadiness.FindWindow(processId, mainOnly: true);
+        if (main != 0) return main;
         var result = IntPtr.Zero;
         EnumWindows((window, parameter) =>
         {

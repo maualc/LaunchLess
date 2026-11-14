@@ -1,23 +1,22 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Interop;
-using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Presentation;
 
 namespace LauncherLess.Desktop;
 
 public sealed partial class ControllerWindow
 {
-    private Border? _launchOverlay;
-    private TextBlock? _launchStatus;
-    private TextBlock? _launchDetail;
+    private GameLaunchScene? _launchOverlay;
+    private GameLaunchCoverWindow? _launchCoverWindow;
+    private GameLaunchLifetimeWatch? _launchLifetime;
     private string? _launchOverlayId;
-    private GameLaunchState? _launchOverlayState;
-    private string? _dismissedLaunchId;
+    private string? _currentLaunchId;
+    private string? _finishedLaunchId;
+    private string? _handedOffLaunchId;
     private bool _minimizedForGameLaunch;
 
     private void LauncherLaunchChanged(GameLaunchSnapshot snapshot)
@@ -28,195 +27,83 @@ public sealed partial class ControllerWindow
             return;
         }
         if (_closed) return;
-        if (_launchOverlayId != snapshot.LaunchId && _dismissedLaunchId != snapshot.LaunchId)
-            _dismissedLaunchId = null;
-        UpdateLaunchPresentation(snapshot);
-    }
-
-    private void UpdateLaunchPresentation(GameLaunchSnapshot snapshot)
-    {
+        if (_currentLaunchId != snapshot.LaunchId)
+        {
+            if (_currentLaunchId is not null && snapshot.State != GameLaunchState.Requested) return;
+            RemoveLaunchOverlay();
+            _launchLifetime?.Dispose();
+            _currentLaunchId = snapshot.LaunchId;
+            _finishedLaunchId = _handedOffLaunchId = null;
+            _launchLifetime = new GameLaunchLifetimeWatch(ReturnHomeAfterGameLaunch);
+        }
+        if (_finishedLaunchId == snapshot.LaunchId) return;
+        _launchLifetime?.Observe(snapshot);
+        if (snapshot.IsTerminal)
+        {
+            _notice.Text = snapshot.Detail ?? LocalizationService.TranslateKey("GameLaunchEnded");
+            ReturnHomeAfterGameLaunch();
+            return;
+        }
+        // Evidence can briefly regress when a game recreates its window. Never reopen the cover.
+        if (_handedOffLaunchId == snapshot.LaunchId) return;
         if ((snapshot.State is GameLaunchState.WindowAvailable or GameLaunchState.Running)
             && snapshot.Process is { WindowHandle: not 0 })
         {
-            if (WindowState == WindowState.Minimized) return;
-            if (_vm.GameLauncher.TryFocusActiveGame(out var focusMessage))
-            {
-                RemoveLaunchOverlay();
-                if (IsVisible)
-                {
-                    _minimizedForGameLaunch = true;
-                    WindowState = WindowState.Minimized;
-                }
-            }
-            else
-            {
-                ShowLaunchOverlay(snapshot);
-                _launchStatus!.Text = LaunchStateLabel(snapshot.State);
-                _launchDetail!.Text = focusMessage;
-            }
-            return;
-        }
-
-        if (snapshot.State is GameLaunchState.Ended or GameLaunchState.Interrupted)
-        {
+            // Closing the cover must not depend on Windows granting foreground permission.
+            // Keep the launcher alive behind the game even if that best-effort request fails.
+            _handedOffLaunchId = snapshot.LaunchId;
             RemoveLaunchOverlay();
-            _dismissedLaunchId = null;
-            if (_minimizedForGameLaunch && WindowState == WindowState.Minimized)
-            {
-                Show();
-                WindowState = WindowState.Normal;
-                Activate();
-            }
-            _minimizedForGameLaunch = false;
-            _notice.Text = snapshot.Detail ?? LocalizationService.TranslateKey("GameLaunchEnded");
+            _minimizedForGameLaunch = true;
+            WindowState = WindowState.Minimized;
+            if (!_vm.GameLauncher.TryFocusGame(snapshot.LaunchId, out var focusMessage))
+                _notice.Text = focusMessage;
             return;
         }
-
-        if (_dismissedLaunchId == snapshot.LaunchId)
-        {
-            if (snapshot.State is GameLaunchState.Failed or GameLaunchState.TimedOut)
-                _notice.Text = snapshot.Detail ?? LaunchStateLabel(snapshot.State);
-            return;
-        }
-
-        if (snapshot.State is GameLaunchState.Failed or GameLaunchState.TimedOut)
-        {
-            if (WindowState == WindowState.Minimized)
-            {
-                Show();
-                WindowState = WindowState.Normal;
-                Activate();
-            }
-            ShowLaunchOverlay(snapshot);
-            _launchStatus!.Text = LaunchStateLabel(snapshot.State);
-            _launchDetail!.Text = snapshot.Detail ?? LocalizationService.TranslateKey("GameLaunchRequestFailed");
-            return;
-        }
-
         ShowLaunchOverlay(snapshot);
-        _launchStatus!.Text = LaunchStateLabel(snapshot.State);
-        _launchDetail!.Text = snapshot.Detail ?? "";
     }
 
     private void ShowLaunchOverlay(GameLaunchSnapshot snapshot)
     {
-        if (_launchOverlay is not null && _launchOverlayId == snapshot.LaunchId
-            && _launchOverlayState == snapshot.State)
-        {
-            _launchStatus!.Text = LaunchStateLabel(snapshot.State);
-            _launchDetail!.Text = snapshot.Detail ?? "";
-            return;
-        }
-        if (_launchOverlay is null || _launchOverlayId != snapshot.LaunchId || _launchOverlayState != snapshot.State)
+        if (_launchOverlay is null || _launchOverlayId != snapshot.LaunchId)
         {
             RemoveLaunchOverlay();
             _launchOverlayId = snapshot.LaunchId;
-            _launchOverlayState = snapshot.State;
             var game = _vm.Games.FirstOrDefault(item => item.Id == snapshot.GameId);
-            var content = new StackPanel { MaxWidth = 690 };
-            var heading = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var artwork = new Border { Width = 150, Height = 190, Margin = new Thickness(0, 0, 26, 0), CornerRadius = new CornerRadius(8), ClipToBounds = true };
-            if (game is not null && _images.Convert(game.CoverPath ?? game.MetadataCoverPath ?? "", typeof(ImageSource), 420, CultureInfo.InvariantCulture) is ImageSource cover)
-                artwork.Child = new Image { Source = cover, Stretch = Stretch.UniformToFill };
-            else
-            {
-                artwork.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
-                artwork.Child = new TextBlock { Text = game?.Title ?? snapshot.GameTitle, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12), VerticalAlignment = VerticalAlignment.Center, FontSize = 20 };
-            }
-            heading.Children.Add(artwork);
-
-            var copy = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            var brand = new Image
-            {
-                Source = new BitmapImage(new Uri("/LauncherLess;component/Assets/Brand/launcherless-logo.png", UriKind.Relative)),
-                Width = 80,
-                Height = 80,
-                Stretch = Stretch.Uniform,
-                HorizontalAlignment = HorizontalAlignment.Left
-            };
-            copy.Children.Add(brand);
-            copy.Children.Add(Text(snapshot.GameTitle, 32));
-            copy.Children.Add(Text("GameLaunchScreenTitle", 20));
-            heading.Children.Add(copy);
-            content.Children.Add(heading);
-
-            _launchStatus = Text("", 26);
-            _launchStatus.FontWeight = FontWeights.SemiBold;
-            AutomationProperties.SetLiveSetting(_launchStatus, AutomationLiveSetting.Polite);
-            content.Children.Add(_launchStatus);
-            _launchDetail = Text("", 19);
-            _launchDetail.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-            content.Children.Add(_launchDetail);
-
-            var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
-            var close = Button("GameLaunchDismiss", DismissLaunchOverlayByUser);
-            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleButton(close, modern: true);
-            close.Margin = new Thickness(6);
-            actions.Children.Add(close);
-            if (_vm.GameLauncher.ActiveGameLaunch is { Process.WindowHandle: not 0 })
-            {
-                var backToGame = Button("GameLaunchReturnToGame", ReturnToGame);
-                LauncherLess.Desktop.Presentation.ConsoleComponents.StyleButton(backToGame, modern: true);
-                backToGame.Margin = new Thickness(6);
-                actions.Children.Add(backToGame);
-            }
-            if (snapshot.State is GameLaunchState.Failed or GameLaunchState.TimedOut)
-            {
-                var returnButton = Button("GameLaunchReturn", () => { RemoveLaunchOverlay(); BringLauncherToFront(); });
-                LauncherLess.Desktop.Presentation.ConsoleComponents.StyleButton(returnButton, modern: true);
-                returnButton.Margin = new Thickness(6);
-                actions.Children.Add(returnButton);
-            }
-            content.Children.Add(actions);
-
-            _launchOverlay = new Border
-            {
-                Tag = "console-game-launch",
-                MaxWidth = 820,
-                Padding = new Thickness(34),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = content
-            };
-            _launchOverlay.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
-            AutomationProperties.SetName(_launchOverlay, LocalizationService.TranslateKey("GameLaunchScreenTitle"));
-            Panel.SetZIndex(_launchOverlay, 100);
-            _root.Children.Add(_launchOverlay);
-            _shell.IsEnabled = true;
-            close.Focus();
-            ScheduleAccessibilityAppearance();
+            _launchOverlay = new GameLaunchScene(game, snapshot.GameTitle, MotionEnabled,
+                DismissLaunchOverlayByUser, ReturnToGame) { Tag = "console-game-launch" };
+            _launchCoverWindow = new GameLaunchCoverWindow(this, _launchOverlay, DismissLaunchOverlayByUser);
+            _shell.IsEnabled = false;
+            _launchCoverWindow.Show();
         }
+        _launchOverlay.Update(snapshot, snapshot.Process is { WindowHandle: not 0 });
     }
-
-    private string LaunchStateLabel(GameLaunchState state) => LocalizationService.TranslateKey(state switch
-    {
-        GameLaunchState.Requested => "GameLaunchRequested",
-        GameLaunchState.WaitingForClient => "GameLaunchWaitingForClient",
-        GameLaunchState.WaitingForGame => "GameLaunchWaitingForGame",
-        GameLaunchState.GameObserved => "GameLaunchObserved",
-        GameLaunchState.WindowAvailable => "GameLaunchWindowAvailable",
-        GameLaunchState.Running => "GameLaunchRunning",
-        GameLaunchState.Ended => "GameLaunchEnded",
-        GameLaunchState.Failed => "GameLaunchFailed",
-        GameLaunchState.TimedOut => "GameLaunchTimedOut",
-        _ => "GameLaunchInterrupted"
-    });
 
     private void RemoveLaunchOverlay()
     {
-        if (_launchOverlay is not null) _root.Children.Remove(_launchOverlay);
+        var cover = _launchCoverWindow;
+        _launchCoverWindow = null;
+        cover?.Close();
         _launchOverlay = null;
-        _launchStatus = null;
-        _launchDetail = null;
         _launchOverlayId = null;
-        _launchOverlayState = null;
+        _shell.IsEnabled = _modal is null;
     }
 
-    private void DismissLaunchOverlayByUser()
+    private void ReturnHomeAfterGameLaunch()
     {
-        if (_launchOverlayId is { } launchId) _dismissedLaunchId = launchId;
+        _finishedLaunchId = _currentLaunchId;
+        _launchLifetime?.Dispose();
+        _launchLifetime = null;
         RemoveLaunchOverlay();
+        if (_closed) return;
+        Dismiss();
+        Show();
+        if (_minimizedForGameLaunch || WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        _minimizedForGameLaunch = false;
+        Go("Inicio");
+        Activate();
     }
+
+    private void DismissLaunchOverlayByUser() => ReturnHomeAfterGameLaunch();
 
     private void BringLauncherToFront()
     {
@@ -233,20 +120,22 @@ public sealed partial class ControllerWindow
             _notice.Text = LocalizationService.TranslateKey("GameLaunchLauncherFocusRejected");
             _ = FlashWindow(new WindowInteropHelper(this).Handle, true);
         }
-        if (_launchOverlay is null && _vm.GameLauncher.LatestLaunch is { IsTerminal: false } latest)
-            ShowLaunchOverlay(latest);
     }
 
     private void ReturnToGame()
     {
         Dismiss();
+        _launchCoverWindow?.ReleaseForGame();
         if (!_vm.GameLauncher.TryFocusActiveGame(out var message))
         {
+            _launchCoverWindow?.KeepCover();
             _notice.Text = message;
             BringLauncherToFront();
             return;
         }
+        _handedOffLaunchId = _currentLaunchId;
         _minimizedForGameLaunch = true;
+        RemoveLaunchOverlay();
         WindowState = WindowState.Minimized;
     }
 
