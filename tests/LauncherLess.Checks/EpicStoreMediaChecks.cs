@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Media;
 using LauncherLess.Desktop.Services.Metadata;
 using System.IO;
@@ -41,6 +42,10 @@ internal static partial class Program
         await CheckEpicStoreProviderAsync();
         await CheckEpicMediaSourceAsync();
         await CheckEpicGalleryAsync();
+        await CheckPromotionalBackgroundsAsync();
+        await CheckConsoleLibraryPromotionalBackgroundAsync();
+        CheckHeroArtworkCandidates();
+        RunCoverSquareCropChecks();
     }
 
     // The media store only accepts real images of at least 32 x 32 pixels.
@@ -94,6 +99,26 @@ internal static partial class Program
             "{\"hero\":{\"backgroundImageUrl\":\"https://cdn2.unrealengine.com/hero.jpg\"}}"), context);
         Check(heroOnly.Count == 1 && heroOnly[0].SourceUri!.Segments[^1] == "hero.jpg",
             "Epic usa la imagen principal solo cuando la ficha no trae nada más");
+
+        // A game with several modes keeps its gameplay screenshots on the pages of its modes.
+        static string Pic(string name) => "https://cdn2.unrealengine.com/" + name;
+        var og = "{\"_slug\":\"og\",\"type\":\"experience\",\"data\":" + EpicCarousel(Pic("og-gameplayscreenshot-01-3840x2160-a1.jpg"),
+            Pic("og-keyart-2560x1440-a2.jpg"), Pic("og-gameplayscreenshot-02-3840x2160-a3.jpg")) + "},";
+        var lego = "{\"_slug\":\"lego\",\"type\":\"experience\",\"data\":" + EpicCarousel(Pic("lego-gameplayscreenshot-01-3840x2160-b1.jpg"),
+            Pic("lego-gameplayscreenshot-02-3840x2160-b2.jpg"), Pic("lego-gameplayscreenshot-03-3840x2160-b3.jpg")) + "},";
+        var packShot = "{\"_slug\":\"pack\",\"type\":\"addon\",\"data\":" + EpicCarousel(Pic("pack-gameplayscreenshot-01-3840x2160-c1.jpg")) + "},";
+        var umbrella = EpicStoreScreenshotProvider.ParseCandidates(EpicStoreJson(EpicChecksNamespace,
+            EpicCarousel(Pic("home-keyart-logo-2560x1440-d1.jpg"), Pic("home-blade-2560x1440-d2.jpg")), og + lego + packShot), context);
+        Check(umbrella.Select(candidate => candidate.SourceUri!.Segments[^1]).SequenceEqual(new[]
+            { "og-gameplayscreenshot-01-3840x2160-a1.jpg", "lego-gameplayscreenshot-01-3840x2160-b1.jpg", "og-gameplayscreenshot-02-3840x2160-a3.jpg",
+              "lego-gameplayscreenshot-02-3840x2160-b2.jpg", "lego-gameplayscreenshot-03-3840x2160-b3.jpg", "home-keyart-logo-2560x1440-d1.jpg" }),
+            "Epic prefiere las capturas de partida de las páginas de los modos, de una en una por modo, antes que el arte de la ficha principal");
+        var fewShots = EpicStoreScreenshotProvider.ParseCandidates(EpicStoreJson(EpicChecksNamespace, EpicCarousel(Pic("home-blade-2560x1440-d2.jpg")),
+            "{\"_slug\":\"og\",\"type\":\"experience\",\"data\":" + EpicCarousel(Pic("og-gameplayscreenshot-01-3840x2160-a1.jpg"),
+                Pic("og-logo-gameplayscreenshot-3840x2160-a9.jpg"), Pic("og-keyart-2560x1440-a2.jpg")) + "},"), context);
+        Check(fewShots.Select(candidate => candidate.SourceUri!.Segments[^1]).SequenceEqual(new[]
+            { "og-gameplayscreenshot-01-3840x2160-a1.jpg", "home-blade-2560x1440-d2.jpg" }),
+            "Un modo solo aporta capturas de partida: ni su arte ni una captura con el logo en el nombre se cuelan");
 
         try
         {
@@ -214,7 +239,7 @@ internal static partial class Program
             """);
         var single = await library.Store.CaptureMediaQueryAsync(1, null, "Epic");
         var scoped = await library.Store.CaptureMediaQueryAsync(1, 1, "Epic");
-        Check(single.Provider == "Epic" && single.ExternalProductId == "ns-one" && single.AssociationRevision == 0
+        Check(single.Provider == "Epic" && single.ExternalProductId == "ns-one" && single.AssociationRevision == EpicStoreScreenshotProvider.RankingVersion
             && single.GameCopyId is null && scoped.GameCopyId == 1,
             "La fuente Epic de un juego sale del espacio de nombres de su copia de Epic confirmada");
         Check((await library.Store.CaptureMediaQueryAsync(2, 3, "Epic")).ExternalProductId == "ns-three",
@@ -356,5 +381,103 @@ internal static partial class Program
                 && counters.Index == 0 && counters.Content == 0 && counters.Download == 0 && counters.Unexpected == 0,
                 "Sin pedirlo, la galería no consulta la tienda de Epic: solo Console recibe sus imágenes");
         }
+    }
+
+    private static async Task<MediaAsset> SavePromotionalAsync(TemporaryLibrary library, MediaFileStore storage, long gameId,
+        string provider, int order, byte variant)
+    {
+        var path = Path.Combine(library.Root, $"promotional-{variant}.png");
+        await File.WriteAllBytesAsync(path, [.. EpicChecksPngBytes(), variant]);
+        var asset = await storage.ImportLocalAsync(path, GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed);
+        var context = await library.Store.CaptureMediaQueryAsync(gameId, null, provider);
+        await library.Store.SaveMediaAsync(context, asset,
+            new MediaCandidate(GameMediaKind.PromotionalScreenshot, provider, context.ExternalProductId, "media-" + variant, null, order), false);
+        return asset;
+    }
+
+    private static async Task CheckPromotionalBackgroundsAsync()
+    {
+        using var library = new TemporaryLibrary(); await library.Store.InitializeAsync();
+        await library.SqlAsync("""
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES
+              (1,'Epic Game','Windows','','2026-01-01T00:00:00Z'),(2,'Steam Game','Windows','','2026-01-01T00:00:00Z'),
+              (3,'Manual Only','Windows','','2026-01-01T00:00:00Z'),(4,'Missing File','Windows','','2026-01-01T00:00:00Z');
+            INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget,PlaytimeSeconds,ProviderNamespace,CatalogItemId,ArtifactId) VALUES
+              (1,1,'Epic','app-1','x',0,'ns-bg','cat-1','app-1'),(2,2,'Steam','570','x',0,NULL,NULL,NULL),
+              (3,3,'Equipo','local-3','x',0,NULL,NULL,NULL),(4,4,'Epic','app-4','x',0,'ns-gone','cat-4','app-4');
+            """);
+        var storage = await MediaStorageSettings.CreateStoreAsync(library.Store);
+        // saved in the opposite order on purpose: the provider's own order decides, not the order the pictures arrived in
+        var third = await SavePromotionalAsync(library, storage, 1, "Epic", 2, 1);
+        var first = await SavePromotionalAsync(library, storage, 1, "Epic", 0, 2);
+        await SavePromotionalAsync(library, storage, 1, "Epic", 1, 3);
+        var steam = await SavePromotionalAsync(library, storage, 2, "Steam", 0, 4);
+        await library.Store.SetMediaSourceAsync(3, "Manual", "local-files");
+        var manualContext = await library.Store.CaptureMediaQueryAsync(3, null, "Manual");
+        var manualPath = Path.Combine(library.Root, "manual.png");
+        await File.WriteAllBytesAsync(manualPath, [.. EpicChecksPngBytes(), 9]);
+        var manualAsset = await storage.ImportLocalAsync(manualPath, GameMediaKind.PromotionalScreenshot, MediaStorageKind.Managed);
+        await library.Store.SaveMediaAsync(manualContext, manualAsset,
+            new MediaCandidate(GameMediaKind.PromotionalScreenshot, "Manual", manualContext.ExternalProductId, null, null, 0), true);
+        var gone = await SavePromotionalAsync(library, storage, 4, "Epic", 0, 5);
+        var kept = await SavePromotionalAsync(library, storage, 4, "Epic", 1, 6);
+        File.Delete(gone.LocalPath!);
+
+        var paths = await library.Store.GetPromotionalBackgroundPathsAsync();
+        Check(paths.Count == 3 && paths[1] == first.LocalPath && paths[2] == steam.LocalPath && paths[4] == kept.LocalPath && !paths.ContainsKey(3),
+            "El fondo de cada juego es su primera imagen oficial en el orden del proveedor; no cuentan los archivos manuales ni los que faltan en disco");
+
+        // a picture the user pinned goes first, and Epic's pictures stored under an older ranking are forgotten once
+        await library.SqlAsync("UPDATE GameMediaLinks SET AssociationRevision=0 WHERE GameId=1 AND SortOrder IN (0,2); UPDATE GameMediaLinks SET IsPinned=1 WHERE GameId=1 AND SortOrder=2;");
+        await library.Store.ForgetOutdatedEpicMediaAsync();
+        var afterForgetting = await library.Store.GetPromotionalBackgroundPathsAsync();
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE GameId=1") == 2
+            && await library.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE GameId=1 AND SortOrder=0") == 0
+            && await library.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE GameId=2") == 1
+            && afterForgetting[1] == third.LocalPath
+            && await library.Store.GetPreferenceAsync("media.epicRankingVersion") == EpicStoreScreenshotProvider.RankingVersion.ToString(),
+            "Las imágenes de Epic guardadas con una ordenación anterior se olvidan, salvo las fijadas por la persona, que van primero");
+        await library.SqlAsync("UPDATE GameMediaLinks SET AssociationRevision=0 WHERE GameId=1 AND SortOrder=1;");
+        await library.Store.ForgetOutdatedEpicMediaAsync();
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE GameId=1 AND SortOrder=1") == 1,
+            "El olvido de las imágenes de Epic antiguas se hace una sola vez");
+    }
+
+    private static async Task CheckConsoleLibraryPromotionalBackgroundAsync()
+    {
+        using var library = new TemporaryLibrary(); await library.Store.InitializeAsync();
+        await library.SqlAsync("""
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES
+              (1,'Epic Game','Windows','','2026-01-01T00:00:00Z'),(2,'No Pictures','Windows','','2026-01-01T00:00:00Z');
+            INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget,PlaytimeSeconds,ProviderNamespace,CatalogItemId,ArtifactId) VALUES
+              (1,1,'Epic','app-1','x',0,'ns-load','cat-1','app-1'),(2,2,'Equipo','local-2','x',0,NULL,NULL,NULL);
+            """);
+        var storage = await MediaStorageSettings.CreateStoreAsync(library.Store);
+        await SavePromotionalAsync(library, storage, 1, "Epic", 0, 1);
+        var current = await SavePromotionalAsync(library, storage, 1, "Epic", 1, 2);
+        await library.SqlAsync("UPDATE GameMediaLinks SET AssociationRevision=0 WHERE SortOrder=0;");
+        var games = await new ControllerLibraryService(library.Store).LoadAsync(false, new ControllerFilter("all", "All"), compatibleOnly: false);
+        Check(games.Single(game => game.Id == 1).PromotionalBackgroundPath == current.LocalPath
+            && games.Single(game => game.Id == 2).PromotionalBackgroundPath is null
+            && await library.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE GameId=1") == 1,
+            "Console carga cada juego con su imagen promocional como fondo y olvida antes las de Epic guardadas con una ordenación anterior");
+    }
+
+    private static void CheckHeroArtworkCandidates()
+    {
+        const string catalogArt = "https://cdn2.unrealengine.com/catalog-art.jpg";
+        const string promotional = @"C:\media\promo.png";
+        const string chosen = @"C:\media\chosen.png";
+        var epicCopy = new GameCopy(1, 1, "Epic", "app", "x", "", "", 0, null, ProviderNamespace: "ns", BackgroundUrl: catalogArt);
+        var game = new Game(1, "Epic Game", "Windows", "", "", "", null, "", false, false, 0, null, "", [epicCopy]) { PromotionalBackgroundPath = promotional };
+        Check(game.HeroArtworkCandidates.SequenceEqual(new[] { promotional, catalogArt }),
+            "Un juego de Epic usa su imagen promocional como fondo antes que el arte del catálogo");
+        Check((game with { MetadataBackgroundPath = chosen }).HeroArtworkCandidates.SequenceEqual(new[] { chosen, promotional, catalogArt }),
+            "El fondo elegido por la persona va antes que la imagen promocional");
+        var steamIdentity = (game with { MediaSteamAppId = "570" }).HeroArtworkCandidates.ToArray();
+        Check(!steamIdentity.Contains(promotional) && steamIdentity[0] == catalogArt,
+            "Un juego con identidad de Steam conserva el héroe de Steam y no usa la imagen promocional");
+        Check((game with { PromotionalBackgroundPath = null }).HeroArtworkCandidates.SequenceEqual(new[] { catalogArt }),
+            "Sin imagen promocional el fondo sigue siendo el del catálogo");
     }
 }

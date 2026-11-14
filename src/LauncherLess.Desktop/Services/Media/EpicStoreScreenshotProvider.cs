@@ -9,11 +9,18 @@ namespace LauncherLess.Desktop.Services.Media;
 /// <summary>
 /// Promotional images published on a game's Epic Games Store page. The product is identified by the namespace of a
 /// confirmed Epic copy in the library, translated to its store page through Epic's public product index, so no title
-/// matching is involved. Games without a store page simply yield no candidates.
+/// matching is involved. Real gameplay screenshots come first, wherever the product keeps them (a game with several
+/// modes keeps them on the pages of its modes). Games without a store page simply yield no candidates.
 /// </summary>
 public sealed class EpicStoreScreenshotProvider : IGameMediaProvider, IDisposable
 {
     public const string ProviderName = "Epic";
+
+    /// <summary>
+    /// Raised whenever the choice or the order of a page's images changes: the images stored under an older version are
+    /// forgotten once and chosen again. It is also the revision that Epic's stored images carry.
+    /// </summary>
+    internal const long RankingVersion = 1;
 
     private const int MaximumResponseBytes = 8 * 1024 * 1024;
     private const int MaximumCandidates = 6;
@@ -70,33 +77,35 @@ public sealed class EpicStoreScreenshotProvider : IGameMediaProvider, IDisposabl
         if (!string.Equals(productNamespace, context.ExternalProductId, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Epic devolvió imágenes de otro producto.");
 
-        // Only the game's own page counts: its add-ons and experiences carry their own, unrelated art.
+        // Only the game's own pages count: its add-ons carry their own, unrelated art. The pages of its modes are read
+        // too, but only for their gameplay screenshots.
         if (!TryArray(root, "pages", out var pages)) return Array.Empty<MediaCandidate>();
-        JsonElement data = default;
+        JsonElement home = default;
+        var modes = new List<JsonElement>();
         foreach (var page in pages.EnumerateArray())
         {
-            if (page.ValueKind != JsonValueKind.Object
-                || !string.Equals(ReadString(page, "type"), "productHome", StringComparison.Ordinal)
-                || !TryObject(page, "data", out data)) continue;
-            break;
+            if (page.ValueKind != JsonValueKind.Object || !TryObject(page, "data", out var pageData)) continue;
+            var type = ReadString(page, "type");
+            if (string.Equals(type, "productHome", StringComparison.Ordinal) && home.ValueKind != JsonValueKind.Object) home = pageData;
+            else if (string.Equals(type, "experience", StringComparison.Ordinal)) modes.Add(pageData);
         }
-        if (data.ValueKind != JsonValueKind.Object) return Array.Empty<MediaCandidate>();
+        if (home.ValueKind != JsonValueKind.Object) return Array.Empty<MediaCandidate>();
 
-        // The screenshot gallery first, then the store carousel (its stills; videos are not handled here),
-        // and the page's main picture only when nothing else is usable.
+        // Gameplay screenshots first, one from each page in turn so a game with several modes shows them all; then the
+        // home page's own pictures (its gallery, then its carousel); its main picture only when nothing else is usable.
+        var homeImages = PageImages(home).ToList();
+        var screenshots = new List<List<Uri>> { homeImages.Where(IsGameplayScreenshot).ToList() };
+        screenshots.AddRange(modes.Select(mode => PageImages(mode).Where(IsGameplayScreenshot).ToList()));
         var images = new List<Uri>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        void Add(string? source)
+        void Add(Uri image)
         {
-            if (images.Count >= MaximumCandidates || NormalizeImage(source) is not { } image || !seen.Add(image.AbsoluteUri)) return;
-            images.Add(image);
+            if (images.Count < MaximumCandidates && seen.Add(image.AbsoluteUri)) images.Add(image);
         }
-        if (TryObject(data, "gallery", out var gallery) && TryArray(gallery, "galleryImages", out var galleryImages))
-            foreach (var item in galleryImages.EnumerateArray()) Add(ReadString(item, "src"));
-        if (TryObject(data, "carousel", out var carousel) && TryArray(carousel, "items", out var items))
-            foreach (var item in items.EnumerateArray())
-                if (TryObject(item, "image", out var image)) Add(ReadString(image, "src"));
-        if (images.Count == 0 && TryObject(data, "hero", out var hero)) Add(ReadString(hero, "backgroundImageUrl"));
+        foreach (var image in TakeInTurns(screenshots)) Add(image);
+        foreach (var image in homeImages) Add(image);
+        if (images.Count == 0 && TryObject(home, "hero", out var hero) && NormalizeImage(ReadString(hero, "backgroundImageUrl")) is { } heroImage)
+            Add(heroImage);
 
         var candidates = new List<MediaCandidate>(images.Count);
         foreach (var image in images)
@@ -150,6 +159,41 @@ public sealed class EpicStoreScreenshotProvider : IGameMediaProvider, IDisposabl
     private static bool IsSlug(string? value) =>
         value is { Length: > 0 and <= 128 } && value[0] != '-'
         && value.All(character => char.IsAsciiLetterLower(character) || char.IsAsciiDigit(character) || character == '-');
+
+    // The pictures of one page: its screenshot gallery, then the stills of its carousel (videos are not handled here).
+    private static IEnumerable<Uri> PageImages(JsonElement data)
+    {
+        if (TryObject(data, "gallery", out var gallery) && TryArray(gallery, "galleryImages", out var galleryImages))
+            foreach (var item in galleryImages.EnumerateArray())
+                if (NormalizeImage(ReadString(item, "src")) is { } image) yield return image;
+        if (TryObject(data, "carousel", out var carousel) && TryArray(carousel, "items", out var items))
+            foreach (var item in items.EnumerateArray())
+                if (TryObject(item, "image", out var picture) && NormalizeImage(ReadString(picture, "src")) is { } image) yield return image;
+    }
+
+    // Epic names its gameplay stills "...-gameplayscreenshot-01-3840x2160-<hash>.jpg"; a name with "logo" has lettering over it.
+    private static bool IsGameplayScreenshot(Uri image)
+    {
+        var name = image.Segments[^1];
+        return (name.Contains("screenshot", StringComparison.OrdinalIgnoreCase) || name.Contains("gameplay", StringComparison.OrdinalIgnoreCase))
+            && !name.Contains("logo", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // The first of each list, then the second of each, and so on.
+    private static IEnumerable<Uri> TakeInTurns(IReadOnlyList<List<Uri>> lists)
+    {
+        for (var round = 0; ; round++)
+        {
+            var any = false;
+            foreach (var list in lists)
+            {
+                if (round >= list.Count) continue;
+                any = true;
+                yield return list[round];
+            }
+            if (!any) yield break;
+        }
+    }
 
     // The full-size original: resize parameters some pages append are dropped with the rest of the query.
     private static Uri? NormalizeImage(string? source)

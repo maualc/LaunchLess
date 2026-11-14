@@ -60,6 +60,8 @@ public sealed partial class ControllerWindow
         ++_previewRequest;
         if (game.MediaSteamAppId is null && _homeMediaSteamIds.TryGetValue(game.Id, out var mediaId))
             game = game with { MediaSteamAppId = mediaId };
+        if (_homePromotionalBackgrounds.TryGetValue(game.Id, out var promotionalBackground) && game.PromotionalBackgroundPath != promotionalBackground)
+            game = game with { PromotionalBackgroundPath = promotionalBackground };
         _focusedGame = game.Id;
         var home = _screen == "Inicio" && _detail is null;
         _previewGame = game;

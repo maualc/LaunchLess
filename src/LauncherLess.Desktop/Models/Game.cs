@@ -47,7 +47,14 @@ public sealed record Game(
     public bool IsEpicArtwork => CoverPath is null && MetadataCoverPath is null
         && SourceCopies.FirstOrDefault(copy => GameArtworkResolver.EpicCover(copy) is not null)?.Store == "Epic";
 
+    // An official promotional picture stored for the game (Console fills it in). It is the game's background when no dedicated
+    // hero art exists: a game with a Steam identity keeps the hero Steam made for it.
+    public string? PromotionalBackgroundPath { get; init; }
+
+    public bool BackgroundFollowsPromotionalPictures => SteamAppId is null;
+
     public IEnumerable<string> HeroArtworkCandidates => new string?[] { MetadataBackgroundPath }
+        .Concat(BackgroundFollowsPromotionalPictures ? new string?[] { PromotionalBackgroundPath } : [])
         .Concat(SourceCopies.Select(GameArtworkResolver.EpicBackground))
         .Append(GameArtworkResolver.SteamLibraryHero(SteamAppId))
         .Append(GameArtworkResolver.ForSteamApp(SteamAppId, "library_hero.jpg"))

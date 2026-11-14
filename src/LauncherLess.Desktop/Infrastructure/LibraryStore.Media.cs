@@ -519,6 +519,50 @@ public sealed partial class LibraryStore
         if (!await reader.ReadAsync(ct)) throw new InvalidOperationException("No existe una copia de Epic confirmada para este juego.");
         var product = reader.GetString(0);
         if (await reader.ReadAsync(ct)) throw new InvalidOperationException("Elige una copia de Epic para consultar sus medios.");
-        return (product, 0);
+        return (product, EpicStoreScreenshotProvider.RankingVersion);
+    }
+
+    // The first official promotional picture of each game, in the order of its Console Home row (pinned first, then the
+    // provider's own order), for the games whose file is still on disk. Console uses it as the game's background.
+    internal async Task<IReadOnlyDictionary<long, string>> GetPromotionalBackgroundPathsAsync(CancellationToken ct = default)
+    {
+        var result = new Dictionary<long, string>();
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT l.GameId,l.Provider,a.LocalPath
+            FROM GameMediaLinks l JOIN MediaAssets a ON a.Id=l.AssetId
+            WHERE a.Kind='PromotionalScreenshot' AND a.Availability='LocalReady' AND a.LocalPath IS NOT NULL
+            ORDER BY l.GameId,l.IsPinned DESC,l.SortOrder,l.Id;
+            """;
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var gameId = reader.GetInt64(0);
+            if (result.ContainsKey(gameId) || !MediaGalleryService.IsPromotionalProvider(reader.GetString(1))) continue;
+            var path = reader.GetString(2);
+            if (Path.IsPathFullyQualified(path) && File.Exists(path)) result[gameId] = path;
+        }
+        return result;
+    }
+
+    // Epic's images stored under an older ranking (see EpicStoreScreenshotProvider.RankingVersion) are forgotten once, so each
+    // game chooses its images again the next time it is selected. The files stay until the usual cleanup collects them.
+    internal async Task ForgetOutdatedEpicMediaAsync(CancellationToken ct = default)
+    {
+        const string marker = "media.epicRankingVersion";
+        var version = EpicStoreScreenshotProvider.RankingVersion.ToString(CultureInfo.InvariantCulture);
+        if (await GetPreferenceAsync(marker, ct) == version) return;
+        await using (var connection = await OpenAsync(ct))
+        await using (var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct))
+        {
+            await LockMediaWriterAsync(connection, tx, ct);
+            await using var delete = connection.CreateCommand(); delete.Transaction = tx;
+            delete.CommandText = "DELETE FROM GameMediaLinks WHERE Provider='Epic' AND IsPinned=0 AND AssociationRevision<$version;";
+            delete.Parameters.AddWithValue("$version", EpicStoreScreenshotProvider.RankingVersion);
+            await delete.ExecuteNonQueryAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+        await SetPreferenceAsync(marker, version, ct);
     }
 }

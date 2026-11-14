@@ -55,6 +55,14 @@ public sealed class ControllerLibraryService(LibraryStore store)
             throw new InvalidOperationException("La colección de este filtro ya no existe.");
         var result = new List<Game>();
         var preferences = await store.GetControllerPreferencesAsync();
+        // Each game's own promotional picture is its background in Console; a failure here only costs that picture.
+        IReadOnlyDictionary<long, string> promotional = new Dictionary<long, string>();
+        try
+        {
+            await store.ForgetOutdatedEpicMediaAsync();
+            promotional = await store.GetPromotionalBackgroundPathsAsync();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { }
         foreach (var game in games)
         {
             var copies = new List<GameCopy>();
@@ -71,7 +79,7 @@ public sealed class ControllerLibraryService(LibraryStore store)
             if ((compatibleOnly ? copies.Count == 0 : matchingCopies == 0)
                 || filter.Favorites && !game.IsFavorite || collection is not null && !collection.GameIds.Contains(game.Id)
                 || !game.Title.Contains(filter.Search, StringComparison.CurrentCultureIgnoreCase)) continue;
-            result.Add(game with { AllCopies = game.SourceCopies, AvailableCopies = copies });
+            result.Add(game with { AllCopies = game.SourceCopies, AvailableCopies = copies, PromotionalBackgroundPath = promotional.GetValueOrDefault(game.Id) });
         }
         var compatibleFirst = result.OrderByDescending(game => game.Copies.Count > 0);
         return (filter.Sort switch

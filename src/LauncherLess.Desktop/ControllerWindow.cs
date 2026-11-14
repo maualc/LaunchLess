@@ -1270,8 +1270,11 @@ public sealed partial class ControllerWindow : Window
                 var bounds = card.TransformToAncestor(viewport).TransformBounds(new Rect(card.RenderSize));
                 if (bounds.Right < -320 || bounds.Left > viewport.ActualWidth + 320) continue;
                 artwork.PrimaryLoadQueued = true;
-                artwork.Image.Source = ResolveArtwork(artwork.Game.ArtworkSource, 320);
-                if (artwork.Image.Source is null) ShowHomeCoverFallback(artwork);
+                var cover = ResolveArtwork(artwork.Game.ArtworkSource, 320);
+                if (cover is null) { artwork.Image.Source = null; ShowHomeCoverFallback(artwork); }
+                // Epic's covers are tall posters whose title often sits at the bottom, outside the square tile's middle
+                else if (artwork.Game.IsEpicArtwork) CoverSquareCrop.Show(artwork.Image, cover);
+                else artwork.Image.Source = cover;
             }
         }));
     }

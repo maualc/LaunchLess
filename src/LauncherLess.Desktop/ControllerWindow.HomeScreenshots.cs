@@ -198,6 +198,26 @@ public sealed partial class ControllerWindow
         catch (InvalidOperationException) { return false; }
     }
 
+    // The picture each game's background uses this session; the library also carries the one stored on disk (Game.PromotionalBackgroundPath).
+    private readonly Dictionary<long, string> _homePromotionalBackgrounds = [];
+
+    // A game without a dedicated hero uses one of the pictures of its own row, enlarged, as its background
+    // (Game.HeroArtworkCandidates decides whether the picture applies).
+    private void UseHomePromotionalBackground(string path)
+    {
+        if (_closed || _previewGame is not { } preview
+            || string.Equals(preview.PromotionalBackgroundPath, path, StringComparison.OrdinalIgnoreCase)) return;
+        _homePromotionalBackgrounds[preview.Id] = path;
+        var enriched = preview with { PromotionalBackgroundPath = path };
+        var candidates = enriched.HeroArtworkCandidates.Where(source => !string.IsNullOrWhiteSpace(source))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        _previewGame = enriched;
+        if (candidates.SequenceEqual(_previewArtworkCandidates, StringComparer.OrdinalIgnoreCase)) return;
+        _previewArtworkCandidates = candidates;
+        _previewArtworkCandidateIndex = -1;
+        SetNextPreviewArtwork();
+    }
+
     private void CancelHomeScreenshots()
     {
         var previous = _homeScreenshotsCancellation;
@@ -341,9 +361,15 @@ public sealed partial class ControllerWindow
         KeyboardNavigation.SetDirectionalNavigation(row, KeyboardNavigationMode.Continue);
         var imageIndex = 0;
         var preparedCards = new List<Border>();
-        foreach (var entry in result.Entries.Where(item => item.Asset.Kind == GameMediaKind.PromotionalScreenshot
-                     && MediaGalleryService.IsPromotionalProvider(item.Link.Provider)
-                     && item.Asset.Availability == MediaAvailability.LocalReady))
+        var official = result.Entries.Where(item => item.Asset.Kind == GameMediaKind.PromotionalScreenshot
+            && MediaGalleryService.IsPromotionalProvider(item.Link.Provider)
+            && item.Asset.Availability == MediaAvailability.LocalReady).ToList();
+        // The gallery lists the newest download first, which turns a provider's ranking upside down. A game whose background comes
+        // from this row shows the pictures in the provider's own order, so its first picture is that background.
+        var backgroundFollowsRow = _previewGame is { BackgroundFollowsPromotionalPictures: true };
+        if (backgroundFollowsRow)
+            official = [.. official.OrderByDescending(item => item.Link.IsPinned).ThenBy(item => item.Link.SortOrder).ThenBy(item => item.Link.Id)];
+        foreach (var entry in official)
         {
             try
             {
@@ -375,6 +401,7 @@ public sealed partial class ControllerWindow
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException) { }
         }
         if (!current()) return;
+        if (backgroundFollowsRow && official.FirstOrDefault()?.Asset.LocalPath is { } backgroundPath) UseHomePromotionalBackground(backgroundPath);
         foreach (var card in preparedCards)
         {
             if (card.Parent is Panel previousParent) previousParent.Children.Remove(card);

@@ -81,10 +81,25 @@ internal static partial class Program
         finally { window.Close(); }
     }
 
-    // Console loads the store images of an Epic game that has none stored yet, and shows them in its Home row.
+    // Console loads the store images of an Epic game that has none stored yet, shows them in its Home row, uses the first as the
+    // game's background and shows its tall cover in the square tile from the part that has the detail.
     private static async Task CheckConsoleEpicScreenshotsAsync(TemporaryLibrary library, MainViewModel vm)
     {
-        await library.SqlAsync("UPDATE GameCopies SET Store='Epic', ExternalId='focus-two-app', ProviderNamespace='focus-two-ns', CatalogItemId='focus-two-cat', ArtifactId='focus-two-app' WHERE Id=2;");
+        var tallCover = Path.Combine(library.Root, "tall-cover.png");
+        var coverPixels = new byte[120 * 240 * 4];
+        for (var y = 0; y < 240; y++)
+            for (var x = 0; x < 120; x++)
+            {
+                var shade = y >= 150 ? Detailed(x, y) : (byte)70;   // plain on top, lettering-like detail at the bottom
+                var at = (y * 120 + x) * 4;
+                coverPixels[at] = coverPixels[at + 1] = coverPixels[at + 2] = shade;
+                coverPixels[at + 3] = 255;
+            }
+        var coverEncoder = new PngBitmapEncoder();
+        coverEncoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(120, 240, 96, 96, PixelFormats.Bgra32, null, coverPixels, 120 * 4)));
+        using (var coverFile = File.Create(tallCover)) coverEncoder.Save(coverFile);
+        await library.SqlAsync("UPDATE GameCopies SET Store='Epic', ExternalId='focus-two-app', ProviderNamespace='focus-two-ns', CatalogItemId='focus-two-cat', ArtifactId='focus-two-app', "
+            + $"CoverCachePath='{tallCover.Replace("'", "''", StringComparison.Ordinal)}' WHERE Id=2;");
         await library.Store.SetPreferenceAsync("controller.override.Epic.focus-two-app", "Full");
         var png = EpicChecksPngBytes();
         int indexRequests = 0, contentRequests = 0, downloads = 0, unexpected = 0;
@@ -131,6 +146,35 @@ internal static partial class Program
                 "Las capturas de la tienda de Epic de un juego de Console quedan guardadas con su origen");
             Check(indexRequests == 1 && contentRequests == 1 && downloads == 2 && unexpected == 0,
                 "Console consulta la tienda de Epic una vez, descarga sus imágenes y no pasa por Steam ni IGDB");
+
+            // the row lists the pictures in the provider's order (the shared gallery lists the last download first)
+            var firstEntry = stored.Entries.OrderBy(entry => entry.Link.SortOrder).First();
+            var cardsByAsset = (Dictionary<string, Border>)typeof(ControllerWindow).GetField("_homeScreenshotCardsByAsset", flags)!.GetValue(window)!;
+            var rowCards = ((StackPanel)strip.Content!).Children.OfType<Border>().ToList();
+            Check(rowCards.Count == 2 && cardsByAsset.TryGetValue(firstEntry.Asset.Id, out var firstCard) && ReferenceEquals(rowCards[0], firstCard),
+                "La fila de Inicio de un juego de Epic empieza por la primera imagen del proveedor");
+
+            // the game's background is that first picture of its row, enlarged, and no longer its cover art
+            var firstPicture = firstEntry.Asset.LocalPath!;
+            var candidates = (string[])typeof(ControllerWindow).GetField("_previewArtworkCandidates", flags)!.GetValue(window)!;
+            var backgroundImage = (Image)typeof(ControllerWindow).GetField("_background", flags)!.GetValue(window)!;
+            Check(candidates.Length > 0 && string.Equals(candidates[0], firstPicture, StringComparison.OrdinalIgnoreCase)
+                && backgroundImage.Source is BitmapImage shown
+                && (shown.UriSource is null || string.Equals(shown.UriSource.LocalPath, firstPicture, StringComparison.OrdinalIgnoreCase)),
+                "El fondo de Inicio de un juego de Epic es la primera imagen de su fila, ampliada");
+
+            // the tall cover shows the part with the detail in the square tile
+            var artworks = (System.Collections.IDictionary)typeof(ControllerWindow).GetField("_homeCoverArtwork", flags)!.GetValue(window)!;
+            Image? tile = null;
+            await WaitUntilAsync(() =>
+            {
+                foreach (var artwork in artworks.Values)
+                    if (((Game)artwork.GetType().GetProperty("Game")!.GetValue(artwork)!).Id == 2)
+                        tile = (Image)artwork.GetType().GetProperty("Image")!.GetValue(artwork)!;
+                return Task.FromResult(tile?.Source is not null);
+            }, TimeSpan.FromSeconds(15));
+            Check(tile!.Source is CroppedBitmap { SourceRect: { Y: > 0 } crop } && crop.Width == crop.Height,
+                "La portada alta de un juego de Epic se muestra en la baldosa cuadrada desde la parte con más detalle");
         }
         finally { window.Close(); }
     }
