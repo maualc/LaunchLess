@@ -134,6 +134,11 @@ internal static partial class Program
             && await awardsLibrary.ScalarAsync("SELECT COUNT(*) FROM AchievementPlayerAwards;") == 1,
             "Premio y XP no se duplican por sincronización ni artefactos Epic");
         var epicCopyView = await awardsLibrary.Store.GetAchievementViewAsync(1);
+        await awardsLibrary.SqlAsync("UPDATE AchievementDefinitions SET Tier='bronze',RarityPercent=1 WHERE CatalogId IN (SELECT Id FROM AchievementCatalogs WHERE Provider='Epic');");
+        var epicOverview = await awardsLibrary.Store.GetConsoleTrophiesAsync();
+        Check(epicOverview.Count > 0 && epicOverview.All(entry => entry.Achievement.Tier == "bronze"
+            && LauncherLess.Desktop.Presentation.ConsoleTrophies.Grade(entry.Achievement) == "Bronze"),
+            "Console overview preserves Epic official grades instead of reclassifying rare bronze achievements as gold");
         Check(epicCopyView.CatalogComplete && epicCopyView.ProgressComplete && epicCopyView.Awards?.Single().AwardType == "PLATINUM",
             "La vista por copia conserva el premio oficial de Epic junto con el estado de integridad");
         await awardsLibrary.SqlAsync("UPDATE AchievementSyncStates SET LastProgressSuccessUtc='2020-01-01T00:00:00Z';");

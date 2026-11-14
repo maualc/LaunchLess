@@ -9,6 +9,10 @@ internal static partial class Program
 {
     private static async Task RunAchievementLanguageUiChecksAsync()
     {
+        var bronze = new GameAchievement("grade", "Grade", "", null, false, null, false, Provider: "Epic", Tier: "bronze", RarityPercent: 1);
+        Check(LauncherLess.Desktop.Presentation.ConsoleTrophies.Grade(bronze) == "Bronze", "Epic official bronze takes precedence over ultra-rare percentage");
+        Check(LauncherLess.Desktop.Presentation.ConsoleTrophies.Grade(bronze with { Tier = "silver", RarityPercent = 80 }) == "Silver", "Epic official silver takes precedence over common percentage");
+        Check(LauncherLess.Desktop.Presentation.ConsoleTrophies.Grade(bronze with { Provider = "Steam" }) == "Gold", "Steam retains rarity-based categories");
         var previous = LocalizationService.CurrentCode;
         var previousRegion = LocalizationService.ProviderCulture;
         var template = (DataTemplate)typeof(ControllerWindow).GetMethod("AchievementRowTemplate", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null)!;

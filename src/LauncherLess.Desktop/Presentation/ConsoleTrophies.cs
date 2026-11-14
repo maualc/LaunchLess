@@ -12,13 +12,22 @@ public static class ConsoleTrophies
         "Gold" => "Oro", "Silver" => "Plata", "Bronze" => "Bronce", "Platinum" => "Platino", _ => ""
     });
 
-    public static string Grade(GameAchievement achievement) => achievement.RarityPercent switch
+    public static string Grade(GameAchievement achievement)
     {
-        >= 0 and < 5 => "Gold",
-        >= 5 and < 25 => "Silver",
-        >= 25 and <= 100 => "Bronze",
-        _ => ""
-    };
+        if (achievement.Provider == "Epic")
+        {
+            var official = achievement.Tier?.Trim().ToLowerInvariant();
+            if (official is "gold" or "silver" or "bronze" or "platinum")
+                return CultureInfo.InvariantCulture.TextInfo.ToTitleCase(official);
+        }
+        return achievement.RarityPercent switch
+        {
+            >= 0 and < 5 => "Gold",
+            >= 5 and < 25 => "Silver",
+            >= 25 and <= 100 => "Bronze",
+            _ => ""
+        };
+    }
 
     public static int PageCount(int count) => 1 + (Math.Max(0, count - 8) + 11) / 12;
     public static int PageOffset(int page) => page <= 0 ? 0 : 8 + (page - 1) * 12;

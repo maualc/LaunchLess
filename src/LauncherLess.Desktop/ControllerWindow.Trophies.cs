@@ -148,12 +148,6 @@ public sealed partial class ControllerWindow
             cell.Children.Add(text); grades.Children.Add(cell);
         }
         summary.Children.Add(grades);
-        if (achievements.Any(item => ConsoleTrophies.Grade(item).Length == 0))
-        {
-            var missing = Text("Los logros sin rareza no tienen categoría.", compact ? 11 : 14);
-            missing.Margin = new Thickness(0, 2, 0, 0);
-            missing.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); summary.Children.Add(missing);
-        }
         root.Children.Add(summary);
         var title = Text("Tus logros más raros", compact ? 18 : 21); title.Margin = new Thickness(8, 2, 0, compact ? 6 : 10);
         Grid.SetRow(title, 1); root.Children.Add(title);

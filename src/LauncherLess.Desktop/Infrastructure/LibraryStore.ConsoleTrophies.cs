@@ -21,7 +21,7 @@ public sealed partial class LibraryStore
             )
             SELECT copy.GameId,copy.Id,d.Id,copy.Store,d.ExternalId,d.LockedName,d.UnlockedName,
                    d.LockedDescription,d.UnlockedDescription,d.LockedIconUrl,d.UnlockedIconUrl,
-                   d.IsSecret,d.RarityPercent,s.State,s.UnlockedAtUtc
+                   d.IsSecret,d.RarityPercent,s.State,s.UnlockedAtUtc,d.Tier
             FROM GameCopies copy
             JOIN Accounts account ON account.Provider=copy.Store
             JOIN AchievementCatalogs catalog ON catalog.Id=(
@@ -47,7 +47,7 @@ public sealed partial class LibraryStore
                 concealed ? Services.LocalizationService.Translate("Desbloquea este logro secreto.") : reader.GetString(unlocked ? 8 : 7),
                 concealed || reader.IsDBNull(icon) ? null : reader.GetString(icon), unlocked,
                 unlocked && !reader.IsDBNull(14) ? ParseDate(reader.GetString(14)) : null, secret,
-                reader.GetString(3), state, RarityPercent: reader.IsDBNull(12) ? null : reader.GetDouble(12));
+                reader.GetString(3), state, Tier: reader.IsDBNull(15) ? null : reader.GetString(15), RarityPercent: reader.IsDBNull(12) ? null : reader.GetDouble(12));
             result.Add(new(reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2), achievement));
         }
         return result;
