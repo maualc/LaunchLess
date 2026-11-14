@@ -378,5 +378,3 @@ internal static partial class Program
     }
 
 }
-
-\n

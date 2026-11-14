@@ -4663,4 +4663,8 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ConsoleRetry" xml:space="preserve"><value>Reintentar</value></data>
   <data name="ConsoleReturnDesktop" xml:space="preserve"><value>Volver al escritorio</value></data>
   <data name="ConsoleLoadingOffers" xml:space="preserve"><value>Preparando ofertas</value></data>
+  <data name="T_31b6274491a6ce256ba2" xml:space="preserve"><value>Desbloqueado</value></data>
+  <data name="T_41c50e70ac56302b8e9f" xml:space="preserve"><value>No se pudo actualizar el idioma de los logros. Se muestran los datos guardados.</value></data>
+  <data name="T_9dfccc817a6e22facd22" xml:space="preserve"><value>Logro oculto</value></data>
+  <data name="T_3c0ce4ab9abfd768dfc1" xml:space="preserve"><value>Desbloquea este logro secreto.</value></data>
 </root>

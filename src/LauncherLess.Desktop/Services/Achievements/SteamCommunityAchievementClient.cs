@@ -10,9 +10,8 @@ using System.Text.Json;
 namespace LauncherLess.Desktop.Services.Achievements;
 
 /// <summary>
-/// Reads the signed-in user's Steam achievement page. Steam's documented Web API still requires
-/// a Web API key for ISteamUserStats; this client uses only Steam Community's own first-party page
-/// and never sends the stored browser cookies to another host.
+/// Reads progress from the signed-in user's Steam Community page and localized definitions
+/// from Steam's public catalog. Community cookies are never sent to the catalog host.
 /// </summary>
 public sealed class SteamCommunityAchievementClient(HttpClient? httpClient = null)
 {
@@ -29,6 +28,8 @@ public sealed class SteamCommunityAchievementClient(HttpClient? httpClient = nul
             throw new InvalidOperationException("La sesión de Steam no tiene un SteamID válido.");
         if (appId == 0) throw new InvalidOperationException("La copia seleccionada no tiene un AppID de Steam válido.");
 
+        var locale = LocalizationService.CurrentCode;
+        var language = LocalizationService.SteamLanguage;
         using var handler = new HttpClientHandler
         {
             AllowAutoRedirect = true,
@@ -40,9 +41,10 @@ public sealed class SteamCommunityAchievementClient(HttpClient? httpClient = nul
         using var ownedClient = httpClient is null ? client : null;
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("text/html"));
-        client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en-US,en;q=0.9");
+        client.DefaultRequestHeaders.AcceptLanguage.Clear();
+        client.DefaultRequestHeaders.AcceptLanguage.ParseAdd(locale);
 
-        var pageUri = new Uri($"https://steamcommunity.com/profiles/{accountId.ToString(CultureInfo.InvariantCulture)}/stats/{appId.ToString(CultureInfo.InvariantCulture)}?tab=achievements&l=english");
+        var pageUri = new Uri($"https://steamcommunity.com/profiles/{accountId.ToString(CultureInfo.InvariantCulture)}/stats/{appId.ToString(CultureInfo.InvariantCulture)}?tab=achievements&l={language}");
         using var response = await client.GetAsync(pageUri, HttpCompletionOption.ResponseHeadersRead, ct);
         if (response.RequestMessage?.RequestUri is not { } finalUri || !IsSteamCommunityUri(finalUri))
             throw new InvalidOperationException("Steam redirigió la consulta fuera de Steam Community. No se enviaron cookies a ese destino.");
@@ -54,7 +56,8 @@ public sealed class SteamCommunityAchievementClient(HttpClient? httpClient = nul
         }
 
         var html = await ReadBoundedAsync(response.Content, MaximumPageBytes, ct);
-        var snapshot = ParseAchievementPage(html, session.AccountId, appId);
+        var snapshot = ParseAchievementPage(html, session.AccountId, appId, locale);
+        snapshot = await new SteamAchievementCatalogClient(httpClient).LocalizeAsync(snapshot, appId, locale, ct);
         return await SteamAchievementRarity.EnrichAsync(snapshot, appId, ct);
     }
 
@@ -84,7 +87,7 @@ public sealed class SteamCommunityAchievementClient(HttpClient? httpClient = nul
         return container;
     }
 
-    private static AchievementSyncSnapshot ParseAchievementPage(string html, string expectedSteamId, uint appId)
+    private static AchievementSyncSnapshot ParseAchievementPage(string html, string expectedSteamId, uint appId, string locale)
     {
         var htmlDocument = new HtmlDocument();
         htmlDocument.LoadHtml(html);
@@ -114,7 +117,7 @@ public sealed class SteamCommunityAchievementClient(HttpClient? httpClient = nul
 
         var scope = appId.ToString(CultureInfo.InvariantCulture);
         var catalogStatus = definitions.Count == 0 ? "Unsupported" : "Supported";
-        var catalog = new AchievementCatalogSnapshot("Steam", scope, "en-US", definitions,
+        var catalog = new AchievementCatalogSnapshot("Steam", scope, locale, definitions,
             IsComplete: true, DateTimeOffset.UtcNow, catalogStatus);
         if (definitions.Count == 0)
         {

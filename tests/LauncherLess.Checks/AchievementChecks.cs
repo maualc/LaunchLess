@@ -13,7 +13,7 @@ internal static partial class Program
             INSERT INTO GameAchievements(GameCopyId,ExternalId,Name,Description,IsSecret) VALUES(1,'secret','Spoiler','Secret description',1);
             """);
         var legacy = await library.Store.GetAchievementViewAsync(1);
-        Check(legacy.IsLegacy && legacy.Achievements.Single().Name == "Logro oculto", "Legado sin cuenta conserva datos y oculta secretos");
+        Check(legacy.IsLegacy && legacy.Achievements.Single().Name == LauncherLess.Desktop.Services.LocalizationService.Translate("Logro oculto"), "Legado sin cuenta conserva datos y oculta secretos");
         Check((await library.Store.GetAchievementCardSummariesAsync())[1] == (0, 0, -1d), "Tarjetas excluyen progreso legado sin verificar");
         Check((await library.Store.GetProfileAsync()).AchievementsTotal == 0, "Legado excluido de métricas verificadas");
         var now = DateTimeOffset.UtcNow;

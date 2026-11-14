@@ -8,13 +8,15 @@ public sealed partial class SteamWebApiClient
 {
     public async Task<AchievementSyncSnapshot> GetAchievementSnapshotAsync(string apiKey, string steamId, uint appId, CancellationToken ct = default)
     {
+        var locale = LocalizationService.CurrentCode;
+        var language = LocalizationService.SteamLanguage;
         var schemaUri = BuildUri("ISteamUserStats", "GetSchemaForGame", 2, new Dictionary<string, string>
         {
-            ["key"] = apiKey, ["appid"] = appId.ToString(CultureInfo.InvariantCulture), ["l"] = "spanish"
+            ["key"] = apiKey, ["appid"] = appId.ToString(CultureInfo.InvariantCulture), ["l"] = language
         });
         var playerUri = BuildUri("ISteamUserStats", "GetPlayerAchievements", 1, new Dictionary<string, string>
         {
-            ["key"] = apiKey, ["steamid"] = steamId, ["appid"] = appId.ToString(CultureInfo.InvariantCulture), ["l"] = "spanish"
+            ["key"] = apiKey, ["steamid"] = steamId, ["appid"] = appId.ToString(CultureInfo.InvariantCulture), ["l"] = language
         });
         using var schema = await GetJsonAsync(schemaUri, ct);
         if (!schema.RootElement.TryGetProperty("game", out var game) || game.ValueKind != JsonValueKind.Object)
@@ -47,7 +49,7 @@ public sealed partial class SteamWebApiClient
 
         var catalogComplete = hasDefinitionArray || hasStats && !stats.TryGetProperty("achievements", out _);
         var catalogStatus = hasDefinitionArray ? (definitions.Count == 0 ? "Unsupported" : "Supported") : "Unsupported";
-        var catalog = new AchievementCatalogSnapshot("Steam", appId.ToString(CultureInfo.InvariantCulture), "es-ES",
+        var catalog = new AchievementCatalogSnapshot("Steam", appId.ToString(CultureInfo.InvariantCulture), locale,
             definitions, catalogComplete, DateTimeOffset.UtcNow, catalogStatus);
 
         if (catalogComplete && definitions.Count == 0)

@@ -159,12 +159,14 @@ public sealed class AchievementSyncService
 
     public async Task<AchievementSyncSummary> SyncAsync(GameCopy copy, CancellationToken ct = default, bool forceRefresh = true)
     {
+        if (!forceRefresh && copy.Store is "Steam" or "Epic")
+            forceRefresh = await store.GetPreferenceAsync(CatalogLanguageKey(copy), ct) != LocalizationService.CurrentCode;
         var provider = _providers.SingleOrDefault(item => item.CanHandle(copy));
         if (provider is null) throw new InvalidOperationException("El origen seleccionado no tiene un conector de logros.");
         if (_targetProviders.Any(item => item.Provider == provider.Provider))
         {
             var target = await store.GetAchievementTargetForCopyAsync(copy, ct);
-            var context = await store.GetAchievementSyncContextAsync(target, ct: ct);
+            var context = await store.GetAchievementSyncContextAsync(target, locale: LocalizationService.CurrentCode, ct: ct);
             context = context with { LegacyCopy = copy };
             var result = await SyncAsync(context, ct, forceRefresh);
             if (result.CatalogComplete) await CacheIconsAsync(copy, ct);
@@ -192,13 +194,14 @@ public sealed class AchievementSyncService
             try
             {
                 var target = await store.GetAchievementTargetForCopyAsync(copy, ct);
-                var context = await store.GetAchievementSyncContextAsync(target, ct: ct);
+                var context = await store.GetAchievementSyncContextAsync(target, locale: LocalizationService.CurrentCode, ct: ct);
                 snapshot = await provider.ReadAsync(copy, ct);
                 if (snapshot.Progress.Account.ExternalAccountId != context.Account.ExternalAccountId)
                     throw new AchievementProviderException(AchievementSyncFailureKind.Authentication,
                         "El proveedor devolvió otra cuenta que la conexión activa.");
                 snapshot = snapshot with { Target = target, ExpectedConnectionRevision = context.ConnectionRevision };
                 summary = await store.SaveAchievementSnapshotAsync(snapshot, ct);
+                await MarkCatalogLanguageAsync(snapshot, summary, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception exception)
@@ -239,6 +242,8 @@ public sealed class AchievementSyncService
         CancellationToken ct = default, bool forceRefresh = true)
     {
         ArgumentNullException.ThrowIfNull(context);
+        if (string.IsNullOrWhiteSpace(context.Locale))
+            context = context with { Locale = LocalizationService.CurrentCode };
         if (context.Target.Provider != context.Account.Provider || !AchievementMode.IsValid(context.Mode))
             throw new InvalidOperationException("El contexto de sincronización no coincide con la cuenta o modalidad activa.");
         var provider = _targetProviders.SingleOrDefault(item => item.Provider == context.Target.Provider)
@@ -267,7 +272,9 @@ public sealed class AchievementSyncService
                         throw new AchievementProviderException(AchievementSyncFailureKind.Association,
                             "El progreso recibido no coincide con la cuenta, el título o la modalidad seleccionados.");
                     var snapshot = new AchievementSyncSnapshot(catalog, progress, context.Target, context.ConnectionRevision);
-                    return await store.SaveAchievementSnapshotAsync(snapshot, ct);
+                    var summary = await store.SaveAchievementSnapshotAsync(snapshot, ct);
+                    await MarkCatalogLanguageAsync(snapshot, summary, ct);
+                    return summary;
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch (Exception exception)
@@ -279,6 +286,32 @@ public sealed class AchievementSyncService
             finally { _globalConcurrency.Release(); }
         }
         finally { gate.Release(); }
+    }
+
+    private static string CatalogLanguageKey(GameCopy copy) =>
+        $"achievement.localized.{copy.Store}.{copy.ProviderNamespace ?? copy.ExternalId}";
+
+    private Task MarkCatalogLanguageAsync(AchievementSyncSnapshot snapshot, AchievementSyncSummary summary, CancellationToken ct) =>
+        summary.CatalogComplete
+            ? store.SetPreferenceAsync($"achievement.localized.{snapshot.Catalog.Provider}.{snapshot.Catalog.ScopeId}", snapshot.Catalog.Locale, ct)
+            : Task.CompletedTask;
+
+    public async Task<AchievementCopyView> RefreshCatalogLanguageAsync(GameCopy copy, AchievementCopyView cached, CancellationToken ct)
+    {
+        if (!cached.IsConnected || cached.Achievements.Count == 0 || copy.Store is not ("Steam" or "Epic")) return cached;
+        // Older Community imports could be tagged English while containing account-language text.
+        // A marker written only after a localized sync also repairs those catalogs once.
+        if (await store.GetPreferenceAsync(CatalogLanguageKey(copy), ct) == LocalizationService.CurrentCode) return cached;
+        try
+        {
+            await SyncAsync(copy, ct, forceRefresh: true);
+            return await store.GetAchievementViewAsync(copy.Id, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception)
+        {
+            return cached with { Status = LocalizationService.Translate("No se pudo actualizar el idioma de los logros. Se muestran los datos guardados.") };
+        }
     }
 
     private static async Task<T> ReadWithRetryAsync<T>(Func<Task<T>> read, CancellationToken ct)
@@ -324,7 +357,7 @@ public sealed class AchievementSyncService
             var outcome = "sincronizado";
             try
             {
-                var context = await store.GetAchievementSyncContextAsync(target, mode, ct: ct);
+                var context = await store.GetAchievementSyncContextAsync(target, mode, LocalizationService.CurrentCode, ct: ct);
                 var result = await SyncAsync(context, ct, forceRefresh);
                 switch (result.Status)
                 {

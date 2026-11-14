@@ -232,7 +232,7 @@ public sealed record GameAchievement(
         : State == LauncherLess.Desktop.Models.Achievements.AchievementState.Locked ? "Pendiente"
         : "Sin datos");
     public string UnlockedAtLabel => IsUnlocked && UnlockedAtUtc is not null
-        ? LocalizationService.Translate("Conseguido") + " " + UnlockedAtUtc.Value.ToLocalTime().ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture) : "";
+        ? LocalizationService.Translate("Conseguido") + " " + UnlockedAtUtc.Value.ToLocalTime().ToString("d MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo(LocalizationService.CurrentCode)) : "";
     public string MetadataLabel => string.Join(" · ", new[]
         {
             ExperiencePoints is > 0 ? $"{ExperiencePoints} XP" : null,

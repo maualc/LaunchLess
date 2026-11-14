@@ -184,12 +184,13 @@ public sealed partial class LibraryStore
                 JOIN AchievementCatalogs catalog ON catalog.Id=link.CatalogId AND catalog.Provider=$provider AND catalog.ScopeId=$scope
                 JOIN AchievementSyncStates sync ON sync.CatalogId=catalog.Id AND sync.Mode='Default'
                 JOIN ProviderAccounts account ON account.Id=sync.ProviderAccountId AND account.Provider=$provider
-                WHERE link.GameCopyId=$copy AND sync.ProgressReadState IN ('Current','Unsupported','NotExposed')
+                WHERE link.GameCopyId=$copy AND catalog.Locale=$locale
+                  AND sync.ProgressReadState IN ('Current','Unsupported','NotExposed')
                   AND COALESCE(sync.LastProgressSuccessUtc,sync.LastCatalogSuccessUtc)>=$cutoff
                   AND account.ExternalAccountId=COALESCE(
                     (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),
                     (SELECT active.ExternalAccountId FROM ProviderAccounts active WHERE active.Provider=account.Provider AND active.IsActive=1 LIMIT 1)));
-            """, ("$provider", copy.Store), ("$scope", scope), ("$copy", copy.Id),
+            """, ("$locale", Services.LocalizationService.CurrentCode), ("$provider", copy.Store), ("$scope", scope), ("$copy", copy.Id),
             ("$cutoff", DateTimeOffset.UtcNow.Subtract(maxAge).ToString("O", CultureInfo.InvariantCulture)));
         return Convert.ToInt64(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) == 1;
     }
@@ -661,8 +662,8 @@ public sealed partial class LibraryStore
                 var state = reader.IsDBNull(11) ? AchievementState.Unknown : reader.GetString(11);
                 var secret = reader.GetInt64(7) == 1;
                 var unlocked = state == AchievementState.Unlocked;
-                var name = secret && !unlocked ? "Logro oculto" : reader.GetString(unlocked ? 2 : 1);
-                var description = secret && !unlocked ? "Desbloquea este logro secreto." : reader.GetString(unlocked ? 4 : 3);
+                var name = secret && !unlocked ? Services.LocalizationService.Translate("Logro oculto") : reader.GetString(unlocked ? 2 : 1);
+                var description = secret && !unlocked ? Services.LocalizationService.Translate("Desbloquea este logro secreto.") : reader.GetString(unlocked ? 4 : 3);
                 var iconUrl = secret && !unlocked ? null : reader.IsDBNull(unlocked ? 6 : 5) ? null : reader.GetString(unlocked ? 6 : 5);
                 achievements.Add(new(reader.GetString(0), name, description,
                     iconUrl, unlocked,
@@ -685,8 +686,8 @@ public sealed partial class LibraryStore
             {
                 var unlocked = reader.GetInt64(4) == 1;
                 var secret = reader.GetInt64(6) == 1;
-                achievements.Add(new(reader.GetString(0), secret && !unlocked ? "Logro oculto" : reader.GetString(1),
-                    secret && !unlocked ? "Desbloquea este logro secreto." : reader.GetString(2),
+                achievements.Add(new(reader.GetString(0), secret && !unlocked ? Services.LocalizationService.Translate("Logro oculto") : reader.GetString(1),
+                    secret && !unlocked ? Services.LocalizationService.Translate("Desbloquea este logro secreto.") : reader.GetString(2),
                     secret && !unlocked || reader.IsDBNull(3) ? null : reader.GetString(3), unlocked,
                     ParseDate(reader.IsDBNull(5) ? null : reader.GetString(5)), secret,
                     provider, "Unknown", IsVerified: false));

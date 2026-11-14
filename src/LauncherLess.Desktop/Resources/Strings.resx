@@ -4663,4 +4663,8 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ConsoleRetry" xml:space="preserve"><value>Retry</value></data>
   <data name="ConsoleReturnDesktop" xml:space="preserve"><value>Return to desktop</value></data>
   <data name="ConsoleLoadingOffers" xml:space="preserve"><value>Preparing offers</value></data>
+  <data name="T_31b6274491a6ce256ba2" xml:space="preserve"><value>Unlocked</value></data>
+  <data name="T_41c50e70ac56302b8e9f" xml:space="preserve"><value>Could not update achievement language. Showing saved data.</value></data>
+  <data name="T_9dfccc817a6e22facd22" xml:space="preserve"><value>Hidden achievement</value></data>
+  <data name="T_3c0ce4ab9abfd768dfc1" xml:space="preserve"><value>Unlock this secret achievement.</value></data>
 </root>

@@ -37,12 +37,13 @@ public sealed partial class EpicApiClient
     public async Task<AchievementSyncSnapshot> GetAchievementSnapshotAsync(EpicSession session, string sandboxId, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(sandboxId)) throw new EpicApiException(EpicFailure.Protocol, "No se pudo identificar el ámbito de logros de Epic.");
-        var catalogRoot = await SendGraphQlAsync(session, CatalogQuery, new { sandboxId, locale = "es-ES" }, ct);
+        var locale = LocalizationService.CurrentCode;
+        var catalogRoot = await SendGraphQlAsync(session, CatalogQuery, new { sandboxId, locale }, ct);
         using (catalogRoot)
         {
             var product = Required(catalogRoot.RootElement, "data", "Achievement", "productAchievementsRecordBySandbox");
             if (product.ValueKind == JsonValueKind.Null || Text(product, "sandboxId").Length == 0)
-                return new(new AchievementCatalogSnapshot("Epic", sandboxId, "es-ES", [], false, DateTimeOffset.UtcNow, "NotExposed"),
+                return new(new AchievementCatalogSnapshot("Epic", sandboxId, locale, [], false, DateTimeOffset.UtcNow, "NotExposed"),
                     new AchievementProgressSnapshot("Epic", sandboxId, new("Epic", session.AccountId, session.DisplayName), [], [], false, "NotExposed", DateTimeOffset.UtcNow));
             if (!string.Equals(Text(product, "sandboxId"), sandboxId, StringComparison.Ordinal))
                 throw new EpicApiException(EpicFailure.Protocol, "Epic devolvió logros de otro producto.");
@@ -67,7 +68,7 @@ public sealed partial class EpicApiClient
             }
             var expected = Integer(product, "totalAchievements");
             var catalogComplete = expected == definitions.Count;
-            var catalog = new AchievementCatalogSnapshot("Epic", sandboxId, "es-ES", definitions,
+            var catalog = new AchievementCatalogSnapshot("Epic", sandboxId, locale, definitions,
                 catalogComplete, DateTimeOffset.UtcNow, catalogComplete ? "Supported" : "Partial");
 
             var playerRoot = await SendGraphQlAsync(session, PlayerQuery,

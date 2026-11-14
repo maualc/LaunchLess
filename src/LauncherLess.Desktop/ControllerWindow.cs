@@ -1341,6 +1341,7 @@ public sealed partial class ControllerWindow : Window
 
         var restoreLanguageFocus = _screen == "Ajustes"
             && System.Windows.Input.Keyboard.FocusedElement is ComboBox { Tag: "application-language" };
+        _vm.RefreshLocalizedPresentation();
         RefreshControllerStaticLocalization();
         RefreshControllerBrowserLocalization();
         _notice.Text = "";

@@ -48,6 +48,7 @@ public static class LocalizationService
 
     public static IReadOnlyList<LanguageOption> Languages => Supported;
     public static string CurrentCode { get; private set; } = "en-US";
+    public static string SteamLanguage => CurrentCode == "es-ES" ? "spanish" : "english";
     public static CultureInfo ProviderCulture => _providerCulture;
     public static RegionInfo ProviderRegion => _providerRegion;
 

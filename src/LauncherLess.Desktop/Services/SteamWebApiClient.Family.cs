@@ -24,7 +24,7 @@ public sealed partial class SteamWebApiClient
             {
                 ["access_token"] = accessToken, ["family_groupid"] = groupId.ToString(CultureInfo.InvariantCulture),
                 ["steamid"] = steamId, ["include_own"] = "true", ["include_excluded"] = "false",
-                ["include_non_games"] = "false", ["language"] = StoreLanguage(LocalizationService.ProviderCulture.TwoLetterISOLanguageName)
+                ["include_non_games"] = "false", ["language"] = LocalizationService.SteamLanguage
             }), ct, webSession: true);
         var response = RequireFamilyResponse(library);
         // Steam omits repeated protobuf fields for an empty family library.

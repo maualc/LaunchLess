@@ -9,7 +9,7 @@ public sealed partial class EpicApiClient
 {
     public async Task<EpicCatalogItem?> GetCatalogAsync(EpicSession session, EpicLibraryItem item, CancellationToken ct = default)
     {
-        var uri = new Uri(_options.CatalogService, $"catalog/api/shared/namespace/{Uri.EscapeDataString(item.Namespace)}/bulk/items?id={Uri.EscapeDataString(item.CatalogItemId)}&country=ES&locale=es-ES&includeMainGameDetails=true");
+        var uri = new Uri(_options.CatalogService, $"catalog/api/shared/namespace/{Uri.EscapeDataString(item.Namespace)}/bulk/items?id={Uri.EscapeDataString(item.CatalogItemId)}&country=ES&locale={Uri.EscapeDataString(LocalizationService.CurrentCode)}&includeMainGameDetails=true");
         using var request = Authorized(uri, session);
         using var json = await SendJsonAsync(request, ct);
         if (json.RootElement.ValueKind != JsonValueKind.Object) throw new EpicApiException(EpicFailure.Protocol,"Epic devolvió un catálogo incompatible.");

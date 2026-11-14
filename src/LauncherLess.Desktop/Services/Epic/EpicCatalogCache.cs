@@ -31,7 +31,7 @@ public sealed class EpicCatalogCache : IDisposable
 
     public async Task<EpicCatalogItem?> GetCatalogAsync(EpicApiClient api, EpicSession session, EpicLibraryItem item, CancellationToken ct)
     {
-        var path = Path.Combine(_root, "catalog", Hash(item.Namespace + ":" + item.CatalogItemId) + ".json");
+        var path = Path.Combine(_root, "catalog", Hash(LocalizationService.CurrentCode + ":" + item.Namespace + ":" + item.CatalogItemId) + ".json");
         CachedCatalog? cached = null;
         try
         {

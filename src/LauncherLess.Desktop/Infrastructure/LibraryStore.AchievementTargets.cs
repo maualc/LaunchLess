@@ -62,13 +62,14 @@ public sealed partial class LibraryStore
                 JOIN AchievementSyncStates sync ON sync.CatalogId=catalog.Id AND sync.Mode=$mode
                 JOIN ProviderAccounts account ON account.Id=sync.ProviderAccountId
                 WHERE catalog.Provider=$provider AND catalog.ScopeId=$scope
+                  AND ($locale='' OR catalog.Locale=$locale)
                   AND title.Provider=$provider AND title.ExternalTitleId=$external AND title.PlatformVariant=$platform
                   AND account.Id=$account AND account.ConnectionRevision=$revision AND account.IsActive=1
                   AND sync.ProgressReadState IN ('Current','Unsupported','NotExposed')
                   AND COALESCE(sync.LastProgressSuccessUtc,sync.LastCatalogSuccessUtc)>=$cutoff
                   AND account.ExternalAccountId=COALESCE(
                     (SELECT Value FROM Preferences WHERE Key='achievement.profile.'||account.Provider),account.ExternalAccountId));
-            """, ("$mode", context.Mode), ("$provider", context.Target.Provider), ("$scope", context.Target.ScopeId),
+            """, ("$locale", context.Locale), ("$mode", context.Mode), ("$provider", context.Target.Provider), ("$scope", context.Target.ScopeId),
             ("$external", context.Target.ExternalTitleId), ("$platform", context.Target.PlatformVariant),
             ("$account", context.InternalAccountId), ("$revision", context.ConnectionRevision),
             ("$cutoff", DateTimeOffset.UtcNow.Subtract(maxAge).ToString("O", CultureInfo.InvariantCulture)));
@@ -237,8 +238,8 @@ public sealed partial class LibraryStore
                     var secret = reader.GetInt64(9) == 1;
                     var setId = reader.GetString(1);
                     var external = reader.GetString(2);
-                    var name = secret && !unlocked ? "Logro oculto" : reader.GetString(unlocked ? 4 : 3);
-                    var description = secret && !unlocked ? "Desbloquea este logro secreto." : reader.GetString(unlocked ? 6 : 5);
+                    var name = secret && !unlocked ? Services.LocalizationService.Translate("Logro oculto") : reader.GetString(unlocked ? 4 : 3);
+                    var description = secret && !unlocked ? Services.LocalizationService.Translate("Desbloquea este logro secreto.") : reader.GetString(unlocked ? 6 : 5);
                     var iconIndex = unlocked ? 8 : 7;
                     var icon = secret && !unlocked || reader.IsDBNull(iconIndex) ? null : reader.GetString(iconIndex);
                     achievements.Add(new($"{catalog.Id}:{setId}:{external}", name, description, icon, unlocked,

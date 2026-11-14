@@ -127,8 +127,9 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
     public async Task<SteamStoreMetadata?> GetStoreMetadataAsync(uint appId, CancellationToken cancellationToken = default)
     {
         if (appId == 0) throw new ArgumentOutOfRangeException(nameof(appId));
+        var locale = LocalizationService.CurrentCode;
         var country = LocalizationService.ProviderRegion.TwoLetterISORegionName;
-        var language = StoreLanguage(LocalizationService.ProviderCulture.TwoLetterISOLanguageName);
+        var language = LocalizationService.SteamLanguage;
         var uri = new Uri($"https://store.steampowered.com/api/appdetails?appids={appId.ToString(CultureInfo.InvariantCulture)}&cc={Uri.EscapeDataString(country)}&l={Uri.EscapeDataString(language)}");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
@@ -168,7 +169,7 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
             var ids = categories.EnumerateArray().Where(c => c.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number).Select(c => c.GetProperty("id").GetInt32()).ToArray();
             support = ids.Contains(28) ? ControllerSupport.Full : ids.Contains(18) ? ControllerSupport.Partial : ControllerSupport.Unknown;
         }
-        return new SteamStoreMetadata(appId, fields, support);
+        return new SteamStoreMetadata(appId, fields, support, locale);
     }
 
     public Task<uint?> FindExactAppIdByTitleAsync(string title, CancellationToken cancellationToken = default) =>
@@ -212,15 +213,6 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
         return text.Trim();
     }
 
-    private static string StoreLanguage(string language) => language.ToLowerInvariant() switch
-    {
-        "es" => "spanish", "fr" => "french", "de" => "german", "it" => "italian", "pt" => "portuguese",
-        "ru" => "russian", "ja" => "japanese", "ko" => "koreana", "zh" => "schinese", "pl" => "polish",
-        "nl" => "dutch", "sv" => "swedish", "da" => "danish", "fi" => "finnish", "no" => "norwegian",
-        "tr" => "turkish", "cs" => "czech", "hu" => "hungarian", "ro" => "romanian", "uk" => "ukrainian",
-        _ => "english"
-    };
-
     public async Task<IReadOnlyList<SteamAchievementDefinition>> GetAchievementsAsync(
         string apiKey,
         string steamId,
@@ -231,14 +223,14 @@ public sealed partial class SteamWebApiClient(HttpClient? httpClient = null) : I
         {
             ["key"] = apiKey,
             ["appid"] = appId.ToString(CultureInfo.InvariantCulture),
-            ["l"] = "spanish"
+            ["l"] = LocalizationService.SteamLanguage
         });
         var playerUri = BuildUri("ISteamUserStats", "GetPlayerAchievements", 1, new Dictionary<string, string>
         {
             ["key"] = apiKey,
             ["steamid"] = steamId,
             ["appid"] = appId.ToString(CultureInfo.InvariantCulture),
-            ["l"] = "spanish"
+            ["l"] = LocalizationService.SteamLanguage
         });
 
         using var schemaDocument = await GetJsonAsync(schemaUri, cancellationToken);

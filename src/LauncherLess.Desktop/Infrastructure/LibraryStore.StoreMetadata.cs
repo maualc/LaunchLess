@@ -19,13 +19,15 @@ public sealed partial class LibraryStore
             FROM GameCopies copy
             LEFT JOIN GameStoreMetadataSync state
                 ON state.GameId=copy.GameId AND state.Store=copy.Store AND state.ExternalId=copy.ExternalId
-            WHERE copy.Store=$store AND (state.GameId IS NULL OR state.NextAttemptAtUtc<=$now)
+            WHERE copy.Store=$store AND (state.GameId IS NULL OR state.NextAttemptAtUtc<=$now
+                OR COALESCE((SELECT Value FROM Preferences WHERE Key='metadata.locale.'||copy.Store||'.'||copy.GameId||'.'||copy.ExternalId),'')<>$locale)
             ORDER BY CASE WHEN state.GameId IS NULL THEN 0 ELSE 1 END,
                 copy.PlaytimeSeconds DESC,copy.LastPlayedAtUtc DESC,copy.GameId
             LIMIT $limit;
             """;
         command.Parameters.AddWithValue("$store", store);
         command.Parameters.AddWithValue("$now", now);
+        command.Parameters.AddWithValue("$locale", Services.LocalizationService.CurrentCode);
         command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 200));
         var result = new List<StoreMetadataImportTarget>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -38,7 +40,12 @@ public sealed partial class LibraryStore
     {
         await using var connection = await OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT NextAttemptAtUtc FROM GameStoreMetadataSync WHERE GameId=$game AND Store=$store AND ExternalId=$external;";
+        command.CommandText = """
+            SELECT NextAttemptAtUtc FROM GameStoreMetadataSync
+            WHERE GameId=$game AND Store=$store AND ExternalId=$external
+                AND EXISTS(SELECT 1 FROM Preferences WHERE Key='metadata.locale.'||$store||'.'||$game||'.'||$external AND Value=$locale);
+            """;
+        command.Parameters.AddWithValue("$locale", Services.LocalizationService.CurrentCode);
         command.Parameters.AddWithValue("$game", gameId);
         command.Parameters.AddWithValue("$store", store);
         command.Parameters.AddWithValue("$external", externalId);
@@ -109,7 +116,7 @@ public sealed partial class LibraryStore
             revision.Parameters.AddWithValue("$now", nowText);
             await revision.ExecuteNonQueryAsync(cancellationToken);
         }
-        await SaveStoreMetadataSyncStateAsync(connection, transaction, gameId, "Steam", appId, succeeded: true, errorCategory: null, TimeSpan.FromDays(30), now, cancellationToken);
+        await SaveStoreMetadataSyncStateAsync(connection, transaction, gameId, "Steam", appId, succeeded: true, errorCategory: null, TimeSpan.FromDays(30), now, cancellationToken, metadata.Locale);
         await using (var controller = connection.CreateCommand())
         {
             controller.Transaction = transaction;
@@ -134,7 +141,7 @@ public sealed partial class LibraryStore
 
     private static async Task SaveStoreMetadataSyncStateAsync(SqliteConnection connection, SqliteTransaction transaction,
         long gameId, string store, string externalId, bool succeeded, string? errorCategory, TimeSpan retryAfter,
-        DateTimeOffset attemptedAt, CancellationToken cancellationToken)
+        DateTimeOffset attemptedAt, CancellationToken cancellationToken, string locale = "")
     {
         var attempted = attemptedAt.ToString("O", CultureInfo.InvariantCulture);
         var next = attemptedAt.Add(retryAfter).ToString("O", CultureInfo.InvariantCulture);
@@ -156,5 +163,11 @@ public sealed partial class LibraryStore
         save.Parameters.AddWithValue("$success", succeeded ? attempted : DBNull.Value);
         save.Parameters.AddWithValue("$error", succeeded ? DBNull.Value : (object?)errorCategory ?? "Unavailable");
         await save.ExecuteNonQueryAsync(cancellationToken);
+        await using var language = connection.CreateCommand();
+        language.Transaction = transaction;
+        language.CommandText = "INSERT INTO Preferences(Key,Value) VALUES($key,$locale) ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value;";
+        language.Parameters.AddWithValue("$key", $"metadata.locale.{store}.{gameId}.{externalId}");
+        language.Parameters.AddWithValue("$locale", string.IsNullOrWhiteSpace(locale) ? Services.LocalizationService.CurrentCode : locale);
+        await language.ExecuteNonQueryAsync(cancellationToken);
     }
 }

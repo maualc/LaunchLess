@@ -27,7 +27,7 @@ public sealed partial class EpicApiClient
     public async Task<EpicStoreMetadata> GetStoreMetadataAsync(EpicSession session, EpicLibraryItem item, CancellationToken ct = default)
     {
         using var json = await SendGraphQlAsync(session, StoreMetadataQuery,
-            new { sandboxId = item.Namespace, locale = "es-ES" }, ct,
+            new { sandboxId = item.Namespace, locale = LocalizationService.CurrentCode }, ct,
             "Epic no permitió leer los metadatos de tienda. Se conservarán los datos anteriores.");
         var data = TryProperty(json.RootElement, "data");
         if (data.ValueKind != JsonValueKind.Object)

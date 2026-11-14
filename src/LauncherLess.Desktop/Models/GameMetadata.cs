@@ -91,7 +91,7 @@ public sealed record GameMetadataSnapshot(
 
 public sealed record MetadataSearchQuery(string Title, string? Platform = null, int? Year = null);
 
-public sealed record SteamStoreMetadata(uint AppId, IReadOnlyDictionary<GameMetadataField, string?> Fields, Services.ControllerSupport ControllerSupport = Services.ControllerSupport.Unknown);
+public sealed record SteamStoreMetadata(uint AppId, IReadOnlyDictionary<GameMetadataField, string?> Fields, Services.ControllerSupport ControllerSupport = Services.ControllerSupport.Unknown, string Locale = "");
 
 public sealed record StoreMetadataImportTarget(long GameId, string ExternalId);
 

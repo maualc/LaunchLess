@@ -17,7 +17,7 @@ using LauncherLess.Desktop.ViewModels;
 
 internal static partial class Program
 {
-    private static int RunConsoleTrophyChecks()
+    private static int RunConsoleTrophyChecks(bool languageOnly = false)
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         try
@@ -29,7 +29,7 @@ internal static partial class Program
                 "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">"
                 + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var task = RunConsoleTrophyChecksAsync();
+            var task = languageOnly ? RunAchievementLanguageUiChecksAsync() : RunConsoleTrophyChecksAsync();
             while (!task.IsCompleted)
             {
                 var frame = new DispatcherFrame();

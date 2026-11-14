@@ -39,6 +39,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     private bool _applyingLibrary;
     private bool _suppressPreferenceWrites;
     private bool _disposed;
+    private string _selectedContentLanguage = LocalizationService.CurrentCode;
     private int _galleryColumns = 1;
     private CancellationTokenSource? _searchCancellation;
     private CancellationTokenSource? _achievementCancellation;
@@ -1063,6 +1064,12 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 
     public void RefreshLocalizedPresentation()
     {
+        if (!_disposed && _selectedContentLanguage != LocalizationService.CurrentCode)
+        {
+            _selectedContentLanguage = LocalizationService.CurrentCode;
+            if (SelectedGameCopy is not null) _ = LoadSelectedAchievementsAsync();
+            if (SelectedGame is not null) OnSelectedGameChanged(SelectedGame);
+        }
         RefreshOptionLabels(Filters, Options(("all", "Todos"), ("recent", "Recientes"), ("favorites", "Favoritos"), ("installed", "Instalados"), ("hidden", "Ocultos")));
         RefreshOptionLabels(SortOptions, Options(("alphabetical", "Orden alfabético"), ("recent", "Jugados recientemente"), ("playtime", "Tiempo jugado")));
         RefreshOptionLabels(CoverSizeOptions, Options(("small", "Pequeño"), ("medium", "Mediano"), ("large", "Grande")));
@@ -1820,6 +1827,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             else
             {
                 var view = await Task.Run(() => _achievementRead.GetCopyViewAsync(gameCopy.Id, ct: cancellationToken), cancellationToken);
+                view = await _achievementSync.RefreshCatalogLanguageAsync(gameCopy, view, cancellationToken);
                 if (cancellationToken.IsCancellationRequested || SelectedGameCopy?.Id != gameCopy.Id) return;
                 Replace(SelectedAchievements, view.Achievements.Select(item => item with
                 {

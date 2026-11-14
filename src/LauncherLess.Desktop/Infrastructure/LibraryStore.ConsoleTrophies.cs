@@ -43,8 +43,8 @@ public sealed partial class LibraryStore
             var concealed = secret && !unlocked;
             var icon = unlocked ? 10 : 9;
             var achievement = new GameAchievement(reader.GetString(4),
-                concealed ? "Logro oculto" : reader.GetString(unlocked ? 6 : 5),
-                concealed ? "Desbloquea este logro secreto." : reader.GetString(unlocked ? 8 : 7),
+                concealed ? Services.LocalizationService.Translate("Logro oculto") : reader.GetString(unlocked ? 6 : 5),
+                concealed ? Services.LocalizationService.Translate("Desbloquea este logro secreto.") : reader.GetString(unlocked ? 8 : 7),
                 concealed || reader.IsDBNull(icon) ? null : reader.GetString(icon), unlocked,
                 unlocked && !reader.IsDBNull(14) ? ParseDate(reader.GetString(14)) : null, secret,
                 reader.GetString(3), state, RarityPercent: reader.IsDBNull(12) ? null : reader.GetDouble(12));
