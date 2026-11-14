@@ -19,7 +19,7 @@ public sealed partial class ControllerWindow
     private bool _steamRarityRunning;
     private DateTimeOffset _steamRarityLastAttemptUtc;
 
-    private async Task BackfillConsoleSteamRarityAsync()
+    private async Task BackfillConsoleSteamRarityAsync(CancellationToken ct, IReadOnlySet<uint> appIds)
     {
         if ((_consoleTrophyEntries ?? []).All(entry => entry.Achievement.Provider != "Steam" || entry.Achievement.RarityPercent.HasValue)) return;
         if (_steamRarityRunning || DateTimeOffset.UtcNow - _steamRarityLastAttemptUtc < TimeSpan.FromMinutes(10)) return;
@@ -29,7 +29,8 @@ public sealed partial class ControllerWindow
         try
         {
             _notice.Text = status;
-            var result = await Task.Run(() => Services.Achievements.SteamAchievementRarity.BackfillAsync(_store, _discoveryCancellation.Token));
+            var result = await Task.Run(() => Services.Achievements.SteamAchievementRarity.BackfillAsync(_store, ct, appIds: appIds), ct);
+            ct.ThrowIfCancellationRequested();
             if (_closed || result.Updated == 0) return;
             _trophyLibraryGames = null; _trophyLibraryProgress = null;
             if (_achievementPage && _vm.SelectedGameCopy?.Store == "Steam")
@@ -41,7 +42,7 @@ public sealed partial class ControllerWindow
                 Render();
             }
         }
-        catch (OperationCanceledException) when (_discoveryCancellation.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { _steamRarityLastAttemptUtc = DateTimeOffset.MinValue; }
         catch (Exception error) { System.Diagnostics.Debug.WriteLine("Steam rarity backfill: " + error.GetType().Name); }
         finally
         {

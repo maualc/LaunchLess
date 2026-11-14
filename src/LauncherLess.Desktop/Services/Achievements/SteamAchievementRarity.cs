@@ -26,9 +26,10 @@ public static class SteamAchievementRarity
     }
 
     public static async Task<(int Updated, int Pending)> BackfillAsync(LibraryStore store,
-        CancellationToken ct = default, HttpClient? client = null)
+        CancellationToken ct = default, HttpClient? client = null, IReadOnlySet<uint>? appIds = null)
     {
-        var targets = await store.GetSteamCatalogsMissingRarityAsync(ct);
+        var targets = (await store.GetSteamCatalogsMissingRarityAsync(ct))
+            .Where(target => appIds is null || appIds.Contains(target.AppId)).ToArray();
         var updated = 0;
         foreach (var batch in targets.Chunk(4))
         {

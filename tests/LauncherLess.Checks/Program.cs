@@ -127,6 +127,7 @@ internal static partial class Program
         }
         if (args.Contains("--console-trophies")) return RunConsoleTrophyChecks();
         if (args.Contains("--achievement-language-ui")) return RunConsoleTrophyChecks(languageOnly: true);
+        if (args.Contains("--achievement-loading-ui")) return RunConsoleTrophyChecks(loadingOnly: true);
         if (args.Contains("--steam-rarity")) return RunIsolatedCheckGroup("Steam rarity", RunSteamRarityChecksAsync);
         if (args.Contains("--fill-steam-rarity-cache")) return FillLocalSteamRarityAsync().GetAwaiter().GetResult();
         if (args.Contains("--achievements"))

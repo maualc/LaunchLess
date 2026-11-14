@@ -790,6 +790,7 @@ public sealed partial class ControllerWindow
     {
         var generation = ++_trophyRenderGeneration;
         _trophyGameButtons.Clear();
+        _trophyPageCopies.Clear();
         _body.Children.Add(Text("Tus trofeos", 36));
         var gamesPanel = new StackPanel(); _body.Children.Add(gamesPanel);
         try
@@ -851,6 +852,7 @@ public sealed partial class ControllerWindow
                 var bestCopy = game.Copies.Where(copy => entriesByCopy.ContainsKey(copy.Id))
                     .OrderByDescending(copy => _trophyCardCopies.GetValueOrDefault(copy.Id, (Unlocked: 0, Total: 0, Percent: -1d)).Percent)
                     .ThenByDescending(copy => _trophyCardCopies.GetValueOrDefault(copy.Id).Total).ThenBy(copy => copy.Id).FirstOrDefault();
+                if (bestCopy is not null) _trophyPageCopies.Add(bestCopy);
                 var button = RawButton(game.Title + " · " + LocalizationService.Translate("Ver logros"), () =>
                 {
                     _focusedTrophyGame = game.Id;
@@ -865,7 +867,7 @@ public sealed partial class ControllerWindow
                 LauncherLess.Desktop.Presentation.ConsoleComponents.StyleCardButton(button, UsesModernConsolePresentation);
                 button.Tag = game.Id;
                 _trophyGameButtons.Add(button);
-                button.GotKeyboardFocus += (_, _) => { _trophyPagingFocus = 0; _focusedTrophyGame = game.Id; };
+                button.GotKeyboardFocus += (_, _) => { _trophyPagingFocus = 0; _focusedTrophyGame = game.Id; ScheduleConsoleAchievementPreparation(); };
                 button.Padding = new Thickness(compact ? 5 : 8);
                 if (compact) button.Margin = new Thickness(0, 0, 12, 6);
                 button.BorderThickness = new Thickness(1);
@@ -953,7 +955,7 @@ public sealed partial class ControllerWindow
               _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => { if (generation == _trophyRenderGeneration && _screen == "Logros" && target is not null) { target.Focus(); BringConsoleFocusIntoView(target); } })); }
             else FocusFirst(gamesPanel);
             ScheduleAccessibilityAppearance();
-            _ = BackfillConsoleSteamRarityAsync();
+            ScheduleConsoleAchievementPreparation();
         }
         catch (Exception error) { if (!_closed && _screen == "Logros") gamesPanel.Children.Add(RawText(LocalizationService.Translate("No se pudieron cargar los juegos: ") + error.Message, 22)); }
     }

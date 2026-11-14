@@ -30,6 +30,12 @@ internal static partial class Program
         var before = await library.Store.GetAchievementViewAsync(1);
         var freshness = await library.ScalarAsync("SELECT COUNT(*) FROM AchievementSyncStates WHERE ProgressReadState='Current';");
         Check((await library.Store.GetSteamCatalogsMissingRarityAsync()).Count == 1, "Older Steam catalogs with fresh progress still request missing rarity");
+        var offPageRequests = 0;
+        using (var offPage = new System.Net.Http.HttpClient(new FakeHandler((_, _) => { offPageRequests++; return Json("{}"); })))
+        {
+            await SteamAchievementRarity.BackfillAsync(library.Store, client: offPage, appIds: new HashSet<uint> { 200 });
+            Check(offPageRequests == 0, "Preparing a visible page never requests rarity for an off-page game");
+        }
         using (var unavailable = new System.Net.Http.HttpClient(new FakeHandler((_, _) => new(System.Net.HttpStatusCode.ServiceUnavailable))))
         {
             var failed = await SteamAchievementRarity.BackfillAsync(library.Store, client: unavailable);

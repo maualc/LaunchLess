@@ -136,6 +136,8 @@ public sealed partial class ControllerWindow : Window
         _storefrontView = storefronts;
         _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store); _mediaGalleryService = mediaGalleryService; _personalMediaCatalog = personalMediaCatalog; _videoPlayback = videoPlayback; _steamTrailerPlayback = steamTrailerPlayback; _youtubeTrailerEmbed = youtubeTrailerEmbed;
         InitializeControllerAudioIntegration();
+        _vm.DeferAchievementPreparation = true;
+        Closed += (_, _) => { CancelConsoleAchievementPreparation(); _vm.DeferAchievementPreparation = false; };
         if (_steamTrailerPlayback is not null) _steamTrailerPlayback.PreviewVisibilityChanged += HomeTrailerPreviewVisibilityChanged;
         if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged += PersonalMediaCatalogChanged;
         if (_personalMediaCatalog is not null) _personalCaptureThumbnails = new PersonalMediaThumbnailService(store);
@@ -768,6 +770,8 @@ public sealed partial class ControllerWindow : Window
         // ReloadAsync can finish during the outgoing animation. Its latest data is
         // consumed by the pending render instead of rebuilding the destination twice.
         if (!changed && _screenTransitionPending) return;
+        CancelConsoleAchievementPreparation();
+        _achievementTransitionRunning = animate;
         if (changed)
         {
             CaptureOutgoingScreen(animate);
@@ -783,7 +787,7 @@ public sealed partial class ControllerWindow : Window
             RenderCore();
             ApplyAccessibilityAppearance();
             RestoreBodyScrollPosition(savedOffset);
-            if (!animate) return;
+            if (!animate) { ScheduleConsoleAchievementPreparation(); return; }
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
             {
                 if (_closed || generation != _screenTransitionGeneration) return;
@@ -793,7 +797,12 @@ public sealed partial class ControllerWindow : Window
                 _screenTransitionGhost.Source = null;
                 PageTransitions.Reveal(_contentHost, MotionEnabled, direction, () =>
                 {
-                    if (!_closed && generation == _screenTransitionGeneration) UpdateConsoleFocus(animateTransition: false);
+                    if (!_closed && generation == _screenTransitionGeneration)
+                    {
+                        _achievementTransitionRunning = false;
+                        UpdateConsoleFocus(animateTransition: false);
+                        ScheduleConsoleAchievementPreparation();
+                    }
                 });
             }));
         }
@@ -1623,6 +1632,7 @@ public sealed partial class ControllerWindow : Window
     }
     private void ShowModal(Panel content)
     {
+        CancelConsoleAchievementPreparation();
         Dismiss(); _returnFocus = System.Windows.Input.Keyboard.FocusedElement;
         ApplyConsoleOverlayStyles(content);
         var dock = new DockPanel(); var close = CreateConsoleBackRow(Dismiss); DockPanel.SetDock(close, Dock.Bottom); dock.Children.Add(close);
@@ -1637,6 +1647,7 @@ public sealed partial class ControllerWindow : Window
 
     private void ShowSelectorPopup(Panel content, FrameworkElement? anchor, FrameworkElement? initialFocus = null)
     {
+        CancelConsoleAchievementPreparation();
         if (anchor is null || !anchor.IsDescendantOf(_root) || _root.ActualWidth <= 0 || _root.ActualHeight <= 0)
         {
             ShowModal(content);
@@ -1721,6 +1732,7 @@ public sealed partial class ControllerWindow : Window
         if (_modal is null) return;
         var returningFromSelector = string.Equals(_modal.Tag as string, "console-selector", StringComparison.Ordinal);
         _root.Children.Remove(_modal); _modal = null; _shell.IsEnabled = true;
+        ScheduleConsoleAchievementPreparation();
         var target = _returnFocus as FrameworkElement;
         if (returningFromSelector && target is not null) _focusSizeSnapTarget = target;
         _returnFocus = null;

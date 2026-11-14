@@ -1802,15 +1802,27 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _achievementCancellation = new CancellationTokenSource();
         var cancellationToken = _achievementCancellation.Token;
         var gameCopy = SelectedGameCopy;
-        Replace(SelectedAchievements, []);
-        Replace(VisibleAchievements, []);
-        _selectedAchievementCatalogComplete = false;
-        _selectedAchievementProgressComplete = false;
-        _selectedAchievementAwards = [];
-        _selectedAchievementAccountLabel = "";
-        OnPropertyChanged(nameof(SelectedAchievementAccountLabel));
-        NotifyAchievementSummary();
-        if (gameCopy is not null) SelectedAchievementStatus = LocalizationService.Format("Cargando logros de {0}…", gameCopy.DisplayLabel);
+        var locale = LocalizationService.CurrentCode;
+        AchievementCopyView? preparedView = null;
+        if (gameCopy is not null) TryGetPreparedAchievementView(gameCopy, locale, out preparedView);
+        if (preparedView is not null)
+        {
+            ApplySelectedAchievementView(gameCopy!, locale, preparedView);
+            NotifyAchievementSummary();
+            ApplyAchievementFilters();
+        }
+        else if (_displayedAchievementCopyId != gameCopy?.Id || _displayedAchievementLocale != locale)
+        {
+            Replace(SelectedAchievements, []);
+            Replace(VisibleAchievements, []);
+            _selectedAchievementCatalogComplete = false;
+            _selectedAchievementProgressComplete = false;
+            _selectedAchievementAwards = [];
+            _selectedAchievementAccountLabel = "";
+            OnPropertyChanged(nameof(SelectedAchievementAccountLabel));
+            NotifyAchievementSummary();
+            if (gameCopy is not null) SelectedAchievementStatus = LocalizationService.Format("Cargando logros de {0}…", gameCopy.DisplayLabel);
+        }
         try
         {
             if (gameCopy is null)
@@ -1827,21 +1839,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             else
             {
                 var view = await Task.Run(() => _achievementRead.GetCopyViewAsync(gameCopy.Id, ct: cancellationToken), cancellationToken);
-                view = await _achievementSync.RefreshCatalogLanguageAsync(gameCopy, view, cancellationToken);
-                if (cancellationToken.IsCancellationRequested || SelectedGameCopy?.Id != gameCopy.Id) return;
-                Replace(SelectedAchievements, view.Achievements.Select(item => item with
-                {
-                    IconUrl = _achievementIcons.GetCachedPath(item.IconUrl)
-                }));
-                _selectedAchievementCatalogComplete = view.CatalogComplete;
-                _selectedAchievementProgressComplete = view.ProgressComplete;
-                _selectedAchievementAwards = view.Awards ?? [];
-                _selectedAchievementAccountLabel = view.AccountName;
-                OnPropertyChanged(nameof(SelectedAchievementAccountLabel));
-                OnPropertyChanged(nameof(SelectedAchievementCatalogComplete));
-                OnPropertyChanged(nameof(SelectedAchievementAwards));
-                OnPropertyChanged(nameof(SelectedOfficialAwardLabel));
-                SelectedAchievementStatus = view.Status;
+                if (cancellationToken.IsCancellationRequested || SelectedGameCopy?.Id != gameCopy.Id || locale != LocalizationService.CurrentCode) return;
+                RememberAchievementView(gameCopy, locale, view);
+                ApplySelectedAchievementView(gameCopy, locale, view);
+                if (!DeferAchievementPreparation) _ = PrepareSelectedAchievementsAfterIdleAsync(gameCopy, cancellationToken);
             }
             NotifyAchievementSummary();
             ApplyAchievementFilters();
@@ -2117,6 +2118,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         _searchCancellation?.Dispose();
         _achievementCancellation?.Cancel();
         _achievementCancellation?.Dispose();
+        _standaloneAchievementPreparation?.Cancel();
         _achievementSyncCancellation?.Cancel();
         _achievementSyncCancellation?.Dispose();
         _achievementQueueCancellation?.Cancel();
