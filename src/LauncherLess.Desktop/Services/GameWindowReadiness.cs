@@ -9,31 +9,15 @@ namespace LauncherLess.Desktop.Services;
 // normal captioned game window can release the cover. Silent/windowed games still work.
 internal sealed class GameWindowReadiness(string? gameTitle = null)
 {
-    private nint _candidate;
-    private long _candidateSince;
-    private bool _ready;
+    private readonly GameLaunchReadinessPolicy _policy = new();
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
 
     public bool IsReady(GameProcessEvidence evidence)
     {
         var handle = evidence.WindowHandle;
-        if (handle == 0 || !IsMainGameWindow(handle, gameTitle))
-        {
-            _candidate = 0;
-            _ready = false;
-            return false;
-        }
-        if (_candidate != handle)
-        {
-            _candidate = handle;
-            _candidateSince = Stopwatch.GetTimestamp();
-            _ready = false;
-        }
-        // Do not reveal an unresponsive startup window or its first transient black frame.
-        var stronglyIdentified = MatchesGameTitle(handle, gameTitle) || HasGameRenderClass(handle) || IsFullMonitor(handle);
-        if (!_ready && Stopwatch.GetElapsedTime(_candidateSince) >= TimeSpan.FromSeconds(stronglyIdentified ? 2 : 12)
-            && SendMessageTimeout(handle, 0, 0, 0, 2, 100, out _) != 0)
-            _ready = true;
-        return _ready;
+        var usable = handle != 0 && IsMainGameWindow(handle, gameTitle)
+            && SendMessageTimeout(handle, 0, 0, 0, 2, 100, out _) != 0;
+        return _policy.Observe(handle, evidence.ProcessId, usable, usable && IsFullMonitor(handle), _clock.Elapsed);
     }
 
     public static nint FindWindow(uint processId, bool mainOnly = false)
@@ -57,12 +41,12 @@ internal sealed class GameWindowReadiness(string? gameTitle = null)
         if (!IsWindowVisible(window) || IsIconic(window) || !GetWindowRect(window, out var rect)) return false;
         var style = GetWindowLong(window, -16);
         var extended = GetWindowLong(window, -20);
-        if ((extended & 0x80) != 0 || (style & 0x40000000) != 0) return false; // TOOLWINDOW / CHILD
+        if ((extended & (0x80 | 0x20 | 0x08000000)) != 0 || (style & 0x40000000) != 0) return false; // TOOLWINDOW / CHILD
         var width = rect.Right - rect.Left;
         var height = rect.Bottom - rect.Top;
         if (width < 320 || height < 180) return false;
         if (IsStartupWindow(window)) return false;
-        return IsFullMonitor(window) || HasGameRenderClass(window) || MatchesGameTitle(window, gameTitle)
+        return IsFullMonitor(window) || HasGameRenderClass(window)
             || (style & 0x00C00000) == 0x00C00000;
     }
 
@@ -74,16 +58,6 @@ internal sealed class GameWindowReadiness(string? gameTitle = null)
         var screen = Forms.Screen.FromHandle(window).Bounds;
         return width >= screen.Width * .9 && height >= screen.Height * .9
             && rect.Left <= screen.Left + screen.Width * .1 && rect.Top <= screen.Top + screen.Height * .1;
-    }
-
-    private static bool MatchesGameTitle(nint window, string? gameTitle)
-    {
-        if (string.IsNullOrWhiteSpace(gameTitle)) return false;
-        static string Normalize(string text) => string.Concat(text.Where(char.IsLetterOrDigit)).ToUpperInvariant();
-        var expected = Normalize(gameTitle);
-        var actual = Normalize(WindowText(window));
-        return expected.Length >= 4 && actual.Length >= 4
-            && (actual.StartsWith(expected, StringComparison.Ordinal) || expected.StartsWith(actual, StringComparison.Ordinal));
     }
 
     private static bool HasGameRenderClass(nint window)

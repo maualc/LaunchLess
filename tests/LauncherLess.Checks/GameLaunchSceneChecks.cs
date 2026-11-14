@@ -121,7 +121,7 @@ internal static partial class Program
                 await Task.Delay(9000);
                 Check(overlayField.GetValue(window) is not null && window.WindowState != WindowState.Minimized,
                     "La espera sigue cubriendo el monitor durante un intervalo de arranque sin ninguna ventana de más de ocho segundos");
-                await WaitUntilAsync(() => Task.FromResult(window.WindowState == WindowState.Minimized), TimeSpan.FromSeconds(10));
+                await WaitUntilAsync(() => Task.FromResult(window.WindowState == WindowState.Minimized), TimeSpan.FromSeconds(20));
                 Check(overlayField.GetValue(window) is null, "La ventana real del juego recibe el relevo y se cierra la pantalla de espera");
                 await Task.Delay(10000);
                 Check(vm.GameLauncher.HasActiveGameSession && overlayField.GetValue(window) is null && window.WindowState == WindowState.Minimized,
@@ -176,14 +176,14 @@ internal static partial class Program
         start.Tick += (_, _) =>
         {
             start.Stop();
-            game = new Window { Width = 600, Height = 330, Title = title, WindowStyle = WindowStyle.None, Background = Brushes.DarkGreen };
+            game = new Window { Width = 600, Height = 330, Title = title, Background = Brushes.DarkGreen };
             game.Show();
         };
-        var minimize = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(14) };
+        var minimize = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(24) };
         minimize.Tick += (_, _) => { minimize.Stop(); if (game is not null) game.WindowState = WindowState.Minimized; };
-        var restore = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(24) };
+        var restore = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(34) };
         restore.Tick += (_, _) => { restore.Stop(); if (game is not null) game.WindowState = WindowState.Normal; };
-        var close = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(27) };
+        var close = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(37) };
         close.Tick += (_, _) => { close.Stop(); game?.Close(); app.Shutdown(); };
         splash.Show();
         hideSplash.Start();
@@ -209,12 +209,12 @@ internal static partial class Program
 
     private static async Task CheckLaunchWindowReadinessAsync()
     {
-        var splash = new Window { Width = 400, Height = 230, WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false };
+        var splash = new Window { Width = 400, Height = 230, Title = "Startup Game", WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false };
         splash.Show();
         try
         {
             var handle = new System.Windows.Interop.WindowInteropHelper(splash).Handle;
-            Check(!GameWindowReadiness.IsMainGameWindow(handle), "Un splash sin bordes no libera la pantalla de lanzamiento");
+            Check(!GameWindowReadiness.IsMainGameWindow(handle, "Startup Game"), "Un splash con el mismo título del juego no libera la pantalla de lanzamiento");
         }
         finally { splash.Close(); }
         var game = new Window { Width = 500, Height = 300, Title = "Synthetic windowed game", ShowActivated = false, ShowInTaskbar = false };
@@ -225,6 +225,8 @@ internal static partial class Program
         var readiness = new GameWindowReadiness(game.Title);
         Check(!readiness.IsReady(evidence), "La primera ventana transitoria no se considera lista inmediatamente");
         await Task.Delay(2200);
+        Check(!readiness.IsReady(evidence), "El título del juego no permite saltar la espera a los dos segundos");
+        await Task.Delay(10000);
         Check(readiness.IsReady(evidence), "Un juego en ventana estable y receptivo también puede mostrarse");
         var returned = false;
         var returnedWhileStarting = false;

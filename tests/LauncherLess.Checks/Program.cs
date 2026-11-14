@@ -104,6 +104,7 @@ internal static partial class Program
         if (args.Contains("--sync-ui")) return RunSyncUiChecks();
         if (args.Contains("--local-session")) return RunIsolatedCheckGroup("local sessions", RunLocalSessionChecksAsync);
         if (args.Contains("--protocol-launch")) return RunIsolatedCheckGroup("protocol launches", RunProtocolLaunchChecksAsync);
+        if (args.Contains("--launch-readiness")) return RunIsolatedCheckGroup("launch readiness", RunLaunchReadinessPolicyChecksAsync);
         if (args.Contains("--media")) return RunIsolatedCheckGroup("media", RunMediaChecksAsync);
         if (args.Contains("--audio")) return RunIsolatedCheckGroup("audio", RunAudioChecksAsync);
         if (args.Contains("--youtube-trailer")) return RunIsolatedCheckGroup("youtube-trailer", RunYouTubeTrailerChecksAsync);

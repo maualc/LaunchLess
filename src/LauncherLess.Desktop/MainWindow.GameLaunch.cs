@@ -91,7 +91,7 @@ public partial class MainWindow
             CloseGameLaunchStatusWindow();
             _minimizedForGameLaunch = true;
             WindowState = WindowState.Minimized;
-            _viewModel.GameLauncher.TryFocusGame(snapshot.LaunchId, out _);
+            _ = _viewModel.GameLauncher.HandOverToGameAsync(snapshot.LaunchId, new WindowInteropHelper(this).Handle);
             return;
         }
         ShowGameLaunchStatus(snapshot);

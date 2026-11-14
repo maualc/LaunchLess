@@ -55,8 +55,7 @@ public sealed partial class ControllerWindow
             RemoveLaunchOverlay();
             _minimizedForGameLaunch = true;
             WindowState = WindowState.Minimized;
-            if (!_vm.GameLauncher.TryFocusGame(snapshot.LaunchId, out var focusMessage))
-                _notice.Text = focusMessage;
+            _ = _vm.GameLauncher.HandOverToGameAsync(snapshot.LaunchId, new WindowInteropHelper(this).Handle);
             return;
         }
         ShowLaunchOverlay(snapshot);

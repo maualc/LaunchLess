@@ -27,6 +27,8 @@ internal sealed class GameLaunchLifetimeWatch : IDisposable
         var ready = snapshot.State is GameLaunchState.WindowAvailable or GameLaunchState.Running
             && snapshot.Process is { WindowHandle: not 0 };
         if (snapshot.Process is { WindowHandle: not 0 } evidence && ready) _evidence = evidence;
+        else if (_ready && snapshot.Process is { WindowHandle: not 0 } replacement
+            && GameWindowReadiness.IsMainGameWindow(replacement.WindowHandle)) _evidence = replacement;
         if (ready) _ready = true;
     }
 

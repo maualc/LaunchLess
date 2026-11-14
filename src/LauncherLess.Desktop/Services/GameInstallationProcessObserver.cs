@@ -21,7 +21,7 @@ internal sealed class GameInstallationProcessObserver(string directory, long req
                     if (process.Id == Environment.ProcessId || process.HasExited) continue;
                     var created = process.StartTime.ToUniversalTime().Ticks;
                     if (created < requestedAtUtcTicks) continue;
-                    var path = process.MainModule?.FileName;
+                    var path = LocalProcessTree.ReadExecutablePath(checked((uint)process.Id));
                     if (string.IsNullOrWhiteSpace(path)) continue;
                     var relative = Path.GetRelativePath(_directory, path);
                     if (Path.IsPathRooted(relative) || relative == ".."

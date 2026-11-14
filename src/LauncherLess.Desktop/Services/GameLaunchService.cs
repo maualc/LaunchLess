@@ -51,7 +51,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         {
             using var process = Process.GetProcessById(evidence.ProcessId);
             return !process.HasExited && process.StartTime.ToUniversalTime().Ticks == evidence.CreationTimeUtcTicks
-                && string.Equals(Path.GetFullPath(process.MainModule?.FileName ?? ""),
+                && string.Equals(Path.GetFullPath(LocalProcessTree.ReadExecutablePath(checked((uint)evidence.ProcessId)) ?? ""),
                     Path.GetFullPath(evidence.ExecutablePath), StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException
@@ -81,7 +81,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             message = LocalizationService.TranslateKey("GameLaunchWindowNotIdentified");
             return false;
         }
-        _ = ShowWindow(evidence.WindowHandle, 9);
+        if (IsIconic(evidence.WindowHandle)) _ = ShowWindow(evidence.WindowHandle, 9);
         if (!SetForegroundWindow(evidence.WindowHandle))
         {
             message = LocalizationService.TranslateKey("GameLaunchFocusRejected");
@@ -90,6 +90,33 @@ public sealed partial class GameLaunchService(LibraryStore store)
         message = "";
         return true;
     }
+
+    // Retry handoff off the UI thread, then guard only the launcher's own
+    // accidental foreground grabs. Never fight a user switching to an unrelated app.
+    internal Task HandOverToGameAsync(string launchId, nint launcherWindow) => Task.Run(async () =>
+    {
+        try
+        {
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                if (!_launches.TryGetValue(launchId, out var launch) || launch.IsTerminal
+                    || launch.Process is not { } evidence || !IsWindowOwnedBy(evidence)) return;
+                if (GetForegroundWindow() == evidence.WindowHandle || TryFocusGame(launchId, out _)) break;
+                await Task.Delay(250, _shutdown.Token);
+            }
+            for (var tick = 0; tick < 30; tick++)
+            {
+                await Task.Delay(500, _shutdown.Token);
+                if (!_launches.TryGetValue(launchId, out var launch) || launch.IsTerminal
+                    || launch.Process is not { } evidence || !IsWindowOwnedBy(evidence)) return;
+                if (GetForegroundWindow() == launcherWindow) TryFocusGame(launchId, out _);
+            }
+        }
+        catch (OperationCanceledException) { }
+    });
+
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
 
     public async Task<GameCloseResult> RequestNormalCloseActiveGameAsync(CancellationToken cancellationToken = default)
     {
@@ -117,7 +144,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         {
             using var process = Process.GetProcessById(evidence.ProcessId);
             if (process.HasExited || process.StartTime.ToUniversalTime().Ticks != evidence.CreationTimeUtcTicks
-                || !string.Equals(Path.GetFullPath(process.MainModule?.FileName ?? ""),
+                || !string.Equals(Path.GetFullPath(LocalProcessTree.ReadExecutablePath(checked((uint)evidence.ProcessId)) ?? ""),
                     Path.GetFullPath(evidence.ExecutablePath), StringComparison.OrdinalIgnoreCase))
                 return GameCloseResult.ProcessNotIdentified;
             process.Kill(entireProcessTree: false);

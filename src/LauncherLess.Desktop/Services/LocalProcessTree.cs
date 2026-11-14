@@ -78,6 +78,11 @@ internal sealed class LocalProcessTree
     private string? GetExecutablePath(uint processId)
     {
         if (processId == _rootId) return _rootPath;
+        return ReadExecutablePath(processId);
+    }
+
+    internal static string? ReadExecutablePath(uint processId)
+    {
         using var process = OpenProcess(0x1000, false, processId);
         if (process.IsInvalid) return null;
         var buffer = new StringBuilder(32768);
