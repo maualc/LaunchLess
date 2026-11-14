@@ -36,6 +36,7 @@ internal static partial class Program
         try
         {
             RunVideoPlaybackContractChecks();
+            RunPreviewEndDetectorChecks();
             RunVideoPlaybackRuntimeCheck();
             Console.WriteLine($"PASS: {_checks} video playback checks.");
             return 0;
@@ -368,10 +369,122 @@ internal static partial class Program
             };
             foreach (var fixture in fixtures)
                 RunSyntheticCodecCheck(fixture.FileName, fixture.Description, rootPath);
+            RunEmbeddedPreviewEndCheck(rootPath);
+            RunEmbeddedPreviewWatchdogCheck(rootPath);
         }
         finally
         {
             try { Directory.Delete(rootPath, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private static void RunPreviewEndDetectorChecks()
+    {
+        static TimeSpan At(double seconds) => TimeSpan.FromSeconds(seconds);
+        var detector = new PreviewEndDetector();
+        var neverEnded = true;
+        for (var second = 0.0; second < 130; second += .5) neverEnded &= !detector.Observe(second, 133.4, At(second));
+        Check(neverEnded, "Un tráiler que avanza con normalidad nunca se da por terminado");
+
+        detector = new();
+        Check(!detector.Observe(133.3, 133.4, At(0)) && !detector.Observe(133.3, 133.4, At(.9)),
+            "Una posición recién llegada al final espera antes de darse por terminada");
+        Check(detector.Observe(133.3, 133.4, At(1)), "Una posición que se queda en el final se da por terminada tras un segundo");
+
+        detector = new();
+        detector.Observe(131, 133.4, At(0));
+        Check(!detector.Observe(131, 133.4, At(2.4)) && detector.Observe(131, 133.4, At(2.5)),
+            "Una posición parada en los últimos segundos se da por terminada tras dos segundos y medio");
+
+        detector = new();
+        detector.Observe(50, 133.4, At(0));
+        Check(!detector.Observe(50, 133.4, At(60)), "Un vídeo parado lejos del final no se da por terminado");
+
+        detector = new();
+        detector.Observe(131, 133.4, At(0));
+        detector.Observe(131.3, 133.4, At(2));
+        Check(!detector.Observe(131.3, 133.4, At(4.4)) && detector.Observe(131.3, 133.4, At(4.5)),
+            "Si la posición avanza, la espera empieza de nuevo");
+
+        detector = new();
+        Check(!detector.Observe(10, double.PositiveInfinity, At(0)) && !detector.Observe(10, double.PositiveInfinity, At(100))
+            && !detector.Observe(0, 0, At(200)), "Sin una duración válida nunca se da por terminado");
+    }
+
+    // The watchdog: when the page never reports "ended", the preview still goes away once its position is stuck at the end.
+    // A listener that swallows the page's own "ended" report stands in for whatever stops it in practice.
+    private static void RunEmbeddedPreviewWatchdogCheck(string rootPath)
+    {
+        Console.WriteLine("Runtime vigilancia del final del tráiler: iniciando prueba WebView2.");
+        var mediaPath = Path.Combine(rootPath, "preview-watchdog.mp4");
+        File.WriteAllBytes(mediaPath, Convert.FromBase64String(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Video", "h264-aac.mp4.b64"))));
+        var asset = CreateRuntimeAsset("preview-watchdog", mediaPath);
+        var playlist = VideoPlaybackMediaResolver.CreatePlaylist(asset, [asset], out _, out _);
+        var background = new System.Windows.Controls.Grid();
+        var host = new Window { Content = background, Width = 640, Height = 360, ShowInTaskbar = false, Left = -20000, Top = -20000 };
+        var player = new VideoPlayerWindow(consoleMode: true, previewMode: true);
+        try
+        {
+            host.Show();
+            background.Children.Add(player.DetachBackgroundSurface());
+            var ended = false;
+            var pageReportedEnd = false;
+            player.PreviewEnded += (_, _) => ended = true;
+            PumpDispatcherUntil(player.OpenAsync(playlist, 0, muted: true, .35));
+            PumpDispatcherUntil(WaitForPlayerResolutionAsync(player, TimeSpan.FromSeconds(30)));
+            Check(player.HasDisplayedFirstFrame, "El tráiler incrustado muestra su primer fotograma antes de la prueba de vigilancia");
+            PumpDispatcherUntil(player.ExecutePageScriptAsync(
+                "document.getElementById('video').addEventListener('ended', event => event.stopImmediatePropagation(), true); 'ok'"));
+            var watching = Stopwatch.StartNew();
+            while (watching.Elapsed < TimeSpan.FromSeconds(20) && player.PlaybackState != VideoPlaybackState.Disposed)
+            {
+                PumpDispatcherUntil(Task.Delay(100));
+                pageReportedEnd |= player.PlaybackState == VideoPlaybackState.Ended;
+            }
+            Check(!pageReportedEnd, "La página no informa del final cuando se le quita su aviso");
+            Check(ended && player.PlaybackState == VideoPlaybackState.Disposed,
+                "La vigilancia retira el tráiler incrustado aunque la página no avise de que ha terminado");
+        }
+        finally
+        {
+            player.Close();
+            host.Close();
+        }
+    }
+
+    // A trailer that plays as Console's background (a surface inside a panel) must not leave its last frame there when it ends:
+    // it fades out over the game's own background and the player releases itself.
+    private static void RunEmbeddedPreviewEndCheck(string rootPath)
+    {
+        Console.WriteLine("Runtime tráiler incrustado: iniciando prueba WebView2.");
+        var mediaPath = Path.Combine(rootPath, "preview-end.mp4");
+        File.WriteAllBytes(mediaPath, Convert.FromBase64String(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Video", "h264-aac.mp4.b64"))));
+        var asset = CreateRuntimeAsset("preview-end", mediaPath);
+        var playlist = VideoPlaybackMediaResolver.CreatePlaylist(asset, [asset], out _, out _);
+        var background = new System.Windows.Controls.Grid();
+        var host = new Window { Content = background, Width = 640, Height = 360, ShowInTaskbar = false, Left = -20000, Top = -20000 };
+        var player = new VideoPlayerWindow(consoleMode: true, previewMode: true);
+        try
+        {
+            host.Show();
+            var surface = player.DetachBackgroundSurface();
+            background.Children.Add(surface);
+            var ended = false;
+            player.PreviewEnded += (_, _) => ended = true;
+            PumpDispatcherUntil(player.OpenAsync(playlist, 0, muted: true, .35));
+            PumpDispatcherUntil(WaitForPlayerResolutionAsync(player, TimeSpan.FromSeconds(30)));
+            Check(player.HasDisplayedFirstFrame, "El tráiler incrustado muestra su primer fotograma sobre el fondo");
+            PumpDispatcherUntil(WaitForPlayerStateAsync(player, VideoPlaybackState.Ended, TimeSpan.FromSeconds(15)));
+            PumpDispatcherUntil(Task.Delay(1800));
+            Check(ended, "Al terminar, el tráiler incrustado avisa de que ha acabado");
+            Check(player.PlaybackState == VideoPlaybackState.Disposed,
+                "Al terminar, el tráiler incrustado se libera en vez de quedarse en el último fotograma");
+            Check(surface.Opacity == 0, "La superficie del tráiler se desvanece por completo y deja ver el fondo del juego");
+        }
+        finally
+        {
+            player.Close();
+            host.Close();
         }
     }
 

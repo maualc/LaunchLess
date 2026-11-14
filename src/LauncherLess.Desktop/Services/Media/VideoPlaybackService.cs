@@ -114,9 +114,16 @@ public sealed class VideoPlaybackService : IDisposable
             _trailerPreview = preview;
             SetTrailerPreviewVisible(false);
             _embeddedPreview = preview && owner is ControllerWindow;
+            var embedded = _embeddedPreview;
+            if (embedded) TrailerPreviewLog.Write($"play: {playlist.Count} item(s), muted={muted}");
             window.FirstFrameDisplayed += (_, _) =>
             {
                 if (preview && ReferenceEquals(_trailerWindow, window)) SetTrailerPreviewVisible(true);
+            };
+            // the trailer is over: its sound button goes away and the music it paused comes back while the picture fades out
+            window.PreviewEnded += (_, _) =>
+            {
+                if (ReferenceEquals(_trailerWindow, window)) SetTrailerPreviewVisible(false);
             };
             if (_embeddedPreview)
             {
@@ -126,6 +133,7 @@ public sealed class VideoPlaybackService : IDisposable
             window.Closed += (_, _) =>
             {
                 if (surface is not null && owner is ControllerWindow console) console.DetachTrailerBackground(surface);
+                if (embedded) TrailerPreviewLog.Write($"closed, surface still in Console: {surface is FrameworkElement { Parent: not null }}");
                 if (ReferenceEquals(_window, window)) _window = null;
                 if (ReferenceEquals(_trailerWindow, window))
                 {

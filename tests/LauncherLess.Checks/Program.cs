@@ -15,6 +15,8 @@ internal static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // runs of the checks must not write into the real trailer log
+        LauncherLess.Desktop.Services.Media.TrailerPreviewLog.DirectoryOverride = Path.Combine(Path.GetTempPath(), "LauncherLess-check-logs");
         if (args.Contains("--offer-artwork"))
         {
             try { RunOfferArtworkChecks(); Console.WriteLine($"PASS: {_checks} offer artwork checks."); return 0; }
@@ -30,6 +32,7 @@ internal static partial class Program
         if (args.Contains("--console-screenshots")) return RunControllerHomeFocusChecks(screenshotsOnly: true);
         if (args.Contains("--video-playback")) return RunVideoPlaybackChecksWithApplicationLoop();
         if (args.Contains("--steam-trailer-live")) return RunSteamTrailerLiveChecksWithApplicationLoop();
+        if (args.Length >= 1 && args[0] == "--console-trailer-end-live") return RunConsoleTrailerEndLiveChecks(args.Length > 1 ? args[1] : "3241660");
         if (args.Contains("--video-playback-diagnostic")) return RunVideoPlaybackDiagnosticWithApplicationLoop();
         if (args.Contains("--game-install"))
         {

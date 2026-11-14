@@ -14,6 +14,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace LauncherLess.Desktop;
@@ -32,6 +33,11 @@ public sealed class VideoPlayerWindow : Window
     private readonly VideoPlaybackStateMachine _states = new();
     private readonly CancellationTokenSource _lifetime = new();
     private readonly DispatcherTimer _startupTimer = new() { Interval = TimeSpan.FromSeconds(24) };
+    // for a trailer playing as Console's background: ends it even if the page never reports "ended" (see PreviewEndDetector)
+    private readonly DispatcherTimer _previewEndWatch = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly PreviewEndDetector _previewEndDetector = new();
+    private readonly Stopwatch _previewClock = Stopwatch.StartNew();
+    private bool _previewEnding;
     private readonly TextBlock _title = new() { FontSize = 20, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _stateLabel = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
     private readonly TextBlock _position = new() { MinWidth = 58, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right, FontSize = 13 };
@@ -69,6 +75,7 @@ public sealed class VideoPlayerWindow : Window
     private bool _updatingControls;
     private bool _disposed;
     private bool _embeddedPreview;
+    private Grid? _backgroundSurface;
     private bool _isFullscreen;
     private string _failureSource = string.Empty;
     private int _mediaRequestCount;
@@ -88,6 +95,8 @@ public sealed class VideoPlayerWindow : Window
     public VideoPlaybackState PlaybackState => _states.State;
     public bool HasDisplayedFirstFrame => _states.HasFirstFrame;
     internal event EventHandler? FirstFrameDisplayed;
+    // raised when a trailer playing as Console's background has ended and is fading out (see EndEmbeddedPreview)
+    internal event EventHandler? PreviewEnded;
     public bool OffersExternalPlayback => _failurePanel.Visibility == Visibility.Visible;
     public string? ActivePlaybackId => _states.PlaybackId;
     public double DurationSeconds => _durationSeconds;
@@ -108,6 +117,13 @@ public sealed class VideoPlayerWindow : Window
     {
         if (_core is null || _disposed) return;
         _pageScriptStatus = await _core.ExecuteScriptAsync("JSON.stringify({href:location.href,ready:document.readyState,src:document.getElementById('video').src,currentSrc:document.getElementById('video').currentSrc,networkState:document.getElementById('video').networkState,readyState:document.getElementById('video').readyState,error:document.getElementById('video').error&&document.getElementById('video').error.code,resources:performance.getEntriesByType('resource').map(item=>item.name)})");
+    }
+
+    // for the checks: runs a script in the player page (to take away the page's own "ended" report, for instance)
+    internal async Task<string> ExecutePageScriptAsync(string script)
+    {
+        if (_core is null || _disposed) return "";
+        return await _core.ExecuteScriptAsync(script);
     }
 
     public VideoPlayerWindow(bool consoleMode, bool previewMode = false)
@@ -132,6 +148,7 @@ public sealed class VideoPlayerWindow : Window
 
         Content = BuildLayout();
         _startupTimer.Tick += StartupTimer_Tick;
+        _previewEndWatch.Tick += PreviewEndWatch_Tick;
         _playPause.Click += (_, _) => TogglePlayPause();
         _mute.Click += (_, _) => SetMuted(!_muted);
         _fullscreen.Click += (_, _) => ToggleFullscreen();
@@ -157,6 +174,7 @@ public sealed class VideoPlayerWindow : Window
         Grid.SetRow(stage, 0);
         stage.IsHitTestVisible = false;
         _embeddedPreview = true;
+        _backgroundSurface = stage;
         ((UIElement)_webView).Opacity = 0;
         _placeholder.Opacity = 0;
         _failurePanel.Opacity = 0;
@@ -541,7 +559,12 @@ public sealed class VideoPlayerWindow : Window
                 if (_states.MarkFirstFrame(message.PlaybackId))
                 {
                     _startupTimer.Stop();
-                    if (_embeddedPreview) ((UIElement)_webView).Opacity = 1;
+                    if (_embeddedPreview)
+                    {
+                        ((UIElement)_webView).Opacity = 1;
+                        _previewEndWatch.Start();
+                        TrailerPreviewLog.Write($"first frame, duration {_durationSeconds:0.0} s");
+                    }
                     _placeholder.Visibility = Visibility.Collapsed;
                     _failurePanel.Visibility = Visibility.Collapsed;
                     UpdateControls();
@@ -566,7 +589,12 @@ public sealed class VideoPlayerWindow : Window
                 break;
             case "state":
                 if (Enum.TryParse<VideoPlaybackState>(message.State, ignoreCase: true, out var state)
-                    && _states.Move(message.PlaybackId, state)) UpdateControls();
+                    && _states.Move(message.PlaybackId, state))
+                {
+                    UpdateControls();
+                    if (_embeddedPreview) TrailerPreviewLog.Write($"state {state}, position {_positionSeconds:0.0}/{_durationSeconds:0.0} s");
+                    if (state == VideoPlaybackState.Ended) EndEmbeddedPreview();
+                }
                 break;
             case "error":
                 _lastMediaErrorCode = message.MediaErrorCode;
@@ -574,6 +602,40 @@ public sealed class VideoPlayerWindow : Window
                 ShowFailure(T("This video could not be played. It may use an unsupported codec or format."));
                 break;
         }
+    }
+
+    // A trailer that plays as Console's background must not leave its last frame there: it fades out over the game's own
+    // background and the window releases itself (closing it takes the surface out of Console). Only that background does this;
+    // a trailer in the game page's box (its parent is a Border, not a Panel) keeps its ended state like any player.
+    private void EndEmbeddedPreview()
+    {
+        if (!_embeddedPreview || _disposed || _previewEnding) return;
+        _previewEndWatch.Stop();
+        if (_backgroundSurface is not { Parent: Panel } surface)
+        {
+            TrailerPreviewLog.Write($"end: not a background surface (parent {_backgroundSurface?.Parent?.GetType().Name ?? "none"}), kept as is");
+            return;
+        }
+        _previewEnding = true;
+        TrailerPreviewLog.Write("end: fading out");
+        PreviewEnded?.Invoke(this, EventArgs.Empty);
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            Close();
+            return;
+        }
+        var fade = new DoubleAnimation(surface.Opacity, 0, TimeSpan.FromMilliseconds(700))
+        { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }, FillBehavior = FillBehavior.HoldEnd };
+        fade.Completed += (_, _) => { if (!_disposed) Close(); };
+        surface.BeginAnimation(OpacityProperty, fade);
+    }
+
+    private void PreviewEndWatch_Tick(object? sender, EventArgs e)
+    {
+        if (_disposed || _previewEnding) { _previewEndWatch.Stop(); return; }
+        if (!_previewEndDetector.Observe(_positionSeconds, _durationSeconds, _previewClock.Elapsed)) return;
+        TrailerPreviewLog.Write($"watchdog: no end reported, position {_positionSeconds:0.0}/{_durationSeconds:0.0} s, state {_states.State}");
+        EndEmbeddedPreview();
     }
 
     private void PostCommand(VideoPlaybackHostCommand command)
@@ -837,6 +899,8 @@ public sealed class VideoPlayerWindow : Window
         _lifetime.Cancel();
         _startupTimer.Stop();
         _startupTimer.Tick -= StartupTimer_Tick;
+        _previewEndWatch.Stop();
+        _previewEndWatch.Tick -= PreviewEndWatch_Tick;
         LocalizationService.LanguageChanged -= LocalizationService_LanguageChanged;
         _states.Dispose();
         if (_core is not null)
