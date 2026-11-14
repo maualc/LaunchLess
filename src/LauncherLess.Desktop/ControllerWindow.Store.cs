@@ -36,14 +36,13 @@ public sealed partial class ControllerWindow
     private ControllerStoreQuery? _storeListingQuery;
     private int _storeListingLoaded;
     private readonly StackPanel _storePreviewInfo = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(26, 22, 0, 18), MaxWidth = 820 };
-    private readonly OfferArtworkImage _storeBackdropA = new() { Stretch = Stretch.UniformToFill, ExpectedOrientation = OfferArtworkOrientation.Landscape, MinimumSourcePixelWidth = 960, MinimumSourcePixelHeight = 300, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Opacity = 0, IsHitTestVisible = false };
-    private readonly OfferArtworkImage _storeBackdropB = new() { Stretch = Stretch.UniformToFill, ExpectedOrientation = OfferArtworkOrientation.Landscape, MinimumSourcePixelWidth = 960, MinimumSourcePixelHeight = 300, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Opacity = 0, IsHitTestVisible = false };
+    private readonly OfferArtworkImage _storeBackdropA = new() { Stretch = Stretch.Uniform, ExpectedOrientation = OfferArtworkOrientation.Landscape, MinimumSourcePixelWidth = 960, MinimumSourcePixelHeight = 300, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Opacity = 0, IsHitTestVisible = false };
+    private readonly OfferArtworkImage _storeBackdropB = new() { Stretch = Stretch.Uniform, ExpectedOrientation = OfferArtworkOrientation.Landscape, MinimumSourcePixelWidth = 960, MinimumSourcePixelHeight = 300, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Opacity = 0, IsHitTestVisible = false };
     private readonly List<Button> _storeToolbarButtons = [];
     private readonly List<Button> _storeStoreTabButtons = [];
     private readonly List<Button> _storeItemButtons = [];
     private readonly HashSet<Button> _storeCarouselCards = [];
     private readonly Dictionary<Button, StoreCarouselContext> _storeCarouselContexts = [];
-    private readonly Dictionary<Button, Button> _storeViewAllTargets = [];
     private readonly Dictionary<Button, string> _storeItemFocusKeys = [];
     private readonly List<StoreCarouselContext> _storeCarouselRows = [];
     private readonly Dictionary<OfferArtworkImage, EventHandler> _storeImageLoadedHandlers = [];
@@ -66,9 +65,6 @@ public sealed partial class ControllerWindow
     private string? _storeReturnShelfKey;
     private ControllerStoreItem? _storePreviewItem;
     private bool _storeShowFullListing;
-    private ControllerStoreQuery? _storeListingReturnQuery;
-    private string? _storeListingOriginShelfKey, _storeListingReturnFocusKey;
-    private double _storeListingReturnOffset;
     private double? _storePendingScrollOffset;
     private ControllerStoreQuery? _storeSearchReturnQuery;
     private string? _storeSearchReturnFocusKey, _storeSearchReturnShelfKey;
@@ -79,12 +75,13 @@ public sealed partial class ControllerWindow
     private long _storeGeneration, _storePreviewGeneration, _storeFocusRestoreGeneration;
     private bool _storeLoading, _storeRefreshing;
     private DateTime _storeLastSampleUtc;
-    private sealed class StoreCarouselContext(string rowKey, ScrollViewer scroller, Button viewAll)
+    private sealed class StoreCarouselContext(string rowKey, ScrollViewer scroller, FrameworkElement heading)
     {
         public string RowKey { get; } = rowKey;
         public ScrollViewer Scroller { get; } = scroller;
-        public Button ViewAll { get; } = viewAll;
+        public FrameworkElement Heading { get; } = heading;
         public List<Button> Cards { get; } = [];
+        public Action? LoadMore { get; set; }
         public int SelectedIndex { get; set; }
     }
 
@@ -124,8 +121,8 @@ public sealed partial class ControllerWindow
             backdrop.AllowUpscaling = true;
             backdrop.OpacityMask = new LinearGradientBrush(new GradientStopCollection
             {
-                new(Colors.Transparent, 0), new(Colors.White, .3), new(Colors.White, 1)
-            }, new Point(0, 0), new Point(1, 0));
+                new(Colors.White, 0), new(Colors.White, .55), new(Colors.Transparent, 1)
+            }, new Point(0, 0), new Point(0, 1));
         }
         _storeMenuScroller.Content = FocusOutlineViewport(_storeMenu);
         _storeMenu.SizeChanged += (_, _) => UpdateControllerStoreTabAlignment();
@@ -205,8 +202,10 @@ public sealed partial class ControllerWindow
         foreach (var backdrop in new[] { _storeBackdropA, _storeBackdropB })
         {
             backdrop.Width = Math.Max(420, _root.ActualWidth);
-            backdrop.Height = Math.Max(210, _root.ActualHeight);
-            backdrop.OpacityMask = null;
+            // Size to the source aspect ratio instead of cropping a panoramic hero
+            // to a full-screen rectangle. Keep all of its horizontal composition.
+            backdrop.Height = double.NaN;
+            backdrop.MaxHeight = Math.Max(210, _root.ActualHeight);
         }
     }
 
@@ -332,7 +331,7 @@ public sealed partial class ControllerWindow
         UpdateAmbientBackground();
         _storeMenu.Children.Clear(); _storeToolbar.Children.Clear(); _storeToolbarActions.Children.Clear(); _storeContent.Children.Clear();
         _storeToolbarButtons.Clear(); _storeStoreTabButtons.Clear(); _storeItemButtons.Clear();
-        _storeCarouselCards.Clear(); _storeCarouselContexts.Clear(); _storeViewAllTargets.Clear(); _storeItemFocusKeys.Clear(); _storeCarouselRows.Clear(); _storeListingCarousel = null;
+        _storeCarouselCards.Clear(); _storeCarouselContexts.Clear(); _storeItemFocusKeys.Clear(); _storeCarouselRows.Clear(); _storeListingCarousel = null;
         _storeToolbar.ColumnDefinitions.Clear();
         _storeToolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
         _storeToolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -455,33 +454,18 @@ public sealed partial class ControllerWindow
         }
         AddControllerStoreFilterSummary();
         var featured = ControllerStoreCatalogService.Query(snapshot, _storeQuery with { Category = ControllerStoreCategory.Featured });
-        var selection = _storeCatalog.SelectFeaturedOffers(snapshot, _storeQuery,
-            DateTimeOffset.UtcNow, _storeFeaturedRotationState);
-        UpdateControllerStoreFeaturedRotation(selection.RotationState);
-        var featuredItems = selection.Items.ToList();
         var giveaways = ControllerStoreCatalogService.Query(snapshot, _storeQuery with { Category = ControllerStoreCategory.Giveaways });
-        if (giveaways.FirstOrDefault() is { } currentGiveaway
-            && !featuredItems.Any(item => item.ProductKey.Equals(currentGiveaway.ProductKey, StringComparison.OrdinalIgnoreCase)))
-            featuredItems = featuredItems.Take(1).Prepend(currentGiveaway).ToList();
-        var visibleProducts = featuredItems.Select(item => item.ProductKey)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (featuredItems.Count > 0)
-            AddControllerStoreShelf("Ofertas del momento", featuredItems, ControllerStoreCategory.Featured);
-        else _storeContent.Children.Add(Text("No hay promociones destacadas disponibles ahora mismo.", 23));
-
         AddControllerStoreShelf("Gratis por tiempo limitado",
-            giveaways.Where(item => !visibleProducts.Contains(item.ProductKey)).ToArray(), ControllerStoreCategory.Giveaways);
+            giveaways, ControllerStoreCategory.Giveaways);
         AddControllerStoreShelf("Grandes juegos en oferta",
-            ControllerStoreCatalogService.Query(snapshot, _storeQuery with { Category = ControllerStoreCategory.Popular })
-                .Where(item => !visibleProducts.Contains(item.ProductKey)).ToArray(), ControllerStoreCategory.Popular);
+            ControllerStoreCatalogService.Query(snapshot, _storeQuery with { Category = ControllerStoreCategory.Popular }).ToArray(), ControllerStoreCategory.Popular);
         AddControllerStoreShelf("Descuentos destacados",
-            ControllerStoreCatalogService.Query(snapshot, _storeQuery with { Category = ControllerStoreCategory.Discounts })
-                .Where(item => !visibleProducts.Contains(item.ProductKey)).ToArray(), ControllerStoreCategory.Discounts);
-        var otherFeatured = featured.Where(item => !visibleProducts.Contains(item.ProductKey)).ToArray();
+            ControllerStoreCatalogService.Query(snapshot, _storeQuery with { Category = ControllerStoreCategory.Discounts }).ToArray(), ControllerStoreCategory.Discounts);
+        var otherFeatured = featured.ToArray();
         if (otherFeatured.Length > 0) AddControllerStoreShelf("Más ofertas destacadas", otherFeatured, ControllerStoreCategory.Featured);
-        if (featuredItems.Count == 0) AddControllerStoreShelf("Todas las ofertas", allOffers, ControllerStoreCategory.All);
+        if (featured.Count == 0) AddControllerStoreShelf("Todas las ofertas", allOffers, ControllerStoreCategory.All);
 
-        var storeShelves = allOffers.Where(item => !visibleProducts.Contains(item.ProductKey))
+        var storeShelves = allOffers
             .GroupBy(item => item.Offer.Store.Trim(), StringComparer.OrdinalIgnoreCase)
             .Select(group => new
             {
@@ -500,15 +484,7 @@ public sealed partial class ControllerWindow
         if (items.Count == 0) return;
         var header = new DockPanel { Margin = new Thickness(0, 13, 0, 3) };
         var rowKey = $"{category}:{storeFilter ?? "all"}:{title}";
-        var allTag = "store:view-all:" + rowKey;
-        var all = StoreButton("Ver todas", () => OpenControllerStoreListing(category, storeFilter, rowKey, allTag));
-        all.Tag = allTag;
-        all.MinWidth = 116;
-        all.MinHeight = 36;
-        all.Height = 36;
-        all.FontSize = 16;
-        all.Margin = new Thickness(0, 0, 8, 0);
-        DockPanel.SetDock(all, Dock.Right); header.Children.Add(all); _storeContent.Children.Add(header);
+        _storeContent.Children.Add(header);
         var rowTitle = Text(title, 23);
         rowTitle.VerticalAlignment = VerticalAlignment.Center;
         header.Children.Add(rowTitle);
@@ -543,24 +519,33 @@ public sealed partial class ControllerWindow
         };
         _storeContent.Children.Add(scroller);
 
-        var context = new StoreCarouselContext(rowKey, scroller, all);
+        var context = new StoreCarouselContext(rowKey, scroller, header);
         _storeCarouselRows.Add(context);
         if (_storePreviewItem is null) _storePreviewItem = items[0];
-        foreach (var item in items.Take(14))
+        void AppendCards()
         {
-            var card = CreateControllerStoreCard(item, cardWidth);
-            card.Height = cardHeight;
-            card.MinHeight = cardHeight;
-            card.Margin = new Thickness(7, 8, 7, 8);
-            cards.Children.Add(card);
-            context.Cards.Add(card);
-            _storeCarouselCards.Add(card);
-            _storeCarouselContexts[card] = context;
-            _storeItemFocusKeys[card] = StoreItemFocusKey(rowKey, item.OfferKey);
-            card.GotKeyboardFocus += (_, _) => FocusControllerStoreCarouselCard(context, card);
-            card.MouseEnter += (_, _) => UpdateControllerStorePreview(item);
-            if (!_storeViewAllTargets.ContainsKey(all)) _storeViewAllTargets.Add(all, card);
+            foreach (var item in items.Skip(context.Cards.Count).Take(14))
+            {
+                var card = CreateControllerStoreCard(item, cardWidth);
+                card.Height = cardHeight;
+                card.MinHeight = cardHeight;
+                card.Margin = new Thickness(7, 8, 7, 8);
+                cards.Children.Add(card);
+                context.Cards.Add(card);
+                _storeCarouselCards.Add(card);
+                _storeCarouselContexts[card] = context;
+                _storeItemFocusKeys[card] = StoreItemFocusKey(rowKey, item.OfferKey);
+                card.GotKeyboardFocus += (_, _) => FocusControllerStoreCarouselCard(context, card);
+                card.MouseEnter += (_, _) => UpdateControllerStorePreview(item);
+            }
         }
+        context.LoadMore = AppendCards;
+        scroller.ScrollChanged += (_, _) =>
+        {
+            if (scroller.ScrollableWidth > 0 && scroller.HorizontalOffset >= scroller.ScrollableWidth - cardWidth * 3)
+                AppendCards();
+        };
+        AppendCards();
     }
 
     private void RenderControllerStoreListing(ControllerStoreSnapshot snapshot)
@@ -590,7 +575,7 @@ public sealed partial class ControllerWindow
             HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             CanContentScroll = false, Focusable = false, IsTabStop = false, PanningMode = PanningMode.HorizontalOnly
         };
-        var context = new StoreCarouselContext("listing", scroller, new Button());
+        var context = new StoreCarouselContext("listing", scroller, scroller);
         _storeListingCarousel = context;
         _storeCarouselRows.Add(context);
         _storeContent.Children.Add(scroller);
@@ -812,6 +797,7 @@ public sealed partial class ControllerWindow
     private void FocusControllerStoreCarouselCard(StoreCarouselContext context, Button selected)
     {
         context.SelectedIndex = Math.Max(0, context.Cards.IndexOf(selected));
+        if (context.SelectedIndex >= context.Cards.Count - 5) context.LoadMore?.Invoke();
         _storeReturnShelfKey = context.RowKey;
         _storeReturnFocusKey = StoreItemFocusKey(context.RowKey, selected.Tag?.ToString() ?? "");
         SetControllerStoreCarouselSelection(context, selected);
@@ -833,8 +819,8 @@ public sealed partial class ControllerWindow
         AnimateOfferScroll(context.Scroller, horizontal, true);
         // Keep the row heading and the start of the following shelf in view together.
         // Letting BringIntoView scroll nested viewers independently hid the heading.
-        if (!context.ViewAll.IsDescendantOf(_storeContent)) return;
-        var rowTop = context.ViewAll.TransformToAncestor(_storeContent).Transform(new Point()).Y;
+        if (!context.Heading.IsDescendantOf(_storeContent)) return;
+        var rowTop = context.Heading.TransformToAncestor(_storeContent).Transform(new Point()).Y;
         AnimateOfferScroll(_storeScroller, Math.Max(0, rowTop - 10), false);
     }
 
@@ -1063,7 +1049,6 @@ public sealed partial class ControllerWindow
         _storeQuery = _storeQuery with { Category = category, Search = "" };
         _storeShowFullListing = category != ControllerStoreCategory.Featured;
         ClearControllerStoreSearchReturnState();
-        _storeListingReturnQuery = null; _storeListingOriginShelfKey = null; _storeListingReturnFocusKey = null;
         _storeSelectedItem = null;
         _storePreviewItem = _storeSnapshot is null ? null : ControllerStoreCatalogService.Query(_storeSnapshot, _storeQuery).FirstOrDefault();
         _storeReturnShelfKey = null;
@@ -1082,30 +1067,12 @@ public sealed partial class ControllerWindow
         };
         _storeShowFullListing = false;
         ClearControllerStoreSearchReturnState();
-        _storeListingReturnQuery = null; _storeListingOriginShelfKey = null; _storeListingReturnFocusKey = null;
         _storeSelectedItem = null;
         _storeRoute = ControllerStoreRoute.Browse;
         var first = _storeSnapshot is null ? null : ControllerStoreCatalogService.Query(_storeSnapshot, _storeQuery).FirstOrDefault();
         _storePreviewItem = first;
         _storeReturnShelfKey = null;
         _storeReturnFocusKey = store is null ? "store:store:all" : "store:store:" + store;
-        _storeScroller.ScrollToTop();
-        RenderControllerStore();
-    }
-
-    private void OpenControllerStoreListing(ControllerStoreCategory category, string? storeFilter, string rowKey, string focusKey)
-    {
-        _storeListingReturnQuery = _storeQuery;
-        _storeListingOriginShelfKey = rowKey;
-        _storeListingReturnFocusKey = focusKey;
-        _storeListingReturnOffset = _storeScroller.VerticalOffset;
-        _storeQuery = _storeQuery with { Category = category, Store = storeFilter ?? _storeQuery.Store, Search = "" };
-        _storeShowFullListing = true;
-        _storeSelectedItem = null;
-        _storePreviewItem = _storeSnapshot is null ? null : ControllerStoreCatalogService.Query(_storeSnapshot, _storeQuery).FirstOrDefault();
-        _storeReturnFocusKey = _storePreviewItem?.OfferKey ?? "store:store:all";
-        _storeReturnShelfKey = null;
-        _storeRoute = ControllerStoreRoute.Browse;
         _storeScroller.ScrollToTop();
         RenderControllerStore();
     }
@@ -1163,7 +1130,6 @@ public sealed partial class ControllerWindow
                 Sort = sortValues[Math.Clamp(sort.SelectedIndex, 0, sortValues.Length - 1)] };
             _storeShowFullListing = selectedCategory != ControllerStoreCategory.Featured;
             ClearControllerStoreSearchReturnState();
-            _storeListingReturnQuery = null; _storeListingOriginShelfKey = null; _storeListingReturnFocusKey = null;
             _storeRoute = ControllerStoreRoute.Browse; _storeSelectedItem = null;
             _storePreviewItem = _storeSnapshot is null ? null : ControllerStoreCatalogService.Query(_storeSnapshot, _storeQuery).FirstOrDefault();
             _storeReturnShelfKey = null;
@@ -1182,7 +1148,6 @@ public sealed partial class ControllerWindow
             Support = ControllerStoreSupportFilter.Any, Sort = ControllerStoreSort.Recommended };
         _storeShowFullListing = false;
         ClearControllerStoreSearchReturnState();
-        _storeListingReturnQuery = null; _storeListingOriginShelfKey = null; _storeListingReturnFocusKey = null;
         _storeRoute = ControllerStoreRoute.Browse; _storeSelectedItem = null;
         _storePreviewItem = _storeSnapshot is null ? null : ControllerStoreCatalogService.Query(_storeSnapshot, _storeQuery).FirstOrDefault();
         _storeReturnShelfKey = null; _storeReturnFocusKey = "store:store:all";
@@ -1219,21 +1184,6 @@ public sealed partial class ControllerWindow
         {
             _storeRoute = ControllerStoreRoute.Browse; RenderControllerStore(); return;
         }
-        if (_storeShowFullListing && _storeListingReturnQuery is { } returnQuery && _storeListingOriginShelfKey is not null)
-        {
-            _storeQuery = returnQuery;
-            _storeShowFullListing = false;
-            _storeSelectedItem = null;
-            _storePreviewItem = null;
-            _storeReturnShelfKey = _storeListingOriginShelfKey;
-            _storeReturnFocusKey = _storeListingReturnFocusKey ?? "store:store:all";
-            _storeListingReturnQuery = null;
-            _storeListingOriginShelfKey = null;
-            _storeListingReturnFocusKey = null;
-            _storePendingScrollOffset = _storeListingReturnOffset;
-            _storeRoute = ControllerStoreRoute.Browse;
-            RenderControllerStore(); return;
-        }
         if (!string.IsNullOrWhiteSpace(_storeQuery.Search) && _storeSearchReturnQuery is { } searchReturnQuery)
         {
             _storeQuery = searchReturnQuery;
@@ -1258,14 +1208,7 @@ public sealed partial class ControllerWindow
         if (action == ControllerAction.Back) { BackControllerStore(); return true; }
         if (action is not (ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right)) return false;
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
-        if (action == ControllerAction.Down && _storeViewAllTargets.FirstOrDefault(entry => entry.Key.IsKeyboardFocusWithin) is { Key: not null, Value: not null } shelfTarget)
-        {
-            shelfTarget.Value.Focus();
-            BringConsoleFocusIntoView(shelfTarget.Value);
-            return true;
-        }
         var onStoreTab = focused is Button storeTab && (storeTab.Tag as string)?.StartsWith("store:store:", StringComparison.Ordinal) == true;
-        var viewAllContext = _storeCarouselRows.FirstOrDefault(row => ReferenceEquals(row.ViewAll, focused));
         var buttons = focused is not null && IsInside(focused, _storeToolbarActions) ? _storeToolbarButtons
             : onStoreTab ? _storeStoreTabButtons : _storeItemButtons;
         var index = buttons.FindIndex(button => button.IsKeyboardFocusWithin);
@@ -1302,21 +1245,9 @@ public sealed partial class ControllerWindow
                 if (ReferenceEquals(carousel, _storeListingCarousel)) return true;
                 if (action == ControllerAction.Down && rowIndex == _storeCarouselRows.Count - 1)
                 {
-                    carousel.ViewAll.Focus(); BringConsoleFocusIntoView(carousel.ViewAll);
                     return true;
                 }
             }
-        }
-        if (viewAllContext is not null && action == ControllerAction.Up)
-        {
-            var rowIndex = _storeCarouselRows.IndexOf(viewAllContext);
-            if (rowIndex > 0)
-            {
-                var previousRow = _storeCarouselRows[rowIndex - 1];
-                previousRow.Cards[Math.Clamp(previousRow.SelectedIndex, 0, previousRow.Cards.Count - 1)].Focus();
-            }
-            else _storeStoreTabButtons.FirstOrDefault()?.Focus();
-            return true;
         }
         if (index < 0) return false;
         if (onStoreTab && action is ControllerAction.Left or ControllerAction.Right)
@@ -1354,11 +1285,24 @@ public sealed partial class ControllerWindow
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
             if (_closed || _screen != "Ofertas" || generation != _storeFocusRestoreGeneration) return;
-            var target = _storeToolbarButtons.Concat(_storeStoreTabButtons).Concat(_storeViewAllTargets.Keys).Concat(_storeItemButtons)
-                .FirstOrDefault(button => Equals(button.Tag, key)
-                    || _storeItemFocusKeys.TryGetValue(button, out var focusKey) && Equals(focusKey, key));
-            if (target is null && _storeReturnShelfKey is { } shelfKey)
-                target = _storeCarouselRows.FirstOrDefault(row => row.RowKey == shelfKey)?.Cards.FirstOrDefault();
+            bool MatchesFocus(Button button) => Equals(button.Tag, key)
+                || _storeItemFocusKeys.TryGetValue(button, out var focusKey) && Equals(focusKey, key);
+            var target = _storeToolbarButtons.Concat(_storeStoreTabButtons).Concat(_storeItemButtons)
+                .FirstOrDefault(MatchesFocus);
+            if (target is null && _storeReturnShelfKey is { } shelfKey
+                && _storeCarouselRows.FirstOrDefault(row => row.RowKey == shelfKey) is { } row)
+            {
+                // A detail can return to an offer beyond the initially loaded cards.
+                while (target is null)
+                {
+                    target = row.Cards.FirstOrDefault(MatchesFocus);
+                    if (target is not null) break;
+                    var count = row.Cards.Count;
+                    row.LoadMore?.Invoke();
+                    if (row.Cards.Count == count) break;
+                }
+                target ??= row.Cards.FirstOrDefault();
+            }
             target ??= _storeRoute == ControllerStoreRoute.Detail ? _storeItemButtons.FirstOrDefault()
                 : _storeCarouselRows.FirstOrDefault()?.Cards.FirstOrDefault() ?? _storeStoreTabButtons.FirstOrDefault();
             if (_storePendingScrollOffset is { } offset)

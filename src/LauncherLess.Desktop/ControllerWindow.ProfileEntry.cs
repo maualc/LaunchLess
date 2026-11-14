@@ -275,6 +275,7 @@ public sealed partial class ControllerWindow
         var chrome = Descendants(overlay).OfType<FrameworkElement>().Where(element =>
             element.Tag is string tag && tag is "console-profile-heading" or "console-profile-actions" or "console-profile-action-label").ToArray();
         var selectionStarted = System.Diagnostics.Stopwatch.StartNew();
+        Task selectionFade = Task.CompletedTask;
         try
         {
             if (MotionEnabled)
@@ -286,8 +287,17 @@ public sealed partial class ControllerWindow
                 {
                     var selected = Equals(card.Tag, "quick-profile-card:" + profileId);
                     if (!selected) card.BeginAnimation(OpacityProperty, new DoubleAnimation(card.Opacity, 0, TimeSpan.FromMilliseconds(170)));
-                    else if (Descendants(card).OfType<FrameworkElement>().FirstOrDefault(element => Equals(element.Tag, "console-profile-avatar")) is { } avatar)
+                    else
                     {
+                        // Finish the selection against the profile's own background, with
+                        // Home still hidden. Its entrance starts only after this fade.
+                        var faded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        var fade = new DoubleAnimation(card.Opacity, 0, TimeSpan.FromMilliseconds(450))
+                        { BeginTime = TimeSpan.FromMilliseconds(220) };
+                        fade.Completed += (_, _) => faded.TrySetResult();
+                        selectionFade = faded.Task;
+                        card.BeginAnimation(OpacityProperty, fade);
+                        if (Descendants(card).OfType<FrameworkElement>().FirstOrDefault(element => Equals(element.Tag, "console-profile-avatar")) is not { } avatar) continue;
                         var scale = new ScaleTransform();
                         avatar.RenderTransformOrigin = new Point(.5, .5);
                         avatar.RenderTransform = scale;
@@ -330,6 +340,8 @@ public sealed partial class ControllerWindow
             if (initialGame is not null) PreviewGame(initialGame);
             if (MotionEnabled)
             {
+                // Wait for the rendered animation, not just elapsed loading time.
+                await selectionFade.WaitAsync(_discoveryCancellation.Token);
                 var remaining = 850 - selectionStarted.Elapsed.TotalMilliseconds;
                 if (remaining > 0) await Task.Delay(TimeSpan.FromMilliseconds(remaining));
                 if (_closed) return;
@@ -341,7 +353,8 @@ public sealed partial class ControllerWindow
             if (MotionEnabled)
             {
                 var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(850));
+                // Only the background remains in the selector at this point.
+                var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(450));
                 fade.Completed += (_, _) => completion.TrySetResult();
                 overlay.BeginAnimation(OpacityProperty, fade);
                 await Task.WhenAny(completion.Task, Task.Delay(950));
@@ -351,6 +364,7 @@ public sealed partial class ControllerWindow
             Dismiss();
             _shell.Opacity = 1;
         }
+        catch (OperationCanceledException) when (_closed) { return; }
         catch
         {
             overlay.BeginAnimation(OpacityProperty, null);

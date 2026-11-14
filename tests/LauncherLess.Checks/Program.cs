@@ -147,6 +147,7 @@ internal static partial class Program
         if (args.Contains("--controller-entry-animation")) return RunControllerHomeFocusChecks(entryAnimationOnly: true);
         if (args.Contains("--controller-accessibility")) return RunControllerHomeFocusChecks(accessibilityOnly: true);
         if (args.Contains("--controller-background")) return RunControllerHomeFocusChecks(backgroundOnly: true);
+        if (args.Contains("--controller-transitions")) return RunControllerHomeFocusChecks(transitionsOnly: true);
         if (args.Contains("--controller-home-focus")) return RunControllerHomeFocusChecks();
         if (args.Contains("--browser-lifecycle")) return RunControllerHomeFocusChecks(browserLifecycleOnly: true);
         if (args.Contains("--controller-navigation-focus")) return RunControllerHomeFocusChecks(navigationOnly: true);

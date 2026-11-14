@@ -178,7 +178,7 @@ internal static partial class Program
             typeof(ControllerWindow).GetMethod("RenderControllerStore", flags)!.Invoke(window, null);
             window.UpdateLayout();
 
-            var shelfItems = Enumerable.Range(0, 12).Select(index =>
+            var shelfItems = Enumerable.Range(0, 29).Select(index =>
             {
                 var offer = EditorialDiscount($"Navigation shelf {index}", 50 + index, now,
                     offerId: $"navigation-{index}", canonicalId: $"navigation-game-{index}");
@@ -223,50 +223,34 @@ internal static partial class Program
             var storePreviewInfo = (System.Windows.Controls.StackPanel)typeof(ControllerWindow).GetField("_storePreviewInfo", flags)!.GetValue(window)!;
             Check(Grid.GetRow(storePreviewInfo) == 1 && Grid.GetRow(storeScroller) == 2,
                 "El carrusel de ofertas vive en su propia región desplazable bajo la previsualización");
-            var viewAllTargets = (Dictionary<System.Windows.Controls.Button, System.Windows.Controls.Button>)
-                typeof(ControllerWindow).GetField("_storeViewAllTargets", flags)!.GetValue(window)!;
             var navigateStore = typeof(ControllerWindow).GetMethod("HandleControllerStoreInput", flags)!;
-            Check(viewAllTargets.Count > 0, "Cada estante visible enlaza Ver todas con su primera tarjeta");
-            foreach (var (viewAll, firstCard) in viewAllTargets)
-            {
-                var cardRow = System.Windows.Media.VisualTreeHelper.GetParent(firstCard) as System.Windows.Controls.StackPanel;
-                Check(cardRow is not null && ReferenceEquals(cardRow.Children[0], firstCard),
-                    "El destino de Ver todas es la primera tarjeta de su carrusel");
-                viewAll.Focus();
-                navigateStore.Invoke(window, [ControllerAction.Down]);
-                var focusedAfterViewAll = System.Windows.Input.Keyboard.FocusedElement as System.Windows.Controls.Button;
-                Check(firstCard.IsKeyboardFocused,
-                    $"Bajar desde Ver todas enfoca el primer juego de la fila (actual: {focusedAfterViewAll?.Tag ?? focusedAfterViewAll?.Content?.GetType().Name ?? "ninguno"})");
-            }
+            var homeContent = (System.Windows.Controls.StackPanel)typeof(ControllerWindow).GetField("_storeContent", flags)!.GetValue(window)!;
+            Check(!ControllerDescendants(homeContent).OfType<System.Windows.Controls.Button>()
+                .Any(button => (button.Tag as string)?.StartsWith("store:view-all:") == true),
+                "La portada no contiene botones Ver todas");
+            Check(!ControllerDescendants(homeContent).OfType<System.Windows.Controls.TextBlock>()
+                .Any(text => text.Text == LocalizationService.Translate("Ofertas del momento")),
+                "La portada no contiene la categoría Ofertas del momento");
+            var rows = ((System.Collections.IEnumerable)typeof(ControllerWindow).GetField("_storeCarouselRows", flags)!.GetValue(window)!).Cast<object>().ToArray();
+            List<System.Windows.Controls.Button> RowCards(object row) => (List<System.Windows.Controls.Button>)row.GetType().GetProperty("Cards")!.GetValue(row)!;
+            Check(rows.Length > 1, "Las ofertas siguen disponibles en las categorías restantes");
+            var longRow = rows.First(row => RowCards(row).Count == 14);
+            RowCards(longRow)[9].Focus();
+            Check(RowCards(longRow).Count == 28, "El carrusel añade ofertas al acercarse al final sin necesitar Ver todas");
+            RowCards(longRow)[23].Focus();
+            Check(RowCards(longRow).Count == 29, "El carrusel permite alcanzar todas las ofertas de la categoría");
+            RowCards(rows[0])[0].Focus();
+            navigateStore.Invoke(window, [ControllerAction.Down]);
+            Check(RowCards(rows[1])[0].IsKeyboardFocused, "Abajo navega directamente al siguiente carrusel");
+            navigateStore.Invoke(window, [ControllerAction.Up]);
+            Check(RowCards(rows[0])[0].IsKeyboardFocused, "Arriba vuelve directamente al carrusel anterior");
+            var lastCard = RowCards(rows[^1])[0]; lastCard.Focus();
+            navigateStore.Invoke(window, [ControllerAction.Down]);
+            Check(lastCard.IsKeyboardFocused, "Abajo en la última fila conserva el foco sin botones Ver todas");
 
             if (navigationOnly)
             {
-                var origin = viewAllTargets.First();
                 var queryField = typeof(ControllerWindow).GetField("_storeQuery", flags)!;
-                var expectedHomeCategory = ((ControllerStoreQuery)queryField.GetValue(window)!).Category;
-                storeScroller.ScrollToVerticalOffset(Math.Min(55, storeScroller.ScrollableHeight));
-                await Task.Delay(40); window.UpdateLayout(); origin.Key.Focus();
-                await Task.Delay(40); window.UpdateLayout();
-                var savedHomeOffset = storeScroller.VerticalOffset;
-                origin.Key.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-                await Task.Delay(40); window.UpdateLayout();
-                Check((bool)typeof(ControllerWindow).GetField("_storeShowFullListing", flags)!.GetValue(window)!,
-                    "Ver todas abre un listado completo desde su categoría de origen");
-                typeof(ControllerWindow).GetMethod("BackControllerStore", flags)!.Invoke(window, null);
-                for (var attempt = 0; attempt < 40; attempt++)
-                {
-                    await Task.Delay(50); window.UpdateLayout();
-                    if (System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button restored
-                        && Equals(restored.Tag, origin.Key.Tag)) break;
-                }
-                var restoredOffset = storeScroller.VerticalOffset;
-                var restoredQuery = (ControllerStoreQuery)queryField.GetValue(window)!;
-                var restoredFocus = System.Windows.Input.Keyboard.FocusedElement as System.Windows.Controls.Button;
-                var restoredFullListing = (bool)typeof(ControllerWindow).GetField("_storeShowFullListing", flags)!.GetValue(window)!;
-                Check(!restoredFullListing && Math.Abs(restoredOffset - savedHomeOffset) < 1
-                    && restoredQuery.Category == expectedHomeCategory
-                    && Equals(restoredFocus?.Tag, origin.Key.Tag),
-                    $"Volver desde Ver todas restaura categoría/fila/foco/scroll (listado={restoredFullListing}, desplazamiento={restoredOffset}/{savedHomeOffset}, categoría={restoredQuery.Category}/{expectedHomeCategory}, foco={restoredFocus?.Tag}/{origin.Key.Tag})");
                 SaveReview("home");
 
                 var storeButtons = (List<System.Windows.Controls.Button>)typeof(ControllerWindow).GetField("_storeStoreTabButtons", flags)!.GetValue(window)!;
@@ -293,7 +277,7 @@ internal static partial class Program
                 var searchedQuery = (ControllerStoreQuery)queryField.GetValue(window)!;
                 Check(searchedQuery.Category == ControllerStoreCategory.All && searchedQuery.Search == "Navigation shelf"
                     && (bool)typeof(ControllerWindow).GetField("_storeShowFullListing", flags)!.GetValue(window)!
-                    && ControllerStoreCatalogService.Query(navigationSnapshot, searchedQuery).Count == 12,
+                    && ControllerStoreCatalogService.Query(navigationSnapshot, searchedQuery).Count == shelfItems.Length,
                     "Buscar desde la portada consulta todas las ofertas en un listado completo");
                 Check(ControllerDescendants(storeScroller).OfType<System.Windows.Controls.TextBlock>()
                     .Count(text => text.Text == LocalizationService.Format("Resultados para «{0}»", "Navigation shelf")) == 1
@@ -423,6 +407,15 @@ internal static partial class Program
                 .Single(image => image.ExpectedOrientation == OfferArtworkOrientation.Landscape);
             var backdropA = (OfferArtworkImage)typeof(ControllerWindow).GetField("_storeBackdropA", flags)!.GetValue(window)!;
             var backdropB = (OfferArtworkImage)typeof(ControllerWindow).GetField("_storeBackdropB", flags)!.GetValue(window)!;
+            foreach (var backdrop in new[] { backdropA, backdropB })
+            {
+                backdrop.Sources = new[] { widePath };
+                window.UpdateLayout();
+                Check(backdrop.Stretch == Stretch.Uniform && backdrop.ActualHeight < window.ActualHeight
+                    && Math.Abs(backdrop.ActualWidth / backdrop.ActualHeight - 1920d / 620) < .01,
+                    "El fondo panorámico conserva su proporción sin ampliarse para llenar la altura de pantalla");
+            }
+
             Check(wideCardImage.HasLoadedImage && (backdropA.HasLoadedImage || backdropB.HasLoadedImage),
                 "La tarjeta usa arte horizontal y la cabecera integra el banner panorámico asociado al mismo juego");
             var fallbackCover = ControllerDescendants(bannerButton).OfType<OfferArtworkImage>()

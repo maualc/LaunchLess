@@ -12,7 +12,7 @@ using System.Windows.Threading;
 
 internal static partial class Program
 {
-    private static int RunControllerHomeFocusChecks(bool navigationOnly = false, bool accessibilityOnly = false, bool entryAnimationOnly = false, bool backgroundOnly = false, bool browserLifecycleOnly = false, bool screenshotsOnly = false)
+    private static int RunControllerHomeFocusChecks(bool navigationOnly = false, bool accessibilityOnly = false, bool entryAnimationOnly = false, bool backgroundOnly = false, bool browserLifecycleOnly = false, bool screenshotsOnly = false, bool transitionsOnly = false)
     {
         Application? app = null;
         try
@@ -24,7 +24,7 @@ internal static partial class Program
                 "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">"
                 + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var task = RunControllerHomeFocusChecksAsync(navigationOnly, accessibilityOnly, entryAnimationOnly, backgroundOnly, browserLifecycleOnly, screenshotsOnly);
+            var task = RunControllerHomeFocusChecksAsync(navigationOnly, accessibilityOnly, entryAnimationOnly, backgroundOnly, browserLifecycleOnly, screenshotsOnly, transitionsOnly);
             while (!task.IsCompleted)
             {
                 var frame = new DispatcherFrame();
@@ -39,7 +39,7 @@ internal static partial class Program
         finally { app?.Shutdown(); }
     }
 
-    private static async Task RunControllerHomeFocusChecksAsync(bool navigationOnly, bool accessibilityOnly, bool entryAnimationOnly, bool backgroundOnly, bool browserLifecycleOnly, bool screenshotsOnly)
+    private static async Task RunControllerHomeFocusChecksAsync(bool navigationOnly, bool accessibilityOnly, bool entryAnimationOnly, bool backgroundOnly, bool browserLifecycleOnly, bool screenshotsOnly, bool transitionsOnly)
     {
         using var library = new TemporaryLibrary();
         await library.Store.InitializeAsync();
@@ -100,6 +100,17 @@ internal static partial class Program
             var profileFrame = (Border)typeof(ControllerWindow).GetField("_consoleFocus", flags)!.GetValue(window)!;
             Check(profileFrame.CornerRadius.TopLeft >= Math.Min(profileFrame.Width, profileFrame.Height) / 2,
                 "El foco conserva extremos circulares durante el movimiento del avatar a las acciones");
+            var shell = (FrameworkElement)typeof(ControllerWindow).GetField("_shell", flags)!.GetValue(window)!;
+            var opacity = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(UIElement.OpacityProperty, shell.GetType());
+            var observedArrival = false;
+            EventHandler arrival = (_, _) =>
+            {
+                if (shell.Opacity != 1) return;
+                observedArrival = true;
+                Check(profile.Opacity < .01 || !SystemParameters.ClientAreaAnimation || SystemParameters.HighContrast,
+                    "El perfil desaparece sobre su fondo antes de comenzar la entrada de Inicio");
+            };
+            opacity.AddValueChanged(shell, arrival);
             var enter = (Task)typeof(ControllerWindow).GetMethod("EnterConsoleProfileAsync", flags)!
                 .Invoke(window, [(profile.Tag as string)!["quick-profile-card:".Length..]])!;
             await Task.Delay(350);
@@ -107,11 +118,19 @@ internal static partial class Program
             await Task.Delay(550);
             CaptureConsole("profile-arrival");
             await enter;
+            opacity.RemoveValueChanged(shell, arrival);
+            Check(observedArrival, "Se observa la entrada de Inicio después de seleccionar el perfil");
             await Task.Delay(950);
             CaptureConsole("profile-ready");
             var coversField = typeof(ControllerWindow).GetField("_covers", flags)!;
             await WaitUntilAsync(() => Task.FromResult(((System.Collections.IList)coversField.GetValue(window)!).Count == 2), TimeSpan.FromSeconds(10));
             await Task.Delay(180);
+
+            if (transitionsOnly)
+            {
+                await CheckControllerTransitionsAsync(window, flags);
+                return;
+            }
 
             if (backgroundOnly)
             {

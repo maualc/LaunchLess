@@ -56,6 +56,7 @@ public sealed partial class ControllerWindow : Window
     { Visibility = Visibility.Collapsed, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private string? _presentedScreenKey;
     private int _screenTransitionGeneration;
+    private bool _screenTransitionPending;
     private readonly Grid _storefrontRoot = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(-32, 0, -32, -18) };
     private readonly StorefrontBrowserView? _storefrontView;
     private readonly Grid _browserRoot = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(-32, 0, -32, -18) };
@@ -823,36 +824,43 @@ public sealed partial class ControllerWindow : Window
         var generation = changed ? ++_screenTransitionGeneration : _screenTransitionGeneration;
         var direction = ScreenTransitionDirection(previousKey, key, transitionDirection);
         var animate = changed && previousKey is not null && MotionEnabled && !_consoleProfileSigningIn && !_consoleProfileEntryRequired && _modal is null;
+        // ReloadAsync can finish during the outgoing animation. Its latest data is
+        // consumed by the pending render instead of rebuilding the destination twice.
+        if (!changed && _screenTransitionPending) return;
         if (changed)
         {
             CaptureOutgoingScreen(animate);
             PageTransitions.Reset(_contentHost);
             _contentHost.Opacity = animate ? 0 : 1;
+            _screenTransitionPending = animate;
         }
-        var savedOffset = _viewScrollOffsets.GetValueOrDefault(CurrentScrollKey, 0);
-        RenderCore();
-        ApplyAccessibilityAppearance();
-        RestoreBodyScrollPosition(savedOffset);
-        if (animate)
+        void RenderDestination()
+        {
+            if (_closed || generation != _screenTransitionGeneration) return;
+            _screenTransitionPending = false;
+            var savedOffset = _viewScrollOffsets.GetValueOrDefault(CurrentScrollKey, 0);
+            RenderCore();
+            ApplyAccessibilityAppearance();
+            RestoreBodyScrollPosition(savedOffset);
+            if (!animate) return;
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
             {
                 if (_closed || generation != _screenTransitionGeneration) return;
                 _contentHost.UpdateLayout();
-                void RevealDestination()
+                PageTransitions.Reset(_screenTransitionGhost);
+                _screenTransitionGhost.Visibility = Visibility.Collapsed;
+                _screenTransitionGhost.Source = null;
+                PageTransitions.Reveal(_contentHost, MotionEnabled, direction, () =>
                 {
-                    if (_closed || generation != _screenTransitionGeneration) return;
-                    PageTransitions.Reset(_screenTransitionGhost);
-                    _screenTransitionGhost.Visibility = Visibility.Collapsed;
-                    _screenTransitionGhost.Source = null;
-                    PageTransitions.Reveal(_contentHost, MotionEnabled, direction, () =>
-                    {
-                        if (!_closed && generation == _screenTransitionGeneration) UpdateConsoleFocus(animateTransition: false);
-                    });
-                }
-                // Finish the old page before revealing the new one; readable pages never overlap.
-                if (_screenTransitionGhost.Source is null) RevealDestination();
-                else PageTransitions.Exit(_screenTransitionGhost, MotionEnabled, direction, RevealDestination);
+                    if (!_closed && generation == _screenTransitionGeneration) UpdateConsoleFocus(animateTransition: false);
+                });
             }));
+        }
+        // Start moving the existing frame before constructing the next page. This
+        // also coalesces library reloads while keeping the UI thread free for exit.
+        if (animate && _screenTransitionGhost.Source is not null)
+            PageTransitions.Exit(_screenTransitionGhost, MotionEnabled, direction, RenderDestination);
+        else RenderDestination();
     }
 
     private int ScreenTransitionDirection(string? previous, string next, int? requestedDirection)
@@ -889,16 +897,25 @@ public sealed partial class ControllerWindow : Window
         var bounds = _contentHost.TransformToAncestor(_root).TransformBounds(new Rect(_contentHost.RenderSize));
         var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
             (int)Math.Ceiling(bounds.Width), (int)Math.Ceiling(bounds.Height), 96, 96, PixelFormats.Pbgra32);
+        // Use a fixed, unscaled viewport. The default relative brush viewport
+        // fits overflowing descendants into the frame and compresses Home's rail.
+        // Drawing through a brush also excludes the host's DockPanel layout offset.
         var frame = new DrawingVisual();
         using (var drawing = frame.RenderOpen())
         {
+            var viewport = new Rect(_contentHost.RenderSize);
             var brush = new VisualBrush(_contentHost)
             {
+                AutoLayoutContent = false,
                 ViewboxUnits = BrushMappingMode.Absolute,
-                Viewbox = new Rect(_contentHost.RenderSize),
-                Stretch = Stretch.Fill
+                Viewbox = new Rect((Point)VisualTreeHelper.GetOffset(_contentHost), _contentHost.RenderSize),
+                ViewportUnits = BrushMappingMode.Absolute,
+                Viewport = viewport,
+                Stretch = Stretch.None,
+                AlignmentX = AlignmentX.Left,
+                AlignmentY = AlignmentY.Top
             };
-            drawing.DrawRectangle(brush, null, new Rect(bounds.Size));
+            drawing.DrawRectangle(brush, null, viewport);
         }
         bitmap.Render(frame);
         bitmap.Freeze();
