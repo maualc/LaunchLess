@@ -78,6 +78,8 @@ public sealed class SettingsResetService(LibraryStore store)
         [ConsoleAccessibilitySettings.FocusStyleKey] = "frame",
         [ConsoleAccessibilitySettings.FocusColorKey] = "accent",
         ["controller.reducedMotion"] = "false",
+        ["notifications.sessionSummary"] = "true",
+        ["notifications.sound"] = "true",
         ["notifications.reconnect"] = "true",
         ["notifications.priceAlerts"] = "true",
         ["notifications.downloadCompleted"] = "true",

@@ -167,6 +167,7 @@ public sealed partial class ControllerWindow : Window
         InitializeConsolePresentation();
         Panel.SetZIndex(_screenTransitionGhost, 90);
         _root.Children.Add(_screenTransitionGhost);
+        InitializeNotifications();
         _footerSeparator.SetResourceReference(Border.BackgroundProperty, "LineBrush");
         var footer = new StackPanel(); footer.Children.Add(_footerSeparator); footer.Children.Add(_notice); footer.Children.Add(_hints);
         DockPanel.SetDock(footer, Dock.Bottom); _shell.Children.Add(footer);

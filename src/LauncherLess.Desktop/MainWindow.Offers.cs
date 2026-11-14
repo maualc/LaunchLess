@@ -105,7 +105,7 @@ public partial class MainWindow
                     {
                         var title = TruncateBalloon(notification.Title, 63);
                         var message = TruncateBalloon(notification.Message, 240);
-                        _trayIcon.ShowBalloonTip(7000, title, message, Forms.ToolTipIcon.Info);
+                        ShowAppNotice(title, message, Forms.ToolTipIcon.Info, 7000);
                     }
                     await _offerPriceWatch.MarkNotificationDeliveredAsync(notification, cancellationToken);
                 }

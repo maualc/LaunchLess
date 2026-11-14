@@ -41,6 +41,7 @@ public sealed partial class ControllerWindow
         if (snapshot.IsTerminal)
         {
             _notice.Text = snapshot.Detail ?? LocalizationService.TranslateKey("GameLaunchEnded");
+            AnnounceLaunchNotStarted(snapshot);
             ReturnHomeAfterGameLaunch();
             return;
         }
@@ -141,7 +142,8 @@ public sealed partial class ControllerWindow
     private async Task CloseActiveGameAsync()
     {
         Dismiss();
-        if (_vm.GameLauncher.ActiveGameLaunch is not { Process.WindowHandle: not 0 })
+        var active = _vm.GameLauncher.ActiveGameLaunch;
+        if (active is not { Process.WindowHandle: not 0 })
         {
             _notice.Text = LocalizationService.TranslateKey("GameLaunchWindowNotIdentified");
             return;
@@ -149,15 +151,21 @@ public sealed partial class ControllerWindow
         if (!DialogService.Confirm(this, "GameLaunchCloseConfirm", "GameLaunchCloseGame", "GameLaunchCloseGame", AppDialogKind.Warning))
             return;
 
+        ShowClosingGame(active.GameTitle);
         var result = await _vm.GameLauncher.RequestNormalCloseActiveGameAsync();
         var forceClosed = false;
         if (result == GameCloseResult.StillRunning)
         {
             if (!DialogService.Confirm(this, "GameLaunchForceConfirm", "GameLaunchCloseGame", "GameLaunchForceClose", AppDialogKind.Warning))
+            {
+                RemoveClosingGame();
+                _notice.Text = LocalizationService.TranslateKey("GameLaunchStillRunning");
                 return;
+            }
             result = _vm.GameLauncher.ForceCloseActiveGame();
             forceClosed = result == GameCloseResult.Closed;
         }
+        RemoveClosingGame();
 
         _notice.Text = LocalizationService.TranslateKey(forceClosed ? "GameLaunchForceClosed" : result switch
         {

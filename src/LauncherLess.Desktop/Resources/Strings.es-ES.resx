@@ -4667,4 +4667,18 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="T_41c50e70ac56302b8e9f" xml:space="preserve"><value>No se pudo actualizar el idioma de los logros. Se muestran los datos guardados.</value></data>
   <data name="T_9dfccc817a6e22facd22" xml:space="preserve"><value>Logro oculto</value></data>
   <data name="T_3c0ce4ab9abfd768dfc1" xml:space="preserve"><value>Desbloquea este logro secreto.</value></data>
+  <data name="NotificationSessionEnded" xml:space="preserve"><value>Sesión terminada</value></data>
+  <data name="NotificationThisSession" xml:space="preserve"><value>Esta sesión</value></data>
+  <data name="NotificationTotal" xml:space="preserve"><value>Total</value></data>
+  <data name="NotificationGameRunning" xml:space="preserve"><value>Jugando ahora</value></data>
+  <data name="NotificationGameRunningHint" xml:space="preserve"><value>Abre el menú rápido para volver al juego o cerrarlo.</value></data>
+  <data name="NotificationStartNotConfirmed" xml:space="preserve"><value>No se confirmó que el juego se iniciara</value></data>
+  <data name="NotificationClosingGame" xml:space="preserve"><value>Cerrando el juego…</value></data>
+  <data name="NotificationsSettingsTitle" xml:space="preserve"><value>Notificaciones</value></data>
+  <data name="NotificationsSettingsDescription" xml:space="preserve"><value>Elige qué avisos aparecen y cómo. Cada perfil tiene sus propias opciones.</value></data>
+  <data name="NotificationSessionSummaryTitle" xml:space="preserve"><value>Resumen de sesión</value></data>
+  <data name="NotificationSessionSummaryDescription" xml:space="preserve"><value>Muestra cuánto has jugado al cerrar un juego.</value></data>
+  <data name="NotificationSoundTitle" xml:space="preserve"><value>Sonido de avisos</value></data>
+  <data name="NotificationSoundDescription" xml:space="preserve"><value>Reproduce un sonido cuando aparece un aviso.</value></data>
+  <data name="NotificationChoiceDescription" xml:space="preserve"><value>Se muestra dentro de LauncherLess, o como globo de Windows si la ventana está oculta.</value></data>
 </root>

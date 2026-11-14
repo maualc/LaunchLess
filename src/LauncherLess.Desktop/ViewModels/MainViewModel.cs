@@ -22,6 +22,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
 {
     private readonly LibraryStore _store;
     private readonly GameLaunchService _launcher;
+    private readonly GameSessionNotifications _sessionNotifications;
     private readonly LudusaviToolService _ludusaviTools;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _saveBackupConfirmedLaunches = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _saveBackupShutdown = new();
@@ -122,6 +123,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         MediaPolicy = new MediaPolicyService(store);
         MediaJobs = new MediaWorkQueue(MediaPolicy, () => _launcher.HasActiveGameSession);
         _launcher.SessionChanged += LauncherSessionChanged;
+        _sessionNotifications = new GameSessionNotifications(store, _launcher, Notifications);
+        _sessionNotifications.Attach();
         _launcher.TrackingFailed += LauncherTrackingFailed;
         _steam = steam;
         _steamCredentials = steamCredentials;
@@ -206,6 +209,16 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         catch { }
     }
     public AudioPlaybackCoordinator Audio { get; }
+
+    // The cards and notices both windows show. The sound choice is the active profile's; see RefreshNotificationPreferencesAsync.
+    public InAppNotificationCenter Notifications { get; } = new();
+    public bool NotificationSoundEnabled { get; private set; } = true;
+
+    public async Task RefreshNotificationPreferencesAsync(CancellationToken cancellationToken = default)
+    {
+        var stored = await _store.GetPreferenceAsync(NotificationPreferences.Sound, cancellationToken);
+        NotificationSoundEnabled = NotificationPreferences.IsOn(stored);
+    }
     public YouTubeTrailerService YouTubeTrailers { get; }
 
     private void Audio_GameLaunchStarting(object? sender, EventArgs e) => Audio.BeginGameLaunch();

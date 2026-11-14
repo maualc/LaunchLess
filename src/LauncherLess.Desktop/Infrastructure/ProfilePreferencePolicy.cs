@@ -17,6 +17,7 @@ internal static class ProfilePreferencePolicy
             || key.StartsWith("accessibility.", StringComparison.Ordinal)
             || key.StartsWith("desktop.accessibility.", StringComparison.Ordinal)
             || key.StartsWith("audio.", StringComparison.Ordinal)
+            || key.StartsWith("notifications.", StringComparison.Ordinal)
             || key.StartsWith("controller.achievements.copy.", StringComparison.Ordinal)) return true;
 
         if (SharedControllerPreferences.Contains(key)) return false;

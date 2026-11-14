@@ -661,6 +661,7 @@ public sealed partial class ControllerWindow
         await AppearancePaletteService.LoadAsync(_store);
         _partial = await _store.GetPreferenceAsync("controller.partial") != "false";
         _reducedMotion = await _store.GetPreferenceAsync("controller.reducedMotion") == "true";
+        await LoadNotificationPreferencesAsync();
         _accessibilitySettings = await ConsoleAccessibilitySettings.LoadAsync(_store);
         _consolePaletteLinked = await _store.GetPreferenceAsync("controller.appearance.linked") != "false";
         _consoleSurfacePalette = AppearancePaletteService.NormalizeSurface(await _store.GetPreferenceAsync("controller.appearance.surface"));

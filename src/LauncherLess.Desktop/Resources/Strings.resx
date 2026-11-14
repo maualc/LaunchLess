@@ -4667,4 +4667,18 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="T_41c50e70ac56302b8e9f" xml:space="preserve"><value>Could not update achievement language. Showing saved data.</value></data>
   <data name="T_9dfccc817a6e22facd22" xml:space="preserve"><value>Hidden achievement</value></data>
   <data name="T_3c0ce4ab9abfd768dfc1" xml:space="preserve"><value>Unlock this secret achievement.</value></data>
+  <data name="NotificationSessionEnded" xml:space="preserve"><value>Session ended</value></data>
+  <data name="NotificationThisSession" xml:space="preserve"><value>This session</value></data>
+  <data name="NotificationTotal" xml:space="preserve"><value>Total</value></data>
+  <data name="NotificationGameRunning" xml:space="preserve"><value>Playing now</value></data>
+  <data name="NotificationGameRunningHint" xml:space="preserve"><value>Open the quick menu to return to the game or close it.</value></data>
+  <data name="NotificationStartNotConfirmed" xml:space="preserve"><value>The game start was not confirmed</value></data>
+  <data name="NotificationClosingGame" xml:space="preserve"><value>Closing the game…</value></data>
+  <data name="NotificationsSettingsTitle" xml:space="preserve"><value>Notifications</value></data>
+  <data name="NotificationsSettingsDescription" xml:space="preserve"><value>Choose which notices appear and how. Each profile has its own choices.</value></data>
+  <data name="NotificationSessionSummaryTitle" xml:space="preserve"><value>Session summary</value></data>
+  <data name="NotificationSessionSummaryDescription" xml:space="preserve"><value>Show how long you played when you close a game.</value></data>
+  <data name="NotificationSoundTitle" xml:space="preserve"><value>Notification sound</value></data>
+  <data name="NotificationSoundDescription" xml:space="preserve"><value>Play a sound when a notice appears.</value></data>
+  <data name="NotificationChoiceDescription" xml:space="preserve"><value>Shown inside LauncherLess, or as a Windows balloon when it is hidden.</value></data>
 </root>

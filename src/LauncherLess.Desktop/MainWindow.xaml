@@ -2029,11 +2029,13 @@
                   </Border>
                 </StackPanel>
                 <StackPanel Tag="notifications" Visibility="Collapsed">
-                  <TextBlock Text="{loc:Loc Key=T_31524fda6f08a553a606}" FontSize="26" FontWeight="SemiBold" />
-                  <TextBlock Text="{loc:Loc Key=T_ddc5c119fcc622c3166b}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,18" />
+                  <TextBlock Text="{loc:Loc Key=NotificationsSettingsTitle}" FontSize="26" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=NotificationsSettingsDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,18" />
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18">
                     <StackPanel>
-                      <CheckBox x:Name="NotifyReconnectToggle" Content="{loc:Loc Key=T_d814be2ded399e95d32d}" Checked="NotificationToggle_Changed" Unchecked="NotificationToggle_Changed" />
+                      <CheckBox x:Name="NotifySessionSummaryToggle" Content="{loc:Loc Key=NotificationSessionSummaryTitle}" Checked="NotificationToggle_Changed" Unchecked="NotificationToggle_Changed" />
+                      <CheckBox x:Name="NotifySoundToggle" Content="{loc:Loc Key=NotificationSoundTitle}" Margin="0,12,0,0" Checked="NotificationToggle_Changed" Unchecked="NotificationToggle_Changed" />
+                      <CheckBox x:Name="NotifyReconnectToggle" Content="{loc:Loc Key=T_d814be2ded399e95d32d}" Margin="0,12,0,0" Checked="NotificationToggle_Changed" Unchecked="NotificationToggle_Changed" />
                       <CheckBox x:Name="NotifyPriceAlertsToggle" Content="{loc:Loc Key=T_6bf162fb5d7d90a417c5}" Margin="0,12,0,0" Checked="NotificationToggle_Changed" Unchecked="NotificationToggle_Changed" />
                       <CheckBox x:Name="NotifyDownloadsCompletedToggle" Content="{loc:Loc Key=T_ac918ff4c0b55c469c6f}" Margin="0,12,0,0" Checked="NotificationToggle_Changed" Unchecked="NotificationToggle_Changed" />
                       <CheckBox x:Name="NotifyDownloadsFailedToggle" Content="{loc:Loc Key=T_2ab52c322c1a4e182696}" Margin="0,12,0,0" Checked="NotificationToggle_Changed" Unchecked="NotificationToggle_Changed" />

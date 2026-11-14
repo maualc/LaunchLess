@@ -486,6 +486,25 @@ public sealed partial class LibraryStore(string databasePath)
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    // A game's total for one local profile, counted as the game list counts it: this profile's local sessions (not those the
+    // store's own playtime already covers) plus every copy's playtime from its store.
+    public async Task<long> GetGamePlaytimeForProfileAsync(long gameId, string profileId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(profileId);
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT COALESCE((SELECT SUM(s.DurationSeconds) FROM PlaySessions s
+                             WHERE s.GameId = $game AND s.ProfileId = $profile
+                               AND s.State IN ('Running', 'Finished', 'Interrupted')
+                               AND NOT EXISTS(SELECT 1 FROM GameCopies remote WHERE remote.Id = s.GameCopyId AND remote.PlaytimeState IN ('Available','Stale'))), 0)
+                 + COALESCE((SELECT SUM(c.PlaytimeSeconds) FROM GameCopies c WHERE c.GameId = $game), 0);
+            """;
+        command.Parameters.AddWithValue("$game", gameId);
+        command.Parameters.AddWithValue("$profile", profileId);
+        return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken) ?? 0L, CultureInfo.InvariantCulture);
+    }
+
     public Task<ProfileData> GetProfileAsync(CancellationToken cancellationToken = default, int resumeAfterDays = 90) =>
         GetProfileForGamesAsync(null, cancellationToken, resumeAfterDays);
 

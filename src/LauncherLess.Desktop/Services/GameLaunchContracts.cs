@@ -46,3 +46,14 @@ public enum GameCloseResult
     AccessDenied,
     Failed
 }
+
+// A launch that ended normally, with the play time LauncherLess measured. Persisted is false for Steam and Epic games started by
+// their client: the store's own playtime covers them, so no PlaySession is written and TotalPlaytimeSeconds stays null.
+public sealed record GameSessionSummary(
+    string LaunchId,
+    long GameId,
+    string ProfileId,
+    string GameTitle,
+    long DurationSeconds,
+    long? TotalPlaytimeSeconds,
+    bool Persisted);

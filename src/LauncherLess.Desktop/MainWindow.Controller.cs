@@ -13,6 +13,7 @@ public partial class MainWindow
             if (!_controllerWindow.IsVisible) _controllerWindow.Show();
             if (_controllerWindow.WindowState == WindowState.Minimized) _controllerWindow.WindowState = WindowState.Normal;
             _controllerWindow.Activate();
+            _controllerWindow.AnnounceRunningGame();
             return;
         }
         Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate();

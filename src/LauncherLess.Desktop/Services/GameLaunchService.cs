@@ -18,6 +18,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
     public event Action? SessionChanged;
     public event Action? TrackingFailed;
     public event Action<GameLaunchSnapshot>? LaunchChanged;
+    public event Action<GameSessionSummary>? SessionCompleted;
     public bool HasActiveGameSession => !_launcherSessions.IsEmpty;
     public bool IsGameSessionActive(long gameId) => _launches.Values.Any(launch => launch.GameId == gameId && !launch.IsTerminal);
     public GameLaunchSnapshot? LatestLaunch => _launches.Values.OrderByDescending(launch => launch.UpdatedAtUtc).FirstOrDefault();
@@ -28,6 +29,24 @@ public sealed partial class GameLaunchService(LibraryStore store)
 
     public Task WhenIdleAsync() => Task.WhenAll(_tracking.Values.ToArray());
     public async Task StopTrackingAsync() { _shutdown.Cancel(); await WhenIdleAsync(); }
+
+    // Called after the terminal state is published, so a failed total lookup never holds the launch cover. Handlers run on the
+    // tracking task; the UI marshals what it shows.
+    private async Task RaiseSessionCompletedAsync(LaunchReservation reservation, long durationSeconds, bool persisted)
+    {
+        if (SessionCompleted is null) return;
+        long? total = null;
+        if (persisted)
+        {
+            try { total = await store.GetGamePlaytimeForProfileAsync(reservation.GameId, reservation.ProfileId, CancellationToken.None); }
+            catch (Exception error) when (error is InvalidOperationException or Microsoft.Data.Sqlite.SqliteException) { }
+        }
+        var summary = new GameSessionSummary(reservation.Id, reservation.GameId, reservation.ProfileId, reservation.GameTitle,
+            Math.Max(0, durationSeconds), total, persisted);
+        foreach (Action<GameSessionSummary> handler in SessionCompleted.GetInvocationList())
+            try { handler(summary); }
+            catch { }
+    }
 
     private void Publish(LaunchReservation reservation, GameLaunchState state, string? detail = null,
         GameProcessEvidence? process = null)
@@ -563,6 +582,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
                         : LocalizationService.TranslateKey("GameLaunchInterrupted"),
                     latestEvidence);
                 SessionChanged?.Invoke();
+                if (state == "Finished") await RaiseSessionCompletedAsync(reservation, tree.ElapsedSeconds, persisted: true);
             }
         }
     }
@@ -631,6 +651,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
                             : LocalizationService.TranslateKey("GameLaunchInterrupted"),
                         latestEvidence);
                     SessionChanged?.Invoke();
+                    if (state == "Finished") await RaiseSessionCompletedAsync(reservation, tree.ElapsedSeconds, persisted: true);
                 }
                 else if (!observedGame)
                     Publish(reservation, GameLaunchState.TimedOut,

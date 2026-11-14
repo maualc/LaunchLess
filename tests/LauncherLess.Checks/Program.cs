@@ -103,6 +103,8 @@ internal static partial class Program
         if (args.Contains("--sync")) return RunIsolatedCheckGroup("sync", RunSyncChecksAsync);
         if (args.Contains("--sync-ui")) return RunSyncUiChecks();
         if (args.Contains("--local-session")) return RunIsolatedCheckGroup("local sessions", RunLocalSessionChecksAsync);
+        if (args.Contains("--notifications")) return RunIsolatedCheckGroup("notifications", RunNotificationChecksAsync);
+        if (args.Length == 2 && args[0] == "--notifications-ui") return RunNotificationUiChecks(args[1]);
         if (args.Contains("--protocol-launch")) return RunIsolatedCheckGroup("protocol launches", RunProtocolLaunchChecksAsync);
         if (args.Contains("--launch-readiness")) return RunIsolatedCheckGroup("launch readiness", RunLaunchReadinessPolicyChecksAsync);
         if (args.Contains("--media")) return RunIsolatedCheckGroup("media", RunMediaChecksAsync);

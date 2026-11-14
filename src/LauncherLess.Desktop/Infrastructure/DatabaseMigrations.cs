@@ -6,7 +6,7 @@ namespace LauncherLess.Desktop.Infrastructure;
 
 public static class DatabaseMigrations
 {
-    public const int CurrentVersion = 29;
+    public const int CurrentVersion = 30;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
     public static async Task ApplyAsync(string path, string connectionString, CancellationToken ct = default)
     {
@@ -1056,9 +1056,30 @@ public static class DatabaseMigrations
                 familyAccess.Parameters.Clear();
                 await familyAccess.ExecuteNonQueryAsync(ct);
             }
+            if (version < 30)
+            {
+                await MoveNotificationPreferencesToProfilesAsync(connection, transaction, ct);
+                await using var notificationVersion = Command(connection, transaction);
+                notificationVersion.CommandText = "PRAGMA user_version=30;";
+                await notificationVersion.ExecuteNonQueryAsync(ct);
+            }
             transaction.Commit();
         }
         finally { gate.Release(); }
+    }
+
+    // Notification choices belong to each local profile (ProfilePreferencePolicy). The shared values written before
+    // version 30 are copied into every profile that has no value of its own, then removed so reads never fall back to them.
+    internal static async Task MoveNotificationPreferencesToProfilesAsync(SqliteConnection connection, SqliteTransaction transaction, CancellationToken ct)
+    {
+        await using var move = Command(connection, transaction);
+        move.CommandText = """
+            INSERT OR IGNORE INTO ProfilePreferences(ProfileId,Key,Value)
+            SELECT p.Id, pref.Key, pref.Value FROM LocalProfiles p CROSS JOIN Preferences pref
+            WHERE pref.Key LIKE 'notifications.%';
+            DELETE FROM Preferences WHERE Key LIKE 'notifications.%';
+            """;
+        await move.ExecuteNonQueryAsync(ct);
     }
 
     private static async Task ExpandDownloadTableAsync(SqliteConnection connection, SqliteTransaction transaction,

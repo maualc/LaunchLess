@@ -85,8 +85,9 @@ public sealed partial class ControllerWindow
         var railBottom = 18d;
         var railWidth = Math.Clamp(_root.ActualWidth / 14, 96, 128);
         var railRight = Math.Max(18, _root.ActualWidth - menuButtonBounds.Left - menuButtonBounds.Width / 2 - railWidth / 2);
+        var gameRunning = _vm.GameLauncher.ActiveGameLaunch is { Process.WindowHandle: not 0 };
         var railHeight = Math.Max(1, _root.ActualHeight - railTop - railBottom);
-        var itemHeight = railHeight / 7;
+        var itemHeight = railHeight / (gameRunning ? 9 : 7);
         var rail = new StackPanel
         {
             Orientation = Orientation.Vertical,
@@ -97,6 +98,12 @@ public sealed partial class ControllerWindow
             Margin = new Thickness(0, railTop, railRight, railBottom)
         };
 
+        // while a game runs: back to it, or close it (both were in Console's menu before the sidebar redesign)
+        if (gameRunning)
+        {
+            AddRailButton("GameLaunchReturnToGame", "Jugar", ReturnToGame);
+            AddRailButton("GameLaunchCloseGame", "Cross", () => _ = Safe(CloseActiveGameAsync));
+        }
         AddRailButton("QuickProfile", "Perfil", () => NavigateFromQuickMenu("Perfil"));
         AddRailButton("ConsoleEditProfile", "Editar", () => _ = Safe(EditActiveProfileFromQuickMenuAsync));
         AddRailButton("QuickSwitchProfile", "Switch Profile", () => _ = Safe(() => OpenQuickProfileSelectorAsync()));

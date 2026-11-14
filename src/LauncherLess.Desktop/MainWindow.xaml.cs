@@ -126,6 +126,7 @@ public partial class MainWindow : Window
         _offerPriceWatch = new OfferPriceWatchService(store, _offersCache, _offersCredentials, new IsThereAnyDealOffersProvider());
         _viewModel = new MainViewModel(store, new GameLaunchService(store), steam, steamCredentials, databasePath, offersService);
         InitializeGameLaunchPresentation();
+        InitializeNotifications();
         _viewModel.MediaPolicy.Changed += MediaPolicy_Changed;
         _viewModel.MediaJobs.JobsChanged += MediaJobs_JobsChanged;
         _taskbarJumpList = new TaskbarJumpListService();
@@ -511,10 +512,7 @@ public partial class MainWindow : Window
             ConsoleEntryAnimationToggle.IsChecked = _consoleAccessibilitySettings.EntryAnimation;
             ConsoleReducedMotionToggle.IsChecked = string.Equals(await _store.GetPreferenceAsync("controller.reducedMotion"), "true", StringComparison.OrdinalIgnoreCase);
 
-            NotifyReconnectToggle.IsChecked = await ReadBooleanPreferenceAsync("notifications.reconnect", true);
-            NotifyPriceAlertsToggle.IsChecked = await ReadBooleanPreferenceAsync("notifications.priceAlerts", true);
-            NotifyDownloadsCompletedToggle.IsChecked = await ReadBooleanPreferenceAsync("notifications.downloadCompleted", true);
-            NotifyDownloadsFailedToggle.IsChecked = await ReadBooleanPreferenceAsync("notifications.downloadFailed", true);
+            await LoadNotificationSettingsControlsAsync();
             lock (_downloadNotificationGate)
             {
                 foreach (var job in _viewModel.Downloads.Jobs)
@@ -1320,22 +1318,26 @@ public partial class MainWindow : Window
         if (!IsLoaded || _loadingSettings || sender is not CheckBox checkBox) return;
         var key = checkBox.Name switch
         {
+            nameof(NotifySessionSummaryToggle) => NotificationPreferences.SessionSummary,
+            nameof(NotifySoundToggle) => NotificationPreferences.Sound,
             nameof(NotifyReconnectToggle) => "notifications.reconnect",
             nameof(NotifyPriceAlertsToggle) => "notifications.priceAlerts",
             nameof(NotifyDownloadsCompletedToggle) => "notifications.downloadCompleted",
             nameof(NotifyDownloadsFailedToggle) => "notifications.downloadFailed",
             _ => null
         };
-        if (key is not null) await SaveSettingPreferenceAsync(key, checkBox.IsChecked == true ? "true" : "false");
+        if (key is null) return;
+        await SaveSettingPreferenceAsync(key, checkBox.IsChecked == true ? "true" : "false");
+        if (key == NotificationPreferences.Sound) await _viewModel.RefreshNotificationPreferencesAsync(_exitCancellation.Token);
     }
 
     private async Task ShowReconnectNotificationAsync(string provider)
     {
         if (!await ReadBooleanPreferenceAsync("notifications.reconnect", true) || _exitCancellation.IsCancellationRequested) return;
-        await Dispatcher.InvokeAsync(() => _trayIcon.ShowBalloonTip(5000,
+        await Dispatcher.InvokeAsync(() => ShowAppNotice(
             LocalizationService.Translate("Vuelve a conectar tu cuenta"),
             LocalizationService.Format("La sincronización de {0} necesita que conectes la cuenta.", provider),
-            Forms.ToolTipIcon.Warning));
+            Forms.ToolTipIcon.Warning, 5000));
     }
 
     private void Downloads_JobChanged(DownloadJob job)
@@ -1357,10 +1359,10 @@ public partial class MainWindow : Window
     {
         var key = completed ? "notifications.downloadCompleted" : "notifications.downloadFailed";
         if (!await ReadBooleanPreferenceAsync(key, true) || _exitCancellation.IsCancellationRequested) return;
-        await Dispatcher.InvokeAsync(() => _trayIcon.ShowBalloonTip(6000,
+        await Dispatcher.InvokeAsync(() => ShowAppNotice(
             LocalizationService.Translate(completed ? "Download finished" : "Download failed"),
             LocalizationService.Format(completed ? "Download finished: {0}" : "Download failed: {0}", title),
-            completed ? Forms.ToolTipIcon.Info : Forms.ToolTipIcon.Error));
+            completed ? Forms.ToolTipIcon.Info : Forms.ToolTipIcon.Error, 6000));
     }
 
     private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -1400,6 +1402,7 @@ public partial class MainWindow : Window
 
     private async void Window_Activated(object? sender, EventArgs e)
     {
+        _ = RefreshNotificationSettingsIfProfileChangedAsync();
         UpdateOfferCarouselTimer();
         if (StorefrontsTab.IsSelected)
         {

@@ -24,6 +24,7 @@ public sealed partial class ControllerWindow
         ["personalization"] = "Personalización de Console",
         ["controller"] = "Mando y navegación",
         ["library"] = "Biblioteca",
+        ["notifications"] = "NotificationsSettingsTitle",
         ["media"] = "MediaCategoryConsoleTitle",
         ["audio"] = "AudioMusicSettingsTitle",
         ["general"] = "General"
@@ -42,6 +43,7 @@ public sealed partial class ControllerWindow
             AddCategory(page, "library", "Biblioteca", "Biblioteca", "Filtros y compatibilidad con mando.");
             AddCategory(page, "media", "MediaCategoryConsoleTitle", "Ajustes", "MediaCategoryConsoleDescription");
             AddCategory(page, "audio", "AudioMusicSettingsTitle", "AudioMusicSettingsTitle", "AudioMusicSettingsDescription");
+            AddCategory(page, "notifications", "NotificationsSettingsTitle", "Ajustes", "NotificationsSettingsDescription");
             AddCategory(page, "general", "General", "Ajustes", "Idioma e inicio del modo consola.");
         }
         else
@@ -57,6 +59,7 @@ public sealed partial class ControllerWindow
                 case "library": BuildLibrarySettings(page); break;
                 case "media": BuildMediaSettings(page); break;
                 case "audio": BuildAudioSettings(page); break;
+                case "notifications": BuildNotificationSettings(page); break;
                 case "general": BuildGeneralSettings(page); break;
             }
         }
