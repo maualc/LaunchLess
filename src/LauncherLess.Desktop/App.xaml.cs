@@ -62,10 +62,29 @@ public partial class App : Application
             return await store.GetPreferenceAsync(LocalizationService.PreferenceKey);
         });
         LocalizationService.SetLanguage(language, providerCulture);
+        var launchToTray = e.Args.Any(argument => string.Equals(argument, "--tray", StringComparison.OrdinalIgnoreCase));
+        var startConsole = !launchToTray && await store.GetPreferenceAsync("controller.startup") == "true";
+        MainWindow? preparedWindow = null;
         if (string.Equals(await store.GetPreferenceAsync(LibraryStore.ChooseProfileAtStartupPreference), "true", StringComparison.OrdinalIgnoreCase)
             && (await store.GetLocalProfilesAsync()).Count > 1)
         {
             var picker = new StartupProfileWindow(store);
+            picker.PrepareDestinationAsync = async cancellationToken =>
+            {
+                var destination = new MainWindow(databasePath, store) { DeferStartupPresentation = true, Opacity = 0, IsEnabled = false, ShowActivated = false };
+                preparedWindow = destination;
+                try
+                {
+                    await PrepareStartupDestinationAsync(destination, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+                catch
+                {
+                    destination.AbortStartup();
+                    preparedWindow = null;
+                    throw;
+                }
+            };
             MainWindow = picker;
             if (picker.ShowDialog() != true)
             {
@@ -73,7 +92,7 @@ public partial class App : Application
                 return;
             }
         }
-        var window = new MainWindow(databasePath, store);
+        var window = preparedWindow ?? new MainWindow(databasePath, store) { DeferStartupPresentation = startConsole, Opacity = startConsole ? 0 : 1, ShowActivated = !startConsole };
         MainWindow = window;
         while (_pendingTaskbarCommands.TryDequeue(out var pendingCommand))
         {
@@ -81,9 +100,26 @@ public partial class App : Application
             _ = Dispatcher.BeginInvoke(new Action(() => _ = window.HandleTaskbarCommandAsync(command)));
         }
         if (startupTaskbarCommand is not null)
-            window.Loaded += (_, _) => _ = window.HandleTaskbarCommandAsync(startupTaskbarCommand);
-        window.Show();
-        if (e.Args.Any(argument => string.Equals(argument, "--tray", StringComparison.OrdinalIgnoreCase))) window.Hide();
+        {
+            if (window.IsLoaded) _ = window.HandleTaskbarCommandAsync(startupTaskbarCommand);
+            else window.Loaded += (_, _) => _ = window.HandleTaskbarCommandAsync(startupTaskbarCommand);
+        }
+        if (preparedWindow is not null) window.ActivatePresentation();
+        if (preparedWindow is null)
+        {
+            window.Show();
+            if (launchToTray) window.Hide();
+            else if (startConsole) await window.RevealStartupPresentationAsync(_taskbarCommandCancellation.Token);
+        }
+    }
+
+    internal static async Task PrepareStartupDestinationAsync(MainWindow destination, CancellationToken cancellationToken)
+    {
+        // The picker is already modal. Changing its Owner here throws, and making
+        // the destination its child would close the app when the picker closes.
+        destination.Show();
+        await destination.RevealStartupPresentationAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
     private void ActivateMainWindow()

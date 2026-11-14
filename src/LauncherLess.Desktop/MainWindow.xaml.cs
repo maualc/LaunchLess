@@ -58,6 +58,11 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, string> _downloadNotificationStates = new(StringComparer.Ordinal);
     private readonly object _downloadNotificationGate = new();
     public Task Initialization { get; private set; } = Task.CompletedTask;
+    private readonly TaskCompletionSource _startupReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal Task StartupReady => _startupReady.Task;
+    private readonly TaskCompletionSource _startupPresentationDelivered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal bool DeferStartupPresentation { get; set; }
+    internal bool StartInConsole { get; private set; }
     private readonly CancellationTokenSource _exitCancellation = new();
     private readonly Forms.NotifyIcon _trayIcon;
     private Forms.ContextMenuStrip? _trayContextMenu;
@@ -246,19 +251,30 @@ public partial class MainWindow : Window
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         try { await (Initialization = InitializeWindowAsync()); }
-        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
-        catch (Exception error) { StartupDiagnostics.ReportFailure(error); }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { _startupReady.TrySetCanceled(); }
+        catch (Exception error) { _startupReady.TrySetException(error); if (!DeferStartupPresentation) StartupDiagnostics.ReportFailure(error); }
     }
 
     private async Task InitializeWindowAsync()
     {
         var ct = _exitCancellation.Token;
         _viewModel.SetIsThereAnyDealApiKeyConfigured(_offersCredentials.IsConfigured);
-        await _viewModel.LoadAsync();
+        await _viewModel.LoadForStartupAsync(ct);
+        await AppearancePaletteService.LoadAsync(_store);
+        await LoadDesktopAccessibilitySettingsAsync();
         await LoadDesktopSidebarStateAsync(ct);
         _profileIconReady = true;
         await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
         ct.ThrowIfCancellationRequested();
+        StartInConsole = await _store.GetPreferenceAsync("controller.startup") == "true";
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded, ct);
+        _startupReady.TrySetResult();
+        if (!DeferStartupPresentation && StartInConsole && IsVisible) OpenControllerMode(playEntryAnimation: false);
+        if (DeferStartupPresentation) await _startupPresentationDelivered.Task.WaitAsync(ct);
+        if (_controllerWindow is { } initialController) await initialController.FirstHomeReady.WaitAsync(ct);
+        // Let the presentation settle before starting services that are not needed for its first frame.
+        await Task.Delay(1200, ct);
+        await _viewModel.CompleteStartupServicesAsync(ct);
         await _viewModel.InitializeDownloadsAsync(ct);
         ct.ThrowIfCancellationRequested();
         await _storefrontSessions.InitializeAsync(ct);
@@ -271,7 +287,7 @@ public partial class MainWindow : Window
         UpdateOfferCarouselTimer();
         UpdateSyncPresentation(_syncCoordinator.Status);
         _ = _syncCoordinator.TickAsync();
-        if (await _store.GetPreferenceAsync("controller.startup") == "true" && IsVisible) OpenControllerMode(playEntryAnimation: false);
+
     }
 
     private async void ViewModel_DownloadSetupRequested(object? sender, DownloadSetupRequestedEventArgs e)

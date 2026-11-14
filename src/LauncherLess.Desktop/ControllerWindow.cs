@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -130,8 +130,9 @@ public sealed partial class ControllerWindow : Window
     private Game? _detail;
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly CancellationTokenSource _discoveryCancellation = new();
-    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false, MediaGalleryService? mediaGalleryService = null, PersonalMediaCatalogService? personalMediaCatalog = null, VideoPlaybackService? videoPlayback = null, SteamTrailerPlaybackService? steamTrailerPlayback = null, YouTubeTrailerEmbedService? youtubeTrailerEmbed = null)
+    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false, MediaGalleryService? mediaGalleryService = null, PersonalMediaCatalogService? personalMediaCatalog = null, VideoPlaybackService? videoPlayback = null, SteamTrailerPlaybackService? steamTrailerPlayback = null, YouTubeTrailerEmbedService? youtubeTrailerEmbed = null, long entryRequestedAt = 0)
     {
+        _entryRequestedAt = entryRequestedAt == 0 ? System.Diagnostics.Stopwatch.GetTimestamp() : entryRequestedAt;
         _storefrontView = storefronts;
         _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store); _mediaGalleryService = mediaGalleryService; _personalMediaCatalog = personalMediaCatalog; _videoPlayback = videoPlayback; _steamTrailerPlayback = steamTrailerPlayback; _youtubeTrailerEmbed = youtubeTrailerEmbed;
         InitializeControllerAudioIntegration();
@@ -292,6 +293,7 @@ public sealed partial class ControllerWindow : Window
         SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas" or "Perfil" or "Ajustes" or "Logros"))) Render(); };
         Activated += async (_, _) =>
         {
+            if (_loadingScreen is not null || _consoleProfileEntryRequired) return;
             await Safe(async () =>
             {
                 if (_detail is { } previous)
@@ -312,85 +314,15 @@ public sealed partial class ControllerWindow : Window
         _vm.Downloads.JobChanged += DownloadQueue_JobChanged;
         _refresh.Tick += async (_, _) => { _clock.Text = DateTime.Now.ToString("HH:mm"); if (IsActive && _modal is null && _detail is null && _screen is "Inicio" or "Biblioteca") await Safe(ReloadAsync); };
         SourceInitialized += (_, _) => SetMonitor(Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
-        Loaded += async (_, _) =>
-        {
-            try
-            {
-                var preferences = await Task.Run(() => _store.GetControllerPreferencesAsync());
-                Task<string?> ReadPreferenceAsync(string key) => Task.FromResult(
-                    preferences.TryGetValue(key, out var value) ? value : null);
-                _partial = await ReadPreferenceAsync("controller.partial") != "false";
-                _libraryCompatibleOnly = await ReadPreferenceAsync(LibraryCompatibleOnlyPreferenceKey) == "true";
-                _startInConsole = await ReadPreferenceAsync("controller.startup") == "true";
-                _returnShortcutEnabled = await ReadPreferenceAsync("controller.returnShortcutEnabled") != "false";
-                _input.BackgroundReturnEnabled = _returnShortcutEnabled;
-                _reducedMotion = await ReadPreferenceAsync("controller.reducedMotion") == "true";
-                _accessibilitySettings = await ConsoleAccessibilitySettings.LoadAsync(_store);
-                _mediaPolicySettings = await _vm.MediaPolicy.LoadAsync();
-                _vm.MediaJobs.SetPauseHeavyWorkWhileGameRuns(_mediaPolicySettings.PauseHeavyWorkWhileGameRuns);
-                // Storage inventory is loaded on demand from Media settings.
-                _consolePaletteLinked = await ReadPreferenceAsync("controller.appearance.linked") != "false";
-                _consoleSurfacePalette = AppearancePaletteService.NormalizeSurface(await ReadPreferenceAsync("controller.appearance.surface"));
-                _consoleAccentPalette = AppearancePaletteService.NormalizeAccent(await ReadPreferenceAsync("controller.appearance.accent"));
-                _consoleIconColor = NormalizeConsoleIconColor(await ReadPreferenceAsync("controller.appearance.iconColor"));
-                _consoleGridSize = NormalizeConsoleGrid(await ReadPreferenceAsync("controller.library.gridSize"));
-                _ambientStyle = ConsoleAmbientBackground.NormalizeStyle(await ReadPreferenceAsync(ConsoleAmbientBackground.PreferenceKey));
-                _ambientVisual.StyleId = _ambientStyle;
-                var savedAmbientMode = await ReadPreferenceAsync("controller.background.mode");
-                _ambientMode = NormalizeConsoleBackgroundMode(savedAmbientMode, allowLocal: true);
-                var savedHomeBackground = await ReadPreferenceAsync(HomeBackgroundPreferenceKey);
-                _homeBackgroundMode = NormalizeConsoleBackgroundMode(savedHomeBackground, allowLocal: true, fallback: _ambientMode);
-                var savedIntensity = await ReadPreferenceAsync("controller.background.intensity");
-                _ambientIntensity = savedIntensity is "subtle" or "intense" ? savedIntensity : "normal";
-                _backgroundShading = NormalizeBackgroundShading(await ReadPreferenceAsync("controller.background.shading"));
-                _localBackgroundPath = await ReadPreferenceAsync("controller.background.localImage") ?? "";
-                _localBackgroundZoom = NormalizeBackgroundZoom(await ReadPreferenceAsync("controller.background.localZoom"));
-                _localBackgroundX = NormalizeBackgroundOffset(await ReadPreferenceAsync("controller.background.localX"));
-                _localBackgroundY = NormalizeBackgroundOffset(await ReadPreferenceAsync("controller.background.localY"));
-                _localBackgroundImage = await LoadConsoleBackgroundImageAsync(_localBackgroundPath);
-                _localBackground.Source = _localBackgroundImage;
-                _navigationOrder = ControllerNavigationOrder.Normalize(await ReadPreferenceAsync(ControllerAppearancePreferences.NavigationOrderPreference), NavigationSections);
-                ApplyNavigationOrder(_navigationOrder);
-                var savedParticles = await ReadPreferenceAsync("controller.background.particles");
-                _ambientVisual.ParticleDensity = savedParticles switch { "none" => 0, "reduced" => .5, _ => 1 };
-                ApplyConsolePalette();
-                ApplyAccessibilityAppearance();
-                _input.NavigationRepeat = _accessibilitySettings.NavigationRepeat;
-                _labels = NormalizeControllerLabels(await ReadPreferenceAsync("controller.labels"));
-                var last = await ReadPreferenceAsync("controller.lastPreset");
-                _filter = (await _library.PresetsAsync()).FirstOrDefault(p => p.Id == last) ?? _filter;
-                _screenFilters["Inicio"] = _filter;
-                _screenFilters["Biblioteca"] = _filter;
-                var monitor = await ReadPreferenceAsync("controller.monitor");
-                SetMonitor(Forms.Screen.AllScreens.FirstOrDefault(s => s.DeviceName == monitor) ?? Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle));
-                Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
-                var entry = playEntryAnimation ? PlayEntryAnimationAsync() : Task.CompletedTask;
-                await OpenQuickProfileSelectorAsync();
-                await entry;
-                if (_closed) return;
-                if (_entryOverlay is not null && MotionEnabled)
-                {
-                    var complete = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                    var fade = new System.Windows.Media.Animation.DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(350));
-                    fade.Completed += (_, _) => complete.TrySetResult();
-                    _entryOverlay.BeginAnimation(OpacityProperty, fade);
-                    await Task.WhenAny(complete.Task, Task.Delay(450));
-                }
-                FinishEntryAnimation();
-                _shell.Visibility = Visibility.Visible;
-                if (_vm.GameLauncher.LatestLaunch is { IsTerminal: false } latestLaunch)
-                    UpdateLaunchPresentation(latestLaunch);
-                _refresh.Start();
-
-            }
-            catch (Exception error)
-            {
-                FinishEntryAnimation();
-                if (!_closed) { _shell.Visibility = Visibility.Visible; Fail(error); }
-            }
-        };
+        _vm.Games.CollectionChanged += LoadingLibraryChanged;
+        Closed += (_, _) => _vm.Games.CollectionChanged -= LoadingLibraryChanged;
+        InitializeLoadingScreen();
+        Loaded += async (_, _) => await RunConsoleEntryAsync(playEntryAnimation);
         Closed += (_, _) =>
         {
+            _loadingCancellation?.Cancel();
+            _firstHomeReady.TrySetResult();
+            _loadingPresented.TrySetCanceled();
             ++_screenTransitionGeneration;
             PageTransitions.Reset(_contentHost);
             PageTransitions.Reset(_screenTransitionGhost);
@@ -416,11 +348,20 @@ public sealed partial class ControllerWindow : Window
     private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(new Action(() => SetMonitor(Forms.Screen.AllScreens.FirstOrDefault(s => s.Bounds.Contains((int)Left, (int)Top)) ?? Forms.Screen.PrimaryScreen!)));
     private void SetMonitor(Forms.Screen screen)
     {
+        _presentationMonitor = screen;
         WindowState = WindowState.Normal;
         var source = PresentationSource.FromVisual(this); var matrix = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
         var p = matrix.Transform(new Point(screen.Bounds.Left, screen.Bounds.Top));
         var size = matrix.Transform(new Vector(screen.Bounds.Width, screen.Bounds.Height));
-        Left = p.X; Top = p.Y; Width = size.X; Height = size.Y;
+        if (_entryWindowed)
+        {
+            var workOrigin = matrix.Transform(new Point(screen.WorkingArea.Left, screen.WorkingArea.Top));
+            var workSize = matrix.Transform(new Vector(screen.WorkingArea.Width, screen.WorkingArea.Height));
+            Width = Math.Min(680, workSize.X); Height = Math.Min(350, workSize.Y);
+            Left = workOrigin.X + (workSize.X - Width) / 2;
+            Top = workOrigin.Y + (workSize.Y - Height) / 2;
+        }
+        else { Left = p.X; Top = p.Y; Width = size.X; Height = size.Y; }
     }
     private void Fail(Exception error) => _notice.Text = LocalizationService.Translate(error.Message);
     private void ApplyConsolePalette()
@@ -754,7 +695,7 @@ public sealed partial class ControllerWindow : Window
     }
     private async Task ReloadAsync()
     {
-        if (_closed || _modal is not null && !_consoleProfileSigningIn) return;
+        if (_closed || _loadingScreen is not null || _modal is not null && !_consoleProfileSigningIn) return;
         if (_screen == "Capturas") { await Safe(() => LoadPersonalCapturesAsync(scan: true)); return; }
         if (_screen is "Navegador" or "Tiendas" or "Descargas") { Render(); return; }
         if (_screen == "Ofertas") { await LoadControllerStoreAsync(); return; }
@@ -764,7 +705,7 @@ public sealed partial class ControllerWindow : Window
         _refreshing = true; var generation = ++_generation;
         try
         {
-            var result = await _library.LoadAsync(_partial, _filter, ControllerCompatibilityFilterForCurrentScreen);
+            var result = await LoadPreparedLibraryAsync();
             if (_closed || generation != _generation) return;
             if (_detail is { } openDetail)
             {
@@ -1827,6 +1768,14 @@ public sealed partial class ControllerWindow : Window
     }
     private void KeyInput(object sender, KeyEventArgs e)
     {
+        if (_loadingScreen is not null)
+        {
+            if (e.Key == Key.F11) { Close(); e.Handled = true; return; }
+            if (_loadingRecovery && e.Key is Key.Up or Key.Down or Key.Return or Key.Escape)
+                Input(e.Key switch { Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down, Key.Escape => ControllerAction.Back, _ => ControllerAction.Confirm });
+            e.Handled = !_loadingRecovery || e.Key != Key.Tab;
+            return;
+        }
         if (_entryOverlay is not null) { e.Handled = true; return; }
         if (_launchOverlay is not null && e.Key == Key.Escape) { DismissLaunchOverlayByUser(); e.Handled = true; return; }
         if (_modal?.Tag is "rare-trophy-detail" && e.Key is Key.Escape or Key.Return or Key.Space)
@@ -1863,6 +1812,23 @@ public sealed partial class ControllerWindow : Window
     }
     private void Input(ControllerAction action)
     {
+        if (_loadingScreen is not null)
+        {
+            if (_loadingRecovery)
+            {
+                var buttons = Descendants(_loadingScreen).OfType<Button>().ToArray();
+                var recoveryFocus = System.Windows.Input.Keyboard.FocusedElement as Button;
+                if (action == ControllerAction.Back) { Close(); return; }
+                if (action == ControllerAction.Confirm) { recoveryFocus?.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); return; }
+                if (buttons.Length > 0 && action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right)
+                {
+                    var index = Array.IndexOf(buttons, recoveryFocus);
+                    var step = action is ControllerAction.Up or ControllerAction.Left ? -1 : 1;
+                    buttons[(index + step + buttons.Length) % buttons.Length].Focus();
+                }
+            }
+            return;
+        }
         if (_modal?.Tag is "rare-trophy-detail")
         {
             if (action is ControllerAction.Confirm or ControllerAction.Back or ControllerAction.Context or ControllerAction.Search)
@@ -2104,6 +2070,7 @@ public sealed partial class ControllerWindow : Window
     { for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) { var child = VisualTreeHelper.GetChild(root, i); yield return child; foreach (var nested in Descendants(child)) yield return nested; } }
     private void VmChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MainViewModel.Profile)) _preparedLibraries.Clear();
         if (e.PropertyName == nameof(MainViewModel.Profile))
         {
             _videoPlayback?.Close();

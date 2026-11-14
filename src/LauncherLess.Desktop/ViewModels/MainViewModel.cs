@@ -781,7 +781,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         private set { if (_achievementQueueStatus == value) return; _achievementQueueStatus = value; OnPropertyChanged(); }
     }
 
-    public async Task LoadAsync(CancellationToken cancellationToken = default)
+    public Task LoadAsync(CancellationToken cancellationToken = default) => LoadCoreAsync(cancellationToken, false);
+    internal Task LoadForStartupAsync(CancellationToken cancellationToken) => LoadCoreAsync(cancellationToken, true);
+    private async Task LoadCoreAsync(CancellationToken cancellationToken, bool deferSecondary)
     {
         IsLoading = true;
         try
@@ -790,7 +792,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             try { await Audio.LoadAsync(cancellationToken); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch { }
-            await LoadOffersAsync(cancellationToken);
+            if (!deferSecondary) await LoadOffersAsync(cancellationToken);
             _coverSizePreference = ResolveOption(await _store.GetPreferenceAsync("library.coverSize", cancellationToken) ?? _coverSizePreference, CoverSizeOptions, "medium");
             _densityPreference = ResolveOption(await _store.GetPreferenceAsync("library.density", cancellationToken) ?? _densityPreference, DensityOptions, "comfortable");
             _selectedSort = ResolveOption(await _store.GetPreferenceAsync("library.defaultSort", cancellationToken) ?? _selectedSort, SortOptions, "alphabetical");
@@ -818,25 +820,13 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(HeroDimming)); OnPropertyChanged(nameof(HeroScrimBrush));
             CoverSizeChanged?.Invoke(CoverSizePreference); DensityChanged?.Invoke(DensityPreference);
 
-            await LoadSteamConnectionStateAsync(cancellationToken);
-            _retroAchievementsMode = await _store.GetPreferenceAsync("achievements.retroachievements.mode", cancellationToken)
-                is AchievementMode.Hardcore ? AchievementMode.Hardcore : AchievementMode.Softcore;
-            OnPropertyChanged(nameof(RetroAchievementsMode));
-            await LoadRetroAchievementsConnectionStateAsync(cancellationToken);
-            await LoadGuildWars2ConnectionStateAsync(cancellationToken);
-            LoadActivityPeriod(await _store.GetPreferenceAsync("profile.activityPeriod", cancellationToken));
-            await LoadEpicConnectionAsync(cancellationToken);
-            if (IsEpicConnected) await ImportEpicRecentGamesAsync(cancellationToken);
-            await LoadAccountLibrariesAsync(cancellationToken);
-            await RefreshConnectionCardsAsync(cancellationToken);
-            try { await LoadNewsConfigurationAsync(cancellationToken); }
-            catch { SetNewsStatus("NewsRefreshFailed"); }
-            if (!await RefreshAsync(cancellationToken))
+            if (!deferSecondary) await LoadStartupConnectionsAsync(cancellationToken);
+            if (!await RefreshAsync(cancellationToken, throwOnFailure: deferSecondary))
             {
                 return;
             }
 
-            if (HasNewsFeeds) _ = RefreshNewsAsync();
+            if (!deferSecondary && HasNewsFeeds) _ = RefreshNewsAsync();
 
             StatusMessage = Profile.GamesTotal == 0
                 ? "Añade un juego para empezar a construir tu biblioteca."
@@ -844,12 +834,38 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception exception)
         {
+            if (deferSecondary) throw;
             StatusMessage = LocalizationService.Format("No se pudo abrir la biblioteca: {0}", LocalizationService.Translate(exception.Message));
         }
         finally
         {
             IsLoading = false;
         }
+    }
+
+    internal async Task CompleteStartupServicesAsync(CancellationToken cancellationToken)
+    {
+        if (_lastOfferFeed is null) await LoadOffersAsync(cancellationToken);
+        await LoadStartupConnectionsAsync(cancellationToken);
+        await RefreshAsync(cancellationToken);
+        if (HasNewsFeeds) _ = RefreshNewsAsync();
+    }
+
+    private async Task LoadStartupConnectionsAsync(CancellationToken cancellationToken)
+    {
+        await LoadSteamConnectionStateAsync(cancellationToken);
+        _retroAchievementsMode = await _store.GetPreferenceAsync("achievements.retroachievements.mode", cancellationToken)
+            is AchievementMode.Hardcore ? AchievementMode.Hardcore : AchievementMode.Softcore;
+        OnPropertyChanged(nameof(RetroAchievementsMode));
+        await LoadRetroAchievementsConnectionStateAsync(cancellationToken);
+        await LoadGuildWars2ConnectionStateAsync(cancellationToken);
+        LoadActivityPeriod(await _store.GetPreferenceAsync("profile.activityPeriod", cancellationToken));
+        await LoadEpicConnectionAsync(cancellationToken);
+        if (IsEpicConnected) await ImportEpicRecentGamesAsync(cancellationToken);
+        await LoadAccountLibrariesAsync(cancellationToken);
+        await RefreshConnectionCardsAsync(cancellationToken);
+        try { await LoadNewsConfigurationAsync(cancellationToken); }
+        catch { SetNewsStatus("NewsRefreshFailed"); }
     }
 
     public async Task<bool> RefreshAsync(CancellationToken cancellationToken = default, bool preserveGallery = false, bool throwOnFailure = false)

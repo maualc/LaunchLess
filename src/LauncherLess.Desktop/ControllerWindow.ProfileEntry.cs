@@ -363,6 +363,7 @@ public sealed partial class ControllerWindow
             if (_closed) return;
             Dismiss();
             _shell.Opacity = 1;
+            _firstHomeReady.TrySetResult();
         }
         catch (OperationCanceledException) when (_closed) { return; }
         catch

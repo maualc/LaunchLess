@@ -42,6 +42,7 @@ public sealed partial class ControllerWindow
 
     private void ScheduleSteamTrailerPreview(Game game, GameCopy? copy)
     {
+        if (_loadingScreen is not null || _entryOverlay is not null) return;
         var selectionCopyId = copy?.Id;
         var sameSelection = _steamTrailerPreviewGame?.Id == game.Id
             && _steamTrailerPreviewSelectionCopyId == selectionCopyId;

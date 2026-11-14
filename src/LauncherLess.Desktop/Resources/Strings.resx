@@ -4653,4 +4653,14 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="T_be339290e40d36642599" xml:space="preserve"><value>Steam rejected the session. Reconnect Steam from Connections.</value></data>
   <data name="T_9ce7e9e5cafd55a60f8a" xml:space="preserve"><value>Steam has temporarily limited requests. Try again later.</value></data>
   <data name="T_97b39b059b5bfde81aa5" xml:space="preserve"><value>Steam could not complete the request. Saved data is kept.</value></data>
+  <data name="StartupPreparing" xml:space="preserve"><value>Opening LauncherLess…</value></data>
+  <data name="ConsolePreparing" xml:space="preserve"><value>Preparing Console</value></data>
+  <data name="ConsoleLoadingLibrary" xml:space="preserve"><value>Preparing your library</value></data>
+  <data name="ConsoleLoadingImages" xml:space="preserve"><value>Preparing artwork</value></data>
+  <data name="ConsoleLoadingPresentation" xml:space="preserve"><value>Preparing the interface</value></data>
+  <data name="ConsoleReady" xml:space="preserve"><value>Ready</value></data>
+  <data name="ConsolePreparationFailed" xml:space="preserve"><value>Console could not finish preparing. Retry or return to the desktop.</value></data>
+  <data name="ConsoleRetry" xml:space="preserve"><value>Retry</value></data>
+  <data name="ConsoleReturnDesktop" xml:space="preserve"><value>Return to desktop</value></data>
+  <data name="ConsoleLoadingOffers" xml:space="preserve"><value>Preparing offers</value></data>
 </root>

@@ -7,6 +7,9 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Shell;
+using System.Windows.Media.Animation;
+using System.Threading;
+using System.Windows.Threading;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
@@ -23,6 +26,11 @@ internal sealed class StartupProfileWindow : Window
     private readonly CheckBox _ask = new() { HorizontalAlignment = HorizontalAlignment.Center, FontSize = 14 };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
     private readonly ConsoleAmbientBackground _ambient = new() { StyleId = ConsoleAmbientBackground.DefaultStyle, ParticleDensity = 1 };
+    private Grid _body = null!;
+    private StackPanel _welcome = null!;
+    private Grid? _selectionLayer;
+    private readonly CancellationTokenSource _lifetime = new();
+    internal Func<CancellationToken, Task>? PrepareDestinationAsync { get; set; }
     private bool _loading = true;
     private bool _busy;
 
@@ -65,7 +73,7 @@ internal sealed class StartupProfileWindow : Window
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var logo = new Image
         {
-            Source = new BitmapImage(new Uri("pack://application:,,,/Assets/Brand/launcherless-logo.png", UriKind.Absolute)),
+            Source = new BitmapImage(new Uri("pack://application:,,,/LauncherLess;component/Assets/Brand/launcherless-logo.png", UriKind.Absolute)),
             Width = 30, Height = 30, Stretch = Stretch.Uniform,
             VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 10, 0)
         };
@@ -92,7 +100,7 @@ internal sealed class StartupProfileWindow : Window
         Grid.SetColumn(close, 3); header.Children.Add(close);
         root.Children.Add(header);
 
-        var body = new Grid { Margin = new Thickness(26, 22, 26, 16) };
+        var body = _body = new Grid { Margin = new Thickness(26, 22, 26, 16) };
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(280) });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var profilePanel = new Border { Padding = new Thickness(16, 14, 16, 14) };
@@ -107,7 +115,7 @@ internal sealed class StartupProfileWindow : Window
         Grid.SetRow(body, 1); root.Children.Add(body);
         body.Children.Add(profilePanel);
 
-        var welcome = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(36, 0, 20, 0) };
+        var welcome = _welcome = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(36, 0, 20, 0) };
         welcome.Children.Add(new TextBlock
         {
             Text = LocalizationService.TranslateKey("StartupProfileHeading"),
@@ -139,7 +147,7 @@ internal sealed class StartupProfileWindow : Window
             DialogWindowAppearance.Apply(this);
             await LoadAsync();
         };
-        Closed += (_, _) => _ambient.Dispose();
+        Closed += (_, _) => { _lifetime.Cancel(); _ambient.Dispose(); };
         PreviewKeyDown += async (_, e) =>
         {
             if (e.Key == Key.Enter && _name.IsKeyboardFocusWithin) { e.Handled = true; await CreateAsync(); }
@@ -160,6 +168,7 @@ internal sealed class StartupProfileWindow : Window
             foreach (var profile in profiles)
             {
                 var card = ProfileCard(profile, profile.Id == active);
+                card.Tag = profile;
                 card.Click += async (_, _) => await SelectAsync(profile.Id);
                 if (_manageProfiles && profiles.Count > 1) AddDeleteMenu(card, profile);
                 _profiles.Children.Add(card);
@@ -328,9 +337,113 @@ internal sealed class StartupProfileWindow : Window
                 await _store.SwitchLocalProfileAsync(id);
                 ProfileChanged = true;
             }
+            _lifetime.Token.ThrowIfCancellationRequested();
+            if (!_manageProfiles && PrepareDestinationAsync is not null)
+            {
+                await AnimateSelectionAsync(id);
+                await PrepareDestinationAsync(_lifetime.Token);
+                _lifetime.Token.ThrowIfCancellationRequested();
+            }
             DialogResult = true;
         }
-        catch (Exception error) { ShowError(error); _busy = false; }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception error) { ResetSelection(); ShowError(error); _busy = false; }
+    }
+
+    private async Task AnimateSelectionAsync(string id)
+    {
+        _profiles.IsEnabled = false;
+        _ask.IsEnabled = false;
+        var cards = _profiles.Children.OfType<Button>().Where(card => card.Tag is LocalProfileInfo).ToArray();
+        var selected = cards.FirstOrDefault(card => ((LocalProfileInfo)card.Tag).Id == id);
+        if (selected is null) return;
+        selected.BringIntoView();
+        _body.UpdateLayout();
+        var target = selected.TransformToAncestor(_body).Transform(new Point());
+        var layer = _selectionLayer = new Grid { IsHitTestVisible = false };
+        Grid.SetColumnSpan(layer, 2);
+        var canvas = new Canvas { ClipToBounds = true };
+        layer.Children.Add(canvas);
+        _body.Children.Add(layer);
+        var motion = SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast
+            && !string.Equals(await _store.GetPreferenceAsync("controller.reducedMotion"), "true", StringComparison.OrdinalIgnoreCase);
+        _lifetime.Token.ThrowIfCancellationRequested();
+        Button? chosen = null;
+        foreach (var card in cards)
+        {
+            var point = card.TransformToAncestor(_body).Transform(new Point());
+            var copy = ProfileCard((LocalProfileInfo)card.Tag, ReferenceEquals(card, selected));
+            copy.Width = selected.ActualWidth; copy.Height = selected.ActualHeight;
+            copy.Margin = new Thickness(0);
+            Canvas.SetLeft(copy, point.X); Canvas.SetTop(copy, point.Y);
+            canvas.Children.Add(copy);
+            var translate = new TranslateTransform(); copy.RenderTransform = translate;
+            if (ReferenceEquals(card, selected)) chosen = copy;
+            else
+            {
+                copy.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(motion ? 180 : 0)));
+                translate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(target.Y - point.Y, TimeSpan.FromMilliseconds(motion ? 180 : 0)));
+            }
+        }
+        _profiles.Visibility = Visibility.Hidden;
+        _welcome.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(motion ? 180 : 0)));
+        _ask.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(motion ? 180 : 0)));
+        if (motion) await Task.Delay(180, _lifetime.Token);
+        if (chosen is null) return;
+        var shift = (TranslateTransform)chosen.RenderTransform;
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        shift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation((_body.ActualWidth - chosen.Width) / 2 - target.X, TimeSpan.FromMilliseconds(motion ? 180 : 0)) { EasingFunction = ease });
+        shift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation((_body.ActualHeight - chosen.Height) / 2 - target.Y - 24, TimeSpan.FromMilliseconds(motion ? 180 : 0)) { EasingFunction = ease });
+        if (motion) await Task.Delay(180, _lifetime.Token);
+        canvas.Children.Remove(chosen);
+        chosen.RenderTransform = Transform.Identity;
+        chosen.Margin = new Thickness(0);
+        layer.Children.Add(new Viewbox
+        {
+            Child = chosen, Width = 172, Height = 50, Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 170, 0, 0)
+        });
+        layer.Children.Add(new Image
+        {
+            Source = new BitmapImage(new Uri("pack://application:,,,/LauncherLess;component/Assets/Brand/launcherless-logo.png")),
+            Width = 38, Height = 38, Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 70)
+        });
+        var preparing = new TextBlock
+        {
+            Text = LocalizationService.TranslateKey("StartupPreparing"), FontSize = 15,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 48, 0, 0)
+        };
+        preparing.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        layer.Children.Add(preparing);
+        var spinner = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse("M 16,2 A 14,14 0 1 1 2,16"), StrokeThickness = 3,
+            Width = 64, Height = 64, Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 70), RenderTransformOrigin = new Point(.5, .5)
+        };
+        spinner.SetResourceReference(Shape.StrokeProperty, "TextBrush");
+        AutomationProperties.SetName(spinner, LocalizationService.TranslateKey("StartupPreparing"));
+        layer.Children.Add(spinner);
+        if (motion)
+        {
+            var rotation = new RotateTransform(); spinner.RenderTransform = rotation;
+            rotation.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(900)) { RepeatBehavior = RepeatBehavior.Forever });
+        }
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render, _lifetime.Token);
+    }
+
+    private void ResetSelection()
+    {
+        if (_selectionLayer is not null) _body.Children.Remove(_selectionLayer);
+        _selectionLayer = null;
+        _profiles.Visibility = Visibility.Visible; _profiles.IsEnabled = true;
+        _ask.IsEnabled = true;
+        _welcome.BeginAnimation(OpacityProperty, null); _ask.BeginAnimation(OpacityProperty, null);
     }
 
     private async Task CreateAsync()
@@ -342,7 +455,9 @@ internal sealed class StartupProfileWindow : Window
             var profile = await _store.CreateLocalProfileAsync(_name.Text);
             await _store.SwitchLocalProfileAsync(profile.Id);
             ProfileChanged = true;
-            DialogResult = true;
+            await LoadAsync();
+            _busy = false;
+            await SelectAsync(profile.Id);
         }
         catch (Exception error) { ShowError(error); _busy = false; }
     }

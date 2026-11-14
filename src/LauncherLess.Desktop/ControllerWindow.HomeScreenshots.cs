@@ -214,6 +214,7 @@ public sealed partial class ControllerWindow
 
     private void ScheduleHomeScreenshots(Game game)
     {
+        if (_loadingScreen is not null || _entryOverlay is not null) return;
         BindHomeScreenshotInput();
         CancelHomeScreenshots();
         if (_mediaGalleryService is null) return;

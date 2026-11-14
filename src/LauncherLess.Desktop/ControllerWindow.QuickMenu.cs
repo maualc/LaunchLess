@@ -99,7 +99,7 @@ public sealed partial class ControllerWindow
 
         AddRailButton("QuickProfile", "Perfil", () => NavigateFromQuickMenu("Perfil"));
         AddRailButton("ConsoleEditProfile", "Editar", () => _ = Safe(EditActiveProfileFromQuickMenuAsync));
-        AddRailButton("QuickSwitchProfile", "Switch Profile", () => _ = Safe(OpenQuickProfileSelectorAsync));
+        AddRailButton("QuickSwitchProfile", "Switch Profile", () => _ = Safe(() => OpenQuickProfileSelectorAsync()));
         AddRailButton("QuickSettings", "Ajustes", () => NavigateFromQuickMenu("Ajustes"));
         _quickMenuSoundButton = AddRailButton("QuickSound", "Sound", () => ToggleQuickMenuPanel(QuickMenuPanel.Sound));
         AddRailButton("QuickDesktop", "Desktop", () => { Dismiss(); Close(); });
@@ -516,13 +516,18 @@ public sealed partial class ControllerWindow
             ShowQuickProfileCreationDialog(profile);
     }
 
-    private async Task OpenQuickProfileSelectorAsync()
+    private async Task OpenQuickProfileSelectorAsync(CancellationToken cancellationToken = default)
     {
         var returnFocus = _quickMenuButton;
         try
         {
-            var profiles = await _store.GetLocalProfilesAsync();
-            var activeId = await _store.GetActiveLocalProfileIdAsync();
+            var profiles = await Task.Run(() => _store.GetLocalProfilesAsync(), cancellationToken).WaitAsync(cancellationToken);
+            var activeId = await Task.Run(() => _store.GetActiveLocalProfileIdAsync(), cancellationToken).WaitAsync(cancellationToken);
+            if (cancellationToken.CanBeCanceled)
+                await Task.WhenAll(profiles.Where(profile => LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
+                    .Select(profile => PreparedImageCache.PreloadAsync(LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, profile), 256, cancellationToken))).WaitAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_closed) return;
             CancelSteamTrailerPreview(stopAnyTrailer: true);
             CancelHomeScreenshots();
             _consoleSelectedProfile = profiles.FirstOrDefault(profile => profile.Id == activeId);
@@ -554,7 +559,7 @@ public sealed partial class ControllerWindow
                 starryBackground.Visibility = image is null && mode != "solid" ? Visibility.Visible : Visibility.Collapsed;
             }
             overlay.Unloaded += (_, _) => starryBackground.Dispose();
-            starryBackground.SetPlaybackEnabled(true);
+            starryBackground.SetPlaybackEnabled(MotionEnabled && _accessibilitySettings.AnimateBackground);
             var clickSurface = new Border { Background = Brushes.Transparent };
             clickSurface.MouseLeftButtonDown += (_, e) =>
             {
@@ -585,7 +590,13 @@ public sealed partial class ControllerWindow
                 card.GotKeyboardFocus += (_, _) => { _consoleSelectedProfile = profile; _ = Safe(() => ShowProfileBackgroundAsync(profile)); };
                 cards.Children.Add(card);
                 if (isActive) activeCard = card;
+                if (cancellationToken.CanBeCanceled && cards.Children.Count % 4 == 0)
+                {
+                    await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background, cancellationToken);
+                    if (_closed) return;
+                }
             }
+            cancellationToken.ThrowIfCancellationRequested();
             _quickProfileAddButton = CreateQuickAddProfileCard();
             _quickProfileAddButton.Click += (_, _) => ShowQuickProfileCreationDialog();
             cards.Children.Add(_quickProfileAddButton);
@@ -618,8 +629,10 @@ public sealed partial class ControllerWindow
             }));
             ScheduleAccessibilityAppearance();
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception error)
         {
+            if (cancellationToken.CanBeCanceled) throw;
             Fail(error);
             if (_modal is null) QuickMenu();
         }
@@ -707,14 +720,17 @@ public sealed partial class ControllerWindow
         {
             if (LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
             {
-                using var input = File.OpenRead(LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, profile));
-                var bitmap = new BitmapImage();
-                bitmap.BeginInit();
-                bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                bitmap.DecodePixelWidth = 256;
-                bitmap.StreamSource = input;
-                bitmap.EndInit();
-                bitmap.Freeze();
+                var path = LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, profile);
+                var bitmap = PreparedImageCache.Get(path, 256);
+                if (bitmap is null)
+                {
+                    if (_loadingScreen is not null) throw new FileNotFoundException();
+                    using var input = File.OpenRead(path);
+                    bitmap = new BitmapImage(); bitmap.BeginInit();
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad; bitmap.DecodePixelWidth = 256;
+                    bitmap.StreamSource = input; bitmap.EndInit(); bitmap.Freeze();
+                    PreparedImageCache.Remember(path, 256, bitmap);
+                }
                 var picture = new Ellipse
                 {
                     Width = size,

@@ -174,7 +174,7 @@ public sealed partial class ControllerWindow
 
     private void AnimateHomeGameTitle(UIElement title)
     {
-        if (!MotionEnabled || _consoleProfileSigningIn) return;
+        if (!MotionEnabled || _consoleProfileSigningIn || _loadingScreen is not null) return;
         var rise = new TranslateTransform();
         title.RenderTransform = rise;
         var duration = TimeSpan.FromMilliseconds(260);

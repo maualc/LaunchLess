@@ -99,6 +99,7 @@ public sealed class ConnectionLogoGeometryConverter : IValueConverter
 
 public sealed class FileImageConverter : IValueConverter
 {
+    internal bool LocalOnly { get; set; }
     private readonly Dictionary<string, WeakReference<BitmapImage>> _images = new();
 
     private void Remember(string key, BitmapImage image)
@@ -124,8 +125,12 @@ public sealed class FileImageConverter : IValueConverter
         {
             var decodeWidth = parameter?.ToString() == "native" ? 0
                 : int.TryParse(parameter?.ToString(), out var width) ? Math.Clamp(width, 24, 1600) : 480;
+            var isRemote = Uri.TryCreate(path, UriKind.Absolute, out var sourceUri) && sourceUri.Scheme == Uri.UriSchemeHttps;
+            if (isRemote && LocalOnly) return null;
+            if (!isRemote && PreparedImageCache.Get(path, decodeWidth) is { } prepared) return prepared;
+            if (LocalOnly) return null;
             var cacheKey = $"{decodeWidth}:{path}";
-            if (_images.TryGetValue(cacheKey, out var cached) && cached.TryGetTarget(out var existing))
+            if (isRemote && _images.TryGetValue(cacheKey, out var cached) && cached.TryGetTarget(out var existing))
             {
                 return existing;
             }
@@ -155,7 +160,7 @@ public sealed class FileImageConverter : IValueConverter
             image.UriSource = new Uri(Path.GetFullPath(path), UriKind.Absolute);
             image.EndInit();
             image.Freeze();
-            Remember(cacheKey, image);
+            PreparedImageCache.Remember(path, decodeWidth, image);
             return image;
         }
         catch (Exception)

@@ -401,6 +401,13 @@ public sealed partial class MainViewModel
         PublishControllerOfferCatalog();
     }
 
+    internal async Task PrepareConsoleOffersAsync(CancellationToken cancellationToken)
+    {
+        await LoadOffersAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        await EnsureControllerOfferCatalogAsync(cancellationToken);
+    }
+
     public async Task EnsureControllerOfferCatalogAsync(CancellationToken cancellationToken = default)
     {
         if (_lastOfferFeed is not null) return;

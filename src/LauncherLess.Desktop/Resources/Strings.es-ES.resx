@@ -4653,4 +4653,14 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="T_be339290e40d36642599" xml:space="preserve"><value>Steam rechazó la sesión. Vuelve a conectar Steam desde Conexiones.</value></data>
   <data name="T_9ce7e9e5cafd55a60f8a" xml:space="preserve"><value>Steam limitó temporalmente las consultas. Vuelve a intentarlo más tarde.</value></data>
   <data name="T_97b39b059b5bfde81aa5" xml:space="preserve"><value>Steam no pudo completar la consulta. Los datos guardados se conservan.</value></data>
+  <data name="StartupPreparing" xml:space="preserve"><value>Abriendo LauncherLess…</value></data>
+  <data name="ConsolePreparing" xml:space="preserve"><value>Preparando Console</value></data>
+  <data name="ConsoleLoadingLibrary" xml:space="preserve"><value>Preparando tu biblioteca</value></data>
+  <data name="ConsoleLoadingImages" xml:space="preserve"><value>Preparando imágenes</value></data>
+  <data name="ConsoleLoadingPresentation" xml:space="preserve"><value>Preparando la interfaz</value></data>
+  <data name="ConsoleReady" xml:space="preserve"><value>Listo</value></data>
+  <data name="ConsolePreparationFailed" xml:space="preserve"><value>Console no ha podido terminar la preparación. Reintenta o vuelve al escritorio.</value></data>
+  <data name="ConsoleRetry" xml:space="preserve"><value>Reintentar</value></data>
+  <data name="ConsoleReturnDesktop" xml:space="preserve"><value>Volver al escritorio</value></data>
+  <data name="ConsoleLoadingOffers" xml:space="preserve"><value>Preparando ofertas</value></data>
 </root>

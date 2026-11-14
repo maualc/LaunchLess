@@ -69,7 +69,7 @@ internal static partial class Program
             try
             {
                 var shouldAnimate = requested && enabled && !reduced && SystemParameters.ClientAreaAnimation;
-                await Wait(() => Field(window, "_entryOverlay") is not null || ((FrameworkElement)Field(window, "_shell")!).IsVisible);
+                await Wait(() => Field(window, "_loadingScreen") is null && (Field(window, "_entryOverlay") is not null || ((FrameworkElement)Field(window, "_shell")!).IsVisible));
                 Check((Field(window, "_entryOverlay") is not null) == shouldAnimate,
                     "La transición respeta el interruptor, el origen y la reducción de movimiento");
                 if (!shouldAnimate)
@@ -96,6 +96,11 @@ internal static partial class Program
                     }
                     return;
                 }
+                var monitor = System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(window).Handle);
+                var transform = PresentationSource.FromVisual(window)?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
+                var fullSize = transform.Transform(new Vector(monitor.Bounds.Width, monitor.Bounds.Height));
+                Check(Math.Abs(window.Width - fullSize.X) < 1 && Math.Abs(window.Height - fullSize.Y) < 1,
+                    "La animación del mando ocupa toda la pantalla tras la carga compacta");
                 var clock = Stopwatch.StartNew();
                 var background = Field(window, "_entryBackground")!;
                 Check((string)background.GetType().GetProperty("StyleId")!.GetValue(background)! == (style ?? "black-stars"),

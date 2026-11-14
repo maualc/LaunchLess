@@ -141,6 +141,7 @@ internal static partial class Program
             try { RunOfferLiveChecksAsync().GetAwaiter().GetResult(); return 0; }
             catch (Exception exception) { Console.Error.WriteLine(exception); return 1; }
         }
+        if (args.Contains("--startup-loading")) return RunControllerHomeFocusChecks(loadingOnly: true);
         if (args.Contains("--controller") || args.Contains("--browser-runtime")) return RunControllerUiChecks();
         if (args.Contains("--controller-focus-outline")) return RunControllerFocusOutlineChecks();
         if (args.Contains("--sidebar-menu-density")) return RunSidebarMenuDensityChecks();
