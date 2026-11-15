@@ -351,6 +351,26 @@ internal static partial class Program
                 "Arriba vuelve fila a fila, a la captura que se tenía, la primera pantalla recupera su sitio y desde las acciones se llega a la navegación: "
                 + Flags(backToShot, backToActions, backAtTop, toNavigation));
 
+            // The keyboard leaves the screenshots too (they are not buttons): Down to more offers, Up to the actions, Escape back to the list.
+            void Press(System.Windows.Input.Key key) => window.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(window), Environment.TickCount, key) { RoutedEvent = System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+            shots[1].Focus();
+            Press(System.Windows.Input.Key.Down);
+            await Task.Delay(300);
+            var keyDown = BandItems("more").Contains(Focused());
+            shots[1].Focus();
+            Press(System.Windows.Input.Key.Up);
+            await Task.Delay(300);
+            var keyUp = Focused() is Button keyAction && actions.Contains(keyAction);
+            shots[0].Focus();
+            Press(System.Windows.Input.Key.Escape);
+            await Task.Delay(700);
+            var keyBack = HomeRailField<object>(window, "_storeRoute").ToString() == "Browse";
+            Check(keyDown && keyUp && keyBack, "Con el teclado se baja de las capturas a las ofertas de la tienda, se sube a las acciones y Esc vuelve a la lista: " + Flags(keyDown, keyUp, keyBack));
+            open.Invoke(window, [Item("Detail Arena")]);
+            await Task.Delay(1200);
+            shots = BandItems("screenshots");
+
             // Accept on a screenshot opens the viewer on its stored file; Back closes it and the focus returns to the thumbnail.
             shots[0].Focus();
             input.Invoke(window, [ControllerAction.Confirm]);

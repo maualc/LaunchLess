@@ -1824,8 +1824,9 @@ public sealed partial class ControllerWindow : Window
         if (e.Key is Key.Left or Key.Right && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement screenshotCard
             && MoveHomeScreenshotFocus(screenshotCard, e.Key == Key.Right))
         { e.Handled = true; Mouse.OverrideCursor = null; return; }
-        if (_modal is null && GamePageActive && e.Key is Key.Up or Key.Down or Key.Left or Key.Right
-            && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement pageItem && _gameBands.Any(band => band.Items.Contains(pageItem)))
+        if (_modal is null && e.Key is Key.Up or Key.Down or Key.Left or Key.Right
+            && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement pageItem
+            && (GamePageActive && _gameBands.Any(band => band.Items.Contains(pageItem)) || IsStoreDetailBandItem(pageItem)))
         {
             Input(e.Key switch { Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down, Key.Left => ControllerAction.Left, _ => ControllerAction.Right });
             Mouse.OverrideCursor = null; e.Handled = true; return;

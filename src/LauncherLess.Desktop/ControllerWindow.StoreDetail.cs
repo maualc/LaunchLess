@@ -357,6 +357,9 @@ public sealed partial class ControllerWindow
         return true;
     }
 
+    // A thumbnail of the screenshots is not a button, so the keys of the keyboard reach the detail through this.
+    private bool IsStoreDetailBandItem(FrameworkElement item) => OfferDetailActive && _storeDetailBands.Any(band => band.Items.Contains(item));
+
     private void FocusStoreDetailItem(GameBand band, FrameworkElement item)
     {
         band.SelectedIndex = Math.Max(0, band.Items.Where(IsUsableGameItem).ToList().IndexOf(item));
