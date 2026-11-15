@@ -99,6 +99,18 @@ internal static partial class Program
                 "La ficha ofrece jugar, las opciones del juego y favoritos");
             Check(HomeRailField<Border?>(window, "_detailTrailerHost") is { Opacity: 0 }, "El tráiler no se ve hasta que sustituye al título");
 
+            // The heart has no background of its own and a round frame; the facts do not repeat the store, which is named above
+            // the buttons.
+            var heart = ControllerDescendants(window).OfType<Button>().First(button => Equals(button.Tag, "console-home-favorite"));
+            Check(ReferenceEquals(heart.Style, window.FindResource("ConsoleHomeFavoriteButton")) && heart.Width == 58 && heart.Height == 58,
+                "El corazón de la ficha no tiene fondo y es redondo");
+            heart.Focus();
+            await Task.Delay(300);
+            Check(HomeRailField<Border>(window, "_consoleFocus").CornerRadius.TopLeft >= 1000, "El selector del corazón de la ficha es circular");
+            var captions = ControllerDescendants(window).OfType<TextBlock>().Select(text => text.Text).ToList();
+            string Caption(string source) => LocalizationService.Translate(source).ToUpper(System.Globalization.CultureInfo.CurrentCulture);
+            Check(captions.Contains(Caption("Tiempo de juego")) && captions.Contains(Caption("Última partida")) && !captions.Contains(Caption("Plataforma")),
+                "Los datos de la ficha no repiten la plataforma, que ya se nombra sobre los botones");
             List<FrameworkElement> BandItems(string key)
             {
                 var band = bands.Cast<object>().First(item => (string)item.GetType().GetProperty("Key")!.GetValue(item)! == key);

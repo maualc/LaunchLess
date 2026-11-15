@@ -260,16 +260,23 @@ public sealed partial class ControllerWindow
 
         var favoriteLabel = game.IsFavorite ? "Quitar de favoritos" : "Añadir a favoritos";
         var favorite = Button(favoriteLabel, () => _ = Safe(() => ToggleDetailFavoriteAsync(game, generation)));
-        StyleGamePageButton(favorite, primary: false);
+        // As on Home, the heart has no background of its own: only the heart, and the round frame of the focus around it.
+        favorite.SetResourceReference(StyleProperty, "ConsoleHomeFavoriteButton");
         favorite.Tag = "console-home-favorite";
-        favorite.Width = 58;
+        favorite.Width = favorite.MinWidth = 58;
+        favorite.Height = favorite.MinHeight = 58;
+        favorite.Margin = new Thickness(0, 0, 12, 12);
         favorite.Padding = new Thickness(0);
-        favorite.Content = new System.Windows.Shapes.Path
+        favorite.Content = new Border
         {
-            Data = ControllerIcons.FavoriteGeometry, Width = 25, Height = 25, Stretch = Stretch.Uniform,
-            Stroke = ControllerIcons.FavoriteBrush, StrokeThickness = 1.8, StrokeLineJoin = PenLineJoin.Round,
-            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-            Fill = game.IsFavorite ? ControllerIcons.FavoriteBrush : Brushes.Transparent
+            Width = 58, Height = 58, CornerRadius = new CornerRadius(29), Background = Brushes.Transparent,
+            Child = new System.Windows.Shapes.Path
+            {
+                Data = ControllerIcons.FavoriteGeometry, Width = 26, Height = 26, Stretch = Stretch.Uniform,
+                Stroke = ControllerIcons.FavoriteBrush, StrokeThickness = 1.8, StrokeLineJoin = PenLineJoin.Round,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                Fill = game.IsFavorite ? ControllerIcons.FavoriteBrush : Brushes.Transparent
+            }
         };
         AutomationProperties.SetName(favorite, LocalizationService.Translate(favoriteLabel));
         AutomationProperties.SetHelpText(favorite, LocalizationService.Translate("Añade o quita este juego de tus favoritos."));
@@ -311,15 +318,7 @@ public sealed partial class ControllerWindow
             ? played.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture) : "—", 18)));
         var release = GameText("—", 18);
         facts.Children.Add(GameFact("Lanzamiento", release));
-        var platforms = new WrapPanel();
-        foreach (var label in game.SourceCopies.GroupBy(copy => copy.DisplayLabel, StringComparer.Ordinal).Select(group => group.First()))
-        {
-            var platform = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 14, 0) };
-            if (HomeStoreLogo(label.Store) is { } logo) platform.Children.Add(logo);
-            platform.Children.Add(GameText(label.DisplayLabel, 18));
-            platforms.Children.Add(platform);
-        }
-        if (platforms.Children.Count > 0) facts.Children.Add(GameFact("Plataforma", platforms));
+        // the store of the game is already named above the buttons
         hero.Children.Add(facts);
 
         var genres = new WrapPanel { Margin = new Thickness(2, 2, 0, 0) };
