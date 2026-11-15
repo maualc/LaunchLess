@@ -99,7 +99,8 @@ public sealed partial class ControllerWindow
         var elapsed = _storeLastSampleUtc == default ? 1d / 60
             : Math.Clamp((now - _storeLastSampleUtc).TotalSeconds, .001, .08);
         _storeLastSampleUtc = now;
-        var scroll = sample.RightTrigger > 16000 ? 1d : BrowserAxis(sample.RightY);
+        // on the detail of an offer the right stick moves the description (and the page glides as the focus moves); R2 still scrolls
+        var scroll = sample.RightTrigger > 16000 ? 1d : OfferDetailRouteSelected ? 0d : BrowserAxis(sample.RightY);
         if (scroll != 0)
         {
             if (IsControllerStoreListing && _storeListingCarousel is { } listing)
@@ -113,16 +114,19 @@ public sealed partial class ControllerWindow
         _storePopularity = OfferPopularityCatalog.LoadBuiltIn();
         _storeCatalog = new ControllerStoreCatalogService(new OfferEditorialSelector(_storePopularity));
         _storeArtworkSearch = new SteamOfferArtworkSearch(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
+        _storeScreenshots = new SteamOfferScreenshots(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
         _storeScroller.Content = _storeContent;
+        _storeBackdropMask = new LinearGradientBrush(new GradientStopCollection
+        {
+            new(Colors.White, 0), new(Colors.White, .55), new(Colors.Transparent, 1)
+        }, new Point(0, 0), new Point(0, 1));
+        _storeBackdropMask.Freeze();
         foreach (var backdrop in new[] { _storeBackdropA, _storeBackdropB })
         {
             backdrop.SourceConverter = _images;
             backdrop.DecodePixelWidth = 1600;
             backdrop.AllowUpscaling = true;
-            backdrop.OpacityMask = new LinearGradientBrush(new GradientStopCollection
-            {
-                new(Colors.White, 0), new(Colors.White, .55), new(Colors.Transparent, 1)
-            }, new Point(0, 0), new Point(0, 1));
+            backdrop.OpacityMask = _storeBackdropMask;
         }
         _storeMenuScroller.Content = FocusOutlineViewport(_storeMenu);
         _storeMenu.SizeChanged += (_, _) => UpdateControllerStoreTabAlignment();
@@ -221,6 +225,7 @@ public sealed partial class ControllerWindow
     private void StartControllerStoreExpiryTimer() => _storeExpiry.Start();
     private void StopControllerStoreExpiryTimer()
     {
+        StopStoreOfferTrailer();
         _storeExpiry.Stop();
         _storePreviewDelay.Stop();
         ++_storePreviewGeneration;
@@ -228,6 +233,7 @@ public sealed partial class ControllerWindow
         DetachStoreBackdropHandlers(_storeBackdropB);
         _storeLifetime.Cancel();
         _storeArtworkSearch?.Dispose();
+        _storeScreenshots?.Dispose();
     }
 
     private void ControllerOfferCatalogChanged(long revision)
@@ -331,6 +337,7 @@ public sealed partial class ControllerWindow
                 ? Math.Max(114, height * (height < 650 ? .35 : .50))
                 : height < 650 ? Math.Clamp(height * .22, 114, 150) : Math.Clamp(height * .36, 150, 430));
         }
+        ApplyControllerStoreDetailLayout(_storeSnapshot is not null && OfferDetailRouteSelected);
         var restoreFocusKey = _storeReturnFocusKey;
         var restoreShelfKey = _storeReturnShelfKey;
         _bodyScroll.Visibility = Visibility.Collapsed; _storeRoot.Visibility = Visibility.Visible;
@@ -368,7 +375,8 @@ public sealed partial class ControllerWindow
         _storePreviewItem = (_storePreviewItem is null ? null : previewCandidates.FirstOrDefault(item =>
                 item.OfferKey.Equals(_storePreviewItem.OfferKey, StringComparison.OrdinalIgnoreCase)))
             ?? previewCandidates.FirstOrDefault();
-        if (snapshot.IsPartial || snapshot.IsStale)
+        // the notice about the catalog belongs to the lists; the detail of an offer starts with the offer
+        if ((snapshot.IsPartial || snapshot.IsStale) && !OfferDetailRouteSelected)
             _storeContent.Children.Add(Text(snapshot.IsPartial ? "Catálogo incompleto · algunas tiendas aún no han terminado de actualizar." : "Mostrando ofertas guardadas · comprueba el precio en la tienda.", 17));
         // Feed counts remain available on desktop; console keeps the catalogue unobstructed.
         if (_storeRoute == ControllerStoreRoute.Detail && _storeSelectedItem is not null)
@@ -646,7 +654,9 @@ public sealed partial class ControllerWindow
         _storeContent.Children.Add(summary);
     }
 
-    private Button CreateControllerStoreCard(ControllerStoreItem item, double width = 220)
+    // inDetail: a card of the row under the detail of an offer. It opens its own detail, but moving over it leaves the preview and
+    // the position the list returns to alone.
+    private Button CreateControllerStoreCard(ControllerStoreItem item, double width = 220, bool inDetail = false)
     {
         var price = item.Offer.CardPriceLabel;
         var oldPrice = item.Offer.OriginalPrice?.ToDisplayString();
@@ -792,6 +802,7 @@ public sealed partial class ControllerWindow
         card.Children.Add(band);
 
         button.Content = card;
+        if (inDetail) return button;
         button.GotKeyboardFocus += (_, _) =>
         {
             _storeReturnFocusKey = StoreItemFocusKey("listing", item.OfferKey);
@@ -846,86 +857,6 @@ public sealed partial class ControllerWindow
             Panel.SetZIndex(card, index == selectedIndex ? 5 : 0);
             AnimateCover(card, index == selectedIndex ? selectedScale : 1, offset, index == selectedIndex ? 0 : 160);
         }
-    }
-
-    private void RenderControllerStoreDetail(ControllerStoreItem item)
-    {
-        UpdateAmbientBackground();
-
-        var back = StoreButton("Volver a las ofertas", BackControllerStore); back.Tag = "store:detail:back"; _storeContent.Children.Add(back);
-        var grid = new Grid { Margin = new Thickness(0, 18, 0, 0) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Clamp(_storeRoot.ActualWidth * .27, 220, 430)) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var artwork = new Grid { Background = Brushes.Transparent };
-        artwork.Children.Add(StorePlaceholder(item.Offer.Title, 48));
-        artwork.Children.Add(StoreOfferImage(item, 720, Stretch.Uniform));
-        var art = new Border { Background = Brushes.Transparent, Child = artwork };
-        Grid.SetColumn(art, 0); grid.Children.Add(art);
-        var info = new StackPanel { Margin = new Thickness(30, 0, 15, 12) };
-        info.Children.Add(RawText(item.Offer.Title, 34));
-        info.Children.Add(RawText(item.Offer.StoreAndPlatformLabel, 19));
-        info.Children.Add(RawText(item.Offer.ProductKindLabel ?? item.Offer.KindLabel, 19));
-        info.Children.Add(RawText($"{StoreDiscountText(item.Offer)}  ·  {item.Offer.CardPriceLabel}", 26));
-        if (item.Offer.OriginalPrice is { } original) info.Children.Add(RawText(LocalizationService.Translate("Antes: ") + original.ToDisplayString(), 19));
-        if (item.Offer.EndsAtUtc is { } expiry) info.Children.Add(RawText(LocalizationService.Translate("Termina ") + expiry.ToLocalTime().ToString("g"), 18));
-        if (item.OwnedGameId.HasValue) info.Children.Add(Text("En tu biblioteca", 18));
-        info.Children.Add(Text(item.ControllerSupport switch
-        {
-            ControllerSupport.Full => "Compatible con mando · soporte completo verificado",
-            ControllerSupport.Partial => "Compatible con mando · soporte parcial verificado",
-            ControllerSupport.Unsupported => "Esta copia no tiene soporte de mando confirmado",
-            _ => "Compatibilidad con mando desconocida"
-        }, 18));
-        if (item.Offer.GetPromotionState(DateTimeOffset.UtcNow) == OfferPromotionState.Ended)
-            info.Children.Add(Text("Esta oferta ha terminado.", 18));
-        if (!string.IsNullOrWhiteSpace(item.SupportEvidence)) info.Children.Add(RawText(item.SupportEvidence, 15));
-        if (!string.IsNullOrWhiteSpace(item.Offer.Description)) info.Children.Add(RawText(CleanStoreDescription(item.Offer.Description), 18));
-        var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
-        var open = StoreButton(item.Offer.Kind == GameOfferKind.Giveaway ? "Reclamar en la tienda" : "Ver oferta en la tienda", () => OpenControllerOfferUrl(item));
-        open.IsEnabled = IsControllerOfferActionable(item.Offer); actions.Children.Add(open);
-        if (item.OwnedGameId.HasValue)
-            actions.Children.Add(StoreButton(LocalizationService.TranslateKey("OpenLinkedOfferGame"), () => OpenControllerOwnedGame(item)));
-        actions.Children.Add(AsyncButton(item.IsTracked ? "Dejar de seguir" : "Seguir oferta", async () =>
-        {
-            await _vm.SetControllerOfferTrackedAsync(item.Offer, !item.IsTracked, _storeLifetime.Token);
-            item = item with { IsTracked = !item.IsTracked };
-            _storeSelectedItem = item; _storeReturnFocusKey = item.OfferKey;
-            _storeItems = _storeItems.Select(old => old.OfferKey.Equals(item.OfferKey, StringComparison.OrdinalIgnoreCase)
-                ? item : old with { IsTracked = _vm.ControllerOfferListings.FirstOrDefault(listing => listing.Offer.StableKey == old.OfferKey)?.IsTracked ?? old.IsTracked }).ToArray();
-            UpdateControllerStoreSnapshot(_storeItems);
-            RenderControllerStore();
-        }));
-        _storeItemButtons.Add(back);
-        foreach (var action in actions.Children.OfType<Button>()) _storeItemButtons.Add(action);
-        foreach (var action in actions.Children.OfType<Button>())
-        {
-            action.SetResourceReference(StyleProperty, "ConsoleButton");
-            action.FontSize = 18;
-            action.Width = 280 * LibraryTextScale;
-            action.SetBinding(MaxWidthProperty, new System.Windows.Data.Binding(nameof(FrameworkElement.ActualWidth)) { Source = actions });
-            action.Height = 56 * LibraryTextScale;
-            action.Padding = new Thickness(12, 8, 12, 8);
-            action.Margin = new Thickness(0, 0, 12, 12);
-            action.BorderThickness = new Thickness(1);
-            action.SetResourceReference(BorderBrushProperty, "LineBrush");
-            action.HorizontalContentAlignment = HorizontalAlignment.Center;
-            action.VerticalContentAlignment = VerticalAlignment.Center;
-            if (action.Content is TextBlock label) label.FontSize = 18;
-        }
-        info.Children.Add(actions);
-        var infoSurface = new Border { Child = info, Padding = new Thickness(22), Background = Brushes.Transparent };
-        Grid.SetColumn(infoSurface, 1); grid.Children.Add(infoSurface); _storeContent.Children.Add(grid);
-    }
-
-    private void OpenControllerOwnedGame(ControllerStoreItem item)
-    {
-        if (item.OwnedGameId is not { } gameId || _vm.FindLibraryGame(gameId) is not { } game) return;
-        _screen = "Biblioteca";
-        _detail = game;
-        _achievementPage = false;
-        _focusedGame = game.Id;
-        _vm.SelectLibraryGameCommand.Execute(game);
-        Render();
     }
 
     private void OpenControllerOfferUrl(ControllerStoreItem item)
@@ -1178,6 +1109,7 @@ public sealed partial class ControllerWindow
             _storeReturnShelfKey = _storeCarouselContexts.TryGetValue(focused, out var context) ? context.RowKey : null;
         }
         _storeSelectedItem = item;
+        _storeDetailFocusKey = null;
         UpdateControllerStorePreview(item);
         _storeRoute = ControllerStoreRoute.Detail;
         _storeScroller.ScrollToTop();
@@ -1214,6 +1146,7 @@ public sealed partial class ControllerWindow
         if (action == ControllerAction.RightTrigger) return true;
         if (action == ControllerAction.Back) { BackControllerStore(); return true; }
         if (action is not (ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right)) return false;
+        if (OfferDetailActive && HandleControllerStoreDetailInput(action)) return true;
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
         var onStoreTab = focused is Button storeTab && (storeTab.Tag as string)?.StartsWith("store:store:", StringComparison.Ordinal) == true;
         var buttons = focused is not null && IsInside(focused, _storeToolbarActions) ? _storeToolbarButtons
@@ -1282,7 +1215,10 @@ public sealed partial class ControllerWindow
 
     private void RestoreControllerStoreFocus()
     {
-        var key = _storeRoute == ControllerStoreRoute.Detail ? "store:detail:back" : _storeReturnFocusKey;
+        var key = _storeRoute == ControllerStoreRoute.Detail
+            ? (_storeDetailActions.FirstOrDefault(button => button.IsEnabled && Equals(button.Tag, _storeDetailFocusKey))
+                ?? _storeDetailActions.FirstOrDefault(button => button.IsEnabled))?.Tag as string ?? "store:detail:back"
+            : _storeReturnFocusKey;
         FocusStore(key);
     }
 

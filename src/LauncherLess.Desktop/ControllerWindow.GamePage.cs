@@ -52,6 +52,7 @@ public sealed partial class ControllerWindow
         _gameIdentity = null;
         _gameMetaTitle = null;
         _gameDescriptionScroll = null;
+        _descriptionPageScroller = null;
         _detailTrailerHost = null;
         _gameTrailerReady = false;
         _gameTrailerDelayElapsed = false;
@@ -326,7 +327,7 @@ public sealed partial class ControllerWindow
         hero.Children.Add(genres);
 
         var description = GameText(LocalizationService.Translate("Cargando descripción…"), 18);
-        hero.Children.Add(CreateGameDescription(description));
+        hero.Children.Add(CreateGameDescription(description, _bodyScroll));
 
         _ = LoadGamePageMetadataAsync(game.Id, company, release, genres, description, generation, current);
         return hero;
@@ -336,12 +337,14 @@ public sealed partial class ControllerWindow
     private const double GameDescriptionStickSpeed = 520; // pixels a second with the stick pushed all the way
 
     private ScrollViewer? _gameDescriptionScroll;
+    private ScrollViewer? _descriptionPageScroller;
     private DateTime _gameStickSampleUtc;
 
     // The description shows five lines at most. A longer one scrolls inside its box with the right stick or the mouse wheel,
     // and never takes the focus: Up and Down keep moving through the page, so a long text does not hold back the bands below
-    // it. A fade at the cut edge says there is more.
-    private ScrollViewer CreateGameDescription(TextBlock description)
+    // it. A fade at the cut edge says there is more. The page it belongs to (the game page, the detail of an offer) scrolls
+    // when the wheel finds the text at its end.
+    private ScrollViewer CreateGameDescription(TextBlock description, ScrollViewer pageScroller)
     {
         var text = new ScrollViewer
         {
@@ -351,6 +354,7 @@ public sealed partial class ControllerWindow
         };
         AutomationProperties.SetName(text, LocalizationService.Translate("Descripción"));
         _gameDescriptionScroll = text;
+        _descriptionPageScroller = pageScroller;
         (bool Top, bool Bottom, double Height) fade = default;
         void Refresh()
         {
@@ -375,7 +379,7 @@ public sealed partial class ControllerWindow
         {
             var line = Math.Ceiling(description.FontSize * description.FontFamily.LineSpacing);
             if (!ScrollGameDescription(-e.Delta / 120d * line * 2))
-                _bodyScroll.ScrollToVerticalOffset(_bodyScroll.VerticalOffset - e.Delta);
+                pageScroller.ScrollToVerticalOffset(pageScroller.VerticalOffset - e.Delta);
             e.Handled = true;
         };
         return text;
@@ -395,7 +399,8 @@ public sealed partial class ControllerWindow
     private void ControllerGamePageSampled(ControllerSample sample)
     {
         var now = DateTime.UtcNow;
-        if (_closed || !IsVisible || !IsActive || !GamePageActive || _modal is not null || _gameDescriptionScroll is not { ScrollableHeight: > 1 } text)
+        if (_closed || !IsVisible || !IsActive || !(GamePageActive || OfferDetailActive) || _modal is not null
+            || _gameDescriptionScroll is not { ScrollableHeight: > 1 } text)
         {
             _gameStickSampleUtc = default;
             return;
@@ -409,7 +414,7 @@ public sealed partial class ControllerWindow
     // Once the page has glided down to a band, the description is out of sight and the stick leaves it alone.
     private bool IsGameDescriptionInView(ScrollViewer text)
     {
-        var viewport = Descendants(_bodyScroll).OfType<ScrollContentPresenter>().FirstOrDefault(item => item.IsVisible);
+        var viewport = Descendants(_descriptionPageScroller ?? _bodyScroll).OfType<ScrollContentPresenter>().FirstOrDefault(item => item.IsVisible);
         if (!text.IsVisible || text.ActualHeight < 1 || viewport is null || viewport.ActualHeight <= 0) return false;
         try
         {
@@ -558,7 +563,9 @@ public sealed partial class ControllerWindow
         AnimateOfferScroll(_bodyScroll, Math.Max(0, top), horizontal: false);
     }
 
-    private ScrollViewer CreateGameCarousel(StackPanel row, double height)
+    // A row of cards that scrolls sideways as the focus moves along it. The wheel scrolls the page that holds it (the page of a game
+    // by default), not the row.
+    private ScrollViewer CreateGameCarousel(StackPanel row, double height, ScrollViewer? pageScroller = null)
     {
         var scroller = new ScrollViewer
         {
@@ -566,10 +573,10 @@ public sealed partial class ControllerWindow
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = false,
             Focusable = false, IsTabStop = false, PanningMode = PanningMode.HorizontalOnly
         };
-        // The wheel scrolls the page, not the row.
         scroller.PreviewMouseWheel += (_, e) =>
         {
-            _bodyScroll.ScrollToVerticalOffset(_bodyScroll.VerticalOffset - e.Delta);
+            var page = pageScroller ?? _bodyScroll;
+            page.ScrollToVerticalOffset(page.VerticalOffset - e.Delta);
             e.Handled = true;
         };
         return scroller;

@@ -197,6 +197,24 @@ public sealed partial class ControllerWindow
         if (_browserStatusCard.Visibility == Visibility.Visible) UpdateBrowserStatus();
     }
 
+    // An address asked for by another screen (an offer); it opens in a tab of its own as soon as the browser is ready.
+    private Uri? _browserPendingUri;
+
+    private void OpenControllerBrowserAddress(Uri address)
+    {
+        if (!TryNormalizeBrowserUri(address.AbsoluteUri, out var safe)) return;
+        _browserPendingUri = safe;
+        if (_screen == "Navegador") ActivateControllerBrowser();
+        else Go("Navegador");
+    }
+
+    private async Task OpenPendingBrowserAddressAsync()
+    {
+        if (_browserPendingUri is not { } address || !_browserReady) return;
+        _browserPendingUri = null;
+        await CreateBrowserTabAsync(address, activate: true);
+    }
+
     private async void ActivateControllerBrowser()
     {
         if (_closed || _screen != "Navegador") return;
@@ -214,6 +232,8 @@ public sealed partial class ControllerWindow
             }
             else generation = _browserInitializationGeneration;
             await _browserInitialization.WaitAsync(BrowserStartupTimeout);
+            if (_closed || generation != _browserInitializationGeneration || _screen != "Navegador" || !_browserReady) return;
+            await OpenPendingBrowserAddressAsync();
             if (_closed || generation != _browserInitializationGeneration || _screen != "Navegador" || !_browserReady) return;
             _browserToolbarMode = false; _browserLastSampleUtc = DateTime.UtcNow;
             if (_activeBrowserTab is { IsInitialized: true } activeTab) { activeTab.View.CoreWebView2.IsMuted = false; activeTab.View.Focus(); }

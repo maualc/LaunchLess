@@ -331,9 +331,6 @@ Conservando el primero: {5}</value>
   <data name="T_e4ce7c09d51e3b8831d3" xml:space="preserve">
     <value>Anterior</value>
   </data>
-  <data name="T_9e13440ed0efca13ddf8" xml:space="preserve">
-    <value>Antes: </value>
-  </data>
   <data name="T_a229ce82c629253fdd50" xml:space="preserve">
     <value>Añade un ejecutable para empezar. Tus juegos y tus horas se quedarán guardados en este equipo.</value>
   </data>
@@ -2587,9 +2584,6 @@ Etiquetas: {4} · {5}</value>
   <data name="T_73389e60fff6f8d13207" xml:space="preserve">
     <value>Ver detalles</value>
   </data>
-  <data name="T_f55c2e9ee7460791e20d" xml:space="preserve">
-    <value>Volver a las ofertas</value>
-  </data>
   <data name="T_89d11283a3b329046b02" xml:space="preserve">
     <value>Actualizado </value>
   </data>
@@ -3047,14 +3041,12 @@ Etiquetas: {4} · {5}</value>
   <data name="T_d5b32e74afa864615dcc" xml:space="preserve"><value>Todos los juegos</value></data>
   <data name="T_d9988733bb4f9a40e33c" xml:space="preserve"><value>No hay identificadores suficientes para abrir directamente la instalación del juego.</value></data>
   <data name="T_de44a848a0e1befee251" xml:space="preserve"><value>Cancelar cambio</value></data>
-  <data name="T_dedf4918c3d3ca0fe0c2" xml:space="preserve"><value>Esta copia no tiene soporte de mando confirmado</value></data>
   <data name="T_dfaf797cc55d6904dc9a" xml:space="preserve"><value>Joystick izq. · puntero</value></data>
   <data name="T_e1cc0ce111be9d52cfbb" xml:space="preserve"><value>Cuenta verificada: {0}</value></data>
   <data name="T_e24e772d3755bc276a28" xml:space="preserve"><value>Cuenta verificada: {0} · sustituirá a {1}</value></data>
   <data name="T_e2f2de3719b56ab03724" xml:space="preserve"><value>Activar esta cuenta</value></data>
   <data name="T_e383f841d4c7551a98e1" xml:space="preserve"><value>Catálogo incompleto · algunas tiendas aún no han terminado de actualizar.</value></data>
   <data name="T_e4b0d2fefb684a00ef58" xml:space="preserve"><value>Las rutas y las identidades de tienda se gestionan desde su cliente.</value></data>
-  <data name="T_e696bdd23d91d9d7f326" xml:space="preserve"><value>Compatibilidad con mando desconocida</value></data>
   <data name="T_e7e9d3bdb6558bc3d3f1" xml:space="preserve"><value>Recomendados</value></data>
   <data name="T_e8626c74b630710b91c7" xml:space="preserve"><value>Sesión web pendiente de validar · sincronización suspendida</value></data>
   <data name="T_e8aa8187093e1e1d1314" xml:space="preserve"><value>El juego no está instalado en una biblioteca de Steam detectada.</value></data>
@@ -3185,10 +3177,8 @@ Etiquetas: {4} · {5}</value>
   <data name="T_35290e9f86f338403067" xml:space="preserve"><value>El proveedor intentó abrir una dirección no compatible. Reintenta el acceso o usa el código manual.</value></data>
   <data name="T_00d551e63dd540fcd243" xml:space="preserve"><value>Perfil</value></data>
   <data name="T_03dc8297d3d6c83bf083" xml:space="preserve"><value>Sin datos</value></data>
-  <data name="T_052e41c4f940206ce760" xml:space="preserve"><value>Reclamar en la tienda</value></data>
   <data name="T_0590bfdb064a07c6816a" xml:space="preserve"><value>Mostrando ofertas guardadas · comprueba el precio en la tienda.</value></data>
   <data name="T_0e5c155e4b4f08e493d4" xml:space="preserve"><value>Abrir GOG</value></data>
-  <data name="T_20cbd667b3d157fcf716" xml:space="preserve"><value>Ver oferta en la tienda</value></data>
   <data name="T_25ea99aec05ca3f0fd36" xml:space="preserve"><value>Credenciales de IGDB guardadas en este perfil de Windows con DPAPI.</value></data>
   <data name="T_2679f0a36447d8647936" xml:space="preserve"><value>LT/RT · tiendas</value></data>
   <data name="T_280e552094517070379f" xml:space="preserve"><value>No hay ofertas vigentes en esta lista de seguimiento.</value></data>
@@ -4696,4 +4686,11 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="T_7e53cb7689f220824636" xml:space="preserve"><value>Ofertas de juegos similares</value></data>
   <data name="T_a7489136fd5ad885cab2" xml:space="preserve"><value>Buscando ofertas de juegos parecidos…</value></data>
   <data name="T_e27327ddd76f6531a69a" xml:space="preserve"><value>No hay ofertas de juegos parecidos ahora mismo.</value></data>
+  <data name="T_a83c45a570e93c1790fe" xml:space="preserve"><value>Abrir en {0}</value></data>
+  <data name="T_5873b9ff10f7639dc63c" xml:space="preserve"><value>Reclamar en {0}</value></data>
+  <data name="T_e49be07189b1c1d9aee3" xml:space="preserve"><value>Ver en el navegador</value></data>
+  <data name="T_11b74bb4ec48cf190867" xml:space="preserve"><value>Abrir en el navegador del sistema</value></data>
+  <data name="T_0053b4a779acd0007198" xml:space="preserve"><value>Más de {0}</value></data>
+  <data name="T_80523caf4f7a0710c81f" xml:space="preserve"><value>No se pudo abrir la aplicación de {0}. La oferta se abre en el navegador.</value></data>
+  <data name="T_dc24c0b417766a35d834" xml:space="preserve"><value>En seguimiento</value></data>
 </root>

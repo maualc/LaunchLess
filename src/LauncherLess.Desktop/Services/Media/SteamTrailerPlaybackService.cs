@@ -131,6 +131,60 @@ public sealed class SteamTrailerPlaybackService : IDisposable
         }
     }
 
+    // The trailer of a Steam app that is not a game of the library (the Steam game behind an offer), played as Console's
+    // background and muted. It is looked up on the page of the app itself, so no library game or copy is needed. False when the
+    // app has no trailer Steam can stream; the Media settings can stop it with MediaPolicyDeniedException as for any other.
+    public async Task<bool> PlayAppPreviewAsync(uint appId, string title, Window owner, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(owner);
+        if (appId == 0) return false;
+
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        CancellationTokenSource? previous;
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            previous = _activeRequest;
+            _activeRequest = request;
+            _activePreview = true;
+        }
+        previous?.Cancel();
+        _playback.StopTrailerStream();
+
+        try
+        {
+            var lookup = await _jobs.EnqueueAsync($"{title} · Steam trailers", GameMediaKind.Trailer,
+                MediaNetworkOperation.CatalogQuery, MediaRequestTrigger.Selection, MediaWorkClass.ProviderQuery,
+                (_, token) => _provider.FindCandidatesForAppAsync(appId, token), request.Token);
+            var candidates = await lookup.Completion;
+            request.Token.ThrowIfCancellationRequested();
+            var playlist = VideoPlaybackMediaResolver.CreateTrailerPlaylist(candidates, out _);
+            if (playlist.Count == 0) return false;
+
+            var ticket = await _jobs.EnqueueAsync($"{title} · Trailer", GameMediaKind.Trailer,
+                MediaNetworkOperation.Streaming, MediaRequestTrigger.Selection, MediaWorkClass.HeavyMedia,
+                async (_, token) =>
+                {
+                    await _playback.PlayTrailerStreamAsync(playlist, owner, preview: true, muted: true, token);
+                    return true;
+                }, request.Token);
+            await ticket.Completion;
+            return true;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                if (ReferenceEquals(_activeRequest, request))
+                {
+                    _activeRequest = null;
+                    _activePreview = false;
+                }
+            }
+        }
+    }
+
     public async Task<MediaAsset?> DownloadTrailerAsync(Game game, GameCopy? copy,
         CancellationToken cancellationToken = default)
     {

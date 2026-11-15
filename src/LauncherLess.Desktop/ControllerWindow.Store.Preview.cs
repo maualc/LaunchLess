@@ -56,60 +56,18 @@ public sealed partial class ControllerWindow
         _storePreviewInfo.Children.Add(CreateStoreOfferTitle(item.Offer, logoHeight,
             compact ? 28 : Math.Clamp(42 * LibraryTextScale, 32, 48), _storePreviewInfo.MaxWidth, wrapText: !compact));
 
-        var facts = new List<string>();
-        if (item.Offer.ReleaseDate is { } released)
-            facts.Add(released.ToLocalTime().ToString("d", System.Globalization.CultureInfo.CurrentCulture));
-        if (item.Offer.ProductKindLabel is { Length: > 0 } productKind)
-            facts.Add(productKind);
-        if (facts.Count > 0 && !compact)
+        if (StoreOfferFactsLine(item.Offer) is { } factsLine && !compact)
         {
-            var factLine = PreviewText(string.Join("  ·  ", facts), 16, FontWeights.Normal, muted: true);
+            var factLine = PreviewText(factsLine, 16, FontWeights.Normal, muted: true);
             factLine.Margin = new Thickness(0, 6, 0, 0);
             _storePreviewInfo.Children.Add(factLine);
         }
 
-        var priceLine = new WrapPanel { Margin = new Thickness(0, compact ? 7 : 11, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        var promotion = StoreBadge(StoreDiscountText(item.Offer));
-        promotion.Margin = new Thickness(0, 0, 10, 5);
-        priceLine.Children.Add(promotion);
-        if (item.Offer.OriginalPrice is { } original)
-        {
-            var oldPrice = PreviewText(original.ToDisplayString(), 18, FontWeights.Normal, muted: true);
-            oldPrice.TextDecorations = TextDecorations.Strikethrough;
-            oldPrice.VerticalAlignment = VerticalAlignment.Center;
-            oldPrice.Margin = new Thickness(0, 0, 10, 5);
-            priceLine.Children.Add(oldPrice);
-        }
-        var currentPrice = PreviewText(item.Offer.CardPriceLabel, compact ? 24 : 28, FontWeights.SemiBold);
-        currentPrice.VerticalAlignment = VerticalAlignment.Center;
-        currentPrice.Margin = new Thickness(0, 0, 10, 5);
-        priceLine.Children.Add(currentPrice);
-        if (item.OwnedGameId.HasValue)
-        {
-            var owned = StoreBadge(LocalizationService.Translate("En tu biblioteca"), subdued: true);
-            owned.VerticalAlignment = VerticalAlignment.Center;
-            owned.Margin = new Thickness(2, 0, 0, 5);
-            priceLine.Children.Add(owned);
-        }
-        if (item.IsTracked)
-        {
-            var tracked = StoreBadge(LocalizationService.Translate("En seguimiento"), subdued: true);
-            tracked.VerticalAlignment = VerticalAlignment.Center;
-            tracked.Margin = new Thickness(7, 0, 0, 5);
-            priceLine.Children.Add(tracked);
-        }
-        _storePreviewInfo.Children.Add(priceLine);
+        _storePreviewInfo.Children.Add(CreateStorePriceLine(item, compact));
 
-        var notes = new List<string>();
-        if (item.Offer.EndsAtUtc is { } expiry)
-            notes.Add(LocalizationService.Translate("Termina ") + expiry.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture));
-        else if (item.Offer.GetPromotionState(DateTimeOffset.UtcNow) == OfferPromotionState.Upcoming
-            && item.Offer.StartsAtUtc is { } starts)
-            notes.Add(LocalizationService.Translate("Disponible ") + starts.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture));
-        if (!string.IsNullOrWhiteSpace(item.Offer.Conditions)) notes.Add(CleanStoreDescription(item.Offer.Conditions));
-        if (notes.Count > 0 && !compact)
+        if (StoreOfferNotesLine(item.Offer) is { } notesLine && !compact)
         {
-            var note = PreviewText(string.Join("  ·  ", notes), 15, FontWeights.Normal, muted: true);
+            var note = PreviewText(notesLine, 15, FontWeights.Normal, muted: true);
             note.Margin = new Thickness(0, 2, 0, 0);
             note.TextWrapping = TextWrapping.Wrap;
             note.MaxHeight = 42;
@@ -125,6 +83,85 @@ public sealed partial class ControllerWindow
             description.MaxHeight = 66 * LibraryTextScale;
             _storePreviewInfo.Children.Add(description);
         }
+    }
+
+    // Release date and kind of product, when the offer says them.
+    private static string? StoreOfferFactsLine(GameOffer offer)
+    {
+        var facts = new List<string>();
+        if (offer.ReleaseDate is { } released)
+            facts.Add(released.ToLocalTime().ToString("d", System.Globalization.CultureInfo.CurrentCulture));
+        if (offer.ProductKindLabel is { Length: > 0 } productKind) facts.Add(productKind);
+        return facts.Count == 0 ? null : string.Join("  ·  ", facts);
+    }
+
+    // When the offer ends (or starts) and the conditions it comes with.
+    private static string? StoreOfferNotesLine(GameOffer offer)
+    {
+        var notes = new List<string>();
+        if (offer.EndsAtUtc is { } expiry)
+            notes.Add(LocalizationService.Translate("Termina ") + expiry.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture));
+        else if (offer.GetPromotionState(DateTimeOffset.UtcNow) == OfferPromotionState.Upcoming && offer.StartsAtUtc is { } starts)
+            notes.Add(LocalizationService.Translate("Disponible ") + starts.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture));
+        if (!string.IsNullOrWhiteSpace(offer.Conditions)) notes.Add(CleanStoreDescription(offer.Conditions));
+        return notes.Count == 0 ? null : string.Join("  ·  ", notes);
+    }
+
+    // The discount, the old and the current price, and whether the game is in the library or followed. The detail of an offer
+    // reads the current price first, then the discount and the old price, and adds the mark of controller support.
+    private WrapPanel CreateStorePriceLine(ControllerStoreItem item, bool compact, bool detail = false)
+    {
+        var priceLine = new WrapPanel { Margin = new Thickness(0, compact ? 7 : 11, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var promotion = StoreBadge(StoreDiscountText(item.Offer));
+        promotion.Margin = new Thickness(0, 0, 10, 5);
+        TextBlock? oldPrice = null;
+        if (item.Offer.OriginalPrice is { } original)
+        {
+            oldPrice = PreviewText(original.ToDisplayString(), 18, FontWeights.Normal, muted: true);
+            oldPrice.TextDecorations = TextDecorations.Strikethrough;
+            oldPrice.VerticalAlignment = VerticalAlignment.Center;
+            oldPrice.Margin = new Thickness(0, 0, 10, 5);
+        }
+        var currentPrice = PreviewText(item.Offer.CardPriceLabel, compact ? 24 : 28, FontWeights.SemiBold);
+        currentPrice.VerticalAlignment = VerticalAlignment.Center;
+        currentPrice.Margin = new Thickness(0, 0, 10, 5);
+        foreach (var element in detail ? new UIElement?[] { currentPrice, promotion, oldPrice } : [promotion, oldPrice, currentPrice])
+            if (element is not null) priceLine.Children.Add(element);
+        if (item.OwnedGameId.HasValue)
+        {
+            var owned = StoreBadge(LocalizationService.Translate("En tu biblioteca"), subdued: true);
+            owned.VerticalAlignment = VerticalAlignment.Center;
+            owned.Margin = new Thickness(2, 0, 0, 5);
+            priceLine.Children.Add(owned);
+        }
+        if (detail && CreateStoreControllerBadge(item) is { } controller)
+        {
+            controller.VerticalAlignment = VerticalAlignment.Center;
+            controller.Margin = new Thickness(item.OwnedGameId.HasValue ? 7 : 2, 0, 0, 5);
+            priceLine.Children.Add(controller);
+        }
+        if (item.IsTracked)
+        {
+            var tracked = StoreBadge(LocalizationService.Translate("En seguimiento"), subdued: true);
+            tracked.VerticalAlignment = VerticalAlignment.Center;
+            tracked.Margin = new Thickness(7, 0, 0, 5);
+            priceLine.Children.Add(tracked);
+        }
+        return priceLine;
+    }
+
+    // "Controller compatible" for a game with full or partial support; what the support is, and the evidence for it, is its tooltip.
+    // A game without confirmed support has no mark, as on its card.
+    private Border? CreateStoreControllerBadge(ControllerStoreItem item)
+    {
+        if (item.ControllerSupport is not (ControllerSupport.Full or ControllerSupport.Partial)) return null;
+        var badge = StoreBadge(LocalizationService.Translate("Compatible con mando"), subdued: true);
+        var support = LocalizationService.Translate(item.ControllerSupport == ControllerSupport.Full
+            ? "Compatible con mando · soporte completo verificado" : "Compatible con mando · soporte parcial verificado");
+        var details = string.IsNullOrWhiteSpace(item.SupportEvidence) ? support : support + Environment.NewLine + item.SupportEvidence;
+        ToolTipService.SetToolTip(badge, details);
+        AutomationProperties.SetHelpText(badge, details);
+        return badge;
     }
 
     private static string OfferStoreName(string store) => store.Trim().ToLowerInvariant() switch
@@ -293,6 +330,7 @@ public sealed partial class ControllerWindow
 
     private void SuspendControllerStorePreview()
     {
+        StopStoreOfferTrailer();
         _storeBackgroundSurface.Visibility = Visibility.Collapsed;
         _storePreviewDelay.Stop();
         var generation = ++_storePreviewGeneration;
@@ -305,6 +343,9 @@ public sealed partial class ControllerWindow
         }
         _storeBackdropOfferKey = null;
     }
+
+    // The fade of the art into the dark at its foot; the trailer that replaces the art in the detail of an offer has the same one.
+    private Brush? _storeBackdropMask;
 
     private void DetachStoreBackdropHandlers(OfferArtworkImage image)
     {

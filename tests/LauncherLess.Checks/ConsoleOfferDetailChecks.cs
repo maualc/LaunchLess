@@ -2,10 +2,13 @@ using LauncherLess.Desktop;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Models.Offers;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Media;
 using LauncherLess.Desktop.Services.Offers;
 using LauncherLess.Desktop.ViewModels;
+using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
@@ -36,18 +39,108 @@ internal static partial class Program
         return bitmap;
     }
 
+    // A small picture that stands in for a screenshot of Steam.
+    private static byte[] DetailPicture()
+    {
+        const int size = 64;
+        var pixels = new byte[size * size * 4];
+        for (var at = 0; at < pixels.Length; at += 4) { pixels[at] = 120; pixels[at + 1] = 90; pixels[at + 2] = 60; pixels[at + 3] = 255; }
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(size, size, 96, 96, PixelFormats.Bgra32, null, pixels, size * 4)));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        return stream.ToArray();
+    }
+
     // Which part of a check that joins several conditions failed: one digit for each.
     private static string Flags(params bool[] values) => string.Join("", values.Select(value => value ? "1" : "0"));
 
-    // The offers of Console: the logo of the game in place of the title on the main screen.
+    // The address that opens an offer in the application of its store, and the stores that have none.
+    private static void CheckOfferStoreApps()
+    {
+        GameOffer Offer(string store, string url, string? type = null, string? id = null, string provider = "Fixture") =>
+            DetailOffer("apps-" + store, "Apps", store, provider, url, type, id);
+        Check(OfferStoreApps.ResolveAddress(Offer("Steam", "https://store.steampowered.com/app/1808500", "app", "1808500", "SteamStore")) == "steam://store/1808500"
+                && OfferStoreApps.ResolveAddress(Offer("Steam", "https://store.steampowered.com/sub/123")) == "steam://openurl/https://store.steampowered.com/sub/123"
+                && OfferStoreApps.ResolveAddress(Offer("Epic Games Store", "https://store.epicgames.com/en-US/p/detail-quest")) == "com.epicgames.launcher://store/p/detail-quest"
+                && OfferStoreApps.ResolveAddress(Offer("GOG.com", "https://www.gog.com/en/game/cyberpunk_2077"))
+                    == "goggalaxy://openStoreUrl/https%3A%2F%2Fwww.gog.com%2Fen%2Fgame%2Fcyberpunk_2077",
+            "Una oferta de Steam, Epic o GOG se abre en la aplicación de su tienda por su identificador o su dirección");
+        Check(OfferStoreApps.ResolveAddress(Offer("Humble", "https://www.humblebundle.com/store/detail")) is null
+                && OfferStoreApps.ResolveAddress(Offer("Green Man Gaming", "https://www.greenmangaming.com/games/detail")) is null
+                && OfferStoreApps.ResolveAddress(Offer("Epic Games Store", "https://www.gamerpower.com/open/giveaway")) is null
+                && OfferStoreApps.ResolveAddress(Offer("Steam", "http://store.steampowered.com/sub/1")) is null
+                && OfferStoreApps.AppName("Epic Games Store") == "Epic Games" && OfferStoreApps.AppName("Humble") is null,
+            "Sin aplicación, o con un enlace que no es de la tienda o no es seguro, la oferta no se envía a ninguna aplicación");
+    }
+
+    // The screenshots of the game behind an offer: asked of Steam, kept on disk in Steam's order, and not asked again while they are fresh.
+    private static async Task CheckSteamOfferScreenshotsAsync(TemporaryLibrary library)
+    {
+        var picture = DetailPicture();
+        var requests = new List<string>();
+        var steamAnswers = false;
+        var picturesAreImages = true;
+        HttpClient NewClient() => new(new FakeHandler((request, _) =>
+        {
+            requests.Add(request.RequestUri!.ToString());
+            if (request.RequestUri.Host == "store.steampowered.com")
+            {
+                if (!steamAnswers) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { RequestMessage = request };
+                // the second picture is on a host that is not Steam's
+                var app = Regex.Match(request.RequestUri.Query, "appids=(\\d+)").Groups[1].Value;
+                var json = $"{{\"{app}\":{{\"success\":true,\"data\":{{\"screenshots\":["
+                    + "{\"id\":1,\"path_full\":\"https://shared.akamai.steamstatic.com/ss_1.jpg\"},"
+                    + "{\"id\":2,\"path_full\":\"https://evil.example.com/ss_2.jpg\"},"
+                    + "{\"id\":3,\"path_full\":\"https://cdn.akamai.steamstatic.com/ss_3.jpg\"}]}}}";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                    { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"), RequestMessage = request };
+            }
+            var content = new ByteArrayContent(picturesAreImages ? picture : [1, 2, 3, 4]);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content, RequestMessage = request };
+        }));
+        var root = Path.Combine(library.Root, "offer-screenshots-check");
+        using var first = NewClient();
+        using var service = new SteamOfferScreenshots(root, first);
+        var nothingKept = (await service.LoadAsync(42)).Count == 0 && service.GetCached(42).Count == 0;
+        steamAnswers = true;
+        var loaded = await service.LoadAsync(42);
+        var inOrder = loaded.Count == 2 && loaded.All(File.Exists) && Path.GetFileName(loaded[0]).StartsWith("00-1.", StringComparison.Ordinal)
+            && Path.GetFileName(loaded[1]).StartsWith("01-3.", StringComparison.Ordinal) && service.GetCached(42).SequenceEqual(loaded);
+        var onlySteam = requests.All(url => !url.Contains("evil.example.com", StringComparison.Ordinal));
+        Check(nothingKept && inOrder && onlySteam,
+            "Lo que falló no se recuerda; las capturas se guardan en el orden de Steam y solo de sus servidores: " + Flags(nothingKept, inOrder, onlySteam));
+        var asked = requests.Count;
+        using var second = NewClient();
+        using var again = new SteamOfferScreenshots(root, second);
+        var freshAsksNothing = (await again.LoadAsync(42)).SequenceEqual(loaded) && requests.Count == asked;
+        var cache = Path.Combine(root, "Cache", "OfferScreenshots");
+        File.SetLastWriteTimeUtc(Path.Combine(cache, "42", ".complete"), DateTime.UtcNow.AddDays(-31));
+        using var third = NewClient();
+        using var stale = new SteamOfferScreenshots(root, third);
+        var staleAsksTheList = (await stale.LoadAsync(42)).SequenceEqual(loaded) && requests.Count == asked + 1;
+        Check(freshAsksNothing && staleAsksTheList,
+            "Con las capturas al día no se pide nada a Steam; pasado un mes solo se consulta su lista: " + Flags(freshAsksNothing, staleAsksTheList));
+        picturesAreImages = false;
+        using var fourth = NewClient();
+        using var broken = new SteamOfferScreenshots(root, fourth);
+        Check((await broken.LoadAsync(43)).Count == 0 && !Directory.EnumerateFiles(Path.Combine(cache, "43")).Any(path => path.EndsWith(".part", StringComparison.Ordinal)),
+            "Un archivo que no es una imagen no se guarda ni deja restos");
+    }
+
+    // The offers of Console: the logo of the game in place of the title on the main screen, and the detail of an offer in the manner of
+    // the page of a game.
     private static async Task CheckConsoleOfferDetailAsync(TemporaryLibrary library, MainViewModel vm)
     {
+        var description = string.Join(" ", Enumerable.Range(1, 130).Select(number => "palabra" + number));
         vm.ApplyOffersFeed(new OfferFeedSnapshot([
-            DetailOffer("arena", "Detail Arena", "Steam", "SteamStore", "https://store.steampowered.com/app/1808500", "app", "1808500"),
+            DetailOffer("arena", "Detail Arena", "Steam", "SteamStore", "https://store.steampowered.com/app/1808500", "app", "1808500", description, DateTimeOffset.UtcNow.AddYears(-1)),
             DetailOffer("legends", "Detail Legends", "Steam", "SteamStore", "https://store.steampowered.com/app/1808501", "app", "1808501"),
+            DetailOffer("rivals", "Detail Rivals", "Steam", "SteamStore", "https://store.steampowered.com/app/1808502", "app", "1808502"),
             DetailOffer("quest", "Detail Quest", "Epic Games Store", "Fixture", "https://store.epicgames.com/en-US/p/detail-quest"),
             DetailOffer("nothing", "Unknown Thing", "Humble", "Fixture", "https://www.humblebundle.com/store/unknown-thing")],
-            DateTimeOffset.UtcNow, false, "Fixture"));
+            DateTimeOffset.UtcNow, true, "Fixture"));
         // Steam's search finds a game for every title but one, so no check reaches the network
         using var http = new HttpClient(new FakeHandler((request, _) =>
         {
@@ -74,6 +167,30 @@ internal static partial class Program
             await WaitUntilAsync(() => Task.FromResult(HomeRailField<object?>(window, "_loadingScreen") is null), TimeSpan.FromSeconds(30));
             await Task.Delay(800);
             typeof(ControllerWindow).GetField("_storeArtworkSearch", HomeRailFlags)!.SetValue(window, new SteamOfferArtworkSearch(library.Root, http));
+            // Steam's list of screenshots and the pictures come from the fake too: three of each app, always the same small picture
+            var shotRequests = new List<string>();
+            var picture = DetailPicture();
+            using var shotsHttp = new HttpClient(new FakeHandler((request, _) =>
+            {
+                shotRequests.Add(request.RequestUri!.Host);
+                if (request.RequestUri.Host == "store.steampowered.com")
+                {
+                    var app = Regex.Match(request.RequestUri.Query, "appids=(\\d+)").Groups[1].Value;
+                    var list = string.Join(",", Enumerable.Range(1, 3).Select(number =>
+                        $"{{\"id\":{number},\"path_full\":\"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{app}/ss_{number}.1920x1080.jpg\"}}"));
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent($"{{\"{app}\":{{\"success\":true,\"data\":{{\"screenshots\":[{list}]}}}}}}", System.Text.Encoding.UTF8, "application/json"),
+                        RequestMessage = request
+                    };
+                }
+                var content = new ByteArrayContent(picture);
+                content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content, RequestMessage = request };
+            }));
+            var screenshotsField = typeof(ControllerWindow).GetField("_storeScreenshots", HomeRailFlags)!;
+            ((IDisposable)screenshotsField.GetValue(window)!).Dispose();
+            screenshotsField.SetValue(window, new SteamOfferScreenshots(library.Root, shotsHttp));
             var logos = HomeRailField<Dictionary<string, ImageSource?>>(window, "_storeTitleLogos");
             var logo = DetailLogo();
             logos["1808500"] = logo; logos["777"] = logo;
@@ -82,12 +199,13 @@ internal static partial class Program
 
             typeof(ControllerWindow).GetMethod("Go", HomeRailFlags, null, [typeof(string)], null)!.Invoke(window, ["Ofertas"]);
             await WaitUntilAsync(() => Task.FromResult(HomeRailField<object?>(window, "_storeSnapshot") is not null
-                && HomeRailField<ControllerStoreItem[]>(window, "_storeItems").Length >= 4), TimeSpan.FromSeconds(30));
+                && HomeRailField<ControllerStoreItem[]>(window, "_storeItems").Length >= 5), TimeSpan.FromSeconds(30));
             await Task.Delay(600);
             window.UpdateLayout();
             var items = HomeRailField<ControllerStoreItem[]>(window, "_storeItems");
             ControllerStoreItem Item(string title) => items.First(item => item.Offer.Title == title);
             var preview = HomeRailField<StackPanel>(window, "_storePreviewInfo");
+            var input = typeof(ControllerWindow).GetMethod("Input", HomeRailFlags)!;
             Grid TitleSlot() => preview.Children.OfType<Grid>().First();
             bool ShowsLogo(Grid slot) => slot.Children.OfType<Image>().Any(image => image.Visibility == Visibility.Visible && image.Source is not null)
                 && slot.Children.OfType<TextBlock>().All(text => text.Visibility == Visibility.Collapsed);
@@ -111,7 +229,226 @@ internal static partial class Program
                 && await (Task<string?>)find.Invoke(window, [Item("Unknown Thing").Offer, CancellationToken.None])! is null;
             Check(textStays && appsFound, "Sin juego de Steam con su nombre el título sigue siendo el texto, y el juego tras una oferta es el que ella nombra o el de su nombre exacto: "
                 + Flags(textStays, appsFound));
+
+            // The detail: no store tabs, preview or notice about the catalog, and the art as on the lists.
+            var content = HomeRailField<StackPanel>(window, "_storeContent");
+            var notice = LocalizationService.Translate("Mostrando ofertas guardadas · comprueba el precio en la tienda.");
+            bool HasNotice() => ControllerDescendants(content).OfType<TextBlock>().Any(text => text.Text == notice);
+            var listNotice = HasNotice();
+            var open = typeof(ControllerWindow).GetMethod("OpenControllerStoreDetail", HomeRailFlags)!;
+            open.Invoke(window, [Item("Detail Arena")]);
+            await Task.Delay(700);
+            window.UpdateLayout();
+            var toolbar = HomeRailField<Grid>(window, "_storeToolbar");
+            var backdrop = HomeRailField<Image>(window, "_storeBackdropA");
+            var surface = HomeRailField<Grid>(window, "_storeBackgroundSurface");
+            var layout = toolbar.Visibility == Visibility.Collapsed && preview.Visibility == Visibility.Collapsed
+                && backdrop.Stretch == Stretch.Uniform && backdrop.HorizontalAlignment == HorizontalAlignment.Right
+                && backdrop.VerticalAlignment == VerticalAlignment.Top && backdrop.OpacityMask is not null && HomeRailField<bool>(window, "_storeDetailLayout");
+            var detailNotice = HasNotice();
+            Check(listNotice && !detailNotice && layout,
+                "La lista avisa de que muestra ofertas guardadas; el detalle no lo repite, quita las pestañas y la vista previa y deja el arte como en las listas: "
+                + Flags(listNotice, !detailNotice, layout));
+
+            // The actions: the store (when its application is installed), the browsers and following, with the two last as an icon only.
+            var actions = HomeRailField<List<Button>>(window, "_storeDetailActions");
+            var steamInstalled = OfferStoreApps.IsInstalled("steam://store/1");
+            var expectedTags = (steamInstalled ? new[] { "store:detail:app" } : [])
+                .Concat(["store:detail:browser", "store:detail:external", "store:detail:track"]).ToArray();
+            Button Action(string tag) => actions.First(button => Equals(button.Tag, tag));
+            var tagsOk = actions.Select(button => (string)button.Tag!).SequenceEqual(expectedTags);
+            var firstFocus = Equals(System.Windows.Input.Keyboard.FocusedElement is Button focusedAction ? focusedAction.Tag : null, expectedTags[0]);
+            var noLibrary = ControllerDescendants(content).OfType<Button>().All(button => !Equals(button.Tag, "store:detail:library"));
+            Check(tagsOk && firstFocus && noLibrary,
+                "Las acciones son la tienda (si su aplicación está instalada), el navegador de Console, el del sistema y el seguimiento; el foco empieza en la primera y no hay ficha de biblioteca: "
+                + Flags(tagsOk, firstFocus, noLibrary) + " " + string.Join(",", actions.Select(button => button.Tag)));
+            bool IconOnly(Button button) => button.Content is Border { Child: System.Windows.Shapes.Path } && button.Width == 58 && button.Height == 58
+                && ReferenceEquals(button.Style, window.FindResource("ConsoleHomeFavoriteButton")) && AutomationPropertiesName(button).Length > 0;
+            var consoleFocus = HomeRailField<Border>(window, "_consoleFocus");
+            Action("store:detail:external").Focus();
+            await Task.Delay(300);
+            var externalRound = consoleFocus.CornerRadius.TopLeft >= 1000;
+            Action("store:detail:track").Focus();
+            await Task.Delay(300);
+            var followRound = consoleFocus.CornerRadius.TopLeft >= 1000;
+            actions[0].Focus();
+            await Task.Delay(100);
+            var iconOnly = IconOnly(Action("store:detail:external")) && IconOnly(Action("store:detail:track"));
+            Check(iconOnly && externalRound && followRound,
+                "El navegador del sistema y el seguimiento son solo icono, sin fondo, con su nombre y con selector circular: " + Flags(iconOnly, externalRound, followRound));
+
+            // The price first, then the discount and the old price; «Compatible con mando» is a mark like «En tu biblioteca».
+            var priceLine = ControllerDescendants(content).OfType<WrapPanel>()
+                .First(panel => panel.Children.OfType<TextBlock>().Any(text => text.TextDecorations == TextDecorations.Strikethrough));
+            var priceOrder = priceLine.Children.Count >= 3 && priceLine.Children[0] is TextBlock { TextDecorations.Count: 0 } firstPrice
+                && firstPrice.Text == Item("Detail Arena").Offer.CardPriceLabel && priceLine.Children[1] is Border
+                && priceLine.Children[2] is TextBlock { TextDecorations: var decorations } && decorations == TextDecorations.Strikethrough;
+            string Badge(UIElement element) => ControllerDescendants((DependencyObject)element).OfType<TextBlock>().FirstOrDefault()?.Text ?? "";
+            var marks = priceLine.Children.OfType<Border>().Skip(1).Select(Badge).ToArray();
+            var marksOk = marks.SequenceEqual([LocalizationService.Translate("En tu biblioteca"), LocalizationService.Translate("Compatible con mando")]);
+            var shortSupport = !ControllerDescendants(content).OfType<TextBlock>().Any(text => text.Text.Contains("soporte", StringComparison.OrdinalIgnoreCase)
+                || text.Text.Contains("support verified", StringComparison.OrdinalIgnoreCase));
+            Check(priceOrder && marksOk && shortSupport,
+                "El precio actual va primero, luego el descuento y el precio anterior, y la compatibilidad con mando es una marca corta: "
+                + Flags(priceOrder, marksOk, shortSupport) + " " + string.Join(" | ", marks));
+
+            // The title is the logo of the game, the description shows five lines, and more offers of the store are under the detail.
+            var logoShown = ShowsLogo(ControllerDescendants(content).OfType<Grid>().First(grid => grid.Children.OfType<Image>().Any(image => image.Source == logo)));
+            var descriptionScroll = HomeRailField<ScrollViewer?>(window, "_gameDescriptionScroll")!;
+            var line = Math.Ceiling(((TextBlock)descriptionScroll.Content).FontSize * ((TextBlock)descriptionScroll.Content).FontFamily.LineSpacing);
+            var fiveLines = descriptionScroll.ActualHeight <= line * 5 + .5 && descriptionScroll.ScrollableHeight > line * 3 && !descriptionScroll.Focusable;
+            List<FrameworkElement> BandItems(string key) => HomeRailField<System.Collections.IList>(window, "_storeDetailBands").Cast<object>()
+                .Where(band => (string)band.GetType().GetProperty("Key")!.GetValue(band)! == key)
+                .SelectMany(band => ((System.Collections.IEnumerable)band.GetType().GetProperty("Items")!.GetValue(band)!).Cast<FrameworkElement>()).ToList();
+            var cards = BandItems("more");
+            var moreOk = cards.Count == 2 && cards.All(card => items.First(entry => entry.OfferKey == (string)card.Tag!).Offer.Store == "Steam"
+                && (string)card.Tag! != Item("Detail Arena").OfferKey);
+            Check(logoShown && fiveLines && moreOk,
+                "El detalle muestra el logo del juego, la descripción en cinco líneas y más ofertas de la misma tienda: " + Flags(logoShown, fiveLines, moreOk));
+
+            // The screenshots of the game: asked of Steam once, kept on disk, and shown as a band under the description.
+            await WaitUntilAsync(() => Task.FromResult(BandItems("screenshots").Count == 3), TimeSpan.FromSeconds(10));
+            var shots = BandItems("screenshots");
+            string ShotPath(FrameworkElement card) => (string)card.Tag!.GetType().GetProperty("Path")!.GetValue(card.Tag)!;
+            var stored = Path.Combine(library.Root, "Cache", "OfferScreenshots", "1808500");
+            var shotsOk = shots.Count == 3 && shots.All(card => card is Border { Focusable: true, Child: Image } && card.Tag?.GetType().Name == "ConsoleViewerPicture"
+                && File.Exists(ShotPath(card)) && Path.GetDirectoryName(ShotPath(card)) == stored);
+            var shotsHeading = ControllerDescendants(content).OfType<TextBlock>().Any(text => text.Text == LocalizationService.Translate("Capturas"));
+            var askedOnce = shotRequests.Count(host => host == "store.steampowered.com") == 1 && shotRequests.Count(host => host != "store.steampowered.com") == 3;
+            Check(shotsOk && shotsHeading && askedOnce,
+                "El detalle muestra, bajo la descripción, las capturas del juego de Steam, guardadas en disco y pedidas una vez: " + Flags(shotsOk, shotsHeading, askedOnce));
+
+            // Moving through the detail: along a row, down to the screenshots and to more offers of the store (the page glides with the
+            // focus), and back up, remembering the picture, to the actions and from them to the navigation.
+            FrameworkElement Focused() => (FrameworkElement)System.Windows.Input.Keyboard.FocusedElement;
+            var scroller = HomeRailField<ScrollViewer>(window, "_storeScroller");
+            input.Invoke(window, [ControllerAction.Right]);
+            var toNextAction = Equals(Focused().Tag, expectedTags[1]);
+            input.Invoke(window, [ControllerAction.Down]);
+            await Task.Delay(200);
+            var toShots = ReferenceEquals(Focused(), shots[0]);
+            input.Invoke(window, [ControllerAction.Right]);
+            var alongShots = ReferenceEquals(Focused(), shots[1]);
+            input.Invoke(window, [ControllerAction.Down]);
+            await Task.Delay(500);
+            var toMore = cards.Contains(Focused());
+            var glided = scroller.VerticalOffset > 50;
+            input.Invoke(window, [ControllerAction.Right]);
+            var alongMore = cards.IndexOf(Focused()) == 1;
+            Check(toNextAction && toShots && alongShots && toMore && glided && alongMore,
+                "Izquierda y derecha recorren cada fila, abajo pasa de las acciones a las capturas y a las ofertas de la tienda, y el detalle se desplaza con el foco: "
+                + Flags(toNextAction, toShots, alongShots, toMore, glided, alongMore));
+            input.Invoke(window, [ControllerAction.Up]);
+            await Task.Delay(300);
+            var backToShot = ReferenceEquals(Focused(), shots[1]);
+            input.Invoke(window, [ControllerAction.Up]);
+            await Task.Delay(500);
+            var backToActions = Focused() is Button upAction && actions.Contains(upAction);
+            var backAtTop = scroller.VerticalOffset < 5;
+            input.Invoke(window, [ControllerAction.Up]);
+            var toNavigation = Equals(Focused(), HomeRailField<Dictionary<string, Button>>(window, "_navButtons")["Ofertas"]);
+            Check(backToShot && backToActions && backAtTop && toNavigation,
+                "Arriba vuelve fila a fila, a la captura que se tenía, la primera pantalla recupera su sitio y desde las acciones se llega a la navegación: "
+                + Flags(backToShot, backToActions, backAtTop, toNavigation));
+
+            // Accept on a screenshot opens the viewer on its stored file; Back closes it and the focus returns to the thumbnail.
+            shots[0].Focus();
+            input.Invoke(window, [ControllerAction.Confirm]);
+            await Task.Delay(500);
+            var viewerOpened = HomeRailField<object?>(window, "_viewerOverlay") is not null;
+            input.Invoke(window, [ControllerAction.Back]);
+            await Task.Delay(700);
+            var viewerClosed = HomeRailField<object?>(window, "_viewerOverlay") is null && ReferenceEquals(Focused(), shots[0]);
+            Check(viewerOpened && viewerClosed, "Aceptar una captura abre el visor y Volver lo cierra devolviendo el foco a la miniatura: " + Flags(viewerOpened, viewerClosed));
+
+            // Following the offer: the plus becomes a tick, the price line says so, and the action offers to undo it.
+            string FollowIcon() => ((System.Windows.Shapes.Path)((Border)Action("store:detail:track").Content).Child).Data.ToString();
+            var plus = FollowIcon();
+            var followName = AutomationPropertiesName(Action("store:detail:track"));
+            var followed = LocalizationService.Translate("En seguimiento");
+            bool FollowHasFocus() => System.Windows.Input.Keyboard.FocusedElement is Button { Tag: "store:detail:track" } focusedFollow && actions.Contains(focusedFollow);
+            Action("store:detail:track").Focus();
+            await Task.Delay(100);
+            Action("store:detail:track").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await WaitUntilAsync(() => Task.FromResult(HomeRailField<ControllerStoreItem?>(window, "_storeSelectedItem")?.IsTracked == true), TimeSpan.FromSeconds(10));
+            // the detail is drawn again once the catalog has been read again; the focus stays on the action
+            await Task.Delay(1500);
+            var nowFollowing = FollowIcon() != plus && AutomationPropertiesName(Action("store:detail:track")) != followName
+                && ControllerDescendants(content).OfType<TextBlock>().Any(text => text.Text == followed);
+            var followFocus = FollowHasFocus();
+            var followTranslated = LocalizationService.CurrentCode != "en-US" || followed == "Following";
+            Check(nowFollowing && followFocus && followTranslated,
+                "Seguir la oferta cambia el más por una marca, lo dice la línea del precio (traducida), la acción pasa a dejar de seguirla y el foco se queda en ella: "
+                + Flags(nowFollowing, followFocus, followTranslated));
+            Action("store:detail:track").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await WaitUntilAsync(() => Task.FromResult(HomeRailField<ControllerStoreItem?>(window, "_storeSelectedItem")?.IsTracked == false), TimeSpan.FromSeconds(10));
+            await Task.Delay(1500);
+            Check(FollowIcon() == plus && AutomationPropertiesName(Action("store:detail:track")) == followName && FollowHasFocus(),
+                "Dejar de seguir la oferta devuelve el más y el foco se queda en la acción");
+
+            // The trailer takes the place of the art, between the art and the shading, fades into the dark at its foot with the same mask
+            // as the art, and fades in once it shows a picture.
+            var trailer = new Border { Background = Brushes.DarkSlateBlue };
+            typeof(ControllerWindow).GetMethod("AttachTrailerBackground", HomeRailFlags)!.Invoke(window, [trailer]);
+            var trailerAt = surface.Children.IndexOf(trailer);
+            var placed = trailerAt > surface.Children.IndexOf(backdrop) && surface.Children.Cast<UIElement>().Skip(trailerAt + 1).OfType<Border>().Count() >= 2;
+            var masked = trailer.OpacityMask is not null && ReferenceEquals(trailer.OpacityMask, backdrop.OpacityMask);
+            var fadesIn = true;
+            if (trailer.Opacity == 0)
+            {
+                typeof(ControllerWindow).GetMethod("HomeTrailerPreviewVisibilityChanged", HomeRailFlags)!.Invoke(window, [true]);
+                await Task.Delay(100);
+                fadesIn = trailer.HasAnimatedProperties;
+            }
+            typeof(ControllerWindow).GetMethod("DetachTrailerBackground", HomeRailFlags)!.Invoke(window, [trailer]);
+            var gone = !surface.Children.Contains(trailer);
+            Check(placed && masked && fadesIn && gone,
+                "El tráiler se pone sobre el arte y bajo el oscurecido, se difumina por abajo como el arte, aparece con un fundido y al terminar sale del fondo: "
+                + Flags(placed, masked, fadesIn, gone));
+
+            // With the pictures turned off in the Media settings Steam is not asked for screenshots, and the stored ones show without it.
+            await vm.MediaPolicy.SetCategoryAsync(MediaContentCategory.Images, MediaContentPolicy.Disabled, vm.MediaJobs);
+            var requestsBefore = shotRequests.Count;
+            open.Invoke(window, [Item("Detail Legends")]);
+            await Task.Delay(1500);
+            var policyHolds = shotRequests.Count == requestsBefore && BandItems("screenshots").Count == 0;
+            await vm.MediaPolicy.ResetAsync(vm.MediaJobs);
+            open.Invoke(window, [Item("Detail Arena")]);
+            await Task.Delay(1200);
+            var storedShown = BandItems("screenshots").Count == 3 && shotRequests.Count == requestsBefore;
+            Check(policyHolds && storedShown,
+                "Con las imágenes desactivadas en Medios no se piden capturas a Steam, y las guardadas se muestran sin acceder a la red: " + Flags(policyHolds, storedShown));
+
+            // An offer of another store shows the screenshots of the Steam game that has its name; without that game there is no band.
+            open.Invoke(window, [Item("Detail Quest")]);
+            await WaitUntilAsync(() => Task.FromResult(BandItems("screenshots").Count == 3), TimeSpan.FromSeconds(10));
+            var otherStoreShots = BandItems("screenshots").Count == 3 && Directory.Exists(Path.Combine(library.Root, "Cache", "OfferScreenshots", "777"));
+            open.Invoke(window, [Item("Unknown Thing")]);
+            await Task.Delay(1500);
+            var noGameNoBand = BandItems("screenshots").Count == 0;
+            open.Invoke(window, [Item("Detail Arena")]);
+            await Task.Delay(1200);
+            Check(otherStoreShots && noGameNoBand,
+                "Una oferta de otra tienda muestra las capturas del juego de Steam que tiene su nombre, y sin ese juego no hay banda: " + Flags(otherStoreShots, noGameNoBand));
+
+            // Another offer of the row opens its own detail; Back returns to the list with everything as it was.
+            var moreCards = BandItems("more");
+            var chosenKey = (string)moreCards[0].Tag!;
+            moreCards[0].Focus();
+            input.Invoke(window, [ControllerAction.Confirm]);
+            await Task.Delay(700);
+            var opensItsOwn = HomeRailField<ControllerStoreItem?>(window, "_storeSelectedItem")?.OfferKey == chosenKey && chosenKey != Item("Detail Arena").OfferKey;
+            input.Invoke(window, [ControllerAction.Back]);
+            await Task.Delay(700);
+            window.UpdateLayout();
+            var listRestored = HomeRailField<object>(window, "_storeRoute").ToString() == "Browse" && toolbar.Visibility == Visibility.Visible
+                && preview.Visibility == Visibility.Visible && HasNotice() && backdrop.Stretch == Stretch.Uniform && backdrop.OpacityMask is not null
+                && HomeRailField<List<Button>>(window, "_storeDetailActions").Count == 0;
+            Check(opensItsOwn && listRestored,
+                "Aceptar una oferta de la fila abre su detalle y Volver deja la lista como estaba, con sus pestañas, su vista previa y su aviso: " + Flags(opensItsOwn, listRestored));
         }
         finally { window.Close(); }
     }
+
+    private static string AutomationPropertiesName(DependencyObject element) => System.Windows.Automation.AutomationProperties.GetName(element) ?? "";
 }

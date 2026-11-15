@@ -103,7 +103,12 @@ public sealed partial class ControllerWindow
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException) { }
     }
 
-    private Border CreateGameScreenshotCard(Game game, GameMediaEntry entry, ImageSource source, string path, int index)
+    private Border CreateGameScreenshotCard(Game game, GameMediaEntry entry, ImageSource source, string path, int index) =>
+        CreateScreenshotCard(source, path, entry.Link.Provider + " · " + game.Title, index);
+
+    // A thumbnail of a row of pictures (the page of a game, the detail of an offer): Accept, or a click, opens the viewer on the
+    // stored file.
+    private Border CreateScreenshotCard(ImageSource source, string path, string description, int index)
     {
         var image = new System.Windows.Controls.Image { Source = source, Stretch = Stretch.Uniform, IsHitTestVisible = false };
         var card = new Border
@@ -112,7 +117,6 @@ public sealed partial class ControllerWindow
             Background = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)), Focusable = true, Child = image
         };
         KeyboardNavigation.SetIsTabStop(card, true);
-        var description = entry.Link.Provider + " · " + game.Title;
         AutomationProperties.SetName(card, description);
         card.Tag = new ConsoleViewerPicture(path, description);
         card.PreviewMouseDown += (_, _) => card.Focus();

@@ -124,6 +124,11 @@ public sealed partial class ControllerWindow
             BringGamePageIntoView(target);
             return;
         }
+        if (_modal is null && OfferDetailActive)
+        {
+            BringStoreDetailIntoView(target);
+            return;
+        }
         if (_screen == "Ofertas" && (target is not Button offerCard || !_storeCarouselContexts.ContainsKey(offerCard)))
             CancelOfferScroll(_storeScroller);
         if (_modal is null && _screen == "Ofertas" && target is Button card
@@ -345,6 +350,7 @@ public sealed partial class ControllerWindow
         if (ReferenceEquals(target, _focusSizeSnapTarget)) _focusSizeSnapTarget = null;
         var rect = GetConsoleFocusBounds(target);
         _consoleFocus.CornerRadius = (string.Equals(target.Tag as string, "console-home-favorite", StringComparison.Ordinal)
+            || target.Tag is "store:detail:external" or "store:detail:track"
             || target.Tag is string profileActionTag && (profileActionTag.StartsWith("console-profile-action:", StringComparison.Ordinal)
                 || profileActionTag.StartsWith("quick-profile-", StringComparison.Ordinal) || profileActionTag == "console-avatar-choice"))
             ? new CornerRadius(10000)

@@ -81,6 +81,8 @@ internal static partial class Program
             await CheckConsoleHomeRailAsync(library, vm);
             CheckGameOfferSimilarity();
             await CheckConsoleGamePageAsync(library, vm);
+            CheckOfferStoreApps();
+            await CheckSteamOfferScreenshotsAsync(library);
             await CheckConsoleOfferDetailAsync(library, vm);
             return;
         }

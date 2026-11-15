@@ -21,6 +21,8 @@ public sealed partial class ControllerWindow
     {
         if (_detail is not null && _detailTrailerHost is not null)
             _detailTrailerHost.Child = surface;
+        else if (OfferDetailActive)
+            AttachStoreTrailerSurface(surface);
         else
             _root.Children.Insert(_root.Children.IndexOf(_scrim), surface);
     }
@@ -28,7 +30,9 @@ public sealed partial class ControllerWindow
     internal void DetachTrailerBackground(UIElement surface)
     {
         if (surface is FrameworkElement { Parent: Border host } && ReferenceEquals(host.Child, surface)) host.Child = null;
+        else if (surface is FrameworkElement { Parent: Panel panel }) panel.Children.Remove(surface);
         else _root.Children.Remove(surface);
+        if (ReferenceEquals(_storeTrailerSurface, surface)) _storeTrailerSurface = null;
     }
 
     private void InitializeSteamTrailerPreview() => _steamTrailerPreviewTimer.Tick += SteamTrailerPreviewTimer_Tick;
