@@ -41,7 +41,7 @@ public sealed partial class ControllerWindow
 
     private void CancelGamePageWork()
     {
-        _gameTrailerTimer.Stop();
+        StopGameTrailerTimers();
         var cancellation = _gamePageCancellation;
         _gamePageCancellation = null;
         try { cancellation?.Cancel(); } catch (ObjectDisposedException) { }
@@ -220,7 +220,7 @@ public sealed partial class ControllerWindow
             RenderTransformOrigin = new Point(0, 0), RenderTransform = new ScaleTransform(.96, .96)
         };
         slot.Children.Add(host);
-        _gameSlot = slot; _gameIdentity = identity; _detailTrailerHost = host; _gameVideoHeight = videoHeight;
+        _gameSlot = slot; _gameIdentity = identity; _detailTrailerHost = host; _gameVideoHeight = videoHeight; _gameIdentityHeight = identityHeight;
         hero.Children.Add(slot);
 
         // Who made it and where it lives; the title joins them once the trailer has replaced it.

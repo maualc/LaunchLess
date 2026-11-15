@@ -605,15 +605,17 @@ public sealed class VideoPlayerWindow : Window
     }
 
     // A trailer that plays as Console's background must not leave its last frame there: it fades out over the game's own
-    // background and the window releases itself (closing it takes the surface out of Console). Only that background does this;
-    // a trailer in the game page's box (its parent is a Border, not a Panel) keeps its ended state like any player.
+    // background and the window releases itself (closing it takes the surface out of Console). A trailer in the game page's
+    // box (its parent is a Border, not a Panel) is not faded here: the page puts its title back and then closes the window.
     private void EndEmbeddedPreview()
     {
         if (!_embeddedPreview || _disposed || _previewEnding) return;
         _previewEndWatch.Stop();
         if (_backgroundSurface is not { Parent: Panel } surface)
         {
-            TrailerPreviewLog.Write($"end: not a background surface (parent {_backgroundSurface?.Parent?.GetType().Name ?? "none"}), kept as is");
+            _previewEnding = true;
+            TrailerPreviewLog.Write($"end: in a box (parent {_backgroundSurface?.Parent?.GetType().Name ?? "none"}), handed to the page");
+            PreviewEnded?.Invoke(this, EventArgs.Empty);
             return;
         }
         _previewEnding = true;

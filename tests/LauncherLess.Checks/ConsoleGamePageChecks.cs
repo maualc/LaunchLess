@@ -233,6 +233,30 @@ internal static partial class Program
                 && host.Opacity == 1 && identity.Visibility == Visibility.Collapsed,
                 "El tráiler sustituye al título en la esquina y la ficha le hace sitio");
 
+            // When the trailer is over the title comes back with its animation, and some time later the trailer is asked for again.
+            var metaTitle = HomeRailField<TextBlock>(window, "_gameMetaTitle");
+            typeof(ControllerWindow).GetMethod("HomeTrailerPreviewVisibilityChanged", HomeRailFlags)!.Invoke(window, [false]);
+            await Task.Delay(120);
+            Check(slot.HasAnimatedProperties && host.HasAnimatedProperties && identity.Visibility == Visibility.Visible && identity.Opacity < 1,
+                "Al acabar el tráiler empieza la transición de vuelta al título");
+            await Task.Delay(700);
+            window.UpdateLayout();
+            Check(Math.Abs(slot.Height - identityHeight) < .5 && identity.Visibility == Visibility.Visible && identity.Opacity == 1
+                && host.Opacity == 0 && metaTitle.Visibility == Visibility.Collapsed && !HomeRailField<bool>(window, "_gameTrailerRevealed"),
+                "Al acabar el tráiler vuelve el título y la ficha recupera su altura");
+            var replayTimer = HomeRailField<System.Windows.Threading.DispatcherTimer>(window, "_gameTrailerReplayTimer");
+            Check(replayTimer.IsEnabled && replayTimer.Interval == TimeSpan.FromSeconds(30),
+                "Treinta segundos después de volver el título se pide el tráiler otra vez");
+            var previewGeneration = HomeRailField<int>(window, "_steamTrailerPreviewGeneration");
+            typeof(ControllerWindow).GetMethod("ReplayGameTrailer", HomeRailFlags)!.Invoke(window, null);
+            Check(HomeRailField<int>(window, "_steamTrailerPreviewGeneration") > previewGeneration && !replayTimer.IsEnabled,
+                "Pasado ese tiempo se vuelve a pedir el tráiler del juego");
+            typeof(ControllerWindow).GetMethod("NoteGameTrailerReady", HomeRailFlags)!.Invoke(window, [true]);
+            await Task.Delay(700);
+            window.UpdateLayout();
+            Check(host.Opacity == 1 && identity.Visibility == Visibility.Collapsed && Math.Abs(slot.Height - HomeRailField<double>(window, "_gameVideoHeight")) < .5,
+                "El tráiler vuelve a sustituir al título cuando tiene imagen");
+
             // The options of the game open over the page, from its button or from the menu button.
             input.Invoke(window, [ControllerAction.Menu]);
             await Task.Delay(400);
