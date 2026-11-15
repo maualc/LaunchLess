@@ -51,6 +51,7 @@ public sealed partial class ControllerWindow
         _gameSlot = null;
         _gameIdentity = null;
         _gameMetaTitle = null;
+        _gameDescriptionScroll = null;
         _detailTrailerHost = null;
         _gameTrailerReady = false;
         _gameTrailerDelayElapsed = false;
@@ -325,23 +326,98 @@ public sealed partial class ControllerWindow
         hero.Children.Add(genres);
 
         var description = GameText(LocalizationService.Translate("Cargando descripción…"), 18);
-        description.TextTrimming = TextTrimming.CharacterEllipsis;
-        description.MaxHeight = 108;
-        description.Margin = new Thickness(2, 8, 0, 0);
-        hero.Children.Add(description);
-        Button? fullDescription = null;
-        fullDescription = Button("Ver descripción", () => ShowFullDescription(game.Title, description.Text));
-        StyleGamePageButton(fullDescription, primary: false);
-        fullDescription.Margin = new Thickness(0, 12, 0, 0);
-        fullDescription.Visibility = Visibility.Collapsed;
-        fullDescription.HorizontalAlignment = HorizontalAlignment.Left;
-        hero.Children.Add(fullDescription);
-        var descriptionBand = new GameBand("description", description);
-        descriptionBand.Items.Add(fullDescription);
-        _gameBands.Add(descriptionBand);
+        hero.Children.Add(CreateGameDescription(description));
 
-        _ = LoadGamePageMetadataAsync(game.Id, company, release, genres, description, fullDescription, generation, current);
+        _ = LoadGamePageMetadataAsync(game.Id, company, release, genres, description, generation, current);
         return hero;
+    }
+
+    private const int GameDescriptionLines = 5;
+    private const double GameDescriptionStickSpeed = 520; // pixels a second with the stick pushed all the way
+
+    private ScrollViewer? _gameDescriptionScroll;
+    private DateTime _gameStickSampleUtc;
+
+    // The description shows five lines at most. A longer one scrolls inside its box with the right stick or the mouse wheel,
+    // and never takes the focus: Up and Down keep moving through the page, so a long text does not hold back the bands below
+    // it. A fade at the cut edge says there is more.
+    private ScrollViewer CreateGameDescription(TextBlock description)
+    {
+        var text = new ScrollViewer
+        {
+            Content = description, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = false, Focusable = false, IsTabStop = false,
+            PanningMode = PanningMode.VerticalOnly, Margin = new Thickness(2, 8, 0, 0)
+        };
+        AutomationProperties.SetName(text, LocalizationService.Translate("Descripción"));
+        _gameDescriptionScroll = text;
+        (bool Top, bool Bottom, double Height) fade = default;
+        void Refresh()
+        {
+            text.MaxHeight = Math.Ceiling(description.FontSize * description.FontFamily.LineSpacing) * GameDescriptionLines;
+            var state = (Top: text.VerticalOffset > 1, Bottom: text.VerticalOffset < text.ScrollableHeight - 1, Height: text.ActualHeight);
+            if (state == fade) return;
+            fade = state;
+            if (state.Height < 40 || !state.Top && !state.Bottom) { text.OpacityMask = null; return; }
+            var edge = Math.Min(28, state.Height / 3) / state.Height;
+            var mask = new LinearGradientBrush { MappingMode = BrushMappingMode.Absolute, StartPoint = new Point(0, 0), EndPoint = new Point(0, state.Height) };
+            mask.GradientStops.Add(new GradientStop(Color.FromArgb(state.Top ? (byte)0 : (byte)255, 0, 0, 0), 0));
+            mask.GradientStops.Add(new GradientStop(Colors.Black, edge));
+            mask.GradientStops.Add(new GradientStop(Colors.Black, 1 - edge));
+            mask.GradientStops.Add(new GradientStop(Color.FromArgb(state.Bottom ? (byte)0 : (byte)255, 0, 0, 0), 1));
+            mask.Freeze();
+            text.OpacityMask = mask;
+        }
+        description.SizeChanged += (_, _) => Refresh();
+        text.ScrollChanged += (_, _) => Refresh();
+        // The wheel scrolls the text, two lines a notch, while it can and the page when it cannot (or has reached the end).
+        text.PreviewMouseWheel += (_, e) =>
+        {
+            var line = Math.Ceiling(description.FontSize * description.FontFamily.LineSpacing);
+            if (!ScrollGameDescription(-e.Delta / 120d * line * 2))
+                _bodyScroll.ScrollToVerticalOffset(_bodyScroll.VerticalOffset - e.Delta);
+            e.Handled = true;
+        };
+        return text;
+    }
+
+    // Moves the text of the description; false when it is already at that end (or has nothing to scroll to).
+    private bool ScrollGameDescription(double pixels)
+    {
+        if (_gameDescriptionScroll is not { } text) return false;
+        var target = Math.Clamp(text.VerticalOffset + pixels, 0, text.ScrollableHeight);
+        if (Math.Abs(target - text.VerticalOffset) < .01) return false;
+        text.ScrollToVerticalOffset(target);
+        return true;
+    }
+
+    // The right stick scrolls the description while it is on the screen, wherever the focus is.
+    private void ControllerGamePageSampled(ControllerSample sample)
+    {
+        var now = DateTime.UtcNow;
+        if (_closed || !IsVisible || !IsActive || !GamePageActive || _modal is not null || _gameDescriptionScroll is not { ScrollableHeight: > 1 } text)
+        {
+            _gameStickSampleUtc = default;
+            return;
+        }
+        var elapsed = _gameStickSampleUtc == default ? 1d / 60 : Math.Clamp((now - _gameStickSampleUtc).TotalSeconds, .001, .08);
+        _gameStickSampleUtc = now;
+        var axis = BrowserAxis(sample.RightY);
+        if (axis != 0 && IsGameDescriptionInView(text)) ScrollGameDescription(axis * GameDescriptionStickSpeed * elapsed);
+    }
+
+    // Once the page has glided down to a band, the description is out of sight and the stick leaves it alone.
+    private bool IsGameDescriptionInView(ScrollViewer text)
+    {
+        var viewport = Descendants(_bodyScroll).OfType<ScrollContentPresenter>().FirstOrDefault(item => item.IsVisible);
+        if (!text.IsVisible || text.ActualHeight < 1 || viewport is null || viewport.ActualHeight <= 0) return false;
+        try
+        {
+            var bounds = text.TransformToAncestor(viewport).TransformBounds(new Rect(text.RenderSize));
+            var visible = Rect.Intersect(bounds, new Rect(0, 0, viewport.ActualWidth, viewport.ActualHeight));
+            return !visible.IsEmpty && visible.Height > bounds.Height * .6;
+        }
+        catch (InvalidOperationException) { return false; }
     }
 
     // The stores the game is in, with their marks.
@@ -360,7 +436,7 @@ public sealed partial class ControllerWindow
     }
 
     private async Task LoadGamePageMetadataAsync(long gameId, TextBlock company, TextBlock release, WrapPanel genres,
-        TextBlock description, Button fullDescription, int generation, Func<bool> current)
+        TextBlock description, int generation, Func<bool> current)
     {
         try
         {
@@ -368,7 +444,6 @@ public sealed partial class ControllerWindow
             if (!current()) return;
             var value = metadata.GetDisplayValue(GameMetadataField.Description);
             description.Text = value.Length > 0 ? value : LocalizationService.Translate("Descripción no disponible.");
-            fullDescription.Visibility = value.Length > 160 ? Visibility.Visible : Visibility.Collapsed;
             var companies = new[] { metadata.GetDisplayValue(GameMetadataField.Developers), metadata.GetDisplayValue(GameMetadataField.Publishers) }
                 .Where(item => !string.IsNullOrWhiteSpace(item)).Distinct(StringComparer.CurrentCultureIgnoreCase);
             company.Text = string.Join(" · ", companies);
@@ -478,7 +553,7 @@ public sealed partial class ControllerWindow
             else if (bounds.Right + margin > target + scroller.ViewportWidth) target = bounds.Right + margin - scroller.ViewportWidth;
             AnimateOfferScroll(scroller, Math.Max(0, target), horizontal: true);
         }
-        var first = band.Key is "actions" or "description";
+        var first = band.Key == "actions";
         var top = first ? 0 : band.Anchor.TransformToAncestor(page).Transform(new Point()).Y - 16;
         AnimateOfferScroll(_bodyScroll, Math.Max(0, top), horizontal: false);
     }

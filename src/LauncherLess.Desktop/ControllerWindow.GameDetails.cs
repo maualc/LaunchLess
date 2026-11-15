@@ -449,17 +449,6 @@ public sealed partial class ControllerWindow
         }
     }
 
-    private void ShowFullDescription(string title, string description)
-    {
-        var panel = new StackPanel();
-        panel.Children.Add(RawText(title + " · " + LocalizationService.Translate("Descripción"), 30));
-        panel.Children.Add(new TextBlock { Text = description, FontSize = 22, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 20) });
-        panel.Children.Add(Button("Volver a la ficha", Dismiss));
-        ShowModal(panel);
-        if (_modal is Border modalSurface)
-            LauncherLess.Desktop.Presentation.ConsoleComponents.StyleDetailSurface(modalSurface, UsesModernConsolePresentation);
-    }
-
     private async Task RefreshDetailActionAsync(Game game, GameCopy copy, int generation)
     {
         var capability = _gameInstall.GetActionCapability(copy);

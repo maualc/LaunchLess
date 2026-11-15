@@ -87,7 +87,7 @@ internal static partial class Program
             window.UpdateLayout();
             var bands = HomeRailField<System.Collections.IList>(window, "_gameBands");
             string[] BandKeys() => bands.Cast<object>().Select(band => (string)band.GetType().GetProperty("Key")!.GetValue(band)!).ToArray();
-            Check(BandKeys().SequenceEqual(["actions", "description", "screenshots", "progress", "library", "offers"]),
+            Check(BandKeys().SequenceEqual(["actions", "screenshots", "progress", "library", "offers"]),
                 "La ficha tiene su primera pantalla y las bandas de capturas, logros, parecidos y ofertas: " + string.Join(",", BandKeys()));
             Check(HomeRailField<Grid>(window, "_gamePageScrim").Visibility == Visibility.Visible
                 && HomeRailField<Image>(window, "_background").Visibility == Visibility.Visible,
@@ -100,7 +100,7 @@ internal static partial class Program
             Check(HomeRailField<Border?>(window, "_detailTrailerHost") is { Opacity: 0 }, "El tráiler no se ve hasta que sustituye al título");
 
             // The heart has no background of its own and a round frame; the facts do not repeat the store, which is named above
-            // the buttons.
+            // the buttons; the description is a box of five lines at most, and a longer text scrolls inside it.
             var heart = ControllerDescendants(window).OfType<Button>().First(button => Equals(button.Tag, "console-home-favorite"));
             Check(ReferenceEquals(heart.Style, window.FindResource("ConsoleHomeFavoriteButton")) && heart.Width == 58 && heart.Height == 58,
                 "El corazón de la ficha no tiene fondo y es redondo");
@@ -111,6 +111,56 @@ internal static partial class Program
             string Caption(string source) => LocalizationService.Translate(source).ToUpper(System.Globalization.CultureInfo.CurrentCulture);
             Check(captions.Contains(Caption("Tiempo de juego")) && captions.Contains(Caption("Última partida")) && !captions.Contains(Caption("Plataforma")),
                 "Los datos de la ficha no repiten la plataforma, que ya se nombra sobre los botones");
+            Check(!ControllerDescendants(window).OfType<Button>().Any(button => Equals(button.Content, LocalizationService.Translate("Ver descripción"))),
+                "La ficha ya no tiene el botón de ver la descripción");
+            var descriptionScroll = HomeRailField<ScrollViewer?>(window, "_gameDescriptionScroll")!;
+            var descriptionText = (TextBlock)descriptionScroll.Content;
+            var pageScroll = HomeRailField<ScrollViewer>(window, "_bodyScroll");
+            Check(descriptionScroll.ScrollableHeight < 1 && descriptionScroll.OpacityMask is null && !descriptionScroll.Focusable,
+                "Una descripción corta no se desplaza ni lo indica");
+            // From here on the description is a long one: the bands below it have to stay within reach of Down.
+            descriptionText.Text = string.Join(" ", Enumerable.Range(1, 130).Select(number => "palabra" + number));
+            window.UpdateLayout();
+            await Task.Delay(100);
+            var lineHeight = Math.Ceiling(descriptionText.FontSize * descriptionText.FontFamily.LineSpacing);
+            Check(descriptionScroll.ActualHeight <= lineHeight * 5 + .5 && descriptionScroll.ScrollableHeight > lineHeight * 3
+                && descriptionScroll.OpacityMask is not null && !descriptionScroll.Focusable,
+                $"Una descripción larga muestra cinco líneas como máximo, se puede recorrer, lo indica y no toma el foco: {descriptionScroll.ActualHeight} de {lineHeight * 5}");
+            var inView = typeof(ControllerWindow).GetMethod("IsGameDescriptionInView", HomeRailFlags)!;
+            Check((bool)inView.Invoke(window, [descriptionScroll])!, "La descripción está a la vista en la primera pantalla de la ficha");
+            // the mouse wheel moves it two lines a notch
+            void Wheel(int delta) => descriptionScroll.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, delta)
+                { RoutedEvent = UIElement.PreviewMouseWheelEvent, Source = descriptionScroll });
+            Wheel(-120);
+            window.UpdateLayout();
+            Check(Math.Abs(descriptionScroll.VerticalOffset - lineHeight * 2) < 1.5 && pageScroll.VerticalOffset < 1,
+                "La rueda del ratón desplaza el texto de la descripción dos líneas por muesca");
+            Wheel(120);
+            window.UpdateLayout();
+            Check(descriptionScroll.VerticalOffset < 1, "La rueda hacia arriba devuelve el texto a su principio");
+            // the right stick moves it through the method its sampler calls, until the end of the text
+            var stickScroll = typeof(ControllerWindow).GetMethod("ScrollGameDescription", HomeRailFlags)!;
+            Check((bool)stickScroll.Invoke(window, [40d])!, "El stick derecho desplaza la descripción");
+            window.UpdateLayout();
+            Check(Math.Abs(descriptionScroll.VerticalOffset - 40) < 1, "El stick derecho mueve el texto lo que corresponde a su inclinación");
+            for (var step = 0; step < 40 && descriptionScroll.ScrollableHeight - descriptionScroll.VerticalOffset > .5; step++)
+            {
+                stickScroll.Invoke(window, [200d]);
+                window.UpdateLayout();
+            }
+            Check(descriptionScroll.ScrollableHeight - descriptionScroll.VerticalOffset < 1 && !(bool)stickScroll.Invoke(window, [50d])!,
+                "El texto de la descripción se detiene en su final");
+            Wheel(-120);
+            await Task.Delay(50);
+            Check(pageScroll.VerticalOffset > 50, "Al final del texto, la rueda desplaza la ficha en vez de quedarse en la descripción");
+            pageScroll.ScrollToVerticalOffset(0);
+            descriptionScroll.ScrollToVerticalOffset(0);
+            window.UpdateLayout();
+            await Task.Delay(100);
+            play!.Focus();
+            await Task.Delay(500);
+
             List<FrameworkElement> BandItems(string key)
             {
                 var band = bands.Cast<object>().First(item => (string)item.GetType().GetProperty("Key")!.GetValue(item)! == key);
@@ -128,10 +178,10 @@ internal static partial class Program
             input.Invoke(window, [ControllerAction.Down]);
             await Task.Delay(500);
             window.UpdateLayout();
-            Check(screenshotItems.Contains(System.Windows.Input.Keyboard.FocusedElement as FrameworkElement ?? new Border())
-                || System.Windows.Input.Keyboard.FocusedElement is Border,
-                "Bajar desde las acciones llega a las capturas");
+            Check(screenshotItems.Contains(System.Windows.Input.Keyboard.FocusedElement as FrameworkElement ?? new Border()),
+                "Bajar desde las acciones llega a las capturas aunque la descripción sea larga");
             Check(scroll.VerticalOffset > 50, "La ficha se desplaza hacia arriba al entrar en la banda de capturas");
+            Check(!(bool)inView.Invoke(window, [descriptionScroll])!, "Con la ficha en las capturas, la descripción queda fuera de vista y el stick no la mueve");
             input.Invoke(window, [ControllerAction.Right]);
             await Task.Delay(400);
             var focusedShot = (FrameworkElement)System.Windows.Input.Keyboard.FocusedElement;

@@ -301,6 +301,7 @@ public sealed partial class ControllerWindow : Window
         _input.Sampled += ControllerBrowserSampled;
         _input.Sampled += ControllerProfileSampled;
         _input.Sampled += ControllerStoreSampled;
+        _input.Sampled += ControllerGamePageSampled;
         _input.Sampled += StorefrontSampled;
         InitializeIdleScreen();
         PreviewKeyDown += KeyInput;

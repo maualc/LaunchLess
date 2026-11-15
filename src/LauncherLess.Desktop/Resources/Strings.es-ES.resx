@@ -2448,9 +2448,6 @@ Etiquetas: {4} · {5}</value>
   <data name="T_c26b580216f137801262" xml:space="preserve">
     <value>Valoraciones</value>
   </data>
-  <data name="T_3c7964799315f6524f38" xml:space="preserve">
-    <value>Ver descripción</value>
-  </data>
   <data name="T_27d6854a522e6245a08b" xml:space="preserve">
     <value>Ver ficha y copias</value>
   </data>
@@ -2501,9 +2498,6 @@ Etiquetas: {4} · {5}</value>
   </data>
   <data name="T_183b5a7e673384d9c87e" xml:space="preserve">
     <value>Volver a la biblioteca</value>
-  </data>
-  <data name="T_d3da794fca60dcb12d06" xml:space="preserve">
-    <value>Volver a la ficha</value>
   </data>
   <data name="T_11324ddfc93034188a4f" xml:space="preserve">
     <value>Volver al escritorio</value>
