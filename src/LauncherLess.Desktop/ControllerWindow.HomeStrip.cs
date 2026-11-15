@@ -63,13 +63,23 @@ public sealed partial class ControllerWindow
         if (!hidden)
             _homeStripShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-HomeStripEntryRise, 0,
                 TimeSpan.FromMilliseconds(HomeStripFadeInMilliseconds)) { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
-        _homeLowerShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(from, glide,
-            TimeSpan.FromMilliseconds(HomeStripGlideMilliseconds))
-        {
-            BeginTime = TimeSpan.FromMilliseconds(hidden ? HomeStripGlideDelayMilliseconds : 0),
-            EasingFunction = ease, FillBehavior = FillBehavior.Stop
-        });
+        _homeLowerShift.BeginAnimation(TranslateTransform.YProperty,
+            CreateHomeStripGlide(from, glide, hidden ? HomeStripGlideDelayMilliseconds : 0, ease));
         BeginHomeStripFollow(HomeStripGlideMilliseconds + HomeStripGlideDelayMilliseconds);
+    }
+
+    // The shift already holds its final value (the animation reverts to it when it ends). WPF does not paint an animation's
+    // first value while it waits for its BeginTime, so a delayed animation would show the page at the end of the glide for
+    // those milliseconds and then snap back to the start. The wait is a held key frame instead: the page stays where it was.
+    private static DoubleAnimationUsingKeyFrames CreateHomeStripGlide(double from, double to, int delayMilliseconds, IEasingFunction ease)
+    {
+        var glide = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+        glide.KeyFrames.Add(new DiscreteDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        if (delayMilliseconds > 0)
+            glide.KeyFrames.Add(new DiscreteDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(delayMilliseconds))));
+        glide.KeyFrames.Add(new EasingDoubleKeyFrame(to,
+            KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(delayMilliseconds + HomeStripGlideMilliseconds)), ease));
+        return glide;
     }
 
     // The focus frame sits on its own layer, so it has to follow the row while the page glides.

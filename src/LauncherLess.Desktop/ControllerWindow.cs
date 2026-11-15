@@ -241,6 +241,11 @@ public sealed partial class ControllerWindow : Window
                 if (_screen == "Perfil") args.Handled = true;
                 // the page of a game glides through its own bands
                 if (GamePageActive && _modal is null) args.Handled = true;
+                // The row of pictures only needs its own horizontal scroll. Its reveal is asked for while the rail is still in place
+                // and would push the whole page up; once the rail hides, the row sits fully in view.
+                if (_screen == "Inicio" && _detail is null && args.TargetObject is Visual pictures
+                    && (ReferenceEquals(pictures, _homeScreenshots) || _homeScreenshots.IsAncestorOf(pictures)))
+                    args.Handled = true;
                 if (_achievementPage && args.TargetObject is FrameworkElement target)
                 {
                     args.Handled = true;

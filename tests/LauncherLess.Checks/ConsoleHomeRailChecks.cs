@@ -141,10 +141,15 @@ internal static partial class Program
                 "El pie de Inicio se difumina contra el borde inferior de la página, con la barra de juegos a la vista o no, y deja margen para llegar hasta él");
 
             card.Focus();
-            await Task.Delay(80);
-            Check(HomeRailField<bool>(window, "_homeStripHidden") && strip.HasAnimatedProperties && strip.Opacity < 1,
+            // The page only travels one way while the rail goes. A delayed animation used to paint the end of the glide first
+            // and snap back to the start, which looked like a flicker.
+            var hiding = await SampleHomeStripAsync(strip, lowerShift, stripShift, 450);
+            Check(HomeRailField<bool>(window, "_homeStripHidden") && hiding.Any(sample => sample.Opacity is > .02 and < .98),
                 "Bajar a las capturas inicia el fundido de la barra de juegos");
-            await Task.Delay(600);
+            Check(hiding.Count > 12 && hiding[0].Shift > -strip.ActualHeight * .25
+                && Enumerable.Range(1, hiding.Count - 1).All(index => hiding[index].Shift <= hiding[index - 1].Shift + .5),
+                "Al ocultarse la barra, el resto de Inicio parte de su sitio y solo se mueve hacia arriba, sin saltos");
+            await Task.Delay(150);
             window.UpdateLayout();
             Check(strip.Opacity == 0 && !strip.IsHitTestVisible && Math.Abs(lowerShift.Y + strip.ActualHeight) < .5,
                 "La barra de juegos queda oculta y el resto de Inicio sube a su lugar");
@@ -159,10 +164,14 @@ internal static partial class Program
                 $"El marco de foco acompaña a la captura tras subir: esperado {cardBounds}, actual {frame}");
 
             input.Invoke(window, [ControllerAction.Up]);
-            await Task.Delay(80);
-            Check(!HomeRailField<bool>(window, "_homeStripHidden") && strip.IsHitTestVisible && strip.Opacity < 1 && stripShift.Y < 0,
+            var showing = await SampleHomeStripAsync(strip, lowerShift, stripShift, 450);
+            Check(!HomeRailField<bool>(window, "_homeStripHidden") && strip.IsHitTestVisible
+                && showing.Any(sample => sample.Opacity is > .02 and < .98 && sample.RailShift < -.5),
                 "Subir desde las capturas inicia la aparición de la barra de juegos desde arriba");
-            await Task.Delay(600);
+            Check(showing.Count > 12 && showing[0].Shift < -strip.ActualHeight * .75
+                && Enumerable.Range(1, showing.Count - 1).All(index => showing[index].Shift >= showing[index - 1].Shift - .5),
+                "Al reaparecer la barra, el resto de Inicio solo baja hacia su sitio, sin saltos");
+            await Task.Delay(150);
             window.UpdateLayout();
             Check(strip.Opacity == 1 && Math.Abs(lowerShift.Y) < .01 && Math.Abs(stripShift.Y) < .01
                 && Math.Abs(card.TranslatePoint(new Point(), window).Y - cardTop) < .5,
@@ -219,6 +228,24 @@ internal static partial class Program
                 "Fuera de Inicio la página no se difumina por abajo ni reserva su margen");
         }
         finally { window.Close(); }
+    }
+
+    // Reads the page offset, the rail opacity and the rail offset every few milliseconds, from the first frame the animations paint
+    // (until then those properties still hold their final values).
+    private static async Task<List<(double Shift, double Opacity, double RailShift)>> SampleHomeStripAsync(
+        ScrollViewer strip, TranslateTransform pageShift, TranslateTransform railShift, int milliseconds)
+    {
+        var settledOpacity = strip.Opacity;
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        while (Math.Abs(strip.Opacity - settledOpacity) <= .01 && wait.ElapsedMilliseconds < 500) await Task.Delay(1);
+        var samples = new List<(double, double, double)>();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < milliseconds)
+        {
+            samples.Add((pageShift.Y, strip.Opacity, railShift.Y));
+            await Task.Delay(4);
+        }
+        return samples;
     }
 
     private static void WriteSolidPng(string path, int width, int height, byte red, byte green, byte blue)
