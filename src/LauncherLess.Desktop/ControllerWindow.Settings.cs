@@ -22,6 +22,7 @@ public sealed partial class ControllerWindow
         ["accessibility"] = "Accesibilidad",
         ["display"] = "Pantalla y apariencia",
         ["personalization"] = "Personalización de Console",
+        ["home"] = "HomeTilesSettingsTitle",
         ["controller"] = "Mando y navegación",
         ["library"] = "Biblioteca",
         ["notifications"] = "NotificationsSettingsTitle",
@@ -39,6 +40,7 @@ public sealed partial class ControllerWindow
             AddCategory(page, "accessibility", "Accesibilidad", "Ajustes", "Texto, contraste, foco y movimiento.");
             AddCategory(page, "display", "Pantalla", "Pantalla", "Elige en qué monitor se muestra Console.");
             AddCategory(page, "personalization", "Personalización de Console", "Inicio", "Paleta, fondo, encuadre y orden de navegación.");
+            AddCategory(page, "home", "HomeTilesSettingsTitle", "Inicio", "HomeTilesSettingsDescription");
             AddCategory(page, "controller", "Mando y navegación", "Mando", "Mando activo, símbolos y respuesta de navegación.");
             AddCategory(page, "library", "Biblioteca", "Biblioteca", "Filtros y compatibilidad con mando.");
             AddCategory(page, "media", "MediaCategoryConsoleTitle", "Ajustes", "MediaCategoryConsoleDescription");
@@ -55,6 +57,7 @@ public sealed partial class ControllerWindow
                 case "accessibility": BuildAccessibilitySettings(page); break;
                 case "display": BuildDisplaySettings(page); break;
                 case "personalization": BuildPersonalizationSettings(page); break;
+                case "home": BuildHomeTileSettings(page); break;
                 case "controller": BuildControllerSettings(page); break;
                 case "library": BuildLibrarySettings(page); break;
                 case "media": BuildMediaSettings(page); break;
@@ -1330,6 +1333,7 @@ public sealed partial class ControllerWindow
             "library" => "partial-support",
             "media" => "media-mode-Images",
             "personalization" => "personalization-save",
+            "home" => "home-tile-activity",
             _ => "startup"
         };
         Render();

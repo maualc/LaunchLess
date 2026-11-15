@@ -30,6 +30,7 @@ internal static partial class Program
         if (args.Contains("--desktop-gallery")) return RunDesktopMediaGalleryChecks();
         if (args.Contains("--game-launch-scene")) return RunControllerHomeFocusChecks(launchOnly: true);
         if (args.Contains("--console-screenshots")) return RunControllerHomeFocusChecks(screenshotsOnly: true);
+        if (args.Contains("--console-home-tiles")) return RunConsoleHomeTileChecks();
         if (args.Contains("--console-idle")) return RunControllerHomeFocusChecks(idleOnly: true);
         if (args.Contains("--video-playback")) return RunVideoPlaybackChecksWithApplicationLoop();
         if (args.Contains("--steam-trailer-live")) return RunSteamTrailerLiveChecksWithApplicationLoop();

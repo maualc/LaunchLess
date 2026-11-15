@@ -115,6 +115,18 @@ public sealed partial class MainViewModel
         await RefreshNewsAsync(cancellationToken);
     }
 
+    // Console follows and unfollows feeds one at a time: the list is saved at once and the articles are read in the background.
+    public async Task SetNewsFeedsAsync(IEnumerable<string> urls, CancellationToken cancellationToken = default)
+    {
+        await LoadNewsConfigurationAsync(cancellationToken);
+        var feeds = NewsFeedService.ParseFeedUrls(string.Join(Environment.NewLine, urls));
+        var normalized = string.Join(Environment.NewLine, feeds);
+        await _store.SetPreferenceAsync(NewsFeedsPreferenceKey, normalized, cancellationToken);
+        NewsFeedUrlsText = normalized;
+        SetNewsStatus(feeds.Count == 0 ? "NewsAddFeeds" : "NewsLoading");
+        _ = RefreshNewsAsync();
+    }
+
     public async Task RefreshNewsAsync(CancellationToken cancellationToken = default)
     {
         IReadOnlyList<string> feeds;

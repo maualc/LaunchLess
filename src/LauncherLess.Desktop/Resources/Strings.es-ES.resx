@@ -4693,4 +4693,117 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="T_0053b4a779acd0007198" xml:space="preserve"><value>Más de {0}</value></data>
   <data name="T_80523caf4f7a0710c81f" xml:space="preserve"><value>No se pudo abrir la aplicación de {0}. La oferta se abre en el navegador.</value></data>
   <data name="T_dc24c0b417766a35d834" xml:space="preserve"><value>En seguimiento</value></data>
+  <data name="ActivityAboutDown" xml:space="preserve"><value>Baja para ver los últimos juegos que jugaste.</value></data>
+  <data name="ActivityAboutEmpty" xml:space="preserve"><value>Aquí aparecen tu tiempo de juego y los juegos más jugados y últimos jugados.</value></data>
+  <data name="ActivityAboutMost" xml:space="preserve"><value>La mayor parte en {0} ({1}).</value></data>
+  <data name="ActivityAboutTotal" xml:space="preserve"><value>{0} en total.</value></data>
+  <data name="ActivityAgoDays" xml:space="preserve"><value>Hace {0} días</value></data>
+  <data name="ActivityAgoNever" xml:space="preserve"><value>Sin jugar</value></data>
+  <data name="ActivityAgoToday" xml:space="preserve"><value>Hoy</value></data>
+  <data name="ActivityAgoYesterday" xml:space="preserve"><value>Ayer</value></data>
+  <data name="ActivityCalloutInstalled" xml:space="preserve"><value>Instalado</value></data>
+  <data name="ActivityCalloutLast" xml:space="preserve"><value>Última vez: {0}</value></data>
+  <data name="ActivityCalloutNever" xml:space="preserve"><value>Sin jugar</value></data>
+  <data name="ActivityCalloutNotInstalled" xml:space="preserve"><value>No instalado</value></data>
+  <data name="ActivityCalloutPlayed" xml:space="preserve"><value>Jugado</value></data>
+  <data name="ActivityCalloutRank" xml:space="preserve"><value>N.º {0} más jugado</value></data>
+  <data name="ActivityCalloutShare" xml:space="preserve"><value>De tu tiempo de juego</value></data>
+  <data name="ActivityCalloutTop" xml:space="preserve"><value>Tu juego más jugado</value></data>
+  <data name="ActivityCaptionInstalledNever" xml:space="preserve"><value>Instalado, sin jugar</value></data>
+  <data name="ActivityCaptionNever" xml:space="preserve"><value>Sin jugar</value></data>
+  <data name="ActivityHeadlineMany" xml:space="preserve"><value>{0} juegos esta semana</value></data>
+  <data name="ActivityHeadlineNone" xml:space="preserve"><value>Nada jugado esta semana</value></data>
+  <data name="ActivityHeadlineOne" xml:space="preserve"><value>1 juego esta semana</value></data>
+  <data name="ActivityNumberLibrary" xml:space="preserve"><value>Juegos · {0} instalados · {1} sin jugar</value></data>
+  <data name="ActivityNumberMonth" xml:space="preserve"><value>Juegos este mes</value></data>
+  <data name="ActivityNumberMonthOne" xml:space="preserve"><value>Juego este mes</value></data>
+  <data name="ActivityNumberPlayed" xml:space="preserve"><value>Juegos jugados</value></data>
+  <data name="ActivityNumberTime" xml:space="preserve"><value>Tiempo de juego</value></data>
+  <data name="ActivityNumberWeek" xml:space="preserve"><value>Juegos esta semana</value></data>
+  <data name="ActivityNumberWeekOne" xml:space="preserve"><value>Juego esta semana</value></data>
+  <data name="ActivityPageEmpty" xml:space="preserve"><value>Todavía no has jugado nada. Aquí aparecerán tus juegos más jugados y los últimos.</value></data>
+  <data name="ActivityRowAgain" xml:space="preserve"><value>Retomar</value></data>
+  <data name="ActivityRowLast" xml:space="preserve"><value>Jugados recientemente</value></data>
+  <data name="ActivityRowMost" xml:space="preserve"><value>Más jugados</value></data>
+  <data name="ActivityRowWaiting" xml:space="preserve"><value>Siguen esperando</value></data>
+  <data name="ActivityStatGames" xml:space="preserve"><value>{0} juegos</value></data>
+  <data name="ActivityStatGamesOne" xml:space="preserve"><value>1 juego</value></data>
+  <data name="ActivityStatLibrary" xml:space="preserve"><value>Juegos</value></data>
+  <data name="ActivityStatTime" xml:space="preserve"><value>Tiempo de juego total</value></data>
+  <data name="ActivityStatWeek" xml:space="preserve"><value>Jugados esta semana</value></data>
+  <data name="HomeNewsFeedsDescription" xml:space="preserve"><value>Elige qué sitios sigue el panel de Noticias.</value></data>
+  <data name="HomeNewsFeedsTitle" xml:space="preserve"><value>Fuentes de noticias</value></data>
+  <data name="HomeSurprisePoolDescription" xml:space="preserve"><value>Elige entre qué juegos elige Sorpréndeme.</value></data>
+  <data name="HomeSurprisePoolTitle" xml:space="preserve"><value>Sorpréndeme: juegos</value></data>
+  <data name="HomeTileActivityTitle" xml:space="preserve"><value>Actividad</value></data>
+  <data name="HomeTileNewsTitle" xml:space="preserve"><value>Noticias</value></data>
+  <data name="HomeTileSurpriseTitle" xml:space="preserve"><value>Sorpréndeme</value></data>
+  <data name="HomeTileSettingActivityDescription" xml:space="preserve"><value>Muestra a qué has estado jugando: esta semana, los más jugados y los juegos que puedes retomar.</value></data>
+  <data name="HomeTileSettingActivityTitle" xml:space="preserve"><value>Panel de Actividad</value></data>
+  <data name="HomeTileSettingNewsDescription" xml:space="preserve"><value>Muestra los titulares de las fuentes que sigues.</value></data>
+  <data name="HomeTileSettingNewsTitle" xml:space="preserve"><value>Panel de Noticias</value></data>
+  <data name="HomeTileSettingSurpriseDescription" xml:space="preserve"><value>Te propone un juego de tu biblioteca.</value></data>
+  <data name="HomeTileSettingSurpriseTitle" xml:space="preserve"><value>Panel de Sorpréndeme</value></data>
+  <data name="HomeTilesSettingsDescription" xml:space="preserve"><value>Elige los paneles que aparecen a la izquierda de tus juegos en Inicio.</value></data>
+  <data name="HomeTilesSettingsTitle" xml:space="preserve"><value>Paneles de Inicio</value></data>
+  <data name="NewsAgeDays" xml:space="preserve"><value>hace {0} d</value></data>
+  <data name="NewsAgeHours" xml:space="preserve"><value>hace {0} h</value></data>
+  <data name="NewsAgeJustNow" xml:space="preserve"><value>Ahora mismo</value></data>
+  <data name="NewsFeedClipboardEmpty" xml:space="preserve"><value>El portapapeles no contiene ninguna dirección de fuente.</value></data>
+  <data name="NewsFeedFollow" xml:space="preserve"><value>Seguir</value></data>
+  <data name="NewsFeedKeyboardSubmit" xml:space="preserve"><value>Añadir</value></data>
+  <data name="NewsFeedKeyboardTitle" xml:space="preserve"><value>Dirección de la fuente</value></data>
+  <data name="NewsFeedNowFollowing" xml:space="preserve"><value>Ahora sigues {0}.</value></data>
+  <data name="NewsFeedPaste" xml:space="preserve"><value>Pegar del portapapeles</value></data>
+  <data name="NewsFeedStopFollowing" xml:space="preserve"><value>Dejar de seguir</value></data>
+  <data name="NewsFeedStopped" xml:space="preserve"><value>Has dejado de seguir {0}.</value></data>
+  <data name="NewsFeedType" xml:space="preserve"><value>Escribir una dirección</value></data>
+  <data name="NewsFeedsAdd" xml:space="preserve"><value>Añadir una fuente</value></data>
+  <data name="NewsFeedsBack" xml:space="preserve"><value>Volver a Noticias</value></data>
+  <data name="NewsFeedsMany" xml:space="preserve"><value>Sigues {0} fuentes. Lo que sigues aparece en el panel de Noticias y en su página.</value></data>
+  <data name="NewsFeedsNone" xml:space="preserve"><value>Todavía no sigues ninguna fuente. Elige una sugerencia o añade la dirección RSS o Atom de un sitio.</value></data>
+  <data name="NewsFeedsOne" xml:space="preserve"><value>Sigues 1 fuente. Lo que sigues aparece en el panel de Noticias y en su página.</value></data>
+  <data name="NewsFeedsSuggested" xml:space="preserve"><value>Sugeridas</value></data>
+  <data name="NewsFeedsTitle" xml:space="preserve"><value>Tus fuentes</value></data>
+  <data name="NewsFeedsYours" xml:space="preserve"><value>Tus fuentes · {0}</value></data>
+  <data name="NewsManageFeeds" xml:space="preserve"><value>Gestionar fuentes</value></data>
+  <data name="NewsPanelAboutMany" xml:space="preserve"><value>Lo último de {0} fuentes. Baja para ver los titulares.</value></data>
+  <data name="NewsPanelAboutOne" xml:space="preserve"><value>Lo último de 1 fuente. Baja para ver los titulares.</value></data>
+  <data name="NewsPanelAboutStarters" xml:space="preserve"><value>Elige una fuente que seguir. Baja para ver algunas con las que empezar.</value></data>
+  <data name="NewsPanelHeadline" xml:space="preserve"><value>Novedades</value></data>
+  <data name="NewsPanelHeadlineNone" xml:space="preserve"><value>Sin noticias por ahora</value></data>
+  <data name="NewsPanelHeadlineStarters" xml:space="preserve"><value>Noticias de los juegos que te gustan</value></data>
+  <data name="NewsSourcesAll" xml:space="preserve"><value>Todas</value></data>
+  <data name="NewsStatArticles" xml:space="preserve"><value>{0} artículos</value></data>
+  <data name="NewsStatLatest" xml:space="preserve"><value>Última</value></data>
+  <data name="NewsStatNothing" xml:space="preserve"><value>Nada todavía</value></data>
+  <data name="NewsStatOneArticle" xml:space="preserve"><value>1 artículo</value></data>
+  <data name="NewsStatSources" xml:space="preserve"><value>Fuentes</value></data>
+  <data name="NewsStatToday" xml:space="preserve"><value>Nuevas hoy</value></data>
+  <data name="NewsStatWeek" xml:space="preserve"><value>Esta semana</value></data>
+  <data name="SurpriseAboutAll" xml:space="preserve"><value>Elige entre tus {0} juegos.</value></data>
+  <data name="SurpriseAboutEmpty" xml:space="preserve"><value>Añade juegos y LauncherLess elegirá uno por ti.</value></data>
+  <data name="SurpriseAboutIdeas" xml:space="preserve"><value>Baja para ver algunas ideas.</value></data>
+  <data name="SurpriseAboutInstalled" xml:space="preserve"><value>Elige entre tus {0} juegos instalados o los {1} que aún no has jugado.</value></data>
+  <data name="SurpriseAboutInstalledOnly" xml:space="preserve"><value>Elige entre tus {0} juegos instalados.</value></data>
+  <data name="SurpriseAllPlayed" xml:space="preserve"><value>Ya los has jugado todos</value></data>
+  <data name="SurpriseGameInstalled" xml:space="preserve"><value>Instalado</value></data>
+  <data name="SurpriseGameNotInstalled" xml:space="preserve"><value>No instalado</value></data>
+  <data name="SurpriseHeadline" xml:space="preserve"><value>¿No sabes a qué jugar?</value></data>
+  <data name="SurpriseLastPlayed" xml:space="preserve"><value>Última vez: {0}</value></data>
+  <data name="SurpriseNeverPlayed" xml:space="preserve"><value>Sin jugar</value></data>
+  <data name="SurpriseNoGames" xml:space="preserve"><value>Todavía no hay juegos</value></data>
+  <data name="SurpriseNoInstalled" xml:space="preserve"><value>No hay juegos instalados</value></data>
+  <data name="SurprisePageHint" xml:space="preserve"><value>¿No sabes a qué jugar? LauncherLess elige uno.</value></data>
+  <data name="SurprisePageTitle" xml:space="preserve"><value>Sorpréndeme</value></data>
+  <data name="SurprisePlayedFor" xml:space="preserve"><value>{0} jugados</value></data>
+  <data name="SurprisePoolAll" xml:space="preserve"><value>Todos los juegos</value></data>
+  <data name="SurprisePoolInstalled" xml:space="preserve"><value>Juegos instalados</value></data>
+  <data name="SurprisePoolNotPlayed" xml:space="preserve"><value>Juegos sin jugar</value></data>
+  <data name="SurprisePoolSelected" xml:space="preserve"><value>Seleccionado</value></data>
+  <data name="SurpriseShowDetails" xml:space="preserve"><value>Ver ficha</value></data>
+  <data name="SurpriseSpinAgain" xml:space="preserve"><value>Girar otra vez</value></data>
+  <data name="SurpriseStatGames" xml:space="preserve"><value>Juegos</value></data>
+  <data name="SurpriseStatInstalled" xml:space="preserve"><value>Instalados</value></data>
+  <data name="SurpriseTryAnother" xml:space="preserve"><value>Prueba otro grupo arriba.</value></data>
 </root>

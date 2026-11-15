@@ -1,0 +1,339 @@
+using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Presentation;
+using LauncherLess.Desktop.Services;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace LauncherLess.Desktop;
+
+// Surprise me: not sure what to play? A few ideas sit under the rail, and the page spins through covers and stops on one game
+// of the pool the profile chose (installed, not played yet, or all). The pick can be played, opened or spun again.
+public sealed partial class ControllerWindow
+{
+    private const int SurpriseIdeasShown = 4;
+    private static readonly int[] SurpriseSpinSteps = [60, 60, 65, 70, 80, 90, 105, 125, 150, 185, 230, 290];
+
+    private IReadOnlyList<Game> _surpriseIdeas = [];
+    private string _surpriseIdeasKey = "";
+    private Game? _surprisePick;
+    private Game? _surprisePreset;
+    private long? _surpriseLastPickId;
+    private bool _surpriseSpinning;
+    private DispatcherTimer? _surpriseSpinTimer;
+    private readonly Random _surpriseRandom = new();
+    private readonly Dictionary<SurprisePool, Button> _surprisePoolButtons = [];
+
+    // ---- the panel under the rail ----
+
+    private HomeTileContent BuildSurpriseTileContent()
+    {
+        var library = _games.Where(game => !game.IsHidden).ToArray();
+        var installed = library.Count(game => game.IsInstalled);
+        var fresh = SurprisePoolSelector.Candidates(library, SurprisePool.NotPlayed, _vm.LocalGameActivityById).Count;
+        string about;
+        if (library.Length == 0) about = LocalizationService.TranslateKey("SurpriseAboutEmpty");
+        else if (installed > 0)
+            about = fresh > 0
+                ? LocalizationService.FormatKey("SurpriseAboutInstalled", installed, fresh)
+                : LocalizationService.FormatKey("SurpriseAboutInstalledOnly", installed);
+        else about = LocalizationService.FormatKey("SurpriseAboutAll", library.Length);
+
+        // the ideas are pictures: games with art come first, and the rest fill in when there are too few of them
+        var candidates = (installed > 0 ? library.Where(game => game.IsInstalled) : library).ToArray();
+        var withArt = candidates.Where(game => game.HeroArtworkSource is not null || game.ArtworkSource is not null).ToArray();
+        var pool = withArt.Length >= SurpriseIdeasShown ? withArt : candidates;
+        var key = pool.Length + ":" + (pool.Length > 0 ? pool.Min(game => game.Id) + ":" + pool.Max(game => game.Id) : "");
+        if (key != _surpriseIdeasKey || _surpriseIdeas.Count == 0)
+        {
+            _surpriseIdeasKey = key;
+            _surpriseIdeas = SurprisePoolSelector.Pick(pool, SurpriseIdeasShown, _surpriseRandom);
+        }
+        if (_surpriseIdeas.Count > 0) about += " " + LocalizationService.TranslateKey("SurpriseAboutIdeas");
+        var stats = new List<(string Value, string Label)>
+        {
+            (installed.ToString("N0", CultureInfo.CurrentCulture), LocalizationService.TranslateKey("SurpriseStatInstalled")),
+            (library.Length.ToString("N0", CultureInfo.CurrentCulture), LocalizationService.TranslateKey("SurpriseStatGames"))
+        };
+        var cards = _surpriseIdeas.Select(game => new HomeTileCardSpec(
+            game.Title, game.IsInstalled ? LocalizationService.TranslateKey("SurpriseGameInstalled") : null, "Sorpresa",
+            () => GameTileImage(game), () => OpenSurpriseWithPreset(game))).ToArray();
+        return new HomeTileContent(LocalizationService.TranslateKey("SurpriseHeadline"), about, stats, cards);
+    }
+
+    private void OpenSurpriseWithPreset(Game game)
+    {
+        CancelSteamTrailerPreview(stopAnyTrailer: true);
+        _focusedHomeTile = HomeTileKind.Surprise;
+        PrepareSurprisePage(game);
+        Go(SurpriseScreen);
+    }
+
+    // A fresh visit spins for a game; the preset (picked from the ideas) is the one the spin lands on.
+    private void PrepareSurprisePage(Game? preset)
+    {
+        _surprisePick = null;
+        _surprisePreset = preset;
+        _homePageFocusTag = null;
+    }
+
+    // ---- the page ----
+
+    private void RenderSurprisePage()
+    {
+        CancelSurpriseSpin();
+        _surprisePoolButtons.Clear();
+        var pool = EffectiveSurprisePool;
+        if (_surprisePreset is { } preset && pool == SurprisePool.Installed && !preset.IsInstalled) pool = SurprisePool.All;
+        var candidates = SurprisePoolSelector.Candidates(_games, pool, _vm.LocalGameActivityById);
+        var generation = _generation;
+
+        var column = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 960 };
+        var title = new TextBlock { Text = LocalizationService.TranslateKey("SurprisePageTitle"), FontSize = 40, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
+        column.Children.Add(title);
+        var hint = new TextBlock
+        {
+            Text = LocalizationService.TranslateKey("SurprisePageHint"), FontSize = 19, Opacity = .78, TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 14)
+        };
+        column.Children.Add(hint);
+
+        var pills = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 14) };
+        foreach (var option in new[] { SurprisePool.Installed, SurprisePool.NotPlayed, SurprisePool.All })
+        {
+            var selected = option == pool;
+            var pill = RawButton(SurprisePoolLabel(option), () => _ = Safe(async () =>
+            {
+                if (option != EffectiveSurprisePool && !await SetSurprisePoolAsync(option)) return;
+                _surprisePick = null;
+                _surprisePreset = null;
+                _homePageFocusTag = "surprise-pool:" + SurprisePoolSelector.Serialize(option);
+                Render();
+            }));
+            pill.Tag = "surprise-pool:" + SurprisePoolSelector.Serialize(option);
+            pill.FontSize = 20;
+            pill.MinHeight = 48;
+            if (selected) pill.SetResourceReference(BackgroundProperty, "SelectedBrush");
+            AutomationProperties.SetItemStatus(pill, selected ? LocalizationService.TranslateKey("SurprisePoolSelected") : "");
+            _surprisePoolButtons[option] = pill;
+            pills.Children.Add(pill);
+        }
+        column.Children.Add(pills);
+
+        // the cover takes what the page leaves under the title, the pills, and the name and buttons (smaller windows get a smaller cover)
+        var coverHeight = Math.Clamp(LibraryViewportHeight - 360, 190, 400);
+        var frame = new Border
+        {
+            Width = Math.Round(coverHeight * .75), Height = coverHeight, HorizontalAlignment = HorizontalAlignment.Center,
+            CornerRadius = new CornerRadius(4), ClipToBounds = true
+        };
+        frame.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+        var cover = new Image { Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed };
+        var coverName = new TextBlock
+        {
+            FontSize = 24, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18)
+        };
+        var coverFace = new Grid();
+        coverFace.Children.Add(coverName);
+        coverFace.Children.Add(cover);
+        frame.Child = coverFace;
+        column.Children.Add(frame);
+
+        var name = new TextBlock
+        {
+            FontSize = 36, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 16, 0, 0), MinHeight = 48
+        };
+        var facts = new TextBlock
+        {
+            FontSize = 19, Opacity = .78, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center,
+            Margin = new Thickness(0, 4, 0, 12), MinHeight = 26
+        };
+        column.Children.Add(name);
+        column.Children.Add(facts);
+
+        var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Opacity = 0 };
+        var play = RawButton("", () => { });
+        var details = RawButton(LocalizationService.TranslateKey("SurpriseShowDetails"), () => { });
+        var again = RawButton(LocalizationService.TranslateKey("SurpriseSpinAgain"), () => { });
+        actions.Children.Add(play);
+        actions.Children.Add(details);
+        actions.Children.Add(again);
+        column.Children.Add(actions);
+        _body.Children.Add(column);
+
+        void Land(Game? pick)
+        {
+            _surpriseSpinning = false;
+            actions.Opacity = 1;
+            if (pick is null)
+            {
+                cover.Visibility = Visibility.Collapsed;
+                coverName.Text = LocalizationService.TranslateKey(pool switch
+                {
+                    SurprisePool.Installed => "SurpriseNoInstalled",
+                    SurprisePool.NotPlayed => "SurpriseAllPlayed",
+                    _ => "SurpriseNoGames"
+                });
+                hint.Text = LocalizationService.TranslateKey("SurpriseTryAnother");
+                name.Text = "";
+                facts.Text = "";
+                actions.Visibility = Visibility.Collapsed;
+                ShowHomePageBackground(null);
+                _surprisePick = null;
+                return;
+            }
+            _surprisePick = pick;
+            _surpriseLastPickId = pick.Id;
+            hint.Text = LocalizationService.TranslateKey("SurprisePageHint");
+            ShowSurpriseCover(cover, coverName, pick);
+            name.Text = pick.Title;
+            var parts = new List<string>
+            {
+                LocalizationService.TranslateKey(pick.IsInstalled ? "SurpriseGameInstalled" : "SurpriseGameNotInstalled"),
+                pick.PlaytimeSeconds > 0
+                    ? LocalizationService.FormatKey("SurprisePlayedFor", Game.FormatDuration(pick.PlaytimeSeconds))
+                    : LocalizationService.TranslateKey("SurpriseNeverPlayed")
+            };
+            if (pick.LastPlayedAtUtc.HasValue)
+                parts.Add(LocalizationService.FormatKey("SurpriseLastPlayed", ActivityAgoLabel(pick.LastPlayedAtUtc).ToLower(CultureInfo.CurrentCulture)));
+            facts.Text = string.Join("  ·  ", parts);
+            var playCopy = ChoosePlayCopy(pick);
+            play.Content = playCopy is null ? LocalizationService.TranslateKey("SurpriseShowDetails") : LocalizationService.Translate(InitialActionLabel(playCopy));
+            play.Tag = "surprise-play";
+            play.SetResourceReference(StyleProperty, "PrimaryButton");
+            play.SetResourceReference(ForegroundProperty, "AccentTextBrush");
+            play.MinWidth = 190;
+            play.MinHeight = 58;
+            AutomationProperties.SetName(play, play.Content as string ?? "");
+            details.Tag = "surprise-details";
+            again.Tag = "surprise-again";
+            AddClick(play, () =>
+            {
+                if (_surpriseSpinning) return;
+                if (playCopy is null) { OpenSurprisePickDetails(pick); return; }
+                _ = Safe(() => RunPrimaryActionAsync(pick, playCopy));
+            });
+            AddClick(details, () => { if (!_surpriseSpinning) OpenSurprisePickDetails(pick); });
+            AddClick(again, () => { if (_surpriseSpinning) return; _surprisePick = null; _surprisePreset = null; _homePageFocusTag = "surprise-again"; Render(); });
+            ShowHomePageBackground(ResolveArtwork(pick.HeroArtworkSource));
+            var rememberedTag = _homePageFocusTag;
+            _homePageFocusTag = null;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (_closed || _modal is not null || _screen != SurpriseScreen || generation != _generation) return;
+                var focusTarget = rememberedTag is not null && FindSurpriseButton(column, rememberedTag) is { } remembered ? remembered : play;
+                focusTarget.Focus();
+                BringConsoleFocusIntoView(focusTarget);
+            }));
+        }
+
+        // a game already picked (coming back from its details, or after a redraw) stays; otherwise the page spins
+        if (_surprisePick is { } kept && candidates.Any(game => game.Id == kept.Id))
+        {
+            Land(kept);
+            return;
+        }
+        if (candidates.Count == 0)
+        {
+            Land(null);
+            FocusSurprisePill(pool, generation);
+            return;
+        }
+        var chosen = _surprisePreset is { } wanted && candidates.Any(game => game.Id == wanted.Id)
+            ? candidates.First(game => game.Id == wanted.Id)
+            : PickSurpriseGame(candidates);
+        _surprisePreset = null;
+        if (!MotionEnabled || candidates.Count == 1)
+        {
+            Land(chosen);
+            return;
+        }
+
+        var pass = new List<Game>();
+        for (var step = 0; step < SurpriseSpinSteps.Length - 1; step++) pass.Add(candidates[_surpriseRandom.Next(candidates.Count)]);
+        pass.Add(chosen);
+        _surpriseSpinning = true;
+        name.Text = "";
+        facts.Text = "";
+        actions.Opacity = .35;
+        var index = 0;
+        var timer = _surpriseSpinTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(SurpriseSpinSteps[0]) };
+        timer.Tick += (_, _) =>
+        {
+            if (_closed || _screen != SurpriseScreen || generation != _generation || !ReferenceEquals(_surpriseSpinTimer, timer))
+            {
+                timer.Stop();
+                _surpriseSpinning = false;
+                return;
+            }
+            ShowSurpriseCover(cover, coverName, pass[index]);
+            index++;
+            if (index >= pass.Count)
+            {
+                timer.Stop();
+                Land(chosen);
+                return;
+            }
+            timer.Interval = TimeSpan.FromMilliseconds(SurpriseSpinSteps[Math.Min(index, SurpriseSpinSteps.Length - 1)]);
+        };
+        timer.Start();
+        FocusSurprisePill(pool, generation);
+    }
+
+    private void FocusSurprisePill(SurprisePool pool, int generation)
+    {
+        if (!_surprisePoolButtons.TryGetValue(pool, out var pill)) return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (_closed || _modal is not null || _screen != SurpriseScreen || generation != _generation) return;
+            if (System.Windows.Input.Keyboard.FocusedElement is Button { Tag: string current } && current.StartsWith("surprise-", StringComparison.Ordinal)) return;
+            pill.Focus();
+            BringConsoleFocusIntoView(pill);
+        }));
+    }
+
+    private static Button? FindSurpriseButton(DependencyObject root, string tag) =>
+        Descendants(root).OfType<Button>().FirstOrDefault(button => Equals(button.Tag, tag));
+
+    // the buttons are built with nothing to do; the pick decides what each one does, once it has landed
+    private static void AddClick(Button button, Action action) => button.Click += (_, _) => action();
+
+    private Game PickSurpriseGame(IReadOnlyList<Game> candidates)
+    {
+        var options = candidates.Count > 1 && _surpriseLastPickId is { } last ? candidates.Where(game => game.Id != last).ToArray() : candidates.ToArray();
+        return options[_surpriseRandom.Next(options.Length)];
+    }
+
+    private void ShowSurpriseCover(Image cover, TextBlock name, Game game)
+    {
+        var source = ResolveArtwork(game.ArtworkSource, 420);
+        cover.Source = source;
+        cover.Visibility = source is null ? Visibility.Collapsed : Visibility.Visible;
+        name.Text = source is null ? game.Title : "";
+    }
+
+    private void OpenSurprisePickDetails(Game game)
+    {
+        _homePageFocusTag = "surprise-details";
+        OpenGameDetails(game);
+    }
+
+    private void CancelSurpriseSpin()
+    {
+        _surpriseSpinTimer?.Stop();
+        _surpriseSpinTimer = null;
+        _surpriseSpinning = false;
+    }
+
+    private static string SurprisePoolLabel(SurprisePool pool) => LocalizationService.TranslateKey(pool switch
+    {
+        SurprisePool.NotPlayed => "SurprisePoolNotPlayed",
+        SurprisePool.All => "SurprisePoolAll",
+        _ => "SurprisePoolInstalled"
+    });
+}

@@ -21,6 +21,8 @@ public sealed class NewsFeedService : IDisposable
     private static readonly Regex HtmlBlockBreakPattern = new("<\\s*(?:br|/p|/div|/li|/h[1-6]|/blockquote|/tr|/section|/article)\\b[^>]*>", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex ScriptStylePattern = new("<(script|style)\\b[^>]*>.*?</\\1\\s*>", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant);
     private static readonly Regex WhitespacePattern = new("\\s+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex InlineImage = new("<img\\b[^>]{0,2048}?\\bsrc\\s*=\\s*[\"']([^\"']{1,2048})[\"']", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250));
+    private static readonly Regex ImageFileName = new("\\.(jpe?g|png|gif|bmp)(\\?|$)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250));
     private readonly HttpClient _client;
     private readonly bool _ownsClient;
 
@@ -126,9 +128,58 @@ public sealed class NewsFeedService : IDisposable
                 ?? Child(item, "updated")?.Value ?? Child(item, "date")?.Value;
             DateTimeOffset? publishedAt = DateTimeOffset.TryParse(dateText, CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date) ? date : null;
-            articles.Add(new NewsArticle(feedTitle, title, summary, articleUri.AbsoluteUri, publishedAt));
+            articles.Add(new NewsArticle(feedTitle, title, summary, articleUri.AbsoluteUri, publishedAt,
+                FindImageUrl(item, feedUri)));
         }
         return articles;
+    }
+
+    // The article's own picture: a media thumbnail, a media content or an enclosure that is an image, else the first
+    // image in the text. Only an address is kept: nothing is fetched while the feed is read.
+    internal static string? FindImageUrl(XElement item, Uri feedUri)
+    {
+        foreach (var element in item.Elements().Where(element => element.Name.LocalName is "thumbnail" or "content" or "enclosure"))
+        {
+            var address = (string?)element.Attribute("url");
+            if (string.IsNullOrWhiteSpace(address)) continue;
+            var type = (string?)element.Attribute("type");
+            var medium = (string?)element.Attribute("medium");
+            var isImage = element.Name.LocalName == "thumbnail"
+                || type?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true
+                || string.Equals(medium, "image", StringComparison.OrdinalIgnoreCase)
+                || type is null && medium is null && IsImageFileName(address);
+            if (isImage && TryResolveImageUri(address, feedUri, out var image)) return image.AbsoluteUri;
+        }
+        foreach (var name in new[] { "description", "encoded", "summary", "content" })
+        {
+            var html = WebUtility.HtmlDecode(Child(item, name)?.Value ?? "");
+            if (html.Length == 0) continue;
+            try
+            {
+                var match = InlineImage.Match(html);
+                if (match.Success && TryResolveImageUri(WebUtility.HtmlDecode(match.Groups[1].Value), feedUri, out var image))
+                    return image.AbsoluteUri;
+            }
+            catch (RegexMatchTimeoutException) { }
+        }
+        return null;
+    }
+
+    private static bool IsImageFileName(string address)
+    {
+        try { return ImageFileName.IsMatch(address); }
+        catch (RegexMatchTimeoutException) { return false; }
+    }
+
+    private static bool TryResolveImageUri(string? address, Uri feedUri, out Uri image)
+    {
+        image = null!;
+        if (string.IsNullOrWhiteSpace(address) || address.Length > MaximumFeedUrlLength) return false;
+        var candidate = Uri.TryCreate(address.Trim(), UriKind.Absolute, out var absolute) ? absolute
+            : Uri.TryCreate(feedUri, address.Trim(), out var relative) ? relative : null;
+        if (candidate is null || !TryValidateFeedUrl(candidate.AbsoluteUri, out var validated)) return false;
+        image = validated;
+        return true;
     }
 
     private async Task<IReadOnlyList<NewsArticle>> ReadFeedSafelyAsync(string feedUrl, CancellationToken cancellationToken)

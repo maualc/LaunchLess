@@ -293,7 +293,7 @@ public sealed partial class ControllerWindow : Window
         {
             OwnsFocus = () => _videoPlayback?.IsWindowActive == true || IsActive && IsVisible && _entryOverlay is null,
             FastHorizontalNavigation = () => _modal is null && _screen == "Inicio" && _detail is null
-                && System.Windows.Input.Keyboard.FocusedElement is Button cover && _covers.Contains(cover)
+                && IsHomeRailItem(System.Windows.Input.Keyboard.FocusedElement as FrameworkElement)
         };
         _notice.Foreground = Brushes.White;
         UpdateControllerHints();
@@ -308,7 +308,7 @@ public sealed partial class ControllerWindow : Window
         InitializeIdleScreen();
         PreviewKeyDown += KeyInput;
         PreviewMouseMove += (_, _) => Mouse.OverrideCursor = null;
-        SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas" or "Perfil" or "Ajustes" or "Logros"))) Render(); };
+        SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas" or "Perfil" or "Ajustes" or "Logros" or ActivityScreen or SurpriseScreen or NewsScreen))) Render(); };
         Activated += async (_, _) =>
         {
             if (_loadingScreen is not null || _consoleProfileEntryRequired) return;
@@ -326,6 +326,7 @@ public sealed partial class ControllerWindow : Window
         _vm.PropertyChanged += VmChanged;
         _vm.SimilarGames.CollectionChanged += SimilarGames_CollectionChanged;
         _vm.NewsArticles.CollectionChanged += NewsArticles_CollectionChanged;
+        InitializeHomeTiles();
         _vm.GameLauncher.LaunchChanged += LauncherLaunchChanged;
         LocalizationService.LanguageChanged += LocalizationService_LanguageChanged;
         _vm.DownloadJobs.CollectionChanged += DownloadJobs_CollectionChanged;
@@ -354,7 +355,7 @@ public sealed partial class ControllerWindow : Window
                 _storefrontView.ControllerContentChanged -= ScheduleAccessibilityAppearance;
                 _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
             }
-            _closed = true; _launchLifetime?.Dispose(); RemoveLaunchOverlay(); AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; _consoleNewsPanel = null; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            _closed = true; _launchLifetime?.Dispose(); RemoveLaunchOverlay(); AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
@@ -708,7 +709,7 @@ public sealed partial class ControllerWindow : Window
         if (screen == "Navegador") { Mouse.OverrideCursor = Cursors.None; RenderWithDirection(transitionDirection); ActivateControllerBrowser(); return; }
         RenderWithDirection(transitionDirection);
         if (screen == "Capturas") { await Safe(() => LoadPersonalCapturesAsync(scan: true)); return; }
-        if (screen is "Ajustes" or "Perfil" or "Logros" or "Descargas") return;
+        if (screen is "Ajustes" or "Perfil" or "Logros" or "Descargas" or ActivityScreen or SurpriseScreen or NewsScreen) return;
         await Safe(ReloadAsync);
     }
     private async Task ReloadAsync()
@@ -719,7 +720,7 @@ public sealed partial class ControllerWindow : Window
         // the first visit finds the catalog already read while Console loaded, and has nothing to read again
         if (_screen == "Ofertas") { if (!TakePreparedControllerStore()) await LoadControllerStoreAsync(); return; }
         if (_refreshing) return;
-        if (_screen is "Ajustes" or "Perfil") return;
+        if (_screen is "Ajustes" or "Perfil" or ActivityScreen or SurpriseScreen or NewsScreen) return;
         if (_screen == "Logros") { Render(); return; }
         _refreshing = true; var generation = ++_generation;
         try
@@ -981,7 +982,7 @@ public sealed partial class ControllerWindow : Window
         _achievementSurface.Children.Clear();
         _achievementSurface.Visibility = Visibility.Collapsed;
         CancelGamePageWork();
-        ClearBindings(); _body.Children.Clear(); _covers.Clear(); _homeCoverArtwork.Clear(); _homeCoverDimmers.Clear(); StopHomeCoverScrollAnimation(); _homeGamesScrollViewer = null; _consoleNewsPanel = null;
+        ClearBindings(); _body.Children.Clear(); _covers.Clear(); _homeCoverArtwork.Clear(); _homeCoverDimmers.Clear(); StopHomeCoverScrollAnimation(); _homeGamesScrollViewer = null; ClearHomeTiles();
         ResetHomeStrip();
         UpdateHomeBottomFade();
         _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
@@ -1032,6 +1033,9 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Ofertas") { RenderControllerStore(); return; }
         if (_screen == "Descargas") { RenderDownloads(); return; }
         if (_screen == "Capturas") { RenderPersonalCaptures(); return; }
+        if (_screen == ActivityScreen) { RenderActivityPage(); return; }
+        if (_screen == SurpriseScreen) { RenderSurprisePage(); return; }
+        if (_screen == NewsScreen) { RenderNewsPage(); return; }
         var games = home ? GetVisibleGames("Inicio") : _screen == "Biblioteca"
             ? _games.OrderByDescending(game => game.PlaytimeSeconds)
                 .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToList()
@@ -1069,7 +1073,6 @@ public sealed partial class ControllerWindow : Window
         }
         if (games.Count == 0)
         {
-            if (home) AddConsoleNewsBand();
             _body.Children.Add(Text(_screen == "Biblioteca" && !_libraryCompatibleOnly
                 ? "No hay juegos que coincidan"
                 : "No hay juegos compatibles para este filtro."));
@@ -1089,6 +1092,13 @@ public sealed partial class ControllerWindow : Window
         var homeCoverBase = Math.Clamp(Width * .066, 84, 130) * HomeCoverSizeFactor;
         var coverExpansion = home ? homeCoverBase * (HomeCoverSelectionScale - 1) : 0;
         Panel row = _screen == "Inicio" ? new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10 + coverExpansion, 12, 10 + coverExpansion, 12 + coverExpansion) } : new UniformGrid { Columns = LibraryColumns, Rows = LibraryRows, Margin = new Thickness(8, 5, 8, 15) };
+        if (home)
+        {
+            _homeRailSnapNext = true;
+            _homeInfo.Visibility = Visibility.Visible;
+            foreach (var tile in CreateHomeTiles(homeCoverBase)) { row.Children.Add(tile); _homeTiles.Add(tile); }
+        }
+        var tileCount = _homeTiles.Count;
         foreach (var game in games.Skip(_page * pageSize).Take(pageSize))
         {
             var card = RawButton(game.Title, () => { SaveCurrentViewPosition(); _detail = game; _vm.SelectLibraryGameCommand.Execute(game); Render(); });
@@ -1150,11 +1160,12 @@ public sealed partial class ControllerWindow : Window
             if (home) card.RequestBringIntoView += (_, e) => e.Handled = true;
             card.GotKeyboardFocus += (_, _) =>
             {
+                if (home) HideHomeTilePanel();
                 Preview(game);
                 if (!home) QueueVisibleHomeCoverArtwork();
             };
-            var column = home ? _covers.Count : _covers.Count % LibraryColumns;
-            var columns = home ? Math.Min(pageSize, games.Count) : LibraryColumns;
+            var column = home ? tileCount + _covers.Count : _covers.Count % LibraryColumns;
+            var columns = home ? tileCount + Math.Min(pageSize, games.Count) : LibraryColumns;
             card.RenderTransformOrigin = new Point(column == 0 ? 0 : column == columns - 1 ? 1 : .5, 0);
             card.GotKeyboardFocus += (_, _) =>
             {
@@ -1169,12 +1180,21 @@ public sealed partial class ControllerWindow : Window
                 {
                     // The next cover's GotKeyboardFocus animates both cards together.
                     // Reset only when focus is leaving the cover row entirely.
-                    if (e.NewFocus is not Button next || !_covers.Contains(next)) AnimateHomeCoverSelection(null);
+                    if (e.NewFocus is not Button next || !_homeRailItems.Contains(next)) AnimateHomeCoverSelection(null);
                 }
                 else AnimateCover(card, 1);
                 card.BorderBrush = Brushes.Transparent;
             };
             row.Children.Add(card); _covers.Add(card);
+        }
+        if (home)
+        {
+            // the tiles and the covers make up the rail, in this order
+            _homeRailItems.Clear();
+            _homeRailItems.AddRange(_homeTiles);
+            _homeRailItems.AddRange(_covers);
+            for (var index = 0; index < _homeTiles.Count; index++)
+                _homeTiles[index].RenderTransformOrigin = new Point(index == 0 ? 0 : index == _homeRailItems.Count - 1 ? 1 : .5, 0);
         }
         if (_screen == "Inicio")
         {
@@ -1193,10 +1213,11 @@ public sealed partial class ControllerWindow : Window
             _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White);
             _homeInfo.RenderTransform = _homeLowerShift;
             _body.Children.Add(_homeInfo);
-            _body.Children.Add(CreateHomeScreenshotsPanel());
-            AddConsoleNewsBand();
+            _homeScreenshotsRoot = CreateHomeScreenshotsPanel();
+            _body.Children.Add(_homeScreenshotsRoot);
+            _body.Children.Add(CreateHomeTilePanel());
         }
-        var chosen = _covers.FirstOrDefault(c => (long)c.Tag == _focusedGame) ?? _covers[0];
+        var chosen = home ? ResolveHomeInitialFocus() : _covers.FirstOrDefault(c => (long)c.Tag == _focusedGame) ?? _covers[0];
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
             if (!_closed && _modal is null && _pendingViewPosition is null)
@@ -1762,6 +1783,7 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Ofertas" && _storeRoot.IsVisible) { FocusFirst(_storeRoot); return; }
         if (_achievementPage && _achievementBackButton is { IsVisible: true } back) { back.Focus(); return; }
         if (_detailPrimaryButton is { IsVisible: true, IsEnabled: true }) { _detailPrimaryButton.Focus(); return; }
+        if (FocusHomeRailSelection()) return;
         var selectedCard = _covers.FirstOrDefault(card => card.Tag is long id && id == _focusedGame && card.IsEnabled && card.IsVisible);
         if (selectedCard is not null) { selectedCard.Focus(); return; }
         FocusFirst(_body);
@@ -1787,6 +1809,7 @@ public sealed partial class ControllerWindow : Window
         }
         if (_detail is not null) { CancelSteamTrailerPreview(stopAnyTrailer: true); _detail = null; Render(); return; }
         if (!string.IsNullOrWhiteSpace(_filter.Search)) { _filter = _filter with { Search = "" }; GoWithFilter("Biblioteca"); return; }
+        if (IsHomeTileScreen(_screen)) { BackHomeTilePage(); return; }
         if (_screen != "Inicio") Go("Inicio"); else QuickMenu();
     }
     private void KeyInput(object sender, KeyEventArgs e)
@@ -1894,6 +1917,8 @@ public sealed partial class ControllerWindow : Window
         Mouse.OverrideCursor = Cursors.None;
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
         if (_searchOpen && HandleInlineSearchAction(action)) return;
+        if (_modal is ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag } feedKeyboard
+            && feedKeyboard.HandleAction(action, _input.IsDown(ControllerAction.LeftTrigger), _input.IsDown(ControllerAction.Search))) return;
         if (_modal is null && _screen == "Navegador" && _browserKeyboard.Visibility == Visibility.Visible)
         { HandleControllerBrowserAction(action); return; }
         if (_modal is null && _screen == "Tiendas" && _storefrontView?.KeyboardVisible == true)
@@ -1950,6 +1975,7 @@ public sealed partial class ControllerWindow : Window
         if (_modal is null && action == ControllerAction.Up && ReturnHomeAchievementFocusToPlay(focused)) return;
         if (_modal is null && action == ControllerAction.Up && ReturnHomeActionFocusToGame(focused)) return;
         if (_modal is null && action == ControllerAction.Up && ReturnHomeScreenshotFocusToActions(focused)) return;
+        if (_modal is null && HandleHomeTileInput(focused, action)) return;
         if (_modal is null && action == ControllerAction.Down && MoveHomeCoverFocusToActions(focused)) return;
         if (_modal is null && (action is ControllerAction.Left or ControllerAction.Right)
             && MoveHomeScreenshotFocus(focused, action == ControllerAction.Right)) return;
@@ -2040,12 +2066,7 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Down)
         {
             if (_screen == "Navegador") { _browserToolbarMode = true; FocusBrowserToolbar(); }
-            else if (_screen == "Inicio" && _detail is null && _focusedGame is { } gameId
-                && _covers.FirstOrDefault(cover => cover.Tag is long id && id == gameId && cover.IsEnabled && cover.IsVisible) is { } selectedCover)
-            {
-                selectedCover.Focus();
-                BringConsoleFocusIntoView(selectedCover);
-            }
+            else if (_screen == "Inicio" && _detail is null && FocusHomeRailSelection()) { }
             else FocusFirst(_screen == "Tiendas" ? _storefrontRoot : _screen == "Ofertas" ? _storeRoot : _body);
             return;
         }
@@ -2057,12 +2078,12 @@ public sealed partial class ControllerWindow : Window
     private bool MoveHomeCoverFocus(FrameworkElement? focused, bool forward)
     {
         if (_screen != "Inicio" || _detail is not null || focused is not Button cover) return false;
-        var index = _covers.IndexOf(cover);
+        var index = _homeRailItems.IndexOf(cover);
         if (index < 0) return false;
 
         var nextIndex = index + (forward ? 1 : -1);
-        if (nextIndex >= 0 && nextIndex < _covers.Count && _covers[nextIndex].Focus())
-            BringConsoleFocusIntoView(_covers[nextIndex]);
+        if (nextIndex >= 0 && nextIndex < _homeRailItems.Count && _homeRailItems[nextIndex].Focus())
+            BringConsoleFocusIntoView(_homeRailItems[nextIndex]);
         return true;
     }
 
@@ -2122,7 +2143,16 @@ public sealed partial class ControllerWindow : Window
     { for (var node = element; node is not null; node = VisualTreeHelper.GetParent(node)) if (node == ancestor) return true; return false; }
     private void FocusFirst(DependencyObject panel)
     {
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (_closed) return; var target = Descendants(panel).OfType<Control>().FirstOrDefault(c => c.Focusable && c.IsEnabled && c.IsVisible
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (_closed) return;
+            // the first thing on Home is the rail, whose first items are the panels: what Home focuses is the game (or the panel it was left from)
+            if (ReferenceEquals(panel, _body) && _screen == "Inicio" && _detail is null && _homeRailItems.Count > 0)
+            {
+                var start = _focusedHomeTile is { } kind && _homeTiles.FirstOrDefault(tile => Equals(tile.Tag, HomeTileTag(kind))) is { IsEnabled: true, IsVisible: true } homeTile ? homeTile
+                    : _covers.FirstOrDefault(cover => cover.Tag is long id && id == _focusedGame && cover.IsEnabled && cover.IsVisible)
+                        ?? _covers.FirstOrDefault(cover => cover.IsEnabled && cover.IsVisible);
+                if (start is not null && start.Focus()) return;
+            }
+            var target = Descendants(panel).OfType<Control>().FirstOrDefault(c => c.Focusable && c.IsEnabled && c.IsVisible
             && c is ButtonBase or ComboBox or TextBoxBase or PasswordBox or Slider or ListBox); target?.Focus(); }));
     }
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)

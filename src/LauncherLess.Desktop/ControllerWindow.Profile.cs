@@ -668,6 +668,10 @@ public sealed partial class ControllerWindow
         _consoleAccentPalette = AppearancePaletteService.NormalizeAccent(await _store.GetPreferenceAsync("controller.appearance.accent"));
         _consoleIconColor = NormalizeConsoleIconColor(await _store.GetPreferenceAsync("controller.appearance.iconColor"));
         _consoleGridSize = NormalizeConsoleGrid(await _store.GetPreferenceAsync("controller.library.gridSize"));
+        ApplyHomeTilePreferences(await _store.GetControllerPreferencesAsync());
+        _focusedHomeTile = null;
+        _surpriseIdeas = [];
+        _surprisePick = null;
         var savedAmbientMode = await _store.GetPreferenceAsync("controller.background.mode");
         _ambientMode = NormalizeConsoleBackgroundMode(savedAmbientMode, allowLocal: true);
         _homeBackgroundMode = NormalizeConsoleBackgroundMode(

@@ -155,9 +155,9 @@ public sealed partial class ControllerWindow
         }
 
         var clearance = FocusOutlineExtent;
-        // the foot of Home dissolves into the background: a news article that takes the focus is kept above that stretch
-        var foot = _modal is null && _screen == "Inicio" && _detail is null && _consoleNewsPanel is not null
-            && target.IsDescendantOf(_consoleNewsPanel) ? HomeBottomFadeHeight : 0;
+        // the foot of Home dissolves into the background: a card of a panel that takes the focus is kept above that stretch
+        var foot = _modal is null && _screen == "Inicio" && _detail is null && target is Button panelCard && _homeTileCards.Contains(panelCard)
+            ? HomeBottomFadeHeight : 0;
         target.BringIntoView(new Rect(-clearance, -clearance,
             target.ActualWidth + clearance * 2, target.ActualHeight + clearance * 2 + foot));
     }
@@ -179,7 +179,7 @@ public sealed partial class ControllerWindow
         Deactivated += (_, _) =>
         {
             _retainedHomeCoverFocus = _modal is null && _screen == "Inicio" && _detail is null
-                && _focusTarget is Button cover && _covers.Contains(cover) ? cover : null;
+                && _focusTarget is Button cover && _homeRailItems.Contains(cover) ? cover : null;
             UpdateAmbientBackground();
             UpdateControllerBrowserActivity();
             ScheduleConsoleFocusUpdate();
@@ -206,10 +206,12 @@ public sealed partial class ControllerWindow
         }
         var home = _screen == "Inicio" && _detail is null;
         var gamePage = GamePageActive && _background.Source is not null;
-        var mode = home ? _homeBackgroundMode : gamePage ? "game" : _ambientMode;
+        // the pages of the Home panels (Activity, Surprise me, News) show the picture of what they are about
+        var tilePage = IsHomeTileScreen(_screen) && _detail is null && _background.Source is not null;
+        var mode = home ? _homeBackgroundMode : gamePage || tilePage ? "game" : _ambientMode;
         var offerDetail = _screen == "Ofertas" && _storeRoute == ControllerStoreRoute.Detail;
         if (offerDetail && mode == "game") mode = "ambient";
-        var showingGameArtwork = (_detail is not null || (home && _focusedGame.HasValue))
+        var showingGameArtwork = (_detail is not null || (home && _focusedGame.HasValue) || tilePage)
             && _background.Source is not null && mode == "game";
         var showingLocalArtwork = mode == "local" && _localBackground.Source is not null;
         var coveredByBrowser = _screen is "Navegador" or "Tiendas" or "Ofertas";
@@ -370,7 +372,7 @@ public sealed partial class ControllerWindow
             _consoleFocus.Clip = clip;
         }
         var followHomeCover = _homeCoverFocusFollowActive && _screen == "Inicio"
-            && _accessibilitySettings.FocusCoverZoom && target is Button cover && _covers.Contains(cover);
+            && _accessibilitySettings.FocusCoverZoom && target is Button cover && _homeRailItems.Contains(cover);
         if (rect.Width <= 0 || rect.Height <= 0
             || rect == _focusRect && _consoleFocus.Visibility == Visibility.Visible && !followHomeCover) return;
         var animate = animateTransition && MotionEnabled && _consoleFocus.Visibility == Visibility.Visible && !followHomeCover;
@@ -416,17 +418,17 @@ public sealed partial class ControllerWindow
             StopHomeCoverScrollAnimation();
         }
         else BeginHomeCoverFocusFollow();
-        var selectedIndex = selected is null ? -1 : _covers.IndexOf(selected);
+        var selectedIndex = selected is null ? -1 : _homeRailItems.IndexOf(selected);
         var zoomSelected = _accessibilitySettings.FocusCoverZoom ? selected : null;
         var extraWidth = zoomSelected?.ActualWidth * (HomeCoverSelectionScale - 1) ?? 0;
         var anchor = selected?.RenderTransformOrigin.X ?? 0;
-        for (var index = 0; index < _covers.Count; index++)
+        for (var index = 0; index < _homeRailItems.Count; index++)
         {
             var isSelected = index == selectedIndex;
             var offset = selectedIndex < 0 || index == selectedIndex ? 0
                 : index < selectedIndex ? -extraWidth * anchor : extraWidth * (1 - anchor);
-            AnimateCover(_covers[index], zoomSelected is not null && isSelected ? HomeCoverSelectionScale : 1, offset, Math.Abs(index - (selectedIndex < 0 ? _covers.FindIndex(c => c.Tag is long id && id == _focusedGame) : selectedIndex)) <= 14 ? HomeCoverTransitionDurationMs : 0);
-            AnimateHomeCoverDimmer(_covers[index], selectedIndex < 0 || isSelected ? 0 : HomeCoverDimOpacity);
+            AnimateCover(_homeRailItems[index], zoomSelected is not null && isSelected ? HomeCoverSelectionScale : 1, offset, Math.Abs(index - (selectedIndex < 0 ? _homeRailItems.FindIndex(c => c.Tag is long id && id == _focusedGame) : selectedIndex)) <= 14 ? HomeCoverTransitionDurationMs : 0);
+            AnimateHomeCoverDimmer(_homeRailItems[index], selectedIndex < 0 || isSelected ? 0 : HomeCoverDimOpacity);
         }
 
         if (selected is not null) QueueHomeCoverPosition(selected);
@@ -458,16 +460,29 @@ public sealed partial class ControllerWindow
     {
         var scrollViewer = _homeGamesScrollViewer;
         if (scrollViewer is null || scrollViewer.Content is not Panel row) return;
-        var selectedIndex = _covers.IndexOf(selected);
+        var selectedIndex = _homeRailItems.IndexOf(selected);
         if (selectedIndex < 0) return;
+        // the rail has not been laid out yet (Home was just built): wait for it, so the first position is the right one
+        if (scrollViewer.ViewportWidth <= 0 && !_homeRailPositionRetried)
+        {
+            _homeRailPositionRetried = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
+            {
+                if (!_closed && _screen == "Inicio" && ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, selected)) PositionHomeCoverInRail(selected);
+            }));
+            return;
+        }
+        _homeRailPositionRetried = false;
+        var snap = _homeRailSnapNext;
+        _homeRailSnapNext = false;
         if (selectedIndex < HomeCoverSelectedSlot)
         {
-            AnimateHomeCoverScrollTo(0);
+            if (snap) SnapHomeCoverScrollTo(0); else AnimateHomeCoverScrollTo(0);
             return;
         }
 
         var selectedCenter = row.Margin.Left;
-        foreach (var card in _covers)
+        foreach (var card in _homeRailItems)
         {
             selectedCenter += card.Margin.Left;
             if (ReferenceEquals(card, selected))
@@ -478,11 +493,23 @@ public sealed partial class ControllerWindow
             selectedCenter += card.ActualWidth + card.Margin.Right;
         }
 
-        var targetCard = _covers[HomeCoverSelectedSlot];
-        var targetCenter = row.Margin.Left + _covers.Take(HomeCoverSelectedSlot)
+        var targetCard = _homeRailItems[HomeCoverSelectedSlot];
+        var targetCenter = row.Margin.Left + _homeRailItems.Take(HomeCoverSelectedSlot)
             .Sum(card => card.Margin.Left + card.ActualWidth + card.Margin.Right)
             + targetCard.Margin.Left + targetCard.ActualWidth / 2;
-        AnimateHomeCoverScrollTo(Math.Clamp(selectedCenter - targetCenter, 0, scrollViewer.ScrollableWidth));
+        var offset = Math.Clamp(selectedCenter - targetCenter, 0, scrollViewer.ScrollableWidth);
+        if (snap) SnapHomeCoverScrollTo(offset); else AnimateHomeCoverScrollTo(offset);
+    }
+
+    // Home has just been built: the rail starts where the selection belongs, without sliding there.
+    private void SnapHomeCoverScrollTo(double offset)
+    {
+        var scrollViewer = _homeGamesScrollViewer;
+        if (scrollViewer is null) return;
+        StopHomeCoverScrollAnimation();
+        offset = Math.Clamp(offset, 0, scrollViewer.ScrollableWidth);
+        _homeCoverScrollAnimationCurrentOffset = offset;
+        scrollViewer.ScrollToHorizontalOffset(offset);
     }
 
     private void AnimateHomeCoverScrollTo(double targetOffset)
@@ -558,7 +585,7 @@ public sealed partial class ControllerWindow
             StopHomeCoverFocusFollow();
             return;
         }
-        if (_screen != "Inicio" || _focusTarget is not Button focused || !_covers.Contains(focused))
+        if (_screen != "Inicio" || _focusTarget is not Button focused || !_homeRailItems.Contains(focused))
         {
             StopHomeCoverFocusFollow();
             return;
@@ -601,7 +628,7 @@ public sealed partial class ControllerWindow
             if (property == ScaleTransform.ScaleYProperty)
                 animation.Completed += (_, _) =>
                 {
-                    var focusedHomeCover = _screen == "Inicio" && card is Button homeCard && _covers.Contains(homeCard);
+                    var focusedHomeCover = _screen == "Inicio" && card is Button homeCard && _homeRailItems.Contains(homeCard);
                     var focusedOfferCover = _screen == "Ofertas" && card is Button offerCard && _storeCarouselCards.Contains(offerCard);
                     var focusedGameCard = GamePageActive && _gameBands.Any(band => band.Items.Contains(card));
                     if ((focusedHomeCover || focusedOfferCover || focusedGameCard) && ReferenceEquals(_focusTarget, card))

@@ -333,6 +333,7 @@ public sealed partial class ControllerWindow
             _viewPositions.Remove("Inicio");
             _viewScrollOffsets[CurrentScrollKey] = 0;
             _returnFocus = null;
+            _focusedHomeTile = null;
             Render();
             _bodyScroll.ScrollToTop();
             _homeGamesScrollViewer?.ScrollToLeftEnd();
@@ -399,7 +400,7 @@ public sealed partial class ControllerWindow
             if (!ReferenceEquals(child, _contentHost)) Reveal(child, 0, 650);
         Reveal(_contentHost, 0, 750);
         var visibleIndex = 0;
-        foreach (var card in _covers)
+        foreach (var card in _homeRailItems)
         {
             // Offscreen covers are ready immediately when the user scrolls to them.
             if (_homeGamesScrollViewer is null) break;
