@@ -78,6 +78,7 @@ internal static partial class Program
         {
             await CheckConsoleHomeScreenshotsAsync(library, vm);
             await CheckConsoleEpicScreenshotsAsync(library, vm);
+            await CheckConsoleHomeRailAsync(library, vm);
             return;
         }
         if (entryAnimationOnly)
@@ -191,13 +192,13 @@ internal static partial class Program
             Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, covers[1]),
                 "Mover a la derecha enfoca la portada siguiente");
             var scale = ((TransformGroup)covers[1].RenderTransform).Children.OfType<ScaleTransform>().Single();
-            Check(scale.HasAnimatedProperties && scale.ScaleX is > 1 and < 1.3125,
+            Check(scale.HasAnimatedProperties && scale.ScaleX is > 1 and < 1.25,
                 "La portada de destino se observa a mitad de la animación de selección");
             CheckFocusFrameMatches(covers[1], window, flags, "durante la ampliación");
 
             await Task.Delay(160);
             window.UpdateLayout();
-            Check(Math.Abs(scale.ScaleX - 1.3125) < .001, "La portada alcanza su escala seleccionada");
+            Check(Math.Abs(scale.ScaleX - 1.25) < .001, "La portada alcanza su escala seleccionada");
             CheckFocusFrameMatches(covers[1], window, flags, "al terminar la ampliación");
             Check(!(bool)typeof(ControllerWindow).GetField("_homeCoverFocusFollowActive", flags)!.GetValue(window)!,
                 "El seguimiento del marco termina junto con la animación de la portada");

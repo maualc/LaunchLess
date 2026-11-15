@@ -27,7 +27,10 @@ public sealed partial class ControllerWindow : Window
         ["Inicio", "Biblioteca", "Logros", "Ofertas", "Tiendas", "Descargas", "Capturas", "Navegador"];
     private const int HomeCoverSelectedSlot = 2;
     private const int HomeCoverTransitionDurationMs = 140;
-    private const double HomeCoverSelectionScale = 1.25 * 1.05;
+    // The rail's tiles are 10% larger than before, and the selected tile ends 5% larger than before
+    // (1.1 * 1.1 * 1.25 is about 1.05 * 1.1 * 1.3125).
+    private const double HomeCoverSizeFactor = 1.1 * 1.1;
+    private const double HomeCoverSelectionScale = 1.25;
     private const double HomeCoverDimOpacity = .16;
     public string SyncStatus { get; set; } = LocalizationService.Translate("Consulta el estado de sincronización en Conexiones.");
     private readonly LibraryStore _store;
@@ -1066,7 +1069,7 @@ public sealed partial class ControllerWindow : Window
             return;
         }
         // Home keeps its full horizontal rail; the library materializes one page at a time.
-        var homeCoverBase = Math.Clamp(Width * .066, 84, 130) * 1.1;
+        var homeCoverBase = Math.Clamp(Width * .066, 84, 130) * HomeCoverSizeFactor;
         var coverExpansion = home ? homeCoverBase * (HomeCoverSelectionScale - 1) : 0;
         Panel row = _screen == "Inicio" ? new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10 + coverExpansion, 12, 10 + coverExpansion, 12 + coverExpansion) } : new UniformGrid { Columns = LibraryColumns, Rows = LibraryRows, Margin = new Thickness(8, 5, 8, 15) };
         foreach (var game in games.Skip(_page * pageSize).Take(pageSize))
@@ -1929,6 +1932,7 @@ public sealed partial class ControllerWindow : Window
         if (_modal is null && action == ControllerAction.Up && ReturnHomeAchievementFocusToPlay(focused)) return;
         if (_modal is null && action == ControllerAction.Up && ReturnHomeActionFocusToGame(focused)) return;
         if (_modal is null && action == ControllerAction.Up && ReturnHomeScreenshotFocusToActions(focused)) return;
+        if (_modal is null && action == ControllerAction.Down && MoveHomeCoverFocusToActions(focused)) return;
         if (_modal is null && (action is ControllerAction.Left or ControllerAction.Right)
             && MoveHomeScreenshotFocus(focused, action == ControllerAction.Right)) return;
         if (_modal is null && (action is ControllerAction.Left or ControllerAction.Right)

@@ -31,6 +31,7 @@ public sealed partial class ControllerWindow
     private bool _restoreDetailAchievementFocus;
     private Button? _detailPrimaryButton;
     private Button? _homePrimaryActionButton;
+    private Button? _homeMoreButton;
     private Button? _homeFavoriteButton;
     private Button? _homeAchievementButton;
     private string[] _previewArtworkCandidates = [];
@@ -75,6 +76,7 @@ public sealed partial class ControllerWindow
         if (!home) { CancelHomeScreenshots(); return; }
         _homeInfo.Children.Clear();
         _homePrimaryActionButton = null;
+        _homeMoreButton = null;
         _homeFavoriteButton = null;
         _homeAchievementButton = null;
         var logoHeight = Height < 900 ? 66 : Math.Clamp(Height * .12, 70, 130);
@@ -139,7 +141,8 @@ public sealed partial class ControllerWindow
             actions.Children.Add(play);
             _homePrimaryActionButton = play;
         }
-        actions.Children.Add(MoreActionsButton(game));
+        _homeMoreButton = MoreActionsButton(game);
+        actions.Children.Add(_homeMoreButton);
         _homeFavoriteButton = CreateHomeFavoriteButton(game);
         actions.Children.Add(_homeFavoriteButton);
         _homeInfo.Children.Add(actions);
@@ -775,6 +778,29 @@ public sealed partial class ControllerWindow
         var cover = _covers.FirstOrDefault(item => item.Tag is long id && id == gameId && item.IsVisible);
         if (cover is null || !cover.Focus()) return false;
         BringConsoleFocusIntoView(cover);
+        return true;
+    }
+
+    // Down from any cover lands on the primary action (Play or Install). WPF's own directional search would pick
+    // whichever action lies under the cover: the "..." button for the second cover and the heart for the rest.
+    // From there Left and Right reach the remaining actions.
+    private bool MoveHomeCoverFocusToActions(FrameworkElement? focused)
+    {
+        if (_screen != "Inicio" || _detail is not null || focused is not Button cover || !_covers.Contains(cover)
+            || cover.Tag is not long gameId || _games.FirstOrDefault(game => game.Id == gameId) is not { } game) return false;
+        // The actions describe the previewed game, which follows the focused cover after a short pause: build
+        // them now so the focus never lands on the buttons of the game that was previewed before.
+        if (_previewGame?.Id != game.Id || _homeInfo.Children.Count == 0)
+        {
+            PreviewGame(game);
+            var trailerCopy = game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam" && !copy.IsRetired)
+                ?? game.SourceCopies.FirstOrDefault(copy => !copy.IsRetired);
+            ScheduleSteamTrailerPreview(game, trailerCopy);
+        }
+        var target = new[] { _homePrimaryActionButton, _homeMoreButton, _homeFavoriteButton }
+            .FirstOrDefault(button => button is { IsEnabled: true, IsVisible: true });
+        if (target is null || !target.Focus()) return false;
+        BringConsoleFocusIntoView(target);
         return true;
     }
 
