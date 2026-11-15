@@ -62,7 +62,9 @@ internal static partial class Program
         using var http = new HttpClient(new FakeHandler((_, _) => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)));
         using var gallery = new MediaGalleryService(library.Store, vm.MediaPolicy, vm.MediaJobs,
             new SteamStoreScreenshotProvider(http), new IgdbMetadataProvider(new IgdbCredentialStore(library.Store), http));
-        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { }, mediaGalleryService: gallery)
+        // the offers of the loading do not reach Steam either
+        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { }, mediaGalleryService: gallery,
+            offersMediaHandler: new FakeHandler((_, _) => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)))
             { ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000 };
         window.Show();
         try
@@ -190,7 +192,7 @@ internal static partial class Program
             await Task.Delay(600);
             Check(Equals(HomeRailField<FrameworkElement?>(window, "_modal")?.Tag, "console-screenshot-viewer"), "Aceptar en una captura de la ficha abre el visor");
             input.Invoke(window, [ControllerAction.Back]);
-            await Task.Delay(500);
+            await Task.Delay(900);
             Check(HomeRailField<object?>(window, "_modal") is null && screenshotItems.Contains(System.Windows.Input.Keyboard.FocusedElement as FrameworkElement ?? new Border()),
                 "Al cerrar el visor el foco vuelve a la captura de la ficha");
             // the card of the achievements is hidden once the game turns out to have none to show

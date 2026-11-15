@@ -113,8 +113,10 @@ public sealed partial class ControllerWindow
     {
         _storePopularity = OfferPopularityCatalog.LoadBuiltIn();
         _storeCatalog = new ControllerStoreCatalogService(new OfferEditorialSelector(_storePopularity));
-        _storeArtworkSearch = new SteamOfferArtworkSearch(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
-        _storeScreenshots = new SteamOfferScreenshots(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
+        var dataRoot = Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!;
+        _storeArtworkSearch = new SteamOfferArtworkSearch(dataRoot, NewOffersMediaClient());
+        _storeScreenshots = new SteamOfferScreenshots(dataRoot, NewOffersMediaClient());
+        _storeLogos = new SteamOfferLogos(dataRoot, NewOffersMediaClient());
         _storeScroller.Content = _storeContent;
         _storeBackdropMask = new LinearGradientBrush(new GradientStopCollection
         {
@@ -234,10 +236,12 @@ public sealed partial class ControllerWindow
         _storeLifetime.Cancel();
         _storeArtworkSearch?.Dispose();
         _storeScreenshots?.Dispose();
+        _storeLogos?.Dispose();
     }
 
     private void ControllerOfferCatalogChanged(long revision)
     {
+        Interlocked.Increment(ref _storeCatalogChanges);
         if (_closed) return;
         _ = Dispatcher.BeginInvoke(new Action(() =>
         {
@@ -252,27 +256,8 @@ public sealed partial class ControllerWindow
         var generation = ++_storeGeneration;
         try
         {
-            await _vm.EnsureControllerOfferCatalogAsync(_storeLifetime.Token);
-            await LoadControllerStoreFeaturedRotationAsync();
-            var library = await Task.Run(async () =>
-            {
-                var games = await _store.GetGamesAsync("", "all", LibraryStore.AllCollectionsId, _storeLifetime.Token);
-                var manualLinks = await _store.GetOfferProductLinksAsync("IsThereAnyDeal", _storeLifetime.Token);
-                var preferences = await _store.GetControllerPreferencesAsync();
-                return (Games: games, ManualLinks: manualLinks, Preferences: preferences);
-            }, _storeLifetime.Token);
+            var input = await BuildControllerStoreItemsAsync(_storeLifetime.Token);
             if (_closed || generation != _storeGeneration || _screen != "Ofertas") return;
-            var input = _vm.ControllerOfferListings.Select(listing =>
-            {
-                var offer = listing.Offer;
-                var evidence = ControllerOfferCompatibilityResolver.Resolve(offer, library.Games, library.ManualLinks, library.Preferences);
-                var identity = _storePopularity.Find(offer);
-                var product = identity is not null ? "popular:" + identity.SteamAppId
-                    : !string.IsNullOrWhiteSpace(offer.CanonicalGameId) ? "canonical:" + offer.CanonicalGameId
-                    : offer.StableKey;
-                return new ControllerStoreItem(offer, offer.StableKey, product, listing.IsTracked,
-                    evidence.OwnedGameId, evidence.Support, evidence.Description);
-            }).ToArray();
             _storeItems = input;
             UpdateControllerStoreSnapshot(input);
             RenderControllerStore();

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -133,8 +134,9 @@ public sealed partial class ControllerWindow : Window
     private Game? _detail;
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly CancellationTokenSource _discoveryCancellation = new();
-    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false, MediaGalleryService? mediaGalleryService = null, PersonalMediaCatalogService? personalMediaCatalog = null, VideoPlaybackService? videoPlayback = null, SteamTrailerPlaybackService? steamTrailerPlayback = null, YouTubeTrailerEmbedService? youtubeTrailerEmbed = null, long entryRequestedAt = 0)
+    public ControllerWindow(LibraryStore store, MainViewModel vm, Action<int> desktop, Action<string> openOffer, StorefrontBrowserView? storefronts = null, bool playEntryAnimation = false, MediaGalleryService? mediaGalleryService = null, PersonalMediaCatalogService? personalMediaCatalog = null, VideoPlaybackService? videoPlayback = null, SteamTrailerPlaybackService? steamTrailerPlayback = null, YouTubeTrailerEmbedService? youtubeTrailerEmbed = null, long entryRequestedAt = 0, HttpMessageHandler? offersMediaHandler = null)
     {
+        _offersMediaHandler = offersMediaHandler;
         _entryRequestedAt = entryRequestedAt == 0 ? System.Diagnostics.Stopwatch.GetTimestamp() : entryRequestedAt;
         _storefrontView = storefronts;
         _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store); _mediaGalleryService = mediaGalleryService; _personalMediaCatalog = personalMediaCatalog; _videoPlayback = videoPlayback; _steamTrailerPlayback = steamTrailerPlayback; _youtubeTrailerEmbed = youtubeTrailerEmbed;
@@ -714,7 +716,8 @@ public sealed partial class ControllerWindow : Window
         if (_closed || _loadingScreen is not null || _modal is not null && !_consoleProfileSigningIn) return;
         if (_screen == "Capturas") { await Safe(() => LoadPersonalCapturesAsync(scan: true)); return; }
         if (_screen is "Navegador" or "Tiendas" or "Descargas") { Render(); return; }
-        if (_screen == "Ofertas") { await LoadControllerStoreAsync(); return; }
+        // the first visit finds the catalog already read while Console loaded, and has nothing to read again
+        if (_screen == "Ofertas") { if (!TakePreparedControllerStore()) await LoadControllerStoreAsync(); return; }
         if (_refreshing) return;
         if (_screen is "Ajustes" or "Perfil") return;
         if (_screen == "Logros") { Render(); return; }

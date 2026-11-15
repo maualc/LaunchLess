@@ -103,6 +103,7 @@ public sealed partial class ControllerWindow
             await PreloadConsoleImagesAsync(games, token);
             ReportLoading("ConsoleLoadingOffers", 80);
             await _vm.PrepareConsoleOffersAsync(token).WaitAsync(token);
+            await PrepareConsoleOffersSectionAsync(token);
             token.ThrowIfCancellationRequested();
             ReportLoading("ConsoleLoadingPresentation", 90);
             // Construct and lay out the first Home view beneath the opaque selector.
@@ -206,6 +207,8 @@ public sealed partial class ControllerWindow
             using var budget = CancellationTokenSource.CreateLinkedTokenSource(_discoveryCancellation.Token);
             budget.CancelAfter(TimeSpan.FromSeconds(4));
             await PreloadConsoleImagesAsync(_games.ToArray(), budget.Token);
+            // whatever of the first offers the loading did not finish
+            await PreloadStoreOfferMediaAsync(budget.Token);
         }
         catch (OperationCanceledException) { }
         catch (Exception error) { Trace.WriteLine($"Deferred Console artwork: {error.GetType().Name}"); }

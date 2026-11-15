@@ -23,8 +23,8 @@ internal static partial class Program
             new OfferMoney(3999, "EUR", 2), 50, url, null, null, null, null, null, "Fixture", null, DateTimeOffset.UtcNow,
             ReleaseDate: release, StoreProductType: productType, StoreProductId: productId, Description: description);
 
-    // A transparent picture with an opaque panel in the middle, standing in for the logo of a game.
-    private static BitmapSource DetailLogo()
+    // A transparent picture with an opaque panel in the middle, standing in for the logo of a game (the bytes of its PNG).
+    private static byte[] DetailLogoBytes()
     {
         const int width = 400, height = 100;
         var pixels = new byte[width * height * 4];
@@ -34,9 +34,11 @@ internal static partial class Program
                 var at = (y * width + x) * 4;
                 pixels[at] = 255; pixels[at + 1] = 255; pixels[at + 2] = 255; pixels[at + 3] = 255;
             }
-        var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
-        bitmap.Freeze();
-        return bitmap;
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4)));
+        using var stream = new MemoryStream();
+        encoder.Save(stream);
+        return stream.ToArray();
     }
 
     // A small picture that stands in for a screenshot of Steam.
@@ -129,6 +131,41 @@ internal static partial class Program
             "Un archivo que no es una imagen no se guarda ni deja restos");
     }
 
+    // The title logos of Steam apps: kept on disk, "Steam has none" kept too, what could not be asked is not remembered, and nothing is
+    // asked again once it is on disk.
+    private static async Task CheckSteamOfferLogosAsync(TemporaryLibrary library)
+    {
+        var logo = DetailLogoBytes();
+        var requests = new List<string>();
+        var steamAnswers = false;
+        HttpClient NewClient() => new(new FakeHandler((request, _) =>
+        {
+            var url = request.RequestUri!.ToString();
+            requests.Add(url);
+            if (url.Contains("/apps/11/", StringComparison.Ordinal)) return new HttpResponseMessage(HttpStatusCode.NotFound) { RequestMessage = request };
+            if (url.Contains("/apps/12/", StringComparison.Ordinal) && !steamAnswers) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { RequestMessage = request };
+            var content = new ByteArrayContent(logo);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content, RequestMessage = request };
+        }));
+        var root = Path.Combine(library.Root, "offer-logos-check");
+        using var first = NewClient();
+        using var service = new SteamOfferLogos(root, first);
+        var found = await service.LoadAsync(10);
+        var kept = found is not null && File.Exists(found) && service.GetCached(10) == found;
+        var none = await service.LoadAsync(11) is null && service.IsKnownMissing(11);
+        var undecided = await service.LoadAsync(12) is null && !service.IsKnownMissing(12);
+        steamAnswers = true;
+        var retried = await service.LoadAsync(12) is not null;
+        var asked = requests.Count;
+        using var second = NewClient();
+        using var again = new SteamOfferLogos(root, second);
+        var disk = await again.LoadAsync(10) == found && await again.LoadAsync(11) is null && await again.LoadAsync(12) is not null && requests.Count == asked;
+        Check(kept && none && undecided && retried && disk,
+            "El logo de un juego de Steam se guarda en disco, «Steam no tiene logo» también, lo que no se pudo pedir se reintenta y lo guardado no se vuelve a pedir: "
+            + Flags(kept, none, undecided, retried, disk));
+    }
+
     // The offers of Console: the logo of the game in place of the title on the main screen, and the detail of an offer in the manner of
     // the page of a game.
     private static async Task CheckConsoleOfferDetailAsync(TemporaryLibrary library, MainViewModel vm)
@@ -141,19 +178,34 @@ internal static partial class Program
             DetailOffer("quest", "Detail Quest", "Epic Games Store", "Fixture", "https://store.epicgames.com/en-US/p/detail-quest"),
             DetailOffer("nothing", "Unknown Thing", "Humble", "Fixture", "https://www.humblebundle.com/store/unknown-thing")],
             DateTimeOffset.UtcNow, true, "Fixture"));
-        // Steam's search finds a game for every title but one, so no check reaches the network
-        using var http = new HttpClient(new FakeHandler((request, _) =>
+        // Steam answers from a fake, so no check reaches the network: its search finds a game for every title but one, each app has
+        // three screenshots and a logo, and the pictures are always the same small ones
+        var steamRequests = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var picture = DetailPicture();
+        var logoBytes = DetailLogoBytes();
+        var steam = new FakeHandler((request, _) =>
         {
-            var term = Uri.UnescapeDataString(Regex.Match(request.RequestUri!.Query, "term=([^&]*)").Groups[1].Value);
-            var rows = term == "Unknown Thing" ? "" :
-                $"<a class=\"search_result_row\" href=\"https://store.steampowered.com/app/777/Fixture/\"><span class=\"title\">{term}</span></a>";
-            return new HttpResponseMessage(HttpStatusCode.OK)
+            var uri = request.RequestUri!;
+            steamRequests.Enqueue(uri.ToString());
+            HttpResponseMessage Answer(HttpContent content) => new(HttpStatusCode.OK) { Content = content, RequestMessage = request };
+            HttpContent Png(byte[] bytes) { var content = new ByteArrayContent(bytes); content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png"); return content; }
+            if (uri.Host == "store.steampowered.com" && uri.AbsolutePath.StartsWith("/search", StringComparison.Ordinal))
             {
-                Content = new StringContent($"<html><body><div id=\"search_resultsRows\">{rows}</div></body></html>", System.Text.Encoding.UTF8, "text/html"),
-                RequestMessage = request
-            };
-        }));
-        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { })
+                var term = Uri.UnescapeDataString(Regex.Match(uri.Query, "term=([^&]*)").Groups[1].Value);
+                var rows = term == "Unknown Thing" ? "" :
+                    $"<a class=\"search_result_row\" href=\"https://store.steampowered.com/app/777/Fixture/\"><span class=\"title\">{term}</span></a>";
+                return Answer(new StringContent($"<html><body><div id=\"search_resultsRows\">{rows}</div></body></html>", System.Text.Encoding.UTF8, "text/html"));
+            }
+            if (uri.Host == "store.steampowered.com")
+            {
+                var app = Regex.Match(uri.Query, "appids=(\\d+)").Groups[1].Value;
+                var list = string.Join(",", Enumerable.Range(1, 3).Select(number =>
+                    $"{{\"id\":{number},\"path_full\":\"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{app}/ss_{number}.1920x1080.jpg\"}}"));
+                return Answer(new StringContent($"{{\"{app}\":{{\"success\":true,\"data\":{{\"screenshots\":[{list}]}}}}}}", System.Text.Encoding.UTF8, "application/json"));
+            }
+            return Answer(Png(uri.AbsolutePath.EndsWith("/logo.png", StringComparison.Ordinal) ? logoBytes : picture));
+        });
+        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { }, offersMediaHandler: steam)
             { ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000 };
         window.Show();
         try
@@ -166,34 +218,13 @@ internal static partial class Program
                 .Invoke(window, [(profile.Tag as string)!["quick-profile-card:".Length..]])!;
             await WaitUntilAsync(() => Task.FromResult(HomeRailField<object?>(window, "_loadingScreen") is null), TimeSpan.FromSeconds(30));
             await Task.Delay(800);
-            typeof(ControllerWindow).GetField("_storeArtworkSearch", HomeRailFlags)!.SetValue(window, new SteamOfferArtworkSearch(library.Root, http));
-            // Steam's list of screenshots and the pictures come from the fake too: three of each app, always the same small picture
-            var shotRequests = new List<string>();
-            var picture = DetailPicture();
-            using var shotsHttp = new HttpClient(new FakeHandler((request, _) =>
-            {
-                shotRequests.Add(request.RequestUri!.Host);
-                if (request.RequestUri.Host == "store.steampowered.com")
-                {
-                    var app = Regex.Match(request.RequestUri.Query, "appids=(\\d+)").Groups[1].Value;
-                    var list = string.Join(",", Enumerable.Range(1, 3).Select(number =>
-                        $"{{\"id\":{number},\"path_full\":\"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/{app}/ss_{number}.1920x1080.jpg\"}}"));
-                    return new HttpResponseMessage(HttpStatusCode.OK)
-                    {
-                        Content = new StringContent($"{{\"{app}\":{{\"success\":true,\"data\":{{\"screenshots\":[{list}]}}}}}}", System.Text.Encoding.UTF8, "application/json"),
-                        RequestMessage = request
-                    };
-                }
-                var content = new ByteArrayContent(picture);
-                content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content, RequestMessage = request };
-            }));
-            var screenshotsField = typeof(ControllerWindow).GetField("_storeScreenshots", HomeRailFlags)!;
-            ((IDisposable)screenshotsField.GetValue(window)!).Dispose();
-            screenshotsField.SetValue(window, new SteamOfferScreenshots(library.Root, shotsHttp));
-            var logos = HomeRailField<Dictionary<string, ImageSource?>>(window, "_storeTitleLogos");
-            var logo = DetailLogo();
-            logos["1808500"] = logo; logos["777"] = logo;
+            // The section is prepared while Console loads: its catalog is read, and the first offers have their logos and screenshots.
+            var preparedCatalog = HomeRailField<object?>(window, "_storeSnapshot") is not null && HomeRailField<ControllerStoreItem[]>(window, "_storeItems").Length >= 5;
+            var preparedLogos = HomeRailField<Dictionary<string, ImageSource?>>(window, "_storeTitleLogos").Count > 0;
+            var shotsCache = Path.Combine(library.Root, "Cache", "OfferScreenshots");
+            var preparedShots = Directory.Exists(shotsCache) && Directory.EnumerateDirectories(shotsCache).Any();
+            Check(preparedCatalog && preparedLogos && preparedShots,
+                "Mientras carga Console se prepara la sección de ofertas: su catálogo, y los logos y capturas de las primeras: " + Flags(preparedCatalog, preparedLogos, preparedShots));
             window.Width = 1920; window.Height = 1080;
             await Task.Delay(500);
 
@@ -293,7 +324,7 @@ internal static partial class Program
                 + Flags(priceOrder, marksOk, shortSupport) + " " + string.Join(" | ", marks));
 
             // The title is the logo of the game, the description shows five lines, and more offers of the store are under the detail.
-            var logoShown = ShowsLogo(ControllerDescendants(content).OfType<Grid>().First(grid => grid.Children.OfType<Image>().Any(image => image.Source == logo)));
+            var logoShown = ShowsLogo(ControllerDescendants(content).OfType<Grid>().First(grid => AutomationPropertiesName(grid) == "Detail Arena" && grid.Children.OfType<Image>().Any()));
             var descriptionScroll = HomeRailField<ScrollViewer?>(window, "_gameDescriptionScroll")!;
             var line = Math.Ceiling(((TextBlock)descriptionScroll.Content).FontSize * ((TextBlock)descriptionScroll.Content).FontFamily.LineSpacing);
             var fiveLines = descriptionScroll.ActualHeight <= line * 5 + .5 && descriptionScroll.ScrollableHeight > line * 3 && !descriptionScroll.Focusable;
@@ -314,7 +345,8 @@ internal static partial class Program
             var shotsOk = shots.Count == 3 && shots.All(card => card is Border { Focusable: true, Child: Image } && card.Tag?.GetType().Name == "ConsoleViewerPicture"
                 && File.Exists(ShotPath(card)) && Path.GetDirectoryName(ShotPath(card)) == stored);
             var shotsHeading = ControllerDescendants(content).OfType<TextBlock>().Any(text => text.Text == LocalizationService.Translate("Capturas"));
-            var askedOnce = shotRequests.Count(host => host == "store.steampowered.com") == 1 && shotRequests.Count(host => host != "store.steampowered.com") == 3;
+            var ofArena = steamRequests.Where(url => url.Contains("1808500", StringComparison.Ordinal) && !url.EndsWith("/logo.png", StringComparison.Ordinal)).ToArray();
+            var askedOnce = ofArena.Count(url => url.Contains("appdetails", StringComparison.Ordinal)) == 1 && ofArena.Count(url => url.Contains("steamstatic.com", StringComparison.Ordinal)) == 3;
             Check(shotsOk && shotsHeading && askedOnce,
                 "El detalle muestra, bajo la descripción, las capturas del juego de Steam, guardadas en disco y pedidas una vez: " + Flags(shotsOk, shotsHeading, askedOnce));
 
@@ -438,14 +470,16 @@ internal static partial class Program
 
             // With the pictures turned off in the Media settings Steam is not asked for screenshots, and the stored ones show without it.
             await vm.MediaPolicy.SetCategoryAsync(MediaContentCategory.Images, MediaContentPolicy.Disabled, vm.MediaJobs);
-            var requestsBefore = shotRequests.Count;
+            // (the screenshots that the loading left on disk for this app are taken away, so that only the policy decides)
+            Directory.Delete(Path.Combine(library.Root, "Cache", "OfferScreenshots", "1808501"), recursive: true);
+            var requestsBefore = steamRequests.Count;
             open.Invoke(window, [Item("Detail Legends")]);
             await Task.Delay(1500);
-            var policyHolds = shotRequests.Count == requestsBefore && BandItems("screenshots").Count == 0;
+            var policyHolds = steamRequests.Count == requestsBefore && BandItems("screenshots").Count == 0;
             await vm.MediaPolicy.ResetAsync(vm.MediaJobs);
             open.Invoke(window, [Item("Detail Arena")]);
             await Task.Delay(1200);
-            var storedShown = BandItems("screenshots").Count == 3 && shotRequests.Count == requestsBefore;
+            var storedShown = BandItems("screenshots").Count == 3 && steamRequests.Count == requestsBefore;
             Check(policyHolds && storedShown,
                 "Con las imágenes desactivadas en Medios no se piden capturas a Steam, y las guardadas se muestran sin acceder a la red: " + Flags(policyHolds, storedShown));
 
