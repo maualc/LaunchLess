@@ -45,7 +45,7 @@ public sealed partial class ControllerWindow
 
     private UIElement CreateHomeScreenshotsPanel()
     {
-        var panel = new Grid();
+        var panel = new Grid { RenderTransform = _homeLowerShift };
         var button = Button(_homeTrailerAudioEnabled ? "Mute" : "Unmute", ToggleHomeTrailerAudio);
         button.Tag = "home-trailer-audio";
         button.Width = 48;

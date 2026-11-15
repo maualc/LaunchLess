@@ -1,11 +1,16 @@
 using LauncherLess.Desktop;
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Media;
+using LauncherLess.Desktop.Services.Metadata;
 using LauncherLess.Desktop.ViewModels;
 using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 internal static partial class Program
 {
@@ -28,7 +33,11 @@ internal static partial class Program
             INSERT INTO Preferences(Key,Value) VALUES
               ('controller.override.Equipo.rail-three','Full'),('controller.override.Equipo.rail-four','Full'),('controller.override.Equipo.rail-five','Full');
             """);
-        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { })
+        // game 1 keeps the screenshot stored by the previous Home checks, so its row has a card to focus
+        using var http = new HttpClient(new FakeHandler((_, _) => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)));
+        using var gallery = new MediaGalleryService(library.Store, vm.MediaPolicy, vm.MediaJobs,
+            new SteamStoreScreenshotProvider(http), new IgdbMetadataProvider(new IgdbCredentialStore(library.Store), http));
+        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { }, mediaGalleryService: gallery)
             { ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000 };
         window.Show();
         try
@@ -92,6 +101,48 @@ internal static partial class Program
                         "Subir desde Jugar vuelve a la portada del juego");
                 }
             }
+
+            // The game rail hides while the focus is in the screenshots row and returns when it leaves.
+            var shotsCover = covers.First(cover => (long)cover.Tag == 1);
+            shotsCover.Focus();
+            await WaitUntilAsync(() => Task.FromResult(HomeRailField<List<FrameworkElement>>(window, "_homeScreenshotCards").Count > 0),
+                TimeSpan.FromSeconds(20));
+            window.UpdateLayout();
+            var strip = HomeRailField<ScrollViewer>(window, "_homeGamesScrollViewer");
+            var lowerShift = HomeRailField<TranslateTransform>(window, "_homeLowerShift");
+            var stripShift = HomeRailField<TranslateTransform>(window, "_homeStripShift");
+            var card = HomeRailField<List<FrameworkElement>>(window, "_homeScreenshotCards")[0];
+            Check(!HomeRailField<bool>(window, "_homeStripHidden") && strip.Opacity == 1 && lowerShift.Y == 0,
+                "La barra de juegos está visible mientras el foco está en las portadas");
+            var cardTop = card.TranslatePoint(new Point(), window).Y;
+
+            card.Focus();
+            await Task.Delay(80);
+            Check(HomeRailField<bool>(window, "_homeStripHidden") && strip.HasAnimatedProperties && strip.Opacity < 1,
+                "Bajar a las capturas inicia el fundido de la barra de juegos");
+            await Task.Delay(600);
+            window.UpdateLayout();
+            Check(strip.Opacity == 0 && !strip.IsHitTestVisible && Math.Abs(lowerShift.Y + strip.ActualHeight) < .5,
+                "La barra de juegos queda oculta y el resto de Inicio sube a su lugar");
+            Check(Math.Abs(card.TranslatePoint(new Point(), window).Y - (cardTop - strip.ActualHeight)) < .5,
+                "La fila de capturas sube la altura de la barra de juegos");
+            var root = HomeRailField<FrameworkElement>(window, "_root");
+            var cardBounds = card.TransformToAncestor(root).TransformBounds(new Rect(card.RenderSize));
+            cardBounds.Inflate(3, 3);
+            var frame = HomeRailField<Rect>(window, "_focusRect");
+            Check(Math.Abs(frame.Left - cardBounds.Left) < .75 && Math.Abs(frame.Top - cardBounds.Top) < .75
+                && Math.Abs(frame.Width - cardBounds.Width) < .75 && Math.Abs(frame.Height - cardBounds.Height) < .75,
+                $"El marco de foco acompaña a la captura tras subir: esperado {cardBounds}, actual {frame}");
+
+            input.Invoke(window, [ControllerAction.Up]);
+            await Task.Delay(80);
+            Check(!HomeRailField<bool>(window, "_homeStripHidden") && strip.IsHitTestVisible && strip.Opacity < 1 && stripShift.Y < 0,
+                "Subir desde las capturas inicia la aparición de la barra de juegos desde arriba");
+            await Task.Delay(600);
+            window.UpdateLayout();
+            Check(strip.Opacity == 1 && Math.Abs(lowerShift.Y) < .01 && Math.Abs(stripShift.Y) < .01
+                && Math.Abs(card.TranslatePoint(new Point(), window).Y - cardTop) < .5,
+                "La barra de juegos reaparece y el resto de Inicio recupera su posición");
         }
         finally { window.Close(); }
     }

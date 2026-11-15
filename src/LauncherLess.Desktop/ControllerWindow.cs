@@ -967,6 +967,7 @@ public sealed partial class ControllerWindow : Window
         _achievementSurface.Children.Clear();
         _achievementSurface.Visibility = Visibility.Collapsed;
         ClearBindings(); _body.Children.Clear(); _covers.Clear(); _homeCoverArtwork.Clear(); _homeCoverDimmers.Clear(); StopHomeCoverScrollAnimation(); _homeGamesScrollViewer = null; _consoleNewsPanel = null;
+        ResetHomeStrip();
         _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
         _utilities.Visibility = _screen == "Ofertas" ? Visibility.Collapsed : Visibility.Visible;
         _bodyScroll.Visibility = _achievementPage || _screen is "Ofertas" or "Navegador" or "Tiendas" ? Visibility.Collapsed : Visibility.Visible;
@@ -1161,7 +1162,7 @@ public sealed partial class ControllerWindow : Window
         }
         if (_screen == "Inicio")
         {
-            _homeGamesScrollViewer = new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            _homeGamesScrollViewer = new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, RenderTransform = _homeStripShift };
             _homeGamesScrollViewer.ScrollChanged += (_, _) => QueueVisibleHomeCoverArtwork();
             _homeGamesScrollViewer.Loaded += (_, _) => QueueVisibleHomeCoverArtwork();
             _body.Children.Add(_homeGamesScrollViewer);
@@ -1174,6 +1175,7 @@ public sealed partial class ControllerWindow : Window
             _homeInfo.MaxWidth = Math.Max(400, Width * .48);
             _homeInfo.HorizontalAlignment = HorizontalAlignment.Left;
             _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White);
+            _homeInfo.RenderTransform = _homeLowerShift;
             _body.Children.Add(_homeInfo);
             _body.Children.Add(CreateHomeScreenshotsPanel());
             AddConsoleNewsBand();

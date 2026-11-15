@@ -53,7 +53,8 @@ public sealed partial class ControllerWindow
             Child = content,
             Padding = new System.Windows.Thickness(18),
             Margin = new System.Windows.Thickness(12, 22, 12, 16),
-            CornerRadius = new System.Windows.CornerRadius(8)
+            CornerRadius = new System.Windows.CornerRadius(8),
+            RenderTransform = _homeLowerShift
         };
         surface.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
         _body.Children.Add(surface);

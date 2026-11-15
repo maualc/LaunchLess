@@ -82,6 +82,7 @@ public sealed partial class ControllerWindow
                 if (target is FrameworkElement element && element.Focusable)
                 {
                     if (element is Control control) control.FocusVisualStyle = null;
+                    UpdateHomeStripForFocus(element);
                     MoveConsoleFocus(element);
                     return;
                 }
