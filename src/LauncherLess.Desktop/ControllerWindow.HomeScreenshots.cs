@@ -358,7 +358,7 @@ public sealed partial class ControllerWindow
 
             if (canLoad)
             {
-                await Task.Delay(350, token);
+                await Task.Delay(HomePreviewDelayMilliseconds, token);
                 var copy = game.SourceCopies.FirstOrDefault(item => item.Store == "Steam" && !item.IsRetired)
                     ?? game.SourceCopies.FirstOrDefault(item => !item.IsRetired);
                 var loaded = await service.LoadAsync(game, copy, MediaRequestTrigger.Selection, token, PublishAsync, includeEpicStore: true);

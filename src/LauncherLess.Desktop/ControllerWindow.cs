@@ -1298,6 +1298,8 @@ public sealed partial class ControllerWindow : Window
 
     private int _previewRequest;
     private bool _homeMediaRefreshRequired;
+    // how long the focus has to rest on a game of Home before its background, pictures and trailer are asked for
+    private const int HomePreviewDelayMilliseconds = 250;
     private void Preview(Game game) => _ = Safe(() => PreviewDeferredAsync(game));
     private async Task PreviewDeferredAsync(Game game)
     {
@@ -1314,7 +1316,7 @@ public sealed partial class ControllerWindow : Window
             _steamTrailerPreviewTimer.Stop();
             _steamTrailerPreviewCancellation?.Cancel();
         }
-        await Task.Delay(350);
+        await Task.Delay(HomePreviewDelayMilliseconds);
         if (_closed || request != _previewRequest || _screen != screen || _detail is not null
             || _modal is not null || _consoleProfileEntryRequired || _consoleProfileSigningIn) return;
         QueueVisibleHomeCoverArtwork();
