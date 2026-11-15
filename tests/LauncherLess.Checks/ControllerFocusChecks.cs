@@ -12,7 +12,7 @@ using System.Windows.Threading;
 
 internal static partial class Program
 {
-    private static int RunControllerHomeFocusChecks(bool navigationOnly = false, bool accessibilityOnly = false, bool entryAnimationOnly = false, bool backgroundOnly = false, bool browserLifecycleOnly = false, bool screenshotsOnly = false, bool transitionsOnly = false, bool loadingOnly = false, bool launchOnly = false)
+    private static int RunControllerHomeFocusChecks(bool navigationOnly = false, bool accessibilityOnly = false, bool entryAnimationOnly = false, bool backgroundOnly = false, bool browserLifecycleOnly = false, bool screenshotsOnly = false, bool transitionsOnly = false, bool loadingOnly = false, bool launchOnly = false, bool idleOnly = false)
     {
         Application? app = null;
         try
@@ -24,7 +24,7 @@ internal static partial class Program
                 "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">"
                 + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            var task = RunControllerHomeFocusChecksAsync(navigationOnly, accessibilityOnly, entryAnimationOnly, backgroundOnly, browserLifecycleOnly, screenshotsOnly, transitionsOnly, loadingOnly, launchOnly);
+            var task = RunControllerHomeFocusChecksAsync(navigationOnly, accessibilityOnly, entryAnimationOnly, backgroundOnly, browserLifecycleOnly, screenshotsOnly, transitionsOnly, loadingOnly, launchOnly, idleOnly);
             while (!task.IsCompleted)
             {
                 var frame = new DispatcherFrame();
@@ -32,14 +32,14 @@ internal static partial class Program
                 Dispatcher.PushFrame(frame);
             }
             task.GetAwaiter().GetResult();
-            Console.WriteLine($"PASS: {_checks} comprobaciones de {(launchOnly ? "pantalla de lanzamiento" : loadingOnly ? "arranque y precarga" : screenshotsOnly ? "capturas en Inicio" : browserLifecycleOnly ? "ciclo de vida del navegador" : backgroundOnly ? "fondos de consola" : entryAnimationOnly ? "animación de entrada en consola" : accessibilityOnly ? "accesibilidad en consola" : navigationOnly ? "navegación entre Perfil y Ajustes" : "foco de carátulas en Inicio")}.");
+            Console.WriteLine($"PASS: {_checks} comprobaciones de {(idleOnly ? "pantalla de reposo" : launchOnly ? "pantalla de lanzamiento" : loadingOnly ? "arranque y precarga" : screenshotsOnly ? "capturas en Inicio" : browserLifecycleOnly ? "ciclo de vida del navegador" : backgroundOnly ? "fondos de consola" : entryAnimationOnly ? "animación de entrada en consola" : accessibilityOnly ? "accesibilidad en consola" : navigationOnly ? "navegación entre Perfil y Ajustes" : "foco de carátulas en Inicio")}.");
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         finally { app?.Shutdown(); }
     }
 
-    private static async Task RunControllerHomeFocusChecksAsync(bool navigationOnly, bool accessibilityOnly, bool entryAnimationOnly, bool backgroundOnly, bool browserLifecycleOnly, bool screenshotsOnly, bool transitionsOnly, bool loadingOnly, bool launchOnly)
+    private static async Task RunControllerHomeFocusChecksAsync(bool navigationOnly, bool accessibilityOnly, bool entryAnimationOnly, bool backgroundOnly, bool browserLifecycleOnly, bool screenshotsOnly, bool transitionsOnly, bool loadingOnly, bool launchOnly, bool idleOnly)
     {
         using var library = new TemporaryLibrary();
         await library.Store.InitializeAsync();
@@ -56,6 +56,13 @@ internal static partial class Program
         using var steam = new SteamWebApiClient(steamHttp);
         var vm = new MainViewModel(library.Store, new GameLaunchService(library.Store),
             new SteamIntegrationService(library.Store, steam), new SteamCredentialStore(library.Store), library.DatabasePath);
+        if (idleOnly)
+        {
+            RunConsoleIdleLogicChecks();
+            await CheckConsoleIdleScreenPicturesAsync();
+            await CheckConsoleIdleScreenAsync(library, vm);
+            return;
+        }
         if (launchOnly)
         {
             await CheckGameLaunchSceneAsync(library, vm);

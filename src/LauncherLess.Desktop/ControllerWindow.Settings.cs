@@ -1148,6 +1148,7 @@ public sealed partial class ControllerWindow
                 _launchAudioReadiness = value;
                 return true;
             }, icon: "Jugar");
+        AddIdleScreenSetting(page);
         AddSettingsChoice(page, "language", "Idioma de la aplicación", "Cambia el idioma de LauncherLess.",
             LocalizationService.Languages.FirstOrDefault(option => option.Code == LocalizationService.CurrentCode)?.NativeName ?? "English",
             "Ajustes", LocalizationService.Languages.Select(option => (option.Code, option.NativeName)).ToArray(), async value =>

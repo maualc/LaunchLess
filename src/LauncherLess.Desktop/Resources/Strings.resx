@@ -4684,4 +4684,11 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="LaunchSettingsTitle" xml:space="preserve"><value>Starting games</value></data>
   <data name="LaunchAudioReadinessTitle" xml:space="preserve"><value>Detect the game by its sound</value></data>
   <data name="LaunchAudioReadinessDescription" xml:space="preserve"><value>Close the launch screen sooner when the game's own window is already playing sound. Silent games keep the usual wait.</value></data>
+  <data name="IdleScreenTitle" xml:space="preserve"><value>Idle screen</value></data>
+  <data name="IdleScreenDescription" xml:space="preserve"><value>Shows your games' artwork when Console has been left alone for a while. Any button brings Console back.</value></data>
+  <data name="IdleScreenNever" xml:space="preserve"><value>Never</value></data>
+  <data name="IdleScreenMinutes" xml:space="preserve"><value>After {0} minutes</value></data>
+  <data name="IdleScreenNotInstalled" xml:space="preserve"><value>Not installed</value></data>
+  <data name="IdleScreenLastPlayed" xml:space="preserve"><value>Last played</value></data>
+  <data name="IdleScreenNotPlayed" xml:space="preserve"><value>Not played yet</value></data>
 </root>

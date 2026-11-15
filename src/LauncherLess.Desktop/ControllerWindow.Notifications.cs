@@ -28,10 +28,11 @@ public sealed partial class ControllerWindow
         _root.Children.Add(_notifications);
     }
 
-    // a card waits while Console is not the window in front, or while a menu, a launch screen or the start-up is over the screen
+    // a card waits while Console is not the window in front, or while a menu, a launch screen, the idle screen or the start-up
+    // is over the screen
     internal bool NotificationsCanShow() =>
         !_closed && IsVisible && IsActive && WindowState != WindowState.Minimized && _modal is null && _launchOverlay is null
-        && _loadingScreen is null && !_consoleProfileEntryRequired;
+        && _loadingScreen is null && !_consoleProfileEntryRequired && _idleScreen is null;
 
     // LauncherLess brought back (its shortcut) while a game still runs: a card says so and how to get back to the game
     public void AnnounceRunningGame()

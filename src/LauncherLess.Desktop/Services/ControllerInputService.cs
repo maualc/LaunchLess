@@ -7,6 +7,10 @@ public enum ControllerAction { Up, Down, Left, Right, Confirm, Back, Context, Se
 public readonly record struct ControllerSample(HashSet<ControllerAction> Actions, short LeftX, short LeftY, short RightX, short RightY, short LeftTrigger, short RightTrigger)
 {
     public static ControllerSample Empty => new([], 0, 0, 0, 0, 0, 0);
+    public bool AnalogInUse => Math.Abs((int)LeftX) > 6_000 || Math.Abs((int)LeftY) > 6_000
+        || Math.Abs((int)RightX) > 6_000 || Math.Abs((int)RightY) > 6_000
+        || LeftTrigger > 16_000 || RightTrigger > 16_000;
+    public bool HasInput => Actions.Count > 0 || AnalogInUse;
 }
 public interface IGamepadBackend : IDisposable
 {
@@ -108,6 +112,8 @@ public sealed class ControllerInputService : IDisposable
     public bool BackgroundReturnEnabled { get; set; } = true;
     public Func<bool> OwnsFocus { get; set; } = () => false;
     public bool IsDown(ControllerAction action) => _down.Contains(action);
+    // The press that wakes the idle screen must not also act: nothing fires again until every button has been let go.
+    public void RequireRelease() => _armed = false;
     public event Action<ControllerAction>? Action;
     public event Action? BackgroundReturnRequested;
     public event Action<ControllerSample>? Sampled;
@@ -139,10 +145,7 @@ public sealed class ControllerInputService : IDisposable
         PollBackgroundReturnShortcut(sample.Actions, active, DateTime.UtcNow);
         var wasArmed = _armed;
         Process(active ? sample.Actions : [], active, DateTime.UtcNow);
-        var analogInUse = Math.Abs((int)sample.LeftX) > 6_000 || Math.Abs((int)sample.LeftY) > 6_000
-            || Math.Abs((int)sample.RightX) > 6_000 || Math.Abs((int)sample.RightY) > 6_000
-            || sample.LeftTrigger > 16_000 || sample.RightTrigger > 16_000;
-        if (active && !wasArmed && analogInUse) _armed = false;
+        if (active && !wasArmed && sample.AnalogInUse) _armed = false;
         // Keep pointer and mouse emulation behind the same release-to-arm guard as button actions.
         Sampled?.Invoke(active && _armed ? sample : ControllerSample.Empty);
     }

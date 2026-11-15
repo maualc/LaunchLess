@@ -258,6 +258,8 @@ public sealed partial class ControllerWindow
         _reducedMotion = await ReadPreferenceAsync("controller.reducedMotion") == "true";
         await LoadNotificationPreferencesAsync();
         _launchAudioReadiness = await _store.GetPreferenceAsync(GameLaunchService.AudioReadinessPreference) != "false";
+        _idleMonitor.Minutes = ConsoleIdleMonitor.NormalizeMinutes(await ReadPreferenceAsync(ConsoleIdleMonitor.PreferenceKey));
+        _idleMonitor.Touch();
         _accessibilitySettings = await Task.Run(() => ConsoleAccessibilitySettings.LoadAsync(_store), token).WaitAsync(token);
         _mediaPolicySettings = await Task.Run(() => _vm.MediaPolicy.LoadAsync(), token).WaitAsync(token);
         _vm.MediaJobs.SetPauseHeavyWorkWhileGameRuns(_mediaPolicySettings.PauseHeavyWorkWhileGameRuns);

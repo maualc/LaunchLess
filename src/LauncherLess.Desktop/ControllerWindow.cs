@@ -291,6 +291,7 @@ public sealed partial class ControllerWindow : Window
         _input.Sampled += ControllerProfileSampled;
         _input.Sampled += ControllerStoreSampled;
         _input.Sampled += StorefrontSampled;
+        InitializeIdleScreen();
         PreviewKeyDown += KeyInput;
         PreviewMouseMove += (_, _) => Mouse.OverrideCursor = null;
         SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas" or "Perfil" or "Ajustes" or "Logros"))) Render(); };
@@ -1834,6 +1835,7 @@ public sealed partial class ControllerWindow : Window
     }
     private void Input(ControllerAction action)
     {
+        if (TakeActionForIdleScreen()) return;
         if (_loadingScreen is not null)
         {
             if (_loadingRecovery)

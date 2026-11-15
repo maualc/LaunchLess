@@ -4684,4 +4684,11 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="LaunchSettingsTitle" xml:space="preserve"><value>Inicio de juegos</value></data>
   <data name="LaunchAudioReadinessTitle" xml:space="preserve"><value>Detectar el juego por su sonido</value></data>
   <data name="LaunchAudioReadinessDescription" xml:space="preserve"><value>Cierra antes la pantalla de lanzamiento cuando la ventana del juego ya suena. Los juegos sin sonido mantienen la espera habitual.</value></data>
+  <data name="IdleScreenTitle" xml:space="preserve"><value>Pantalla de reposo</value></data>
+  <data name="IdleScreenDescription" xml:space="preserve"><value>Muestra el arte de tus juegos cuando dejas Console un rato sin tocar. Cualquier botón vuelve a Console.</value></data>
+  <data name="IdleScreenNever" xml:space="preserve"><value>Nunca</value></data>
+  <data name="IdleScreenMinutes" xml:space="preserve"><value>Tras {0} minutos</value></data>
+  <data name="IdleScreenNotInstalled" xml:space="preserve"><value>No instalado</value></data>
+  <data name="IdleScreenLastPlayed" xml:space="preserve"><value>Última partida</value></data>
+  <data name="IdleScreenNotPlayed" xml:space="preserve"><value>Aún sin jugar</value></data>
 </root>
