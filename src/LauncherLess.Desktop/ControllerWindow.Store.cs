@@ -270,6 +270,13 @@ public sealed partial class ControllerWindow
             _storeItems = input;
             UpdateControllerStoreSnapshot(input);
             RenderControllerStore();
+            // an offer chosen from the page of a game opens as soon as the catalog is in place
+            if (_storePendingOfferKey is { } pendingKey)
+            {
+                _storePendingOfferKey = null;
+                var pending = _storeSnapshot?.All.FirstOrDefault(item => item.OfferKey.Equals(pendingKey, StringComparison.OrdinalIgnoreCase));
+                if (pending is not null) OpenControllerStoreDetail(pending);
+            }
         }
         catch (OperationCanceledException) when (_storeLifetime.IsCancellationRequested) { }
         catch (Exception error) { if (!_closed && _screen == "Ofertas") RenderControllerStoreError(error.Message); }

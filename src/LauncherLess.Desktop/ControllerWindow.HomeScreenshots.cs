@@ -80,6 +80,8 @@ public sealed partial class ControllerWindow
             return;
         }
 
+        // on the page of a game the trailer takes the place of the title instead of the Home controls
+        if (_detail is not null) NoteGameTrailerReady(visible);
         _homeTrailerPreviewVisible = visible && _screen == "Inicio" && _detail is null;
         if (!visible) _homeTrailerAudioEnabled = false;
         if (_homeTrailerAudioButton is not { } button) return;

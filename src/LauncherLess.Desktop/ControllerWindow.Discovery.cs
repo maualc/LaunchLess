@@ -8,8 +8,6 @@ namespace LauncherLess.Desktop;
 
 public sealed partial class ControllerWindow
 {
-    private StackPanel? _consoleSimilarGamesPanel;
-    private long? _consoleSimilarGamesGameId;
     private StackPanel? _consoleNewsPanel;
 
     private void SurpriseConsoleGame(SurpriseGameScope scope)
@@ -110,38 +108,9 @@ public sealed partial class ControllerWindow
     {
         if (_closed || !Dispatcher.CheckAccess())
         {
-            if (!_closed) Dispatcher.BeginInvoke(new Action(PopulateConsoleSimilarGames));
+            if (!_closed) Dispatcher.BeginInvoke(new Action(PopulateGameSimilarLibrary));
             return;
         }
-        PopulateConsoleSimilarGames();
-    }
-
-    private void PopulateConsoleSimilarGames()
-    {
-        if (_closed || _consoleSimilarGamesPanel is null || _consoleSimilarGamesGameId is not { } gameId
-            || _detail?.Id != gameId || _vm.SelectedGame?.Id != gameId) return;
-        _consoleSimilarGamesPanel.Children.Clear();
-        if (_vm.SimilarGames.Count == 0)
-        {
-            _consoleSimilarGamesPanel.Children.Add(RawText(LocalizationService.TranslateKey("SimilarGamesEmpty"), 14));
-            return;
-        }
-        foreach (var recommendation in _vm.SimilarGames.ToArray())
-        {
-            var button = RawButton(recommendation.Game.Title, () =>
-            {
-                _detail = recommendation.Game;
-                _vm.SelectLibraryGameCommand.Execute(recommendation.Game);
-                Render();
-            });
-            button.HorizontalContentAlignment = System.Windows.HorizontalAlignment.Stretch;
-            button.MinHeight = 64;
-            button.Margin = new System.Windows.Thickness(0, 0, 0, 6);
-            var content = new StackPanel();
-            content.Children.Add(RawText(recommendation.Game.Title, 17));
-            content.Children.Add(RawText(recommendation.Reason, 13));
-            button.Content = content;
-            _consoleSimilarGamesPanel.Children.Add(button);
-        }
+        PopulateGameSimilarLibrary();
     }
 }

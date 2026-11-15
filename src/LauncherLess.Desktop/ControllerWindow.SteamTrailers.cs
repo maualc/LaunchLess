@@ -101,7 +101,7 @@ public sealed partial class ControllerWindow
             if (!IsStillSelected() || candidates.Count == 0) return;
             var selected = await embed.FindEmbeddableCandidateAsync(candidates, cancellationToken);
             if (!IsStillSelected() || selected is null || _detailTrailerHost is not { } host) return;
-            await embed.PlayAsync(selected, host, IsTrailerHostMostlyVisible(), cancellationToken);
+            if (await embed.PlayAsync(selected, host, IsTrailerHostMostlyVisible(), cancellationToken)) NoteGameTrailerReady(true);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (MediaPolicyDeniedException) { }

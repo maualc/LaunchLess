@@ -4692,4 +4692,14 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="IdleScreenNotPlayed" xml:space="preserve"><value>Not played yet</value></data>
   <data name="ScreenshotViewerName" xml:space="preserve"><value>Screenshot viewer</value></data>
   <data name="ScreenshotViewerChange" xml:space="preserve"><value>Change screenshot</value></data>
+  <data name="T_e22a39d1dbd28de23e18" xml:space="preserve"><value>Game options</value></data>
+  <data name="T_a703c4c9fb60c3712e4d" xml:space="preserve"><value>Play time</value></data>
+  <data name="T_9076886316cf14307c32" xml:space="preserve"><value>Last played</value></data>
+  <data name="T_272378aa56d86aa8888d" xml:space="preserve"><value>Sessions</value></data>
+  <data name="T_638b2ca0761191be7b04" xml:space="preserve"><value>Time in LauncherLess</value></data>
+  <data name="T_08d1dfe4f0738e5ee3d6" xml:space="preserve"><value>Time in the stores</value></data>
+  <data name="T_d315c935bc178993f817" xml:space="preserve"><value>Similar games in your library</value></data>
+  <data name="T_7e53cb7689f220824636" xml:space="preserve"><value>Offers on similar games</value></data>
+  <data name="T_a7489136fd5ad885cab2" xml:space="preserve"><value>Looking for offers on similar games…</value></data>
+  <data name="T_e27327ddd76f6531a69a" xml:space="preserve"><value>There are no offers on similar games right now.</value></data>
 </root>

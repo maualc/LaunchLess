@@ -79,6 +79,8 @@ internal static partial class Program
             await CheckConsoleHomeScreenshotsAsync(library, vm);
             await CheckConsoleEpicScreenshotsAsync(library, vm);
             await CheckConsoleHomeRailAsync(library, vm);
+            CheckGameOfferSimilarity();
+            await CheckConsoleGamePageAsync(library, vm);
             return;
         }
         if (entryAnimationOnly)

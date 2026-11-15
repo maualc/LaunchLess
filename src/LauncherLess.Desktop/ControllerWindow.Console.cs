@@ -56,6 +56,23 @@ public sealed partial class ControllerWindow
     private bool _consoleFocusUpdateQueued;
     private bool _consoleFocusUpdateAnimateQueued;
     private bool _achievementPage;
+    // Darkens the left of the page of a game, where its text sits, and the foot where the bands are, leaving the art on the right.
+    private readonly Grid _gamePageScrim = new()
+    {
+        IsHitTestVisible = false, Visibility = Visibility.Collapsed,
+        Children =
+        {
+            new Border { Background = new LinearGradientBrush(new GradientStopCollection
+            {
+                new(Color.FromArgb(235, 0, 0, 0), 0), new(Color.FromArgb(190, 0, 0, 0), .4),
+                new(Color.FromArgb(70, 0, 0, 0), .72), new(Color.FromArgb(0, 0, 0, 0), 1)
+            }, new Point(0, 0), new Point(1, 0)) },
+            new Border { Background = new LinearGradientBrush(new GradientStopCollection
+            {
+                new(Color.FromArgb(0, 0, 0, 0), .45), new(Color.FromArgb(170, 0, 0, 0), 1)
+            }, new Point(0, 0), new Point(0, 1)) }
+        }
+    };
     private bool MotionEnabled => !_reducedMotion && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast;
     private const double FocusOutlineClearance = 4;
     private const double FocusOutlineExtent = FocusOutlineClearance + 3;
@@ -102,6 +119,11 @@ public sealed partial class ControllerWindow
 
     private void BringConsoleFocusIntoView(FrameworkElement target)
     {
+        if (_modal is null && GamePageActive)
+        {
+            BringGamePageIntoView(target);
+            return;
+        }
         if (_screen == "Ofertas" && (target is not Button offerCard || !_storeCarouselContexts.ContainsKey(offerCard)))
             CancelOfferScroll(_storeScroller);
         if (_modal is null && _screen == "Ofertas" && target is Button card
@@ -162,6 +184,7 @@ public sealed partial class ControllerWindow
         if (_closed) return;
         if (_accessibilitySettings.HighContrast || SystemParameters.HighContrast)
         {
+            _gamePageScrim.Visibility = Visibility.Collapsed;
             ClearOutgoingGameBackground();
             _background.BeginAnimation(OpacityProperty, null);
             _background.Visibility = Visibility.Collapsed;
@@ -174,7 +197,8 @@ public sealed partial class ControllerWindow
             return;
         }
         var home = _screen == "Inicio" && _detail is null;
-        var mode = home ? _homeBackgroundMode : _ambientMode;
+        var gamePage = GamePageActive && _background.Source is not null;
+        var mode = home ? _homeBackgroundMode : gamePage ? "game" : _ambientMode;
         var offerDetail = _screen == "Ofertas" && _storeRoute == ControllerStoreRoute.Detail;
         if (offerDetail && mode == "game") mode = "ambient";
         var showingGameArtwork = (_detail is not null || (home && _focusedGame.HasValue))
@@ -182,6 +206,7 @@ public sealed partial class ControllerWindow
         var showingLocalArtwork = mode == "local" && _localBackground.Source is not null;
         var coveredByBrowser = _screen is "Navegador" or "Tiendas" or "Ofertas";
         var showArtwork = !coveredByBrowser && showingGameArtwork;
+        _gamePageScrim.Visibility = showArtwork && GamePageActive ? Visibility.Visible : Visibility.Collapsed;
         _background.Visibility = showArtwork ? Visibility.Visible : Visibility.Collapsed;
         if (!showArtwork)
         {
@@ -194,7 +219,7 @@ public sealed partial class ControllerWindow
         else
         {
             _background.Opacity = _detail is not null ? .96 : 1;
-            _scrim.Opacity = ApplyBackgroundShading(_detail is not null ? .42 : 1);
+            _scrim.Opacity = ApplyBackgroundShading(GamePageActive ? .55 : _detail is not null ? .42 : 1);
             _artworkScrim.Opacity = _previewArtworkPresentation.Scrim;
         }
         var showLocalArtwork = !coveredByBrowser && !showArtwork && showingLocalArtwork;
@@ -542,7 +567,7 @@ public sealed partial class ControllerWindow
         _homeCoverFocusFollowActive = false;
     }
 
-    private void AnimateCover(Button card, double scale, double offset = 0, int durationMilliseconds = 100)
+    private void AnimateCover(FrameworkElement card, double scale, double offset = 0, int durationMilliseconds = 100)
     {
         if (card.RenderTransform is not TransformGroup group)
         {
@@ -567,9 +592,10 @@ public sealed partial class ControllerWindow
             if (property == ScaleTransform.ScaleYProperty)
                 animation.Completed += (_, _) =>
                 {
-                    var focusedHomeCover = _screen == "Inicio" && _covers.Contains(card);
-                    var focusedOfferCover = _screen == "Ofertas" && _storeCarouselCards.Contains(card);
-                    if ((focusedHomeCover || focusedOfferCover) && ReferenceEquals(_focusTarget, card))
+                    var focusedHomeCover = _screen == "Inicio" && card is Button homeCard && _covers.Contains(homeCard);
+                    var focusedOfferCover = _screen == "Ofertas" && card is Button offerCard && _storeCarouselCards.Contains(offerCard);
+                    var focusedGameCard = GamePageActive && _gameBands.Any(band => band.Items.Contains(card));
+                    if ((focusedHomeCover || focusedOfferCover || focusedGameCard) && ReferenceEquals(_focusTarget, card))
                         UpdateConsoleFocus(animateTransition: false);
                 };
             transform.BeginAnimation(property, animation);

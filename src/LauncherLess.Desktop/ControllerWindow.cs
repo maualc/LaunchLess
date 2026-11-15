@@ -165,7 +165,7 @@ public sealed partial class ControllerWindow : Window
         }), true);
         AddHandler(ToolTipService.ToolTipOpeningEvent, new ToolTipEventHandler((_, e) => e.Handled = true), true);
         _background.ImageFailed += BackgroundImageFailed;
-        _root.Children.Add(_outgoingGameBackground); _root.Children.Add(_background); _root.Children.Add(_localBackground); _root.Children.Add(_ambientBackground); _root.Children.Add(_scrim); _root.Children.Add(_artworkScrim); _root.Children.Add(_shell);
+        _root.Children.Add(_outgoingGameBackground); _root.Children.Add(_background); _root.Children.Add(_localBackground); _root.Children.Add(_ambientBackground); _root.Children.Add(_scrim); _root.Children.Add(_artworkScrim); _root.Children.Add(_gamePageScrim); _root.Children.Add(_shell);
         InitializeAmbientBackground();
         InitializeConsolePresentation();
         Panel.SetZIndex(_screenTransitionGhost, 90);
@@ -239,6 +239,8 @@ public sealed partial class ControllerWindow : Window
             new RequestBringIntoViewEventHandler((_, args) =>
             {
                 if (_screen == "Perfil") args.Handled = true;
+                // the page of a game glides through its own bands
+                if (GamePageActive && _modal is null) args.Handled = true;
                 if (_achievementPage && args.TargetObject is FrameworkElement target)
                 {
                     args.Handled = true;
@@ -343,7 +345,7 @@ public sealed partial class ControllerWindow : Window
                 _storefrontView.ControllerContentChanged -= ScheduleAccessibilityAppearance;
                 _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
             }
-            _closed = true; _launchLifetime?.Dispose(); RemoveLaunchOverlay(); AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; _consoleSimilarGamesPanel = null; _consoleSimilarGamesGameId = null; _consoleNewsPanel = null; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            _closed = true; _launchLifetime?.Dispose(); RemoveLaunchOverlay(); AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; _consoleNewsPanel = null; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
@@ -966,6 +968,7 @@ public sealed partial class ControllerWindow : Window
         _achievementListScroll.Content = null;
         _achievementSurface.Children.Clear();
         _achievementSurface.Visibility = Visibility.Collapsed;
+        CancelGamePageWork();
         ClearBindings(); _body.Children.Clear(); _covers.Clear(); _homeCoverArtwork.Clear(); _homeCoverDimmers.Clear(); StopHomeCoverScrollAnimation(); _homeGamesScrollViewer = null; _consoleNewsPanel = null;
         ResetHomeStrip();
         _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
@@ -1567,31 +1570,10 @@ public sealed partial class ControllerWindow : Window
         }
     }
 
-    private void Context(Game game, FrameworkElement? anchor = null, bool detailActionsOnly = false)
+    private void Context(Game game, FrameworkElement? anchor = null)
     {
         _vm.SelectLibraryGameCommand.Execute(game);
         var panel = new StackPanel();
-        if (detailActionsOnly)
-        {
-            panel.Children.Add(Button("Edit on desktop", () =>
-            {
-                _vm.SelectedGame = game;
-                _desktop(0);
-                _vm.EditGameCommand.Execute(null);
-            }));
-            panel.Children.Add(AsyncButton("GameSavesLabel", () => OpenGameSaveManagerAsync(game)));
-            var hiddenLabel = game.IsHidden ? "Mostrar en biblioteca" : "Ocultar juego";
-            panel.Children.Add(AsyncButton(hiddenLabel, async () =>
-            {
-                Dismiss();
-                _vm.SelectedGame = game;
-                await _vm.ToggleHiddenCommand.ExecuteAsync();
-                await ReloadAsync();
-            }));
-            ShowActionMenu(panel, anchor ?? System.Windows.Input.Keyboard.FocusedElement as FrameworkElement);
-            return;
-        }
-
         panel.Children.Add(Button("Ver ficha y copias", () => { Dismiss(); SaveCurrentViewPosition(); _detail = game; Render(); }));
         panel.Children.Add(AsyncButton(game.IsFavorite ? "Quitar favorito" : "Añadir favorito", async () => { _vm.SelectedGame = game; await _vm.ToggleFavoriteCommand.ExecuteAsync(); Dismiss(); await ReloadAsync(); }));
         panel.Children.Add(Button("Editar en escritorio", () => { _vm.SelectedGame = game; _desktop(0); _vm.EditGameCommand.Execute(null); }));
@@ -1834,6 +1816,12 @@ public sealed partial class ControllerWindow : Window
         if (e.Key is Key.Left or Key.Right && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement screenshotCard
             && MoveHomeScreenshotFocus(screenshotCard, e.Key == Key.Right))
         { e.Handled = true; Mouse.OverrideCursor = null; return; }
+        if (_modal is null && GamePageActive && e.Key is Key.Up or Key.Down or Key.Left or Key.Right
+            && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement pageItem && _gameBands.Any(band => band.Items.Contains(pageItem)))
+        {
+            Input(e.Key switch { Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down, Key.Left => ControllerAction.Left, _ => ControllerAction.Right });
+            Mouse.OverrideCursor = null; e.Handled = true; return;
+        }
         if (System.Windows.Input.Keyboard.FocusedElement is Button && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
         {
             Input(e.Key switch { Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down, Key.Left => ControllerAction.Left, _ => ControllerAction.Right }); Mouse.OverrideCursor = null; e.Handled = true; return;
@@ -1921,14 +1909,18 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Menu)
         {
             if (_modal is not null) Back();
-            else if (_detail is { } detail) Context(detail);
+            else if (_detail is { } detail) { if (GamePageActive) ShowGameOptions(detail, null); else Context(detail); }
             else if (_screen is ("Inicio" or "Biblioteca") && _focusedGame is { } gameId && _games.FirstOrDefault(game => game.Id == gameId) is { } selectedGame) Context(selectedGame);
             else QuickMenu();
             return;
         }
         if (action == ControllerAction.Search && _modal is null) { Search(); return; }
-        if (action == ControllerAction.Context && _modal is null) { if (_screen is ("Inicio" or "Biblioteca") && _focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game); return; }
+        if (action == ControllerAction.Context && _modal is null)
+        {
+            if (GamePageActive && _detail is { } pageGame) { ShowGameOptions(pageGame, null); return; }
+            if (_screen is ("Inicio" or "Biblioteca") && _focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game); return; }
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
+        if (HandleGamePageInput(action, focused)) return;
         if (HandleQuickMenuDirectionalInput(action, focused)) return;
         if (HandleConsoleProfileSwitcherDirectionalInput(action, focused)) return;
         if (_modal?.Tag is string profileTag && profileTag == "console-profile-switcher"

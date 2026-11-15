@@ -4692,4 +4692,14 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="IdleScreenNotPlayed" xml:space="preserve"><value>Aún sin jugar</value></data>
   <data name="ScreenshotViewerName" xml:space="preserve"><value>Visor de capturas</value></data>
   <data name="ScreenshotViewerChange" xml:space="preserve"><value>Cambiar captura</value></data>
+  <data name="T_e22a39d1dbd28de23e18" xml:space="preserve"><value>Opciones del juego</value></data>
+  <data name="T_a703c4c9fb60c3712e4d" xml:space="preserve"><value>Tiempo de juego</value></data>
+  <data name="T_9076886316cf14307c32" xml:space="preserve"><value>Última partida</value></data>
+  <data name="T_272378aa56d86aa8888d" xml:space="preserve"><value>Sesiones</value></data>
+  <data name="T_638b2ca0761191be7b04" xml:space="preserve"><value>Tiempo en LauncherLess</value></data>
+  <data name="T_08d1dfe4f0738e5ee3d6" xml:space="preserve"><value>Tiempo en las tiendas</value></data>
+  <data name="T_d315c935bc178993f817" xml:space="preserve"><value>Juegos similares en tu biblioteca</value></data>
+  <data name="T_7e53cb7689f220824636" xml:space="preserve"><value>Ofertas de juegos similares</value></data>
+  <data name="T_a7489136fd5ad885cab2" xml:space="preserve"><value>Buscando ofertas de juegos parecidos…</value></data>
+  <data name="T_e27327ddd76f6531a69a" xml:space="preserve"><value>No hay ofertas de juegos parecidos ahora mismo.</value></data>
 </root>
