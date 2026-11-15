@@ -81,6 +81,7 @@ internal static partial class Program
             await CheckConsoleHomeRailAsync(library, vm);
             CheckGameOfferSimilarity();
             await CheckConsoleGamePageAsync(library, vm);
+            await CheckConsoleOfferDetailAsync(library, vm);
             return;
         }
         if (entryAnimationOnly)

@@ -51,12 +51,10 @@ public sealed partial class ControllerWindow
         storeLine.Margin = new Thickness(0, 0, 0, 5);
         _storePreviewInfo.Children.Add(storeLine);
 
-        var title = PreviewText(item.Offer.Title, compact ? 28 : Math.Clamp(42 * LibraryTextScale, 32, 48), FontWeights.SemiBold);
-        title.TextWrapping = compact ? TextWrapping.NoWrap : TextWrapping.Wrap;
-        title.TextTrimming = TextTrimming.WordEllipsis;
-        title.MaxHeight = compact ? 38 : 104 * LibraryTextScale;
-        AutomationProperties.SetName(title, item.Offer.Title);
-        _storePreviewInfo.Children.Add(title);
+        // the logo of the game takes the place of the title text when Steam has one
+        var logoHeight = compact ? 38 : Math.Clamp(Height * .085, 56, 92);
+        _storePreviewInfo.Children.Add(CreateStoreOfferTitle(item.Offer, logoHeight,
+            compact ? 28 : Math.Clamp(42 * LibraryTextScale, 32, 48), _storePreviewInfo.MaxWidth, wrapText: !compact));
 
         var facts = new List<string>();
         if (item.Offer.ReleaseDate is { } released)
