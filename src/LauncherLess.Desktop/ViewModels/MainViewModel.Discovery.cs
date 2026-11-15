@@ -124,8 +124,12 @@ public sealed partial class MainViewModel
             SetNewsStatus("NewsFeedInvalid");
             return;
         }
-        _newsRefreshCancellation?.Cancel();
-        _newsRefreshCancellation?.Dispose();
+        // the previous read is cancelled once: a second refresh found its source already disposed and failed
+        var previousRefresh = _newsRefreshCancellation;
+        _newsRefreshCancellation = null;
+        try { previousRefresh?.Cancel(); }
+        catch (ObjectDisposedException) { }
+        previousRefresh?.Dispose();
         var generation = ++_newsRefreshGeneration;
         if (feeds.Count == 0)
         {
