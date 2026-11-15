@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -8,12 +9,13 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
 
 namespace LauncherLess.Desktop.Presentation;
 
 // What Console shows when it has been left alone: the art of the library's games one after another, each slowly growing a
-// little and crossfading into the next, with its logo or name, whether it is installed and how long it was played at the
+// little and crossfading into the next, with its logo or name, the stores it comes from and how long it was played at the
 // bottom left, and the clock and date at the bottom right. It only paints: the window decides when it appears and ends it
 // with the first input.
 internal sealed class ConsoleIdleScreen : Grid
@@ -21,6 +23,7 @@ internal sealed class ConsoleIdleScreen : Grid
     private static readonly TimeSpan TurnTime = TimeSpan.FromSeconds(12);
     private static readonly TimeSpan FadeTime = TimeSpan.FromMilliseconds(1800);
     private static readonly TimeSpan ZoomTime = TimeSpan.FromSeconds(14);
+    private static readonly TimeSpan PrefetchPause = TimeSpan.FromMilliseconds(200);
     private const double ZoomTo = 1.08;
     private const int MinimumPictureWidth = 640, MaximumPictureWidth = 2560, MaximumLogoWidth = 800;
 
@@ -30,6 +33,10 @@ internal sealed class ConsoleIdleScreen : Grid
     private readonly bool _motion;
     private readonly CultureInfo _culture;
     private readonly Func<DateTime> _now;
+    private readonly Func<ConsoleIdleSlide, CancellationToken, Task<string?>>? _findLogo;
+    private readonly TimeSpan _firstLogoWait, _laterLogoWait;
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly Dictionary<int, Task<string?>> _logoLookups = [];
     private readonly Random _random = new();
     private readonly DispatcherTimer _turn = new() { Interval = TurnTime };
     private readonly DispatcherTimer _clockTick = new();
@@ -43,13 +50,18 @@ internal sealed class ConsoleIdleScreen : Grid
     private int _next, _shown = -1;
     private bool _stopped, _turning;
 
+    // findLogo looks for the title logo of a slide that has none (on disk or from the web); the first slide waits for it a few
+    // seconds, the others have a whole slide's time while the one before is shown, and whatever arrives late is there the next time.
     public ConsoleIdleScreen(IReadOnlyList<ConsoleIdleSlide> slides, bool motion, bool highContrast, CultureInfo culture,
-        Func<DateTime>? now = null)
+        Func<DateTime>? now = null, Func<ConsoleIdleSlide, CancellationToken, Task<string?>>? findLogo = null, TimeSpan? logoWait = null)
     {
         _slides = slides;
         _motion = motion;
         _culture = culture;
         _now = now ?? (() => DateTime.Now);
+        _findLogo = findLogo;
+        _firstLogoWait = logoWait ?? TimeSpan.FromSeconds(3);
+        _laterLogoWait = logoWait ?? TimeSpan.FromSeconds(9);
         _top = _second;
         Background = Brushes.Black;
         Cursor = Cursors.None;
@@ -79,8 +91,8 @@ internal sealed class ConsoleIdleScreen : Grid
         var textAlpha = highContrast ? (byte)0xFF : (byte)0xE6;
         _clock = new TextBlock
         {
-            FontSize = 64, FontWeight = FontWeights.Light, HorizontalAlignment = HorizontalAlignment.Right,
-            Foreground = Ink(textAlpha)
+            FontSize = 72, FontFamily = new FontFamily("Bahnschrift, Segoe UI"), FontWeight = FontWeights.Bold,
+            HorizontalAlignment = HorizontalAlignment.Right, Foreground = Ink(textAlpha)
         };
         _date = new TextBlock
         {
@@ -111,10 +123,12 @@ internal sealed class ConsoleIdleScreen : Grid
 
     internal string ClockText => _clock.Text;
 
+    internal TextBlock Clock => _clock;
+
     // Opens the first picture that can be read; false when none can, so there is nothing to show.
     public async Task<bool> PrepareAsync()
     {
-        _prepared = await LoadNextAsync();
+        _prepared = await LoadNextAsync(_firstLogoWait);
         return _prepared is not null;
     }
 
@@ -131,9 +145,11 @@ internal sealed class ConsoleIdleScreen : Grid
         UpdateClock();
         _clockTick.Start();
         Show(first);
+        // the logos the slides lack are looked for one after another from the start, so most are there when their turn comes
+        _ = PrefetchLogosAsync();
         if (_slides.Count > 1)
         {
-            _preloading = LoadNextAsync();
+            _preloading = LoadNextAsync(_laterLogoWait);
             _turn.Start();
         }
     }
@@ -143,6 +159,7 @@ internal sealed class ConsoleIdleScreen : Grid
     {
         if (_stopped) return;
         _stopped = true;
+        _lifetime.Cancel();
         _turn.Stop();
         _clockTick.Stop();
         IsHitTestVisible = false;
@@ -171,17 +188,17 @@ internal sealed class ConsoleIdleScreen : Grid
         _turning = true;
         try
         {
-            var ready = _preloading is { } pending ? await pending : await LoadNextAsync();
+            var ready = _preloading is { } pending ? await pending : await LoadNextAsync(_laterLogoWait);
             _preloading = null;
             if (_stopped) return;
             if (ready is not null && ready.Index != _shown) Show(ready);
-            _preloading = LoadNextAsync();
+            _preloading = LoadNextAsync(_laterLogoWait);
         }
         finally { _turning = false; }
     }
 
-    // The next slide whose picture opens; the ones that do not are left out from then on.
-    private async Task<Ready?> LoadNextAsync()
+    // The next slide whose picture opens (the ones that do not are left out from then on), with its title logo if there is one.
+    private async Task<Ready?> LoadNextAsync(TimeSpan logoWait)
     {
         for (var tried = 0; tried < _slides.Count && !_stopped; tried++)
         {
@@ -194,10 +211,52 @@ internal sealed class ConsoleIdleScreen : Grid
                 _unreadable.Add(index);
                 continue;
             }
-            var logo = _slides[index].Logo is { } path ? await LoadAsync(path, MaximumLogoWidth, 1, cropTransparency: true) : null;
+            var logoPath = _slides[index].Logo ?? await FindLogoAsync(index, logoWait);
+            var logo = logoPath is not null ? await LoadAsync(logoPath, MaximumLogoWidth, 1, cropTransparency: true) : null;
             return new Ready(index, picture, logo);
         }
         return null;
+    }
+
+    // One lookup per slide, however many times it is asked for; it goes on after the wait, so a late answer is there next time.
+    private async Task<string?> FindLogoAsync(int index, TimeSpan wait)
+    {
+        if (_findLogo is null || _slides[index].Source is null) return null;
+        var lookup = LookupFor(index);
+        using var stopWaiting = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        var finished = await Task.WhenAny(lookup, Task.Delay(wait, stopWaiting.Token));
+        stopWaiting.Cancel();
+        return finished == lookup ? await lookup : null;
+    }
+
+    private Task<string?> LookupFor(int index)
+    {
+        if (!_logoLookups.TryGetValue(index, out var lookup)) _logoLookups[index] = lookup = LookUpLogoAsync(_slides[index]);
+        return lookup;
+    }
+
+    // Never throws: a logo that cannot be found is a title written out.
+    private async Task<string?> LookUpLogoAsync(ConsoleIdleSlide slide)
+    {
+        try { return await _findLogo!(slide, _lifetime.Token); }
+        catch (OperationCanceledException) { return null; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException
+            or InvalidDataException or HttpRequestException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            return null;
+        }
+    }
+
+    private async Task PrefetchLogosAsync()
+    {
+        if (_findLogo is null) return;
+        for (var index = 0; index < _slides.Count && !_stopped; index++)
+        {
+            if (_slides[index].Logo is not null || _slides[index].Source is null) continue;
+            await LookupFor(index);
+            try { await Task.Delay(PrefetchPause, _lifetime.Token); }
+            catch (OperationCanceledException) { return; }
+        }
     }
 
     // Decoded away from the window's thread, no wider than the screen can use, and frozen so it can be shared.
@@ -314,16 +373,8 @@ internal sealed class ConsoleIdleScreen : Grid
             });
 
         var facts = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 18, 0, 0) };
-        facts.Children.Add(new Border
-        {
-            CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 3, 12, 4), VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 26, 0), Background = Ink(0x33), BorderBrush = Ink(0x40), BorderThickness = new Thickness(1),
-            Child = new TextBlock
-            {
-                Text = slide.Installed ? LocalizationService.Translate("Instalado") : LocalizationService.TranslateKey("IdleScreenNotInstalled"),
-                FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Ink(0xE6)
-            }
-        });
+        foreach (var store in slide.Stores.Take(3)) facts.Children.Add(StoreChip(store));
+        if (slide.Stores.Count > 0) facts.Children.Add(new Border { Width = 14 });
         facts.Children.Add(Figure(LocalizationService.Translate("Tiempo jugado"), slide.Playtime));
         if (slide.LastPlayed is { } last)
         {
@@ -332,6 +383,28 @@ internal sealed class ConsoleIdleScreen : Grid
         }
         words.Children.Add(facts);
         return words;
+    }
+
+    // A store a game comes from: its mark, when it has one, and its name.
+    private static Border StoreChip(string store)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal };
+        if (StoreLogos.Create(store, 18, Brushes.White) is { } mark)
+        {
+            mark.Margin = new Thickness(0, 0, 8, 0);
+            content.Children.Add(mark);
+        }
+        content.Children.Add(new TextBlock
+        {
+            Text = GameCopy.StoreLabel(store), FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Ink(0xF2),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        return new Border
+        {
+            CornerRadius = new CornerRadius(14), Padding = new Thickness(11, 4, 14, 5), Margin = new Thickness(0, 0, 10, 0),
+            VerticalAlignment = VerticalAlignment.Center, Background = Ink(0x33), BorderBrush = Ink(0x40),
+            BorderThickness = new Thickness(1), Child = content
+        };
     }
 
     private StackPanel Figure(string label, string value)

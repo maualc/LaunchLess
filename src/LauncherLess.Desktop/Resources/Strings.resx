@@ -4688,7 +4688,6 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="IdleScreenDescription" xml:space="preserve"><value>Shows your games' artwork when Console has been left alone for a while. Any button brings Console back.</value></data>
   <data name="IdleScreenNever" xml:space="preserve"><value>Never</value></data>
   <data name="IdleScreenMinutes" xml:space="preserve"><value>After {0} minutes</value></data>
-  <data name="IdleScreenNotInstalled" xml:space="preserve"><value>Not installed</value></data>
   <data name="IdleScreenLastPlayed" xml:space="preserve"><value>Last played</value></data>
   <data name="IdleScreenNotPlayed" xml:space="preserve"><value>Not played yet</value></data>
 </root>

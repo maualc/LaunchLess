@@ -5,7 +5,9 @@ using LauncherLess.Desktop.Services;
 namespace LauncherLess.Desktop.Presentation;
 
 // One picture of the idle screen: a game's art and what its caption says. The texts are ready to show, in the language in use.
-internal sealed record ConsoleIdleSlide(string Picture, string? Logo, string Title, bool Installed, string Playtime, string? LastPlayed);
+// Stores are the ones the game has a copy in (Steam, Epic...); Source is the game itself, to look for a title logo it lacks.
+internal sealed record ConsoleIdleSlide(string Picture, string? Logo, string Title, IReadOnlyList<string> Stores, string Playtime,
+    string? LastPlayed, Game? Source = null);
 
 internal static class ConsoleIdleSlides
 {
@@ -25,8 +27,9 @@ internal static class ConsoleIdleSlides
             if (slides.Count >= maximum) break;
             if (PictureOf(game, exists) is not { } picture) continue;
             var logo = game.LogoSource is { } source && IsLocalFile(source, exists) ? source : null;
-            slides.Add(new ConsoleIdleSlide(picture, logo, game.Title, game.IsInstalled, PlaytimeOf(game),
-                game.LastPlayedAtUtc?.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture)));
+            var stores = game.SourceCopies.Where(copy => !copy.IsRetired).Select(copy => copy.Store).Distinct().ToArray();
+            slides.Add(new ConsoleIdleSlide(picture, logo, game.Title, stores, PlaytimeOf(game),
+                game.LastPlayedAtUtc?.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture), game));
         }
         return slides;
     }

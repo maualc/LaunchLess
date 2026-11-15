@@ -4688,7 +4688,6 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="IdleScreenDescription" xml:space="preserve"><value>Muestra el arte de tus juegos cuando dejas Console un rato sin tocar. Cualquier botón vuelve a Console.</value></data>
   <data name="IdleScreenNever" xml:space="preserve"><value>Nunca</value></data>
   <data name="IdleScreenMinutes" xml:space="preserve"><value>Tras {0} minutos</value></data>
-  <data name="IdleScreenNotInstalled" xml:space="preserve"><value>No instalado</value></data>
   <data name="IdleScreenLastPlayed" xml:space="preserve"><value>Última partida</value></data>
   <data name="IdleScreenNotPlayed" xml:space="preserve"><value>Aún sin jugar</value></data>
 </root>

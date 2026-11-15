@@ -60,6 +60,7 @@ internal static partial class Program
         {
             RunConsoleIdleLogicChecks();
             await CheckConsoleIdleScreenPicturesAsync();
+            await CheckGameTitleLogosAsync(library, vm);
             await CheckConsoleIdleScreenAsync(library, vm);
             return;
         }

@@ -137,7 +137,8 @@ public sealed record GameCopy(
         { "Available" => LocalizationService.Format("Horas importadas de {0}", DisplayLabel), "Stale" => LocalizationService.Translate("Horas guardadas · actualización pendiente"), _ => LocalizationService.Format("{0} aún no ha proporcionado las horas", DisplayLabel) }
         : "";
 
-    public string DisplayLabel => (LocalizationService.Translate(Store switch
+    // The name of a store as it reads on its own, without the notes a copy adds (managed by LauncherLess, retired).
+    public static string StoreLabel(string store) => LocalizationService.Translate(store switch
     {
         "Equipo" => "Este equipo",
         "Steam" => "Steam",
@@ -147,8 +148,10 @@ public sealed record GameCopy(
         "Ubisoft" => "Ubisoft Connect",
         "Rockstar" => "Rockstar Games",
         "Emulador" => "Emulador",
-        _ => Store
-    })) + (IsManagedInstallation ? " · LauncherLess" : "") + (IsRetired ? " · " + LocalizationService.Translate("Retirada") : "");
+        _ => store
+    });
+
+    public string DisplayLabel => StoreLabel(Store) + (IsManagedInstallation ? " · LauncherLess" : "") + (IsRetired ? " · " + LocalizationService.Translate("Retirada") : "");
 
     public bool IsManagedInstallation => (Store == "Epic" && InstallBackend == "Legendary")
         || (Store == "GOG" && InstallBackend == "Gogdl") || (Store == "Amazon" && InstallBackend == "Nile");

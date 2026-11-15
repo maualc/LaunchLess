@@ -85,6 +85,7 @@ public sealed class MediaGalleryService : IDisposable
     private readonly IGameMediaProvider _igdbVideos;
     private readonly Func<string, CancellationToken, Task<uint?>>? _steamTitleSearch;
     private readonly Func<HttpMessageHandler>? _downloadHandler;
+    private readonly Lazy<GameTitleLogos> _titleLogos;
 
     public MediaGalleryService(LibraryStore store, MediaPolicyService policy, MediaWorkQueue jobs,
         SteamStoreScreenshotProvider steam, IgdbMetadataProvider igdb)
@@ -106,7 +107,16 @@ public sealed class MediaGalleryService : IDisposable
         _downloadHandler = downloadHandler;
         _catalog = new MediaCatalogService(store, policy, jobs);
         _igdbVideos = new IgdbGameVideoProvider(_igdb);
+        // Only created when a screen asks for a title logo (Console's idle screen).
+        _titleLogos = new Lazy<GameTitleLogos>(() => new GameTitleLogos(_store, _policy,
+            Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!, "Media", "Logos"),
+            FindSteamAppIdByTitleAsync, _downloadHandler?.Invoke()));
     }
+
+    // The title logo of a game on disk: Steam's, for the game or for the Steam game of the same name, fetched when the images
+    // policy allows it. Null when it has none.
+    public Task<string?> FindTitleLogoAsync(Game game, CancellationToken cancellationToken = default) =>
+        _titleLogos.Value.FindAsync(game, cancellationToken);
 
     // The sources whose official images belong in the Console home strip; manual and personal files do not.
     public static bool IsPromotionalProvider(string provider) =>
@@ -352,6 +362,7 @@ public sealed class MediaGalleryService : IDisposable
         _steam.Dispose();
         _igdb.Dispose();
         if (_epic.IsValueCreated) _epic.Value.Dispose();
+        if (_titleLogos.IsValueCreated) _titleLogos.Value.Dispose();
     }
 
     private sealed class IgdbGameVideoProvider(IgdbMetadataProvider provider) : IGameMediaProvider

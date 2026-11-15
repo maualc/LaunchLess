@@ -162,8 +162,10 @@ public sealed partial class ControllerWindow
                 _idleMonitor.Touch();
                 return;
             }
+            // the games whose art has no title logo get one from Steam, when the images policy allows asking for it
+            var gallery = _mediaGalleryService;
             var screen = new ConsoleIdleScreen(slides, MotionEnabled, _accessibilitySettings.HighContrast || SystemParameters.HighContrast,
-                CultureInfo.CurrentCulture);
+                CultureInfo.CurrentCulture, findLogo: gallery is null ? null : (slide, token) => gallery.FindTitleLogoAsync(slide.Source!, token));
             if (!await screen.PrepareAsync())
             {
                 _idleMonitor.Touch();

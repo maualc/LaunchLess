@@ -309,17 +309,7 @@ public sealed partial class ControllerWindow
 
     private static UIElement? HomeStoreLogo(string store)
     {
-        var asset = store switch
-        {
-            "Steam" => "steam",
-            "Epic" => "epicgames",
-            "GOG" => "gogdotcom",
-            "EA" => "ea",
-            "Ubisoft" => "ubisoft",
-            "Rockstar" => "rockstargames",
-            _ => null
-        };
-        if (asset is null) return null;
+        if (StoreLogos.AssetFor(store) is not { } asset) return null;
         var value = HomeStoreLogoGeometryConverter.Convert(asset, typeof(Geometry), null!, CultureInfo.CurrentCulture);
         if (value is not Geometry geometry) return null;
         return new Viewbox
