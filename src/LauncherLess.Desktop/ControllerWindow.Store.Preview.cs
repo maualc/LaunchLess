@@ -330,6 +330,9 @@ public sealed partial class ControllerWindow
 
     private void SuspendControllerStorePreview()
     {
+        // coming back to the offers lands on their main screen, not on the offer that was open
+        _storeRoute = ControllerStoreRoute.Browse;
+        _storeSelectedItem = null;
         StopStoreOfferTrailer();
         _storeBackgroundSurface.Visibility = Visibility.Collapsed;
         _storePreviewDelay.Stop();

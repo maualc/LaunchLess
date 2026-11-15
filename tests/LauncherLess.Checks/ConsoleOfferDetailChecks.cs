@@ -367,6 +367,16 @@ internal static partial class Program
             await Task.Delay(700);
             var keyBack = HomeRailField<object>(window, "_storeRoute").ToString() == "Browse";
             Check(keyDown && keyUp && keyBack, "Con el teclado se baja de las capturas a las ofertas de la tienda, se sube a las acciones y Esc vuelve a la lista: " + Flags(keyDown, keyUp, keyBack));
+            // Going to another section and coming back lands on the main screen of the offers, not on the offer that was open.
+            open.Invoke(window, [Item("Detail Arena")]);
+            await Task.Delay(700);
+            var go = typeof(ControllerWindow).GetMethod("Go", HomeRailFlags, null, [typeof(string)], null)!;
+            go.Invoke(window, ["Inicio"]);
+            await Task.Delay(700);
+            go.Invoke(window, ["Ofertas"]);
+            await Task.Delay(1500);
+            Check(HomeRailField<object>(window, "_storeRoute").ToString() == "Browse" && toolbar.Visibility == Visibility.Visible && actions.Count == 0,
+                "Al volver a las ofertas desde otra sección se ve su pantalla principal, no la oferta que estaba abierta");
             open.Invoke(window, [Item("Detail Arena")]);
             await Task.Delay(1200);
             shots = BandItems("screenshots");
