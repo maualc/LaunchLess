@@ -33,6 +33,10 @@ public sealed partial class ControllerWindow
         public bool IsAnimating { get; set; }
     }
 
+    // Home draws its pictures 10% larger than the 350 x 197 ones of the game page, with the same proportions.
+    private const double HomeScreenshotCardWidth = 350 * 1.1;
+    private const double HomeScreenshotCardHeight = 197 * 1.1;
+
     private readonly List<FrameworkElement> _homeScreenshotCards = [];
     private readonly Dictionary<string, Border> _homeScreenshotCardsByAsset = new(StringComparer.Ordinal);
     private readonly List<HomeScreenshotShimmer> _homeScreenshotShimmers = [];
@@ -70,6 +74,44 @@ public sealed partial class ControllerWindow
         Grid.SetColumn(button, 0);
         panel.Children.Add(button);
         return panel;
+    }
+
+    // The page ends above the footer, which cuts the row of pictures on a hard edge. The last stretch of the page dissolves
+    // into the background instead, over a height that follows the window like the rest of the Console layout.
+    private double _homeBottomFadeViewport = double.NaN;
+    private double HomeBottomFadeHeight => Math.Clamp(Height * .065, 44, 96);
+
+    private void UpdateHomeBottomFade()
+    {
+        var viewport = _bodyScroll.ActualHeight;
+        var fade = HomeBottomFadeHeight;
+        if (_closed || _screen != "Inicio" || _detail is not null || !double.IsFinite(viewport) || viewport < fade * 3)
+        {
+            _homeBottomFadeViewport = double.NaN;
+            if (_bodyScroll.OpacityMask is not null) _bodyScroll.OpacityMask = null;
+            if (_body.Margin.Bottom != 0) _body.Margin = default;
+            return;
+        }
+        if (Math.Abs(viewport - _homeBottomFadeViewport) < .01 && _bodyScroll.OpacityMask is not null) return;
+        _homeBottomFadeViewport = viewport;
+        // the page ends with an empty stretch as tall as the dissolve, so its last element can scroll clear of it
+        _body.Margin = new Thickness(0, 0, 0, fade);
+        // Absolute coordinates pin the dissolve to the foot of the page. Relative ones spread it over the bounds of what is
+        // drawn, which shrink when the page glides up, and the dissolve would travel with the content.
+        var mask = new LinearGradientBrush
+        {
+            MappingMode = BrushMappingMode.Absolute,
+            StartPoint = new Point(0, viewport - fade),
+            EndPoint = new Point(0, viewport)
+        };
+        // an ease-in/ease-out curve, so the dissolve does not end on a visible line
+        foreach (var progress in new[] { 0d, .25, .5, .75, 1 })
+        {
+            var alpha = 1 - progress * progress * (3 - 2 * progress);
+            mask.GradientStops.Add(new GradientStop(Color.FromArgb((byte)Math.Round(alpha * 255), 0, 0, 0), progress));
+        }
+        mask.Freeze();
+        _bodyScroll.OpacityMask = mask;
     }
 
     private void HomeTrailerPreviewVisibilityChanged(bool visible)
@@ -388,7 +430,7 @@ public sealed partial class ControllerWindow
                 imageIndex++;
                 var card = new Border
                 {
-                    Width = 350, Height = 197, Margin = new Thickness(0, 0, 16, 0),
+                    Width = HomeScreenshotCardWidth, Height = HomeScreenshotCardHeight, Margin = new Thickness(0, 0, 16, 0),
                     CornerRadius = new CornerRadius(4), ClipToBounds = true,
                     Focusable = true, Child = image
                 };
@@ -450,7 +492,7 @@ public sealed partial class ControllerWindow
         surface.Children.Add(glint);
         var card = new Border
         {
-            Width = 350, Height = 197, Margin = new Thickness(0, 0, 16, 0),
+            Width = HomeScreenshotCardWidth, Height = HomeScreenshotCardHeight, Margin = new Thickness(0, 0, 16, 0),
             Background = new SolidColorBrush(Color.FromArgb(70, 12, 15, 21)),
             BorderBrush = new SolidColorBrush(Color.FromArgb(34, 255, 255, 255)),
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4),

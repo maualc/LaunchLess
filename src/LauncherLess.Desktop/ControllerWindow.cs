@@ -259,6 +259,7 @@ public sealed partial class ControllerWindow : Window
             if (_screen == "Perfil") args.Handled = true;
         };
         _bodyScroll.SizeChanged += BodyScroll_SizeChanged;
+        _bodyScroll.SizeChanged += (_, _) => UpdateHomeBottomFade();
         _achievementListScroll.ScrollChanged += (_, _) =>
         {
             if (_achievementPage && _modal is null) _viewScrollOffsets[CurrentScrollKey] = _achievementListScroll.VerticalOffset;
@@ -971,6 +972,7 @@ public sealed partial class ControllerWindow : Window
         CancelGamePageWork();
         ClearBindings(); _body.Children.Clear(); _covers.Clear(); _homeCoverArtwork.Clear(); _homeCoverDimmers.Clear(); StopHomeCoverScrollAnimation(); _homeGamesScrollViewer = null; _consoleNewsPanel = null;
         ResetHomeStrip();
+        UpdateHomeBottomFade();
         _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
         _utilities.Visibility = _screen == "Ofertas" ? Visibility.Collapsed : Visibility.Visible;
         _bodyScroll.Visibility = _achievementPage || _screen is "Ofertas" or "Navegador" or "Tiendas" ? Visibility.Collapsed : Visibility.Visible;

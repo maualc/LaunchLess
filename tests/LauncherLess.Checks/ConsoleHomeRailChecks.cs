@@ -127,6 +127,19 @@ internal static partial class Program
                 "La barra de juegos está visible mientras el foco está en las portadas");
             var cardTop = card.TranslatePoint(new Point(), window).Y;
 
+            Check(Math.Abs(card.ActualWidth - 350 * 1.1) < .01 && Math.Abs(card.ActualHeight - 197 * 1.1) < .01,
+                $"Las capturas de Inicio son un 10% más grandes que las de 350 x 197: {card.ActualWidth} x {card.ActualHeight}");
+            var bodyScroll = HomeRailField<ScrollViewer>(window, "_bodyScroll");
+            var fadeBrush = bodyScroll.OpacityMask as LinearGradientBrush;
+            var fadeStops = fadeBrush?.GradientStops;
+            // absolute coordinates: the dissolve stays at the foot of the page even while the page glides up
+            Check(fadeBrush is { MappingMode: BrushMappingMode.Absolute } && fadeStops is { Count: > 2 }
+                && fadeStops[0].Color.A == 255 && fadeStops[^1].Color.A == 0
+                && Math.Abs(fadeBrush.EndPoint.Y - bodyScroll.ActualHeight) < 1.5
+                && Math.Abs(fadeBrush.EndPoint.Y - fadeBrush.StartPoint.Y - Math.Clamp(window.Height * .065, 44, 96)) < 1.5
+                && Math.Abs(HomeRailField<StackPanel>(window, "_body").Margin.Bottom - (fadeBrush.EndPoint.Y - fadeBrush.StartPoint.Y)) < .01,
+                "El pie de Inicio se difumina contra el borde inferior de la página, con la barra de juegos a la vista o no, y deja margen para llegar hasta él");
+
             card.Focus();
             await Task.Delay(80);
             Check(HomeRailField<bool>(window, "_homeStripHidden") && strip.HasAnimatedProperties && strip.Opacity < 1,
@@ -198,6 +211,12 @@ internal static partial class Program
             Check(cardsInRow[1].Opacity == 1 && ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, cardsInRow[1]),
                 "Al cerrar, el foco vuelve a la miniatura de la captura que se estaba viendo");
             Check(HomeRailField<FrameworkElement>(window, "_shell").IsEnabled, "Al cerrar, Inicio vuelve a estar activo");
+
+            // The dissolve belongs to Home only: other pages keep their edge.
+            typeof(ControllerWindow).GetMethod("Go", HomeRailFlags, null, [typeof(string)], null)!.Invoke(window, ["Biblioteca"]);
+            await Task.Delay(700);
+            Check(bodyScroll.OpacityMask is null && HomeRailField<StackPanel>(window, "_body").Margin.Bottom == 0,
+                "Fuera de Inicio la página no se difumina por abajo ni reserva su margen");
         }
         finally { window.Close(); }
     }

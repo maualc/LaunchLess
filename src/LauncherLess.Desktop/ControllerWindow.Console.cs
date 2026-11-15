@@ -150,8 +150,11 @@ public sealed partial class ControllerWindow
         }
 
         var clearance = FocusOutlineExtent;
+        // the foot of Home dissolves into the background: a news article that takes the focus is kept above that stretch
+        var foot = _modal is null && _screen == "Inicio" && _detail is null && _consoleNewsPanel is not null
+            && target.IsDescendantOf(_consoleNewsPanel) ? HomeBottomFadeHeight : 0;
         target.BringIntoView(new Rect(-clearance, -clearance,
-            target.ActualWidth + clearance * 2, target.ActualHeight + clearance * 2));
+            target.ActualWidth + clearance * 2, target.ActualHeight + clearance * 2 + foot));
     }
 
     private void InitializeAmbientBackground()

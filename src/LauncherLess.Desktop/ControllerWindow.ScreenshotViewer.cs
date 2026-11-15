@@ -22,7 +22,7 @@ public sealed partial class ControllerWindow
     private const int ViewerExitMilliseconds = 240;
     private const int ViewerSwitchMilliseconds = 220;
     private const int ViewerPictureDecodeWidth = 2560;
-    // The thumbnails of both rows are 350 x 197: the viewer keeps their proportions so a picture grows without distortion.
+    // The thumbnails of both rows keep the 350 : 197 proportions (Home draws them 10% larger): the viewer keeps them so a picture grows without distortion.
     private const double ViewerPictureAspect = 350d / 197d;
     private const double ViewerWindowShare = .74;
 
