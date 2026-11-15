@@ -391,8 +391,11 @@ public sealed partial class ControllerWindow
                     Focusable = true, Child = image
                 };
                 KeyboardNavigation.SetIsTabStop(card, true);
-                AutomationProperties.SetName(card, entry.Link.Provider + " · " + _previewGame?.Title);
+                var description = entry.Link.Provider + " · " + _previewGame?.Title;
+                AutomationProperties.SetName(card, description);
+                card.Tag = new ConsoleViewerPicture(entry.Asset.LocalPath ?? thumbnail, description);
                 card.PreviewMouseDown += (_, _) => { card.Focus(); BringConsoleFocusIntoView(card); };
+                card.MouseLeftButtonUp += (_, e) => { if (OpenScreenshotFromCard(card)) e.Handled = true; };
                 card.GotKeyboardFocus += (_, _) => BringConsoleFocusIntoView(card);
                 AnimateHomeScreenshotEntrance(image, imageIndex - 1);
                 _homeScreenshotCardsByAsset[entry.Asset.Id] = card;

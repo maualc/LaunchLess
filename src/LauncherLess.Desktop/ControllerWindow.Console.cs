@@ -299,7 +299,7 @@ public sealed partial class ControllerWindow
 
     private void UpdateConsoleFocus(bool animateTransition = true)
     {
-        if (_consoleProfileSigningIn || _modal?.Tag is "console-quick-menu" or "rare-trophy-detail")
+        if (_consoleProfileSigningIn || _modal?.Tag is "console-quick-menu" or "rare-trophy-detail" or ScreenshotViewerTag)
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
         var target = _focusTarget is { IsKeyboardFocusWithin: true, IsVisible: true } focused
             ? focused

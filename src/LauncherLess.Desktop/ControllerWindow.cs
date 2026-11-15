@@ -1740,6 +1740,7 @@ public sealed partial class ControllerWindow : Window
         }
         CloseInlineSearch();
         if (_modal is null) return;
+        if (_modal.Tag is ScreenshotViewerTag) { CloseScreenshotViewer(); return; }
         var returningFromSelector = string.Equals(_modal.Tag as string, "console-selector", StringComparison.Ordinal);
         _root.Children.Remove(_modal); _modal = null; _shell.IsEnabled = true;
         ScheduleConsoleAchievementPreparation();
@@ -1812,6 +1813,10 @@ public sealed partial class ControllerWindow : Window
             e.Handled = true;
             return;
         }
+        if (HandleScreenshotViewerKey(e)) return;
+        if (_modal is null && e.Key is Key.Return or Key.Space
+            && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement shot && OpenScreenshotFromCard(shot))
+        { e.Handled = true; return; }
         if (_searchOpen && HandleInlineSearchKey(e)) return;
         if (_achievementPage && _modal is null && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
         {
@@ -1864,6 +1869,7 @@ public sealed partial class ControllerWindow : Window
                 CloseRareTrophy();
             return;
         }
+        if (_modal?.Tag is ScreenshotViewerTag) { HandleScreenshotViewerInput(action); return; }
         if (_gameSaveWindow is { IsVisible: true }) { HandleGameSaveWindowInput(action); return; }
         if (_videoPlayback?.HandleControllerAction(action) == true) return;
         if (_entryOverlay is not null || _consoleProfileSigningIn) return;
@@ -1977,6 +1983,7 @@ public sealed partial class ControllerWindow : Window
         { slider.Value = Math.Clamp(slider.Value + (action == ControllerAction.Right ? 1 : -1) * slider.SmallChange, slider.Minimum, slider.Maximum); return; }
         if (action == ControllerAction.Confirm)
         {
+            if (_modal is null && focused is not null && OpenScreenshotFromCard(focused)) return;
             if (focused is Button { Tag: "console-play" } && !physicalConfirm) return;
             if (focused is Button button && button.IsEnabled) button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             else if (focused is CheckBox check) { check.IsChecked = !check.IsChecked; check.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); }
@@ -2080,7 +2087,9 @@ public sealed partial class ControllerWindow : Window
         }
     }
     private bool PlayStationControllerLabels => _labels == "playstation" || _labels == "automatic" && _input.PlayStation;
-    private void AddActionHint(int button, bool playStation, string action)
+    private void AddActionHint(int button, bool playStation, string action) => _hints.Children.Add(CreateActionHint(button, playStation, action));
+    private void AddTextActionHint(string control, string action) => _hints.Children.Add(CreateTextActionHint(control, action));
+    private static StackPanel CreateActionHint(int button, bool playStation, string action)
     {
         var group = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 5) };
         var face = playStation ? ControllerIcons.CreateFaceButton(button switch
@@ -2090,14 +2099,14 @@ public sealed partial class ControllerWindow : Window
         if (face is not null) group.Children.Add(face);
         else group.Children.Add(new TextBlock { Text = new[] { "A", "B", "X", "Y" }[button], FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Brushes.White, Width = 23, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
         group.Children.Add(new TextBlock { Text = LocalizationService.Translate(action), FontSize = 15, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) });
-        _hints.Children.Add(group);
+        return group;
     }
-    private void AddTextActionHint(string control, string action)
+    private static StackPanel CreateTextActionHint(string control, string action)
     {
         var group = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 5) };
         group.Children.Add(new TextBlock { Text = control, FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Brushes.White, MinWidth = 30, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
         group.Children.Add(new TextBlock { Text = LocalizationService.Translate(action), FontSize = 15, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) });
-        _hints.Children.Add(group);
+        return group;
     }
     private static bool IsInside(DependencyObject element, DependencyObject ancestor)
     { for (var node = element; node is not null; node = VisualTreeHelper.GetParent(node)) if (node == ancestor) return true; return false; }
