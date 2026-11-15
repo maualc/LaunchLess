@@ -74,6 +74,7 @@ public sealed partial class ControllerWindow
         _notice.Text = "";
 
         if (!home) { CancelHomeScreenshots(); return; }
+        _homePreviewStale = false;
         _homeInfo.Children.Clear();
         _homePrimaryActionButton = null;
         _homeMoreButton = null;
@@ -502,7 +503,7 @@ public sealed partial class ControllerWindow
             || cover.Tag is not long gameId || _games.FirstOrDefault(game => game.Id == gameId) is not { } game) return false;
         // The actions describe the previewed game, which follows the focused cover after a short pause: build
         // them now so the focus never lands on the buttons of the game that was previewed before.
-        if (_previewGame?.Id != game.Id || _homeInfo.Children.Count == 0)
+        if (_previewGame?.Id != game.Id || _homeInfo.Children.Count == 0 || _homePreviewStale)
         {
             PreviewGame(game);
             var trailerCopy = game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam" && !copy.IsRetired)

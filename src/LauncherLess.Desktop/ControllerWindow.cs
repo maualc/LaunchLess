@@ -968,6 +968,8 @@ public sealed partial class ControllerWindow : Window
     }
     private void RenderCore()
     {
+        // whatever shows instead of Home takes its background and its pictures away: coming back, the game in focus is previewed again
+        if (_screen != "Inicio" || _detail is not null) _homePreviewStale = true;
         _achievementSummaryCancellation?.Cancel();
         _libraryPager.HorizontalAlignment = HorizontalAlignment.Right;
         _bodyScroll.VerticalScrollBarVisibility = _screen == "Biblioteca" ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden;
@@ -1298,6 +1300,8 @@ public sealed partial class ControllerWindow : Window
 
     private int _previewRequest;
     private bool _homeMediaRefreshRequired;
+    // true from the moment something other than Home is shown until the game in focus on Home has been previewed again
+    private bool _homePreviewStale;
     // how long the focus has to rest on a game of Home before its background, pictures and trailer are asked for
     private const int HomePreviewDelayMilliseconds = 250;
     private void Preview(Game game) => _ = Safe(() => PreviewDeferredAsync(game));
@@ -1322,7 +1326,7 @@ public sealed partial class ControllerWindow : Window
         QueueVisibleHomeCoverArtwork();
         var trailerCopy = game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam" && !copy.IsRetired)
             ?? game.SourceCopies.FirstOrDefault(copy => !copy.IsRetired);
-        if (homePreview && _previewGame?.Id == game.Id && _homeInfo.Children.Count > 0 && !_previewArtworkPending)
+        if (homePreview && !_homePreviewStale && _previewGame?.Id == game.Id && _homeInfo.Children.Count > 0 && !_previewArtworkPending)
         {
             if (_homeMediaRefreshRequired) ScheduleHomeScreenshots(game);
             _homeMediaRefreshRequired = false;

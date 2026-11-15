@@ -77,6 +77,23 @@ internal static partial class Program
             render.Invoke(window, null);
             Check(strip.Parent is Grid currentPanel && body.Children.Contains(currentPanel),
                 "Inicio conserva la fila de capturas al redibujarse repetidamente");
+
+            // Whatever shows instead of Home leaves its preview stale, so coming back previews the game in focus again and its
+            // pictures are not left as loading cards.
+            bool ShowsPictures() => strip.Visibility == Visibility.Visible && strip.Content is StackPanel { Children.Count: > 0 } pictures
+                && pictures.Children[0] is Border { Child: Image };
+            bool Stale() => (bool)typeof(ControllerWindow).GetField("_homePreviewStale", flags)!.GetValue(window)!;
+            typeof(ControllerWindow).GetMethod("PreviewGame", flags)!.Invoke(window, [game]);
+            await WaitUntilAsync(() => Task.FromResult(ShowsPictures()), TimeSpan.FromSeconds(15));
+            var go = typeof(ControllerWindow).GetMethod("Go", flags, null, [typeof(string)], null)!;
+            go.Invoke(window, ["Biblioteca"]);
+            await Task.Delay(300);
+            var staleAway = Stale();
+            go.Invoke(window, ["Inicio"]);
+            await Task.Delay(500);
+            typeof(ControllerWindow).GetMethod("PreviewGame", flags)!.Invoke(window, [game]);
+            await WaitUntilAsync(() => Task.FromResult(ShowsPictures()), TimeSpan.FromSeconds(15));
+            Check(staleAway && !Stale() && ShowsPictures(), "Al volver a Inicio desde otra sección el juego en foco vuelve a cargar sus capturas");
         }
         finally { window.Close(); }
     }
