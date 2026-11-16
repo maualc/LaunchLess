@@ -300,7 +300,7 @@ public sealed class OffersCatalogService : IDisposable
 
     public static string ScopeFor(string provider, string country, IReadOnlySet<string> stores) => provider switch
     {
-        "GamerPower" => $"giveaways:pc:game:{country}",
+        "GamerPower" => $"giveaways:pc:game:v2:{country}",
         "IsThereAnyDeal" => $"deals:{country}:{string.Join(',', stores.Select(store => store.Trim().ToLowerInvariant()).OrderBy(store => store, StringComparer.Ordinal))}",
         "GogCatalog" => $"gog-catalog:{country}",
         "GmgCatalog" => $"gmg-catalog:{country}",

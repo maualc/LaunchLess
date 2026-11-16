@@ -52,14 +52,16 @@ public sealed class GamerPowerOffersProvider : IGameOffersProvider, IDisposable
 
                 var sourceUrl = SafeGamerPowerUrl(OfferMoney.ReadString(item, "gamerpower_url"));
                 var thumbnail = SafeGamerPowerUrl(OfferMoney.ReadString(item, "thumbnail"));
+                // Giveaways of other stores (IndieGala, itch.io, ...) would only fill a generic "PC" shelf: they are left out
                 var activation = ResolveActivationPlatform(platforms);
+                if (activation is null) continue;
                 offers.Add(new GameOffer(
                     Provider,
                     id,
                     title,
                     GameOfferKind.Giveaway,
                     OfferProductKind.Game,
-                    activation ?? "PC",
+                    activation,
                     request.CountryCode,
                     CurrentPrice: null,
                     OriginalPrice: null,

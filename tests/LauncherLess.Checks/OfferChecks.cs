@@ -50,7 +50,8 @@ internal static partial class Program
               {"id":1,"title":"PC game","type":"game","platforms":"PC, Steam","worth":"$9.99","thumbnail":"https://www.gamerpower.com/images/game.jpg","instructions":"Consulta el acceso","gamerpower_url":"https://www.gamerpower.com/giveaway/pc-game","end_date":"N/A"},
               {"id":2,"title":"In-game items","type":"loot","platforms":"PC"},
               {"id":3,"title":"Playtest","type":"beta","platforms":"PC"},
-              {"id":4,"title":"Console game","type":"game","platforms":"PS5"}
+              {"id":4,"title":"Console game","type":"game","platforms":"PS5"},
+              {"id":5,"title":"Indie Gala game","type":"game","platforms":"PC, DRM-Free","gamerpower_url":"https://www.gamerpower.com/giveaway/indie-gala-game"}
             ]
             """;
         using (var provider = new GamerPowerOffersProvider(new HttpClient(new OfferFakeHandler((request, _) =>
@@ -61,7 +62,8 @@ internal static partial class Program
         }))))
         {
             var batch = await provider.FetchAsync(new GameOffersRequest("ES", new HashSet<string>(), null));
-            Check(batch.IsComplete && batch.Offers.Count == 1, "GamerPower filtra botín, betas y consolas");
+            Check(batch.IsComplete && batch.Offers.Count == 1, "GamerPower filtra botín, betas, consolas y regalos de tiendas sin estantería propia (IndieGala)");
+            Check(batch.Offers.All(offer => offer.Store != "PC"), "GamerPower no crea la categoría genérica PC");
             Check(batch.Offers[0].CurrentPrice is null && batch.Offers[0].ReferenceWorth == "$9.99", "El valor de referencia no se convierte en precio local");
             Check(batch.Offers[0].AccessType == OfferAccessType.Unknown && batch.Offers[0].SourceName == "GamerPower", "GamerPower no afirma que la promoción sea una clave o un claim directo");
         }
