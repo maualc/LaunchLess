@@ -9,7 +9,8 @@ public sealed record NewsArticle(
     string Summary,
     string ArticleUrl,
     DateTimeOffset? PublishedAtUtc,
-    string? ImageUrl = null)
+    string? ImageUrl = null,
+    string? FeedUrl = null)
 {
     public string PublishedLabel => PublishedAtUtc is { } published
         ? published.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture)

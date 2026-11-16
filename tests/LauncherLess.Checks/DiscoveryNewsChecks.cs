@@ -28,12 +28,14 @@ internal static partial class Program
             && !NewsFeedService.TryValidateFeedUrl("https://user:secret@news.example/feed", out _)
             && !NewsFeedService.TryValidateArticleUrl("file:///secret.txt", out _),
             "Fuentes y artículos rechazan esquemas ajenos a HTTP(S) y URLs con credenciales");
+        Check(NewsFeedService.ParseFeedUrls(string.Join('\n', Enumerable.Range(0, NewsFeedService.MaximumFeeds).Select(index => $"https://feed{index}.example/rss"))).Count == NewsFeedService.MaximumFeeds,
+            "La configuración acepta tantas fuentes como el máximo");
         try
         {
-            NewsFeedService.ParseFeedUrls(string.Join('\n', Enumerable.Range(0, 6).Select(index => $"https://feed{index}.example/rss")));
-            throw new Exception("Se aceptaron más de cinco fuentes configurables.");
+            NewsFeedService.ParseFeedUrls(string.Join('\n', Enumerable.Range(0, NewsFeedService.MaximumFeeds + 1).Select(index => $"https://feed{index}.example/rss")));
+            throw new Exception("Se aceptaron más fuentes configurables que el máximo.");
         }
-        catch (InvalidOperationException) { Check(true, "La configuración limita el número de fuentes RSS/Atom a cinco"); }
+        catch (InvalidOperationException) { Check(true, "La configuración limita el número de fuentes RSS/Atom al máximo"); }
 
         var rss = """
             <rss version="2.0"><channel><title>Local games</title>
@@ -75,7 +77,7 @@ internal static partial class Program
         catch (XmlException) { Check(true, "El parser rechaza DTD y entidades externas"); }
         try
         {
-            NewsFeedService.ParseFeed(new string('x', 1024 * 1024 + 1), "fallback", new Uri("https://news.example/rss"));
+            NewsFeedService.ParseFeed(new string('x', 2 * 1024 * 1024 + 1), "fallback", new Uri("https://news.example/rss"));
             throw new Exception("El parser aceptó un documento superior al límite.");
         }
         catch (InvalidDataException) { Check(true, "El parser rechaza documentos que superan el límite de tamaño"); }

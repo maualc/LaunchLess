@@ -17,6 +17,9 @@ public sealed partial class MainViewModel
     private CancellationTokenSource? _newsRefreshCancellation;
     private int _newsRefreshGeneration;
     private bool _newsConfigurationLoaded;
+    // true while the profile has never chosen its feeds: it follows the defaults of the language in use, and follows the language
+    private bool _newsFeedsAreDefault;
+    public const int NewsHeadlineLimit = 40;
     private bool _isRefreshingNews;
     private string _newsFeedUrlsText = string.Empty;
     private string _newsStatusKey = "NewsAddFeeds";
@@ -46,7 +49,10 @@ public sealed partial class MainViewModel
     public IReadOnlyDictionary<long, LocalGameActivity> LocalGameActivityById { get; private set; }
         = new Dictionary<long, LocalGameActivity>();
     public ObservableCollection<SimilarGameRecommendation> SimilarGames { get; } = new ResettableObservableCollection<SimilarGameRecommendation>();
+    // every article read, per feed (Console groups them by site)
     public ObservableCollection<NewsArticle> NewsArticles { get; } = new ResettableObservableCollection<NewsArticle>();
+    // the newest ones of all the feeds (the news band of the desktop Home)
+    public ObservableCollection<NewsArticle> NewsHeadlines { get; } = new ResettableObservableCollection<NewsArticle>();
     public bool HasNewsFeeds
     {
         get
@@ -97,6 +103,14 @@ public sealed partial class MainViewModel
         if (_newsConfigurationLoaded) return;
         var saved = await _store.GetPreferenceAsync(NewsFeedsPreferenceKey, cancellationToken);
         _newsConfigurationLoaded = true;
+        LocalizationService.LanguageChanged += NewsLanguageChanged;
+        if (saved is null)
+        {
+            // nothing chosen yet: the feeds of the factory, in the language of the application
+            _newsFeedsAreDefault = true;
+            NewsFeedUrlsText = string.Join(Environment.NewLine, NewsFeedCatalog.DefaultUrls(LocalizationService.CurrentCode));
+            return;
+        }
         try { NewsFeedUrlsText = string.Join(Environment.NewLine, NewsFeedService.ParseFeedUrls(saved)); }
         catch
         {
@@ -110,6 +124,7 @@ public sealed partial class MainViewModel
         var feeds = NewsFeedService.ParseFeedUrls(NewsFeedUrlsText);
         var normalized = string.Join(Environment.NewLine, feeds);
         await _store.SetPreferenceAsync(NewsFeedsPreferenceKey, normalized, cancellationToken);
+        _newsFeedsAreDefault = false;
         NewsFeedUrlsText = normalized;
         SetNewsStatus(feeds.Count == 0 ? "NewsAddFeeds" : "NewsFeedsSaved");
         await RefreshNewsAsync(cancellationToken);
@@ -122,6 +137,7 @@ public sealed partial class MainViewModel
         var feeds = NewsFeedService.ParseFeedUrls(string.Join(Environment.NewLine, urls));
         var normalized = string.Join(Environment.NewLine, feeds);
         await _store.SetPreferenceAsync(NewsFeedsPreferenceKey, normalized, cancellationToken);
+        _newsFeedsAreDefault = false;
         NewsFeedUrlsText = normalized;
         SetNewsStatus(feeds.Count == 0 ? "NewsAddFeeds" : "NewsLoading");
         _ = RefreshNewsAsync();
@@ -146,6 +162,7 @@ public sealed partial class MainViewModel
         if (feeds.Count == 0)
         {
             Replace(NewsArticles, Array.Empty<NewsArticle>());
+            Replace(NewsHeadlines, Array.Empty<NewsArticle>());
             IsRefreshingNews = false;
             SetNewsStatus("NewsAddFeeds");
             return;
@@ -158,6 +175,7 @@ public sealed partial class MainViewModel
         {
             var articles = await _newsFeedService.RefreshAsync(feeds, refreshCancellation.Token);
             if (_disposed || refreshCancellation.IsCancellationRequested || generation != _newsRefreshGeneration) return;
+            Replace(NewsHeadlines, articles.Take(NewsHeadlineLimit).ToArray());
             Replace(NewsArticles, articles);
             SetNewsStatus(articles.Count == 0 ? "NewsNoArticles" : "NewsArticlesLoaded");
         }
@@ -170,6 +188,14 @@ public sealed partial class MainViewModel
         {
             if (!_disposed && generation == _newsRefreshGeneration) IsRefreshingNews = false;
         }
+    }
+
+    // A profile that follows the defaults follows the language too: the feeds of the new language replace those of the old one.
+    private void NewsLanguageChanged(object? sender, EventArgs e)
+    {
+        if (_disposed || !_newsFeedsAreDefault) return;
+        NewsFeedUrlsText = string.Join(Environment.NewLine, NewsFeedCatalog.DefaultUrls(LocalizationService.CurrentCode));
+        _ = RefreshNewsAsync();
     }
 
     private void SetNewsStatus(string key)
@@ -243,6 +269,7 @@ public sealed partial class MainViewModel
 
     private void DisposeDiscovery()
     {
+        LocalizationService.LanguageChanged -= NewsLanguageChanged;
         _similarGamesCancellation?.Cancel();
         _similarGamesCancellation?.Dispose();
         _similarGamesCancellation = null;
