@@ -4820,4 +4820,6 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ConsoleSteamAvatarsFailed" xml:space="preserve"><value>That avatar could not be downloaded. Try another one.</value></data>
   <data name="SurpriseWheelName" xml:space="preserve"><value>Game wheel</value></data>
   <data name="SurpriseWheelLanded" xml:space="preserve"><value>{0} came up</value></data>
+  <data name="T_5deac5256baed20b06c3" xml:space="preserve"><value>Console games from the PlayStation Store: they cannot be played on this PC.</value></data>
+  <data name="T_566ff3aa0a34bc6c7138" xml:space="preserve"><value>Console game · cannot be played on this PC</value></data>
 </root>

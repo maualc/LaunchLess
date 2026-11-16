@@ -22,8 +22,9 @@ internal static class OfferHttp
 
     public static async Task<(HttpStatusCode Status, byte[] Body)> GetBytesAsync(
         HttpClient http, Uri uri, string? apiKey, CancellationToken cancellationToken,
-        TimeProvider? timeProvider = null, Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
-        => await SendBytesAsync(http, HttpMethod.Get, uri, null, apiKey, cancellationToken, timeProvider, delayAsync).ConfigureAwait(false);
+        TimeProvider? timeProvider = null, Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
+        IReadOnlyDictionary<string, string>? extraHeaders = null)
+        => await SendBytesAsync(http, HttpMethod.Get, uri, null, apiKey, cancellationToken, timeProvider, delayAsync, extraHeaders).ConfigureAwait(false);
 
     public static async Task<(HttpStatusCode Status, byte[] Body)> PostJsonBytesAsync(
         HttpClient http, Uri uri, string json, string? apiKey, CancellationToken cancellationToken,

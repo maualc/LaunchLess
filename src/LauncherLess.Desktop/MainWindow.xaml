@@ -1627,7 +1627,8 @@
                         <CheckBox Content="{loc:Loc Key=T_34722db53246b0075fc6}" IsChecked="{Binding OfferGogEnabled}" Margin="0,5,16,0" />
                         <CheckBox Content="{loc:Loc Key=T_66d3a9e0d54cc02db16a}" IsChecked="{Binding OfferHumbleEnabled}" Margin="0,5,16,0" />
                         <CheckBox Content="{loc:Loc Key=T_27c2c5246663e777b5c4}" IsChecked="{Binding OfferGmgEnabled}" Margin="0,5,16,0" />
-                        <CheckBox Content="Xbox" IsChecked="{Binding OfferXboxEnabled}" Margin="0,5,0,0" />
+                        <CheckBox Content="Xbox" IsChecked="{Binding OfferXboxEnabled}" Margin="0,5,16,0" />
+                        <CheckBox Content="PlayStation" IsChecked="{Binding OfferPlayStationEnabled}" Margin="0,5,0,0" ToolTip="{loc:Loc Key=T_5deac5256baed20b06c3}" />
                       </WrapPanel>
                       <TextBlock Text="{loc:Loc Key=T_2aa08d8bf7699f844b32}" Foreground="{DynamicResource MutedBrush}" Margin="0,14,0,5" />
                       <PasswordBox x:Name="IsThereAnyDealApiKeyInput" Width="420" MaxWidth="560" HorizontalAlignment="Left" ToolTip="{loc:Loc Key=T_b038a9b979be56503bc0}" />

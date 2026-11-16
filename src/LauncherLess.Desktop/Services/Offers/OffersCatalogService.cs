@@ -26,7 +26,8 @@ public sealed class OffersCatalogService : IDisposable
         IGameOffersProvider epicStore,
         IGameOffersProvider epicPromotions,
         IGameOffersProvider? xboxStore = null,
-        IGameOffersProvider? xboxGamePass = null)
+        IGameOffersProvider? xboxGamePass = null,
+        IGameOffersProvider? playStation = null)
     {
         _cache = cache;
         _credentials = credentials;
@@ -41,7 +42,8 @@ public sealed class OffersCatalogService : IDisposable
             new(gmg, "GMG", "gmg", TimeSpan.FromHours(24)),
             new(humble, "Humble", "humble", TimeSpan.FromHours(24)),
             .. xboxStore is null ? [] : new SourceRegistration[] { new(xboxStore, "Xbox", "xbox", AutomaticCadence) },
-            .. xboxGamePass is null ? [] : new SourceRegistration[] { new(xboxGamePass, "PC Game Pass", "xbox", TimeSpan.FromHours(24)) }
+            .. xboxGamePass is null ? [] : new SourceRegistration[] { new(xboxGamePass, "PC Game Pass", "xbox", TimeSpan.FromHours(24)) },
+            .. playStation is null ? [] : new SourceRegistration[] { new(playStation, "PlayStation", "playstation", TimeSpan.FromHours(12)) }
         ];
     }
 
@@ -285,6 +287,7 @@ public sealed class OffersCatalogService : IDisposable
             "EpicPromotions" => NotUpdated($"Epic Games Store · {LocalizationService.Translate("Gratis")}"),
             "XboxStore" => NotUpdated("Xbox"),
             "XboxGamePass" => NotUpdated("PC Game Pass"),
+            "PlayStationStore" => NotUpdated("PlayStation"),
             _ => NotUpdated(LocalizationService.Translate("Promociones"))
         };
 
@@ -307,6 +310,7 @@ public sealed class OffersCatalogService : IDisposable
         "EpicPromotions" => $"epic-promotions:v1:{country}",
         "XboxStore" => $"xbox-store:v1:{country}",
         "XboxGamePass" => $"xbox-gamepass:v1:{country}",
+        "PlayStationStore" => $"playstation-store:v1:{country}",
         _ => throw new ArgumentOutOfRangeException(nameof(provider))
     };
 

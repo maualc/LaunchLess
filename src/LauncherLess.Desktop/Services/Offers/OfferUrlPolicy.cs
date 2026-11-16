@@ -9,7 +9,7 @@ internal static class OfferUrlPolicy
         if (IsStoreDomain(host, "gog.com") || IsStoreDomain(host, "isthereanydeal.com")
             || IsStoreDomain(host, "gamerpower.com") || IsStoreDomain(host, "greenmangaming.com")
             || IsStoreDomain(host, "humblebundle.com") || IsStoreDomain(host, "steampowered.com")
-            || IsStoreDomain(host, "epicgames.com") || IsStoreDomain(host, "xbox.com") || IsStoreDomain(host, "microsoft.com")
+            || IsStoreDomain(host, "epicgames.com") || IsStoreDomain(host, "xbox.com") || IsStoreDomain(host, "microsoft.com") || IsStoreDomain(host, "playstation.com")
             || host.Equals("itad.link", StringComparison.OrdinalIgnoreCase)) return true;
 
         if (host.Equals("greenmangaming.sjv.io", StringComparison.OrdinalIgnoreCase))
