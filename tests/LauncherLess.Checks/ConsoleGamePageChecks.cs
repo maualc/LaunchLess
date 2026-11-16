@@ -89,8 +89,8 @@ internal static partial class Program
             window.UpdateLayout();
             var bands = HomeRailField<System.Collections.IList>(window, "_gameBands");
             string[] BandKeys() => bands.Cast<object>().Select(band => (string)band.GetType().GetProperty("Key")!.GetValue(band)!).ToArray();
-            Check(BandKeys().SequenceEqual(["actions", "screenshots", "progress", "library", "offers"]),
-                "La ficha tiene su primera pantalla y las bandas de capturas, logros, parecidos y ofertas: " + string.Join(",", BandKeys()));
+            Check(BandKeys().SequenceEqual(["actions", "screenshots", "progress", "news", "library", "offers"]),
+                "La ficha de un juego de Steam tiene su primera pantalla y las bandas de capturas, logros, parches y noticias, parecidos y ofertas: " + string.Join(",", BandKeys()));
             Check(HomeRailField<Grid>(window, "_gamePageScrim").Visibility == Visibility.Visible
                 && HomeRailField<Image>(window, "_background").Visibility == Visibility.Visible,
                 "El fondo del juego se ve detrás de la ficha");

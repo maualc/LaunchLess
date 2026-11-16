@@ -202,6 +202,110 @@ public sealed partial class ControllerWindow
         _gameBands.Add(band);
     }
 
+    // ---- patch notes and news of a Steam game ----
+
+    private const double GameNewsCardWidth = 320;
+    private SteamGameNewsService? _steamGameNews;
+
+    // A Steam game lists what its developers published about it (patch notes and news), before the games like it. Other games have no band.
+    private void AddGameNewsBand(StackPanel page, Game game, Func<bool> current, CancellationToken token)
+    {
+        var copy = game.SourceCopies.FirstOrDefault(item => item.Store == "Steam" && !item.IsRetired && uint.TryParse(item.ExternalId, out _));
+        if (copy is null || !uint.TryParse(copy.ExternalId, out var appId)) return;
+        if (_mediaPolicySettings.Images.NetworkMode == MediaNetworkMode.Off) return;
+        var heading = GameBandHeading("Parches y noticias");
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 12, 12, 12) };
+        var scroller = CreateGameCarousel(row, GameNewsCardWidth / 1.78 + 28);
+        var band = new GameBand("news", heading) { Scroller = scroller };
+        var content = new StackPanel();
+        content.Children.Add(heading);
+        content.Children.Add(scroller);
+        var section = CreateGameBandSection();
+        section.Child = content;
+        section.Visibility = Visibility.Collapsed;
+        page.Children.Add(section);
+        _gameBands.Add(band);
+        _ = Safe(() => LoadGameNewsAsync(appId, band, row, section, current, token));
+    }
+
+    private async Task LoadGameNewsAsync(uint appId, GameBand band, StackPanel row, FrameworkElement section, Func<bool> current, CancellationToken token)
+    {
+        try
+        {
+            // a test window carries a handler of its own for the network, so it never reaches Steam
+            var service = _steamGameNews ??= new SteamGameNewsService(_offersMediaHandler is null ? null
+                : new NewsFeedService(new System.Net.Http.HttpClient(_offersMediaHandler, disposeHandler: false)));
+            var articles = await service.GetAsync(appId, LocalizationService.SteamLanguage, token);
+            if (!current() || articles.Count == 0) return;
+            var pictures = new List<(NewsArticle Article, Image Image)>();
+            foreach (var article in articles)
+            {
+                var card = CreateGameNewsCard(article, GameNewsCardWidth, out var image);
+                row.Children.Add(card);
+                band.Items.Add(card);
+                pictures.Add((article, image));
+            }
+            section.Visibility = Visibility.Visible;
+            if (!NewsImagesAllowed) return;
+            // the pictures arrive one by one, as they are downloaded
+            await Task.WhenAll(pictures.Where(item => item.Article.ImageUrl is not null && item.Image.Source is null).Select(async item =>
+            {
+                var path = await GetNewsImageCache().GetOrDownloadAsync(item.Article.ImageUrl, token);
+                if (path is null || !current() || LoadLocalBitmap(path, 640) is not { } source) return;
+                SetHomeTileCardImage(item.Image, source);
+            }));
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    private Button CreateGameNewsCard(NewsArticle article, double width, out Image image)
+    {
+        var age = article.AgeLabel(DateTimeOffset.UtcNow);
+        var name = LocalizationService.Format("{0}, {1}", article.Title, age);
+        var button = RawButton(name, () => OpenConsoleNewsArticle(article.ArticleUrl));
+        ConsoleComponents.StyleCardButton(button, true);
+        button.Width = width;
+        button.Height = width / 1.78;
+        button.Padding = new Thickness(0);
+        button.Margin = new Thickness(0, 0, 16, 0);
+        button.BorderThickness = new Thickness(1);
+        button.SetResourceReference(BorderBrushProperty, "LineBrush");
+        button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        button.VerticalContentAlignment = VerticalAlignment.Stretch;
+        AutomationProperties.SetName(button, name);
+
+        var card = new Grid { ClipToBounds = true };
+        card.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
+        var glyph = ControllerIcons.Create("Noticias", 34);
+        glyph.Opacity = .5;
+        glyph.HorizontalAlignment = HorizontalAlignment.Center;
+        glyph.VerticalAlignment = VerticalAlignment.Center;
+        glyph.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
+        card.Children.Add(glyph);
+        image = new Image { Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+        if (NewsImagesAllowed && NewsArticleImage(article, 640) is { } cached) SetHomeTileCardImage(image, cached);
+        card.Children.Add(image);
+        var foot = new Border
+        {
+            VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(11, 24, 11, 9), IsHitTestVisible = false,
+            Background = new LinearGradientBrush(new GradientStopCollection
+            {
+                new(Color.FromArgb(0, 0, 0, 0), 0), new(Color.FromArgb(210, 0, 0, 0), .35), new(Color.FromArgb(245, 0, 0, 0), 1)
+            }, new Point(0, 0), new Point(0, 1))
+        };
+        var info = new StackPanel();
+        info.Children.Add(new TextBlock
+        {
+            Text = article.Title, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 40
+        });
+        info.Children.Add(new TextBlock { Text = age, FontSize = 12, Foreground = Brushes.White, Opacity = .7, Margin = new Thickness(0, 3, 0, 0) });
+        foot.Child = info;
+        card.Children.Add(foot);
+        button.Content = card;
+        return button;
+    }
+
     // ---- similar games in the library ----
 
     private StackPanel? _gameSimilarLibraryRow;
