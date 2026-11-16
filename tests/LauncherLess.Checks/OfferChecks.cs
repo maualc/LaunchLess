@@ -184,6 +184,20 @@ internal static partial class Program
                 "La vista de catálogo explica que sigue mostrando resultados guardados");
             catalog.Dispose();
 
+            // a catalog left half read by one store does not hold back a source that was never read (Steam coming soon, added later)
+            var soonProvider = new CountingOfferProvider("SteamComingSoon");
+            using (var resumingCatalog = new OffersCatalogService(cache, new IsThereAnyDealCredentialStore(temp), freeProvider, dealsProvider,
+                new HalfReadOfferProvider("GogCatalog"), new FixedOfferProvider("GmgCatalog"), new FixedOfferProvider("HumbleCatalog"),
+                new FixedOfferProvider("SteamStore"), new FixedOfferProvider("EpicStore"), new FixedOfferProvider("EpicPromotions"), steamComingSoon: soonProvider))
+            {
+                var stores = new HashSet<string>(["steam", "epic", "gog", "humble"]);
+                // the first read leaves GOG half read and Steam coming soon failed (so it has no catalog yet)
+                await resumingCatalog.RefreshAsync("ES", stores, forceRefresh: true);
+                Check(soonProvider.Calls == 1 && await resumingCatalog.HasPendingCatalogsAsync("ES", stores), "El primer intento deja GOG a medias y Steam próximamente sin catálogo");
+                await resumingCatalog.RefreshAsync("ES", stores);
+                Check(soonProvider.Calls == 2, "Una fuente que nunca se leyó se carga aunque otra tienda tenga su catálogo a medias");
+            }
+
             var library = new LibraryStore(Path.Combine(temp, "library.db"));
             await library.InitializeAsync();
             Check(DatabaseMigrations.CurrentVersion >= 10, "El esquema conserva la migración de ofertas de la versión 10");
@@ -724,6 +738,25 @@ internal static partial class Program
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(respond(request, Interlocked.Increment(ref _requests)));
         }
+    }
+
+    // fails on its first call, answers (empty) afterwards
+    private sealed class CountingOfferProvider(string provider) : IGameOffersProvider
+    {
+        public string Provider { get; } = provider;
+        public int Calls { get; set; }
+        public Task<OfferProviderBatch> FetchAsync(GameOffersRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(++Calls == 1
+                ? new OfferProviderBatch(Provider, OfferProviderState.Failed, false, [], DateTimeOffset.UtcNow, "Sin conexión.", "Network")
+                : new OfferProviderBatch(Provider, OfferProviderState.Empty, true, [], DateTimeOffset.UtcNow, "No hay resultados de prueba."));
+    }
+
+    // answers a first page and leaves the rest for a later call
+    private sealed class HalfReadOfferProvider(string provider) : IGameOffersProvider
+    {
+        public string Provider { get; } = provider;
+        public Task<OfferProviderBatch> FetchAsync(GameOffersRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new OfferProviderBatch(Provider, OfferProviderState.Ready, false, [], DateTimeOffset.UtcNow, "Primera página.", null, "100"));
     }
 
     private sealed class FixedOfferProvider(string provider) : IGameOffersProvider

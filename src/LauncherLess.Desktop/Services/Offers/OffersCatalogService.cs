@@ -129,11 +129,13 @@ public sealed class OffersCatalogService : IDisposable
             bool ShouldFetch(SourceRegistration source)
             {
                 if (forceRefresh || Previous(source) is not null) return true;
-                if (hasPendingResume) return false;
-                if (source.AlwaysRefresh) return true;
                 var cached = snapshotsBeforeFetch.FirstOrDefault(snapshot => Matches(snapshot.Provider, source.Provider.Provider)
                     && snapshot.ScopeId == ScopeFor(source.Provider.Provider, country, storeIds));
-                return cached is null || startedAt - cached.FetchedAtUtc >= source.Freshness;
+                // a source never read before (a new one, or a store just turned on) does not wait for another one's pending resume
+                if (cached is null) return true;
+                if (hasPendingResume) return false;
+                if (source.AlwaysRefresh) return true;
+                return startedAt - cached.FetchedAtUtc >= source.Freshness;
             }
 
             GameOffersRequest Request(SourceRegistration source)
