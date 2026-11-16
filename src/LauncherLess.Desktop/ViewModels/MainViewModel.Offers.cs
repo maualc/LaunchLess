@@ -337,7 +337,9 @@ public sealed partial class MainViewModel
                 OffersAutoRefreshEnabled = !string.Equals(await _store.GetPreferenceAsync("offers.autoRefresh", cancellationToken), "false", StringComparison.OrdinalIgnoreCase);
                 var storesJson = await _store.GetPreferenceAsync("offers.stores", cancellationToken);
                 var storeSettingsVersion = await _store.GetPreferenceAsync("offers.storesVersion", cancellationToken);
-                var needsStoreUpgrade = !string.Equals(storeSettingsVersion, "1", StringComparison.Ordinal);
+                var needsStoreUpgrade = !string.Equals(storeSettingsVersion, "1", StringComparison.Ordinal) && !string.Equals(storeSettingsVersion, "2", StringComparison.Ordinal);
+                // version 2 adds Xbox and PlayStation as shelves of their own: they are switched on once for people who saved their stores before
+                var needsConsoleStoresUpgrade = !string.Equals(storeSettingsVersion, "2", StringComparison.Ordinal);
                 HashSet<string> stores;
                 try { stores = JsonSerializer.Deserialize<HashSet<string>>(storesJson ?? "[]") ?? []; }
                 catch (JsonException) { stores = []; }
@@ -345,16 +347,15 @@ public sealed partial class MainViewModel
                 OfferEpicEnabled = storesJson is null || stores.Contains("epic");
                 OfferGogEnabled = storesJson is null || stores.Contains("gog");
                 OfferHumbleEnabled = storesJson is null || stores.Contains("humble");
-                // a store added later is off for people who had chosen their stores before it existed
-                OfferXboxEnabled = storesJson is null || stores.Contains("xbox");
-                OfferPlayStationEnabled = storesJson is not null && stores.Contains("playstation");
+                OfferXboxEnabled = storesJson is null || stores.Contains("xbox") || needsConsoleStoresUpgrade;
+                OfferPlayStationEnabled = storesJson is null || stores.Contains("playstation") || needsConsoleStoresUpgrade;
                 var hasRemovedFanaticalStore = stores.Contains("fanatical");
                 OfferGmgEnabled = storesJson is null || stores.Contains("gmg") || needsStoreUpgrade;
-                if (needsStoreUpgrade || hasRemovedFanaticalStore)
+                if (needsStoreUpgrade || needsConsoleStoresUpgrade || hasRemovedFanaticalStore)
                 {
                     await _store.SetPreferenceAsync("offers.stores", JsonSerializer.Serialize(
                         SelectedOfferStores().OrderBy(value => value, StringComparer.Ordinal)), cancellationToken);
-                    await _store.SetPreferenceAsync("offers.storesVersion", "1", cancellationToken);
+                    await _store.SetPreferenceAsync("offers.storesVersion", "2", cancellationToken);
                 }
                 var savedFilters = await _store.GetPreferenceAsync("offers.filters", cancellationToken);
                 if (!string.IsNullOrWhiteSpace(savedFilters))
