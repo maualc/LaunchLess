@@ -102,6 +102,7 @@ public sealed partial class MainViewModel
         new("all", LocalizationService.Translate("Todas")),
         new("free", LocalizationService.Translate("Gratis")),
         new("upcoming", LocalizationService.Translate("Gratis próximamente")),
+        new("soon", LocalizationService.Translate("Próximamente")),
         new("discounts", LocalizationService.Translate("Descuentos")),
         new("following", LocalizationService.Translate("Seguimiento"))
     ];
@@ -169,8 +170,8 @@ public sealed partial class MainViewModel
         RefreshOptionLabels(OfferKindFilters,
         [
             new("all", LocalizationService.Translate("Todas")), new("free", LocalizationService.Translate("Gratis")),
-            new("upcoming", LocalizationService.Translate("Gratis próximamente")), new("discounts", LocalizationService.Translate("Descuentos")),
-            new("following", LocalizationService.Translate("Seguimiento"))
+            new("upcoming", LocalizationService.Translate("Gratis próximamente")), new("soon", LocalizationService.Translate("Próximamente")),
+            new("discounts", LocalizationService.Translate("Descuentos")), new("following", LocalizationService.Translate("Seguimiento"))
         ]);
         RefreshOptionLabels(OfferStoreFilters,
         [
@@ -708,6 +709,9 @@ public sealed partial class MainViewModel
                     cancellationToken.ThrowIfCancellationRequested();
                     var offer = entry.Listing.Offer;
                     if (offer.GetPromotionState(now) == OfferPromotionState.Ended) continue;
+                    // the unreleased games (no price yet) have a filter of their own and stay out of the others
+                    if (kind != "soon" && offer.IsComingSoon) continue;
+                    if (kind == "soon" && !offer.IsComingSoon && !(offer.Kind == GameOfferKind.Giveaway && offer.IsUpcoming)) continue;
                     if (kind == "free" && (offer.Kind != GameOfferKind.Giveaway || offer.IsUpcoming)) continue;
                     if (kind == "upcoming" && (offer.Kind != GameOfferKind.Giveaway || !offer.IsUpcoming)) continue;
                     if (kind == "discounts" && offer.Kind != GameOfferKind.Discount) continue;
@@ -811,6 +815,7 @@ public sealed partial class MainViewModel
         "all" or "Todas" or "All" or "全部" or "すべて" => "all",
         "free" or "Gratis" or "Free" or "Gratuit" or "免費" or "無料" => "free",
         "upcoming" or "Gratis próximamente" or "Free upcoming" or "Gratuit bientôt" or "即将免费" or "近日無料" => "upcoming",
+        "soon" or "Próximamente" or "Coming soon" => "soon",
         "discounts" or "Descuentos" or "Discounts" or "Remises" or "折扣" or "割引" => "discounts",
         "following" or "Seguimiento" or "Following" or "Suivi" or "跟踪" or "フォロー中" => "following",
         _ => "all"
@@ -873,7 +878,7 @@ public sealed class OfferListing(GameOffer offer, bool isTracked, long? linkedGa
     public string DiscountLabel => LocalizationService.Translate(Offer.Kind == GameOfferKind.Giveaway
         ? "GRATIS"
         : Offer.DiscountPercent is { } discount ? $"-{discount}%" : string.Empty);
-    public string OfferActionLabel => LocalizationService.Translate(Offer.IsUpcoming && Offer.EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway ? "Próximamente" : "Ver");
+    public string OfferActionLabel => LocalizationService.Translate(Offer.IsComingSoon || Offer.IsUpcoming && Offer.EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway ? "Próximamente" : "Ver");
     public bool CanWatchPrice => Offer.Provider == "IsThereAnyDeal" && Guid.TryParse(Offer.CanonicalGameId, out _);
     public bool CanLinkToGame => Offer.Provider == "IsThereAnyDeal" && Guid.TryParse(Offer.OfferId, out _);
     public long? LinkedGameId => _linkedGameId;

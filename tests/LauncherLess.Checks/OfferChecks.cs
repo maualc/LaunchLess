@@ -470,6 +470,43 @@ internal static partial class Program
         Check(service.SelectBestBannerDiscount(service.Create(invalid, null, false, false, "fixture", now), new()) is null,
             "El banner no muestra regalos, contenido adicional, ofertas caducadas ni precios cero como descuentos");
 
+        // Coming soon: what has not started yet leaves the catalogue and fills its own shelf, the soonest first
+        var soonLater = EditorialGiveaway("Later Free", now, "later", end: now.AddDays(20)) with { StartsAtUtc = now.AddDays(10) };
+        var soonFirst = EditorialGiveaway("Sooner Free", now, "sooner", end: now.AddDays(15)) with { StartsAtUtc = now.AddDays(2) };
+        var soonDiscount = EditorialDiscount("Soon Discount", 40, now, offerId: "soon-discount", start: now.AddDays(5), end: now.AddDays(12));
+        var soonEnded = EditorialGiveaway("Soon But Over", now, "over", end: now.AddDays(-1)) with { StartsAtUtc = now.AddDays(-5) };
+        var soonItems = new[]
+        {
+            BannerItem(soonLater, "later", ControllerSupport.Unknown), BannerItem(soonFirst, "sooner", ControllerSupport.Unknown),
+            BannerItem(soonDiscount, "soon-discount", ControllerSupport.Unknown), BannerItem(soonEnded, "over", ControllerSupport.Unknown),
+            BannerItem(EditorialGiveaway("Free Now", now, "now", end: now.AddDays(3)), "now", ControllerSupport.Unknown)
+        };
+        var soonSnapshot = service.Create(soonItems, null, false, false, "fixture", now);
+        Check(soonSnapshot.ComingSoon.Select(item => item.Offer.OfferId).SequenceEqual(["sooner", "soon-discount", "later"]),
+            "La estantería Próximamente reúne las ofertas que aún no han empezado, de la más cercana a la más lejana");
+        // the unreleased games of a store come after the offers with a start date, in the store's own order (not by title or date)
+        GameOffer Unreleased(string id, string title, DateTimeOffset? release) => new("SteamComingSoon", "app:" + id, title, GameOfferKind.Discount, OfferProductKind.Game, "Steam", "ES",
+            null, null, null, "https://store.steampowered.com/app/" + id + "/", null, null, null, null, null, "Steam Store", null, now,
+            ReleaseDate: release, PromotionMode: OfferPromotionMode.ComingSoon);
+        var unreleased = new[]
+        {
+            BannerItem(Unreleased("2", "Zulu Quest", now.AddDays(40)), "u2", ControllerSupport.Unknown), BannerItem(Unreleased("1", "Alpha Quest", null), "u1", ControllerSupport.Unknown),
+            BannerItem(Unreleased("3", "Old Quest", now.AddDays(-1)), "u3", ControllerSupport.Unknown)
+        };
+        var mixed = service.Create(soonItems.Concat(unreleased), null, false, false, "fixture", now);
+        Check(mixed.ComingSoon.Select(item => item.Offer.OfferId).SequenceEqual(["sooner", "soon-discount", "later", "app:2", "app:1"])
+            && !mixed.All.Any(item => item.Offer.IsComingSoon),
+            "Los juegos sin salir van tras las ofertas con fecha, en el orden de la tienda, sin los que ya han salido y sin entrar en el catálogo");
+        Check(!soonSnapshot.All.Any(item => item.Offer.OfferId is "later" or "sooner" or "soon-discount" or "over")
+            && soonSnapshot.All.Any(item => item.Offer.OfferId == "now") && soonSnapshot.Giveaways.All(item => item.Offer.OfferId == "now"),
+            "Lo que aún no ha empezado no aparece entre las ofertas disponibles ni en los regalos de ahora, y lo ya terminado no aparece en ningún sitio");
+        Check(ControllerStoreCatalogService.Query(soonSnapshot, new(ControllerStoreCategory.ComingSoon)).Count == 3
+            && ControllerStoreCatalogService.Query(soonSnapshot, new(ControllerStoreCategory.ComingSoon, Store: "Nowhere")).Count == 0
+            && ControllerStoreCatalogService.Query(soonSnapshot, new(ControllerStoreCategory.ComingSoon, Search: "Later")).Single().Offer.OfferId == "later",
+            "La categoría Próximamente respeta la búsqueda y el filtro de tienda");
+        Check(soonSnapshot.Find("TestFreeStore:later")?.Offer.Title == "Later Free" && soonSnapshot.Find("TestFreeStore:now") is not null && soonSnapshot.Find("TestFreeStore:over") is null,
+            "Una oferta de Próximamente se encuentra por su clave igual que las demás");
+
         static ControllerStoreItem BannerItem(GameOffer offer, string productKey, ControllerSupport support) =>
             new(offer, offer.StableKey, productKey, false, null, support, null);
     }

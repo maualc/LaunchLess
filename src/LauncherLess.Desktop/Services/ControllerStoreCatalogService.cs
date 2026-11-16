@@ -28,11 +28,20 @@ public sealed class ControllerStoreCatalogService(OfferEditorialSelector editori
         string statusMessage,
         DateTimeOffset nowUtc)
     {
-        var valid = source.GroupBy(item => item.OfferKey, StringComparer.OrdinalIgnoreCase).Select(group => group.First())
+        var known = source.GroupBy(item => item.OfferKey, StringComparer.OrdinalIgnoreCase).Select(group => group.First())
             .Where(item => !item.Offer.Store.Equals("Fanatical", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(item.Offer.ActivationPlatform, "Fanatical", StringComparison.OrdinalIgnoreCase)
-                && item.Offer.GetPromotionState(nowUtc) is not (OfferPromotionState.Ended or OfferPromotionState.Upcoming))
+                && !string.Equals(item.Offer.ActivationPlatform, "Fanatical", StringComparison.OrdinalIgnoreCase))
             .ToArray();
+        var valid = known.Where(item => item.Offer.GetPromotionState(nowUtc) is not (OfferPromotionState.Ended or OfferPromotionState.Upcoming)).ToArray();
+        // what has not started yet is not offered anywhere else: it only fills the Coming soon shelf, the soonest first
+        // (the offers that start on a date, the soonest first; then the unreleased games, in the store's own order: the most wished-for first)
+        var comingSoon = known.Select((item, index) => (Item: item, Index: index))
+            .Where(entry => entry.Item.Offer.GetPromotionState(nowUtc) == OfferPromotionState.Upcoming)
+            .OrderBy(entry => entry.Item.Offer.IsComingSoon ? 1 : 0)
+            .ThenBy(entry => entry.Item.Offer.IsComingSoon ? DateTimeOffset.MinValue : entry.Item.Offer.StartsAtUtc ?? DateTimeOffset.MaxValue)
+            .ThenBy(entry => entry.Item.Offer.IsComingSoon ? entry.Index : 0)
+            .ThenBy(entry => entry.Item.Offer.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(entry => entry.Item.Offer.StableKey, StringComparer.Ordinal).Select(entry => entry.Item).ToArray();
         var editorialSnapshot = editorial.Select(valid.Select(item => item.Offer), fetchedAtUtc, nowUtc);
         var byKey = valid.ToDictionary(item => item.OfferKey, StringComparer.OrdinalIgnoreCase);
         ControllerStoreItem[] Project(IEnumerable<GameOffer> offers) => offers
@@ -60,7 +69,7 @@ public sealed class ControllerStoreCatalogService(OfferEditorialSelector editori
             .ThenBy(item => item.Offer.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(item => item.Offer.StableKey, StringComparer.Ordinal).ToArray();
         return new(featured, popular, discounts, giveaways, all,
-            all.Where(item => item.IsTracked).ToArray(), isPartial, isStale, statusMessage);
+            all.Where(item => item.IsTracked).ToArray(), isPartial, isStale, statusMessage) { ComingSoon = comingSoon };
     }
 
     public static IReadOnlyList<ControllerStoreItem> Query(
@@ -72,6 +81,7 @@ public sealed class ControllerStoreCatalogService(OfferEditorialSelector editori
             ControllerStoreCategory.Popular => snapshot.Popular,
             ControllerStoreCategory.Discounts => snapshot.Discounts,
             ControllerStoreCategory.Giveaways => snapshot.Giveaways,
+            ControllerStoreCategory.ComingSoon => snapshot.ComingSoon,
             ControllerStoreCategory.Tracked => snapshot.Tracked,
             _ => snapshot.All
         };

@@ -32,7 +32,9 @@ public enum OfferPromotionMode
     Discount,
     TemporaryGiveaway,
     PermanentFree,
-    TemporaryAccess
+    TemporaryAccess,
+    /// <summary>A game that has not been released yet: it has no price, only (maybe) a release date.</summary>
+    ComingSoon
 }
 
 public enum OfferPromotionState
@@ -172,6 +174,9 @@ public sealed record GameOffer(
         : OfferPromotionMode.Discount);
     public OfferPromotionState GetPromotionState(DateTimeOffset nowUtc)
     {
+        // an unreleased game is upcoming until its release date (when it has none, it stays so until the store stops listing it)
+        if (EffectivePromotionMode == OfferPromotionMode.ComingSoon)
+            return ReleaseDate is { } release && release <= nowUtc ? OfferPromotionState.Ended : OfferPromotionState.Upcoming;
         if (EndsAtUtc is { } end && end <= nowUtc) return OfferPromotionState.Ended;
         if (StartsAtUtc is { } start && start > nowUtc) return OfferPromotionState.Upcoming;
         if (StartsAtUtc is not null || EndsAtUtc is not null) return OfferPromotionState.Active;
@@ -179,7 +184,12 @@ public sealed record GameOffer(
     }
     public bool IsUpcoming => GetPromotionState(DateTimeOffset.UtcNow) == OfferPromotionState.Upcoming;
     public string CurrentPriceLabel => CurrentPrice?.ToDisplayString() ?? LocalizationService.Translate("Precio no disponible");
-    public string CardPriceLabel => Kind == GameOfferKind.Giveaway
+    public bool IsComingSoon => EffectivePromotionMode == OfferPromotionMode.ComingSoon;
+    // The release date of an unreleased game, as far as the store says it ("27 Nov 2026"), else the store's own words ("Q4 2026").
+    public string ReleaseLabel => ReleaseDate is { } release
+        ? release.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture)
+        : !string.IsNullOrWhiteSpace(Conditions) ? Conditions.Trim() : LocalizationService.Translate("Próximamente");
+    public string CardPriceLabel => IsComingSoon ? ReleaseLabel : Kind == GameOfferKind.Giveaway
         ? EffectivePromotionMode == OfferPromotionMode.TemporaryAccess
             ? LocalizationService.Translate("Acceso temporal")
             : IsUpcoming && StartsAtUtc is { } start ? LocalizationService.Translate("Disponible") + " " + start.ToLocalTime().ToString("g", CultureInfo.CurrentCulture) : LocalizationService.Translate("Gratis")
@@ -199,7 +209,7 @@ public sealed record GameOffer(
         OfferProductKind.Beta => "Beta",
         _ => null
     } ?? "");
-    public string ShortKindLabel => LocalizationService.Translate(IsUpcoming && EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway
+    public string ShortKindLabel => LocalizationService.Translate(IsComingSoon || IsUpcoming && EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway
         ? "PRÓXIMAMENTE"
         : Kind switch
     {
@@ -208,7 +218,7 @@ public sealed record GameOffer(
         GameOfferKind.Discount when DiscountPercent is > 0 => $"-{DiscountPercent}%",
         _ => "OFERTA"
     });
-    public string KindLabel => LocalizationService.Translate(IsUpcoming && EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway
+    public string KindLabel => LocalizationService.Translate(IsComingSoon ? "Próximamente" : IsUpcoming && EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway
         ? "Gratis próximamente"
         : Kind switch
     {

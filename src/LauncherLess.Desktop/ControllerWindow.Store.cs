@@ -269,7 +269,7 @@ public sealed partial class ControllerWindow
             if (_storePendingOfferKey is { } pendingKey)
             {
                 _storePendingOfferKey = null;
-                var pending = _storeSnapshot?.All.FirstOrDefault(item => item.OfferKey.Equals(pendingKey, StringComparison.OrdinalIgnoreCase));
+                var pending = _storeSnapshot?.Find(pendingKey);
                 if (pending is not null) OpenControllerStoreDetail(pending);
             }
         }
@@ -370,8 +370,7 @@ public sealed partial class ControllerWindow
         // Feed counts remain available on desktop; console keeps the catalogue unobstructed.
         if (_storeRoute == ControllerStoreRoute.Detail && _storeSelectedItem is not null)
         {
-            _storeSelectedItem = snapshot.All.FirstOrDefault(item => item.OfferKey.Equals(
-                _storeSelectedItem.OfferKey, StringComparison.OrdinalIgnoreCase)) ?? _storeSelectedItem;
+            _storeSelectedItem = snapshot.Find(_storeSelectedItem.OfferKey) ?? _storeSelectedItem;
             _storePreviewItem = _storeSelectedItem;
             AddControllerStoreStoreTabs(snapshot);
             UpdateControllerStorePreview(_storePreviewItem);
@@ -398,8 +397,7 @@ public sealed partial class ControllerWindow
         {
             var focusedOfferKey = focusedCard.Tag?.ToString();
             if (!string.IsNullOrWhiteSpace(focusedOfferKey))
-                _storePreviewItem = _storeSnapshot?.All.FirstOrDefault(item =>
-                    item.OfferKey.Equals(focusedOfferKey, StringComparison.OrdinalIgnoreCase));
+                _storePreviewItem = _storeSnapshot?.Find(focusedOfferKey);
             return;
         }
 
@@ -409,8 +407,7 @@ public sealed partial class ControllerWindow
         var firstCard = _storeCarouselRows.FirstOrDefault()?.Cards.FirstOrDefault();
         var firstOfferKey = firstCard?.Tag?.ToString();
         if (string.IsNullOrWhiteSpace(firstOfferKey)) return;
-        _storePreviewItem = _storeSnapshot?.All.FirstOrDefault(item =>
-            item.OfferKey.Equals(firstOfferKey, StringComparison.OrdinalIgnoreCase));
+        _storePreviewItem = _storeSnapshot?.Find(firstOfferKey);
     }
 
     private void AddControllerStoreStoreTabs(ControllerStoreSnapshot snapshot)
@@ -449,7 +446,8 @@ public sealed partial class ControllerWindow
     private void RenderControllerStoreHome(ControllerStoreSnapshot snapshot)
     {
         var allOffers = ControllerStoreCatalogService.Query(snapshot, _storeQuery with { Category = ControllerStoreCategory.All });
-        if (allOffers.Count == 0)
+        var comingSoon = ControllerStoreCatalogService.Query(snapshot, _storeQuery with { Category = ControllerStoreCategory.ComingSoon });
+        if (allOffers.Count == 0 && comingSoon.Count == 0)
         {
             _storePreviewItem = null;
             _storeContent.Children.Add(Text("No hay ofertas que coincidan con estos filtros.", 22));
@@ -461,6 +459,7 @@ public sealed partial class ControllerWindow
         var giveaways = ControllerStoreCatalogService.Query(snapshot, _storeQuery with { Category = ControllerStoreCategory.Giveaways });
         AddControllerStoreShelf("Gratis por tiempo limitado",
             giveaways, ControllerStoreCategory.Giveaways);
+        AddControllerStoreShelf("Próximamente", comingSoon, ControllerStoreCategory.ComingSoon);
         AddControllerStoreShelf("Grandes juegos en oferta",
             ControllerStoreCatalogService.Query(snapshot, _storeQuery with { Category = ControllerStoreCategory.Popular }).ToArray(), ControllerStoreCategory.Popular);
         AddControllerStoreShelf("Descuentos destacados",
@@ -810,7 +809,7 @@ public sealed partial class ControllerWindow
         SetControllerStoreCarouselSelection(context, selected);
         if (selected.Tag is string key)
         {
-            var item = _storeSnapshot?.All.FirstOrDefault(candidate => candidate.OfferKey.Equals(key, StringComparison.OrdinalIgnoreCase));
+            var item = _storeSnapshot?.Find(key);
             if (item is not null) UpdateControllerStorePreview(item);
         }
         BringConsoleFocusIntoView(selected);
@@ -856,8 +855,10 @@ public sealed partial class ControllerWindow
         _openOffer(uri.AbsoluteUri);
     }
 
+    // (an unreleased game can still be looked at in its store; what cannot be claimed yet cannot be opened)
     private static bool IsControllerOfferActionable(GameOffer offer) =>
-        offer.GetPromotionState(DateTimeOffset.UtcNow) is not (OfferPromotionState.Ended or OfferPromotionState.Upcoming)
+        (offer.IsComingSoon ? offer.GetPromotionState(DateTimeOffset.UtcNow) != OfferPromotionState.Ended
+            : offer.GetPromotionState(DateTimeOffset.UtcNow) is not (OfferPromotionState.Ended or OfferPromotionState.Upcoming))
         && offer.Url is { } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) && OfferUrlPolicy.IsTrustedOfferUrl(uri);
 
     private OfferArtworkImage StoreOfferImage(ControllerStoreItem item, int width, Stretch stretch)
@@ -1259,6 +1260,7 @@ public sealed partial class ControllerWindow
         ControllerStoreCategory.Discounts => "Descuentos",
         ControllerStoreCategory.Giveaways => "Juegos gratis",
         ControllerStoreCategory.Tracked => "Seguimiento",
+        ControllerStoreCategory.ComingSoon => "Próximamente",
         _ => "Todas las ofertas"
     });
 
@@ -1276,7 +1278,7 @@ public sealed partial class ControllerWindow
         _ => 10
     };
 
-    private static string StoreDiscountText(GameOffer offer) => offer.Kind == GameOfferKind.Giveaway
+    private static string StoreDiscountText(GameOffer offer) => offer.IsComingSoon ? LocalizationService.Translate("Próximamente") : offer.Kind == GameOfferKind.Giveaway
         ? LocalizationService.Translate("Gratis") : offer.DiscountPercent is { } value ? $"-{value}%" : LocalizationService.Translate("Oferta");
 
     private static string StorePlatformLabel(GameOffer offer)

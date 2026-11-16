@@ -27,7 +27,8 @@ public sealed class OffersCatalogService : IDisposable
         IGameOffersProvider epicPromotions,
         IGameOffersProvider? xboxStore = null,
         IGameOffersProvider? xboxGamePass = null,
-        IGameOffersProvider? playStation = null)
+        IGameOffersProvider? playStation = null,
+        IGameOffersProvider? steamComingSoon = null)
     {
         _cache = cache;
         _credentials = credentials;
@@ -43,7 +44,8 @@ public sealed class OffersCatalogService : IDisposable
             new(humble, "Humble", "humble", TimeSpan.FromHours(24)),
             .. xboxStore is null ? [] : new SourceRegistration[] { new(xboxStore, "Xbox", "xbox", AutomaticCadence) },
             .. xboxGamePass is null ? [] : new SourceRegistration[] { new(xboxGamePass, "PC Game Pass", "xbox", TimeSpan.FromHours(24)) },
-            .. playStation is null ? [] : new SourceRegistration[] { new(playStation, "PlayStation", "playstation", TimeSpan.FromHours(12)) }
+            .. playStation is null ? [] : new SourceRegistration[] { new(playStation, "PlayStation", "playstation", TimeSpan.FromHours(12)) },
+            .. steamComingSoon is null ? [] : new SourceRegistration[] { new(steamComingSoon, "Steam próximamente", "steam", TimeSpan.FromHours(12)) }
         ];
     }
 
@@ -288,6 +290,7 @@ public sealed class OffersCatalogService : IDisposable
             "XboxStore" => NotUpdated("Xbox"),
             "XboxGamePass" => NotUpdated("PC Game Pass"),
             "PlayStationStore" => NotUpdated("PlayStation"),
+            "SteamComingSoon" => NotUpdated($"Steam · {LocalizationService.Translate("Próximamente")}"),
             _ => NotUpdated(LocalizationService.Translate("Promociones"))
         };
 
@@ -311,6 +314,7 @@ public sealed class OffersCatalogService : IDisposable
         "XboxStore" => $"xbox-store:v1:{country}",
         "XboxGamePass" => $"xbox-gamepass:v1:{country}",
         "PlayStationStore" => $"playstation-store:v1:{country}",
+        "SteamComingSoon" => $"steam-coming-soon:v1:{country}",
         _ => throw new ArgumentOutOfRangeException(nameof(provider))
     };
 

@@ -170,13 +170,18 @@ internal static partial class Program
             var otherItem = StoreItem(otherOffer, "canonical:other-game");
             var popularity = OfferPopularityCatalog.LoadBuiltIn();
             var catalog = new ControllerStoreCatalogService(new OfferEditorialSelector(popularity));
-            var snapshot = catalog.Create([bannerItem, companionItem, otherItem], null, false, false, "fixture", now);
+            var soonOffer = EditorialGiveaway("Soon Free Game", now, "soon-free") with { StartsAtUtc = now.AddDays(3), EndsAtUtc = now.AddDays(10) };
+            var snapshot = catalog.Create([bannerItem, companionItem, otherItem, StoreItem(soonOffer, "canonical:soon-free")], null, false, false, "fixture", now);
             var snapshotField = typeof(ControllerWindow).GetField("_storeSnapshot", flags)!;
             typeof(ControllerWindow).GetField("_screen", flags)!.SetValue(window, "Ofertas");
             typeof(ControllerWindow).GetField("_storeRoute", flags)!.SetValue(window, ControllerStoreRoute.Browse);
             snapshotField.SetValue(window, snapshot);
             typeof(ControllerWindow).GetMethod("RenderControllerStore", flags)!.Invoke(window, null);
             window.UpdateLayout();
+            var soonContent = (System.Windows.Controls.StackPanel)typeof(ControllerWindow).GetField("_storeContent", flags)!.GetValue(window)!;
+            Check(ControllerDescendants(soonContent).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == LocalizationService.Translate("Próximamente"))
+                && ControllerDescendants(soonContent).OfType<System.Windows.Controls.Button>().Any(button => Equals(button.Tag, soonOffer.StableKey)),
+                "La portada de ofertas tiene una estantería Próximamente con lo que aún no ha empezado");
 
             var shelfItems = Enumerable.Range(0, 29).Select(index =>
             {

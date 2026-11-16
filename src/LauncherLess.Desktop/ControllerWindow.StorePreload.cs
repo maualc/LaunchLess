@@ -78,7 +78,7 @@ public sealed partial class ControllerWindow
         var query = new ControllerStoreQuery();
         IEnumerable<ControllerStoreItem> Shelf(ControllerStoreCategory category, int take) =>
             ControllerStoreCatalogService.Query(snapshot, query with { Category = category }).Take(take);
-        return Shelf(ControllerStoreCategory.Giveaways, 3).Concat(Shelf(ControllerStoreCategory.Popular, 4))
+        return Shelf(ControllerStoreCategory.Giveaways, 3).Concat(Shelf(ControllerStoreCategory.ComingSoon, 3)).Concat(Shelf(ControllerStoreCategory.Popular, 4))
             .Concat(Shelf(ControllerStoreCategory.Discounts, 3)).Concat(Shelf(ControllerStoreCategory.Featured, 4))
             .DistinctBy(item => item.OfferKey, StringComparer.OrdinalIgnoreCase).Take(count).ToArray();
     }

@@ -107,6 +107,7 @@ internal static partial class Program
         if (args.Contains("--console-game-news")) return RunConsoleGameNewsChecks();
         if (args.Contains("--steam-community-items")) return RunIsolatedCheckGroup("Steam community items", RunSteamCommunityItemChecksAsync);
         if (args.Contains("--steam-game-news")) return RunIsolatedCheckGroup("Steam game news", RunSteamGameNewsChecksAsync);
+        if (args.Contains("--steam-coming-soon")) return RunIsolatedCheckGroup("Steam coming soon", RunSteamComingSoonChecksAsync);
         if (args.Contains("--avatar-animation")) return RunIsolatedCheckGroup("avatar animation", RunAvatarAnimationChecksAsync);
         if (args.Contains("--console-customization"))
         {
