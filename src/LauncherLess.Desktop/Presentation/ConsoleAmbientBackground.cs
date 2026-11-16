@@ -50,6 +50,8 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private double _particleDensity = 1;
     private readonly Point[] _ribbonUpper = new Point[RibbonSegments + 1];
     private readonly Point[] _ribbonLower = new Point[RibbonSegments + 1];
+    private ConsoleThemeBackdrop? _themeBackdrop;
+    private string? _themeBackdropKey;
     private BitmapSource? _starBackdrop;
     private static BitmapSource[]? _starDots, _starHalos, _starFlares;
     private readonly Dictionary<string, BitmapSource> _waveBackdrops = new(StringComparer.Ordinal);
@@ -67,7 +69,10 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         set { var normalized = double.IsFinite(value) ? Math.Clamp(value, 0, 1) : 1; if (Math.Abs(_particleDensity - normalized) < .001) return; _particleDensity = normalized; InvalidateVisual(); }
     }
 
-    public static string NormalizeStyle(string? value) => value is "black-waves" or "blue-waves" or "pink-waves" or "red-waves" or "black-stars" ? value : DefaultStyle;
+    public static string NormalizeStyle(string? value) => value is "black-waves" or "blue-waves" or "pink-waves" or "red-waves" or "black-stars" || ConsoleThemeBackdrop.IsThemeStyle(value) ? value! : DefaultStyle;
+
+    /// <summary>Redraws the theme-coloured styles after the colours of the window changed.</summary>
+    public void RefreshTheme() { _themeBackdropKey = null; InvalidateVisual(); }
 
     public ConsoleAmbientBackground()
     {
@@ -140,6 +145,11 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         if (RenderSize.Width <= 0 || RenderSize.Height <= 0) return;
         seconds = ((seconds % Duration) + Duration) % Duration;
         var t = seconds / Duration * Tau;
+        if (ConsoleThemeBackdrop.IsThemeStyle(_styleId))
+        {
+            DrawThemeFrame(dc, t);
+            return;
+        }
         var stars = _styleId == "black-stars";
         if (stars)
         {
@@ -197,6 +207,25 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
             if (ParticleDensity >= .75) DrawMeteor(dc, seconds, 34.2, .60, .22, stars ? Colors.White : palette.MeteorColor, stars);
         }
         dc.DrawImage(GetWaveVignette(), new Rect(0, 0, 1280, 720));
+        dc.Pop();
+    }
+
+    // the style takes the colours of the window it is in, so the backdrop changes with the theme
+    private void DrawThemeFrame(DrawingContext dc, double t)
+    {
+        Color Read(string key, Color fallback) => TryFindResource(key) is SolidColorBrush brush ? brush.Color : fallback;
+        var canvas = Read("CanvasBrush", Color.FromRgb(16, 16, 16));
+        var raised = Read("RaisedBrush", Color.FromRgb(40, 40, 40));
+        var line = Read("LineBrush", Color.FromRgb(69, 69, 69));
+        var accent = Read("AccentBrush", Color.FromRgb(230, 230, 230));
+        var key = $"{_styleId}|{canvas}|{raised}|{line}|{accent}";
+        if (_themeBackdrop is null || _themeBackdropKey != key)
+        {
+            _themeBackdrop = new ConsoleThemeBackdrop(_styleId, canvas, raised, line, accent);
+            _themeBackdropKey = key;
+        }
+        dc.PushTransform(new ScaleTransform(RenderSize.Width / ConsoleThemeBackdrop.Width, RenderSize.Height / ConsoleThemeBackdrop.Height));
+        _themeBackdrop.Draw(dc, t, _particleDensity);
         dc.Pop();
     }
 

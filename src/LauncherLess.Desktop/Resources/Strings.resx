@@ -4809,4 +4809,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="T_a2f73666e913f5167e82" xml:space="preserve"><value>Color theme</value></data>
   <data name="T_1654df93c56b2c71ac8b" xml:space="preserve"><value>Applies a full set of surfaces and its accent colour together. You can then adjust each part separately.</value></data>
   <data name="T_13bd6e86a13953ee766a" xml:space="preserve"><value>Default</value></data>
+  <data name="T_b8fcf328dee32ddfc53f" xml:space="preserve"><value>Theme gradient</value></data>
+  <data name="T_420b2efd71903ad396c9" xml:space="preserve"><value>Theme dots</value></data>
+  <data name="T_10bf7315131cabd14624" xml:space="preserve"><value>Theme grid</value></data>
 </root>

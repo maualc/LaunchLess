@@ -112,6 +112,48 @@ internal static partial class Program
         Check(ProfilePreferencePolicy.IsProfilePreference("controller.appearance.surface")
             && ProfilePreferencePolicy.IsProfilePreference(AppearancePaletteService.SurfaceKey),
             "El tema elegido pertenece al perfil local");
+        CheckThemeBackdrops();
+    }
+
+    private static byte[] RenderBackdrop(string style, string theme)
+    {
+        var host = new System.Windows.Controls.Grid { Width = 640, Height = 360 };
+        AppearancePaletteService.Apply(host.Resources, false, theme, theme);
+        var backdrop = new LauncherLess.Desktop.Presentation.ConsoleAmbientBackground { StyleId = style, Width = 640, Height = 360 };
+        host.Children.Add(backdrop);
+        host.Measure(new System.Windows.Size(640, 360));
+        host.Arrange(new System.Windows.Rect(0, 0, 640, 360));
+        host.UpdateLayout();
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(640, 360, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        bitmap.Render(host);
+        var pixels = new byte[640 * 360 * 4];
+        bitmap.CopyPixels(pixels, 640 * 4, 0);
+        backdrop.Dispose();
+        if (Environment.GetEnvironmentVariable("LL_TILE_SHOTS") is { Length: > 0 } folder)
+        {
+            System.IO.Directory.CreateDirectory(folder);
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using var output = System.IO.File.Create(System.IO.Path.Combine(folder, $"backdrop-{style}-{theme.Replace(':', '-')}.png"));
+            encoder.Save(output);
+        }
+        return pixels;
+    }
+
+    private static void CheckThemeBackdrops()
+    {
+        var styles = new[] { "theme-gradient", "theme-dots", "theme-grid" };
+        Check(styles.All(style => LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.NormalizeStyle(style) == style)
+            && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.NormalizeStyle("theme-otro") == LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.DefaultStyle,
+            "Los fondos generados por el tema se reconocen y un estilo desconocido vuelve al predeterminado");
+        var nordGradient = RenderBackdrop("theme-gradient", "theme:nord");
+        var nordDots = RenderBackdrop("theme-dots", "theme:nord");
+        var nordGrid = RenderBackdrop("theme-grid", "theme:nord");
+        var gruvboxGradient = RenderBackdrop("theme-gradient", "theme:gruvbox");
+        Check(nordGradient.Any(value => value != 0), "El degradado del tema pinta algo");
+        Check(!nordGradient.SequenceEqual(nordDots) && !nordDots.SequenceEqual(nordGrid) && !nordGradient.SequenceEqual(nordGrid),
+            "Degradado, puntos y retícula son fondos distintos");
+        Check(!nordGradient.SequenceEqual(gruvboxGradient), "El fondo generado cambia con el tema");
     }
 
     private static Game CreateGame(long id, string title, string stableId) =>

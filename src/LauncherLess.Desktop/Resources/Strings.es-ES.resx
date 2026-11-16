@@ -4809,4 +4809,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="T_a2f73666e913f5167e82" xml:space="preserve"><value>Tema de color</value></data>
   <data name="T_1654df93c56b2c71ac8b" xml:space="preserve"><value>Aplica a la vez una paleta completa de superficies y su color de énfasis. Después puedes ajustar cada parte por separado.</value></data>
   <data name="T_13bd6e86a13953ee766a" xml:space="preserve"><value>Predeterminado</value></data>
+  <data name="T_b8fcf328dee32ddfc53f" xml:space="preserve"><value>Degradado del tema</value></data>
+  <data name="T_420b2efd71903ad396c9" xml:space="preserve"><value>Puntos del tema</value></data>
+  <data name="T_10bf7315131cabd14624" xml:space="preserve"><value>Retícula del tema</value></data>
 </root>

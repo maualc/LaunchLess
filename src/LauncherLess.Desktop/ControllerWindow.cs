@@ -389,6 +389,7 @@ public sealed partial class ControllerWindow : Window
         {
             AppearancePaletteService.Apply(Resources, _accessibilitySettings.HighContrast || SystemParameters.HighContrast, _consoleSurfacePalette, _consoleAccentPalette);
             ApplyConsoleIconColor();
+            _ambientVisual.RefreshTheme();
             return;
         }
         foreach (var key in new[]
@@ -399,6 +400,7 @@ public sealed partial class ControllerWindow : Window
         })
             Resources[key] = Application.Current.Resources[key];
         ApplyConsoleIconColor();
+        _ambientVisual.RefreshTheme();
     }
 
     private static string NormalizeConsoleIconColor(string? value) => value is "accent" or "gray" or "blue" or "violet" or "green" or "amber" or "red" or "windows" ? value : "white";
