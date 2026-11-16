@@ -63,6 +63,39 @@ public sealed record HomeActivitySummary(
         : (int)Math.Min(100, Math.Round(100d * Math.Max(0, game.PlaytimeSeconds) / TotalPlaytimeSeconds));
 }
 
+public sealed record ActivityGenreRow(string Name, IReadOnlyList<Game> Games);
+
+// The rows of Activity that group the library by genre: the genres with the most games first, each with its most played games first.
+public static class ActivityGenres
+{
+    public const int MaximumRows = 6;
+    public const int MinimumGames = 3;
+    public const int RowLimit = 20;
+
+    public static IReadOnlyList<ActivityGenreRow> Build(IEnumerable<Game> library, IReadOnlyDictionary<long, IReadOnlyList<string>> genresByGame)
+    {
+        var groups = new Dictionary<string, (string Name, List<Game> Games)>(StringComparer.Ordinal);
+        foreach (var game in library.Where(game => !game.IsHidden).DistinctBy(game => game.Id))
+        {
+            if (!genresByGame.TryGetValue(game.Id, out var names)) continue;
+            foreach (var name in names)
+            {
+                var key = name.Trim().ToLowerInvariant();
+                if (key.Length == 0) continue;
+                if (!groups.TryGetValue(key, out var group)) groups[key] = group = (name.Trim(), []);
+                if (!group.Games.Contains(game)) group.Games.Add(game);
+            }
+        }
+        var comparer = StringComparer.CurrentCultureIgnoreCase;
+        return groups.Values.Where(group => group.Games.Count >= MinimumGames)
+            .OrderByDescending(group => group.Games.Count).ThenBy(group => group.Name, comparer)
+            .Take(MaximumRows)
+            .Select(group => new ActivityGenreRow(group.Name, group.Games
+                .OrderByDescending(game => game.PlaytimeSeconds).ThenBy(game => game.Title, comparer).Take(RowLimit).ToArray()))
+            .ToArray();
+    }
+}
+
 public static class SurprisePoolSelector
 {
     public static IReadOnlyList<Game> Candidates(IEnumerable<Game> library, SurprisePool pool,

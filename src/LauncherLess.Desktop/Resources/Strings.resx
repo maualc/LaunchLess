@@ -4404,7 +4404,7 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="OpenLinkedOfferGame" xml:space="preserve"><value>Open library details</value></data>
   <data name="LinkedOfferGameMissing" xml:space="preserve"><value>The linked game is no longer available in the library.</value></data>
   <data name="NewsSettingsTitle" xml:space="preserve"><value>News feeds</value></data>
-  <data name="NewsSettingsDescription" xml:space="preserve"><value>Add up to five RSS or Atom feeds. Articles appear on Home and Player Profile; images are not downloaded.</value></data>
+  <data name="NewsSettingsDescription" xml:space="preserve"><value>Follow up to twelve RSS or Atom feeds. Articles appear on Home and Player Profile; Console downloads their pictures only while image downloads are allowed.</value></data>
   <data name="NewsFeedsLabel" xml:space="preserve"><value>Feed URLs</value></data>
   <data name="NewsFeedsHelp" xml:space="preserve"><value>Enter one HTTP or HTTPS URL per line. News is off until you add a feed.</value></data>
   <data name="NewsSaveFeeds" xml:space="preserve"><value>Save feeds</value></data>
@@ -4416,7 +4416,7 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="NewsNoArticles" xml:space="preserve"><value>No articles were available from these feeds.</value></data>
   <data name="NewsRefreshFailed" xml:space="preserve"><value>News could not be refreshed. Check the feed URLs and your connection.</value></data>
   <data name="NewsFeedInvalid" xml:space="preserve"><value>Use valid HTTP or HTTPS feed URLs without credentials.</value></data>
-  <data name="NewsFeedLimit" xml:space="preserve"><value>Enter no more than five unique feed URLs.</value></data>
+  <data name="NewsFeedLimit" xml:space="preserve"><value>Enter no more than twelve unique feed URLs.</value></data>
   <data name="NewsHomeHeading" xml:space="preserve"><value>News</value></data>
   <data name="NewsOpenArticle" xml:space="preserve"><value>Open article</value></data>
   <data name="NewsDateUnknown" xml:space="preserve"><value>Date unavailable</value></data>
@@ -4703,14 +4703,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ActivityAgoYesterday" xml:space="preserve"><value>Yesterday</value></data>
   <data name="ActivityCalloutInstalled" xml:space="preserve"><value>Installed</value></data>
   <data name="ActivityCalloutLast" xml:space="preserve"><value>Last played {0}</value></data>
-  <data name="ActivityCalloutNever" xml:space="preserve"><value>Never played</value></data>
   <data name="ActivityCalloutNotInstalled" xml:space="preserve"><value>Not installed</value></data>
-  <data name="ActivityCalloutPlayed" xml:space="preserve"><value>Played</value></data>
-  <data name="ActivityCalloutRank" xml:space="preserve"><value>#{0} most played</value></data>
-  <data name="ActivityCalloutShare" xml:space="preserve"><value>Of your play time</value></data>
-  <data name="ActivityCalloutTop" xml:space="preserve"><value>Your top game</value></data>
-  <data name="ActivityCaptionInstalledNever" xml:space="preserve"><value>Installed, never played</value></data>
-  <data name="ActivityCaptionNever" xml:space="preserve"><value>Never played</value></data>
   <data name="ActivityHeadlineMany" xml:space="preserve"><value>{0} games this week</value></data>
   <data name="ActivityHeadlineNone" xml:space="preserve"><value>Nothing played this week</value></data>
   <data name="ActivityHeadlineOne" xml:space="preserve"><value>1 game this week</value></data>
@@ -4722,10 +4715,9 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ActivityNumberWeek" xml:space="preserve"><value>Games this week</value></data>
   <data name="ActivityNumberWeekOne" xml:space="preserve"><value>Game this week</value></data>
   <data name="ActivityPageEmpty" xml:space="preserve"><value>Nothing played yet. Your most played and last played games show here.</value></data>
-  <data name="ActivityRowAgain" xml:space="preserve"><value>Pick up again</value></data>
   <data name="ActivityRowLast" xml:space="preserve"><value>Played last</value></data>
   <data name="ActivityRowMost" xml:space="preserve"><value>Most played</value></data>
-  <data name="ActivityRowWaiting" xml:space="preserve"><value>Still waiting</value></data>
+  <data name="ActivityRowWaiting" xml:space="preserve"><value>Not played yet</value></data>
   <data name="ActivityStatGames" xml:space="preserve"><value>{0} games</value></data>
   <data name="ActivityStatGamesOne" xml:space="preserve"><value>1 game</value></data>
   <data name="ActivityStatLibrary" xml:space="preserve"><value>Games</value></data>
@@ -4763,6 +4755,12 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="NewsFeedsMany" xml:space="preserve"><value>You follow {0} feeds. What you follow shows up in the News panel and its page.</value></data>
   <data name="NewsFeedsNone" xml:space="preserve"><value>You follow no feeds yet. Pick a suggestion or add the address of a site's RSS or Atom feed.</value></data>
   <data name="NewsFeedsOne" xml:space="preserve"><value>You follow 1 feed. What you follow shows up in the News panel and its page.</value></data>
+  <data name="NewsRowLatest" xml:space="preserve"><value>Latest</value></data>
+  <data name="NewsFeedsOfficial" xml:space="preserve"><value>Official sources</value></data>
+  <data name="NewsGroupMedia" xml:space="preserve"><value>Media</value></data>
+  <data name="NewsGroupEsports" xml:space="preserve"><value>Esports</value></data>
+  <data name="NewsGroupOfficial" xml:space="preserve"><value>Official source</value></data>
+  <data name="NewsPageNoFeeds" xml:space="preserve"><value>You follow no feeds yet. Manage feeds to follow the ones you like and their news will show up here.</value></data>
   <data name="NewsFeedsSuggested" xml:space="preserve"><value>Suggested</value></data>
   <data name="NewsFeedsTitle" xml:space="preserve"><value>Your feeds</value></data>
   <data name="NewsFeedsYours" xml:space="preserve"><value>Yours · {0}</value></data>
@@ -4773,7 +4771,6 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="NewsPanelHeadline" xml:space="preserve"><value>What's new</value></data>
   <data name="NewsPanelHeadlineNone" xml:space="preserve"><value>No news right now</value></data>
   <data name="NewsPanelHeadlineStarters" xml:space="preserve"><value>News from the games you love</value></data>
-  <data name="NewsSourcesAll" xml:space="preserve"><value>All</value></data>
   <data name="NewsStatArticles" xml:space="preserve"><value>{0} articles</value></data>
   <data name="NewsStatLatest" xml:space="preserve"><value>Latest</value></data>
   <data name="NewsStatNothing" xml:space="preserve"><value>Nothing yet</value></data>
@@ -4806,4 +4803,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="SurpriseStatGames" xml:space="preserve"><value>Games</value></data>
   <data name="SurpriseStatInstalled" xml:space="preserve"><value>Installed</value></data>
   <data name="SurpriseTryAnother" xml:space="preserve"><value>Try another group above.</value></data>
+  <data name="ActivityAchievementsCount" xml:space="preserve"><value>Achievements: {0} of {1}</value></data>
+  <data name="ActivityAchievementsCatalog" xml:space="preserve"><value>{0} achievements</value></data>
+  <data name="ActivityCalloutShareLine" xml:space="preserve"><value>{0}% of your play time</value></data>
 </root>

@@ -43,7 +43,7 @@ public sealed partial class ControllerWindow
     private double HomeTileCardHeight => Math.Clamp(Height * .2, 150, HomeScreenshotCardHeight);
     private double HomeTileCardWidth => HomeTileCardHeight * HomeScreenshotCardWidth / HomeScreenshotCardHeight;
 
-    private sealed record HomeTileCardSpec(string Title, string? Subtitle, string Glyph, Func<ImageSource?>? Image, Action Open, string? ImageUrl = null);
+    private sealed record HomeTileCardSpec(string Title, string? Subtitle, string Glyph, Func<ImageSource?>? Image, Action Open, string? ImageUrl = null, string? PageUrl = null);
     private sealed record HomeTileContent(string Headline, string About, IReadOnlyList<(string Value, string Label)> Stats, IReadOnlyList<HomeTileCardSpec> Cards);
 
     private static string HomeTileTag(HomeTileKind kind) => "home-tile:" + kind.ToString().ToLowerInvariant();
@@ -168,7 +168,7 @@ public sealed partial class ControllerWindow
         var dimmer = new Border { Background = Brushes.Black, Opacity = 0, IsHitTestVisible = false };
         surface.Children.Add(dimmer);
         _homeCoverDimmers[tile] = dimmer;
-        tile.Content = new StackPanel { Children = { surface } };
+        tile.Content = new StackPanel { Children = { ConsoleComponents.Raise(surface) } };
 
         tile.RequestBringIntoView += (_, e) => e.Handled = true;
         tile.GotKeyboardFocus += (_, _) =>
@@ -386,7 +386,9 @@ public sealed partial class ControllerWindow
         // the card is the size of the pictures of a game's page; the surface fills it whatever the button's template does
         var surface = new Grid { Width = HomeTileCardWidth, Height = HomeTileCardHeight, ClipToBounds = true };
         var placeholder = new Border();
-        placeholder.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
+        // an article without a picture takes the colour of its source
+        if (kind == HomeTileKind.News && !string.IsNullOrWhiteSpace(spec.Subtitle)) placeholder.Background = NewsSourceTint(spec.Subtitle);
+        else placeholder.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
         var glyph = ControllerIcons.Create(spec.Glyph, 44);
         glyph.StrokeThickness = 1.7;
         glyph.Opacity = .55;
@@ -416,7 +418,7 @@ public sealed partial class ControllerWindow
                 TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0)
             });
         surface.Children.Add(caption);
-        card.Content = surface;
+        card.Content = ConsoleComponents.Raise(surface);
         card.GotKeyboardFocus += (_, _) => BringConsoleFocusIntoView(card);
         if (spec.Image?.Invoke() is { } source) SetHomeTileCardImage(image, source);
         return card;

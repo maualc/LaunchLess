@@ -4404,7 +4404,7 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="OpenLinkedOfferGame" xml:space="preserve"><value>Abrir ficha de biblioteca</value></data>
   <data name="LinkedOfferGameMissing" xml:space="preserve"><value>El juego vinculado ya no está disponible en la biblioteca.</value></data>
   <data name="NewsSettingsTitle" xml:space="preserve"><value>Fuentes de noticias</value></data>
-  <data name="NewsSettingsDescription" xml:space="preserve"><value>Añade hasta cinco fuentes RSS o Atom. Los artículos aparecen en Inicio y Perfil del jugador; no se descargan imágenes.</value></data>
+  <data name="NewsSettingsDescription" xml:space="preserve"><value>Sigue hasta doce fuentes RSS o Atom. Los artículos aparecen en Inicio y Perfil del jugador; el modo consola descarga sus imágenes solo mientras las descargas de imágenes estén permitidas.</value></data>
   <data name="NewsFeedsLabel" xml:space="preserve"><value>Direcciones de las fuentes</value></data>
   <data name="NewsFeedsHelp" xml:space="preserve"><value>Escribe una dirección HTTP o HTTPS por línea. Las noticias permanecen desactivadas hasta que añadas una fuente.</value></data>
   <data name="NewsSaveFeeds" xml:space="preserve"><value>Guardar fuentes</value></data>
@@ -4416,7 +4416,7 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="NewsNoArticles" xml:space="preserve"><value>Estas fuentes no han proporcionado artículos.</value></data>
   <data name="NewsRefreshFailed" xml:space="preserve"><value>No se pudieron actualizar las noticias. Comprueba las fuentes y la conexión.</value></data>
   <data name="NewsFeedInvalid" xml:space="preserve"><value>Usa direcciones de fuente HTTP o HTTPS válidas y sin credenciales.</value></data>
-  <data name="NewsFeedLimit" xml:space="preserve"><value>Escribe como máximo cinco fuentes distintas.</value></data>
+  <data name="NewsFeedLimit" xml:space="preserve"><value>Escribe como máximo doce fuentes distintas.</value></data>
   <data name="NewsHomeHeading" xml:space="preserve"><value>Noticias</value></data>
   <data name="NewsOpenArticle" xml:space="preserve"><value>Abrir artículo</value></data>
   <data name="NewsDateUnknown" xml:space="preserve"><value>Fecha no disponible</value></data>
@@ -4703,14 +4703,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ActivityAgoYesterday" xml:space="preserve"><value>Ayer</value></data>
   <data name="ActivityCalloutInstalled" xml:space="preserve"><value>Instalado</value></data>
   <data name="ActivityCalloutLast" xml:space="preserve"><value>Última vez: {0}</value></data>
-  <data name="ActivityCalloutNever" xml:space="preserve"><value>Sin jugar</value></data>
   <data name="ActivityCalloutNotInstalled" xml:space="preserve"><value>No instalado</value></data>
-  <data name="ActivityCalloutPlayed" xml:space="preserve"><value>Jugado</value></data>
-  <data name="ActivityCalloutRank" xml:space="preserve"><value>N.º {0} más jugado</value></data>
-  <data name="ActivityCalloutShare" xml:space="preserve"><value>De tu tiempo de juego</value></data>
-  <data name="ActivityCalloutTop" xml:space="preserve"><value>Tu juego más jugado</value></data>
-  <data name="ActivityCaptionInstalledNever" xml:space="preserve"><value>Instalado, sin jugar</value></data>
-  <data name="ActivityCaptionNever" xml:space="preserve"><value>Sin jugar</value></data>
   <data name="ActivityHeadlineMany" xml:space="preserve"><value>{0} juegos esta semana</value></data>
   <data name="ActivityHeadlineNone" xml:space="preserve"><value>Nada jugado esta semana</value></data>
   <data name="ActivityHeadlineOne" xml:space="preserve"><value>1 juego esta semana</value></data>
@@ -4722,10 +4715,9 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ActivityNumberWeek" xml:space="preserve"><value>Juegos esta semana</value></data>
   <data name="ActivityNumberWeekOne" xml:space="preserve"><value>Juego esta semana</value></data>
   <data name="ActivityPageEmpty" xml:space="preserve"><value>Todavía no has jugado nada. Aquí aparecerán tus juegos más jugados y los últimos.</value></data>
-  <data name="ActivityRowAgain" xml:space="preserve"><value>Retomar</value></data>
   <data name="ActivityRowLast" xml:space="preserve"><value>Jugados recientemente</value></data>
   <data name="ActivityRowMost" xml:space="preserve"><value>Más jugados</value></data>
-  <data name="ActivityRowWaiting" xml:space="preserve"><value>Siguen esperando</value></data>
+  <data name="ActivityRowWaiting" xml:space="preserve"><value>Sin jugar</value></data>
   <data name="ActivityStatGames" xml:space="preserve"><value>{0} juegos</value></data>
   <data name="ActivityStatGamesOne" xml:space="preserve"><value>1 juego</value></data>
   <data name="ActivityStatLibrary" xml:space="preserve"><value>Juegos</value></data>
@@ -4763,6 +4755,12 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="NewsFeedsMany" xml:space="preserve"><value>Sigues {0} fuentes. Lo que sigues aparece en el panel de Noticias y en su página.</value></data>
   <data name="NewsFeedsNone" xml:space="preserve"><value>Todavía no sigues ninguna fuente. Elige una sugerencia o añade la dirección RSS o Atom de un sitio.</value></data>
   <data name="NewsFeedsOne" xml:space="preserve"><value>Sigues 1 fuente. Lo que sigues aparece en el panel de Noticias y en su página.</value></data>
+  <data name="NewsRowLatest" xml:space="preserve"><value>Últimas</value></data>
+  <data name="NewsFeedsOfficial" xml:space="preserve"><value>Fuentes oficiales</value></data>
+  <data name="NewsGroupMedia" xml:space="preserve"><value>Medio</value></data>
+  <data name="NewsGroupEsports" xml:space="preserve"><value>Esports</value></data>
+  <data name="NewsGroupOfficial" xml:space="preserve"><value>Fuente oficial</value></data>
+  <data name="NewsPageNoFeeds" xml:space="preserve"><value>Aún no sigues ninguna fuente. Gestiona las fuentes para seguir las que quieras y sus noticias aparecerán aquí.</value></data>
   <data name="NewsFeedsSuggested" xml:space="preserve"><value>Sugeridas</value></data>
   <data name="NewsFeedsTitle" xml:space="preserve"><value>Tus fuentes</value></data>
   <data name="NewsFeedsYours" xml:space="preserve"><value>Tus fuentes · {0}</value></data>
@@ -4773,7 +4771,6 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="NewsPanelHeadline" xml:space="preserve"><value>Novedades</value></data>
   <data name="NewsPanelHeadlineNone" xml:space="preserve"><value>Sin noticias por ahora</value></data>
   <data name="NewsPanelHeadlineStarters" xml:space="preserve"><value>Noticias de los juegos que te gustan</value></data>
-  <data name="NewsSourcesAll" xml:space="preserve"><value>Todas</value></data>
   <data name="NewsStatArticles" xml:space="preserve"><value>{0} artículos</value></data>
   <data name="NewsStatLatest" xml:space="preserve"><value>Última</value></data>
   <data name="NewsStatNothing" xml:space="preserve"><value>Nada todavía</value></data>
@@ -4806,4 +4803,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="SurpriseStatGames" xml:space="preserve"><value>Juegos</value></data>
   <data name="SurpriseStatInstalled" xml:space="preserve"><value>Instalados</value></data>
   <data name="SurpriseTryAnother" xml:space="preserve"><value>Prueba otro grupo arriba.</value></data>
+  <data name="ActivityAchievementsCount" xml:space="preserve"><value>Logros: {0} de {1}</value></data>
+  <data name="ActivityAchievementsCatalog" xml:space="preserve"><value>{0} logros</value></data>
+  <data name="ActivityCalloutShareLine" xml:space="preserve"><value>{0} % de tu tiempo de juego</value></data>
 </root>

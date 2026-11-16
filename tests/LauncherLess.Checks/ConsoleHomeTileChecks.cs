@@ -1,5 +1,6 @@
 using LauncherLess.Desktop;
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Offers;
 using LauncherLess.Desktop.ViewModels;
@@ -29,6 +30,7 @@ internal static partial class Program
             RunHomeTileLogicChecks();
             RunHomeTileNewsImageParsingChecks();
             RunHomeTileNewsImageCacheChecksAsync().GetAwaiter().GetResult();
+            RunNewsPictureFinderChecksAsync().GetAwaiter().GetResult();
 
             app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
@@ -86,6 +88,20 @@ internal static partial class Program
             Check(summary.InstalledCount == 2 && summary.NeverPlayedCount == 2, "Actividad cuenta instalados y juegos sin jugar");
             Check(summary.TopGame?.Id == 1 && summary.ShareOfPlaytime(summary.TopGame!) is > 85 and <= 100, "El juego más jugado tiene su parte del tiempo total");
             Check(HomeActivitySummary.Build([], now, 90) is { GamesTotal: 0, TopGame: null }, "Actividad sin juegos no falla");
+
+            var genres = new Dictionary<long, IReadOnlyList<string>>
+            {
+                [1] = ["Action", "RPG"], [2] = ["action"], [3] = ["Action", "Puzzle"], [5] = ["ACTION ", "RPG"], [7] = ["RPG"], [6] = ["Action"]
+            };
+            var genreRows = ActivityGenres.Build(games, genres);
+            Check(genreRows.Select(row => row.Name).SequenceEqual(["Action", "RPG"]),
+                "Actividad agrupa por género: los géneros con más juegos primero, mayúsculas iguales, y solo los que tienen tres o más");
+            Check(genreRows[0].Games.Select(game => game.Id).SequenceEqual([1L, 2L, 5L, 3L]) && genreRows[1].Games.Select(game => game.Id).SequenceEqual([1L, 7L, 5L]),
+                "Cada fila de género ordena sus juegos por tiempo jugado e ignora los ocultos");
+            Check(ActivityGenres.Build(games, new Dictionary<long, IReadOnlyList<string>>()).Count == 0
+                && GameDiscoveryService.ParseNames("[\"Action\",\"Action\",\"Indie\"]").SequenceEqual(["Action", "Indie"])
+                && GameDiscoveryService.ParseNames("Action; Indie, RPG").Count == 3 && GameDiscoveryService.ParseNames(null).Count == 0,
+                "Los géneros guardados se leen como lista, con comas o punto y coma, y sin repeticiones");
 
             var local = new Dictionary<long, LocalGameActivity> { [4] = new(4, 1, 600, now) };
             Check(SurprisePoolSelector.Candidates(games, SurprisePool.Installed).Select(game => game.Id).SequenceEqual([1L, 3L]),
@@ -191,6 +207,59 @@ internal static partial class Program
         }
     }
 
+    // Articles that come without a picture: the picture the article's page names (Open Graph first, then the Twitter card).
+    private static async Task RunNewsPictureFinderChecksAsync()
+    {
+        var page = new Uri("https://news.example/2026/11/story");
+        string? Pick(string html) => NewsArticlePictureFinder.ExtractPictureUrl(html, page);
+        Check(Pick("<html><head><meta property=\"og:image\" content=\"https://cdn.example/a.jpg\"></head>") == "https://cdn.example/a.jpg",
+            "La página de un artículo dice su imagen con Open Graph");
+        Check(Pick("<meta content='/img/b.png' property='og:image'/>") == "https://news.example/img/b.png",
+            "Los atributos pueden ir en cualquier orden, con comillas simples, y la dirección relativa se resuelve");
+        Check(Pick("<meta name=\"twitter:image\" content=\"https://cdn.example/t.jpg\"><meta property=\"og:image\" content=\"https://cdn.example/o.jpg\">") == "https://cdn.example/o.jpg",
+            "Open Graph gana a la tarjeta de Twitter");
+        Check(Pick("<meta name=\"twitter:image\" content=\"https://cdn.example/t.jpg\">") == "https://cdn.example/t.jpg",
+            "Sin Open Graph se usa la tarjeta de Twitter");
+        Check(Pick("<meta property=\"og:image\" content=\"https://cdn.example/c.jpg?a=1&amp;b=2\">") == "https://cdn.example/c.jpg?a=1&b=2",
+            "Las entidades de la dirección se leen");
+        Check(Pick("<meta property=\"og:image\" content=\"javascript:alert(1)\"><meta property=\"og:image:secure_url\" content=\"https://user:pass@cdn.example/x.jpg\">") is null,
+            "Una imagen con otro esquema o con credenciales se descarta");
+        Check(Pick("<title>Sin etiquetas</title><meta name=\"description\" content=\"nada\">") is null && Pick("") is null,
+            "Una página sin imagen no da ninguna");
+        Check(!NewsArticlePictureFinder.CanLookInto("https://news.google.com/rss/articles/CBMi123?oc=5")
+            && NewsArticlePictureFinder.CanLookInto("https://news.xbox.com/en-us/2026/11/story/"), "Las páginas de Google Noticias no se consultan");
+
+        var requests = new List<string>();
+        using var http = new HttpClient(new FakeHandler((request, _) =>
+        {
+            requests.Add(request.RequestUri!.AbsoluteUri);
+            var path = request.RequestUri.AbsolutePath;
+            HttpResponseMessage Html(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "text/html") };
+            if (path == "/with") return Html("<html><head><meta property=\"og:image\" content=\"https://cdn.example/with.jpg\"></head><body>" + new string('x', 400_000) + "<meta property=\"og:image\" content=\"https://cdn.example/late.jpg\"></body></html>");
+            if (path == "/none") return Html("<html><head><title>x</title></head></html>");
+            if (path == "/json") return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"og:image\":\"https://cdn.example/j.jpg\"}", Encoding.UTF8, "application/json") };
+            if (path == "/moved") return new HttpResponseMessage(HttpStatusCode.Redirect) { Headers = { Location = new Uri("https://www.news.example/with") } };
+            if (path == "/elsewhere") return new HttpResponseMessage(HttpStatusCode.Redirect) { Headers = { Location = new Uri("https://other.example/with") } };
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+        using var finder = new NewsArticlePictureFinder(http);
+        Check(await finder.FindAsync("https://news.example/with", CancellationToken.None) == "https://cdn.example/with.jpg", "El buscador lee la imagen de la página del artículo");
+        Check(await finder.FindAsync("https://news.example/with", CancellationToken.None) == "https://cdn.example/with.jpg" && requests.Count == 1,
+            "Una página ya consultada no se vuelve a pedir");
+        Check(await finder.FindAsync("https://news.example/none", CancellationToken.None) is null
+            && await finder.FindAsync("https://news.example/none", CancellationToken.None) is null && requests.Count(address => address.EndsWith("/none", StringComparison.Ordinal)) == 1,
+            "Una página sin imagen también se recuerda");
+        Check(await finder.FindAsync("https://news.example/json", CancellationToken.None) is null, "Lo que no es una página web no se lee");
+        Check(await finder.FindAsync("https://news.example/moved", CancellationToken.None) == "https://cdn.example/with.jpg", "Una redirección dentro del mismo sitio (con o sin www) se sigue");
+        Check(await finder.FindAsync("https://news.example/elsewhere", CancellationToken.None) is null && !requests.Contains("https://other.example/with"),
+            "Una redirección a otro sitio no se sigue");
+        Check(await finder.FindAsync("https://news.google.com/rss/articles/CBMi123", CancellationToken.None) is null
+            && await finder.FindAsync("file:///C:/Windows/notepad.exe", CancellationToken.None) is null
+            && await finder.FindAsync("https://news.example/missing", CancellationToken.None) is null
+            && requests.All(address => address.StartsWith("https://", StringComparison.Ordinal) && !address.Contains("google", StringComparison.Ordinal)),
+            "Google Noticias, otros esquemas y los errores no dan imagen ni se piden");
+    }
+
     private static string? TileShotFolder() => Environment.GetEnvironmentVariable("LL_TILE_SHOTS") is { Length: > 0 } folder ? folder : null;
 
     private static void SaveTileShot(ControllerWindow window, string name)
@@ -224,6 +293,19 @@ internal static partial class Program
               ('controller.override.Equipo.tile-one','Full'),('controller.override.Equipo.tile-two','Full'),('controller.override.Equipo.tile-three','Full'),
               ('controller.override.Equipo.tile-four','Full'),('controller.override.Equipo.tile-five','Full'),('controller.override.Equipo.tile-six','Full');
             """);
+        // twenty more games nobody has played, so a row of covers is longer than the window
+        var extra = Enumerable.Range(7, 20).ToArray();
+        await library.SqlAsync("INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES "
+            + string.Join(",", extra.Select(id => $"({id},'Tile Extra {id}','Windows','','2026-01-01')")) + ";"
+            + "INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) VALUES "
+            + string.Join(",", extra.Select(id => $"({id},{id},'Equipo','tile-extra-{id}','{launcherSql}')")) + ";"
+            + "INSERT INTO Preferences(Key,Value) VALUES "
+            + string.Join(",", extra.Select(id => $"('controller.override.Equipo.tile-extra-{id}','Full')")) + ";");
+        // genres as the metadata stores them: a JSON list in the Genres field of each game
+        await library.SqlAsync("INSERT INTO GameMetadataFields(GameId,Field,Value,Source,ProviderId,ObservedAtUtc,IsManualOverride) VALUES "
+            + "(1,'Genres','[\"Action\"]','Manual',NULL,'2026-01-01T00:00:00Z',1),(2,'Genres','[\"Action\"]','Manual',NULL,'2026-01-01T00:00:00Z',1),"
+            + "(3,'Genres','[\"Action\",\"RPG\"]','Manual',NULL,'2026-01-01T00:00:00Z',1),(4,'Genres','[\"Action\",\"RPG\"]','Manual',NULL,'2026-01-01T00:00:00Z',1),"
+            + "(5,'Genres','[\"RPG\"]','Manual',NULL,'2026-01-01T00:00:00Z',1),(6,'Genres','RPG','Manual',NULL,'2026-01-01T00:00:00Z',1);");
         // some play time and a cover each, so the panels have something to show
         var days = new[] { (1, 432000, -1), (2, 144000, -3), (3, 21600, -120), (4, 1800, -10) };
         var colors = new[] { (200, 70, 70), (70, 120, 200), (80, 170, 100), (200, 160, 60), (150, 90, 180), (60, 170, 170) };
@@ -308,8 +390,13 @@ internal static partial class Program
             await Press(ControllerAction.Left);
             Check(TileTag() == "home-tile:news" && PanelVisible() && HomeRailField<StackPanel>(window, "_homeInfo").Visibility == Visibility.Collapsed,
                 "Izquierda desde el primer juego llega al panel de Noticias y muestra su resumen");
-            Check(Cards().Length == 3 && Cards().All(card => card.IsVisible), "Noticias sin fuentes propone fuentes que seguir");
-            SaveTileShot(window, "2-news-tile-starters");
+            var code = LocalizationService.CurrentCode;
+            var factory = NewsFeedCatalog.DefaultUrls(code).Select(NewsFeedService.Normalize).ToArray();
+            Check(NewsFeedService.ParseFeedUrls(vm.NewsFeedUrlsText).Select(NewsFeedService.Normalize).SequenceEqual(factory) && factory.Length == 3,
+                "Noticias sigue de fábrica las tres fuentes del idioma en uso");
+            await WaitUntilAsync(() => Task.FromResult(Cards().Length == 4), TimeSpan.FromSeconds(20));
+            Check(Cards().Length == 4 && Cards().All(card => card.IsVisible), "Noticias muestra titulares de las fuentes de fábrica bajo el panel");
+            SaveTileShot(window, "2-news-tile-factory");
             await Press(ControllerAction.Left);
             Check(TileTag() == "home-tile:surprise" && Cards().Length > 0, "Izquierda llega al panel de Sorpréndeme, con ideas debajo");
             SaveTileShot(window, "3-surprise-tile");
@@ -343,6 +430,9 @@ internal static partial class Program
                 && HomeRailField<StackPanel>(window, "_homeInfo").Visibility == Visibility.Visible,
                 "Derecha desde el último panel vuelve al primer juego y su ficha");
 
+            // The genres of the metadata (Action and RPG have four games each) are read from the library once Console has its games.
+            await WaitUntilAsync(() => Task.FromResult(HomeRailField<object?>(window, "_activityGenres") is not null), TimeSpan.FromSeconds(20));
+
             // Each panel opens its own page, and Back returns to that panel.
             foreach (var (kind, tag, screen) in new[] { ("Actividad", "home-tile:activity", "Actividad"), ("Sorpréndeme", "home-tile:surprise", "Sorpresa"), ("Noticias", "home-tile:news", "Noticias") })
             {
@@ -360,37 +450,189 @@ internal static partial class Program
                     Check(ControllerDescendants(window).OfType<Button>().Count(button => (button.Tag as string)?.StartsWith("surprise-pool:") == true) == 3,
                         "La página de Sorpréndeme ofrece los tres grupos de juegos");
                 }
+                Check(HomeRailField<Grid>(window, "_headerOverlayHost").Visibility == Visibility.Collapsed
+                    && !HomeRailField<Dictionary<string, Button>>(window, "_navButtons").Values.Any(button => button.IsVisible),
+                    $"La página de {kind} no muestra la barra superior de secciones");
+                Check(HomeRailField<Border>(window, "_footerSeparator").Visibility == Visibility.Collapsed, $"La página de {kind} no muestra la línea sobre los controles");
                 SaveTileShot(window, "5-page-" + screen.ToLowerInvariant());
                 await Press(ControllerAction.Back, 1200);
                 Check(Screen() == "Inicio" && TileTag() == tag && PanelVisible(), $"Volver desde {kind} regresa a su panel en Inicio");
+                Check(HomeRailField<Grid>(window, "_headerOverlayHost").Visibility == Visibility.Visible, "Inicio vuelve a mostrar la barra superior de secciones");
             }
 
-            // The news page and its feeds: following a suggestion saves it, stopping removes it.
+            // The Activity page: the rows in the order asked for, and the focus can reach every row and every cover in view.
+            Tiles().First(item => (string)item.Tag == "home-tile:activity").Focus();
+            await Task.Delay(400);
+            await Press(ControllerAction.Confirm, 1500);
+            Check(Screen() == "Actividad", "Aceptar el panel de Actividad abre su página");
+            List<Button> ActivityCards() => ControllerDescendants(window).OfType<Button>().Where(button => (button.Tag as string)?.StartsWith("activity-game:") == true).ToList();
+            static string RowKey(Button button)
+            {
+                var parts = ((string)button.Tag).Split(':');
+                return parts[1] == "genre" ? "genre:" + parts[2] : parts[1];
+            }
+            var rowKeys = ActivityCards().Select(RowKey).Distinct().ToArray();
+            Check(rowKeys.SequenceEqual(["last", "most", "genre:action", "genre:rpg", "waiting"]),
+                $"La página de Actividad ordena las filas: jugados recientemente, más jugados, por género y sin jugar ({string.Join(", ", rowKeys)})");
+            Check(ControllerDescendants(window).OfType<CenteredCoverImage>().Any()
+                && !ActivityCards().Any(button => ControllerDescendants(button).OfType<Image>().Any()),
+                "Las carátulas de Actividad se centran como en la biblioteca de escritorio");
+            Button? Focused() => System.Windows.Input.Keyboard.FocusedElement as Button;
+            int ActivityFirstRow() => HomeRailField<ConsoleCardRows>(window, "_activityRows").FirstRow;
+            Check(((string?)Focused()?.Tag)?.StartsWith("activity-game:last:") == true, "La página de Actividad empieza en la fila de jugados recientemente");
+            var info = HomeRailField<StackPanel>(window, "_activityInfo");
+            var infoTop = info.TranslatePoint(new Point(), window).Y;
+            await Task.Delay(500);
+            Check(ControllerDescendants(info).OfType<TextBlock>().Any(block => block.Visibility == Visibility.Visible && block.Text.StartsWith("Tile ", StringComparison.Ordinal)),
+                "Sin imagen del título, la información del juego muestra su nombre");
+            // a row fades at its edges only where cards are out of sight
+            var activityViews = HomeRailField<ConsoleCardRows>(window, "_activityRows").Rows;
+            Check(activityViews.Where(view => view.Cards.Count <= 4).All(view => !view.HiddenLeft && !view.HiddenRight && view.LeftFade!.Opacity < .01 && view.RightFade!.Opacity < .01),
+                "Una fila que cabe entera en la pantalla no tiene difuminado en sus bordes");
+            // two rows show in full, and the heading and the top of the covers of the third peek in from below
+            var activityRowsHost = HomeRailField<FrameworkElement>(window, "_activityRowsHost");
+            var activityRowState = HomeRailField<ConsoleCardRows>(window, "_activityRows");
+            var peekHeight = activityRowsHost.ActualHeight - 2 * activityRowState.Pitch;
+            Check(peekHeight >= 28 + 30 && peekHeight < activityRowState.Pitch - 30 && activityRowState.HiddenBelow && activityRowState.BottomFade!.Opacity > .99,
+                $"Actividad deja ver el título y la parte de arriba de la tercera fila bajo las dos primeras, con un difuminado ({peekHeight:0} px de {activityRowState.Pitch:0})");
+            var waitingView = activityViews.First(view => view.Key == "waiting");
+            Check(!waitingView.HiddenLeft && waitingView.HiddenRight && waitingView.RightFade!.Opacity > .99 && waitingView.LeftFade!.Opacity < .01,
+                "Una fila larga se difumina por el lado donde se ocultan carátulas");
+            SaveTileShot(window, "5b-activity-page");
+            var rowsHost = HomeRailField<FrameworkElement>(window, "_activityRowsHost");
+            foreach (var expected in new[] { "most", "genre:action", "genre:rpg", "waiting" })
+            {
+                await Press(ControllerAction.Down, 600);
+                Check(RowKey(Focused()!) == expected, $"Abajo en Actividad llega a la fila {expected}");
+            }
+            Check(ActivityFirstRow() == 3 && HomeRailField<Border>(window, "_consoleFocus").Visibility == Visibility.Visible,
+                "Abajo llega hasta la última fila y el selector sigue visible");
+            await Task.Delay(300);
+            Check(!activityRowState.HiddenBelow && activityRowState.BottomFade!.Opacity < .01, "En las últimas filas ya no hay nada debajo y el difuminado inferior se va");
+            Check(Math.Abs(info.TranslatePoint(new Point(), window).Y - infoTop) < 1.5, "La cabecera de Actividad no se mueve cuando se desplazan las filas");
+            await Press(ControllerAction.Down, 400);
+            Check(RowKey(Focused()!) == "waiting", "Abajo en la última fila no sale de ella");
+            for (var step = 0; step < 19; step++) await Press(ControllerAction.Right, 120);
+            await Task.Delay(500);
+            var lastCard = Focused()!;
+            var lastBounds = lastCard.TransformToAncestor(rowsHost).TransformBounds(new Rect(lastCard.RenderSize));
+            var waitingRow = ActivityCards().Where(button => RowKey(button) == "waiting").ToList();
+            Check(waitingRow.Count == 20 && ReferenceEquals(waitingRow[^1], lastCard), "Derecha recorre todas las carátulas de la fila hasta la última");
+            Check(lastBounds.Left >= -1 && lastBounds.Right <= rowsHost.ActualWidth + 1, "La carátula enfocada queda siempre a la vista, así que el selector no desaparece");
+            Check(waitingView.HiddenLeft && !waitingView.HiddenRight && waitingView.LeftFade!.Opacity > .99 && waitingView.RightFade!.Opacity < .01,
+                "Al llegar al final de la fila el difuminado pasa del lado derecho al izquierdo");
+            SaveTileShot(window, "5c-activity-last-cover");
+            await Press(ControllerAction.Right, 300);
+            Check(ReferenceEquals(Focused(), lastCard), "Derecha en la última carátula no sale de la fila");
+            for (var step = 0; step < 4; step++) await Press(ControllerAction.Up, 500);
+            Check(RowKey(Focused()!) == "last" && ActivityFirstRow() == 0, "Arriba vuelve a la primera fila y las filas bajan a su sitio");
+            var opened = Focused()!;
+            await Press(ControllerAction.Confirm, 1000);
+            Check(HomeRailField<Game?>(window, "_detail") is not null, "Aceptar una carátula de Actividad abre la ficha del juego");
+            await Press(ControllerAction.Back, 1200);
+            Check(Screen() == "Actividad" && Equals(Focused()?.Tag, opened.Tag), "Volver de la ficha regresa a Actividad con la misma carátula enfocada");
+            await Press(ControllerAction.Back, 1200);
+            Check(Screen() == "Inicio" && TileTag() == "home-tile:activity", "Volver de Actividad regresa a su panel en Inicio");
+
+            // The news page: the latest of every feed first, then one row per followed website, two rows at a time.
+            await WaitUntilAsync(() => Task.FromResult(!vm.IsRefreshingNews && vm.NewsArticles.Count == 9), TimeSpan.FromSeconds(30));
+            Check(vm.NewsArticles.Count == 9, $"Las tres fuentes de fábrica traen sus artículos ({vm.NewsArticles.Count})");
             Tiles().First(item => (string)item.Tag == "home-tile:news").Focus();
             await Task.Delay(300);
-            await Press(ControllerAction.Confirm, 1000);
-            Check(Screen() == "Noticias" && ControllerDescendants(window).OfType<Button>().Any(button => (button.Tag as string) == "news-manage"),
-                "Noticias sin fuentes ofrece gestionarlas");
+            await Press(ControllerAction.Confirm, 1200);
+            Check(Screen() == "Noticias", "Aceptar el panel de Noticias abre su página");
+            ConsoleCardRows NewsRows() => HomeRailField<ConsoleCardRows>(window, "_newsRows");
+            string[] NewsRowKeys() => NewsRows().Rows.Select(view => view.Key).ToArray();
+            string[] expectedRows = ["latest", .. factory.Select(address => "feed:" + address)];
+            Check(NewsRowKeys().SequenceEqual(expectedRows), $"Noticias ordena las barras: últimas y una por cada web seguida ({string.Join(", ", NewsRowKeys())})");
+            var rowTitles = NewsRows().Rows.Select(view => view.Title).ToArray();
+            Check(rowTitles[0] == LocalizationService.TranslateKey("NewsRowLatest")
+                && rowTitles.Skip(1).SequenceEqual(NewsFeedCatalog.DefaultUrls(code).Select(NewsFeedCatalog.DisplayName)),
+                $"Las barras de Noticias se titulan con las últimas y el nombre de cada fuente ({string.Join(", ", rowTitles)})");
+            var newsArticles = HomeRailField<Dictionary<Button, (NewsArticle Article, Image Image)>>(window, "_newsCards");
+            var latest = NewsRows().Rows[0].Cards.Select(card => newsArticles[card].Article).ToArray();
+            Check(latest.Length == 9 && latest.Zip(latest.Skip(1), (older, next) => older.PublishedAtUtc >= next.PublishedAtUtc).All(ordered => ordered),
+                "La barra de últimas reúne los artículos de todas las fuentes, del más reciente al más antiguo");
+            Check(NewsRows().Rows.Skip(1).All(view => view.Cards.Count == 3 && view.Cards.All(card => newsArticles[card].Article.FeedUrl == view.Key["feed:".Length..])),
+                "Cada barra de fuente solo tiene los artículos de su web");
+            Check(HomeRailField<Grid>(window, "_headerOverlayHost").Visibility == Visibility.Collapsed, "La página de Noticias no muestra la barra superior de secciones");
+            Check(HomeRailField<FrameworkElement>(window, "_newsRowsHost").ActualHeight - 2 * NewsRows().Pitch >= 28 + 20 && NewsRows().HiddenBelow,
+                "Noticias también deja ver el título de la tercera barra bajo las dos primeras");
+            Check(NewsRows().Rows[0].HiddenRight && !NewsRows().Rows[0].HiddenLeft && NewsRows().Rows[0].RightFade!.Opacity > .99,
+                "La barra de últimas, que no cabe entera, se difumina por la derecha");
+            Check(Focused() is { } firstNews && ReferenceEquals(firstNews, NewsRows().Rows[0].Cards[0])
+                && HomeRailField<TextBlock>(window, "_newsTitleText").Text == newsArticles[firstNews].Article.Title,
+                "Noticias empieza en el artículo más reciente y su cabecera lo cuenta");
+            SaveTileShot(window, "8-news-page");
+            await Press(ControllerAction.Right, 500);
+            Check(ReferenceEquals(Focused(), NewsRows().Rows[0].Cards[1])
+                && HomeRailField<TextBlock>(window, "_newsTitleText").Text == newsArticles[Focused()!].Article.Title,
+                "Derecha pasa al siguiente artículo y la cabecera lo muestra");
+            await Press(ControllerAction.Left, 400);
+            for (var expectedRow = 1; expectedRow < expectedRows.Length; expectedRow++)
+            {
+                await Press(ControllerAction.Down, 600);
+                Check(((string)Focused()!.Tag).StartsWith("news-card:" + expectedRows[expectedRow] + ":", StringComparison.Ordinal),
+                    $"Abajo en Noticias llega a la barra {expectedRows[expectedRow]}");
+            }
+            Check(NewsRows().FirstRow == expectedRows.Length - 2 && HomeRailField<Border>(window, "_consoleFocus").Visibility == Visibility.Visible,
+                "Abajo llega hasta la última barra y el selector sigue visible");
+            SaveTileShot(window, "8b-news-last-row");
+            await Press(ControllerAction.Down, 400);
+            Check(((string)Focused()!.Tag).StartsWith("news-card:" + expectedRows[^1] + ":", StringComparison.Ordinal), "Abajo en la última barra no sale de ella");
+            for (var step = 1; step < expectedRows.Length; step++) await Press(ControllerAction.Up, 500);
+            Check(ReferenceEquals(Focused(), NewsRows().Rows[0].Cards[0]) && NewsRows().FirstRow == 0, "Arriba vuelve a la primera barra y las barras bajan a su sitio");
+            await Press(ControllerAction.Up, 400);
+            Check(Equals(Focused()?.Tag, "news-manage"), "Arriba desde la primera barra llega al botón de gestionar fuentes, no a la barra de secciones");
+            await Press(ControllerAction.Right, 300);
+            Check(Equals(Focused()?.Tag, "news-refresh"), "Derecha en la cabecera pasa al botón de actualizar");
+            await Press(ControllerAction.Left, 300);
+            await Press(ControllerAction.Down, 400);
+            Check(ReferenceEquals(Focused(), NewsRows().Rows[0].Cards[0]), "Abajo desde los botones vuelve al artículo donde estaba el foco");
+            Check(HomeRailField<Grid>(window, "_headerOverlayHost").Visibility == Visibility.Collapsed, "Moverse por Noticias no devuelve la barra superior de secciones");
+
+            // The feeds page: the sources followed, the others of the language in use and the official ones; following saves, stopping removes.
             ControllerDescendants(window).OfType<Button>().First(button => (button.Tag as string) == "news-manage").Focus();
             await Press(ControllerAction.Confirm, 800);
-            Check(HomeRailField<bool>(window, "_newsManaging") && ControllerDescendants(window).OfType<Button>().Count(button => (button.Tag as string)?.StartsWith("news-feed:") == true) == 3,
-                "Gestionar fuentes muestra las tres sugerencias");
+            var feedCards = () => ControllerDescendants(window).OfType<Button>().Where(button => (button.Tag as string)?.StartsWith("news-feed:") == true).ToArray();
+            Check(HomeRailField<bool>(window, "_newsManaging") && feedCards().Length == NewsFeedCatalog.For(code).Count,
+                $"Gestionar fuentes muestra las seguidas y todas las que el idioma en uso ofrece ({feedCards().Length} de {NewsFeedCatalog.For(code).Count})");
+            Check(HomeRailField<Grid>(window, "_headerOverlayHost").Visibility == Visibility.Collapsed, "La página de fuentes tampoco muestra la barra superior de secciones");
             SaveTileShot(window, "6-news-feeds");
-            var suggestion = ControllerDescendants(window).OfType<Button>().First(button => (button.Tag as string)?.StartsWith("news-feed:") == true);
-            var suggestionUrl = ((string)suggestion.Tag)["news-feed:".Length..];
-            suggestion.Focus();
+            var suggested = NewsFeedCatalog.For(code).First(source => source.Group != NewsFeedGroup.Official && !factory.Contains(NewsFeedService.Normalize(source.Url)));
+            var official = NewsFeedCatalog.For(code).Where(source => source.Group == NewsFeedGroup.Official).ToArray();
+            Check(official.Length >= 4 && official.All(source => feedCards().Any(card => Equals(card.Tag, "news-feed:" + source.Url))),
+                "Gestionar fuentes ofrece las fuentes oficiales: PlayStation, Xbox, Nintendo y Steam");
+            feedCards().First(card => Equals(card.Tag, "news-feed:" + suggested.Url)).Focus();
             await Press(ControllerAction.Confirm, 1500);
-            Check(vm.HasNewsFeeds && vm.NewsFeedUrlsText.Contains(suggestionUrl, StringComparison.OrdinalIgnoreCase)
-                && (await library.Store.GetPreferenceAsync("news.rss.feedUrls"))?.Contains(suggestionUrl, StringComparison.OrdinalIgnoreCase) == true,
-                "Seguir una fuente sugerida la guarda");
-            var followed = ControllerDescendants(window).OfType<Button>().First(button => Equals(button.Tag, "news-feed:" + suggestionUrl));
-            followed.Focus();
-            await Press(ControllerAction.Confirm, 1500);
-            Check(!vm.NewsFeedUrlsText.Contains(suggestionUrl, StringComparison.OrdinalIgnoreCase), "Dejar de seguir una fuente la quita");
+            Check(vm.NewsFeedUrlsText.Contains(suggested.Url, StringComparison.OrdinalIgnoreCase)
+                && (await library.Store.GetPreferenceAsync("news.rss.feedUrls"))?.Contains(suggested.Url, StringComparison.OrdinalIgnoreCase) == true,
+                $"Seguir {suggested.Name} lo guarda");
             await Press(ControllerAction.Back, 800);
             Check(Screen() == "Noticias" && !HomeRailField<bool>(window, "_newsManaging"), "Volver desde las fuentes regresa a las noticias");
+            await WaitUntilAsync(() => Task.FromResult(NewsRowKeys().Contains("feed:" + NewsFeedService.Normalize(suggested.Url))), TimeSpan.FromSeconds(20));
+            Check(NewsRowKeys().SequenceEqual([.. expectedRows, "feed:" + NewsFeedService.Normalize(suggested.Url)]), $"Una web recién seguida tiene su barra al final ({string.Join(", ", NewsRowKeys())})");
+            Check(Equals(Focused()?.Tag, "news-manage"), "Volver de las fuentes deja el foco en el botón de gestionar");
+            await Press(ControllerAction.Confirm, 800);
+            feedCards().First(card => Equals(card.Tag, "news-feed:" + suggested.Url)).Focus();
+            await Press(ControllerAction.Confirm, 1500);
+            Check(!vm.NewsFeedUrlsText.Contains(suggested.Url, StringComparison.OrdinalIgnoreCase), "Dejar de seguir una fuente la quita");
+            await Press(ControllerAction.Back, 800);
+            Check(NewsRowKeys().SequenceEqual(expectedRows), "Una web que ya no se sigue pierde su barra");
             await Press(ControllerAction.Back, 1200);
             Check(Screen() == "Inicio" && TileTag() == "home-tile:news", "Volver desde las noticias regresa al panel de Noticias");
+
+            // Without feeds the panel offers some to follow, and the page offers to manage them.
+            await vm.SetNewsFeedsAsync([]);
+            await Reload();
+            Tiles().First(item => (string)item.Tag == "home-tile:news").Focus();
+            await Task.Delay(700);
+            Check(PanelVisible() && Cards().Length == 3, $"Sin fuentes, Noticias propone tres fuentes que seguir ({Cards().Length})");
+            SaveTileShot(window, "2b-news-tile-starters");
+            await Press(ControllerAction.Confirm, 1200);
+            Check(Screen() == "Noticias" && NewsRows().Count == 0 && Equals(Focused()?.Tag, "news-manage"), "Sin fuentes, la página de Noticias ofrece gestionarlas");
+            SaveTileShot(window, "8c-news-page-empty");
+            await Press(ControllerAction.Back, 1200);
 
             // Articles read from a feed show in the panel and on the page, with the newest first.
             await vm.SetNewsFeedsAsync(["https://games.example/rss", "https://indie.example/rss"]);
@@ -407,9 +649,10 @@ internal static partial class Program
             Check(PanelVisible() && Cards().Length == 4, $"Noticias muestra cuatro titulares de las fuentes seguidas bajo el panel (panel: {PanelVisible()}, tarjetas: {Cards().Length}, artículos: {vm.NewsArticles.Count}, estado: {vm.NewsStatus})");
             SaveTileShot(window, "7-news-tile-articles");
             await Press(ControllerAction.Confirm, 1200);
-            Check(Screen() == "Noticias" && ControllerDescendants(window).OfType<Button>().Count(button => (button.Tag as string)?.StartsWith("news-card:") == true) >= 2,
-                "La página de Noticias muestra una tarjeta por artículo");
-            SaveTileShot(window, "8-news-page");
+            Check(Screen() == "Noticias" && NewsRowKeys().SequenceEqual(["latest", "feed:" + NewsFeedService.Normalize("https://games.example/rss"), "feed:" + NewsFeedService.Normalize("https://indie.example/rss")]),
+                $"La página de Noticias muestra las últimas y una barra por cada web seguida ({string.Join(", ", NewsRowKeys())})");
+            Check(NewsRows().Rows[0].Cards.Count == 6 && NewsRows().Rows.Skip(1).All(view => view.Cards.Count == 3), "Cada barra tiene una tarjeta por artículo");
+            SaveTileShot(window, "8d-news-page-two-feeds");
             await Press(ControllerAction.Back, 1200);
 
             // The setting in Console settings: the row of a panel hides it, and again shows it.

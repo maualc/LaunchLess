@@ -106,6 +106,9 @@ public sealed class GameDiscoveryService(LibraryStore store)
         return new(game, LocalizationService.FormatKey("SimilarExplanation", string.Join(" · ", reasons)), genres.Length * 2 + developers.Length * 3);
     }
 
+    // The names in a stored list of genres or developers (a JSON list, or names separated by commas or semicolons), without repeats.
+    public static IReadOnlyList<string> ParseNames(string? raw) => ReadList(raw).Values.ToArray();
+
     private static Dictionary<string, string> ReadList(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return new(StringComparer.Ordinal);

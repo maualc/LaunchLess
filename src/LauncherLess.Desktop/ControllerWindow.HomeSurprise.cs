@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace LauncherLess.Desktop;
@@ -131,7 +132,7 @@ public sealed partial class ControllerWindow
             CornerRadius = new CornerRadius(4), ClipToBounds = true
         };
         frame.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
-        var cover = new Image { Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed };
+        var cover = new CenteredCoverImage { Visibility = Visibility.Collapsed };
         var coverName = new TextBlock
         {
             FontSize = 24, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
@@ -309,10 +310,11 @@ public sealed partial class ControllerWindow
         return options[_surpriseRandom.Next(options.Length)];
     }
 
-    private void ShowSurpriseCover(Image cover, TextBlock name, Game game)
+    private void ShowSurpriseCover(CenteredCoverImage cover, TextBlock name, Game game)
     {
         var source = ResolveArtwork(game.ArtworkSource, 420);
         cover.Source = source;
+        if (source is BitmapImage { IsDownloading: true } downloading) downloading.DownloadCompleted += (_, _) => cover.InvalidateVisual();
         cover.Visibility = source is null ? Visibility.Collapsed : Visibility.Visible;
         name.Text = source is null ? game.Title : "";
     }

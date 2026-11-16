@@ -484,13 +484,24 @@ public sealed partial class ControllerWindow : Window
         }
         if (_headerNavigationBar is not null)
             _headerNavigationBar.Visibility = achievementDetail ? Visibility.Collapsed : Visibility.Visible;
+        // Activity, Surprise me and News are pages of their own: the whole bar at the top goes, and the page takes its room
+        // (nor the line over the hints of the controls)
+        var fullPage = IsHomeTileScreen(_screen) && _detail is null;
+        var footerLine = modern && !fullPage ? Visibility.Visible : Visibility.Collapsed;
+        var headerChanged = _headerOverlayHost is { } headerHost && (headerHost.Visibility == Visibility.Collapsed) != fullPage;
+        if (headerChanged || _footerSeparator.Visibility != footerLine)
+        {
+            if (_headerOverlayHost is { } host) host.Visibility = fullPage ? Visibility.Collapsed : Visibility.Visible;
+            _footerSeparator.Visibility = footerLine;
+            // the page measures its height from what is left: the layout has to know the bar and the line are gone (or back) first
+            _shell.UpdateLayout();
+        }
         foreach (var control in _utilities.Children.OfType<UIElement>())
             control.Visibility = !achievementDetail || ReferenceEquals(control, _quickMenuButton)
                 ? Visibility.Visible : Visibility.Collapsed;
         if (_quickMenuButton is not null)
             _quickMenuButton.Margin = achievementDetail ? new Thickness(18, 0, 24, 12) : new Thickness(0, 0, 10, 8);
         _headerSeparator.Visibility = modern && !achievementDetail ? Visibility.Visible : Visibility.Collapsed;
-        _footerSeparator.Visibility = modern ? Visibility.Visible : Visibility.Collapsed;
         UpdateAchievementEdgeFade();
     }
 
@@ -1142,7 +1153,7 @@ public sealed partial class ControllerWindow : Window
                 homeCoverDimmer = new Border { Background = Brushes.Black, Opacity = 0, IsHitTestVisible = false };
                 art.Children.Add(homeCoverDimmer);
             }
-            if (cardLayout is null) cardContent.Children.Add(art);
+            if (cardLayout is null) cardContent.Children.Add(LauncherLess.Desktop.Presentation.ConsoleComponents.Raise(art));
             else { Grid.SetRow(art, 0); cardLayout.Children.Add(art); }
             if (!home)
             {
@@ -1438,6 +1449,8 @@ public sealed partial class ControllerWindow : Window
 
     private void Search()
     {
+        // (the search opens in the bar at the top, which these pages do not show)
+        if (IsHomeTileScreen(_screen)) return;
         if (_screen == "Descargas" && _downloadSelectorOpen)
         {
             Keyboard("Buscar juegos", _downloadSearch, value => { _downloadSearch = value; _downloadPage = 0; Render(); });
@@ -1928,7 +1941,7 @@ public sealed partial class ControllerWindow : Window
         }
         if (action is ControllerAction.Next or ControllerAction.Previous && _modal is null)
         {
-        if (_achievementPage) return;
+        if (_achievementPage || IsHomeTileScreen(_screen)) return;
         var screens = _navigationOrder.ToArray();
         var index = Array.IndexOf(screens, _screen);
         var transitionDirection = action == ControllerAction.Next ? 1 : -1;
@@ -1975,7 +1988,7 @@ public sealed partial class ControllerWindow : Window
         if (_modal is null && action == ControllerAction.Up && ReturnHomeAchievementFocusToPlay(focused)) return;
         if (_modal is null && action == ControllerAction.Up && ReturnHomeActionFocusToGame(focused)) return;
         if (_modal is null && action == ControllerAction.Up && ReturnHomeScreenshotFocusToActions(focused)) return;
-        if (_modal is null && HandleHomeTileInput(focused, action)) return;
+        if (_modal is null && (HandleHomeTileInput(focused, action) || HandleActivityInput(focused, action) || HandleNewsInput(focused, action))) return;
         if (_modal is null && action == ControllerAction.Down && MoveHomeCoverFocusToActions(focused)) return;
         if (_modal is null && (action is ControllerAction.Left or ControllerAction.Right)
             && MoveHomeScreenshotFocus(focused, action == ControllerAction.Right)) return;
@@ -2067,6 +2080,7 @@ public sealed partial class ControllerWindow : Window
         {
             if (_screen == "Navegador") { _browserToolbarMode = true; FocusBrowserToolbar(); }
             else if (_screen == "Inicio" && _detail is null && FocusHomeRailSelection()) { }
+            else if (_screen == ActivityScreen && FocusActivityCard()) { }
             else FocusFirst(_screen == "Tiendas" ? _storefrontRoot : _screen == "Ofertas" ? _storeRoot : _body);
             return;
         }
