@@ -8,11 +8,30 @@ internal static class LocalProfileAvatarStorage
 {
     public const string LegacyRelativePath = "profile/avatar.png";
     public static string RelativePathFor(string profileId) => $"profiles/{profileId}/avatar.png";
+    /// <summary>Where a GIF avatar is kept: the original file, so it keeps moving.</summary>
+    public static string AnimatedRelativePathFor(string profileId) => $"profiles/{profileId}/avatar.gif";
 
     public static string? ResolveRelativePath(LocalProfileInfo profile)
     {
         if (string.Equals(profile.AvatarPath, LegacyRelativePath, StringComparison.Ordinal)) return LegacyRelativePath;
+        if (string.Equals(profile.AvatarPath, AnimatedRelativePathFor(profile.Id), StringComparison.Ordinal)) return profile.AvatarPath;
         return string.Equals(profile.AvatarPath, RelativePathFor(profile.Id), StringComparison.Ordinal) ? profile.AvatarPath : null;
+    }
+
+    /// <summary>Deletes the avatar file of the other format of a profile, after one of them has been saved.</summary>
+    public static void DeleteOtherFormat(string databasePath, LocalProfileInfo profile, string keptRelativePath)
+    {
+        foreach (var other in new[] { RelativePathFor(profile.Id), AnimatedRelativePathFor(profile.Id) })
+        {
+            if (string.Equals(other, keptRelativePath, StringComparison.Ordinal)) continue;
+            try
+            {
+                var path = GetFullPath(databasePath, profile with { AvatarPath = other });
+                if (File.Exists(path)) File.Delete(path);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     public static string GetFullPath(string databasePath, LocalProfileInfo profile, bool createPath = false)
@@ -96,6 +115,7 @@ public sealed partial class LibraryStore
     public async Task UpdateLocalProfileIdentityAsync(string profileId, string name, string? avatarPath, CancellationToken ct = default)
     {
         if (avatarPath is not null && avatarPath != LocalProfileAvatarStorage.RelativePathFor(profileId)
+            && avatarPath != LocalProfileAvatarStorage.AnimatedRelativePathFor(profileId)
             && avatarPath != LocalProfileAvatarStorage.LegacyRelativePath)
             throw new ArgumentException("La ubicación del avatar no es válida.", nameof(avatarPath));
         await using var connection = await OpenAsync(ct);

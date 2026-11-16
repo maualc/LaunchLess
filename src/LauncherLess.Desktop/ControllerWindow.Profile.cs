@@ -808,7 +808,10 @@ public sealed partial class ControllerWindow
     private async Task SaveProfileAvatarAsync(BitmapSource source, Func<Rect> readCrop, Image avatar, TextBlock initials, Button removeAvatar)
     {
         var profile = await _store.GetActiveLocalProfileAsync();
-        var relativePath = LocalProfileAvatarStorage.ResolveRelativePath(profile) ?? LocalProfileAvatarStorage.RelativePathFor(profile.Id);
+        // the cropped picture is a PNG, whatever format the avatar had before (a GIF is replaced by it)
+        var currentRelativePath = LocalProfileAvatarStorage.ResolveRelativePath(profile);
+        var relativePath = currentRelativePath is null || currentRelativePath == LocalProfileAvatarStorage.AnimatedRelativePathFor(profile.Id)
+            ? LocalProfileAvatarStorage.RelativePathFor(profile.Id) : currentRelativePath;
         var target = LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, profile with { AvatarPath = relativePath }, createPath: true);
         var directory = Path.GetDirectoryName(target)!;
         Directory.CreateDirectory(directory);
@@ -837,6 +840,7 @@ public sealed partial class ControllerWindow
             if (hadPrevious) File.Copy(target, previous, overwrite: true);
             File.Move(temp, target, overwrite: true);
             await _store.SetPreferenceAsync(ProfileAvatarKey, relativePath);
+            LocalProfileAvatarStorage.DeleteOtherFormat(_store.DatabasePath, profile, relativePath);
             avatar.Source = avatarSource;
             avatar.Visibility = Visibility.Visible;
             initials.Visibility = Visibility.Collapsed;

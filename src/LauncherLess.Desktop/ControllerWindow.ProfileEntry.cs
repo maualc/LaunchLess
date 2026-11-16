@@ -167,9 +167,28 @@ public sealed partial class ControllerWindow
         container.Children.Add(keys);
     }
 
-    private Func<BitmapSource?> AddConsoleAvatarPicker(StackPanel content, LocalProfileInfo? editing)
+    // What the person picked as avatar: the picture, plus the original GIF file when it moves and should keep moving.
+    private sealed record ConsoleAvatarChoice(BitmapSource Image, string? AnimatedFile);
+
+    private const long AnimatedAvatarLimitBytes = 8L * 1024 * 1024;
+
+    // The GIF itself when the file is a GIF with several frames within the size limit; otherwise null and the first frame is used.
+    private static string? AnimatedAvatarFile(string path)
+    {
+        try
+        {
+            if (new FileInfo(path).Length is <= 0 or > AnimatedAvatarLimitBytes) return null;
+            Span<byte> head = stackalloc byte[6];
+            using (var stream = File.OpenRead(path)) if (stream.Read(head) < head.Length) return null;
+            return AnimatedGifDecoder.HasGifHeader(head) && AnimatedGifDecoder.Decode(path, 256) is { Count: > 1 } ? path : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private Func<ConsoleAvatarChoice?> AddConsoleAvatarPicker(StackPanel content, LocalProfileInfo? editing)
     {
         BitmapSource? selected = null;
+        string? selectedAnimated = null;
         var heading = QuickMenuText(LocalizationService.TranslateKey("ConsoleChooseAvatar"), 22);
         heading.Margin = new Thickness(0, 4, 0, 12);
         content.Children.Add(heading);
@@ -194,6 +213,7 @@ public sealed partial class ControllerWindow
                 if (new FileInfo(picker.FileName).Length > AvatarInputLimitBytes)
                     throw new InvalidOperationException(LocalizationService.TranslateKey("ConsoleAvatarTooLarge"));
                 selected = DecodeProfileImage(picker.FileName);
+                selectedAnimated = AnimatedAvatarFile(picker.FileName);
                 if (own is not null) SelectAvatar(own);
                 ownStatus.Text = Path.GetFileName(picker.FileName);
             }
@@ -221,6 +241,7 @@ public sealed partial class ControllerWindow
             button.Click += (_, _) =>
             {
                 selected = bitmap;
+                selectedAnimated = null;
                 SelectAvatar(button);
             };
             choices.Children.Add(button);
@@ -234,12 +255,37 @@ public sealed partial class ControllerWindow
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         content.Children.Add(scroll);
         content.Children.Add(ownStatus);
-        return () => selected;
+        return () => selected is null ? null : new ConsoleAvatarChoice(selected, selectedAnimated);
     }
 
-    private async Task SaveConsoleProfileIdentityAsync(LocalProfileInfo profile, string name, BitmapSource? image)
+    private async Task SaveAnimatedConsoleAvatarAsync(LocalProfileInfo profile, string name, string gifFile)
     {
-        if (image is null) { await _store.UpdateLocalProfileIdentityAsync(profile.Id, name, null); return; }
+        var relative = LocalProfileAvatarStorage.AnimatedRelativePathFor(profile.Id);
+        var target = LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, profile with { AvatarPath = relative }, createPath: true);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        var temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var previous = File.Exists(target) ? await File.ReadAllBytesAsync(target) : null;
+        try
+        {
+            File.Copy(gifFile, temporary, overwrite: true);
+            File.Move(temporary, target, overwrite: true);
+            await _store.UpdateLocalProfileIdentityAsync(profile.Id, name, relative);
+            LocalProfileAvatarStorage.DeleteOtherFormat(_store.DatabasePath, profile, relative);
+        }
+        catch
+        {
+            if (previous is not null) await File.WriteAllBytesAsync(target, previous);
+            else if (File.Exists(target)) File.Delete(target);
+            throw;
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
+    private async Task SaveConsoleProfileIdentityAsync(LocalProfileInfo profile, string name, ConsoleAvatarChoice? choice)
+    {
+        if (choice is null) { await _store.UpdateLocalProfileIdentityAsync(profile.Id, name, null); return; }
+        if (choice.AnimatedFile is { } animatedFile) { await SaveAnimatedConsoleAvatarAsync(profile, name, animatedFile); return; }
+        var image = choice.Image;
         var side = Math.Min(image.PixelWidth, image.PixelHeight);
         var cropped = new CroppedBitmap(image, new Int32Rect((image.PixelWidth - side) / 2, (image.PixelHeight - side) / 2, side, side));
         var normalized = new TransformedBitmap(cropped, new ScaleTransform(256d / side, 256d / side));
@@ -255,6 +301,7 @@ public sealed partial class ControllerWindow
             using (var output = File.Create(temporary)) encoder.Save(output);
             File.Move(temporary, target, overwrite: true);
             await _store.UpdateLocalProfileIdentityAsync(profile.Id, name, relative);
+            LocalProfileAvatarStorage.DeleteOtherFormat(_store.DatabasePath, profile, relative);
         }
         catch
         {

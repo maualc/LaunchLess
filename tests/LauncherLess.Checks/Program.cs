@@ -97,6 +97,7 @@ internal static partial class Program
         }
         if (args.Contains("--persistence")) return RunIsolatedCheckGroup("persistence", RunPersistenceChecksAsync);
         if (args.Contains("--local-profiles")) return RunIsolatedCheckGroup("local profiles", RunLocalProfileChecksAsync);
+        if (args.Contains("--avatar-animation")) return RunIsolatedCheckGroup("avatar animation", RunAvatarAnimationChecksAsync);
         if (args.Contains("--console-customization"))
         {
             try { RunConsoleCustomizationChecks(); Console.WriteLine($"PASS: {_checks} console customization checks."); return 0; }

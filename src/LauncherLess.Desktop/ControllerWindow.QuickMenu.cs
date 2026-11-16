@@ -728,6 +728,12 @@ public sealed partial class ControllerWindow
             if (LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
             {
                 var path = LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, profile);
+                if (AnimatedGifDecoder.IsGif(path))
+                {
+                    var animated = new Ellipse { Width = size, Height = size, SnapsToDevicePixels = true };
+                    AnimatedAvatar.Fill(animated, path, 256, () => MotionEnabled);
+                    if (animated.Fill is not null) return animated;
+                }
                 var bitmap = PreparedImageCache.Get(path, 256);
                 if (bitmap is null)
                 {

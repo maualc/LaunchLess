@@ -1431,7 +1431,7 @@ public sealed class LibraryBackupService(LibraryStore store)
     {
         if (path == ProfileAvatarRelativePath) return true;
         var parts = path.Split('/');
-        return parts.Length == 3 && parts[0] == "profiles" && parts[2] == "avatar.png"
+        return parts.Length == 3 && parts[0] == "profiles" && parts[2] is "avatar.png" or "avatar.gif"
             && parts[1].Length == 32 && parts[1].All(char.IsAsciiHexDigit);
     }
     private static bool IsSafeArchivePath(string path) => !string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path) && !path.Contains('\\') && !path.Contains(':')

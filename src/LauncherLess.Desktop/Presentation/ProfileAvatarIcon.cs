@@ -30,6 +30,16 @@ internal static class ProfileAvatarIcon
         });
     }
 
+    // a GIF avatar moves while it is on screen and the system allows animations
+    private static void SetAnimated(Grid host, string path)
+    {
+        host.Children.Clear();
+        var ellipse = new System.Windows.Shapes.Ellipse { Width = host.Width, Height = host.Height };
+        AnimatedAvatar.Fill(ellipse, path, 96, () => SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast);
+        if (ellipse.Fill is null) { SetImage(host, null); return; }
+        host.Children.Add(ellipse);
+    }
+
     public static async Task RefreshAsync(Grid host, LibraryStore store)
     {
         ImageSource? source = null;
@@ -39,6 +49,11 @@ internal static class ProfileAvatarIcon
             if (profile.AvatarPath is not null && LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
             {
                 var path = LocalProfileAvatarStorage.GetFullPath(store.DatabasePath, profile);
+                if (AnimatedGifDecoder.IsGif(path))
+                {
+                    SetAnimated(host, path);
+                    return;
+                }
                 using var input = File.OpenRead(path);
                 var bitmap = new BitmapImage();
                 bitmap.BeginInit(); bitmap.CacheOption = BitmapCacheOption.OnLoad;
