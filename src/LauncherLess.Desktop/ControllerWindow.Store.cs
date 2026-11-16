@@ -466,7 +466,6 @@ public sealed partial class ControllerWindow
             ControllerStoreCatalogService.Query(snapshot, _storeQuery with { Category = ControllerStoreCategory.Discounts }).ToArray(), ControllerStoreCategory.Discounts);
         var otherFeatured = featured.ToArray();
         if (otherFeatured.Length > 0) AddControllerStoreShelf("Más ofertas destacadas", otherFeatured, ControllerStoreCategory.Featured);
-        if (featured.Count == 0) AddControllerStoreShelf("Todas las ofertas", allOffers, ControllerStoreCategory.All);
 
         var storeShelves = allOffers
             .GroupBy(item => item.Offer.Store.Trim(), StringComparer.OrdinalIgnoreCase)
@@ -480,6 +479,8 @@ public sealed partial class ControllerWindow
             .ThenBy(group => group.Store, StringComparer.CurrentCultureIgnoreCase);
         foreach (var shelf in storeShelves)
             AddControllerStoreShelf(shelf.Store, shelf.Items, ControllerStoreCategory.All, shelf.Store);
+        // the catch-all shelf closes the page, after the ones per store
+        if (featured.Count == 0) AddControllerStoreShelf("Todas las ofertas", allOffers, ControllerStoreCategory.All);
     }
 
     private void AddControllerStoreShelf(string title, IReadOnlyList<ControllerStoreItem> items, ControllerStoreCategory category, string? storeFilter = null)
