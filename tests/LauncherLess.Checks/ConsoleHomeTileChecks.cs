@@ -450,6 +450,15 @@ internal static partial class Program
                 Check(Screen() == screen, $"Aceptar el panel de {kind} abre su página");
                 if (screen == "Sorpresa")
                 {
+                    // the wheel is still turning a little over a second in; Accept makes it settle on its winner within a second
+                    var wheel = HomeRailField<SurpriseWheelView?>(window, "_surpriseWheel");
+                    Check(HomeRailField<bool>(window, "_surpriseSpinning") && wheel is { IsSpinning: true }, "La página de Sorpréndeme gira una ruleta de carátulas al abrirse");
+                    Check(HomeRailField<Game?>(window, "_surprisePick") is null, "Mientras gira, el juego elegido todavía no se muestra");
+                    SaveTileShot(window, "5-page-sorpresa-giro");
+                    var skipped = System.Diagnostics.Stopwatch.StartNew();
+                    await Press(ControllerAction.Confirm, 50);
+                    await WaitUntilAsync(() => Task.FromResult(!HomeRailField<bool>(window, "_surpriseSpinning")), TimeSpan.FromSeconds(3));
+                    Check(skipped.Elapsed < TimeSpan.FromSeconds(2), "Aceptar mientras gira hace que la ruleta se pare en menos de dos segundos");
                     await WaitUntilAsync(() => Task.FromResult(!HomeRailField<bool>(window, "_surpriseSpinning")), TimeSpan.FromSeconds(8));
                     await Task.Delay(600);
                     Check(HomeRailField<Game?>(window, "_surprisePick") is not null && ControllerDescendants(window).OfType<Button>().Any(button => (button.Tag as string) == "surprise-play"),

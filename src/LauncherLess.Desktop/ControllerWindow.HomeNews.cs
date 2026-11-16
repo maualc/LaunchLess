@@ -57,7 +57,7 @@ public sealed partial class ControllerWindow
             _newsHeroTimer?.Stop();
             StopNewsFollow();
             _activityArtTimer?.Stop();
-            _surpriseSpinTimer?.Stop();
+            CancelSurpriseSpin();
             _newsImages?.Dispose();
             _newsPictureFinder?.Dispose();
         };

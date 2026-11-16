@@ -4818,4 +4818,6 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ConsoleSteamAvatarsNone" xml:space="preserve"><value>Steam has no avatars on sale for the games of your library.</value></data>
   <data name="ConsoleSteamAvatarsOffline" xml:space="preserve"><value>Image downloads are turned off in the Media settings.</value></data>
   <data name="ConsoleSteamAvatarsFailed" xml:space="preserve"><value>That avatar could not be downloaded. Try another one.</value></data>
+  <data name="SurpriseWheelName" xml:space="preserve"><value>Game wheel</value></data>
+  <data name="SurpriseWheelLanded" xml:space="preserve"><value>{0} came up</value></data>
 </root>

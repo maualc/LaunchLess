@@ -4818,4 +4818,6 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ConsoleSteamAvatarsNone" xml:space="preserve"><value>Steam no tiene avatares a la venta para los juegos de tu biblioteca.</value></data>
   <data name="ConsoleSteamAvatarsOffline" xml:space="preserve"><value>Las descargas de imágenes están desactivadas en los ajustes de Medios.</value></data>
   <data name="ConsoleSteamAvatarsFailed" xml:space="preserve"><value>No se pudo descargar ese avatar. Prueba con otro.</value></data>
+  <data name="SurpriseWheelName" xml:space="preserve"><value>Ruleta de juegos</value></data>
+  <data name="SurpriseWheelLanded" xml:space="preserve"><value>Ha salido {0}</value></data>
 </root>

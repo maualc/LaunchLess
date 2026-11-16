@@ -6,17 +6,15 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace LauncherLess.Desktop;
 
-// Surprise me: not sure what to play? A few ideas sit under the rail, and the page spins through covers and stops on one game
+// Surprise me: not sure what to play? A few ideas sit under the rail, and the page turns a wheel of covers that stops on one game
 // of the pool the profile chose (installed, not played yet, or all). The pick can be played, opened or spun again.
 public sealed partial class ControllerWindow
 {
     private const int SurpriseIdeasShown = 4;
-    private static readonly int[] SurpriseSpinSteps = [60, 60, 65, 70, 80, 90, 105, 125, 150, 185, 230, 290];
 
     private IReadOnlyList<Game> _surpriseIdeas = [];
     private string _surpriseIdeasKey = "";
@@ -24,7 +22,7 @@ public sealed partial class ControllerWindow
     private Game? _surprisePreset;
     private long? _surpriseLastPickId;
     private bool _surpriseSpinning;
-    private DispatcherTimer? _surpriseSpinTimer;
+    private SurpriseWheelView? _surpriseWheel;
     private readonly Random _surpriseRandom = new();
     private readonly Dictionary<SurprisePool, Button> _surprisePoolButtons = [];
 
@@ -83,6 +81,15 @@ public sealed partial class ControllerWindow
 
     // ---- the page ----
 
+    // the room the page has for the wheel: all the width of the body, and the height left under the title and the pools
+    private double SurpriseWheelWidth()
+    {
+        var width = _bodyScroll.ViewportWidth;
+        if (!double.IsFinite(width) || width <= 0) width = _bodyScroll.ActualWidth;
+        if (!double.IsFinite(width) || width <= 0) width = Width - 80;
+        return Math.Clamp(width - 8, 720, 3840);
+    }
+
     private void RenderSurprisePage()
     {
         CancelSurpriseSpin();
@@ -92,17 +99,18 @@ public sealed partial class ControllerWindow
         var candidates = SurprisePoolSelector.Candidates(_games, pool, _vm.LocalGameActivityById);
         var generation = _generation;
 
-        var column = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 960 };
+        var column = new StackPanel { HorizontalAlignment = HorizontalAlignment.Stretch };
+        var header = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 960 };
         var title = new TextBlock { Text = LocalizationService.TranslateKey("SurprisePageTitle"), FontSize = 40, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
-        column.Children.Add(title);
+        header.Children.Add(title);
         var hint = new TextBlock
         {
             Text = LocalizationService.TranslateKey("SurprisePageHint"), FontSize = 19, Opacity = .78, TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 14)
         };
-        column.Children.Add(hint);
+        header.Children.Add(hint);
 
-        var pills = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 14) };
+        var pills = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 6) };
         foreach (var option in new[] { SurprisePool.Installed, SurprisePool.NotPlayed, SurprisePool.All })
         {
             var selected = option == pool;
@@ -122,40 +130,41 @@ public sealed partial class ControllerWindow
             _surprisePoolButtons[option] = pill;
             pills.Children.Add(pill);
         }
-        column.Children.Add(pills);
+        header.Children.Add(pills);
+        column.Children.Add(header);
 
-        // the cover takes what the page leaves under the title, the pills, and the name and buttons (smaller windows get a smaller cover)
-        var coverHeight = Math.Clamp(LibraryViewportHeight - 360, 190, 400);
-        var frame = new Border
-        {
-            Width = Math.Round(coverHeight * .75), Height = coverHeight, HorizontalAlignment = HorizontalAlignment.Center,
-            CornerRadius = new CornerRadius(4), ClipToBounds = true
-        };
-        frame.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
-        var cover = new CenteredCoverImage { Visibility = Visibility.Collapsed };
-        var coverName = new TextBlock
+        // the wheel takes what the page leaves under the title and the pools (smaller windows get smaller covers)
+        var wheelWidth = SurpriseWheelWidth();
+        var geometry = new SurpriseWheelGeometry(wheelWidth, SurpriseWheelGeometry.CoverHeightFor(wheelWidth, LibraryViewportHeight - 190 * Math.Max(1, LibraryTextScale)));
+        var wheel = _surpriseWheel = new SurpriseWheelView(geometry, game => ResolveArtwork(game.ArtworkSource, 300));
+        var wheelHost = new Grid { Width = geometry.Width, Height = geometry.Height, HorizontalAlignment = HorizontalAlignment.Center };
+        wheelHost.Children.Add(wheel);
+        var emptyNote = new TextBlock
         {
             FontSize = 24, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18)
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, MaxWidth = 640,
+            Margin = new Thickness(0, geometry.ApexY, 0, 0), Visibility = Visibility.Collapsed
         };
-        var coverFace = new Grid();
-        coverFace.Children.Add(coverName);
-        coverFace.Children.Add(cover);
-        frame.Child = coverFace;
-        column.Children.Add(frame);
+        wheelHost.Children.Add(emptyNote);
 
+        // the name, facts and buttons sit in the hollow of the arc, under the cover at the top
+        var info = new StackPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, MaxWidth = 640,
+            Margin = new Thickness(0, geometry.TextTop, 0, 0)
+        };
         var name = new TextBlock
         {
             FontSize = 36, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 16, 0, 0), MinHeight = 48
+            TextWrapping = TextWrapping.Wrap, MinHeight = 48
         };
         var facts = new TextBlock
         {
             FontSize = 19, Opacity = .78, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center,
             Margin = new Thickness(0, 4, 0, 12), MinHeight = 26
         };
-        column.Children.Add(name);
-        column.Children.Add(facts);
+        info.Children.Add(name);
+        info.Children.Add(facts);
 
         var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Opacity = 0 };
         var play = RawButton("", () => { });
@@ -164,7 +173,9 @@ public sealed partial class ControllerWindow
         actions.Children.Add(play);
         actions.Children.Add(details);
         actions.Children.Add(again);
-        column.Children.Add(actions);
+        info.Children.Add(actions);
+        wheelHost.Children.Add(info);
+        column.Children.Add(wheelHost);
         _body.Children.Add(column);
 
         void Land(Game? pick)
@@ -173,8 +184,9 @@ public sealed partial class ControllerWindow
             actions.Opacity = 1;
             if (pick is null)
             {
-                cover.Visibility = Visibility.Collapsed;
-                coverName.Text = LocalizationService.TranslateKey(pool switch
+                wheel.Visibility = Visibility.Collapsed;
+                emptyNote.Visibility = Visibility.Visible;
+                emptyNote.Text = LocalizationService.TranslateKey(pool switch
                 {
                     SurprisePool.Installed => "SurpriseNoInstalled",
                     SurprisePool.NotPlayed => "SurpriseAllPlayed",
@@ -191,8 +203,11 @@ public sealed partial class ControllerWindow
             _surprisePick = pick;
             _surpriseLastPickId = pick.Id;
             hint.Text = LocalizationService.TranslateKey("SurprisePageHint");
-            ShowSurpriseCover(cover, coverName, pick);
+            // a game kept from before (back from its details) or a page without motion shows the wheel already at rest
+            if (!ReferenceEquals(wheel.Center, pick) || wheel.IsSpinning) wheel.ShowResting(candidates, pick, _surpriseRandom);
             name.Text = pick.Title;
+            AutomationProperties.SetLiveSetting(name, AutomationLiveSetting.Assertive);
+            AutomationProperties.SetName(wheel, LocalizationService.FormatKey("SurpriseWheelLanded", pick.Title));
             var parts = new List<string>
             {
                 LocalizationService.TranslateKey(pick.IsInstalled ? "SurpriseGameInstalled" : "SurpriseGameNotInstalled"),
@@ -255,34 +270,24 @@ public sealed partial class ControllerWindow
             return;
         }
 
-        var pass = new List<Game>();
-        for (var step = 0; step < SurpriseSpinSteps.Length - 1; step++) pass.Add(candidates[_surpriseRandom.Next(candidates.Count)]);
-        pass.Add(chosen);
+        var spin = SurpriseWheelSpin<Game>.Create(candidates, chosen, _surpriseRandom, geometry.VisibleEachSide,
+            travel: 30 + _surpriseRandom.Next(0, 12), seconds: 3.2 + _surpriseRandom.NextDouble() * .8);
+        // the covers seen first and where it will stop are decoded before the wheel moves, so it never shows an empty card
+        foreach (var game in wheel.GamesToPrepare(spin)) _ = ResolveArtwork(game.ArtworkSource, 300);
         _surpriseSpinning = true;
         name.Text = "";
         facts.Text = "";
         actions.Opacity = .35;
-        var index = 0;
-        var timer = _surpriseSpinTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(SurpriseSpinSteps[0]) };
-        timer.Tick += (_, _) =>
+        wheel.CoversCrossed += _ => { if (_surpriseSpinning && !_closed) _vm.Audio.PlayUiSound(); };
+        wheel.Spin(spin, () =>
         {
-            if (_closed || _screen != SurpriseScreen || generation != _generation || !ReferenceEquals(_surpriseSpinTimer, timer))
+            if (_closed || _screen != SurpriseScreen || generation != _generation || !ReferenceEquals(_surpriseWheel, wheel))
             {
-                timer.Stop();
                 _surpriseSpinning = false;
                 return;
             }
-            ShowSurpriseCover(cover, coverName, pass[index]);
-            index++;
-            if (index >= pass.Count)
-            {
-                timer.Stop();
-                Land(chosen);
-                return;
-            }
-            timer.Interval = TimeSpan.FromMilliseconds(SurpriseSpinSteps[Math.Min(index, SurpriseSpinSteps.Length - 1)]);
-        };
-        timer.Start();
+            Land(chosen);
+        });
         FocusSurprisePill(pool, generation);
     }
 
@@ -310,25 +315,24 @@ public sealed partial class ControllerWindow
         return options[_surpriseRandom.Next(options.Length)];
     }
 
-    private void ShowSurpriseCover(CenteredCoverImage cover, TextBlock name, Game game)
-    {
-        var source = ResolveArtwork(game.ArtworkSource, 420);
-        cover.Source = source;
-        if (source is BitmapImage { IsDownloading: true } downloading) downloading.DownloadCompleted += (_, _) => cover.InvalidateVisual();
-        cover.Visibility = source is null ? Visibility.Collapsed : Visibility.Visible;
-        name.Text = source is null ? game.Title : "";
-    }
-
     private void OpenSurprisePickDetails(Game game)
     {
         _homePageFocusTag = "surprise-details";
         OpenGameDetails(game);
     }
 
+    // A while the wheel turns, Accept makes it settle on its winner at once (the winner was decided before it started)
+    private bool SkipSurpriseSpin()
+    {
+        if (!_surpriseSpinning || _surpriseWheel is not { IsSpinning: true } wheel) return false;
+        wheel.Skip();
+        return true;
+    }
+
     private void CancelSurpriseSpin()
     {
-        _surpriseSpinTimer?.Stop();
-        _surpriseSpinTimer = null;
+        _surpriseWheel?.Cancel();
+        _surpriseWheel = null;
         _surpriseSpinning = false;
     }
 

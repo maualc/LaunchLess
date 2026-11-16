@@ -97,6 +97,11 @@ internal static partial class Program
         }
         if (args.Contains("--persistence")) return RunIsolatedCheckGroup("persistence", RunPersistenceChecksAsync);
         if (args.Contains("--local-profiles")) return RunIsolatedCheckGroup("local profiles", RunLocalProfileChecksAsync);
+        if (args.Contains("--surprise-wheel"))
+        {
+            try { RunSurpriseWheelChecks(); Console.WriteLine($"PASS: {_checks} Surprise me wheel checks."); return 0; }
+            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
         if (args.Contains("--console-profile-avatars")) return RunConsoleProfileAvatarChecks();
         if (args.Contains("--steam-community-items")) return RunIsolatedCheckGroup("Steam community items", RunSteamCommunityItemChecksAsync);
         if (args.Contains("--avatar-animation")) return RunIsolatedCheckGroup("avatar animation", RunAvatarAnimationChecksAsync);

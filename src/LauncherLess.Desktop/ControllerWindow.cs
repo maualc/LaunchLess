@@ -1917,6 +1917,8 @@ public sealed partial class ControllerWindow : Window
         if (_gameSaveWindow is { IsVisible: true }) { HandleGameSaveWindowInput(action); return; }
         if (_videoPlayback?.HandleControllerAction(action) == true) return;
         if (_entryOverlay is not null || _consoleProfileSigningIn) return;
+        // while the Surprise me wheel turns, Accept makes it settle on its winner
+        if (_screen == SurpriseScreen && _modal is null && action == ControllerAction.Confirm && SkipSurpriseSpin()) return;
         if (_launchOverlay is not null)
         {
             if (action == ControllerAction.Back) DismissLaunchOverlayByUser();
