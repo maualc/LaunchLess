@@ -171,6 +171,7 @@ public sealed partial class ControllerWindow
         "steam" => "Steam",
         "humble" or "humble bundle" => "Humble",
         "green man gaming" or "gmg" => "Green Man Gaming",
+        "xbox" or "microsoft store" => "Xbox",
         _ => store.Trim()
     };
 

@@ -87,6 +87,7 @@ public static class ControllerOfferCompatibilityResolver
         if (platform.Contains("gog", StringComparison.OrdinalIgnoreCase)) result.Add("GOG");
         if (platform.Contains("humble", StringComparison.OrdinalIgnoreCase)) result.Add("Humble");
         if (platform.Contains("green man", StringComparison.OrdinalIgnoreCase) || platform.Contains("gmg", StringComparison.OrdinalIgnoreCase)) result.Add("Green Man Gaming");
+        if (platform.Contains("xbox", StringComparison.OrdinalIgnoreCase) || platform.Contains("microsoft store", StringComparison.OrdinalIgnoreCase)) result.Add("Xbox");
         return result;
     }
 }

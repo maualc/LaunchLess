@@ -25,6 +25,7 @@ public sealed partial class MainViewModel
     private bool _offerGogEnabled = true;
     private bool _offerGmgEnabled = true;
     private bool _offerHumbleEnabled = true;
+    private bool _offerXboxEnabled = true;
     private string _selectedOfferCountry = GetDefaultOfferCountry();
     private string _selectedOfferKind = "all";
     private string _selectedOfferStore = "all";
@@ -110,7 +111,8 @@ public sealed partial class MainViewModel
         new("epic", "Epic Games Store"),
         new("gog", "GOG"),
         new("humble", "Humble"),
-        new("gmg", "GMG")
+        new("gmg", "GMG"),
+        new("xbox", "Xbox")
     ];
     public IReadOnlyList<int> OfferPageSizeOptions { get; } = [20, 50, 100];
     public int FilteredOfferCount => _filteredOfferMatches.Length;
@@ -171,7 +173,7 @@ public sealed partial class MainViewModel
         RefreshOptionLabels(OfferStoreFilters,
         [
             new("all", LocalizationService.Translate("Todas las tiendas")), new("steam", "Steam"),
-            new("epic", "Epic Games Store"), new("gog", "GOG"), new("humble", "Humble"), new("gmg", "GMG")
+            new("epic", "Epic Games Store"), new("gog", "GOG"), new("humble", "Humble"), new("gmg", "GMG"), new("xbox", "Xbox")
         ]);
         SelectedOfferStore = "all";
         foreach (var listing in OfferListings) listing.RefreshLocalization();
@@ -301,6 +303,7 @@ public sealed partial class MainViewModel
     public bool OfferGogEnabled { get => _offerGogEnabled; set => SetOfferStore("gog", value); }
     public bool OfferGmgEnabled { get => _offerGmgEnabled; set => SetOfferStore("gmg", value); }
     public bool OfferHumbleEnabled { get => _offerHumbleEnabled; set => SetOfferStore("humble", value); }
+    public bool OfferXboxEnabled { get => _offerXboxEnabled; set => SetOfferStore("xbox", value); }
 
     private void InitializeOffers()
     {
@@ -338,6 +341,8 @@ public sealed partial class MainViewModel
                 OfferEpicEnabled = storesJson is null || stores.Contains("epic");
                 OfferGogEnabled = storesJson is null || stores.Contains("gog");
                 OfferHumbleEnabled = storesJson is null || stores.Contains("humble");
+                // a store added later is off for people who had chosen their stores before it existed
+                OfferXboxEnabled = storesJson is null || stores.Contains("xbox");
                 var hasRemovedFanaticalStore = stores.Contains("fanatical");
                 OfferGmgEnabled = storesJson is null || stores.Contains("gmg") || needsStoreUpgrade;
                 if (needsStoreUpgrade || hasRemovedFanaticalStore)
@@ -526,6 +531,7 @@ public sealed partial class MainViewModel
             case "gog": SetOfferStoreValue(ref _offerGogEnabled, value, nameof(OfferGogEnabled)); break;
             case "gmg": SetOfferStoreValue(ref _offerGmgEnabled, value, nameof(OfferGmgEnabled)); break;
             case "humble": SetOfferStoreValue(ref _offerHumbleEnabled, value, nameof(OfferHumbleEnabled)); break;
+            case "xbox": SetOfferStoreValue(ref _offerXboxEnabled, value, nameof(OfferXboxEnabled)); break;
             default: throw new ArgumentOutOfRangeException(nameof(store));
         }
         if (!_loadingOfferSettings) _ = SaveOfferStoresAsync();
@@ -658,6 +664,7 @@ public sealed partial class MainViewModel
         if (OfferGogEnabled) stores.Add("gog");
         if (OfferGmgEnabled) stores.Add("gmg");
         if (OfferHumbleEnabled) stores.Add("humble");
+        if (OfferXboxEnabled) stores.Add("xbox");
         return stores;
     }
 
@@ -786,6 +793,7 @@ public sealed partial class MainViewModel
         "gog" => offerStore.Equals("GOG", StringComparison.OrdinalIgnoreCase) || offerStore.Equals("GOG.com", StringComparison.OrdinalIgnoreCase),
         "humble" => offerStore.Contains("Humble", StringComparison.OrdinalIgnoreCase),
         "gmg" => offerStore.Equals("Green Man Gaming", StringComparison.OrdinalIgnoreCase) || offerStore.Equals("GMG", StringComparison.OrdinalIgnoreCase),
+        "xbox" => offerStore.Equals("Xbox", StringComparison.OrdinalIgnoreCase),
         _ => false
     };
 
@@ -807,6 +815,7 @@ public sealed partial class MainViewModel
         "gog" or "GOG" => "gog",
         "humble" or "Humble" => "humble",
         "gmg" or "GMG" or "Green Man Gaming" => "gmg",
+        "xbox" or "Xbox" => "xbox",
         _ => "all"
     };
     private static string GetDefaultOfferCountry()

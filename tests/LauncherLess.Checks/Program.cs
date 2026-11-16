@@ -155,6 +155,7 @@ internal static partial class Program
         {
             return RunIsolatedCheckGroup("ofertas", () => RunInSpanishAndEnglishAsync(RunOfferChecksAsync));
         }
+        if (args.Contains("--xbox-offers")) return RunIsolatedCheckGroup("Xbox offers", RunXboxOfferChecksAsync);
         if (args.Contains("--offer-dialogs")) return RunOfferDialogChecks();
         if (args.Contains("--offers-live"))
         {

@@ -24,7 +24,9 @@ public sealed class OffersCatalogService : IDisposable
         IGameOffersProvider humble,
         IGameOffersProvider steam,
         IGameOffersProvider epicStore,
-        IGameOffersProvider epicPromotions)
+        IGameOffersProvider epicPromotions,
+        IGameOffersProvider? xboxStore = null,
+        IGameOffersProvider? xboxGamePass = null)
     {
         _cache = cache;
         _credentials = credentials;
@@ -37,7 +39,9 @@ public sealed class OffersCatalogService : IDisposable
             new(epicPromotions, "Epic gratis", "epic", AutomaticCadence),
             new(gog, "GOG", "gog", AutomaticCadence),
             new(gmg, "GMG", "gmg", TimeSpan.FromHours(24)),
-            new(humble, "Humble", "humble", TimeSpan.FromHours(24))
+            new(humble, "Humble", "humble", TimeSpan.FromHours(24)),
+            .. xboxStore is null ? [] : new SourceRegistration[] { new(xboxStore, "Xbox", "xbox", AutomaticCadence) },
+            .. xboxGamePass is null ? [] : new SourceRegistration[] { new(xboxGamePass, "PC Game Pass", "xbox", TimeSpan.FromHours(24)) }
         ];
     }
 
@@ -279,6 +283,8 @@ public sealed class OffersCatalogService : IDisposable
             "SteamStore" => NotUpdated("Steam"),
             "EpicStore" => NotUpdated($"Epic Games Store · {LocalizationService.Translate("Descuentos")}"),
             "EpicPromotions" => NotUpdated($"Epic Games Store · {LocalizationService.Translate("Gratis")}"),
+            "XboxStore" => NotUpdated("Xbox"),
+            "XboxGamePass" => NotUpdated("PC Game Pass"),
             _ => NotUpdated(LocalizationService.Translate("Promociones"))
         };
 
@@ -299,6 +305,8 @@ public sealed class OffersCatalogService : IDisposable
         "SteamStore" => $"steam-store:v1:{country}",
         "EpicStore" => $"epic-store:v1:{country}",
         "EpicPromotions" => $"epic-promotions:v1:{country}",
+        "XboxStore" => $"xbox-store:v1:{country}",
+        "XboxGamePass" => $"xbox-gamepass:v1:{country}",
         _ => throw new ArgumentOutOfRangeException(nameof(provider))
     };
 

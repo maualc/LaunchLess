@@ -122,7 +122,9 @@ public partial class MainWindow : Window
             new PartnerCatalogOffersProvider("humble"),
             new SteamStoreOffersProvider(),
             new EpicStoreOffersProvider(),
-            new EpicPromotionsOffersProvider());
+            new EpicPromotionsOffersProvider(),
+            new XboxStoreOffersProvider(),
+            new XboxGamePassOffersProvider());
         _offerPriceWatch = new OfferPriceWatchService(store, _offersCache, _offersCredentials, new IsThereAnyDealOffersProvider());
         _viewModel = new MainViewModel(store, new GameLaunchService(store), steam, steamCredentials, databasePath, offersService);
         InitializeGameLaunchPresentation();

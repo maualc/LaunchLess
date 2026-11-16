@@ -1031,7 +1031,7 @@ public sealed partial class ControllerWindow
             new LocalizedOption("", LocalizationService.Translate("Todas las tiendas")),
             new LocalizedOption("Steam", "Steam"), new LocalizedOption("Epic Games Store", "Epic Games Store"),
             new LocalizedOption("GOG", "GOG"), new LocalizedOption("Humble", "Humble"),
-            new LocalizedOption("Green Man Gaming", "Green Man Gaming")
+            new LocalizedOption("Green Man Gaming", "Green Man Gaming"), new LocalizedOption("Xbox", "Xbox")
         };
         var store = new ComboBox { ItemsSource = stores, DisplayMemberPath = nameof(LocalizedOption.Label), SelectedValuePath = nameof(LocalizedOption.Id), SelectedValue = _storeQuery.Store ?? "", MinHeight = 52, FontSize = 18 };
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleComboBox(store, UsesModernConsolePresentation);

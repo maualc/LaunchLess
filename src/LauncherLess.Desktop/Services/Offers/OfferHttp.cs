@@ -27,12 +27,13 @@ internal static class OfferHttp
 
     public static async Task<(HttpStatusCode Status, byte[] Body)> PostJsonBytesAsync(
         HttpClient http, Uri uri, string json, string? apiKey, CancellationToken cancellationToken,
-        TimeProvider? timeProvider = null, Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
-        => await SendBytesAsync(http, HttpMethod.Post, uri, json, apiKey, cancellationToken, timeProvider, delayAsync).ConfigureAwait(false);
+        TimeProvider? timeProvider = null, Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
+        IReadOnlyDictionary<string, string>? extraHeaders = null)
+        => await SendBytesAsync(http, HttpMethod.Post, uri, json, apiKey, cancellationToken, timeProvider, delayAsync, extraHeaders).ConfigureAwait(false);
 
     private static async Task<(HttpStatusCode Status, byte[] Body)> SendBytesAsync(
         HttpClient http, HttpMethod method, Uri uri, string? json, string? apiKey, CancellationToken cancellationToken,
-        TimeProvider? timeProvider, Func<TimeSpan, CancellationToken, Task>? delayAsync)
+        TimeProvider? timeProvider, Func<TimeSpan, CancellationToken, Task>? delayAsync, IReadOnlyDictionary<string, string>? extraHeaders = null)
     {
         timeProvider ??= TimeProvider.System;
         delayAsync ??= static (duration, token) => Task.Delay(duration, token);
@@ -44,6 +45,7 @@ internal static class OfferHttp
             using var request = new HttpRequestMessage(method, uri);
             if (json is not null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
             if (!string.IsNullOrWhiteSpace(apiKey)) request.Headers.TryAddWithoutValidation("ITAD-API-Key", apiKey);
+            if (extraHeaders is not null) foreach (var (name, value) in extraHeaders) request.Headers.TryAddWithoutValidation(name, value);
 
             using var attemptDeadline = new CancellationTokenSource(RequestTimeout, timeProvider);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(totalTimeout.Token, attemptDeadline.Token);
