@@ -541,12 +541,28 @@ public sealed partial class ControllerWindow
                 Surface = value ? AppearancePaletteService.SurfacePalette : draft.Surface,
                 Accent = value ? AppearancePaletteService.AccentPalette : draft.Accent
             })), icon: "Pantalla");
+        var activeTheme = AppearancePaletteService.ActiveTheme(current.Surface, current.Accent);
+        var themeValues = new List<(string Id, string Label)> { ("default", "Predeterminado") };
+        themeValues.AddRange(AppearanceThemeCatalog.All.Select(theme => (theme.Key, theme.Name)));
+        var customTheme = activeTheme is null && !(current.Surface == "charcoal" && current.Accent == "neutral");
+        if (customTheme) themeValues.Add(("custom", "Personalizado"));
+        AddSettingsChoice(page, "console-theme", "Tema de color",
+            "Aplica a la vez una paleta completa de superficies y su color de énfasis. Después puedes ajustar cada parte por separado.",
+            activeTheme?.Name ?? LocalizationService.Translate(customTheme ? "Personalizado" : "Predeterminado"),
+            "Pantalla", themeValues,
+            value => Task.FromResult(value == "custom" || StageControllerAppearance(draft => draft with
+            {
+                LinkPalette = false,
+                Surface = value == "default" ? "charcoal" : AppearancePaletteService.NormalizeSurface(value),
+                Accent = value == "default" ? "neutral" : AppearancePaletteService.NormalizeAccent(value)
+            })),
+            selectedId: activeTheme?.Key ?? (customTheme ? "custom" : "default"));
         AddSettingsChoice(page, "console-surface", "Superficies de Console",
             "Elige la paleta usada en menús, tarjetas y paneles.",
             LocalizationService.Translate(SurfacePaletteLabel(current.Surface)),
             "Pantalla", [
                 ("charcoal", "Carbón"), ("oled", "Negro"), ("soft", "Gris oscuro"),
-                ("midnight", "Azul noche"), ("warm", "Carbón cálido")],
+                ("midnight", "Azul noche"), ("warm", "Carbón cálido"), .. AppearanceThemeCatalog.All.Select(theme => (theme.Key, theme.Name))],
             value => Task.FromResult(StageControllerAppearance(draft => draft with { LinkPalette = false, Surface = AppearancePaletteService.NormalizeSurface(value) })),
             selectedId: current.Surface);
         AddSettingsChoice(page, "console-accent", "Color de énfasis",
@@ -554,7 +570,8 @@ public sealed partial class ControllerWindow
             LocalizationService.Translate(AccentPaletteLabel(current.Accent)),
             "Pantalla", [
                 ("neutral", "Gris"), ("blue", "Azul"), ("violet", "Violeta"),
-                ("green", "Verde"), ("amber", "Ámbar"), ("red", "Rojo"), ("windows", "Color de Windows")],
+                ("green", "Verde"), ("amber", "Ámbar"), ("red", "Rojo"), ("windows", "Color de Windows"),
+                .. AppearanceThemeCatalog.All.Select(theme => (theme.Key, theme.Name))],
             value => Task.FromResult(StageControllerAppearance(draft => draft with { LinkPalette = false, Accent = AppearancePaletteService.NormalizeAccent(value) })),
             selectedId: current.Accent);
         AddSettingsChoice(page, "console-icon-color", "Color de los iconos",
@@ -616,13 +633,13 @@ public sealed partial class ControllerWindow
     private static string SurfacePaletteLabel(string value) => value switch
     {
         "oled" => "Negro", "soft" => "Gris oscuro", "midnight" => "Azul noche",
-        "warm" => "Carbón cálido", _ => "Carbón"
+        "warm" => "Carbón cálido", _ => AppearanceThemeCatalog.Find(value)?.Name ?? "Carbón"
     };
 
     private static string AccentPaletteLabel(string value) => value switch
     {
         "blue" => "Azul", "violet" => "Violeta", "green" => "Verde",
-        "amber" => "Ámbar", "red" => "Rojo", "windows" => "Color de Windows", _ => "Gris"
+        "amber" => "Ámbar", "red" => "Rojo", "windows" => "Color de Windows", _ => AppearanceThemeCatalog.Find(value)?.Name ?? "Gris"
     };
 
     private static string IconColorLabel(string value) => value switch

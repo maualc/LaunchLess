@@ -279,6 +279,13 @@ internal static partial class Program
     {
         using var library = new TemporaryLibrary();
         await library.Store.InitializeAsync();
+        // LL_TILE_THEME=theme:nord renders the saved screenshots with that colour theme
+        if (Environment.GetEnvironmentVariable("LL_TILE_THEME") is { Length: > 0 } themeKey)
+        {
+            await library.Store.SetPreferenceAsync("controller.appearance.linked", "false");
+            await library.Store.SetPreferenceAsync("controller.appearance.surface", themeKey);
+            await library.Store.SetPreferenceAsync("controller.appearance.accent", themeKey);
+        }
         var launcher = Path.Combine(library.Root, "tile-game.exe");
         await File.WriteAllBytesAsync(launcher, [0]);
         var launcherSql = launcher.Replace("'", "''", StringComparison.Ordinal);

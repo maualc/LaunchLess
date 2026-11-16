@@ -424,6 +424,8 @@ public partial class MainWindow : Window
         try
         {
             await AppearancePaletteService.LoadAsync(_store);
+            EnsureAppearanceThemeItems(AppearanceSurfaceCombo);
+            EnsureAppearanceThemeItems(AppearanceAccentCombo);
             SelectComboItemByTag(AppearanceSurfaceCombo, AppearancePaletteService.SurfacePalette);
             SelectComboItemByTag(AppearanceAccentCombo, AppearancePaletteService.AccentPalette);
             DesktopHighContrastToggle.IsChecked = AppearancePaletteService.HighContrast;
@@ -801,12 +803,32 @@ public partial class MainWindow : Window
         }
     }
 
+    // The named themes sit after the built-in palettes; picking one as the surface also takes its accent.
+    private static void EnsureAppearanceThemeItems(ComboBox combo)
+    {
+        foreach (var theme in AppearanceThemeCatalog.All)
+        {
+            if (combo.Items.OfType<ComboBoxItem>().Any(item => Equals(item.Tag, theme.Key))) continue;
+            combo.Items.Add(new ComboBoxItem { Content = theme.Name, Tag = theme.Key });
+        }
+    }
+
     private async void AppearancePalette_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loadingSettings || sender is not ComboBox combo || combo.SelectedItem is not ComboBoxItem { Tag: string value }) return;
         try
         {
-            if (ReferenceEquals(combo, AppearanceSurfaceCombo)) await AppearancePaletteService.SetSurfaceAsync(_store, value);
+            if (ReferenceEquals(combo, AppearanceSurfaceCombo))
+            {
+                await AppearancePaletteService.SetSurfaceAsync(_store, value);
+                if (AppearanceThemeCatalog.IsThemeKey(value))
+                {
+                    await AppearancePaletteService.SetAccentAsync(_store, value);
+                    _loadingSettings = true;
+                    try { SelectComboItemByTag(AppearanceAccentCombo, value); }
+                    finally { _loadingSettings = false; }
+                }
+            }
             else await AppearancePaletteService.SetAccentAsync(_store, value);
         }
         catch (Exception error)

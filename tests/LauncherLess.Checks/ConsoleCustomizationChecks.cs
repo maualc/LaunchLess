@@ -61,6 +61,57 @@ internal static partial class Program
         Check(ProfilePreferencePolicy.IsProfilePreference(ControllerHomeLayoutService.PinnedGamesPreference)
             && ProfilePreferencePolicy.IsProfilePreference(ControllerAppearancePreferences.NavigationOrderPreference),
             "Los juegos fijados y el orden de pantallas pertenecen al perfil local");
+        CheckAppearanceThemes();
+    }
+
+    private static void CheckAppearanceThemes()
+    {
+        var themes = AppearanceThemeCatalog.All;
+        Check(themes.Count >= 7 && themes.Select(theme => theme.Id).Distinct(StringComparer.Ordinal).Count() == themes.Count
+            && themes.All(theme => theme.Surface.Length == 9 && theme.Key == "theme:" + theme.Id),
+            "El catálogo de temas tiene identificadores únicos y las nueve superficies de cada uno");
+        foreach (var theme in themes)
+        {
+            var surface = theme.Surface;
+            Check(Enumerable.Range(0, 4).All(index => AppearanceThemeCatalog.ContrastRatio(surface[5], surface[index]) >= 4.5)
+                && AppearanceThemeCatalog.ContrastRatio(surface[5], surface[8]) >= 4.5,
+                $"{theme.Name}: el texto se lee sobre todas las superficies");
+            Check(AppearanceThemeCatalog.ContrastRatio(surface[6], surface[2]) >= 4.5 && AppearanceThemeCatalog.ContrastRatio(surface[6], surface[3]) >= 4.5,
+                $"{theme.Name}: el texto atenuado conserva el contraste");
+            Check(AppearanceThemeCatalog.ContrastRatio(theme.Accent, surface[2]) >= 3 && AppearanceThemeCatalog.ContrastRatio(theme.Accent, surface[3]) >= 3,
+                $"{theme.Name}: el color de énfasis se distingue de las superficies");
+            Check(AppearanceThemeCatalog.ContrastRatio(surface[4], surface[2]) >= 1.5,
+                $"{theme.Name}: las líneas se ven sobre la superficie");
+        }
+
+        Check(AppearancePaletteService.NormalizeSurface("theme:nord") == "theme:nord"
+            && AppearancePaletteService.NormalizeAccent("THEME:NORD") == "theme:nord"
+            && AppearancePaletteService.NormalizeSurface("theme:desconocido") == "charcoal"
+            && AppearancePaletteService.NormalizeAccent("theme:desconocido") == "neutral"
+            && AppearancePaletteService.NormalizeSurface("oled") == "oled",
+            "Las preferencias de tema se normalizan sin perder las paletas anteriores");
+        Check(AppearancePaletteService.ActiveTheme("theme:nord", "theme:nord")?.Id == "nord"
+            && AppearancePaletteService.ActiveTheme("theme:nord", "blue") is null
+            && AppearancePaletteService.ActiveTheme("charcoal", "neutral") is null,
+            "Un tema solo está activo cuando superficie y énfasis vienen de él");
+
+        var resources = new System.Windows.ResourceDictionary();
+        AppearancePaletteService.Apply(resources, false, "theme:nord", "theme:nord");
+        var nord = AppearanceThemeCatalog.Find("theme:nord")!;
+        Check(((System.Windows.Media.SolidColorBrush)resources["SurfaceBrush"]).Color == (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(nord.Surface[2])
+            && ((System.Windows.Media.SolidColorBrush)resources["AccentBrush"]).Color == (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(nord.Accent),
+            "Aplicar un tema pinta las superficies y el énfasis con sus colores");
+        var highContrast = new System.Windows.ResourceDictionary();
+        AppearancePaletteService.Apply(highContrast, true, "theme:nord", "theme:nord");
+        Check(((System.Windows.Media.SolidColorBrush)highContrast["CanvasBrush"]).Color == System.Windows.Media.Colors.Black,
+            "El alto contraste manda sobre el tema elegido");
+        var plain = new System.Windows.ResourceDictionary();
+        AppearancePaletteService.Apply(plain, false, "charcoal", "neutral");
+        Check(((System.Windows.Media.SolidColorBrush)plain["CanvasBrush"]).Color == (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#101010"),
+            "La paleta predeterminada no cambia");
+        Check(ProfilePreferencePolicy.IsProfilePreference("controller.appearance.surface")
+            && ProfilePreferencePolicy.IsProfilePreference(AppearancePaletteService.SurfaceKey),
+            "El tema elegido pertenece al perfil local");
     }
 
     private static Game CreateGame(long id, string title, string stableId) =>

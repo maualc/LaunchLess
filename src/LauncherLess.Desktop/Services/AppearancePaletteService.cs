@@ -22,8 +22,14 @@ internal static class AppearancePaletteService
         Apply(Application.Current.Resources, HighContrast || SystemParameters.HighContrast);
     }
 
-    public static string NormalizeSurface(string? value) => value is "oled" or "soft" or "midnight" or "warm" ? value : "charcoal";
-    public static string NormalizeAccent(string? value) => value is "blue" or "violet" or "green" or "amber" or "red" or "windows" ? value : "neutral";
+    public static string NormalizeSurface(string? value) => value is "oled" or "soft" or "midnight" or "warm" ? value
+        : AppearanceThemeCatalog.Find(value) is { } theme ? theme.Key : "charcoal";
+    public static string NormalizeAccent(string? value) => value is "blue" or "violet" or "green" or "amber" or "red" or "windows" ? value
+        : AppearanceThemeCatalog.Find(value) is { } theme ? theme.Key : "neutral";
+
+    /// <summary>The theme both the surface and the accent come from, or null when they are not the same theme.</summary>
+    public static AppearanceTheme? ActiveTheme(string? surface, string? accent) =>
+        AppearanceThemeCatalog.Find(surface) is { } theme && AppearanceThemeCatalog.Find(accent) == theme ? theme : null;
 
     public static async Task SetSurfaceAsync(Infrastructure.LibraryStore store, string value)
     {
@@ -68,7 +74,8 @@ internal static class AppearancePaletteService
 
     public static void Apply(ResourceDictionary resources, bool highContrast, string? surfacePalette = null, string? accentPalette = null)
     {
-        var colors = NormalizeSurface(surfacePalette ?? SurfacePalette) switch
+        var surfaceKey = NormalizeSurface(surfacePalette ?? SurfacePalette);
+        var colors = AppearanceThemeCatalog.Find(surfaceKey)?.Surface ?? surfaceKey switch
         {
             "oled" => new[] { "#000000", "#050505", "#0E0E0E", "#171717", "#393939", "#F5F5F5", "#BDBDBD", "#292929", "#373737" },
             "soft" => new[] { "#202020", "#191919", "#262626", "#303030", "#505050", "#F5F5F5", "#C2C2C2", "#3A3A3A", "#474747" },
@@ -76,7 +83,8 @@ internal static class AppearancePaletteService
             "warm" => new[] { "#171310", "#1D1814", "#28221D", "#342C25", "#51453A", "#F5F1EC", "#C8BEB3", "#40362E", "#50443A" },
             _ => new[] { "#101010", "#151515", "#1D1D1D", "#282828", "#454545", "#F2F2F2", "#B3B3B3", "#333333", "#3D3D3D" }
         };
-        var accent = NormalizeAccent(accentPalette ?? AccentPalette) switch
+        var accentKey = NormalizeAccent(accentPalette ?? AccentPalette);
+        var accent = AppearanceThemeCatalog.Find(accentKey)?.Accent ?? accentKey switch
         {
             "blue" => "#78B7FF", "violet" => "#BEA0FF", "green" => "#81D6A1",
             "amber" => "#F2C66D", "red" => "#FF9299",

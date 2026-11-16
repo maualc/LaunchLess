@@ -4806,4 +4806,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ActivityAchievementsCount" xml:space="preserve"><value>Logros: {0} de {1}</value></data>
   <data name="ActivityAchievementsCatalog" xml:space="preserve"><value>{0} logros</value></data>
   <data name="ActivityCalloutShareLine" xml:space="preserve"><value>{0} % de tu tiempo de juego</value></data>
+  <data name="T_a2f73666e913f5167e82" xml:space="preserve"><value>Tema de color</value></data>
+  <data name="T_1654df93c56b2c71ac8b" xml:space="preserve"><value>Aplica a la vez una paleta completa de superficies y su color de énfasis. Después puedes ajustar cada parte por separado.</value></data>
+  <data name="T_13bd6e86a13953ee766a" xml:space="preserve"><value>Predeterminado</value></data>
 </root>
