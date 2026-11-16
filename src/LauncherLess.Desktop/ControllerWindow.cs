@@ -217,7 +217,7 @@ public sealed partial class ControllerWindow : Window
         navigationBar.Children.Add(_navigationContent);
         navigationBar.Children.Add(_rightNavigationShoulder);
         DockPanel.SetDock(_utilities, Dock.Right); headerLayout.Children.Add(_utilities);
-        _achievementBackButton = Button("Volver al juego", Back);
+        _achievementBackButton = Button("Volver", Back);
         _achievementBackButton.Tag = "achievement-back";
         _achievementBackButton.MinWidth = 190;
         _achievementBackButton.MinHeight = 0;
@@ -479,7 +479,7 @@ public sealed partial class ControllerWindow : Window
         if (_achievementBackButton is not null)
         {
             _achievementBackButton.Visibility = achievementDetail ? Visibility.Visible : Visibility.Collapsed;
-            var label = LocalizationService.Translate(_achievementFromHome ? "Volver a Inicio" : "Volver al juego");
+            var label = LocalizationService.Translate("Volver");
             _achievementBackButton.Content = label;
             AutomationProperties.SetName(_achievementBackButton, label);
             ConsoleComponents.StyleButton(_achievementBackButton, modern);
