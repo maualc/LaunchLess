@@ -485,6 +485,15 @@ internal static partial class Program
                 Check(HomeRailField<Grid>(window, "_headerOverlayHost").Visibility == Visibility.Visible, "Inicio vuelve a mostrar la barra superior de secciones");
             }
 
+            // A news article opens in a tab of the Console browser, not in the system browser.
+            typeof(ControllerWindow).GetMethod("OpenConsoleNewsArticle", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(window, ["https://example.com/news/story"]);
+            Check(Screen() == "Navegador" && HomeRailField<Uri?>(window, "_browserPendingUri")?.AbsoluteUri == "https://example.com/news/story",
+                "Abrir una noticia la lleva al navegador de Console en vez del del sistema");
+            typeof(ControllerWindow).GetMethod("Go", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(window, ["Inicio"]);
+            await Task.Delay(800);
+            Check(Screen() == "Inicio" && PanelVisible(), "Tras abrir una noticia en el navegador, Inicio vuelve con su panel");
+
             // The Activity page: the rows in the order asked for, and the focus can reach every row and every cover in view.
             Tiles().First(item => (string)item.Tag == "home-tile:activity").Focus();
             await Task.Delay(400);

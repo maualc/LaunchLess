@@ -212,8 +212,8 @@ public sealed partial class ControllerWindow
     private void OpenConsoleNewsArticle(string articleUrl)
     {
         if (!NewsFeedService.TryValidateArticleUrl(articleUrl, out var uri)) return;
-        try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
-        catch (Exception error) { Fail(error); }
+        // the article opens in a tab of the Console browser, not in the system browser
+        OpenControllerBrowserAddress(uri);
     }
 
     // ---- the panel under the rail ----
