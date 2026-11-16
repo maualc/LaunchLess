@@ -237,6 +237,8 @@ public sealed partial class ControllerWindow
         _storeArtworkSearch?.Dispose();
         _storeScreenshots?.Dispose();
         _storeLogos?.Dispose();
+        _steamAvatarCatalog?.Dispose();
+        _steamAvatarCatalog = null;
     }
 
     private void ControllerOfferCatalogChanged(long revision)

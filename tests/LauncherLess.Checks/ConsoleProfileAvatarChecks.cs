@@ -1,0 +1,146 @@
+using LauncherLess.Desktop;
+using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Presentation;
+using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Offers;
+using LauncherLess.Desktop.ViewModels;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+internal static partial class Program
+{
+    private const BindingFlags AvatarUiFlags = BindingFlags.Instance | BindingFlags.NonPublic;
+
+    // The avatar picker of the Console profile dialog: the Steam avatars of the library's games appear under the presets, choosing
+    // one downloads it and creating the profile keeps the GIF itself. Steam answers from fixtures.
+    private static int RunConsoleProfileAvatarChecks()
+    {
+        Application? app = null;
+        try
+        {
+            app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
+            var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
+            app.Resources = (ResourceDictionary)XamlReader.Parse(
+                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">"
+                + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            var task = CheckConsoleProfileAvatarsAsync();
+            while (!task.IsCompleted)
+            {
+                var frame = new DispatcherFrame();
+                Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                Dispatcher.PushFrame(frame);
+            }
+            task.GetAwaiter().GetResult();
+            Console.WriteLine($"PASS: {_checks} Console profile avatar checks.");
+            return 0;
+        }
+        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        finally { app?.Shutdown(); }
+    }
+
+    private static byte[] SolidJpeg()
+    {
+        var pixels = new byte[32 * 32 * 3];
+        Array.Fill(pixels, (byte)180);
+        var encoder = new JpegBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(32, 32, 96, 96, PixelFormats.Bgr24, null, pixels, 32 * 3)));
+        using var output = new MemoryStream();
+        encoder.Save(output);
+        return output.ToArray();
+    }
+
+    private static async Task CheckConsoleProfileAvatarsAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        var launcher = Path.Combine(library.Root, "avatar-game.exe");
+        await File.WriteAllBytesAsync(launcher, [0]);
+        var launcherSql = launcher.Replace("'", "''", StringComparison.Ordinal);
+        await library.SqlAsync($"""
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES (1,'Avatar Game','Windows','','2026-01-01');
+            INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) VALUES (1,1,'Steam','1091500','{launcherSql}');
+            """);
+        await library.Store.SetPreferenceAsync("steam.id", "76561198000000000");
+
+        var gif = BuildGif(8, 8, new GifFrame(0, 0, 0, 8, 8, 5, 1), new GifFrame(1, 0, 0, 8, 8, 5, 1));
+        var jpeg = SolidJpeg();
+        var requests = new List<string>();
+        using var steamHttp = new HttpClient(new FakeHandler((request, _) =>
+        {
+            var address = request.RequestUri!.AbsoluteUri;
+            requests.Add(address);
+            HttpResponseMessage Json(string text) => new(HttpStatusCode.OK) { Content = new StringContent(text, System.Text.Encoding.UTF8, "application/json") };
+            if (address.Contains("QueryRewardItems", StringComparison.Ordinal)) return Json(RewardItemsJson(1091500));
+            if (address.Contains("GetProfileItemsEquipped", StringComparison.Ordinal))
+                return Json("{\"response\":{\"animated_avatar\":{\"communityitemid\":\"98765\",\"appid\":1091500,\"image_small\":\"" + AvatarHashB + ".gif\",\"item_title\":\"Mi avatar\"},\"avatar_frame\":{}}}");
+            if (address.EndsWith(".gif", StringComparison.Ordinal)) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(gif) };
+            if (address.EndsWith(".jpg", StringComparison.Ordinal)) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(jpeg) };
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+        using var offlineHttp = new HttpClient(new FakeHandler((_, _) => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)));
+        using var steam = new SteamWebApiClient(offlineHttp);
+        var vm = new MainViewModel(library.Store, new GameLaunchService(library.Store),
+            new SteamIntegrationService(library.Store, steam), new SteamCredentialStore(library.Store), library.DatabasePath);
+        vm.ApplyOffersFeed(new OfferFeedSnapshot([], DateTimeOffset.UtcNow, false, "Fixture"));
+
+        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { }) { ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000 };
+        window.Show();
+        try
+        {
+            await WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<Button>()
+                .Any(button => (button.Tag as string)?.StartsWith("quick-profile-card:") == true)), TimeSpan.FromSeconds(30));
+            // the library the picker draws the apps from, and the catalog answering from fixtures
+            var steamGame = new Game(1, "Avatar Game", "Windows", "", "", "", null, "", false, false, 3600, null, "",
+                [new GameCopy(1, 1, "Steam", "1091500", launcher, "", "", 3600, null)]);
+            typeof(ControllerWindow).GetField("_games", AvatarUiFlags)!.SetValue(window, new List<Game> { steamGame });
+            typeof(ControllerWindow).GetField("_steamAvatarCatalog", AvatarUiFlags)!.SetValue(window, new SteamCommunityItemCatalog(library.Root, steamHttp));
+
+            typeof(ControllerWindow).GetMethod("ShowQuickProfileCreationDialog", AvatarUiFlags)!.Invoke(window, [null]);
+            await WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<Button>().Any(button => Equals(button.Tag, "console-steam-avatars"))), TimeSpan.FromSeconds(10));
+            var steamButton = ControllerDescendants(window).OfType<Button>().First(button => Equals(button.Tag, "console-steam-avatars"));
+            // the tiles sit in a ScrollViewer, whose template is only built by a layout pass
+            int Choices() { window.UpdateLayout(); return ControllerDescendants(window).OfType<Button>().Count(button => Equals(button.Tag, "console-avatar-choice")); }
+            var presets = Choices();
+            Check(presets >= 19 && requests.Count == 0, "El selector de avatares ofrece un botón para los avatares de Steam y no pide nada hasta que se pulsa");
+
+            steamButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await WaitUntilAsync(() => Task.FromResult(Choices() > presets), TimeSpan.FromSeconds(15));
+            // the avatar the account wears first, then the two of the game (the third answer of the fixture lacks pictures)
+            Check(Choices() - presets == 3, "Aparecen el avatar animado de la cuenta y los avatares a la venta de los juegos de la biblioteca");
+            Check(requests.Any(address => address.Contains("GetProfileItemsEquipped", StringComparison.Ordinal) && address.Contains("76561198000000000", StringComparison.Ordinal))
+                && requests.Any(address => address.Contains("QueryRewardItems", StringComparison.Ordinal) && Uri.UnescapeDataString(address).Contains("[1091500]", StringComparison.Ordinal)),
+                "Se consulta la cuenta conectada y solo los juegos de Steam de la biblioteca");
+            await WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<Button>().Where(button => Equals(button.Tag, "console-avatar-choice")).Skip(presets)
+                .Count(tile => tile.Content is System.Windows.Shapes.Ellipse { Fill: ImageBrush }) == 3), TimeSpan.FromSeconds(15));
+            Check(true, "Las vistas previas de los avatares de Steam se descargan y se pintan en sus círculos");
+
+            var tiles = ControllerDescendants(window).OfType<Button>().Where(button => Equals(button.Tag, "console-avatar-choice")).Skip(presets).ToList();
+            tiles[1].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await WaitUntilAsync(() => Task.FromResult(requests.Any(address => address.EndsWith(".gif", StringComparison.Ordinal))), TimeSpan.FromSeconds(15));
+            await Task.Delay(500);
+
+            var name = (TextBox)typeof(ControllerWindow).GetField("_quickProfileNameInput", AvatarUiFlags)!.GetValue(window)!;
+            name.Text = "Fan de Steam";
+            var create = (Button)typeof(ControllerWindow).GetField("_quickProfileCreateButton", AvatarUiFlags)!.GetValue(window)!;
+            create.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await WaitUntilAsync(async () => (await library.Store.GetLocalProfilesAsync()).Count == 2, TimeSpan.FromSeconds(20));
+            await Task.Delay(500);
+            var created = (await library.Store.GetLocalProfilesAsync()).Single(profile => profile.Name == "Fan de Steam");
+            Check(created.AvatarPath == $"profiles/{created.Id}/avatar.gif", "El perfil nuevo guarda el avatar de Steam elegido como GIF");
+            var saved = Path.Combine(library.Root, "profiles", created.Id, "avatar.gif");
+            Check(File.Exists(saved) && (await File.ReadAllBytesAsync(saved)).SequenceEqual(gif) && AnimatedGifDecoder.Decode(saved, 64) is { Count: 2 },
+                "El GIF guardado es el original descargado y sigue moviéndose");
+        }
+        finally { window.Close(); }
+    }
+}

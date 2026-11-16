@@ -4812,4 +4812,10 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="T_b8fcf328dee32ddfc53f" xml:space="preserve"><value>Degradado del tema</value></data>
   <data name="T_420b2efd71903ad396c9" xml:space="preserve"><value>Puntos del tema</value></data>
   <data name="T_10bf7315131cabd14624" xml:space="preserve"><value>Retícula del tema</value></data>
+  <data name="ConsoleSteamAvatars" xml:space="preserve"><value>Avatares de tus juegos de Steam</value></data>
+  <data name="ConsoleSteamAvatarsLoading" xml:space="preserve"><value>Buscando avatares en Steam…</value></data>
+  <data name="ConsoleSteamAvatarsDownloading" xml:space="preserve"><value>Descargando el avatar…</value></data>
+  <data name="ConsoleSteamAvatarsNone" xml:space="preserve"><value>Steam no tiene avatares a la venta para los juegos de tu biblioteca.</value></data>
+  <data name="ConsoleSteamAvatarsOffline" xml:space="preserve"><value>Las descargas de imágenes están desactivadas en los ajustes de Medios.</value></data>
+  <data name="ConsoleSteamAvatarsFailed" xml:space="preserve"><value>No se pudo descargar ese avatar. Prueba con otro.</value></data>
 </root>
