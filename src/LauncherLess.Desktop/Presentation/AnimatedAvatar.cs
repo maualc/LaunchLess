@@ -19,6 +19,9 @@ internal static class AnimatedGifDecoder
     public const int MaximumCanvas = 4096;
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Path, int Size, long Stamp), IReadOnlyList<AnimatedFrame>?> Cache = new();
 
+    /// <summary>Forgets the decoded frames of every GIF. The next one that is shown decodes again.</summary>
+    public static void ClearCache() => Cache.Clear();
+
     public static bool IsGif(string? path) => path is not null && path.EndsWith(".gif", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>True when the bytes start like a GIF, whatever the file is called.</summary>

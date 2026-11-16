@@ -28,6 +28,7 @@ internal static partial class Program
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
         if (args.Contains("--desktop-gallery")) return RunDesktopMediaGalleryChecks();
+        if (args.Contains("--tray-memory")) return RunTrayMemoryChecks();
         if (args.Contains("--game-launch-scene")) return RunControllerHomeFocusChecks(launchOnly: true);
         if (args.Contains("--console-screenshots")) return RunControllerHomeFocusChecks(screenshotsOnly: true);
         if (args.Contains("--console-home-tiles")) return RunConsoleHomeTileChecks();

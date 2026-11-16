@@ -13,6 +13,15 @@ internal static class PreparedImageCache
     private static readonly SemaphoreSlim Decoders = new(2);
     internal static long RetainedBytes { get; private set; }
 
+    /// <summary>Drops every retained bitmap. Views that still show one keep it until they release it.</summary>
+    internal static void Clear()
+    {
+        lock (Gate)
+        {
+            Entries.Clear(); Recency.Clear(); RetainedBytes = 0;
+        }
+    }
+
     private static string Key(string path, int width)
     {
         var file = new FileInfo(Path.GetFullPath(path));

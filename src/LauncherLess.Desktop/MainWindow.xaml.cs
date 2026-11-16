@@ -209,8 +209,10 @@ public partial class MainWindow : Window
         Deactivated += Window_Deactivated;
         SizeChanged += Window_SizeChanged;
         Closing += Window_Closing;
+        InitializeTrayMemory();
         Closed += async (_, _) =>
         {
+            DisposeTrayMemory();
             SystemParameters.StaticPropertyChanged -= SystemParameters_StaticPropertyChanged;
             _exitCancellation.Cancel();
             _controllerWindow?.Close();
@@ -291,7 +293,7 @@ public partial class MainWindow : Window
         UpdateOfferCarouselTimer();
         UpdateSyncPresentation(_syncCoordinator.Status);
         _ = _syncCoordinator.TickAsync();
-
+        RequestTrayMemoryTrim();
     }
 
     private async void ViewModel_DownloadSetupRequested(object? sender, DownloadSetupRequestedEventArgs e)
