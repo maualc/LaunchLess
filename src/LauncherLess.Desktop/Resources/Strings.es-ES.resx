@@ -4822,4 +4822,5 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="SurpriseWheelLanded" xml:space="preserve"><value>Ha salido {0}</value></data>
   <data name="T_5deac5256baed20b06c3" xml:space="preserve"><value>Juegos de consola de la PlayStation Store: no se pueden jugar en este PC.</value></data>
   <data name="T_566ff3aa0a34bc6c7138" xml:space="preserve"><value>Juego de consola · no se puede jugar en este PC</value></data>
+  <data name="SurpriseDetails" xml:space="preserve"><value>Detalles</value></data>
 </root>

@@ -166,10 +166,20 @@ public sealed partial class ControllerWindow
         info.Children.Add(name);
         info.Children.Add(facts);
 
-        var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Opacity = 0 };
+        // play, details and "spin again" always share one row; the last one is only an icon
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Opacity = 0 };
         var play = RawButton("", () => { });
-        var details = RawButton(LocalizationService.TranslateKey("SurpriseShowDetails"), () => { });
-        var again = RawButton(LocalizationService.TranslateKey("SurpriseSpinAgain"), () => { });
+        var details = RawButton(LocalizationService.TranslateKey("SurpriseDetails"), () => { });
+        details.MinHeight = 58;
+        var again = RawButton("", () => { });
+        var againIcon = ControllerIcons.Create("Sorpresa", 26);
+        againIcon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(Foreground)) { Source = again });
+        again.Content = againIcon;
+        again.MinWidth = 58; again.MinHeight = 58; again.Padding = new Thickness(0);
+        var againLabel = LocalizationService.TranslateKey("SurpriseSpinAgain");
+        AutomationProperties.SetName(again, againLabel);
+        again.ToolTip = againLabel;
+        ToolTipService.SetIsEnabled(again, true);
         actions.Children.Add(play);
         actions.Children.Add(details);
         actions.Children.Add(again);

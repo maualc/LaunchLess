@@ -463,6 +463,15 @@ internal static partial class Program
                     await Task.Delay(600);
                     Check(HomeRailField<Game?>(window, "_surprisePick") is not null && ControllerDescendants(window).OfType<Button>().Any(button => (button.Tag as string) == "surprise-play"),
                         "La página de Sorpréndeme se detiene en un juego que se puede jugar");
+                    var rowButtons = new[] { "surprise-play", "surprise-details", "surprise-again" }
+                        .Select(wanted => ControllerDescendants(window).OfType<Button>().FirstOrDefault(button => (button.Tag as string) == wanted)).ToArray();
+                    Check(rowButtons.All(button => button is not null)
+                        && rowButtons.Select(button => Math.Round(button!.TranslatePoint(new System.Windows.Point(0, button.ActualHeight / 2), window).Y)).Distinct().Count() == 1
+                        && rowButtons[0]!.TranslatePoint(new System.Windows.Point(), window).X < rowButtons[1]!.TranslatePoint(new System.Windows.Point(), window).X
+                        && rowButtons[1]!.TranslatePoint(new System.Windows.Point(), window).X < rowButtons[2]!.TranslatePoint(new System.Windows.Point(), window).X,
+                        "Jugar, Detalles y Girar otra vez están en la misma fila y en ese orden");
+                    Check(rowButtons[2]!.Content is System.Windows.Shapes.Path && rowButtons[2]!.ActualWidth < 90 && rowButtons[1]!.Content as string == LocalizationService.TranslateKey("SurpriseDetails"),
+                        "Girar otra vez es solo un icono y el segundo botón se llama Detalles");
                     Check(ControllerDescendants(window).OfType<Button>().Count(button => (button.Tag as string)?.StartsWith("surprise-pool:") == true) == 3,
                         "La página de Sorpréndeme ofrece los tres grupos de juegos");
                 }
