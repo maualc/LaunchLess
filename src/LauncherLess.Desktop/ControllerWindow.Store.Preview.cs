@@ -281,9 +281,7 @@ public sealed partial class ControllerWindow
             try
             {
                 var offer = previewItem.Offer;
-                var confirmedAppId = offer.Provider.Equals("SteamStore", StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(offer.StoreProductType, "app", StringComparison.OrdinalIgnoreCase)
-                        ? offer.StoreProductId : _storePopularity.Find(offer)?.SteamAppId;
+                var confirmedAppId = offer.SteamAppId ?? _storePopularity.Find(offer)?.SteamAppId;
                 var appId = await _storeArtworkSearch.FindSteamAppIdAsync(offer.Title, confirmedAppId, _storeLifetime.Token);
                 if (appId is null || _closed || _storeLifetime.IsCancellationRequested
                     || generation != _storePreviewGeneration || target.Tag is not long current || current != generation) return;

@@ -26,12 +26,7 @@ public sealed partial class ControllerWindow
     private readonly Dictionary<string, ImageSource?> _storeTitleLogos = new(StringComparer.Ordinal);
 
     // The Steam app an offer names or the popularity catalog knows, without asking anyone.
-    private string? KnownStoreOfferSteamApp(GameOffer offer) =>
-        offer.Provider.Equals("SteamStore", StringComparison.OrdinalIgnoreCase)
-        && string.Equals(offer.StoreProductType, "app", StringComparison.OrdinalIgnoreCase)
-        && uint.TryParse(offer.StoreProductId, out _)
-            ? offer.StoreProductId
-            : _storePopularity.Find(offer)?.SteamAppId;
+    private string? KnownStoreOfferSteamApp(GameOffer offer) => offer.SteamAppId ?? _storePopularity.Find(offer)?.SteamAppId;
 
     // The Steam app behind an offer: the known one, or the Steam game that has exactly the same name (searched once per title).
     private Task<string?> FindStoreOfferSteamAppAsync(GameOffer offer, CancellationToken cancellationToken) =>

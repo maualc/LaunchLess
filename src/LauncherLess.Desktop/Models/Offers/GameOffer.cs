@@ -165,9 +165,15 @@ public sealed record GameOffer(
     string? StoreProductId = null,
     OfferPromotionMode? PromotionMode = null,
     string? HeroImageUrl = null,
-    string? Description = null)
+    string? Description = null,
+    string? CoverImageUrl = null,
+    int? ListRank = null)
 {
     public string StableKey => $"{Provider}:{OfferId}";
+    // The Steam app the offer is the page of (a sale or an unreleased game), when the store says so.
+    public string? SteamAppId => Provider is "SteamStore" or "SteamComingSoon"
+        && string.Equals(StoreProductType, "app", StringComparison.OrdinalIgnoreCase)
+        && uint.TryParse(StoreProductId, NumberStyles.None, CultureInfo.InvariantCulture, out _) ? StoreProductId : null;
     public bool IsDiscount => Kind == GameOfferKind.Discount && DiscountPercent is > 0;
     public OfferPromotionMode EffectivePromotionMode => PromotionMode ?? (Kind == GameOfferKind.Giveaway
         ? OfferPromotionMode.TemporaryGiveaway

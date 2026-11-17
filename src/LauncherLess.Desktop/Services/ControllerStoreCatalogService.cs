@@ -35,7 +35,7 @@ public sealed class ControllerStoreCatalogService(OfferEditorialSelector editori
         var valid = known.Where(item => item.Offer.GetPromotionState(nowUtc) is not (OfferPromotionState.Ended or OfferPromotionState.Upcoming)).ToArray();
         // what has not started yet is not offered anywhere else: it only fills the Coming soon shelf, the soonest first
         // (the offers that start on a date, the soonest first; then the unreleased games, in the store's own order: the most wished-for first)
-        var comingSoon = known.Select((item, index) => (Item: item, Index: index))
+        var comingSoon = known.Select((item, index) => (Item: item, Index: item.Offer.ListRank ?? index))
             .Where(entry => entry.Item.Offer.GetPromotionState(nowUtc) == OfferPromotionState.Upcoming)
             .OrderBy(entry => entry.Item.Offer.IsComingSoon ? 1 : 0)
             .ThenBy(entry => entry.Item.Offer.IsComingSoon ? DateTimeOffset.MinValue : entry.Item.Offer.StartsAtUtc ?? DateTimeOffset.MaxValue)

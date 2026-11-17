@@ -316,7 +316,7 @@ public sealed class OffersCatalogService : IDisposable
         "XboxStore" => $"xbox-store:v1:{country}",
         "XboxGamePass" => $"xbox-gamepass:v1:{country}",
         "PlayStationStore" => $"playstation-store:v1:{country}",
-        "SteamComingSoon" => $"steam-coming-soon:v1:{country}",
+        "SteamComingSoon" => $"steam-coming-soon:v2:{country}",
         _ => throw new ArgumentOutOfRangeException(nameof(provider))
     };
 

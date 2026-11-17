@@ -8,11 +8,7 @@ public static class OfferArtworkResolver
     public static IReadOnlyList<string> GetHeroSources(GameOffer offer, string? curatedSteamAppId = null)
     {
         var sources = new List<string>(3);
-        var steamAppId = offer.Provider.Equals("SteamStore", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(offer.StoreProductType, "app", StringComparison.OrdinalIgnoreCase)
-            && uint.TryParse(offer.StoreProductId, out _)
-                ? offer.StoreProductId
-                : curatedSteamAppId;
+        var steamAppId = offer.SteamAppId ?? curatedSteamAppId;
 
         // Steam's library hero is a high-resolution banner. A header.jpg is only 460 px wide,
         // so it is deliberately not enlarged across the featured panel.
@@ -40,8 +36,10 @@ public static class OfferArtworkResolver
 
     public static IReadOnlyList<string> GetCoverSources(GameOffer offer, string? curatedSteamAppId = null)
     {
-        var sources = new List<string>(4);
+        var sources = new List<string>(5);
 
+        // the portrait art Steam lists for a game that is not out yet (its library_600x900 does not exist until the release)
+        Add(offer.CoverImageUrl);
         if (offer.Provider.Equals("SteamStore", StringComparison.OrdinalIgnoreCase)
             && string.Equals(offer.StoreProductType, "app", StringComparison.OrdinalIgnoreCase)
             && uint.TryParse(offer.StoreProductId, out _))

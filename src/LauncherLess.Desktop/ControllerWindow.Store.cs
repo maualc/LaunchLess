@@ -865,10 +865,7 @@ public sealed partial class ControllerWindow
     private OfferArtworkImage StoreOfferImage(ControllerStoreItem item, int width, Stretch stretch)
     {
         var offer = item.Offer;
-        var curatedAppId = offer.Provider.Equals("SteamStore", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(offer.StoreProductType, "app", StringComparison.OrdinalIgnoreCase)
-                ? offer.StoreProductId
-                : _storePopularity.Find(offer)?.SteamAppId;
+        var curatedAppId = offer.SteamAppId ?? _storePopularity.Find(offer)?.SteamAppId;
         var image = new OfferArtworkImage
         {
             SourceConverter = _images,

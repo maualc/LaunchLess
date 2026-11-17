@@ -710,7 +710,8 @@ internal static partial class Program
         {
             new SteamStoreOffersProvider(),
             new EpicStoreOffersProvider(),
-            new EpicPromotionsOffersProvider()
+            new EpicPromotionsOffersProvider(),
+            new SteamComingSoonOffersProvider()
         };
         try
         {
@@ -721,6 +722,8 @@ internal static partial class Program
                     var store = provider.Provider.StartsWith("Steam", StringComparison.Ordinal) ? "steam" : "epic";
                     var batch = await provider.FetchAsync(new GameOffersRequest("ES", new HashSet<string>([store]), null, 1));
                     Console.WriteLine($"{provider.Provider}: {batch.State}, {batch.Offers.Count} ofertas, completo={batch.IsComplete}, cursor={batch.NextCursor ?? "ninguno"}.");
+                    if (batch.Offers.FirstOrDefault(offer => offer.CoverImageUrl is not null) is { } sample)
+                        Console.WriteLine($"  {batch.Offers.Count(offer => offer.CoverImageUrl is not null)} con carátula; ejemplo {sample.Title}: {sample.CoverImageUrl} | {sample.HeroImageUrl} | {sample.ImageUrl}");
                 }
                 catch (OfferApiException error)
                 {
