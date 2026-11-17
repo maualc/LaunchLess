@@ -421,22 +421,61 @@ internal sealed class StartupProfileWindow : Window
         };
         preparing.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         layer.Children.Add(preparing);
-        var spinner = new System.Windows.Shapes.Path
-        {
-            Data = Geometry.Parse("M 16,2 A 14,14 0 1 1 2,16"), StrokeThickness = 3,
-            Width = 64, Height = 64, Stretch = Stretch.Uniform,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 70), RenderTransformOrigin = new Point(.5, .5)
-        };
-        spinner.SetResourceReference(Shape.StrokeProperty, "TextBrush");
+        var spinner = CreateLoadingSpinner(motion);
         AutomationProperties.SetName(spinner, LocalizationService.TranslateKey("StartupPreparing"));
         layer.Children.Add(spinner);
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render, _lifetime.Token);
+    }
+
+    // A faint ring with a comet that fades out behind its head: overlapping round-capped arcs stack their opacity, so the tail
+    // dissolves with no visible seams, and the turn is one linear rotation (animated by the render thread, so it stays fluid
+    // while the UI thread is busy loading the desktop).
+    private static FrameworkElement CreateLoadingSpinner(bool motion)
+    {
+        const double size = 64, radius = 26, sweep = 250, arcs = 10;
+        var surface = new Canvas
+        {
+            Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 0, 70), RenderTransformOrigin = new Point(.5, .5)
+        };
+        RenderOptions.SetEdgeMode(surface, EdgeMode.Unspecified);
+        var track = new System.Windows.Shapes.Ellipse
+        {
+            Width = radius * 2, Height = radius * 2, StrokeThickness = 3, Opacity = .14
+        };
+        track.SetResourceReference(Shape.StrokeProperty, "TextBrush");
+        Canvas.SetLeft(track, size / 2 - radius); Canvas.SetTop(track, size / 2 - radius);
+        surface.Children.Add(track);
+        static Point OnRing(double degrees)
+        {
+            var radians = (degrees - 90) * Math.PI / 180;
+            return new Point(size / 2 + radius * Math.Cos(radians), size / 2 + radius * Math.Sin(radians));
+        }
+        for (var index = 0; index < arcs; index++)
+        {
+            var from = sweep * index / arcs;
+            var geometry = new StreamGeometry();
+            using (var context = geometry.Open())
+            {
+                context.BeginFigure(OnRing(from), false, false);
+                context.ArcTo(OnRing(sweep), new Size(radius, radius), 0, sweep - from > 180, SweepDirection.Clockwise, true, false);
+            }
+            geometry.Freeze();
+            var arc = new System.Windows.Shapes.Path
+            {
+                Data = geometry, StrokeThickness = 3, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, Opacity = .24
+            };
+            arc.SetResourceReference(Shape.StrokeProperty, "TextBrush");
+            surface.Children.Add(arc);
+        }
         if (motion)
         {
-            var rotation = new RotateTransform(); spinner.RenderTransform = rotation;
-            rotation.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(900)) { RepeatBehavior = RepeatBehavior.Forever });
+            var rotation = new RotateTransform(); surface.RenderTransform = rotation;
+            var turn = new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(1100)) { RepeatBehavior = RepeatBehavior.Forever };
+            Timeline.SetDesiredFrameRate(turn, 60);
+            rotation.BeginAnimation(RotateTransform.AngleProperty, turn);
         }
-        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render, _lifetime.Token);
+        return surface;
     }
 
     private void ResetSelection()
