@@ -48,6 +48,8 @@ public sealed partial class ControllerWindow
     // The home shows its first shelves and keeps the rest here until the focus gets close to them (see StoreShelvesAhead).
     private readonly List<StoreShelfPlan> _storePendingShelves = [];
     private const int StoreShelvesAhead = 4;
+    // the cards a shelf lays out when it appears; the next batch comes when the focus reaches the middle of the last one
+    private const int StoreShelfCardsPerBatch = 8;
     private sealed record StoreShelfPlan(string Title, IReadOnlyList<ControllerStoreItem> Items, ControllerStoreCategory Category, string? StoreFilter);
     private readonly Dictionary<OfferArtworkImage, EventHandler> _storeImageLoadedHandlers = [];
     private readonly Dictionary<OfferArtworkImage, EventHandler> _storeImageExhaustedHandlers = [];
@@ -553,7 +555,7 @@ public sealed partial class ControllerWindow
         if (_storePreviewItem is null) _storePreviewItem = items[0];
         void AppendCards()
         {
-            foreach (var item in items.Skip(context.Cards.Count).Take(14))
+            foreach (var item in items.Skip(context.Cards.Count).Take(StoreShelfCardsPerBatch))
             {
                 var card = CreateControllerStoreCard(item, cardWidth);
                 card.Height = cardHeight;
@@ -569,9 +571,10 @@ public sealed partial class ControllerWindow
             }
         }
         context.LoadMore = AppendCards;
-        scroller.ScrollChanged += (_, _) =>
+        scroller.ScrollChanged += (_, e) =>
         {
-            if (scroller.ScrollableWidth > 0 && scroller.HorizontalOffset >= scroller.ScrollableWidth - cardWidth * 3)
+            // scrolled (not just laid out) as far as the middle of the cards loaded
+            if (e.HorizontalChange > 0 && scroller.HorizontalOffset / (cardWidth + 14) >= context.Cards.Count - StoreShelfCardsPerBatch / 2 - 1)
                 AppendCards();
         };
         AppendCards();
@@ -829,7 +832,7 @@ public sealed partial class ControllerWindow
     private void FocusControllerStoreCarouselCard(StoreCarouselContext context, Button selected)
     {
         context.SelectedIndex = Math.Max(0, context.Cards.IndexOf(selected));
-        if (context.SelectedIndex >= context.Cards.Count - 5) context.LoadMore?.Invoke();
+        if (context.SelectedIndex >= context.Cards.Count - StoreShelfCardsPerBatch / 2) context.LoadMore?.Invoke();
         // the shelf that comes in view when the focus goes down one row
         if (_storePendingShelves.Count > 0)
             AddPendingControllerStoreShelves(_storeCarouselRows.IndexOf(context) + StoreShelvesAhead);

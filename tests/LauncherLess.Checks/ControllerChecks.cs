@@ -239,6 +239,9 @@ internal static partial class Program
             var rows = ((System.Collections.IEnumerable)typeof(ControllerWindow).GetField("_storeCarouselRows", flags)!.GetValue(window)!).Cast<object>().ToArray();
             List<System.Windows.Controls.Button> RowCards(object row) => (List<System.Windows.Controls.Button>)row.GetType().GetProperty("Cards")!.GetValue(row)!;
             Check(rows.Length > 1, "Las ofertas siguen disponibles en las categorías restantes");
+            // (the focus handler the cards run when they take the keyboard focus)
+            var focusCard = typeof(ControllerWindow).GetMethod("FocusControllerStoreCarouselCard", flags)!;
+            void FocusCardIn(object row, System.Windows.Controls.Button card) => focusCard.Invoke(window, [row, card]);
             {
                 // the home lays out its first four shelves and brings one more each time the focus goes down a row
                 var pendingShelves = (System.Collections.IList)typeof(ControllerWindow).GetField("_storePendingShelves", flags)!.GetValue(window)!;
@@ -249,9 +252,7 @@ internal static partial class Program
                 for (var extra = 0; extra < 4; extra++)
                     pendingShelves.Add(Activator.CreateInstance(planType, $"Pending {extra}", planItems, ControllerStoreCategory.All, $"Pending store {extra}")!);
                 var baseRows = liveRows.Count;
-                // (the focus handler the cards run when they take the keyboard focus)
-                var focusCard = typeof(ControllerWindow).GetMethod("FocusControllerStoreCarouselCard", flags)!;
-                void FocusRow(int index) => focusCard.Invoke(window, [rows[index], RowCards(rows[index])[0]]);
+                void FocusRow(int index) => FocusCardIn(rows[index], RowCards(rows[index])[0]);
                 window.UpdateLayout();
                 FocusRow(0);
                 Check(liveRows.Count == Math.Max(baseRows, 4), $"Con el foco en la primera fila hay cuatro filas montadas ({liveRows.Count})");
@@ -263,11 +264,20 @@ internal static partial class Program
                 window.UpdateLayout();
                 rows = ((System.Collections.IEnumerable)typeof(ControllerWindow).GetField("_storeCarouselRows", flags)!.GetValue(window)!).Cast<object>().ToArray();
             }
-            var longRow = rows.First(row => RowCards(row).Count == 14);
-            RowCards(longRow)[9].Focus();
-            Check(RowCards(longRow).Count == 28, "El carrusel añade ofertas al acercarse al final sin necesitar Ver todas");
-            RowCards(longRow)[23].Focus();
-            Check(RowCards(longRow).Count == 29, "El carrusel permite alcanzar todas las ofertas de la categoría");
+            // a shelf starts with eight offers and adds the next eight when the focus reaches the middle of the ones loaded
+            var longRow = rows.First(row => RowCards(row).Count == 8);
+            FocusCardIn(longRow, RowCards(longRow)[3]);
+            Check(RowCards(longRow).Count == 8, "Antes de la mitad de las ocho cargadas el carrusel no añade ofertas");
+            FocusCardIn(longRow, RowCards(longRow)[4]);
+            Check(RowCards(longRow).Count == 16, $"Al llegar a la mitad de las ocho cargadas el carrusel añade las ocho siguientes ({RowCards(longRow).Count})");
+            FocusCardIn(longRow, RowCards(longRow)[11]);
+            Check(RowCards(longRow).Count == 16, "Antes de la mitad del segundo bloque no se añade el tercero");
+            for (var previous = 0; RowCards(longRow).Count != previous;)
+            {
+                previous = RowCards(longRow).Count;
+                FocusCardIn(longRow, RowCards(longRow)[^1]);
+            }
+            Check(RowCards(longRow).Count > 16, "El carrusel permite alcanzar todas las ofertas de la categoría");
             RowCards(rows[0])[0].Focus();
             navigateStore.Invoke(window, [ControllerAction.Down]);
             Check(RowCards(rows[1])[0].IsKeyboardFocused, "Abajo navega directamente al siguiente carrusel");
