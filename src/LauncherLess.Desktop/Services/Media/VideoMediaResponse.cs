@@ -54,7 +54,7 @@ public sealed class VideoMediaResponse : IDisposable
     public string ReasonPhrase { get; }
     public string Headers { get; }
 
-    public static VideoMediaResponse Create(string path, string mimeType, string method, string? rangeHeader, Action<Stream>? opened = null)
+    public static VideoMediaResponse Create(string path, string mimeType, string method, string? rangeHeader, Action<Stream>? opened = null, Action<Stream>? closed = null)
     {
         if (method is not ("GET" or "HEAD"))
             return new VideoMediaResponse(null, 405, "Method Not Allowed", "Allow: GET, HEAD\r\nCache-Control: no-store\r\nContent-Length: 0\r\n");
@@ -81,7 +81,7 @@ public sealed class VideoMediaResponse : IDisposable
         if (method == "HEAD") return new VideoMediaResponse(null, statusCode, statusCode == 206 ? "Partial Content" : "OK", headers.ToString());
         var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
             128 * 1024, FileOptions.Asynchronous | FileOptions.RandomAccess);
-        var limited = new VideoRangeReadStream(source, selectedRange.Start, selectedRange.Length);
+        var limited = new VideoRangeReadStream(source, selectedRange.Start, selectedRange.Length, closed);
         opened?.Invoke(limited);
         return new VideoMediaResponse(limited, statusCode, statusCode == 206 ? "Partial Content" : "OK", headers.ToString());
     }
@@ -101,14 +101,16 @@ internal sealed class VideoRangeReadStream : Stream
     private readonly Stream _source;
     private readonly long _start;
     private readonly long _length;
+    private readonly Action<Stream>? _closed;
     private long _position;
     private bool _disposed;
 
-    public VideoRangeReadStream(Stream source, long start, long length)
+    public VideoRangeReadStream(Stream source, long start, long length, Action<Stream>? closed = null)
     {
         _source = source ?? throw new ArgumentNullException(nameof(source));
         _start = start;
         _length = length;
+        _closed = closed;
     }
 
     public override bool CanRead => !_disposed && _source.CanRead;
@@ -184,8 +186,16 @@ internal sealed class VideoRangeReadStream : Stream
 
     protected override void Dispose(bool disposing)
     {
-        if (!_disposed && disposing) _source.Dispose();
-        _disposed = true;
+        if (!_disposed && disposing)
+        {
+            _disposed = true;
+            _source.Dispose();
+            _closed?.Invoke(this);
+        }
+        else
+        {
+            _disposed = true;
+        }
         base.Dispose(disposing);
     }
 }

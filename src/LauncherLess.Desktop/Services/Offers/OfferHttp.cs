@@ -14,7 +14,12 @@ internal static class OfferHttp
 
     public static HttpClient CreateClient(string userAgent)
     {
-        var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            AutomaticDecompression = DecompressionMethods.All
+        };
+        var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         client.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         return client;
@@ -43,50 +48,84 @@ internal static class OfferHttp
         for (var attempt = 0; attempt < 3; attempt++)
         {
             totalTimeout.Token.ThrowIfCancellationRequested();
-            using var request = new HttpRequestMessage(method, uri);
-            if (json is not null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
-            if (!string.IsNullOrWhiteSpace(apiKey)) request.Headers.TryAddWithoutValidation("ITAD-API-Key", apiKey);
-            if (extraHeaders is not null) foreach (var (name, value) in extraHeaders) request.Headers.TryAddWithoutValidation(name, value);
+            TimeSpan? retryDelay = null;
+            var retryFailure = OfferApiFailure.Service;
+            var currentUri = uri;
+            var currentMethod = method;
+            var currentJson = json;
 
             using var attemptDeadline = new CancellationTokenSource(RequestTimeout, timeProvider);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(totalTimeout.Token, attemptDeadline.Token);
-            HttpResponseMessage response;
-            try
-            {
-                response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
-            {
-                if (totalTimeout.IsCancellationRequested)
-                    throw new OfferApiException(OfferApiFailure.Service, "La consulta de ofertas superó el límite total de 60 segundos.", error);
-                if (attempt == 2) throw new OfferApiException(OfferApiFailure.Service, "El proveedor de ofertas tardó demasiado en responder.", error);
-                await DelayBeforeRetryAsync(RetryDelay(attempt, null, timeProvider.GetUtcNow()), totalTimeout.Token, cancellationToken, delayAsync).ConfigureAwait(false);
-                continue;
-            }
-            catch (HttpRequestException error)
-            {
-                if (attempt == 2) throw new OfferApiException(OfferApiFailure.Service, "No se pudo conectar con el proveedor de ofertas.", error);
-                await DelayBeforeRetryAsync(RetryDelay(attempt, null, timeProvider.GetUtcNow()), totalTimeout.Token, cancellationToken, delayAsync).ConfigureAwait(false);
-                continue;
-            }
+            var shouldRetryAttempt = false;
 
-            TimeSpan? retryDelay = null;
-            var retryFailure = OfferApiFailure.Service;
-            using (response)
+            for (var redirectCount = 0; redirectCount <= 5; redirectCount++)
             {
-                if ((response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500) && attempt < 2)
+                using var request = new HttpRequestMessage(currentMethod, currentUri);
+                if (currentJson is not null) request.Content = new StringContent(currentJson, Encoding.UTF8, "application/json");
+                var sameSecureOrigin = currentUri.Scheme == Uri.UriSchemeHttps
+                    && string.Equals(currentUri.Host, uri.Host, StringComparison.OrdinalIgnoreCase)
+                    && currentUri.Port == uri.Port;
+                if (sameSecureOrigin)
                 {
-                    var delay = RetryDelay(attempt, response.Headers.RetryAfter, timeProvider.GetUtcNow());
-                    if (delay > MaximumRetryDelay)
-                        throw new OfferApiException(response.StatusCode == HttpStatusCode.TooManyRequests ? OfferApiFailure.RateLimited : OfferApiFailure.Service,
-                            "El proveedor solicita esperar más de 30 segundos. Se volverá a consultar en la próxima actualización.");
-                    retryDelay = delay;
-                    retryFailure = response.StatusCode == HttpStatusCode.TooManyRequests ? OfferApiFailure.RateLimited : OfferApiFailure.Service;
+                    if (!string.IsNullOrWhiteSpace(apiKey)) request.Headers.TryAddWithoutValidation("ITAD-API-Key", apiKey);
+                    if (extraHeaders is not null) foreach (var (name, value) in extraHeaders) request.Headers.TryAddWithoutValidation(name, value);
                 }
-                else if (response.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.Created))
-                    throw Classify(response.StatusCode);
-                else
+
+                HttpResponseMessage response;
+                try
                 {
+                    response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
+                {
+                    if (totalTimeout.IsCancellationRequested)
+                        throw new OfferApiException(OfferApiFailure.Service, "La consulta de ofertas superó el límite total de 60 segundos.", error);
+                    if (attempt == 2) throw new OfferApiException(OfferApiFailure.Service, "El proveedor de ofertas tardó demasiado en responder.", error);
+                    retryDelay = RetryDelay(attempt, null, timeProvider.GetUtcNow());
+                    shouldRetryAttempt = true;
+                    break;
+                }
+                catch (HttpRequestException error)
+                {
+                    if (attempt == 2) throw new OfferApiException(OfferApiFailure.Service, "No se pudo conectar con el proveedor de ofertas.", error);
+                    retryDelay = RetryDelay(attempt, null, timeProvider.GetUtcNow());
+                    shouldRetryAttempt = true;
+                    break;
+                }
+
+                using (response)
+                {
+                    if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Redirect
+                        or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
+                    {
+                        if (redirectCount == 5 || response.Headers.Location is not { } location
+                            || !Uri.TryCreate(currentUri, location, out var nextUri)
+                            || nextUri.Scheme != Uri.UriSchemeHttps)
+                            throw new OfferApiException(OfferApiFailure.Protocol, "El proveedor devolvió una redirección no válida o insegura.");
+                        if (response.StatusCode == HttpStatusCode.SeeOther
+                            || (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Redirect && currentMethod == HttpMethod.Post))
+                        {
+                            currentMethod = HttpMethod.Get;
+                            currentJson = null;
+                        }
+                        currentUri = nextUri;
+                        continue;
+                    }
+
+                    if ((response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500) && attempt < 2)
+                    {
+                        var delay = RetryDelay(attempt, response.Headers.RetryAfter, timeProvider.GetUtcNow());
+                        if (delay > MaximumRetryDelay)
+                            throw new OfferApiException(response.StatusCode == HttpStatusCode.TooManyRequests ? OfferApiFailure.RateLimited : OfferApiFailure.Service,
+                                "El proveedor solicita esperar más de 30 segundos. Se volverá a consultar en la próxima actualización.");
+                        retryDelay = delay;
+                        retryFailure = response.StatusCode == HttpStatusCode.TooManyRequests ? OfferApiFailure.RateLimited : OfferApiFailure.Service;
+                        shouldRetryAttempt = true;
+                        break;
+                    }
+                    if (response.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.Created))
+                        throw Classify(response.StatusCode);
+
                     try
                     {
                         var body = await ReadBoundedAsync(response.Content, timeout.Token).ConfigureAwait(false);
@@ -106,7 +145,7 @@ internal static class OfferHttp
             }
 
             // Dispose the response before waiting, so pooled connections are not held during backoff.
-            if (attempt == 2)
+            if (!shouldRetryAttempt || attempt == 2)
                 throw new OfferApiException(retryFailure, "El proveedor de ofertas no respondió tras varios intentos.");
             await DelayBeforeRetryAsync(retryDelay ?? TimeSpan.Zero, totalTimeout.Token, cancellationToken, delayAsync).ConfigureAwait(false);
         }

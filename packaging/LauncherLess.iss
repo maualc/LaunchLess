@@ -40,6 +40,9 @@ RestartApplications=no
 [Tasks]
 Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; GroupDescription: "Accesos directos:"; Flags: unchecked
 
+[InstallDelete]
+Type: files; Name: "{app}\engines\sources\*.zip"
+
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\src\LauncherLess.Desktop\Assets\Brand\launcherless.ico"; DestDir: "{app}"; Flags: ignoreversion

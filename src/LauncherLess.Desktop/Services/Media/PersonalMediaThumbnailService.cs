@@ -32,8 +32,27 @@ public sealed class PersonalMediaThumbnailService
             { return null; }
         }
         if (asset.Kind == GameMediaKind.PersonalClip)
-            return await Task.Run(() => GetShellThumbnail(asset.LocalPath, maximumDimension), ct);
+            return await RunShellThumbnailOnStaAsync(asset.LocalPath, maximumDimension, ct);
         return null;
+    }
+
+    private static Task<BitmapSource?> RunShellThumbnailOnStaAsync(string path, int maximumDimension, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var completion = new TaskCompletionSource<BitmapSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            if (ct.IsCancellationRequested) { completion.TrySetCanceled(ct); return; }
+            try { completion.TrySetResult(GetShellThumbnail(path, maximumDimension)); }
+            catch (Exception error) { completion.TrySetException(error); }
+        })
+        {
+            IsBackground = true,
+            Name = "LauncherLess-ShellThumbnail"
+        };
+        if (OperatingSystem.IsWindows()) thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return completion.Task.WaitAsync(ct);
     }
 
     // The picture is decoded while the file is open: a delayed decoder keeps reading from a stream that is already closed, and

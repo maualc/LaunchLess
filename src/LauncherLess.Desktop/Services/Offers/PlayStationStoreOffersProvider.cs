@@ -121,6 +121,11 @@ public static class PlayStationOfferParsing
 
     private static string CurrencyOf(string country)
     {
+        switch (country.ToUpperInvariant())
+        {
+            case "AR" or "BO" or "CL" or "CO" or "CR" or "DO" or "EC" or "GT" or "HN" or "MX" or "NI" or "PA" or "PE" or "PY" or "SV" or "UY":
+                return "USD";
+        }
         try { return new System.Globalization.RegionInfo(country).ISOCurrencySymbol; }
         catch (ArgumentException) { return "USD"; }
     }

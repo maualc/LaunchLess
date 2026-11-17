@@ -61,9 +61,15 @@ public sealed class SteamComingSoonOffersProvider : IGameOffersProvider, IDispos
         if (offers.Count == 0) return offers;
         try
         {
+            var appIds = offers
+                .Select(offer => long.TryParse(offer.StoreProductId, NumberStyles.None, CultureInfo.InvariantCulture, out var appId) && appId > 0 ? (long?)appId : null)
+                .Where(appId => appId.HasValue)
+                .Select(appId => new { appid = appId!.Value })
+                .ToArray();
+            if (appIds.Length == 0) return offers;
             var input = JsonSerializer.Serialize(new
             {
-                ids = offers.Select(offer => new { appid = long.Parse(offer.StoreProductId!, CultureInfo.InvariantCulture) }).ToArray(),
+                ids = appIds,
                 context = new { language = "english", country_code = country },
                 data_request = new { include_assets = true }
             });
@@ -143,8 +149,10 @@ public sealed class SteamComingSoonOffersProvider : IGameOffersProvider, IDispos
 
         var released = ReadText(row.SelectSingleNode(".//*[contains(concat(' ',normalize-space(@class),' '),' search_released ')]"));
         DateTimeOffset? releaseDate = TryParseReleaseDate(released, out var date) ? date : null;
-        // a row that already carries a price is out already
-        if (row.SelectSingleNode(".//*[@data-price-final]") is { } priced
+        if (releaseDate.HasValue && releaseDate.Value.Date <= observedAt.UtcDateTime.Date) return false;
+        // a row that already carries a price is out already unless its exact release date is strictly in the future (pre-order)
+        var hasConfirmedFutureRelease = releaseDate.HasValue && releaseDate.Value.Date > observedAt.UtcDateTime.Date;
+        if (!hasConfirmedFutureRelease && row.SelectSingleNode(".//*[@data-price-final]") is { } priced
             && long.TryParse(priced.GetAttributeValue("data-price-final", ""), NumberStyles.None, CultureInfo.InvariantCulture, out var minor) && minor > 0) return false;
 
         var imageNode = row.SelectSingleNode(".//*[contains(concat(' ',normalize-space(@class),' '),' search_capsule ')]//img");

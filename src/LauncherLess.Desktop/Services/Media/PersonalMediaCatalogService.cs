@@ -157,9 +157,17 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
         }
     }
 
-    internal void NotifyWatcherChanged(long folderId) => QueueScan(folderId, TimeSpan.FromMilliseconds(700));
+    internal void NotifyWatcherChanged(long folderId)
+    {
+        lock (_watchLock) _partialScanRetries.Remove(folderId);
+        QueueScan(folderId, TimeSpan.FromMilliseconds(700));
+    }
 
-    internal void NotifyWatcherOverflowed(long folderId) => QueueScan(folderId, TimeSpan.Zero);
+    internal void NotifyWatcherOverflowed(long folderId)
+    {
+        lock (_watchLock) _partialScanRetries.Remove(folderId);
+        QueueScan(folderId, TimeSpan.Zero);
+    }
 
     private void QueueScan(long folderId, TimeSpan delay)
     {
@@ -251,7 +259,13 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
                                 var info = new FileInfo(path);
                                 var initialLength = info.Length;
                                 var initialWrite = info.LastWriteTimeUtc;
-                                if (initialLength <= 0 || initialWrite > DateTime.UtcNow.AddSeconds(-2)) { complete = false; continue; }
+                                var nowUtc = DateTime.UtcNow;
+                                if (initialWrite > nowUtc.AddSeconds(-2)) { complete = false; continue; }
+                                if (initialLength <= 0)
+                                {
+                                    if (initialWrite > nowUtc.AddMinutes(-1)) complete = false;
+                                    continue;
+                                }
                                 var meta = await InspectFileAsync(path, kind.Value, ct);
                                 if (meta is null) continue;
                                 info.Refresh();
@@ -326,6 +340,9 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
         IReadOnlyDictionary<string, PersonalMediaGameOption[]> titles, IReadOnlyDictionary<string, PersonalMediaGameOption[]> steamApps)
     {
         var segments = Path.GetRelativePath(root, path).Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        if (Path.GetFileName(Path.TrimEndingDirectorySeparator(root)).Equals("remote", StringComparison.OrdinalIgnoreCase)
+            && segments.Length >= 2 && steamApps.TryGetValue(segments[0], out var rootMatches) && rootMatches.Length == 1)
+            return (rootMatches[0].Id, rootMatches[0].Id, rootMatches[0].SteamCopyId);
         for (var index = 0; index + 1 < segments.Length; index++)
         {
             if (!segments[index].Equals("remote", StringComparison.OrdinalIgnoreCase) || !steamApps.TryGetValue(segments[index + 1], out var matches)) continue;

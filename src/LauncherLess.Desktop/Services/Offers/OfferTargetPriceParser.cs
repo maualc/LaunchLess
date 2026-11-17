@@ -5,13 +5,16 @@ namespace LauncherLess.Desktop.Services.Offers;
 
 internal static class OfferTargetPriceParser
 {
+    private const NumberStyles AllowedPriceStyles =
+        NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+
     public static bool TryParse(string text, OfferMoney currencyReference, CultureInfo culture,
         out OfferMoney? target, out string errorMessage)
     {
         target = null;
         errorMessage = "";
-        if (!decimal.TryParse(text.Trim(), NumberStyles.Number, culture, out var amount)
-            && !decimal.TryParse(text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out amount))
+        if (!decimal.TryParse(text.Trim(), AllowedPriceStyles, culture, out var amount)
+            && !decimal.TryParse(text.Trim(), AllowedPriceStyles, CultureInfo.InvariantCulture, out amount))
         {
             errorMessage = "Escribe un precio válido con los decimales de esta moneda.";
             return false;

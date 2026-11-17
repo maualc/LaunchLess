@@ -26,13 +26,7 @@ public sealed class NewsImageCache : IDisposable
     {
         _folder = folder;
         if (client is not null) { _client = client; return; }
-        _client = new HttpClient(new HttpClientHandler
-        {
-            AllowAutoRedirect = false,
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
-            UseCookies = false
-        }) { Timeout = Timeout.InfiniteTimeSpan };
-        _client.DefaultRequestHeaders.UserAgent.ParseAdd("LauncherLess/1.0 (+news pictures)");
+        _client = NewsHttp.CreateSafeClient("LauncherLess/1.0 (+news pictures)");
         _ownsClient = true;
     }
 
@@ -93,9 +87,10 @@ public sealed class NewsImageCache : IDisposable
             using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             if ((int)response.StatusCode is >= 300 and < 400)
             {
-                if (response.Headers.Location is null) return null;
+                if (redirects == 3 || response.Headers.Location is null) return null;
                 var next = response.Headers.Location.IsAbsoluteUri ? response.Headers.Location : new Uri(uri, response.Headers.Location);
-                if (!NewsFeedService.TryValidateFeedUrl(next.AbsoluteUri, out var validated)) return null;
+                if (!NewsFeedService.TryValidateFeedUrl(next.AbsoluteUri, out var validated)
+                    || !NewsHttp.AllowRedirectScheme(uri, validated)) return null;
                 uri = validated;
                 continue;
             }

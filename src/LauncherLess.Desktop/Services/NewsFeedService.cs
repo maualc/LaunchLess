@@ -41,12 +41,7 @@ public sealed class NewsFeedService : IDisposable
             return;
         }
 
-        _client = new HttpClient(new HttpClientHandler
-        {
-            AllowAutoRedirect = false,
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli
-        }) { Timeout = Timeout.InfiniteTimeSpan };
-        _client.DefaultRequestHeaders.UserAgent.ParseAdd("LauncherLess/1.0 (+RSS reader)");
+        _client = NewsHttp.CreateSafeClient("LauncherLess/1.0 (+RSS reader)");
         _ownsClient = true;
     }
 
@@ -61,7 +56,9 @@ public sealed class NewsFeedService : IDisposable
         if (urls.Length > MaximumFeeds)
             throw new InvalidOperationException(LocalizationService.TranslateKey("NewsFeedLimit"));
         if (urls.Any(url => url.Length > MaximumFeedUrlLength || !TryValidateFeedUrl(url, out _)))
-            throw new InvalidOperationException(LocalizationService.TranslateKey("NewsFeedInvalid"));
+            throw new InvalidOperationException(LocalizationService.TranslateKey("NewsFeedLimit") != "" && urls.Length > MaximumFeeds
+                ? LocalizationService.TranslateKey("NewsFeedLimit")
+                : LocalizationService.TranslateKey("NewsFeedInvalid"));
         return urls;
     }
 
@@ -70,8 +67,7 @@ public sealed class NewsFeedService : IDisposable
         uri = null!;
         if (string.IsNullOrWhiteSpace(value) || value.Length > MaximumFeedUrlLength
             || !Uri.TryCreate(value.Trim(), UriKind.Absolute, out var parsed)
-            || parsed.Scheme is not ("http" or "https") || string.IsNullOrWhiteSpace(parsed.Host)
-            || !string.IsNullOrEmpty(parsed.UserInfo) || !string.IsNullOrEmpty(parsed.Fragment)) return false;
+            || !NewsHttp.IsSafePublicUri(parsed)) return false;
         uri = parsed;
         return true;
     }
@@ -324,7 +320,9 @@ public sealed class NewsFeedService : IDisposable
             {
                 if (redirects == 3 || response.Headers.Location is null) throw new HttpRequestException("Too many redirects.");
                 var next = response.Headers.Location.IsAbsoluteUri ? response.Headers.Location : new Uri(uri, response.Headers.Location);
-                if (!TryValidateFeedUrl(next.AbsoluteUri, out var validated) || !string.Equals(validated.IdnHost, uri.IdnHost, StringComparison.OrdinalIgnoreCase))
+                if (!TryValidateFeedUrl(next.AbsoluteUri, out var validated)
+                    || !NewsHttp.AllowRedirectScheme(uri, validated)
+                    || !string.Equals(validated.IdnHost, uri.IdnHost, StringComparison.OrdinalIgnoreCase))
                     throw new HttpRequestException("The feed redirect is not trusted.");
                 uri = validated;
                 continue;

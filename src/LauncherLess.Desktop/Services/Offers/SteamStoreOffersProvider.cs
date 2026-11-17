@@ -219,6 +219,11 @@ public sealed class SteamStoreOffersProvider : IGameOffersProvider, IDisposable
 
     private static string ResolveCurrency(string country, out int fractionDigits)
     {
+        if (country.ToUpperInvariant() is "AR" or "TR")
+        {
+            fractionDigits = 2;
+            return "USD";
+        }
         try
         {
             var region = new RegionInfo(country);

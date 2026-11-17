@@ -151,24 +151,20 @@ public sealed class MediaFileStore
         try
         {
             EnsureSafeDirectory(_root); EnsureSafeDirectory(_originals); EnsureSafeDirectory(_temporary); EnsureSafeDirectory(_thumbnails);
+            if (asset.StorageKind == MediaStorageKind.Managed
+                && asset.ContentHash is { Length: 64 } managedHash
+                && managedHash.All(Uri.IsHexDigit)
+                && File.Exists(asset.LocalPath)
+                && (File.GetAttributes(asset.LocalPath) & FileAttributes.ReparsePoint) == 0)
+            {
+                var fastPath = Path.Combine(_thumbnails, managedHash.ToLowerInvariant() + "-" + maximumDimension + ".png");
+                if (TryValidateCachedThumbnail(fastPath, maximumDimension)) return fastPath;
+            }
             await using var source = new FileStream(asset.LocalPath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
             var info = MediaImageValidator.Validate(source, ct);
             var hash = Convert.ToHexString(await SHA256.HashDataAsync(source, ct)).ToLowerInvariant();
             var final = Path.Combine(_thumbnails, hash + "-" + maximumDimension + ".png");
-            if (File.Exists(final))
-            {
-                if ((File.GetAttributes(final) & FileAttributes.ReparsePoint) != 0) throw new InvalidDataException("La miniatura no puede ser un enlace.");
-                try
-                {
-                    using var cached = File.OpenRead(final);
-                    var decoder = BitmapDecoder.Create(cached, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
-                    var frame = decoder.Frames.FirstOrDefault();
-                    if (frame is not null && frame.PixelWidth > 0 && frame.PixelHeight > 0
-                        && frame.PixelWidth <= maximumDimension && frame.PixelHeight <= maximumDimension) return final;
-                }
-                catch (Exception error) when (error is IOException or NotSupportedException or System.IO.FileFormatException) { }
-                File.Delete(final);
-            }
+            if (TryValidateCachedThumbnail(final, maximumDimension)) return final;
             source.Position = 0;
             var image = new BitmapImage(); image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad;
             if (info.Width >= info.Height) image.DecodePixelWidth = maximumDimension; else image.DecodePixelHeight = maximumDimension;
@@ -191,6 +187,24 @@ public sealed class MediaFileStore
             if (staging is not null) { try { File.Delete(staging); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
             _gate.Release();
         }
+    }
+
+    private static bool TryValidateCachedThumbnail(string path, int maximumDimension)
+    {
+        if (!File.Exists(path)) return false;
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException("La miniatura no puede ser un enlace.");
+        try
+        {
+            using var cached = File.OpenRead(path);
+            var decoder = BitmapDecoder.Create(cached, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+            var frame = decoder.Frames.FirstOrDefault();
+            if (frame is not null && frame.PixelWidth > 0 && frame.PixelHeight > 0
+                && frame.PixelWidth <= maximumDimension && frame.PixelHeight <= maximumDimension) return true;
+        }
+        catch (Exception error) when (error is IOException or NotSupportedException or System.IO.FileFormatException) { }
+        try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        return false;
     }
 
     private async Task<MediaAsset> ImportLocalCoreAsync(string path, GameMediaKind kind, MediaStorageKind storageKind, CancellationToken ct)

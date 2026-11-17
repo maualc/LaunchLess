@@ -138,6 +138,11 @@ public sealed class PartnerCatalogOffersProvider : IGameOffersProvider, IDisposa
     private static bool TryCreateMoney(decimal amount, string currency, byte digits, out OfferMoney money)
     {
         var scale = digits switch { 0 => 1m, 3 => 1000m, _ => 100m };
+        if (amount < 0 || amount > long.MaxValue / scale)
+        {
+            money = null!;
+            return false;
+        }
         var minor = decimal.Round(amount * scale, 0, MidpointRounding.AwayFromZero);
         if (minor < 0 || minor > long.MaxValue)
         {
@@ -150,7 +155,7 @@ public sealed class PartnerCatalogOffersProvider : IGameOffersProvider, IDisposa
 
     private static byte CurrencyFractionDigits(string currency) => currency switch
     {
-        "KRW" or "JPY" or "CLP" or "VND" or "ISK" or "TRL" => 0,
+        "KRW" or "JPY" or "CLP" or "VND" or "ISK" => 0,
         "BHD" or "KWD" => 3,
         _ => 2
     };
