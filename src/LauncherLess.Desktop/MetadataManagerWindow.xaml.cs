@@ -46,6 +46,13 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
     public MetadataManagerWindow(LibraryStore store, GameMetadataService service, long? initialGameId = null, bool singleGame = false)
     {
         InitializeComponent();
+        var workArea = SystemParameters.WorkArea;
+        MaxWidth = Math.Max(1, workArea.Width);
+        MaxHeight = Math.Max(1, workArea.Height);
+        Width = Math.Min(Width, MaxWidth);
+        Height = Math.Min(Height, MaxHeight);
+        MinWidth = Math.Min(MinWidth, Width);
+        MinHeight = Math.Min(MinHeight, Height);
         _store = store;
         _service = service;
         RowsView = CollectionViewSource.GetDefaultView(Rows);
@@ -700,7 +707,7 @@ public partial class MetadataManagerWindow : Window, INotifyPropertyChanged
 public sealed class MetadataActionChoice(MetadataChangeAction action, string label)
 {
     public MetadataChangeAction Action { get; } = action;
-    public string Label { get; } = LocalizationService.Translate(label);
+    public string Label => LocalizationService.Translate(label);
     public static IReadOnlyList<MetadataActionChoice> Options { get; } =
     [
         new(MetadataChangeAction.Keep, "Conservar"),

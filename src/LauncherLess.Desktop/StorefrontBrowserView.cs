@@ -48,6 +48,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
     public bool ControllerToolbar => _toolbar;
     public bool KeyboardVisible => _keyboard.Visibility == Visibility.Visible;
     public string SelectedProvider => _current?.Store.Id ?? _selectedProvider;
+    internal bool AllowInactiveWindowInput { get; set; }
 
     public StorefrontBrowserView(StorefrontSessionManager sessions)
     {
@@ -517,7 +518,7 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
 
     public void HandleSample(ControllerSample sample)
     {
-        if (!_controller || !IsVisible || _disposed || Window.GetWindow(this) is not { IsActive: true } || Core is null) { ReleaseMouse(); return; }
+        if (!_controller || !IsVisible || _disposed || Window.GetWindow(this) is not { } hostWindow || (!hostWindow.IsActive && !AllowInactiveWindowInput) || Core is null) { ReleaseMouse(); return; }
         var now = DateTime.UtcNow; var seconds = _sampleUtc == default ? .032 : Math.Clamp((now - _sampleUtc).TotalSeconds, .001, .08); _sampleUtc = now;
         if (!KeyboardVisible && sample.LeftTrigger > 16000 && !_leftTrigger) SwitchStore(-1);
         if (!KeyboardVisible && sample.RightTrigger > 16000 && !_rightTrigger) SwitchStore(1);

@@ -33,7 +33,10 @@ internal static class DesktopAccessibilityService
         var settings = RootSettings.GetValue(root, window =>
         {
             var created = new Settings();
-            window.LayoutUpdated += (_, _) => ScheduleNewElements(window, created);
+            EventHandler? handler = null;
+            handler = (_, _) => ScheduleNewElements(window, created);
+            window.LayoutUpdated += handler;
+            window.Closed += (_, _) => window.LayoutUpdated -= handler;
             return created;
         });
         settings.TextScale = Math.Clamp(textScale, 75, 150);

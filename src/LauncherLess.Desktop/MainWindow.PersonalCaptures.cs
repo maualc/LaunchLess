@@ -19,6 +19,7 @@ public partial class MainWindow
     private PersonalCapturesView? _personalCapturesView;
     private TabItem? _personalCapturesTab;
     private Button? _personalCapturesNavigationButton;
+    private TextBlock? _personalCapturesNavigationLabel;
 
     private void InitializePersonalCaptures()
     {
@@ -93,10 +94,19 @@ public partial class MainWindow
         };
         Grid.SetColumn(label, 1); content.Children.Add(label);
         button.Content = content;
-        AutomationProperties.SetName(button, LocalizationService.Translate("Captures"));
-        ToolTipService.SetToolTip(button, LocalizationService.Translate("Captures"));
         sections.Children.Add(button);
         _personalCapturesNavigationButton = button;
+        _personalCapturesNavigationLabel = label;
+        RefreshDesktopCapturesNavigationLocalization();
+    }
+
+    private void RefreshDesktopCapturesNavigationLocalization()
+    {
+        if (_personalCapturesNavigationButton is null || _personalCapturesNavigationLabel is null) return;
+        var title = LocalizationService.Translate("Captures");
+        _personalCapturesNavigationLabel.Text = title;
+        AutomationProperties.SetName(_personalCapturesNavigationButton, title);
+        ToolTipService.SetToolTip(_personalCapturesNavigationButton, title);
     }
 
     private void PersonalCaptures_SelectionChanged(object sender, SelectionChangedEventArgs e)

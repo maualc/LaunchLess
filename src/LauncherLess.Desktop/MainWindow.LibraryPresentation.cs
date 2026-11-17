@@ -2,6 +2,7 @@ using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -30,14 +31,15 @@ public partial class MainWindow
             node = node is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
                 ? System.Windows.Media.VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
         }
-        var step = SystemParameters.WheelScrollLines < 0 ? scroll.ViewportHeight : 16d * SystemParameters.WheelScrollLines;
+        var wheelLines = SystemParameters.WheelScrollLines == 0 ? 3 : SystemParameters.WheelScrollLines;
+        var step = wheelLines < 0 ? scroll.ViewportHeight : 16d * wheelLines;
         scroll.ScrollToVerticalOffset(scroll.VerticalOffset - e.Delta / 120d * step);
         e.Handled = true;
     }
     private void InitializeLibraryPresentation()
     {
         _uninstaller = new GameUninstallService(_store, downloads: _viewModel.Downloads);
-        _viewModel.PropertyChanged += (_, e) =>
+        PropertyChangedEventHandler selectedGameScrollHandler = (_, e) =>
         {
             if (e.PropertyName != nameof(_viewModel.SelectedGame)) return;
             var id = _viewModel.SelectedGame?.Id;
@@ -51,16 +53,32 @@ public partial class MainWindow
                     SelectedGameScroll.ScrollToVerticalOffset(offset);
             }));
         };
-        Activated += async (_, _) => await CheckPendingInstallationAsync();
+        _viewModel.PropertyChanged += selectedGameScrollHandler;
+        EventHandler activatedHandler = async (_, _) =>
+        {
+            try { await CheckPendingInstallationAsync(); }
+            catch { }
+        };
+        Activated += activatedHandler;
+        Closed += (_, _) =>
+        {
+            _viewModel.PropertyChanged -= selectedGameScrollHandler;
+            Activated -= activatedHandler;
+        };
     }
     private async void SidebarGame_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: Game game } target) return;
         e.Handled = true;
-        var menu = await BuildGameContextMenuAsync(game);
-        if (_exitCancellation.IsCancellationRequested) return;
-        menu.PlacementTarget = target; menu.Placement = PlacementMode.MousePoint;
-        target.ContextMenu = menu; menu.IsOpen = true;
+        try
+        {
+            var menu = await BuildGameContextMenuAsync(game);
+            if (_exitCancellation.IsCancellationRequested) return;
+            menu.PlacementTarget = target; menu.Placement = PlacementMode.MousePoint;
+            target.ContextMenu = menu; menu.IsOpen = true;
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
     }
 
     private void LibraryCoverDownload_ToolTipOpening(object sender, ToolTipEventArgs e)
@@ -173,13 +191,18 @@ public partial class MainWindow
     private async void LibraryListGameMenu_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: Game game } target) return;
-        var menu = await BuildGameContextMenuAsync(game);
-        if (_exitCancellation.IsCancellationRequested) return;
-        menu.PlacementTarget = target;
-        menu.Placement = PlacementMode.Bottom;
-        target.ContextMenu = menu;
-        menu.IsOpen = true;
         e.Handled = true;
+        try
+        {
+            var menu = await BuildGameContextMenuAsync(game);
+            if (_exitCancellation.IsCancellationRequested) return;
+            menu.PlacementTarget = target;
+            menu.Placement = PlacementMode.Bottom;
+            target.ContextMenu = menu;
+            menu.IsOpen = true;
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error) { _viewModel.SetStatusMessage(LocalizationService.Translate(error.Message)); }
     }
 
     private async Task<ContextMenu> BuildGameContextMenuAsync(Game game)

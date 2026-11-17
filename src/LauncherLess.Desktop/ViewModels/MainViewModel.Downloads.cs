@@ -275,6 +275,12 @@ public sealed partial class MainViewModel
         DownloadStatus = "Se desconectó la autorización de descargas GOG; la biblioteca y las compras siguen conectadas.";
     }
 
+    public async Task DisconnectGogForStorefrontDisconnectAsync(CancellationToken ct = default)
+    {
+        await _downloads.DisconnectGogAsync(ct);
+        IsGogDownloadConnected = false;
+    }
+
     public Task<DownloadSizeEstimate> EstimateDownloadSizeAsync(GameCopy copy, string language, CancellationToken ct = default) =>
         _downloads.EstimateDownloadSizeAsync(copy, language, ct);
 

@@ -198,7 +198,7 @@ public sealed class PersonalCapturesView : UserControl
         try
         {
             await _catalog.InitializeAsync();
-            if (_gameChoices.Count == 0) await LoadGameChoicesAsync();
+            await LoadGameChoicesAsync();
             await RefreshFoldersAsync();
             await RunRescanAsync();
         }
@@ -220,6 +220,8 @@ public sealed class PersonalCapturesView : UserControl
 
     private async Task LoadGameChoicesAsync()
     {
+        var previousGameId = (_gameFilter.SelectedItem as GameChoice)?.Id;
+        var previousAssociationId = (_association.SelectedItem as GameChoice)?.Id;
         _updatingFilters = true;
         try
         {
@@ -229,9 +231,10 @@ public sealed class PersonalCapturesView : UserControl
             _gameChoices = new[] { new GameChoice(null, T("All games")) }.Concat(_games.Select(game => new GameChoice(game.Id,
                 duplicateTitles.Contains(game.Title) ? $"{game.Title} · {game.Platform} · #{game.Id}" : game.Title))).ToArray();
             _gameFilter.ItemsSource = _gameChoices;
-            _gameFilter.SelectedIndex = 0;
+            _gameFilter.SelectedItem = _gameChoices.FirstOrDefault(choice => choice.Id == previousGameId) ?? _gameChoices[0];
             _association.ItemsSource = _gameChoices.Skip(1).ToArray();
             _association.DisplayMemberPath = nameof(GameChoice.Title);
+            _association.SelectedItem = _gameChoices.Skip(1).FirstOrDefault(choice => choice.Id == previousAssociationId);
         }
         finally { _updatingFilters = false; }
     }
@@ -246,7 +249,7 @@ public sealed class PersonalCapturesView : UserControl
             var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var label = new TextBlock { Text = $"{folder.Path} · {T(folder.LastScanStatus)}", MaxWidth = 360, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
             row.Children.Add(label);
-            var exclude = NewButton(T("Exclude folder"), async () => await RunActionAsync(async () => await _catalog.SetExclusionAsync(folder.Path, true, true)));
+            var exclude = NewButton(T("Exclude folder"), async () => await RunActionAsync(async () => { await _catalog.SetExclusionAsync(folder.Path, true, true); await RefreshFoldersAsync(); await LoadPageAsync(); }));
             exclude.Margin = new Thickness(8, 0, 0, 0); row.Children.Add(exclude);
             var remove = NewButton(T("Stop watching"), async () => await RunActionAsync(async () => { await _catalog.RemoveFolderAsync(folder.Id); await RefreshFoldersAsync(); }));
             remove.Margin = new Thickness(5, 0, 0, 0); row.Children.Add(remove);
@@ -364,9 +367,10 @@ public sealed class PersonalCapturesView : UserControl
 
     private async Task AddFolderAsync()
     {
-        using var dialog = new Forms.FolderBrowserDialog { Description = T("Choose a folder containing screenshots or clips"), UseDescriptionForTitle = true, ShowNewFolderButton = false };
-        if (dialog.ShowDialog() != Forms.DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath)) return;
-        await RunActionAsync(async () => { await _catalog.AddFolderAsync(dialog.SelectedPath); await RefreshFoldersAsync(); await LoadPageAsync(); });
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = T("Choose a folder containing screenshots or clips") };
+        var owner = Window.GetWindow(this);
+        if ((owner is not null ? dialog.ShowDialog(owner) : dialog.ShowDialog()) != true || string.IsNullOrWhiteSpace(dialog.FolderName)) return;
+        await RunActionAsync(async () => { await _catalog.AddFolderAsync(dialog.FolderName); await RefreshFoldersAsync(); await LoadPageAsync(); });
     }
 
     private async Task AssociateSelectedAsync()

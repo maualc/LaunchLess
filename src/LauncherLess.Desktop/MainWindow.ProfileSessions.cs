@@ -9,6 +9,7 @@ namespace LauncherLess.Desktop;
 public partial class MainWindow
 {
     private readonly TaskCompletionSource _consolePresented = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _closedCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     internal LibraryStore Store => _store;
 
@@ -40,7 +41,11 @@ public partial class MainWindow
     internal async Task CloseForProfileSwitchAsync()
     {
         _allowExit = true;
-        if (_closingSessions || _sessionsStopped) return;
+        if (_closingSessions || _sessionsStopped)
+        {
+            await _closedCompletion.Task;
+            return;
+        }
         _closingSessions = true;
         _controllerWindow?.Close();
         Hide();
@@ -51,6 +56,7 @@ public partial class MainWindow
             _sessionsStopped = true;
         }
         Close();
+        await _closedCompletion.Task;
     }
 
     private async Task SwitchProfileFromConsoleAsync(string profileId)

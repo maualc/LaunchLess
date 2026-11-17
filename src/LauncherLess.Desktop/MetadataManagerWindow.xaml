@@ -187,7 +187,7 @@
               <TextBlock Grid.Column="1" Text="{Binding CandidateDetailLabel}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
             </Grid>
             <Grid Grid.Row="4">
-              <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="110" /></Grid.RowDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" MaxHeight="260" /></Grid.RowDefinitions>
               <Grid>
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                 <Grid Margin="4,0,4,6">
@@ -212,42 +212,44 @@
                   </ItemsControl>
                 </ScrollViewer>
               </Grid>
-              <Grid Grid.Row="1" Margin="0,8,0,0">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="145" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                <TextBlock Text="{loc:Loc Key=T_ee1f06b59fad094d9a91}" FontWeight="SemiBold" Margin="4,5,0,0" />
-                <ItemsControl Grid.Column="1" ItemsSource="{Binding CandidateImages}">
-                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <StackPanel Margin="0,4,18,8" MinWidth="190" MaxWidth="330">
-                        <CheckBox Content="{Binding Label}" IsChecked="{Binding IsIncluded, Mode=TwoWay}" ToolTip="{Binding CurrentLabel}" AutomationProperties.Name="{loc:Loc Key=T_5cc89baa4e88199c81e8}" />
-                        <ComboBox ItemsSource="{Binding BackgroundCandidates}" SelectedItem="{Binding SelectedBackgroundCandidate, Mode=TwoWay}"
-                                  DisplayMemberPath="Label" Margin="24,4,0,0" MinWidth="220"
-                                  Visibility="{Binding IsBackgroundChooser, Converter={StaticResource BooleanToVisibility}}"
-                                  AutomationProperties.Name="{loc:Loc Key=T_ee1f06b59fad094d9a91}" />
-                        <Border Height="98" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                                Margin="24,4,0,0" ClipToBounds="True"
-                                Visibility="{Binding HasBackgroundPreview, Converter={StaticResource BooleanToVisibility}}">
-                          <Grid>
-                            <Image Source="{Binding PreviewImage}" Stretch="UniformToFill" RenderTransformOrigin="{Binding PreviewRenderOrigin}" RenderTransform="{Binding PreviewScale}" />
-                            <Border Background="#FF000000" Opacity="{Binding PreviewScrimOpacity}" IsHitTestVisible="False" />
-                          </Grid>
-                        </Border>
-                        <StackPanel Margin="24,5,0,0" Visibility="{Binding HasBackgroundPreview, Converter={StaticResource BooleanToVisibility}}">
-                          <TextBlock Text="{Binding FocusXLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
-                          <Slider Minimum="0" Maximum="1" TickFrequency="0.01" Value="{Binding FocusX, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding FocusXLabel}" />
-                          <TextBlock Text="{Binding FocusYLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
-                          <Slider Minimum="0" Maximum="1" TickFrequency="0.01" Value="{Binding FocusY, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding FocusYLabel}" />
-                          <TextBlock Text="{Binding ZoomLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
-                          <Slider Minimum="1" Maximum="3" TickFrequency="0.02" Value="{Binding Zoom, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding ZoomLabel}" />
-                          <TextBlock Text="{Binding ScrimLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
-                          <Slider Minimum="0" Maximum="0.8" TickFrequency="0.01" Value="{Binding Scrim, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding ScrimLabel}" />
+              <ScrollViewer Grid.Row="1" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="145" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                  <TextBlock Text="{loc:Loc Key=T_ee1f06b59fad094d9a91}" FontWeight="SemiBold" Margin="4,5,0,0" />
+                  <ItemsControl Grid.Column="1" ItemsSource="{Binding CandidateImages}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Margin="0,4,18,8" MinWidth="190" MaxWidth="330">
+                          <CheckBox Content="{Binding Label}" IsChecked="{Binding IsIncluded, Mode=TwoWay}" ToolTip="{Binding CurrentLabel}" AutomationProperties.Name="{loc:Loc Key=T_5cc89baa4e88199c81e8}" />
+                          <ComboBox ItemsSource="{Binding BackgroundCandidates}" SelectedItem="{Binding SelectedBackgroundCandidate, Mode=TwoWay}"
+                                    DisplayMemberPath="Label" Margin="24,4,0,0" MinWidth="220"
+                                    Visibility="{Binding IsBackgroundChooser, Converter={StaticResource BooleanToVisibility}}"
+                                    AutomationProperties.Name="{loc:Loc Key=T_ee1f06b59fad094d9a91}" />
+                          <Border Height="98" Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+                                  Margin="24,4,0,0" ClipToBounds="True"
+                                  Visibility="{Binding HasBackgroundPreview, Converter={StaticResource BooleanToVisibility}}">
+                            <Grid>
+                              <Image Source="{Binding PreviewImage}" Stretch="UniformToFill" RenderTransformOrigin="{Binding PreviewRenderOrigin}" RenderTransform="{Binding PreviewScale}" />
+                              <Border Background="#FF000000" Opacity="{Binding PreviewScrimOpacity}" IsHitTestVisible="False" />
+                            </Grid>
+                          </Border>
+                          <StackPanel Margin="24,5,0,0" Visibility="{Binding HasBackgroundPreview, Converter={StaticResource BooleanToVisibility}}">
+                            <TextBlock Text="{Binding FocusXLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                            <Slider Minimum="0" Maximum="1" TickFrequency="0.01" Value="{Binding FocusX, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding FocusXLabel}" />
+                            <TextBlock Text="{Binding FocusYLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                            <Slider Minimum="0" Maximum="1" TickFrequency="0.01" Value="{Binding FocusY, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding FocusYLabel}" />
+                            <TextBlock Text="{Binding ZoomLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                            <Slider Minimum="1" Maximum="3" TickFrequency="0.02" Value="{Binding Zoom, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding ZoomLabel}" />
+                            <TextBlock Text="{Binding ScrimLabel}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                            <Slider Minimum="0" Maximum="0.8" TickFrequency="0.01" Value="{Binding Scrim, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding ScrimLabel}" />
+                          </StackPanel>
                         </StackPanel>
-                      </StackPanel>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Grid>
+              </ScrollViewer>
             </Grid>
             <DockPanel Grid.Row="5" Margin="0,10,0,0">
               <TextBlock Text="{Binding SearchStatus}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />

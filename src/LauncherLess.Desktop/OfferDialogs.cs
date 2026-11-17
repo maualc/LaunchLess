@@ -21,10 +21,14 @@ public sealed class OfferGameLinkWindow : Window
     public OfferGameLinkWindow(IReadOnlyList<Game> games, bool hasExistingLink)
     {
         Title = LocalizationService.Translate("Vincular oferta a un juego");
-        Width = 680;
-        Height = 620;
-        MinWidth = 560;
-        MinHeight = 480;
+        var workArea = SystemParameters.WorkArea;
+        MaxWidth = Math.Max(1, workArea.Width);
+        MaxHeight = Math.Max(1, workArea.Height);
+        Width = Math.Min(680, MaxWidth);
+        Height = Math.Min(620, MaxHeight);
+        MinWidth = Math.Min(560, Width);
+        MinHeight = Math.Min(480, Height);
+        ResizeMode = ResizeMode.CanResizeWithGrip;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SetResourceReference(BackgroundProperty, "CanvasBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
@@ -56,8 +60,10 @@ public sealed class OfferGameLinkWindow : Window
         }
         var cancel = CreateButton("Cancelar", "SecondaryButton");
         cancel.Margin = new Thickness(0, 0, 8, 0);
+        cancel.IsCancel = true;
         cancel.Click += (_, _) => DialogResult = false;
         _confirm = CreateButton("Vincular selección", "PrimaryButton");
+        _confirm.IsDefault = true;
         _confirm.IsEnabled = false;
         _confirm.Click += (_, _) =>
         {
@@ -214,7 +220,7 @@ public sealed class OfferWatchSettingsWindow : Window
             Content = content,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            CanContentScroll = true
+            CanContentScroll = false
         };
         root.Children.Add(scroll);
         Content = root;

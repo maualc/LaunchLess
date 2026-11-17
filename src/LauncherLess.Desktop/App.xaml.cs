@@ -173,6 +173,7 @@ public partial class App : Application
                     await Profiles.SetActiveProfileAsync(previousProfileId, CancellationToken.None);
                 AppDataPaths.ProfileDataRoot = Profiles.DataRootFor(previousProfileId);
                 LocalizationService.SetLanguage(await current.Store.GetPreferenceAsync(LocalizationService.PreferenceKey), _providerCulture);
+                await AppearancePaletteService.LoadAsync(current.Store);
                 if (resumeDownloads) await current.ResumeDownloadsAfterProfileSwitchAsync();
             }
             catch (Exception error) { Trace.WriteLine($"Profile switch rollback: {error.GetType().Name}"); }

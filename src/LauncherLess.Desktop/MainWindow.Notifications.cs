@@ -24,12 +24,17 @@ public partial class MainWindow
         Panel.SetZIndex(_notifications, 50);
         Grid.SetRowSpan(_notifications, 2);
         if (Content is Grid root) root.Children.Add(_notifications);
-        _viewModel.Notifications.Changed += () => Dispatcher.BeginInvoke(new Action(DrainSessionCardsWhenHidden));
+        Action notificationsChanged = () => Dispatcher.BeginInvoke(new Action(DrainSessionCardsWhenHidden));
+        _viewModel.Notifications.Changed += notificationsChanged;
         // the only place the queue moves on; a session card that no window can show becomes a tray balloon
         _notificationTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
         _notificationTimer.Tick += (_, _) => { PumpNotifications(); DrainSessionCardsWhenHidden(); };
         _notificationTimer.Start();
-        Closed += (_, _) => _notificationTimer.Stop();
+        Closed += (_, _) =>
+        {
+            _notificationTimer.Stop();
+            _viewModel.Notifications.Changed -= notificationsChanged;
+        };
     }
 
     // the window in front is the one that shows the current card; with none in front the card waits at the front of the queue
@@ -44,15 +49,18 @@ public partial class MainWindow
         IsVisible && IsActive && WindowState != WindowState.Minimized && _gameLaunchStatusWindow is null && !_profilePickerOpen
         && (_controllerWindow is null || !_controllerWindow.IsVisible);
 
+    private bool AnyNotificationHostActive() =>
+        DesktopCanShowNotifications() || (_controllerWindow is { } console && console.NotificationsCanShow());
+
     // a window in the tray or minimized can't show a card: its notice becomes a balloon instead
     private bool AnyWindowVisible() =>
         (IsVisible && WindowState != WindowState.Minimized)
         || _controllerWindow is { IsVisible: true, WindowState: not WindowState.Minimized };
 
-    // a notice inside LauncherLess when one of its windows is up; the tray balloon when none is
+    // a notice inside LauncherLess when one of its windows is actively in front; the tray balloon when unfocused or hidden
     private void ShowAppNotice(string title, string message, Forms.ToolTipIcon icon, int balloonMilliseconds)
     {
-        if (AnyWindowVisible())
+        if (AnyNotificationHostActive())
         {
             var kind = icon == Forms.ToolTipIcon.Error ? InAppNotificationKind.Warning : InAppNotificationKind.Notice;
             _viewModel.Notifications.Enqueue(new InAppNotification("notice:" + Guid.NewGuid().ToString("N"), kind, title, message),

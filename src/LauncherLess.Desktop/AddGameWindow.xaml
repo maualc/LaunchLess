@@ -61,7 +61,7 @@
 
     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,21,0,16">
       <Grid>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="148" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MinWidth="148" MaxWidth="220" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
           <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />

@@ -331,13 +331,17 @@ internal sealed class StartupProfileWindow : Window
     {
         if (_busy) return;
         _busy = true;
+        var activeId = "";
+        var switchedDirectly = false;
         try
         {
-            var activeId = await _store.GetActiveLocalProfileIdAsync();
+            activeId = await _store.GetActiveLocalProfileIdAsync();
             var changed = !string.Equals(activeId, id, StringComparison.Ordinal);
-            if (changed)
+            var delegatedSessionSwitch = _manageProfiles && PrepareDestinationAsync is not null && changed;
+            if (changed && !delegatedSessionSwitch)
             {
                 await _store.SwitchLocalProfileAsync(id);
+                switchedDirectly = true;
                 ProfileChanged = true;
             }
             SelectedProfileId = id;
@@ -349,11 +353,22 @@ internal sealed class StartupProfileWindow : Window
                 Topmost = true;
                 await PrepareDestinationAsync(id, _lifetime.Token);
                 _lifetime.Token.ThrowIfCancellationRequested();
+                if (delegatedSessionSwitch) ProfileChanged = true;
             }
             DialogResult = true;
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception error) { ResetSelection(); ShowError(error); _busy = false; }
+        catch (Exception error)
+        {
+            if (switchedDirectly && !string.IsNullOrEmpty(activeId))
+            {
+                try { await _store.SwitchLocalProfileAsync(activeId); ProfileChanged = false; }
+                catch { }
+            }
+            ResetSelection();
+            ShowError(error);
+            _busy = false;
+        }
     }
 
     private async Task AnimateSelectionAsync(string id)

@@ -146,6 +146,7 @@ public partial class MainWindow
         else if (provider == "Amazon") await _viewModel.DisconnectAmazonLibraryAsync(_exitCancellation.Token);
         else
         {
+            await _viewModel.DisconnectGogForStorefrontDisconnectAsync(_exitCancellation.Token);
             await _store.DisconnectGogAccountAsync(_exitCancellation.Token);
             _viewModel.MarkGogDisconnected();
             await _viewModel.ReloadStorefrontConnectionAsync(provider);

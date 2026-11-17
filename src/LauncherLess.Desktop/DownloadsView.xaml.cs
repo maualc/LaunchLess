@@ -10,8 +10,12 @@ public partial class DownloadsView : UserControl
 
     private async void SelectDownloads_Click(object sender, System.Windows.RoutedEventArgs e)
     {
-        if (System.Windows.Window.GetWindow(this) is MainWindow window)
-            await window.OpenDownloadSelectionAsync();
+        try
+        {
+            if (System.Windows.Window.GetWindow(this) is MainWindow window)
+                await window.OpenDownloadSelectionAsync();
+        }
+        catch { }
     }
 
     private void ActiveMenu_Click(object sender, System.Windows.RoutedEventArgs e)

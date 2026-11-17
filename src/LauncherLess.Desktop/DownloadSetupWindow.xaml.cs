@@ -308,13 +308,13 @@ public partial class DownloadSetupWindow : Window
 
     private void Browse_Click(object sender, RoutedEventArgs e)
     {
-        using var dialog = new Forms.FolderBrowserDialog
+        var dialog = new Microsoft.Win32.OpenFolderDialog
         {
-            Description = LocalizationService.Translate("Choose where to save LauncherLess games"),
-            UseDescriptionForTitle = true
+            Title = LocalizationService.Translate("Choose where to save LauncherLess games")
         };
-        if (Directory.Exists(PathInput.Text)) dialog.SelectedPath = PathInput.Text;
-        if (dialog.ShowDialog() == Forms.DialogResult.OK) PathInput.Text = dialog.SelectedPath;
+        if (Directory.Exists(PathInput.Text)) dialog.InitialDirectory = PathInput.Text;
+        if (dialog.ShowDialog(this) == true && !string.IsNullOrWhiteSpace(dialog.FolderName))
+            PathInput.Text = dialog.FolderName;
     }
 
     private void Continue_Click(object sender, RoutedEventArgs e)

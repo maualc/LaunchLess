@@ -173,12 +173,13 @@ public sealed partial class MainViewModel
             new("upcoming", LocalizationService.Translate("Gratis próximamente")), new("soon", LocalizationService.Translate("Próximamente")),
             new("discounts", LocalizationService.Translate("Descuentos")), new("following", LocalizationService.Translate("Seguimiento"))
         ]);
+        var previousStore = _selectedOfferStore;
         RefreshOptionLabels(OfferStoreFilters,
         [
             new("all", LocalizationService.Translate("Todas las tiendas")), new("steam", "Steam"),
             new("epic", "Epic Games Store"), new("gog", "GOG"), new("humble", "Humble"), new("gmg", "GMG"), new("xbox", "Xbox"), new("playstation", "PlayStation")
         ]);
-        SelectedOfferStore = "all";
+        SelectedOfferStore = OfferStoreFilters.Any(option => option.Id == previousStore) ? previousStore : "all";
         foreach (var listing in OfferListings) listing.RefreshLocalization();
         foreach (var listing in FeaturedOfferListings) listing.RefreshLocalization();
         foreach (var listing in VisibleOfferListings) listing.RefreshLocalization();
@@ -404,6 +405,7 @@ public sealed partial class MainViewModel
 
     public void ApplyOffersFeed(OfferFeedSnapshot feed)
     {
+        if (_disposed) return;
         _lastOfferFeed = feed;
         var listings = feed.Offers.Where(IsSupportedOfferDestination).Select(CreateOfferListing).ToArray();
         OfferListings.ReplaceWith(listings);
@@ -415,6 +417,7 @@ public sealed partial class MainViewModel
 
     internal async Task PrepareConsoleOffersAsync(CancellationToken cancellationToken)
     {
+        if (_offersService is null) return;
         await LoadOffersAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         await EnsureControllerOfferCatalogAsync(cancellationToken);
@@ -679,6 +682,7 @@ public sealed partial class MainViewModel
 
     private void ScheduleOfferSearch(bool debounce = false, bool resetPage = true)
     {
+        if (_disposed) return;
         _offerSearchCancellation?.Cancel();
         _offerSearchCancellation?.Dispose();
         _offerSearchCancellation = new CancellationTokenSource();

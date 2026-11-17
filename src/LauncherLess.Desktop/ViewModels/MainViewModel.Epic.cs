@@ -256,6 +256,7 @@ public sealed partial class MainViewModel
     public async Task DisconnectEpicAsync()
     {
         if (IsEpicBusy) return;
+        await _downloads.DisconnectEpicAsync();
         await _epicSessions.DisconnectAsync();
         await SetEpicReconnectRequiredAsync(false);
         await _store.DisconnectAchievementProviderAsync("Epic");

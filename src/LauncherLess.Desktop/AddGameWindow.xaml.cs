@@ -11,6 +11,13 @@ public partial class AddGameWindow : Window
     public AddGameWindow(Game? game = null)
     {
         InitializeComponent();
+        var workArea = SystemParameters.WorkArea;
+        MaxWidth = Math.Max(1, workArea.Width);
+        MaxHeight = Math.Max(1, workArea.Height);
+        Width = Math.Min(Width, MaxWidth);
+        Height = Math.Min(Height, MaxHeight);
+        MinWidth = Math.Min(MinWidth, Width);
+        MinHeight = Math.Min(480, Height);
         _existingGame = game;
         if (game is null)
         {

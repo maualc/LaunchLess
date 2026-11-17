@@ -9,12 +9,22 @@ public partial class MainWindow
     private string? _lastSyncPresentationKey;
     private SyncCoordinatorStatus? _lastSyncCoordinatorStatus;
 
+    private bool CanSyncAchievementProvider(string provider) => provider switch
+    {
+        "Steam" => _viewModel.IsSteamConnected && !_viewModel.SteamNeedsReconnect,
+        "Epic" => _viewModel.IsEpicConnected && !_viewModel.EpicNeedsReconnect,
+        "RetroAchievements" => _viewModel.IsRetroAchievementsConnected,
+        "GuildWars2" => _viewModel.IsGuildWars2Connected,
+        _ => false
+    };
+
     private Task<T> OnSyncDispatcherAsync<T>(Func<Task<T>> action) => Dispatcher.CheckAccess()
         ? action() : Dispatcher.InvokeAsync(action).Task.Unwrap();
 
     private async Task<int> SyncProviderLibraryAsync(string provider, CancellationToken ct)
     {
-        var reader = new SavedStoreSessionReader(() => new System.Windows.Interop.WindowInteropHelper(this).Handle);
+        var webProfilesRoot = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(_store.DatabasePath))!, "WebProfiles");
+        var reader = new SavedStoreSessionReader(() => new System.Windows.Interop.WindowInteropHelper(this).Handle, webProfilesRoot);
         try
         {
             int count;

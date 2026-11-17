@@ -47,6 +47,7 @@ public sealed class InAppNotificationCenter
     private readonly object _gate = new();
     private readonly List<Queued> _queue = [];
     private InAppNotification? _current;
+    private DateTimeOffset _currentExpiresAt;
     private DateTimeOffset _shownUntil;
     private DateTimeOffset _nextAt = DateTimeOffset.MinValue;
 
@@ -78,8 +79,10 @@ public sealed class InAppNotificationCenter
             if (_current is not null && (!canShow || now >= _shownUntil))
             {
                 // taken off the screen: its time is over, or the window can't show it now (then it waits at the front)
-                if (!canShow) _queue.Insert(0, new Queued(_current, now + QueueLifetime));
+                if (!canShow && now < _shownUntil && _currentExpiresAt > now)
+                    _queue.Insert(0, new Queued(_current, _currentExpiresAt));
                 _current = null;
+                _currentExpiresAt = default;
                 _nextAt = now + Gap;
                 changed = true;
             }
@@ -89,6 +92,7 @@ public sealed class InAppNotificationCenter
                 if (_queue.Count > 0)
                 {
                     _current = _queue[0].Notification;
+                    _currentExpiresAt = _queue[0].ExpiresAt;
                     _queue.RemoveAt(0);
                     _shownUntil = now + _current.Hold;
                     changed = true;

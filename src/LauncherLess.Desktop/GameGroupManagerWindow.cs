@@ -37,7 +37,15 @@ public sealed class GameGroupManagerWindow : Window
         _store = store;
         _operationGate = operationGate;
         _initialGameId = initialGameId;
-        Title = LocalizationService.Translate("Organizar juegos"); Width = 760; Height = 620; MinWidth = 640; MinHeight = 500;
+        Title = LocalizationService.Translate("Organizar juegos");
+        var workArea = SystemParameters.WorkArea;
+        MaxWidth = Math.Max(1, workArea.Width);
+        MaxHeight = Math.Max(1, workArea.Height);
+        Width = Math.Min(760, MaxWidth);
+        Height = Math.Min(620, MaxHeight);
+        MinWidth = Math.Min(640, Width);
+        MinHeight = Math.Min(500, Height);
+        ResizeMode = ResizeMode.CanResizeWithGrip;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; ShowInTaskbar = false;
         SetResourceReference(BackgroundProperty, "CanvasBrush");
         SetResourceReference(ForegroundProperty, "TextBrush");
@@ -51,12 +59,20 @@ public sealed class GameGroupManagerWindow : Window
         tabs.Items.Add(BuildCopyManagerTab()); tabs.Items.Add(BuildCollectionsTab());
         Content = root;
         Loaded += async (_, _) => await ReloadAsync();
+        PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; Close(); } };
         _suggestions.SelectionChanged += (_, _) => UpdateSuggestionPreview();
         _splitGame.SelectionChanged += (_, _) => UpdateSplitCopies();
         _manageGame.SelectionChanged += (_, _) => UpdateManagedCopies();
         _manageCopies.SelectionChanged += (_, _) => UpdateCopyManagementAction();
         _collections.SelectionChanged += (_, _) => UpdateCollectionName();
     }
+
+    private static ScrollViewer ScrollTab(UIElement content) => new()
+    {
+        Content = content,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+    };
 
     private TabItem BuildSuggestionsTab()
     {
@@ -67,20 +83,20 @@ public sealed class GameGroupManagerWindow : Window
         buttons.Children.Add(Button("Actualizar sugerencias", async () => await ReloadAsync()));
         buttons.Children.Add(Button("Fusionar y conservar el primero", MergeSuggestedAsync));
         panel.Children.Add(buttons);
-        return new TabItem { Header = LocalizationService.Translate("Sugerencias"), Content = panel };
+        return new TabItem { Header = LocalizationService.Translate("Sugerencias"), Content = ScrollTab(panel) };
     }
 
     private TabItem BuildMergeTab()
     {
         var panel = new StackPanel { Margin = new Thickness(14) };
-        panel.Children.Add(new TextBlock { Text = LocalizationService.Translate("Elige los dos juegos y cuál conservar. Las copias y sesiones se trasladarán al juego principal.") });
+        panel.Children.Add(new TextBlock { Text = LocalizationService.Translate("Elige los dos juegos y cuál conservar. Las copias y sesiones se trasladarán al juego principal."), TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(Labelled("Juego que se añadirá al grupo", _first));
         panel.Children.Add(Labelled("Segundo juego", _second));
         panel.Children.Add(Labelled("Juego principal; se conserva su título y portada", _canonical));
         var preview = new TextBlock { Text = LocalizationService.Translate("La fusión une etiquetas y colecciones, conserva los favoritos si alguno está marcado y mantiene oculto el grupo solo si ambos lo estaban."), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 12) };
         panel.Children.Add(preview);
         panel.Children.Add(Button("Fusionar juegos seleccionados", MergeManualAsync));
-        return new TabItem { Header = LocalizationService.Translate("Fusionar"), Content = panel };
+        return new TabItem { Header = LocalizationService.Translate("Fusionar"), Content = ScrollTab(panel) };
     }
 
     private TabItem BuildSplitTab()
@@ -95,7 +111,7 @@ public sealed class GameGroupManagerWindow : Window
         panel.Children.Add(row);
         panel.Children.Add(new TextBlock { Text = LocalizationService.Translate("Se propone el título original de la copia. Puedes cambiarlo antes de separar."), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 12) });
         panel.Children.Add(Button("Separar copias seleccionadas", SplitSelectedAsync));
-        return new TabItem { Header = LocalizationService.Translate("Separar copias"), Content = panel };
+        return new TabItem { Header = LocalizationService.Translate("Separar copias"), Content = ScrollTab(panel) };
     }
 
     private TabItem BuildCopyManagerTab()
@@ -112,7 +128,7 @@ public sealed class GameGroupManagerWindow : Window
         action.IsEnabled = false;
         _manageCopies.Tag = action;
         panel.Children.Add(action);
-        return new TabItem { Header = LocalizationService.Translate("Copias"), Content = panel };
+        return new TabItem { Header = LocalizationService.Translate("Copias"), Content = ScrollTab(panel) };
     }
 
     private TabItem BuildCollectionsTab()
@@ -129,7 +145,7 @@ public sealed class GameGroupManagerWindow : Window
         buttons.Children.Add(Button("Renombrar colección", RenameCollectionAsync));
         buttons.Children.Add(Button("Borrar colección", DeleteCollectionAsync));
         panel.Children.Add(buttons);
-        return new TabItem { Header = LocalizationService.Translate("Colecciones"), Content = panel };
+        return new TabItem { Header = LocalizationService.Translate("Colecciones"), Content = ScrollTab(panel) };
     }
 
     private async Task ReloadAsync()

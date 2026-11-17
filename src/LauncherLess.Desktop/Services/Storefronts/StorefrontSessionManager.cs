@@ -44,7 +44,7 @@ public sealed class StorefrontSessionManager(LibraryStore store, string? profile
                 try { session = JsonSerializer.Deserialize<StorefrontSession>(plain); }
                 finally { CryptographicOperations.ZeroMemory(plain); }
                 if (session is not { Version: 1 } || session.Provider != provider) session = null;
-                if (session is not null) _ = ProfilePath(provider, session.ProfileId);
+                if (session is not null) _ = GetProfilePath(provider, session.ProfileId);
             }
             catch (Exception e) when (e is CryptographicException or FormatException or JsonException or ArgumentException) { session = null; }
         }
@@ -76,7 +76,7 @@ public sealed class StorefrontSessionManager(LibraryStore store, string? profile
 
     public async Task SelectProfileAsync(string provider, string profile, CancellationToken ct)
     {
-        _ = ProfilePath(provider, profile);
+        _ = GetProfilePath(provider, profile);
         var session = await GetAsync(provider, ct);
         await SaveAsync(session with { ProfileId = profile, Fingerprint = null, NeedsVerification = false }, ct);
     }
