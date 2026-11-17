@@ -114,6 +114,23 @@ public sealed partial class LibraryStore
         return result;
     }
 
+    // The games that have at least one capture, linked or suggested: the ones worth offering as a filter.
+    public async Task<IReadOnlyList<long>> GetPersonalMediaCaptureGameIdsAsync(CancellationToken ct = default)
+    {
+        var result = new List<long>();
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT DISTINCT COALESCE(link.GameId,a.SuggestedGameId)
+            FROM MediaAssets a LEFT JOIN GameMediaLinks link ON link.AssetId=a.Id AND link.Provider='Personal'
+            WHERE a.Kind IN ('PersonalScreenshot','PersonalClip') AND a.StorageKind='ExternalReference' AND a.LocalPath IS NOT NULL
+              AND COALESCE(link.GameId,a.SuggestedGameId) IS NOT NULL;
+            """;
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct)) result.Add(reader.GetInt64(0));
+        return result;
+    }
+
     public async Task<PersonalMediaPage> GetPersonalMediaPageAsync(PersonalMediaQuery query, int offset, int limit, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(query);

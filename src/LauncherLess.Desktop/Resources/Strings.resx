@@ -4825,4 +4825,31 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="T_566ff3aa0a34bc6c7138" xml:space="preserve"><value>Console game · cannot be played on this PC</value></data>
   <data name="SurpriseDetails" xml:space="preserve"><value>Details</value></data>
   <data name="T_657a2c7e8831b35c0e32" xml:space="preserve"><value>Patch notes and news</value></data>
+  <data name="CapturesFilterAll" xml:space="preserve"><value>All</value></data>
+  <data name="CapturesFilterImages" xml:space="preserve"><value>Screenshots</value></data>
+  <data name="CapturesFilterVideos" xml:space="preserve"><value>Clips</value></data>
+  <data name="CapturesGameLabel" xml:space="preserve"><value>Game</value></data>
+  <data name="CapturesDateLabel" xml:space="preserve"><value>Date</value></data>
+  <data name="CapturesAllGames" xml:space="preserve"><value>All games</value></data>
+  <data name="CapturesFoldersButton" xml:space="preserve"><value>Folders</value></data>
+  <data name="CapturesFoldersHelp" xml:space="preserve"><value>LauncherLess reads the screenshots and clips in these folders. The files stay where they are.</value></data>
+  <data name="CapturesOptionsHint" xml:space="preserve"><value>Options</value></data>
+  <data name="CapturesLinkGame" xml:space="preserve"><value>Link to a game…</value></data>
+  <data name="CapturesUnlinkGame" xml:space="preserve"><value>Remove game link</value></data>
+  <data name="CapturesLinkTitle" xml:space="preserve"><value>Link this capture to a game</value></data>
+  <data name="CapturesSteamApp" xml:space="preserve"><value>Steam app {0}</value></data>
+  <data name="CapturesSubtitleEmpty" xml:space="preserve"><value>Screenshots and clips from your games</value></data>
+  <data name="CapturesEmpty" xml:space="preserve"><value>No captures yet. Add a folder with your screenshots and clips, or choose Rescan folders.</value></data>
+  <data name="CapturesNoMatch" xml:space="preserve"><value>No captures match these filters.</value></data>
+  <data name="CapturesCountAll" xml:space="preserve"><value>{0} captures</value></data>
+  <data name="CapturesCountAllOne" xml:space="preserve"><value>{0} capture</value></data>
+  <data name="CapturesCountScreenshots" xml:space="preserve"><value>{0} screenshots</value></data>
+  <data name="CapturesCountScreenshotsOne" xml:space="preserve"><value>{0} screenshot</value></data>
+  <data name="CapturesCountClips" xml:space="preserve"><value>{0} clips</value></data>
+  <data name="CapturesCountClipsOne" xml:space="preserve"><value>{0} clip</value></data>
+  <data name="CapturesSummary" xml:space="preserve"><value>{0}, newest first</value></data>
+  <data name="CapturesShowing" xml:space="preserve"><value>Showing {0} of {1}</value></data>
+  <data name="CapturesClipUnavailable" xml:space="preserve"><value>This clip cannot be played here. Use Open file to play it with Windows.</value></data>
+  <data name="CapturesLoading" xml:space="preserve"><value>Looking for your captures…</value></data>
+  <data name="CapturesShowingLimit" xml:space="preserve"><value>Showing the newest {0} of {1}. Use the filters to narrow the list.</value></data>
 </root>

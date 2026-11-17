@@ -207,7 +207,7 @@ public sealed partial class ControllerWindow
         var home = _screen == "Inicio" && _detail is null;
         var gamePage = GamePageActive && _background.Source is not null;
         // the pages of the Home panels (Activity, Surprise me, News) show the picture of what they are about
-        var tilePage = IsHomeTileScreen(_screen) && _detail is null && _background.Source is not null;
+        var tilePage = (IsHomeTileScreen(_screen) || _screen == "Capturas") && _detail is null && _background.Source is not null;
         var mode = home ? _homeBackgroundMode : gamePage || tilePage ? "game" : _ambientMode;
         var offerDetail = _screen == "Ofertas" && _storeRoute == ControllerStoreRoute.Detail;
         if (offerDetail && mode == "game") mode = "ambient";
@@ -228,7 +228,8 @@ public sealed partial class ControllerWindow
         }
         else
         {
-            _background.Opacity = _detail is not null ? .96 : 1;
+            // a screenshot is busy: behind the grid of Captures it only glows
+            _background.Opacity = _detail is not null ? .96 : _screen == "Capturas" ? .5 : 1;
             _scrim.Opacity = ApplyBackgroundShading(GamePageActive ? .55 : _detail is not null ? .42 : 1);
             _artworkScrim.Opacity = _previewArtworkPresentation.Scrim;
         }

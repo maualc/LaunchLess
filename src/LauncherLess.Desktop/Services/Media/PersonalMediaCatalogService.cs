@@ -84,6 +84,12 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
     public async Task<IReadOnlyList<PersonalMediaGameOption>> GetGamesAsync(CancellationToken ct = default) =>
         await _store.GetPersonalMediaGameOptionsAsync(ct);
 
+    public async Task<IReadOnlyList<PersonalMediaGameOption>> GetCaptureGamesAsync(CancellationToken ct = default)
+    {
+        var withCaptures = (await _store.GetPersonalMediaCaptureGameIdsAsync(ct)).ToHashSet();
+        return (await _store.GetPersonalMediaGameOptionsAsync(ct)).Where(game => withCaptures.Contains(game.Id)).ToArray();
+    }
+
     public async Task AssociateAsync(string assetId, long? gameId, CancellationToken ct = default)
     {
         var games = await _store.GetPersonalMediaGameOptionsAsync(ct);

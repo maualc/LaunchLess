@@ -703,6 +703,7 @@ public sealed partial class ControllerWindow : Window
         _pendingViewPosition = !preserveFilter && _viewPositions.TryGetValue(screen, out var position) ? position : null;
         if (_pendingViewPosition is { } pendingPosition) _filter = pendingPosition.Filter;
         if (_screen == "Navegador" && screen != "Navegador") ReleaseControllerBrowser();
+        if (_screen == "Capturas" && screen != "Capturas") ReleaseCaptures();
         if (_screen == "Tiendas" && screen != "Tiendas") _storefrontView?.ReleaseBrowserViews();
         if (screen == "Ajustes" && _screen != "Ajustes")
         {
@@ -728,7 +729,7 @@ public sealed partial class ControllerWindow : Window
     private async Task ReloadAsync()
     {
         if (_closed || _loadingScreen is not null || _modal is not null && !_consoleProfileSigningIn) return;
-        if (_screen == "Capturas") { await Safe(() => LoadPersonalCapturesAsync(scan: true)); return; }
+        if (_screen == "Capturas") { await Safe(() => LoadPersonalCapturesAsync(scan: false)); return; }
         if (_screen is "Navegador" or "Tiendas" or "Descargas") { Render(); return; }
         // the first visit finds the catalog already read while Console loaded, and has nothing to read again
         if (_screen == "Ofertas") { if (!TakePreparedControllerStore()) await LoadControllerStoreAsync(); return; }
@@ -1778,6 +1779,7 @@ public sealed partial class ControllerWindow : Window
         if (_modal.Tag is ScreenshotViewerTag) { CloseScreenshotViewer(); return; }
         var returningFromSelector = string.Equals(_modal.Tag as string, "console-selector", StringComparison.Ordinal);
         _root.Children.Remove(_modal); _modal = null; _shell.IsEnabled = true;
+        if (_screen == "Capturas") UpdateControllerHints();
         ScheduleConsoleAchievementPreparation();
         var target = _returnFocus as FrameworkElement;
         if (returningFromSelector && target is not null) _focusSizeSnapTarget = target;
@@ -1977,6 +1979,7 @@ public sealed partial class ControllerWindow : Window
         if (action == ControllerAction.Search && _modal is null) { Search(); return; }
         if (action == ControllerAction.Context && _modal is null)
         {
+            if (_screen == "Capturas" && TryShowCaptureOptions()) return;
             if (GamePageActive && _detail is { } pageGame) { ShowGameOptions(pageGame, null); return; }
             if (_screen is ("Inicio" or "Biblioteca") && _focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game); return; }
         var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
@@ -2130,6 +2133,7 @@ public sealed partial class ControllerWindow : Window
         if ((_screen is "Perfil" or "Ofertas" or "Tiendas" or "Navegador" || _achievementPage
             || _screen == "Ajustes" && _bodyScroll.ScrollableHeight > 0) && !keyboardVisible)
             AddTextActionHint("R2", "Desplazarse");
+        if (_screen == "Capturas" && _modal is null && !keyboardVisible) AddActionHint(2, playStation, "CapturesOptionsHint");
         if (browser || keyboardVisible)
         {
             AddActionHint(2, playStation, keyboardVisible ? "Borrar" : "Controles"); AddActionHint(3, playStation, keyboardVisible ? "Espacio" : "Buscar/teclado");
@@ -2170,6 +2174,8 @@ public sealed partial class ControllerWindow : Window
                         ?? _covers.FirstOrDefault(cover => cover.IsEnabled && cover.IsVisible);
                 if (start is not null && start.Focus()) return;
             }
+            if (ReferenceEquals(panel, _body) && _screen == "Capturas" && _detail is null
+                && _captureCards.FirstOrDefault(card => card.Button.IsEnabled && card.Button.IsVisible) is { } firstCapture && firstCapture.Button.Focus()) return;
             var target = Descendants(panel).OfType<Control>().FirstOrDefault(c => c.Focusable && c.IsEnabled && c.IsVisible
             && c is ButtonBase or ComboBox or TextBoxBase or PasswordBox or Slider or ListBox); target?.Focus(); }));
     }

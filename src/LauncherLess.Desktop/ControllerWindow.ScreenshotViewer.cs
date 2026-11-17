@@ -193,6 +193,7 @@ public sealed partial class ControllerWindow
         var image = new Image { Stretch = Stretch.Uniform, RenderTransform = new TranslateTransform() };
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
         if (_viewerCards[index] is Border { Child: Image { Source: { } thumbnail } }) image.Source = thumbnail;
+        else if (Descendants(_viewerCards[index]).OfType<Image>().FirstOrDefault(item => item.Source is not null) is { Source: { } cardPicture }) image.Source = cardPicture;
         AutomationProperties.SetName(image, _viewerPictures[index].Description);
         return image;
     }

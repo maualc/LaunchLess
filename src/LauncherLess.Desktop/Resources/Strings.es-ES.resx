@@ -4825,4 +4825,31 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="T_566ff3aa0a34bc6c7138" xml:space="preserve"><value>Juego de consola · no se puede jugar en este PC</value></data>
   <data name="SurpriseDetails" xml:space="preserve"><value>Detalles</value></data>
   <data name="T_657a2c7e8831b35c0e32" xml:space="preserve"><value>Parches y noticias</value></data>
+  <data name="CapturesFilterAll" xml:space="preserve"><value>Todo</value></data>
+  <data name="CapturesFilterImages" xml:space="preserve"><value>Imágenes</value></data>
+  <data name="CapturesFilterVideos" xml:space="preserve"><value>Clips</value></data>
+  <data name="CapturesGameLabel" xml:space="preserve"><value>Juego</value></data>
+  <data name="CapturesDateLabel" xml:space="preserve"><value>Fecha</value></data>
+  <data name="CapturesAllGames" xml:space="preserve"><value>Todos los juegos</value></data>
+  <data name="CapturesFoldersButton" xml:space="preserve"><value>Carpetas</value></data>
+  <data name="CapturesFoldersHelp" xml:space="preserve"><value>LauncherLess lee las capturas y los clips de estas carpetas. Los archivos se quedan donde están.</value></data>
+  <data name="CapturesOptionsHint" xml:space="preserve"><value>Opciones</value></data>
+  <data name="CapturesLinkGame" xml:space="preserve"><value>Vincular a un juego…</value></data>
+  <data name="CapturesUnlinkGame" xml:space="preserve"><value>Quitar el vínculo con el juego</value></data>
+  <data name="CapturesLinkTitle" xml:space="preserve"><value>Vincula esta captura a un juego</value></data>
+  <data name="CapturesSteamApp" xml:space="preserve"><value>Aplicación de Steam {0}</value></data>
+  <data name="CapturesSubtitleEmpty" xml:space="preserve"><value>Capturas y clips de tus juegos</value></data>
+  <data name="CapturesEmpty" xml:space="preserve"><value>Aún no hay capturas. Añade una carpeta con tus capturas y clips, o elige Volver a examinar carpetas.</value></data>
+  <data name="CapturesNoMatch" xml:space="preserve"><value>Ninguna captura coincide con estos filtros.</value></data>
+  <data name="CapturesCountAll" xml:space="preserve"><value>{0} capturas</value></data>
+  <data name="CapturesCountAllOne" xml:space="preserve"><value>{0} captura</value></data>
+  <data name="CapturesCountScreenshots" xml:space="preserve"><value>{0} imágenes</value></data>
+  <data name="CapturesCountScreenshotsOne" xml:space="preserve"><value>{0} imagen</value></data>
+  <data name="CapturesCountClips" xml:space="preserve"><value>{0} clips</value></data>
+  <data name="CapturesCountClipsOne" xml:space="preserve"><value>{0} clip</value></data>
+  <data name="CapturesSummary" xml:space="preserve"><value>{0}, las más recientes primero</value></data>
+  <data name="CapturesShowing" xml:space="preserve"><value>Mostrando {0} de {1}</value></data>
+  <data name="CapturesClipUnavailable" xml:space="preserve"><value>Este clip no se puede reproducir aquí. Usa Abrir archivo para verlo con Windows.</value></data>
+  <data name="CapturesLoading" xml:space="preserve"><value>Buscando tus capturas…</value></data>
+  <data name="CapturesShowingLimit" xml:space="preserve"><value>Mostrando las {0} más recientes de {1}. Usa los filtros para acotar la lista.</value></data>
 </root>
