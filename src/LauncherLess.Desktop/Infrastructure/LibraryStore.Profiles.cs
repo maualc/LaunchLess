@@ -19,14 +19,14 @@ internal static class LocalProfileAvatarStorage
     }
 
     /// <summary>Deletes the avatar file of the other format of a profile, after one of them has been saved.</summary>
-    public static void DeleteOtherFormat(string databasePath, LocalProfileInfo profile, string keptRelativePath)
+    public static void DeleteOtherFormat(string dataRoot, LocalProfileInfo profile, string keptRelativePath)
     {
         foreach (var other in new[] { RelativePathFor(profile.Id), AnimatedRelativePathFor(profile.Id) })
         {
             if (string.Equals(other, keptRelativePath, StringComparison.Ordinal)) continue;
             try
             {
-                var path = GetFullPath(databasePath, profile with { AvatarPath = other });
+                var path = GetFullPath(dataRoot, profile with { AvatarPath = other });
                 if (File.Exists(path)) File.Delete(path);
             }
             catch (IOException) { }
@@ -34,11 +34,12 @@ internal static class LocalProfileAvatarStorage
         }
     }
 
-    public static string GetFullPath(string databasePath, LocalProfileInfo profile, bool createPath = false)
+    /// <param name="dataRoot">The folder that holds the pictures of the profiles (<see cref="LibraryStore.AppDataRoot"/>).</param>
+    public static string GetFullPath(string dataRoot, LocalProfileInfo profile, bool createPath = false)
     {
         var relative = ResolveRelativePath(profile) ?? (createPath ? RelativePathFor(profile.Id) : string.Empty);
         if (relative.Length == 0) throw new InvalidOperationException("El perfil no tiene una imagen de avatar vÃ¡lida.");
-        var root = Path.GetDirectoryName(Path.GetFullPath(databasePath))!;
+        var root = Path.GetFullPath(dataRoot);
         var full = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
         var prefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         if (!full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
@@ -54,13 +55,14 @@ public sealed partial class LibraryStore
 
     public async Task<IReadOnlyList<LocalProfileInfo>> GetLocalProfilesAsync(CancellationToken ct = default)
     {
+        if (profiles is not null) return await profiles.GetProfilesAsync(ct);
         await using var connection = await OpenAsync(ct);
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT Id,Name,AvatarPath,CreatedAtUtc FROM LocalProfiles ORDER BY CreatedAtUtc,Name COLLATE NOCASE,Id;";
-        var profiles = new List<LocalProfileInfo>();
+        var result = new List<LocalProfileInfo>();
         await using var reader = await command.ExecuteReaderAsync(ct);
-        while (await reader.ReadAsync(ct)) profiles.Add(ReadLocalProfile(reader));
-        return profiles;
+        while (await reader.ReadAsync(ct)) result.Add(ReadLocalProfile(reader));
+        return result;
     }
 
     public async Task<LocalProfileInfo> GetActiveLocalProfileAsync(CancellationToken ct = default)
@@ -79,6 +81,7 @@ public sealed partial class LibraryStore
 
     public async Task<LocalProfileInfo> CreateLocalProfileAsync(string name, CancellationToken ct = default)
     {
+        if (profiles is not null) return await profiles.CreateProfileAsync(name, ct);
         var normalized = NormalizeProfileName(name);
         await using var connection = await OpenAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
@@ -108,6 +111,8 @@ public sealed partial class LibraryStore
 
     public async Task<string?> GetLocalProfilePreferenceAsync(string profileId, string key, CancellationToken ct = default)
     {
+        if (profiles is not null && profileId != await GetActiveLocalProfileIdAsync(ct))
+            return await profiles.ReadProfilePreferenceAsync(profileId, key, ct);
         await using var connection = await OpenAsync(ct);
         return await GetProfilePreferenceAsync(connection, null, profileId, key, ct);
     }
@@ -118,6 +123,7 @@ public sealed partial class LibraryStore
             && avatarPath != LocalProfileAvatarStorage.AnimatedRelativePathFor(profileId)
             && avatarPath != LocalProfileAvatarStorage.LegacyRelativePath)
             throw new ArgumentException("La ubicación del avatar no es válida.", nameof(avatarPath));
+        if (profiles is not null) { await profiles.UpdateProfileIdentityAsync(profileId, name, avatarPath, ct); return; }
         await using var connection = await OpenAsync(ct);
         await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
         if (await ReadLocalProfileAsync(connection, tx, profileId, ct) is null)
@@ -131,6 +137,8 @@ public sealed partial class LibraryStore
     public async Task SwitchLocalProfileAsync(string profileId, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(profileId)) throw new ArgumentException("El perfil seleccionado no es vÃ¡lido.", nameof(profileId));
+        // A library belongs to one profile: this only records the choice, and the caller opens that profile's session.
+        if (profiles is not null) { await profiles.SetActiveProfileAsync(profileId, ct); return; }
         await using var connection = await OpenAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
         await using var exists = connection.CreateCommand();
@@ -145,6 +153,19 @@ public sealed partial class LibraryStore
 
     public async Task<LocalProfileInfo> DeleteLocalProfileAsync(string profileId, CancellationToken ct = default)
     {
+        if (profiles is not null)
+        {
+            var open = string.Equals(profileId, await GetActiveLocalProfileIdAsync(ct), StringComparison.Ordinal);
+            if (open)
+            {
+                await using var connection0 = await OpenAsync(ct);
+                await using var running0 = connection0.CreateCommand();
+                running0.CommandText = "SELECT EXISTS(SELECT 1 FROM PlaySessions WHERE State='Running');";
+                if (Convert.ToInt64(await running0.ExecuteScalarAsync(ct)) != 0)
+                    throw new InvalidOperationException("No se puede eliminar este perfil mientras tenga una partida en curso.");
+            }
+            return await profiles.DeleteProfileAsync(profileId, keepData: open, ct);
+        }
         await using var connection = await OpenAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
         var profile = await ReadLocalProfileAsync(connection, (SqliteTransaction)transaction, profileId, ct)
@@ -184,6 +205,25 @@ public sealed partial class LibraryStore
         }
         await transaction.CommitAsync(ct);
         return profile;
+    }
+
+    public async Task<bool> HasRunningPlaySessionAsync(CancellationToken ct = default)
+    {
+        await using var connection = await OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT EXISTS(SELECT 1 FROM PlaySessions WHERE State='Running');";
+        return Convert.ToInt64(await command.ExecuteScalarAsync(ct)) != 0;
+    }
+
+    /// <summary>True when the profile of this library has been deleted while its session was open.</summary>
+    public async Task<bool> IsLocalProfileRemovedAsync(CancellationToken ct = default) =>
+        profiles is not null && await profiles.GetProfileAsync(await GetActiveLocalProfileIdAsync(ct), ct) is null;
+
+    private async Task SyncProfileIdentityAsync(CancellationToken ct)
+    {
+        if (profiles is null) return;
+        var profile = await GetActiveLocalProfileAsync(ct);
+        await profiles.SyncIdentityAsync(profile.Id, profile.Name, profile.AvatarPath, ct);
     }
 
     internal static async Task<string> GetActiveLocalProfileIdAsync(SqliteConnection connection,

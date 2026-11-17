@@ -4274,7 +4274,8 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="T_28cb1296551406a2177d" xml:space="preserve"><value>Crear perfil</value></data>
   <data name="T_258b0a6cefabc1d0982f" xml:space="preserve"><value>Elegir perfil al iniciar LauncherLess</value></data>
   <data name="T_e0cb083d23c6c0d86b98" xml:space="preserve"><value>Este perfil ya está activo.</value></data>
-  <data name="T_2b4d8725b06b4c85e614" xml:space="preserve"><value>¿Eliminar el perfil “{0}”? Se eliminarán sus favoritos, etiquetas, colecciones, filtros, apariencia y sesiones locales. La biblioteca, las instalaciones y las cuentas de tiendas seguirán compartidas.</value></data>
+  <data name="T_7e26cd583f25bf24bc6d" xml:space="preserve"><value>¿Eliminar el perfil “{0}”? Se eliminarán su biblioteca, sus conexiones de tiendas, sus suscripciones y todos sus ajustes. Los juegos instalados seguirán en el PC.</value></data>
+  <data name="T_b670431d4a389a2c1af6" xml:space="preserve"><value>Cierra el juego en curso antes de cambiar de perfil.</value></data>
   <data name="T_f3ca1bd04b37cd112d50" xml:space="preserve"><value>El perfil se ha eliminado.</value></data>
   <data name="T_bdb547a9f0844e2f0967" xml:space="preserve"><value>El nombre del perfil debe tener entre 1 y 32 caracteres.</value></data>
   <data name="T_20f901b9e961c0e9e9d2" xml:space="preserve"><value>Ya existe un perfil con ese nombre.</value></data>
@@ -4609,7 +4610,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ControllerLibraryGameVisibilityDescription" xml:space="preserve"><value>Elige si Inicio y Biblioteca muestran todos los juegos o solo los compatibles con mando.</value></data>
   <data name="ConsoleEditProfile" xml:space="preserve"><value>Editar perfil · F2</value></data>
   <data name="ConsoleDeleteProfile" xml:space="preserve"><value>Eliminar perfil · Supr</value></data>
-  <data name="ConsoleDeleteProfileMessage" xml:space="preserve"><value>¿Eliminar este perfil local? Se borrarán sus preferencias e historial local. Los juegos instalados seguirán en el PC.</value></data>
+  <data name="ConsoleDeleteProfileMessage" xml:space="preserve"><value>¿Eliminar este perfil local? Se borrarán su biblioteca, sus conexiones, sus suscripciones y sus ajustes. Los juegos instalados seguirán en el PC.</value></data>
   <data name="ConsoleChooseAvatar" xml:space="preserve"><value>Elige tu imagen de perfil</value></data>
   <data name="ConsoleOwnAvatar" xml:space="preserve"><value>Usar una imagen del PC</value></data>
   <data name="ConsoleAvatarTooLarge" xml:space="preserve"><value>Elige una imagen de menos de 20 MB.</value></data>

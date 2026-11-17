@@ -209,7 +209,7 @@ public sealed class LocalProfilesWindow : Window
     private async Task DeleteSelectedAsync()
     {
         if (_profiles.SelectedItem is not ProfileItem item) return;
-        var message = LocalizationService.Format("¿Eliminar el perfil “{0}”? Se eliminarán sus favoritos, etiquetas, colecciones, filtros, apariencia y sesiones locales. La biblioteca, las instalaciones y las cuentas de tiendas seguirán compartidas.", item.Profile.Name);
+        var message = LocalizationService.Format("¿Eliminar el perfil “{0}”? Se eliminarán su biblioteca, sus conexiones de tiendas, sus suscripciones y todos sus ajustes. Los juegos instalados seguirán en el PC.", item.Profile.Name);
         if (DialogService.Show(this, message, LocalizationService.Translate("Eliminar perfil"), AppDialogButtons.YesNo, AppDialogKind.Warning) != AppDialogResult.Yes)
             return;
         try
@@ -220,7 +220,7 @@ public sealed class LocalProfilesWindow : Window
             {
                 if (LocalProfileAvatarStorage.ResolveRelativePath(deleted) is not null)
                 {
-                    var path = LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, deleted);
+                    var path = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, deleted);
                     if (File.Exists(path)) File.Delete(path);
                 }
             }

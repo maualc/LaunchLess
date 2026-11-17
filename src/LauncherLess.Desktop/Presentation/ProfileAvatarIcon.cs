@@ -48,7 +48,7 @@ internal static class ProfileAvatarIcon
             var profile = await store.GetActiveLocalProfileAsync();
             if (profile.AvatarPath is not null && LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
             {
-                var path = LocalProfileAvatarStorage.GetFullPath(store.DatabasePath, profile);
+                var path = LocalProfileAvatarStorage.GetFullPath(store.AppDataRoot, profile);
                 if (AnimatedGifDecoder.IsGif(path))
                 {
                     SetAnimated(host, path);

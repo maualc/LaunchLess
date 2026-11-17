@@ -282,7 +282,7 @@ public partial class MainWindow : Window
         _profileIconReady = true;
         await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
         ct.ThrowIfCancellationRequested();
-        StartInConsole = await _store.GetPreferenceAsync("controller.startup") == "true";
+        StartInConsole = OpenInConsole ?? await _store.GetPreferenceAsync("controller.startup") == "true";
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded, ct);
         _startupReady.TrySetResult();
         if (!DeferStartupPresentation && StartInConsole && IsVisible) OpenControllerMode(playEntryAnimation: false);
@@ -1419,18 +1419,7 @@ public partial class MainWindow : Window
         {
             try
             {
-                    await SaveLibraryStartupStateAsync();
-                try { _exitCancellation.Cancel(); }
-                catch { }
-                _viewModel.CancelEpicSync();
-                _syncTimer.Stop();
-                _offerCarouselTimer.Stop();
-                _offerCarouselElapsed.Stop();
-                await _syncCoordinator.StopAsync();
-                await using var libraryDrain = await _libraryOperationGate.EnterAsync();
-                await _viewModel.StopSessionTrackingAsync();
-                await _viewModel.Downloads.DisposeAsync();
-                _sessionsStopped = true;
+                await StopSessionsAsync();
                 Close();
                 Application.Current.Shutdown();
             }
@@ -1440,6 +1429,23 @@ public partial class MainWindow : Window
                 _viewModel.SetStatusMessage("No se pudo cerrar la sincronización de forma segura. Vuelve a intentarlo.");
             }
         }));
+    }
+
+    // Stops everything this session runs (synchronization, play tracking, downloads) so that nothing keeps writing to its library.
+    private async Task StopSessionsAsync()
+    {
+        await SaveLibraryStartupStateAsync();
+        try { _exitCancellation.Cancel(); }
+        catch { }
+        _viewModel.CancelEpicSync();
+        _syncTimer.Stop();
+        _offerCarouselTimer.Stop();
+        _offerCarouselElapsed.Stop();
+        await _syncCoordinator.StopAsync();
+        await using var libraryDrain = await _libraryOperationGate.EnterAsync();
+        await _viewModel.StopSessionTrackingAsync();
+        await _viewModel.Downloads.DisposeAsync();
+        _sessionsStopped = true;
     }
 
     private async void Window_Activated(object? sender, EventArgs e)
@@ -1465,18 +1471,29 @@ public partial class MainWindow : Window
         _profilePickerOpen = true;
         var application = Application.Current;
         Hide();
+        MainWindow? next = null;
         try
         {
             var picker = new StartupProfileWindow(_store, this);
+            // another profile opens its own session (library, connections, settings) behind the picker
+            if (_store.Profiles is not null)
+                picker.PrepareDestinationAsync = async (profileId, cancellationToken) =>
+                    next = await App.PrepareProfileSessionAsync(this, profileId, console: false, cancellationToken);
             application.MainWindow = picker;
             picker.ShowDialog();
-            if (picker.ProfileChanged && !_exitCancellation.IsCancellationRequested)
+            if (next is not null)
+            {
+                await App.CompleteProfileSwitchAsync(this, next);
+                return;
+            }
+            if (await LeaveRemovedProfileAsync(console: false)) return;
+            if (_store.Profiles is null && picker.ProfileChanged && !_exitCancellation.IsCancellationRequested)
                 await ReloadActiveProfileContextAsync();
         }
         finally
         {
-            application.MainWindow = this;
-            if (!_exitCancellation.IsCancellationRequested && !_allowExit)
+            if (next is null && !_allowExit) application.MainWindow = this;
+            if (next is null && !_exitCancellation.IsCancellationRequested && !_allowExit)
             {
                 if (!IsVisible) Show();
                 if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;

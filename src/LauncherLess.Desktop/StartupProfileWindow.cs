@@ -30,11 +30,13 @@ internal sealed class StartupProfileWindow : Window
     private StackPanel _welcome = null!;
     private Grid? _selectionLayer;
     private readonly CancellationTokenSource _lifetime = new();
-    internal Func<CancellationToken, Task>? PrepareDestinationAsync { get; set; }
+    /// <summary>Opens the chosen profile's session behind the picker (at startup, or when another profile is chosen).</summary>
+    internal Func<string, CancellationToken, Task>? PrepareDestinationAsync { get; set; }
     private bool _loading = true;
     private bool _busy;
 
     public bool ProfileChanged { get; private set; }
+    public string? SelectedProfileId { get; private set; }
 
     public StartupProfileWindow(LibraryStore store, Window? owner = null)
     {
@@ -228,7 +230,7 @@ internal sealed class StartupProfileWindow : Window
     private async Task DeleteProfileAsync(LocalProfileInfo profile)
     {
         var message = LocalizationService.Format(
-            "¿Eliminar el perfil “{0}”? Se eliminarán sus favoritos, etiquetas, colecciones, filtros, apariencia y sesiones locales. La biblioteca, las instalaciones y las cuentas de tiendas seguirán compartidas.",
+            "¿Eliminar el perfil “{0}”? Se eliminarán su biblioteca, sus conexiones de tiendas, sus suscripciones y todos sus ajustes. Los juegos instalados seguirán en el PC.",
             profile.Name);
         if (DialogService.Show(this, message, LocalizationService.Translate("Eliminar perfil"), AppDialogButtons.YesNo, AppDialogKind.Warning) != AppDialogResult.Yes)
             return;
@@ -241,7 +243,7 @@ internal sealed class StartupProfileWindow : Window
             {
                 if (LocalProfileAvatarStorage.ResolveRelativePath(deleted) is not null)
                 {
-                    var path = LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, deleted);
+                    var path = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, deleted);
                     if (File.Exists(path)) File.Delete(path);
                 }
             }
@@ -259,7 +261,7 @@ internal sealed class StartupProfileWindow : Window
         {
             if (LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
             {
-                using var input = File.OpenRead(LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, profile));
+                using var input = File.OpenRead(LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile));
                 var bitmap = new BitmapImage(); bitmap.BeginInit(); bitmap.CacheOption = BitmapCacheOption.OnLoad; bitmap.DecodePixelWidth = 120; bitmap.StreamSource = input; bitmap.EndInit(); bitmap.Freeze();
                 return new Ellipse { Width = 50, Height = 50, Fill = new ImageBrush(bitmap) { Stretch = Stretch.UniformToFill } };
             }
@@ -332,18 +334,20 @@ internal sealed class StartupProfileWindow : Window
         try
         {
             var activeId = await _store.GetActiveLocalProfileIdAsync();
-            if (!string.Equals(activeId, id, StringComparison.Ordinal))
+            var changed = !string.Equals(activeId, id, StringComparison.Ordinal);
+            if (changed)
             {
                 await _store.SwitchLocalProfileAsync(id);
                 ProfileChanged = true;
             }
+            SelectedProfileId = id;
             _lifetime.Token.ThrowIfCancellationRequested();
-            if (!_manageProfiles && PrepareDestinationAsync is not null)
+            if (PrepareDestinationAsync is not null && (!_manageProfiles || changed))
             {
                 await AnimateSelectionAsync(id);
                 // the desktop that opens behind must not cover the picker (and its progress) while it is still being painted
                 Topmost = true;
-                await PrepareDestinationAsync(_lifetime.Token);
+                await PrepareDestinationAsync(id, _lifetime.Token);
                 _lifetime.Token.ThrowIfCancellationRequested();
             }
             DialogResult = true;

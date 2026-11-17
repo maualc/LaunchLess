@@ -102,19 +102,22 @@ public sealed class LibraryBackupService(LibraryStore store)
         var autoBackup = Path.Combine(backupDirectory, $"before-restore-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}.llbackup");
         await ExportAsync(autoBackup, ct);
         var stagingRoot = Path.Combine(DataRoot, ".restore-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(stagingRoot);
+        var owner = await GetOwnerProfileAsync(ct);
         try
         {
             var stagedDatabase = Path.Combine(stagingRoot, "library.db");
             await ExtractDatabaseAsync(archive, stagedDatabase, ct);
             await new LibraryStore(stagedDatabase).InitializeAsync(ct);
             await RewriteBackupCoversAsync(archive, stagedDatabase, stagingRoot, ct);
-            var restoredAvatarPaths = await PrepareRestoreProfileAvatarAsync(archive, stagedDatabase, stagingRoot, ct);
+            // A profile's library takes the copy as its own data; its name and picture stay those of the profile list.
+            IReadOnlyList<string> restoredAvatarPaths = owner is null ? await PrepareRestoreProfileAvatarAsync(archive, stagedDatabase, stagingRoot, ct) : [];
             await RemoveSecretsAndDisconnectAsync(stagedDatabase, ct);
             await CopyMachinePreferencesAsync(store.DatabasePath, stagedDatabase, ct);
             await CopyMachineSaveConfigurationAsync(store.DatabasePath, stagedDatabase, ct);
             await SetNewMetadataLibraryIdentityAsync(stagedDatabase, ct);
+            if (owner is not null) await ProfileDirectory.BindDatabaseAsync(stagedDatabase, owner, adoptExistingProfile: true, ct);
             await ValidateDatabaseAsync(stagedDatabase, ct);
-            var previousAvatarPaths = await GetProfileAvatarRelativePathsAsync(store.DatabasePath, ct);
+            IReadOnlySet<string> previousAvatarPaths = owner is null ? await GetProfileAvatarRelativePathsAsync(store.DatabasePath, ct) : new HashSet<string>();
             var avatarCheckpoints = new List<AvatarRestoreCheckpoint>();
             await SwapDatabaseAsync(stagedDatabase, store.DatabasePath, ct);
             try
@@ -124,7 +127,7 @@ public sealed class LibraryBackupService(LibraryStore store)
                 await ValidateDatabaseAsync(store.DatabasePath, ct);
                 var rollback = store.DatabasePath + ".before-restore";
                 if (File.Exists(rollback)) File.Delete(rollback);
-                RemoveUnreferencedProfileAvatars(previousAvatarPaths, restoredAvatarPaths);
+                if (owner is null) RemoveUnreferencedProfileAvatars(previousAvatarPaths, restoredAvatarPaths);
             }
             catch
             {
@@ -149,13 +152,15 @@ public sealed class LibraryBackupService(LibraryStore store)
             await ExtractDatabaseAsync(archive, incomingDatabase, ct);
             await new LibraryStore(incomingDatabase).InitializeAsync(ct);
             await RewriteBackupCoversAsync(archive, incomingDatabase, stagingRoot, ct);
-            var restoredAvatarPaths = await PrepareRestoreProfileAvatarAsync(archive, incomingDatabase, stagingRoot, ct);
+            var owner = await GetOwnerProfileAsync(ct);
+            IReadOnlyList<string> restoredAvatarPaths = owner is null ? await PrepareRestoreProfileAvatarAsync(archive, incomingDatabase, stagingRoot, ct) : [];
             await RemoveSecretsAndDisconnectAsync(incomingDatabase, ct);
             var avatarCheckpoints = new List<AvatarRestoreCheckpoint>();
             InstallMissingRestoredProfileAvatars(stagingRoot, restoredAvatarPaths, avatarCheckpoints);
             try
             {
-                await MergeDatabaseAsync(store.DatabasePath, incomingDatabase, validated.Manifest.SchemaVersion < 24, ct);
+                await MergeDatabaseAsync(store.DatabasePath, incomingDatabase, validated.Manifest.SchemaVersion < 24, ct, singleProfile: owner is not null);
+                if (owner is not null) await ProfileDirectory.BindDatabaseAsync(store.DatabasePath, owner, adoptExistingProfile: false, ct);
                 await ValidateDatabaseAsync(store.DatabasePath, ct);
             }
             catch
@@ -328,7 +333,7 @@ public sealed class LibraryBackupService(LibraryStore store)
         foreach (var profile in profiles)
         {
             var archivePath = LocalProfileAvatarStorage.ResolveRelativePath(profile);
-            var source = archivePath is null ? null : LocalProfileAvatarStorage.GetFullPath(store.DatabasePath, profile);
+            var source = archivePath is null ? null : LocalProfileAvatarStorage.GetFullPath(store.AppDataRoot, profile);
             if (archivePath is null || source is null || !File.Exists(source)
                 || new FileInfo(source).Length is <= 0 or > MaxProfileAvatarLength)
             {
@@ -709,7 +714,12 @@ public sealed class LibraryBackupService(LibraryStore store)
         }
     }
 
-    private async Task MergeDatabaseAsync(string destination, string incoming, bool legacyProfileData, CancellationToken ct)
+    // The profile whose library this is, when each profile has its own library (null for a standalone library).
+    private async Task<LocalProfileInfo?> GetOwnerProfileAsync(CancellationToken ct) =>
+        store.Profiles is { } profiles ? await profiles.GetProfileAsync(await store.GetActiveLocalProfileIdAsync(ct), ct)
+            ?? throw new InvalidOperationException("El perfil ya no existe.") : null;
+
+    private async Task MergeDatabaseAsync(string destination, string incoming, bool legacyProfileData, CancellationToken ct, bool singleProfile = false)
     {
         await using var connection = await OpenDatabaseAsync(destination, ct);
         await using (var attach = connection.CreateCommand()) { attach.CommandText = "ATTACH DATABASE $path AS incoming;"; attach.Parameters.AddWithValue("$path", incoming); await attach.ExecuteNonQueryAsync(ct); }
@@ -720,7 +730,7 @@ public sealed class LibraryBackupService(LibraryStore store)
             await MergeMetadataAsync(connection, (SqliteTransaction)transaction, ct);
             await MergeCollectionsAndCopiesAsync(connection, (SqliteTransaction)transaction, ct);
             await MergeGameMediaAsync(connection, (SqliteTransaction)transaction, ct);
-            await MergeLocalProfilesAndPersonalDataAsync(connection, (SqliteTransaction)transaction, legacyProfileData, ct);
+            await MergeLocalProfilesAndPersonalDataAsync(connection, (SqliteTransaction)transaction, legacyProfileData, ct, singleProfile);
             await MergeSessionsAndLegacyAchievementsAsync(connection, (SqliteTransaction)transaction, ct);
             await MergeProviderAchievementsAsync(connection, (SqliteTransaction)transaction, ct);
             await using (var invalidatePreviews = connection.CreateCommand())
@@ -1009,8 +1019,10 @@ public sealed class LibraryBackupService(LibraryStore store)
         }
     }
 
+    // With singleProfile the library belongs to one profile: only the personal data of the copy's own profile (its active or first
+    // one) joins it; the other profiles of an older shared copy are left out.
     private static async Task MergeLocalProfilesAndPersonalDataAsync(SqliteConnection connection, SqliteTransaction tx,
-        bool legacyProfileData, CancellationToken ct)
+        bool legacyProfileData, CancellationToken ct, bool singleProfile = false)
     {
         await using (var map = connection.CreateCommand())
         {
@@ -1019,7 +1031,7 @@ public sealed class LibraryBackupService(LibraryStore store)
             await map.ExecuteNonQueryAsync(ct);
         }
         string? activeProfileId = null;
-        if (legacyProfileData)
+        if (legacyProfileData || singleProfile)
         {
             await using var active = connection.CreateCommand();
             active.Transaction = tx;
@@ -1028,7 +1040,9 @@ public sealed class LibraryBackupService(LibraryStore store)
                 ?? throw new InvalidDataException("No hay perfil local para combinar la copia anterior.");
             await using var mapLegacy = connection.CreateCommand();
             mapLegacy.Transaction = tx;
-            mapLegacy.CommandText = "INSERT INTO temp.ProfileMergeMap(IncomingId,LocalId) SELECT Id,$active FROM incoming.LocalProfiles;";
+            mapLegacy.CommandText = singleProfile && !legacyProfileData
+                ? "INSERT INTO temp.ProfileMergeMap(IncomingId,LocalId) SELECT Id,$active FROM incoming.LocalProfiles WHERE Id=COALESCE((SELECT Value FROM incoming.Preferences WHERE Key='profiles.active' AND EXISTS(SELECT 1 FROM incoming.LocalProfiles WHERE Id=Value)),(SELECT Id FROM incoming.LocalProfiles ORDER BY CreatedAtUtc,Name COLLATE NOCASE,Id LIMIT 1));"
+                : "INSERT INTO temp.ProfileMergeMap(IncomingId,LocalId) SELECT Id,$active FROM incoming.LocalProfiles;";
             mapLegacy.Parameters.AddWithValue("$active", activeProfileId);
             await mapLegacy.ExecuteNonQueryAsync(ct);
         }
@@ -1214,7 +1228,8 @@ public sealed class LibraryBackupService(LibraryStore store)
                     CASE WHEN s.ProfileId IS NULL THEN NULL ELSE COALESCE(profileMap.LocalId,s.ProfileId) END
                 FROM incoming.PlaySessions s JOIN incoming.Games ig ON ig.Id=s.GameId JOIN main.Games g ON g.StableId=ig.StableId OR EXISTS(SELECT 1 FROM incoming.GameCopies linked JOIN main.GameCopies local ON local.Store=linked.Store AND local.ExternalId=linked.ExternalId AND local.ProviderNamespace IS linked.ProviderNamespace AND local.CatalogItemId IS linked.CatalogItemId WHERE linked.GameId=ig.Id AND local.GameId=g.Id)
                 LEFT JOIN incoming.GameCopies c ON c.Id=s.GameCopyId
-                LEFT JOIN temp.ProfileMergeMap profileMap ON profileMap.IncomingId=s.ProfileId;
+                LEFT JOIN temp.ProfileMergeMap profileMap ON profileMap.IncomingId=s.ProfileId
+                WHERE s.ProfileId IS NULL OR profileMap.LocalId IS NOT NULL;
                 """;
             await sessions.ExecuteNonQueryAsync(ct);
         }

@@ -4274,7 +4274,8 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="T_28cb1296551406a2177d" xml:space="preserve"><value>Create profile</value></data>
   <data name="T_258b0a6cefabc1d0982f" xml:space="preserve"><value>Choose a profile when LauncherLess starts</value></data>
   <data name="T_e0cb083d23c6c0d86b98" xml:space="preserve"><value>This profile is already active.</value></data>
-  <data name="T_2b4d8725b06b4c85e614" xml:space="preserve"><value>Delete profile “{0}”? This removes its favorites, tags, collections, filters, appearance, and local sessions. The library, installations, and store accounts remain shared.</value></data>
+  <data name="T_7e26cd583f25bf24bc6d" xml:space="preserve"><value>Delete profile “{0}”? This removes its library, store connections, subscriptions, and all its settings. Installed games will stay on this PC.</value></data>
+  <data name="T_b670431d4a389a2c1af6" xml:space="preserve"><value>Close the game in progress before switching profiles.</value></data>
   <data name="T_f3ca1bd04b37cd112d50" xml:space="preserve"><value>The profile was deleted.</value></data>
   <data name="T_bdb547a9f0844e2f0967" xml:space="preserve"><value>The profile name must be between 1 and 32 characters.</value></data>
   <data name="T_20f901b9e961c0e9e9d2" xml:space="preserve"><value>A profile with that name already exists.</value></data>
@@ -4609,7 +4610,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ControllerLibraryGameVisibilityDescription" xml:space="preserve"><value>Choose whether Home and Library show all games or only games compatible with a controller.</value></data>
   <data name="ConsoleEditProfile" xml:space="preserve"><value>Edit profile · F2</value></data>
   <data name="ConsoleDeleteProfile" xml:space="preserve"><value>Remove profile · Del</value></data>
-  <data name="ConsoleDeleteProfileMessage" xml:space="preserve"><value>Remove this local profile? Its profile preferences and local history will be removed. Installed games will stay on this PC.</value></data>
+  <data name="ConsoleDeleteProfileMessage" xml:space="preserve"><value>Remove this local profile? Its library, connections, subscriptions, and settings will be removed. Installed games will stay on this PC.</value></data>
   <data name="ConsoleChooseAvatar" xml:space="preserve"><value>Choose your avatar</value></data>
   <data name="ConsoleOwnAvatar" xml:space="preserve"><value>Use a picture from this PC</value></data>
   <data name="ConsoleAvatarTooLarge" xml:space="preserve"><value>Choose an image smaller than 20 MB.</value></data>

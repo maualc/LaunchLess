@@ -20,6 +20,12 @@ public sealed partial class ControllerWindow
     private bool _consoleProfileSigningIn;
     private bool _consoleProfileReloadRequired;
     private LocalProfileInfo? _consoleSelectedProfile;
+
+    /// <summary>The profile was chosen before this Console opened (another profile's session): enter it without asking again.</summary>
+    internal bool SkipProfileSelector { get; set; }
+
+    /// <summary>Opens the session of another profile (its own library, connections and settings) in place of this one.</summary>
+    internal Func<string, Task>? SwitchProfileSessionAsync { get; set; }
     private static readonly string[] ConsoleAvatarStyles = ["pixel-art", "lorelei", "notionists"];
     private static readonly string[] ConsoleAvatarSeeds = ["orbit", "nova", "comet", "luna", "atlas", "vega"];
 
@@ -349,7 +355,7 @@ public sealed partial class ControllerWindow
     private async Task SaveAnimatedConsoleAvatarAsync(LocalProfileInfo profile, string name, string gifFile)
     {
         var relative = LocalProfileAvatarStorage.AnimatedRelativePathFor(profile.Id);
-        var target = LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, profile with { AvatarPath = relative }, createPath: true);
+        var target = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile with { AvatarPath = relative }, createPath: true);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         var temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
         var previous = File.Exists(target) ? await File.ReadAllBytesAsync(target) : null;
@@ -358,7 +364,7 @@ public sealed partial class ControllerWindow
             File.Copy(gifFile, temporary, overwrite: true);
             File.Move(temporary, target, overwrite: true);
             await _store.UpdateLocalProfileIdentityAsync(profile.Id, name, relative);
-            LocalProfileAvatarStorage.DeleteOtherFormat(_store.DatabasePath, profile, relative);
+            LocalProfileAvatarStorage.DeleteOtherFormat(_store.AppDataRoot, profile, relative);
         }
         catch
         {
@@ -380,7 +386,7 @@ public sealed partial class ControllerWindow
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(normalized));
         var relative = LocalProfileAvatarStorage.RelativePathFor(profile.Id);
-        var target = LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, profile with { AvatarPath = relative }, createPath: true);
+        var target = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile with { AvatarPath = relative }, createPath: true);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         var temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
         var previous = File.Exists(target) ? await File.ReadAllBytesAsync(target) : null;
@@ -389,7 +395,7 @@ public sealed partial class ControllerWindow
             using (var output = File.Create(temporary)) encoder.Save(output);
             File.Move(temporary, target, overwrite: true);
             await _store.UpdateLocalProfileIdentityAsync(profile.Id, name, relative);
-            LocalProfileAvatarStorage.DeleteOtherFormat(_store.DatabasePath, profile, relative);
+            LocalProfileAvatarStorage.DeleteOtherFormat(_store.AppDataRoot, profile, relative);
         }
         catch
         {
@@ -400,7 +406,26 @@ public sealed partial class ControllerWindow
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
-    private async Task EnterConsoleProfileAsync(string profileId)
+    // Leaves only the background of the selector, for a profile that was already chosen.
+    private void HideConsoleProfileChoices(Grid overlay)
+    {
+        _consoleFocus.Visibility = Visibility.Collapsed;
+        foreach (var element in Descendants(overlay).OfType<FrameworkElement>().Where(element => element.Tag is string tag
+            && (tag.StartsWith("quick-profile-", StringComparison.Ordinal) || tag is "console-profile-heading" or "console-profile-actions" or "console-profile-action-label")))
+            element.Opacity = 0;
+    }
+
+    private void ShowConsoleProfileNotice(string message)
+    {
+        var content = new StackPanel();
+        var text = QuickMenuText(LocalizationService.Translate(message), 21);
+        text.TextWrapping = TextWrapping.Wrap;
+        text.Margin = new Thickness(0, 0, 0, 24);
+        content.Children.Add(text);
+        ShowConsoleProfilePanel(content);
+    }
+
+    private async Task EnterConsoleProfileAsync(string profileId, bool preselected = false)
     {
         if (_consoleProfileSigningIn || _modal is not Grid overlay) return;
         _consoleProfileSigningIn = true;
@@ -411,9 +436,11 @@ public sealed partial class ControllerWindow
             element.Tag is string tag && tag is "console-profile-heading" or "console-profile-actions" or "console-profile-action-label").ToArray();
         var selectionStarted = System.Diagnostics.Stopwatch.StartNew();
         Task selectionFade = Task.CompletedTask;
+        var switchingSession = false;
+        if (preselected) HideConsoleProfileChoices(overlay);
         try
         {
-            if (MotionEnabled)
+            if (MotionEnabled && !preselected)
             {
                 _consoleFocus.Visibility = Visibility.Collapsed;
                 foreach (var element in chrome)
@@ -444,6 +471,14 @@ public sealed partial class ControllerWindow
                 }
             }
             var activeId = await _store.GetActiveLocalProfileIdAsync();
+            if (activeId != profileId && SwitchProfileSessionAsync is { } switchSession)
+            {
+                // The chosen profile's session loads behind this window, which stays in front until it closes.
+                switchingSession = true;
+                Topmost = true;
+                await switchSession(profileId);
+                return;
+            }
             _shell.Opacity = 0;
             _screen = "Inicio";
             _previewGame = null;
@@ -474,7 +509,7 @@ public sealed partial class ControllerWindow
             _homeGamesScrollViewer?.ScrollToLeftEnd();
             // Prepare the first game before revealing Console, avoiding an empty frame.
             if (initialGame is not null) PreviewGame(initialGame);
-            if (MotionEnabled)
+            if (MotionEnabled && !preselected)
             {
                 // Wait for the rendered animation, not just elapsed loading time.
                 await selectionFade.WaitAsync(_discoveryCancellation.Token);
@@ -502,8 +537,9 @@ public sealed partial class ControllerWindow
             _firstHomeReady.TrySetResult();
         }
         catch (OperationCanceledException) when (_closed) { return; }
-        catch
+        catch (Exception error)
         {
+            Topmost = false;
             overlay.BeginAnimation(OpacityProperty, null);
             overlay.Opacity = 1; overlay.IsEnabled = true;
             foreach (var element in chrome) element.BeginAnimation(OpacityProperty, null);
@@ -514,7 +550,11 @@ public sealed partial class ControllerWindow
                     avatar.RenderTransform = Transform.Identity;
             }
             _shell.Opacity = 1;
-            throw;
+            if (!switchingSession || _closed) throw;
+            _consoleProfileSigningIn = false;
+            _consoleFocus.Visibility = Visibility.Visible;
+            ShowConsoleProfileNotice(error.Message);
+            return;
         }
         finally { _consoleProfileSigningIn = false; }
         RestoreScreenFocusFallback();

@@ -292,7 +292,7 @@ internal static partial class Program
         var prepared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         MainWindow? destination = null;
-        picker.PrepareDestinationAsync = async token =>
+        picker.PrepareDestinationAsync = async (_, token) =>
         {
             prepared.TrySetResult(); await release.Task.WaitAsync(token);
             destination = new MainWindow(store.DatabasePath, store)

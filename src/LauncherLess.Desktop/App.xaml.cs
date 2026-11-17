@@ -21,6 +21,11 @@ public partial class App : Application
     private bool _ownsMutex;
     private readonly CancellationTokenSource _taskbarCommandCancellation = new();
     private readonly System.Collections.Concurrent.ConcurrentQueue<string> _pendingTaskbarCommands = new();
+    private static ProfileDirectory? _profiles;
+    private static System.Globalization.CultureInfo _providerCulture = System.Globalization.CultureInfo.CurrentCulture;
+
+    /// <summary>The local profiles. Each one has its own library, store connections, subscriptions and settings.</summary>
+    internal static ProfileDirectory Profiles => _profiles ?? throw new InvalidOperationException("Los perfiles locales aún no están disponibles.");
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -53,15 +58,15 @@ public partial class App : Application
             (_, _) => Dispatcher.BeginInvoke(new Action(ActivateMainWindow)), null, Timeout.Infinite, false);
         base.OnStartup(e);
         _ = Task.Run(() => RunTaskbarCommandPipeAsync(_taskbarCommandCancellation.Token));
-        var providerCulture = System.Globalization.CultureInfo.CurrentCulture;
-        var databasePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "library.db");
-        var store = new LibraryStore(databasePath);
-        var language = await Task.Run(async () =>
+        _providerCulture = System.Globalization.CultureInfo.CurrentCulture;
+        var profiles = _profiles = new ProfileDirectory(AppDataPaths.ApplicationRoot);
+        var activeProfileId = await Task.Run(async () =>
         {
-            await store.InitializeAsync();
-            return await store.GetPreferenceAsync(LocalizationService.PreferenceKey);
+            await profiles.InitializeAsync();
+            await profiles.PurgeRemovedProfilesAsync(null);
+            return await profiles.GetActiveProfileIdAsync();
         });
-        LocalizationService.SetLanguage(language, providerCulture);
+        var store = await OpenProfileStoreAsync(activeProfileId, CancellationToken.None);
         var launchToTray = e.Args.Any(argument => string.Equals(argument, "--tray", StringComparison.OrdinalIgnoreCase));
         var startConsole = !launchToTray && await store.GetPreferenceAsync("controller.startup") == "true";
         MainWindow? preparedWindow = null;
@@ -69,9 +74,10 @@ public partial class App : Application
             && (await store.GetLocalProfilesAsync()).Count > 1)
         {
             var picker = new StartupProfileWindow(store);
-            picker.PrepareDestinationAsync = async cancellationToken =>
+            picker.PrepareDestinationAsync = async (profileId, cancellationToken) =>
             {
-                var destination = new MainWindow(databasePath, store) { DeferStartupPresentation = true, Opacity = 0, IsEnabled = false, ShowActivated = false };
+                var destinationStore = profileId == activeProfileId ? store : await OpenProfileStoreAsync(profileId, cancellationToken);
+                var destination = new MainWindow(destinationStore.DatabasePath, destinationStore) { DeferStartupPresentation = true, Opacity = 0, IsEnabled = false, ShowActivated = false };
                 preparedWindow = destination;
                 try
                 {
@@ -92,7 +98,7 @@ public partial class App : Application
                 return;
             }
         }
-        var window = preparedWindow ?? new MainWindow(databasePath, store) { DeferStartupPresentation = startConsole, Opacity = startConsole ? 0 : 1, ShowActivated = !startConsole };
+        var window = preparedWindow ?? new MainWindow(store.DatabasePath, store) { DeferStartupPresentation = startConsole, Opacity = startConsole ? 0 : 1, ShowActivated = !startConsole };
         MainWindow = window;
         while (_pendingTaskbarCommands.TryDequeue(out var pendingCommand))
         {
@@ -121,6 +127,69 @@ public partial class App : Application
         destination.Show();
         await destination.RevealStartupPresentationAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>Opens the library of a profile and makes its data folder and language the ones in use.</summary>
+    internal static async Task<LibraryStore> OpenProfileStoreAsync(string profileId, CancellationToken cancellationToken)
+    {
+        var store = await Task.Run(() => Profiles.OpenStoreAsync(profileId, cancellationToken), cancellationToken);
+        AppDataPaths.ProfileDataRoot = Profiles.DataRootFor(profileId);
+        LocalizationService.SetLanguage(await store.GetPreferenceAsync(LocalizationService.PreferenceKey, cancellationToken), _providerCulture);
+        return store;
+    }
+
+    /// <summary>
+    /// Opens the session of another profile behind the current one (its own library, connections and settings), ready to be shown.
+    /// Downloads of the current profile wait and a game in progress prevents the change. Nothing changes if the preparation fails.
+    /// </summary>
+    internal static async Task<MainWindow> PrepareProfileSessionAsync(MainWindow current, string profileId, bool console, CancellationToken cancellationToken)
+    {
+        if (await current.HasRunningGameAsync())
+            throw new InvalidOperationException(LocalizationService.Translate("Cierra el juego en curso antes de cambiar de perfil."));
+        var previousProfileId = await current.Store.GetActiveLocalProfileIdAsync(cancellationToken);
+        var resumeDownloads = await current.PauseDownloadsForProfileSwitchAsync();
+        MainWindow? next = null;
+        try
+        {
+            await Profiles.SetActiveProfileAsync(profileId, cancellationToken);
+            var store = await OpenProfileStoreAsync(profileId, cancellationToken);
+            next = new MainWindow(store.DatabasePath, store)
+            {
+                DeferStartupPresentation = true, OpenInConsole = console, SkipConsoleProfileSelector = console,
+                Opacity = 0, IsEnabled = false, ShowActivated = false
+            };
+            await PrepareStartupDestinationAsync(next, cancellationToken);
+            // (a Console that could not finish loading shows its own recovery screen instead: it is not waited for indefinitely)
+            if (console) await Task.WhenAny(next.ConsolePresented, Task.Delay(TimeSpan.FromSeconds(20), cancellationToken));
+            cancellationToken.ThrowIfCancellationRequested();
+            return next;
+        }
+        catch
+        {
+            next?.AbortStartup();
+            try
+            {
+                if (await Profiles.GetProfileAsync(previousProfileId, CancellationToken.None) is not null)
+                    await Profiles.SetActiveProfileAsync(previousProfileId, CancellationToken.None);
+                AppDataPaths.ProfileDataRoot = Profiles.DataRootFor(previousProfileId);
+                LocalizationService.SetLanguage(await current.Store.GetPreferenceAsync(LocalizationService.PreferenceKey), _providerCulture);
+                if (resumeDownloads) await current.ResumeDownloadsAfterProfileSwitchAsync();
+            }
+            catch (Exception error) { Trace.WriteLine($"Profile switch rollback: {error.GetType().Name}"); }
+            throw;
+        }
+    }
+
+    /// <summary>Shows the prepared session and closes the previous one, which stops its work as when LauncherLess exits.</summary>
+    internal static async Task CompleteProfileSwitchAsync(MainWindow previous, MainWindow next)
+    {
+        Current.MainWindow = next;
+        // closing starts by removing the previous windows, so the next session is the one in front when it is activated
+        var closing = previous.CloseForProfileSwitchAsync();
+        next.ActivatePresentation();
+        await closing;
+        try { await Profiles.PurgeRemovedProfilesAsync(await next.Store.GetActiveLocalProfileIdAsync()); }
+        catch (Exception error) { Trace.WriteLine($"Removed profile data: {error.GetType().Name}"); }
     }
 
     private void ActivateMainWindow()

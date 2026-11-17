@@ -330,7 +330,7 @@ public sealed partial class ControllerWindow
             initials.Text = GetProfileInitials(name.Text);
             if (values[1] is not null && LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
             {
-                var imagePath = LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, profile);
+                var imagePath = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile);
                 if (File.Exists(imagePath))
                 {
                     avatar.Source = DecodeProfileImage(imagePath);
@@ -622,7 +622,7 @@ public sealed partial class ControllerWindow
         {
             if (LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
             {
-                var path = LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, profile);
+                var path = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile);
                 if (File.Exists(path)) File.Delete(path);
             }
         }
@@ -640,7 +640,20 @@ public sealed partial class ControllerWindow
         DiscardControllerAppearanceDraft();
         var picker = new StartupProfileWindow(_store, this);
         picker.ShowDialog();
-        if (!picker.ProfileChanged || _closed) return;
+        if (_closed) return;
+        if (SwitchProfileSessionAsync is { } switchSession && _store.Profiles is { } profiles)
+        {
+            // another profile (or the next one, when this one was deleted) opens its own session in place of this one
+            var bound = await _store.GetActiveLocalProfileIdAsync();
+            var target = picker.SelectedProfileId is { } chosen && chosen != bound ? chosen
+                : await _store.IsLocalProfileRemovedAsync() ? await profiles.GetActiveProfileIdAsync() : null;
+            if (target is null) return;
+            Topmost = true;
+            try { await switchSession(target); }
+            finally { if (!_closed) Topmost = false; }
+            return;
+        }
+        if (!picker.ProfileChanged) return;
         await ReloadAfterLocalProfileSwitchAsync();
     }
 
@@ -812,7 +825,7 @@ public sealed partial class ControllerWindow
         var currentRelativePath = LocalProfileAvatarStorage.ResolveRelativePath(profile);
         var relativePath = currentRelativePath is null || currentRelativePath == LocalProfileAvatarStorage.AnimatedRelativePathFor(profile.Id)
             ? LocalProfileAvatarStorage.RelativePathFor(profile.Id) : currentRelativePath;
-        var target = LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, profile with { AvatarPath = relativePath }, createPath: true);
+        var target = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile with { AvatarPath = relativePath }, createPath: true);
         var directory = Path.GetDirectoryName(target)!;
         Directory.CreateDirectory(directory);
         var temp = Path.Combine(directory, ".avatar-" + Guid.NewGuid().ToString("N") + ".png");
@@ -840,7 +853,7 @@ public sealed partial class ControllerWindow
             if (hadPrevious) File.Copy(target, previous, overwrite: true);
             File.Move(temp, target, overwrite: true);
             await _store.SetPreferenceAsync(ProfileAvatarKey, relativePath);
-            LocalProfileAvatarStorage.DeleteOtherFormat(_store.DatabasePath, profile, relativePath);
+            LocalProfileAvatarStorage.DeleteOtherFormat(_store.AppDataRoot, profile, relativePath);
             avatar.Source = avatarSource;
             avatar.Visibility = Visibility.Visible;
             initials.Visibility = Visibility.Collapsed;

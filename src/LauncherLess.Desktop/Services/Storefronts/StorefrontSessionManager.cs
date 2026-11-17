@@ -11,7 +11,7 @@ public sealed class StorefrontSessionManager(LibraryStore store, string? profile
 {
     private readonly Dictionary<string, StorefrontSession> _sessions = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Task<CoreWebView2Environment>> _environments = new(StringComparer.OrdinalIgnoreCase);
-    private readonly string _profileRoot = Path.GetFullPath(profileRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "WebProfiles"));
+    private readonly string _profileRoot = Path.GetFullPath(profileRoot ?? LauncherLess.Desktop.Infrastructure.AppDataPaths.WebProfilesRoot);
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("LauncherLess/StorefrontSessions/v1");
 
     public async Task InitializeAsync(CancellationToken ct = default)
@@ -24,7 +24,7 @@ public sealed class StorefrontSessionManager(LibraryStore store, string? profile
         var id = StorefrontDefinition.Get(provider).Id;
         if (string.IsNullOrEmpty(profile) || profile.Length > 64 || profile.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_')))
             throw new ArgumentException("Perfil web no válido.", nameof(profile));
-        var root = Path.GetFullPath(Path.Combine(profileRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "WebProfiles"), id));
+        var root = Path.GetFullPath(Path.Combine(profileRoot ?? LauncherLess.Desktop.Infrastructure.AppDataPaths.WebProfilesRoot, id));
         return Path.GetFullPath(profile == "default" ? root : Path.Combine(root, profile));
     }
 

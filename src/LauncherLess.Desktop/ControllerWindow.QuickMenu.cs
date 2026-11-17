@@ -532,7 +532,7 @@ public sealed partial class ControllerWindow
             var activeId = await Task.Run(() => _store.GetActiveLocalProfileIdAsync(), cancellationToken).WaitAsync(cancellationToken);
             if (cancellationToken.CanBeCanceled)
                 await Task.WhenAll(profiles.Where(profile => LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
-                    .Select(profile => PreparedImageCache.PreloadAsync(LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, profile), 256, cancellationToken))).WaitAsync(cancellationToken);
+                    .Select(profile => PreparedImageCache.PreloadAsync(LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile), 256, cancellationToken))).WaitAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (_closed) return;
             CancelSteamTrailerPreview(stopAnyTrailer: true);
@@ -727,7 +727,7 @@ public sealed partial class ControllerWindow
         {
             if (LocalProfileAvatarStorage.ResolveRelativePath(profile) is not null)
             {
-                var path = LocalProfileAvatarStorage.GetFullPath(_store.DatabasePath, profile);
+                var path = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile);
                 if (AnimatedGifDecoder.IsGif(path))
                 {
                     var animated = new Ellipse { Width = size, Height = size, SnapsToDevicePixels = true };

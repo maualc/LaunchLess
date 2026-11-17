@@ -119,16 +119,20 @@ public partial class MainWindow
             _controllerWindow?.Close(); _viewModel.NavigateCommand.Execute(page);
         }, OpenTrustedOfferFromController, _storefrontView, playEntryAnimation, _mediaGalleryService, _personalMediaCatalog,
             _videoPlaybackService, _steamTrailerPlaybackService, _youtubeTrailerEmbedService, entryRequestedAt);
-        _controllerWindow.Closed += (_, _) =>
+        _controllerWindow.SkipProfileSelector = SkipConsoleProfileSelector;
+        SkipConsoleProfileSelector = false;
+        if (_store.Profiles is not null) _controllerWindow.SwitchProfileSessionAsync = SwitchProfileFromConsoleAsync;
+        _controllerWindow.Closed += async (_, _) =>
         {
             _controllerWindow = null;
             _storefrontView.SetControllerMode(false);
             DesktopStorefrontHost.Children.Add(_storefrontView);
             if (!StorefrontsTab.IsSelected) _storefrontView.ReleaseBrowserViews();
-            if (!_allowExit) { EndStartupCloak(); Opacity = 1; Show(); Activate(); }
+            if (_allowExit || await LeaveRemovedProfileAsync(console: false) || _allowExit) return;
+            EndStartupCloak(); Opacity = 1; Show(); Activate();
         };
         // (the desktop that Console covers is hidden first, so uncloaking it then shows nothing)
-        _controllerWindow.PresentationRevealed += (_, _) => { Hide(); EndStartupCloak(); };
+        _controllerWindow.PresentationRevealed += (_, _) => { Hide(); EndStartupCloak(); _consolePresented.TrySetResult(); };
         _controllerWindow.Show();
     }
 }

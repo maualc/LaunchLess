@@ -98,6 +98,7 @@ public sealed partial class ControllerWindow
             _games = games.ToList();
             await OpenQuickProfileSelectorAsync(token);
             token.ThrowIfCancellationRequested();
+            if (SkipProfileSelector && _modal is Grid chosen) HideConsoleProfileChoices(chosen);
             essentialReady = true;
             ReportLoading("ConsoleLoadingImages", 45);
             await PreloadConsoleImagesAsync(games, token);
@@ -165,7 +166,13 @@ public sealed partial class ControllerWindow
             PresentationRevealed?.Invoke(this, EventArgs.Empty);
             _images.LocalOnly = false;
             _shell.Visibility = Visibility.Visible;
-            if (_modal is { } selector) FocusFirst(selector);
+            if (SkipProfileSelector && _modal is Grid)
+            {
+                SkipProfileSelector = false;
+                var profile = await _store.GetActiveLocalProfileIdAsync();
+                _ = Safe(() => EnterConsoleProfileAsync(profile, preselected: true));
+            }
+            else if (_modal is { } selector) FocusFirst(selector);
             _refresh.Start();
             _ = ContinueConsolePreloadAsync();
         }

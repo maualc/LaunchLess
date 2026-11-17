@@ -4,10 +4,14 @@ using System.Globalization;
 
 namespace LauncherLess.Desktop.Infrastructure;
 
-public sealed partial class LibraryStore(string databasePath)
+public sealed partial class LibraryStore(string databasePath, ProfileDirectory? profiles = null)
 {
     public const string AllCollectionsId = "__all_collections";
     public string DatabasePath => databasePath;
+    /// <summary>The profile list when this library belongs to one profile; null for a standalone library (copies, checks).</summary>
+    public ProfileDirectory? Profiles => profiles;
+    /// <summary>The folder that holds the pictures of all profiles.</summary>
+    public string AppDataRoot => profiles?.Root ?? Path.GetDirectoryName(Path.GetFullPath(databasePath))!;
     private readonly string _connectionString = new SqliteConnectionStringBuilder
     {
         DataSource = databasePath,
@@ -678,6 +682,7 @@ public sealed partial class LibraryStore(string databasePath)
 
     public async Task<string?> GetPreferenceAsync(string key, CancellationToken cancellationToken = default)
     {
+        if (profiles is not null && ProfileDirectory.IsMachinePreference(key)) return await profiles.GetPreferenceAsync(key, cancellationToken);
         await using var connection = await OpenAsync(cancellationToken);
         if (ProfilePreferencePolicy.IsProfilePreference(key))
         {
@@ -692,10 +697,16 @@ public sealed partial class LibraryStore(string databasePath)
 
     public async Task SetPreferenceAsync(string key, string value, CancellationToken cancellationToken = default)
     {
-        await using var connection = await OpenAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        await SetPreferenceWithinTransactionAsync(connection, (SqliteTransaction)transaction, key, value, cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (profiles is not null && ProfileDirectory.IsMachinePreference(key)) { await profiles.SetPreferenceAsync(key, value, cancellationToken); return; }
+        if (profiles is not null && key == "profile.displayName")
+            await profiles.EnsureNameAvailableAsync(await GetActiveLocalProfileIdAsync(cancellationToken), value, cancellationToken);
+        await using (var connection = await OpenAsync(cancellationToken))
+        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        {
+            await SetPreferenceWithinTransactionAsync(connection, (SqliteTransaction)transaction, key, value, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        if (key is "profile.displayName" or "profile.avatarPath") await SyncProfileIdentityAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyDictionary<string, string?>> GetProfilePreferencesAsync(
@@ -728,21 +739,34 @@ public sealed partial class LibraryStore(string databasePath)
     public async Task SetPreferencesAsync(IReadOnlyDictionary<string, string> values, CancellationToken cancellationToken = default)
     {
         if (values.Count == 0) return;
-        await using var connection = await OpenAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        foreach (var (key, value) in values)
-            await SetPreferenceWithinTransactionAsync(connection, (SqliteTransaction)transaction, key, value, cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        var library = values.Where(pair => profiles is null || !ProfileDirectory.IsMachinePreference(pair.Key)).ToArray();
+        foreach (var (key, value) in values.Except(library)) await profiles!.SetPreferenceAsync(key, value, cancellationToken);
+        if (library.Length == 0) return;
+        if (profiles is not null && library.FirstOrDefault(pair => pair.Key == "profile.displayName") is { Key: not null } name)
+            await profiles.EnsureNameAvailableAsync(await GetActiveLocalProfileIdAsync(cancellationToken), name.Value, cancellationToken);
+        await using (var connection = await OpenAsync(cancellationToken))
+        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        {
+            foreach (var (key, value) in library)
+                await SetPreferenceWithinTransactionAsync(connection, (SqliteTransaction)transaction, key, value, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        if (library.Any(pair => pair.Key is "profile.displayName" or "profile.avatarPath")) await SyncProfileIdentityAsync(cancellationToken);
     }
 
     public async Task DeletePreferencesAsync(IEnumerable<string> keys, CancellationToken cancellationToken = default)
     {
-        await using var connection = await OpenAsync(cancellationToken);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        foreach (var key in keys)
-            await DeletePreferenceWithinTransactionAsync(connection, (SqliteTransaction)transaction, key, cancellationToken);
-
-        await transaction.CommitAsync(cancellationToken);
+        var all = keys.ToArray();
+        var library = all.Where(key => profiles is null || !ProfileDirectory.IsMachinePreference(key)).ToArray();
+        foreach (var key in all.Except(library)) await profiles!.DeletePreferenceAsync(key, cancellationToken);
+        await using (var connection = await OpenAsync(cancellationToken))
+        await using (var transaction = await connection.BeginTransactionAsync(cancellationToken))
+        {
+            foreach (var key in library)
+                await DeletePreferenceWithinTransactionAsync(connection, (SqliteTransaction)transaction, key, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        if (library.Any(key => key is "profile.displayName" or "profile.avatarPath")) await SyncProfileIdentityAsync(cancellationToken);
     }
 
     public async Task<SteamSyncReport> UpsertSteamGamesAsync(

@@ -99,6 +99,11 @@ public sealed class DownloadQueueManager : IAsyncDisposable
                 {
                     job.State = "Paused"; job.PauseReason = "Interrupted"; job.SpeedBytesPerSecond = 0; job.ErrorMessage = null; await PersistAsync(job, ct);
                 }
+                // held only while the queue was paused without saving it (another profile's session opened): they continue now
+                else if (!_queuePaused && job.State == "Paused" && job.PauseReason == "Queue")
+                {
+                    job.State = "Queued"; job.PauseReason = null; job.SpeedBytesPerSecond = 0; job.ErrorMessage = null; await PersistAsync(job, ct);
+                }
                 _jobs[job.Id] = job;
             }
             _initialized = true;
@@ -108,6 +113,15 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         if (_jobs.Values.Any(job => job.State == "Queued")) SignalWorker();
         foreach (var job in Jobs) Publish(job);
         NotifyQueueSettingsChanged();
+    }
+
+    /// <summary>Holds the queue while the session of another profile opens, without saving it as a choice: the downloads continue
+    /// the next time this profile opens. Returns false when the queue was already paused.</summary>
+    public async Task<bool> PauseForProfileSwitchAsync(CancellationToken ct = default)
+    {
+        if (_disposed || _queuePaused) return false;
+        await SetQueuePausedAsync(true, ct, persistPreference: false);
+        return true;
     }
 
     public async Task SetMaxDownloadBytesPerSecondAsync(long bytesPerSecond, CancellationToken ct = default, bool persistPreference = true)

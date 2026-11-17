@@ -346,7 +346,7 @@ public sealed partial class ControllerWindow
 
     private async Task LoadBrowserSessionAsync(int generation)
     {
-        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "WebProfiles", "ControllerBrowser");
+        var root = Path.Combine(LauncherLess.Desktop.Infrastructure.AppDataPaths.WebProfilesRoot, "ControllerBrowser");
         _browserProfilePath = Path.Combine(root, "Profile"); _browserSessionPath = Path.Combine(root, "session.bin");
         Directory.CreateDirectory(root); Directory.CreateDirectory(_browserProfilePath);
         _browserInitializationStage = "crear entorno WebView2";

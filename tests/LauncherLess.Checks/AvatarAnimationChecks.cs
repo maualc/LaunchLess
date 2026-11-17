@@ -140,7 +140,7 @@ internal static partial class Program
         await source.Store.UpdateLocalProfileIdentityAsync(active.Id, "Ana", LocalProfileAvatarStorage.AnimatedRelativePathFor(active.Id));
         var withGif = await source.Store.GetActiveLocalProfileAsync();
         Check(withGif.AvatarPath == $"profiles/{active.Id}/avatar.gif", "Se guarda el GIF como avatar del perfil");
-        LocalProfileAvatarStorage.DeleteOtherFormat(source.Store.DatabasePath, withGif, withGif.AvatarPath!);
+        LocalProfileAvatarStorage.DeleteOtherFormat(source.Store.AppDataRoot, withGif, withGif.AvatarPath!);
         Check(File.Exists(gifPath) && !File.Exists(pngPath), "Guardar un avatar elimina el archivo del otro formato");
         var invalid = false;
         try { await source.Store.UpdateLocalProfileIdentityAsync(active.Id, "Ana", $"profiles/{active.Id}/avatar.webp"); }

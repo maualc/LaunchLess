@@ -98,6 +98,7 @@ internal static partial class Program
         }
         if (args.Contains("--persistence")) return RunIsolatedCheckGroup("persistence", RunPersistenceChecksAsync);
         if (args.Contains("--local-profiles")) return RunIsolatedCheckGroup("local profiles", RunLocalProfileChecksAsync);
+        if (args.Contains("--profile-separation")) return RunIsolatedCheckGroup("profile separation", RunProfileSeparationChecksAsync);
         if (args.Contains("--surprise-wheel"))
         {
             try { RunSurpriseWheelChecks(); Console.WriteLine($"PASS: {_checks} Surprise me wheel checks."); return 0; }

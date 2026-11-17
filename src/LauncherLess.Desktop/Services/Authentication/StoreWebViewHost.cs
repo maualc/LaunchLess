@@ -32,7 +32,7 @@ public sealed class StoreWebViewHost : Grid, IDisposable
             || profileId.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not ('-' or '_')))
             throw new ArgumentException("Identificador de perfil no válido.", nameof(profileId));
 
-        var root = Path.Combine(profileRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "WebProfiles"), safeProvider);
+        var root = Path.Combine(profileRoot ?? LauncherLess.Desktop.Infrastructure.AppDataPaths.WebProfilesRoot, safeProvider);
         _profilePath = Path.GetFullPath(profileId == "default" ? root : Path.Combine(root, profileId));
         var normalizedRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         if (profileId != "default" && !_profilePath.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
