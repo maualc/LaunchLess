@@ -239,6 +239,30 @@ internal static partial class Program
             var rows = ((System.Collections.IEnumerable)typeof(ControllerWindow).GetField("_storeCarouselRows", flags)!.GetValue(window)!).Cast<object>().ToArray();
             List<System.Windows.Controls.Button> RowCards(object row) => (List<System.Windows.Controls.Button>)row.GetType().GetProperty("Cards")!.GetValue(row)!;
             Check(rows.Length > 1, "Las ofertas siguen disponibles en las categorías restantes");
+            {
+                // the home lays out its first four shelves and brings one more each time the focus goes down a row
+                var pendingShelves = (System.Collections.IList)typeof(ControllerWindow).GetField("_storePendingShelves", flags)!.GetValue(window)!;
+                var liveRows = (System.Collections.IList)typeof(ControllerWindow).GetField("_storeCarouselRows", flags)!.GetValue(window)!;
+                Check(rows.Length <= 4, $"La portada de ofertas solo monta las cuatro primeras filas ({rows.Length})");
+                var planType = typeof(ControllerWindow).GetNestedType("StoreShelfPlan", System.Reflection.BindingFlags.NonPublic)!;
+                var planItems = ((ControllerStoreSnapshot)typeof(ControllerWindow).GetField("_storeSnapshot", flags)!.GetValue(window)!).All.Take(3).ToArray();
+                for (var extra = 0; extra < 4; extra++)
+                    pendingShelves.Add(Activator.CreateInstance(planType, $"Pending {extra}", planItems, ControllerStoreCategory.All, $"Pending store {extra}")!);
+                var baseRows = liveRows.Count;
+                // (the focus handler the cards run when they take the keyboard focus)
+                var focusCard = typeof(ControllerWindow).GetMethod("FocusControllerStoreCarouselCard", flags)!;
+                void FocusRow(int index) => focusCard.Invoke(window, [rows[index], RowCards(rows[index])[0]]);
+                window.UpdateLayout();
+                FocusRow(0);
+                Check(liveRows.Count == Math.Max(baseRows, 4), $"Con el foco en la primera fila hay cuatro filas montadas ({liveRows.Count})");
+                FocusRow(1);
+                Check(liveRows.Count == Math.Max(baseRows, 5), $"Al bajar a la segunda fila se monta la quinta ({liveRows.Count})");
+                FocusRow(2);
+                Check(liveRows.Count == Math.Max(baseRows, 6), $"Al bajar a la tercera fila se monta la sexta ({liveRows.Count})");
+                typeof(ControllerWindow).GetMethod("RenderControllerStore", flags)!.Invoke(window, null);
+                window.UpdateLayout();
+                rows = ((System.Collections.IEnumerable)typeof(ControllerWindow).GetField("_storeCarouselRows", flags)!.GetValue(window)!).Cast<object>().ToArray();
+            }
             var longRow = rows.First(row => RowCards(row).Count == 14);
             RowCards(longRow)[9].Focus();
             Check(RowCards(longRow).Count == 28, "El carrusel añade ofertas al acercarse al final sin necesitar Ver todas");

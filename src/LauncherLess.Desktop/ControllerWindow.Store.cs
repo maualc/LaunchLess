@@ -45,6 +45,10 @@ public sealed partial class ControllerWindow
     private readonly Dictionary<Button, StoreCarouselContext> _storeCarouselContexts = [];
     private readonly Dictionary<Button, string> _storeItemFocusKeys = [];
     private readonly List<StoreCarouselContext> _storeCarouselRows = [];
+    // The home shows its first shelves and keeps the rest here until the focus gets close to them (see StoreShelvesAhead).
+    private readonly List<StoreShelfPlan> _storePendingShelves = [];
+    private const int StoreShelvesAhead = 4;
+    private sealed record StoreShelfPlan(string Title, IReadOnlyList<ControllerStoreItem> Items, ControllerStoreCategory Category, string? StoreFilter);
     private readonly Dictionary<OfferArtworkImage, EventHandler> _storeImageLoadedHandlers = [];
     private readonly Dictionary<OfferArtworkImage, EventHandler> _storeImageExhaustedHandlers = [];
     private readonly DispatcherTimer _storeExpiry = new() { Interval = TimeSpan.FromMinutes(1) };
@@ -118,6 +122,13 @@ public sealed partial class ControllerWindow
         _storeScreenshots = new SteamOfferScreenshots(dataRoot, NewOffersMediaClient());
         _storeLogos = new SteamOfferLogos(dataRoot, NewOffersMediaClient());
         _storeScroller.Content = _storeContent;
+        // with the mouse or the wheel nothing takes the focus down the page: the shelves follow the scroll instead
+        _storeScroller.ScrollChanged += (_, e) =>
+        {
+            if (e.VerticalChange > 0 && _storePendingShelves.Count > 0
+                && _storeScroller.ExtentHeight - _storeScroller.VerticalOffset - _storeScroller.ViewportHeight < _storeScroller.ViewportHeight)
+                AddPendingControllerStoreShelves(_storeCarouselRows.Count + 1);
+        };
         _storeBackdropMask = new LinearGradientBrush(new GradientStopCollection
         {
             new(Colors.White, 0), new(Colors.White, .55), new(Colors.Transparent, 1)
@@ -334,7 +345,7 @@ public sealed partial class ControllerWindow
         UpdateAmbientBackground();
         _storeMenu.Children.Clear(); _storeToolbar.Children.Clear(); _storeToolbarActions.Children.Clear(); _storeContent.Children.Clear();
         _storeToolbarButtons.Clear(); _storeStoreTabButtons.Clear(); _storeItemButtons.Clear();
-        _storeCarouselCards.Clear(); _storeCarouselContexts.Clear(); _storeItemFocusKeys.Clear(); _storeCarouselRows.Clear(); _storeListingCarousel = null;
+        _storeCarouselCards.Clear(); _storeCarouselContexts.Clear(); _storeItemFocusKeys.Clear(); _storeCarouselRows.Clear(); _storePendingShelves.Clear(); _storeListingCarousel = null;
         _storeToolbar.ColumnDefinitions.Clear();
         _storeToolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
         _storeToolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -457,15 +468,16 @@ public sealed partial class ControllerWindow
         AddControllerStoreFilterSummary();
         var featured = ControllerStoreCatalogService.Query(snapshot, _storeQuery with { Category = ControllerStoreCategory.Featured });
         var giveaways = ControllerStoreCatalogService.Query(snapshot, _storeQuery with { Category = ControllerStoreCategory.Giveaways });
-        AddControllerStoreShelf("Gratis por tiempo limitado",
-            giveaways, ControllerStoreCategory.Giveaways);
-        AddControllerStoreShelf("Próximamente", comingSoon, ControllerStoreCategory.ComingSoon);
-        AddControllerStoreShelf("Grandes juegos en oferta",
+        void Plan(string title, IReadOnlyList<ControllerStoreItem> items, ControllerStoreCategory category, string? store = null) =>
+            _storePendingShelves.Add(new StoreShelfPlan(title, items, category, store));
+        Plan("Gratis por tiempo limitado", giveaways, ControllerStoreCategory.Giveaways);
+        Plan("Próximamente", comingSoon, ControllerStoreCategory.ComingSoon);
+        Plan("Grandes juegos en oferta",
             ControllerStoreCatalogService.Query(snapshot, _storeQuery with { Category = ControllerStoreCategory.Popular }).ToArray(), ControllerStoreCategory.Popular);
-        AddControllerStoreShelf("Descuentos destacados",
+        Plan("Descuentos destacados",
             ControllerStoreCatalogService.Query(snapshot, _storeQuery with { Category = ControllerStoreCategory.Discounts }).ToArray(), ControllerStoreCategory.Discounts);
         var otherFeatured = featured.ToArray();
-        if (otherFeatured.Length > 0) AddControllerStoreShelf("Más ofertas destacadas", otherFeatured, ControllerStoreCategory.Featured);
+        if (otherFeatured.Length > 0) Plan("Más ofertas destacadas", otherFeatured, ControllerStoreCategory.Featured);
 
         var storeShelves = allOffers
             .GroupBy(item => item.Offer.Store.Trim(), StringComparer.OrdinalIgnoreCase)
@@ -478,9 +490,22 @@ public sealed partial class ControllerWindow
             .OrderBy(group => StoreShelfOrder(group.Store))
             .ThenBy(group => group.Store, StringComparer.CurrentCultureIgnoreCase);
         foreach (var shelf in storeShelves)
-            AddControllerStoreShelf(shelf.Store, shelf.Items, ControllerStoreCategory.All, shelf.Store);
+            Plan(shelf.Store, shelf.Items, ControllerStoreCategory.All, shelf.Store);
         // the catch-all shelf closes the page, after the ones per store
-        if (featured.Count == 0) AddControllerStoreShelf("Todas las ofertas", allOffers, ControllerStoreCategory.All);
+        if (featured.Count == 0) Plan("Todas las ofertas", allOffers, ControllerStoreCategory.All);
+        // Only the first shelves are laid out (each card loads its art): the next one comes when the focus reaches the second.
+        AddPendingControllerStoreShelves(StoreShelvesAhead);
+    }
+
+    // Lays out pending shelves until the page has `rows` of them with cards (a shelf without offers does not count).
+    private void AddPendingControllerStoreShelves(int rows)
+    {
+        while (_storeCarouselRows.Count < rows && _storePendingShelves.Count > 0)
+        {
+            var plan = _storePendingShelves[0];
+            _storePendingShelves.RemoveAt(0);
+            AddControllerStoreShelf(plan.Title, plan.Items, plan.Category, plan.StoreFilter);
+        }
     }
 
     private void AddControllerStoreShelf(string title, IReadOnlyList<ControllerStoreItem> items, ControllerStoreCategory category, string? storeFilter = null)
@@ -805,6 +830,9 @@ public sealed partial class ControllerWindow
     {
         context.SelectedIndex = Math.Max(0, context.Cards.IndexOf(selected));
         if (context.SelectedIndex >= context.Cards.Count - 5) context.LoadMore?.Invoke();
+        // the shelf that comes in view when the focus goes down one row
+        if (_storePendingShelves.Count > 0)
+            AddPendingControllerStoreShelves(_storeCarouselRows.IndexOf(context) + StoreShelvesAhead);
         _storeReturnShelfKey = context.RowKey;
         _storeReturnFocusKey = StoreItemFocusKey(context.RowKey, selected.Tag?.ToString() ?? "");
         SetControllerStoreCarouselSelection(context, selected);
@@ -1220,6 +1248,14 @@ public sealed partial class ControllerWindow
                 || _storeItemFocusKeys.TryGetValue(button, out var focusKey) && Equals(focusKey, key);
             var target = _storeToolbarButtons.Concat(_storeStoreTabButtons).Concat(_storeItemButtons)
                 .FirstOrDefault(MatchesFocus);
+            // the shelf a detail returns to may still be waiting its turn
+            if (target is null && _storeReturnShelfKey is { } pendingShelfKey && _storePendingShelves.Count > 0
+                && !_storeCarouselRows.Any(row => row.RowKey == pendingShelfKey))
+            {
+                while (_storePendingShelves.Count > 0 && !_storeCarouselRows.Any(row => row.RowKey == pendingShelfKey))
+                    AddPendingControllerStoreShelves(_storeCarouselRows.Count + 1);
+                _storeContent.UpdateLayout();
+            }
             if (target is null && _storeReturnShelfKey is { } shelfKey
                 && _storeCarouselRows.FirstOrDefault(row => row.RowKey == shelfKey) is { } row)
             {
