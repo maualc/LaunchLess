@@ -229,7 +229,7 @@ public sealed partial class ControllerWindow
         else
         {
             // a screenshot is busy: behind the grid of Captures it only glows
-            _background.Opacity = _detail is not null ? .96 : _screen == "Capturas" ? .5 : 1;
+            _background.Opacity = _detail is not null ? .96 : _screen == "Capturas" ? _captureHeroOpacity : 1;
             _scrim.Opacity = ApplyBackgroundShading(GamePageActive ? .55 : _detail is not null ? .42 : 1);
             _artworkScrim.Opacity = _previewArtworkPresentation.Scrim;
         }

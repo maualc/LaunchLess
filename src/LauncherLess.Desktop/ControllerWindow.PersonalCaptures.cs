@@ -24,6 +24,9 @@ public partial class ControllerWindow
     private const int CaptureThumbnailSize = 420;
     private const double CaptureGap = 16;
     private const double CaptureTargetWidth = 300;
+    private const double CaptureHeroTargetLight = .085;
+    private const double CaptureHeroMinimumOpacity = .14;
+    private const double CaptureHeroMaximumOpacity = .5;
     private const string CaptureClipTag = "console-capture-clip";
     private const string CaptureMissingTag = "console-capture-missing";
 
@@ -48,6 +51,7 @@ public partial class ControllerWindow
     private readonly Dictionary<FrameworkElement, CaptureCard> _captureCardsByElement = [];
     private readonly Dictionary<string, BitmapSource> _captureThumbnails = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Button> _captureTypeChips = new(StringComparer.Ordinal);
+    private readonly List<Button> _captureControls = [];
     private readonly DispatcherTimer _captureHeroTimer = new() { Interval = TimeSpan.FromMilliseconds(220) };
     private IReadOnlyList<PersonalMediaGameOption> _captureFilterGames = [];
     private WrapPanel? _captureGrid;
@@ -59,6 +63,7 @@ public partial class ControllerWindow
     private Button? _captureDateChip;
     private TextBlock? _captureDateValue;
     private BitmapSource? _captureHeroSource;
+    private double _captureHeroOpacity = CaptureHeroMaximumOpacity;
     private string _captureType = "all";
     private string _capturePeriod = "any";
     private long? _captureGame;
@@ -90,11 +95,8 @@ public partial class ControllerWindow
             Closed += (_, _) => _captureHeroTimer.Stop();
         }
         _captureHeroTimer.Stop();
-        _captureCards.Clear(); _captureCardsByElement.Clear(); _captureTypeChips.Clear();
+        _captureCards.Clear(); _captureCardsByElement.Clear(); _captureTypeChips.Clear(); _captureControls.Clear();
 
-        var header = new Grid();
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var titles = new StackPanel();
         var title = Text(_screen, 36);
         title.Margin = new Thickness(0, 8, 0, 2);
@@ -102,17 +104,14 @@ public partial class ControllerWindow
         _captureSummary = new TextBlock { FontSize = 19, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
         _captureSummary.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         titles.Children.Add(_captureSummary);
-        header.Children.Add(titles);
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(16, 12, 0, 0) };
-        tools.Children.Add(CaptureChip("Add folder", () => _ = Safe(AddPersonalCaptureFolderAsync), selected: false));
-        tools.Children.Add(CaptureChip("Rescan folders", () => _ = Safe(() => LoadPersonalCapturesAsync(scan: true)), selected: false));
-        tools.Children.Add(CaptureChip("CapturesFoldersButton", () => _ = Safe(ShowCaptureFoldersAsync), selected: false));
-        Grid.SetColumn(tools, 1);
-        header.Children.Add(tools);
-        _body.Children.Add(header);
+        _body.Children.Add(titles);
 
-        // what is shown: all, screenshots or clips at the left, then the game and the date
-        var filters = new WrapPanel { Margin = new Thickness(0, 0, 0, 2) };
+        // one row of buttons, so the focus reaches every one of them sideways: what is shown (all, screenshots or clips, then the game and
+        // the date) at the left, and the folders at the right
+        var controls = new Grid { Margin = new Thickness(0, 0, 0, 2) };
+        controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var filters = new WrapPanel();
         foreach (var (value, key) in new[] { ("all", "CapturesFilterAll"), ("images", "CapturesFilterImages"), ("videos", "CapturesFilterVideos") })
         {
             var chip = CaptureChip(key, () => SetCaptureType(value), _captureType == value);
@@ -123,14 +122,22 @@ public partial class ControllerWindow
         (_captureDateChip, _captureDateValue) = CaptureSelectorChip("CapturesDateLabel", OpenCaptureDateSelector);
         filters.Children.Add(_captureGameChip);
         filters.Children.Add(_captureDateChip);
-        _body.Children.Add(filters);
+        controls.Children.Add(filters);
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(16, 0, 0, 0) };
+        tools.Children.Add(CaptureChip("Add folder", () => _ = Safe(AddPersonalCaptureFolderAsync), selected: false));
+        tools.Children.Add(CaptureChip("Rescan folders", () => _ = Safe(() => LoadPersonalCapturesAsync(scan: true)), selected: false));
+        tools.Children.Add(CaptureChip("CapturesFoldersButton", () => _ = Safe(ShowCaptureFoldersAsync), selected: false));
+        Grid.SetColumn(tools, 1);
+        controls.Children.Add(tools);
+        _body.Children.Add(controls);
+        _captureControls.AddRange(filters.Children.OfType<Button>());
+        _captureControls.AddRange(tools.Children.OfType<Button>());
         UpdateCaptureSelectors();
 
         _captureNote = new TextBlock { FontSize = 20, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 12, 0, 8), MaxWidth = 900, HorizontalAlignment = HorizontalAlignment.Left };
         _captureNote.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         _body.Children.Add(_captureNote);
         _captureGrid = new WrapPanel { Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Left };
-        KeyboardNavigation.SetDirectionalNavigation(_captureGrid, KeyboardNavigationMode.Contained);
         _body.Children.Add(_captureGrid);
         _captureMore = new TextBlock { FontSize = 17, Margin = new Thickness(2, 0, 0, 16), HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
         _captureMore.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
@@ -138,6 +145,68 @@ public partial class ControllerWindow
 
         PopulateCaptureGrid(null);
         UpdateCaptureSummary(loading: _captureEntries.Count == 0 && _captureSignature.Length == 0);
+    }
+
+    // ---- moving the focus ----
+
+    // WPF's own search would jump from a card to a button above and to the right of it, so the grid and the buttons above it are walked
+    // here: the cards by rows and columns, the buttons in the order they are drawn. Up from the buttons goes to the navigation as usual.
+    private bool TryMoveCaptureFocus(ControllerAction action)
+    {
+        if (_screen != "Capturas" || _modal is not null || _detail is not null) return false;
+        if (System.Windows.Input.Keyboard.FocusedElement is not FrameworkElement focused) return false;
+        FrameworkElement? target = null;
+        if (_captureCardsByElement.TryGetValue(focused, out var card))
+        {
+            var columns = Math.Max(1, _captureColumns);
+            var count = _captureCards.Count;
+            var index = _captureCards.IndexOf(card);
+            var column = index % columns;
+            switch (action)
+            {
+                case ControllerAction.Left when column > 0: target = _captureCards[index - 1].Button; break;
+                case ControllerAction.Right when column < columns - 1 && index + 1 < count: target = _captureCards[index + 1].Button; break;
+                case ControllerAction.Down when index + columns < count: target = _captureCards[index + columns].Button; break;
+                // a last row that is shorter than the one above: down goes to its last card
+                case ControllerAction.Down when index / columns < (count - 1) / columns: target = _captureCards[count - 1].Button; break;
+                case ControllerAction.Up when index >= columns: target = _captureCards[index - columns].Button; break;
+                case ControllerAction.Up:
+                    target = NearestCaptureElement(CaptureControls(), card.Button);
+                    if (target is null) return false;
+                    break;
+            }
+        }
+        else if (CaptureControls().Contains(focused))
+        {
+            var controls = CaptureControls();
+            var position = controls.IndexOf(focused);
+            switch (action)
+            {
+                case ControllerAction.Left when position > 0: target = controls[position - 1]; break;
+                case ControllerAction.Right when position < controls.Count - 1: target = controls[position + 1]; break;
+                case ControllerAction.Down:
+                    target = NearestCaptureElement(_captureCards.Take(Math.Max(1, _captureColumns)).Select(item => (FrameworkElement)item.Button).ToList(), focused);
+                    break;
+                case ControllerAction.Up: return false;
+            }
+        }
+        else return false;
+        if (target is not null && target.IsVisible && target.Focus()) BringConsoleFocusIntoView(target);
+        return true;
+    }
+
+    // The buttons above the grid, left to right and then row by row if the window is too narrow for one row.
+    private List<FrameworkElement> CaptureControls() =>
+        _captureControls.Where(button => button.IsVisible && button.IsEnabled)
+            .OrderBy(button => Math.Round(button.TranslatePoint(new Point(), _body).Y / 8)).ThenBy(button => button.TranslatePoint(new Point(), _body).X)
+            .Cast<FrameworkElement>().ToList();
+
+    // The element whose centre is the closest to the one of the origin, sideways.
+    private FrameworkElement? NearestCaptureElement(IReadOnlyList<FrameworkElement> candidates, FrameworkElement origin)
+    {
+        double Centre(FrameworkElement element) => element.TranslatePoint(new Point(element.ActualWidth / 2, 0), _body).X;
+        var centre = Centre(origin);
+        return candidates.Where(element => element.IsVisible).OrderBy(element => Math.Abs(Centre(element) - centre)).FirstOrDefault();
     }
 
     // ---- the chips of the header and the filters ----
@@ -580,7 +649,31 @@ public partial class ControllerWindow
         var source = card.Picture.Source as BitmapSource;
         if (ReferenceEquals(_captureHeroSource, source)) return;
         _captureHeroSource = source;
+        _captureHeroOpacity = source is null ? CaptureHeroMaximumOpacity : CaptureHeroOpacityFor(source);
         ShowHomePageBackground(source);
+    }
+
+    // A bright screenshot would light the page up and a dark one would barely show: the opacity is set from the average brightness of the
+    // picture so that every capture glows with about the same light.
+    private static double CaptureHeroOpacityFor(BitmapSource source)
+    {
+        try
+        {
+            var scale = Math.Min(1, 24d / Math.Max(1, source.PixelWidth));
+            var small = new TransformedBitmap(source, new ScaleTransform(scale, scale));
+            var converted = new FormatConvertedBitmap(small, PixelFormats.Bgra32, null, 0);
+            var width = converted.PixelWidth;
+            var height = converted.PixelHeight;
+            if (width <= 0 || height <= 0) return CaptureHeroMaximumOpacity;
+            var pixels = new byte[width * height * 4];
+            converted.CopyPixels(pixels, width * 4, 0);
+            double total = 0;
+            for (var index = 0; index < pixels.Length; index += 4)
+                total += (pixels[index + 2] * .2126 + pixels[index + 1] * .7152 + pixels[index] * .0722) / 255d;
+            var brightness = total / (width * height);
+            return Math.Clamp(CaptureHeroTargetLight / Math.Max(.01, brightness), CaptureHeroMinimumOpacity, CaptureHeroMaximumOpacity);
+        }
+        catch (Exception) { return CaptureHeroMaximumOpacity; }
     }
 
     // ---- the text under the header ----

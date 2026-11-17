@@ -167,7 +167,15 @@ internal static partial class Program
             var go = typeof(ControllerWindow).GetMethod("Go", CaptureFlags, null, [typeof(string)], null)!;
             go.Invoke(window, ["Capturas"]);
             await WaitUntilAsync(() => Task.FromResult(Cards().Length == 9 && Cards().Count(HasPicture) == 7), TimeSpan.FromSeconds(30));
-            await Task.Delay(500);
+            // the scan that follows the first read can still change what the grid shows (and rebuild it): wait until it has settled
+            var lastSignature = ""; var steady = 0;
+            for (var wait = 0; wait < 150 && steady < 12; wait++)
+            {
+                await Task.Delay(150);
+                var signature = HomeRailField<string>(window, "_captureSignature") + "|" + Summary().Text;
+                if (signature == lastSignature) steady++; else { steady = 0; lastSignature = signature; }
+            }
+            await WaitUntilAsync(() => Task.FromResult(Cards().Count(HasPicture) == 7), TimeSpan.FromSeconds(10));
             window.UpdateLayout();
             SaveTileShot(window, "captures-1-grid");
             if (spanish)
@@ -214,16 +222,66 @@ internal static partial class Program
             await Press(ControllerAction.Right, 700);
             for (var wait = 0; wait < 40 && !(background.Visibility == Visibility.Visible && background.Source is not null); wait++) await Task.Delay(100);
             Check(background.Visibility == Visibility.Visible && background.Source is not null && background.Opacity > .3,
-                $"La captura en foco se ve tras la página (visibilidad {background.Visibility}, origen {background.Source is not null}, opacidad {background.Opacity})");
+                $"La captura en foco se ve tras la página (visibilidad {background.Visibility}, origen {background.Source is not null}, opacidad {background.Opacity}, foco {(Focused() is Button on ? Name(on) : Focused()?.GetType().Name)}, tarjeta 1 {Array.IndexOf(cards, Focused() as Button)}; c0 {cards[0].TranslatePoint(new Point(), window)} {cards[0].ActualWidth}x{cards[0].ActualHeight}; c1 {cards[1].TranslatePoint(new Point(), window)} vis {cards[1].IsVisible}; game {Starting("Game:").TranslatePoint(new Point(), window)} {Starting("Game:").ActualWidth}; win {window.ActualWidth}x{window.ActualHeight})");
             SaveTileShot(window, "captures-2-focus");
 
             // the focus moves through the grid by rows and columns
-            Check(ReferenceEquals(Focused(), cards[1]), "Derecha pasa a la captura siguiente");
+            Check(ReferenceEquals(Focused(), cards[1]), $"Derecha pasa a la captura siguiente (foco {(Focused() is Button now ? Name(now) : Focused()?.GetType().Name)}, en la lista actual {Array.IndexOf(Cards(), Focused() as Button)}, lista cambiada {!Cards().SequenceEqual(cards)})");
             await Press(ControllerAction.Down);
-            Check(ReferenceEquals(Focused(), cards[1 + columns]), "Abajo pasa a la misma columna de la fila siguiente");
+            Check(ReferenceEquals(Focused(), cards[1 + columns]), $"Abajo pasa a la misma columna de la fila siguiente (foco {(Focused() is Button down ? Name(down) : Focused()?.GetType().Name ?? "nada")}, índice {Array.IndexOf(Cards(), Focused() as Button)}, lista cambiada {!Cards().SequenceEqual(cards)})");
             await Press(ControllerAction.Up);
+            var navigationButtons = HomeRailField<Dictionary<string, Button>>(window, "_navButtons").Values.ToHashSet();
+            bool IsHeaderButton(FrameworkElement? element) => element is Button button && !IsCard(button) && !navigationButtons.Contains(button) && Name(button).Length > 0;
+            Check(ReferenceEquals(Focused(), cards[1]), "Arriba vuelve a la primera fila");
             await Press(ControllerAction.Up);
-            Check(Focused() is Button above && !IsCard(above) && Name(above).Length > 0, "Arriba desde la primera fila llega a los filtros");
+            Check(IsHeaderButton(Focused()), $"Arriba desde la primera fila llega a los botones de la cabecera, no a la navegación ({(Focused() is Button reached ? Name(reached) : "nada")}; controles {HomeRailField<List<Button>>(window, "_captureControls").Count}, visibles {HomeRailField<List<Button>>(window, "_captureControls").Count(b => b.IsVisible && b.IsEnabled)})");
+
+            // every button of the header can be reached sideways from there, and Down goes back to the pictures
+            var reachable = new HashSet<string>();
+            void Note() { if (IsHeaderButton(Focused())) reachable.Add(Name((Button)Focused()!)); }
+            Note();
+            var walk = new List<string>();
+            // each direction is followed until the focus stops moving, waiting for the layout after every press
+            foreach (var direction in new[] { ControllerAction.Left, ControllerAction.Right })
+                for (var step = 0; step < 12; step++)
+                {
+                    var before = Focused();
+                    await Press(direction, 250);
+                    for (var wait = 0; wait < 10 && ReferenceEquals(Focused(), before) && step == 0; wait++) await Task.Delay(50);
+                    Note();
+                    walk.Add(Focused() is Button stop ? Name(stop) : "?");
+                    if (ReferenceEquals(Focused(), before)) break;
+                }
+            var required = new[] { "All", "Screenshots", "Clips", "Game:", "Date:", "Add folder", "Rescan folders", "Folders" };
+            Check(required.All(name => reachable.Any(found => found.StartsWith(name, StringComparison.Ordinal))),
+                "El foco llega a todos los botones de la cabecera: " + string.Join(" | ", reachable) + " (recorrido: " + string.Join(" > ", walk) + "; botones: "
+                + string.Join(", ", HomeRailField<List<Button>>(window, "_captureControls").Select(button =>
+                    $"{Name(button)}@{button.TranslatePoint(new Point(), window).X:0},{button.TranslatePoint(new Point(), window).Y:0} {(button.IsVisible ? "v" : "-")}{(button.IsEnabled ? "e" : "-")}{(button.Focusable ? "f" : "-")}")) + ")");
+            Starting("Clips").Focus();
+            await Press(ControllerAction.Down, 400);
+            Check(IsCard(Focused() as Button ?? new Button()), "Abajo desde los botones de la cabecera vuelve a las capturas");
+
+            // the picture in focus glows with about the same light whatever its brightness
+            double Light(Button card)
+            {
+                var source = ControllerDescendants(card).OfType<Image>().Select(image => image.Source).OfType<BitmapSource>().First();
+                var converted = new FormatConvertedBitmap(new TransformedBitmap(source, new ScaleTransform(24d / source.PixelWidth, 24d / source.PixelWidth)), PixelFormats.Bgra32, null, 0);
+                var pixels = new byte[converted.PixelWidth * converted.PixelHeight * 4];
+                converted.CopyPixels(pixels, converted.PixelWidth * 4, 0);
+                double total = 0;
+                for (var index = 0; index < pixels.Length; index += 4) total += (pixels[index + 2] * .2126 + pixels[index + 1] * .7152 + pixels[index] * .0722) / 255d;
+                return total / (pixels.Length / 4);
+            }
+            var lights = new List<double>(); var brightness = new List<double>();
+            foreach (var card in cards.Where(HasPicture))
+            {
+                card.Focus();
+                await Task.Delay(1100);
+                lights.Add(Light(card) * background.Opacity);
+                brightness.Add(Light(card));
+            }
+            Check(brightness.Max() / brightness.Min() > 1.25 && lights.Max() / lights.Min() < 1.3,
+                $"Cada captura brilla tras la página con una luz parecida (brillo de las imágenes {brightness.Min():0.00}-{brightness.Max():0.00}, luz {lights.Min():0.000}-{lights.Max():0.000})");
 
             // Accept opens a screenshot in the viewer and Back returns to its card
             var shot = cards.First(card => card.Tag?.GetType().Name == "ConsoleViewerPicture");
@@ -231,7 +289,10 @@ internal static partial class Program
             await Press(ControllerAction.Confirm, 700);
             Check(HomeRailField<object?>(window, "_viewerOverlay") is not null, "Aceptar abre la captura en el visor");
             SaveTileShot(window, "captures-3-viewer");
-            await Press(ControllerAction.Back, 700);
+            await Press(ControllerAction.Back, 300);
+            // the viewer shrinks back into its card before it goes
+            for (var wait = 0; wait < 50 && HomeRailField<object?>(window, "_viewerOverlay") is not null; wait++) await Task.Delay(100);
+            await Task.Delay(300);
             Check(HomeRailField<object?>(window, "_viewerOverlay") is null && ReferenceEquals(Focused(), shot), "Volver cierra el visor y devuelve el foco a la captura");
 
             // X opens the options of the capture in focus
@@ -240,7 +301,9 @@ internal static partial class Program
                     .Intersect(["Link to a game…", "Open file", "Open folder", "Remove from catalog", "Exclude file"]).Count() == 5,
                 "X abre las opciones de la captura: vincular, abrir archivo y carpeta, quitar del catálogo y excluir");
             SaveTileShot(window, "captures-4-options");
-            await Press(ControllerAction.Back, 500);
+            await Press(ControllerAction.Back, 300);
+            for (var wait = 0; wait < 30 && Modal() is not null; wait++) await Task.Delay(100);
+            await Task.Delay(300);
             Check(Modal() is null && ReferenceEquals(Focused(), shot), "Volver cierra las opciones y devuelve el foco a la captura");
 
             // the type chips: only the clips, then everything again

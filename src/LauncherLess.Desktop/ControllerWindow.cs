@@ -2057,6 +2057,7 @@ public sealed partial class ControllerWindow : Window
             list.SelectedIndex = Math.Clamp(list.SelectedIndex + (action == ControllerAction.Down ? 1 : -1), 0, list.Items.Count - 1);
             if (list.SelectedItem is not null) { list.ScrollIntoView(list.SelectedItem); if (_achievementPage && list.ItemContainerGenerator.ContainerFromItem(list.SelectedItem) is FrameworkElement item) { item.Focus(); item.BringIntoView(); } } return;
         }
+        if (action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right && TryMoveCaptureFocus(action)) return;
         var direction = action switch { ControllerAction.Up => FocusNavigationDirection.Up, ControllerAction.Down => FocusNavigationDirection.Down, ControllerAction.Left => FocusNavigationDirection.Left, _ => FocusNavigationDirection.Right };
         var next = focused?.PredictFocus(direction) as FrameworkElement;
         if (action == ControllerAction.Up && IsNavigationButton(next) && _modal is null) { FocusCurrentSection(); return; }
