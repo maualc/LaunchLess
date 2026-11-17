@@ -61,6 +61,9 @@ public partial class MainWindow : Window
     private readonly TaskCompletionSource _startupReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Task StartupReady => _startupReady.Task;
     private readonly TaskCompletionSource _startupPresentationDelivered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    // The desktop chosen from the profile picker is finished loading before it is shown (see InitializeWindowAsync).
+    private readonly TaskCompletionSource _desktopLoaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    internal Task DesktopLoaded => _desktopLoaded.Task;
     internal bool DeferStartupPresentation { get; set; }
     internal bool StartInConsole { get; private set; }
     private readonly CancellationTokenSource _exitCancellation = new();
@@ -264,6 +267,12 @@ public partial class MainWindow : Window
 
     private async Task InitializeWindowAsync()
     {
+        try { await InitializeWindowCoreAsync(); }
+        finally { _desktopLoaded.TrySetResult(); }
+    }
+
+    private async Task InitializeWindowCoreAsync()
+    {
         var ct = _exitCancellation.Token;
         _viewModel.SetIsThereAnyDealApiKeyConfigured(_offersCredentials.IsConfigured);
         await _viewModel.LoadForStartupAsync(ct);
@@ -277,17 +286,21 @@ public partial class MainWindow : Window
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded, ct);
         _startupReady.TrySetResult();
         if (!DeferStartupPresentation && StartInConsole && IsVisible) OpenControllerMode(playEntryAnimation: false);
-        if (DeferStartupPresentation) await _startupPresentationDelivered.Task.WaitAsync(ct);
+        // Chosen from the profile picker, the desktop stays hidden behind it until it has loaded everything below.
+        var loadBeforePresenting = DeferStartupPresentation && !StartInConsole;
+        if (DeferStartupPresentation && !loadBeforePresenting) await _startupPresentationDelivered.Task.WaitAsync(ct);
         if (_controllerWindow is { } initialController) await initialController.FirstHomeReady.WaitAsync(ct);
         // Let the presentation settle before starting services that are not needed for its first frame.
-        await Task.Delay(1200, ct);
+        if (!loadBeforePresenting) await Task.Delay(1200, ct);
         await _viewModel.CompleteStartupServicesAsync(ct);
         await _viewModel.InitializeDownloadsAsync(ct);
         ct.ThrowIfCancellationRequested();
         await _storefrontSessions.InitializeAsync(ct);
         if (_viewModel.OffersAutoRefreshEnabled) _ = BootstrapMissingOfferSourcesAsync();
-        await DeliverPendingOfferNotificationsAsync(ct);
         await LoadSettingsControlsAsync();
+        ct.ThrowIfCancellationRequested();
+        if (loadBeforePresenting) { _desktopLoaded.TrySetResult(); await _startupPresentationDelivered.Task.WaitAsync(ct); }
+        await DeliverPendingOfferNotificationsAsync(ct);
         ct.ThrowIfCancellationRequested();
         _syncTimer.Start();
         UpdateOffersHeroLayout();

@@ -341,6 +341,8 @@ internal sealed class StartupProfileWindow : Window
             if (!_manageProfiles && PrepareDestinationAsync is not null)
             {
                 await AnimateSelectionAsync(id);
+                // the desktop that opens behind must not cover the picker (and its progress) while it is still being painted
+                Topmost = true;
                 await PrepareDestinationAsync(_lifetime.Token);
                 _lifetime.Token.ThrowIfCancellationRequested();
             }
@@ -441,6 +443,7 @@ internal sealed class StartupProfileWindow : Window
     {
         if (_selectionLayer is not null) _body.Children.Remove(_selectionLayer);
         _selectionLayer = null;
+        Topmost = false;
         _profiles.Visibility = Visibility.Visible; _profiles.IsEnabled = true;
         _ask.IsEnabled = true;
         _welcome.BeginAnimation(OpacityProperty, null); _ask.BeginAnimation(OpacityProperty, null);

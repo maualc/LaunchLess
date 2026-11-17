@@ -117,6 +117,7 @@ public partial class App : Application
     {
         // The picker is already modal. Changing its Owner here throws, and making
         // the destination its child would close the app when the picker closes.
+        destination.BeginStartupCloak();
         destination.Show();
         await destination.RevealStartupPresentationAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();

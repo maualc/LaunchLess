@@ -299,6 +299,7 @@ internal static partial class Program
             { DeferStartupPresentation = true, Opacity = 0, IsEnabled = false, ShowActivated = false, ShowInTaskbar = false };
             await App.PrepareStartupDestinationAsync(destination, token);
             Check(picker.IsVisible && destination.StartupReady.IsCompletedSuccessfully, "El selector modal espera a la aplicacion real");
+            Check(destination.DesktopLoaded.IsCompleted, "El selector no entrega el escritorio hasta que ha cargado todo");
         };
 
         Task? selection = null;
