@@ -44,6 +44,10 @@ public sealed partial class ControllerWindow
 
     // Keep a bounded set of prepared titles alive between visits. The shared image
     // converter deliberately holds only weak references.
+    // The title picture of Home is drawn 26.5% larger than the layout was designed for (10%, then 15% more), and the title takes 21%
+    // longer to appear (10%, then 10% more).
+    private const double HomeTitleScale = 1.1 * 1.15;
+    private const double TitleAppearScale = 1.1 * 1.1;
     private readonly Dictionary<string, ImageSource> _homeLogos = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<long, string> _homeMediaSteamIds = new();
 
@@ -80,14 +84,18 @@ public sealed partial class ControllerWindow
         _homeMoreButton = null;
         _homeFavoriteButton = null;
         _homeAchievementButton = null;
-        var logoHeight = Height < 900 ? 66 : Math.Clamp(Height * .12, 70, 130);
+        var baseLogoHeight = Height < 900 ? 66 : Math.Clamp(Height * .12, 70, 130);
+        // The title picture is larger than the size the layout was drawn for (HomeTitleScale). It stays anchored at the bottom left, so it grows
+        // upwards and to the right and what is under it does not move.
+        var logoHeight = baseLogoHeight * HomeTitleScale;
+        var titleWidth = Width * .48 * HomeTitleScale;
         var logoSource = game.LogoSource;
         var gameLogo = logoSource is not null && _homeLogos.TryGetValue(logoSource, out var preparedLogo)
             ? preparedLogo : ResolveArtwork(logoSource, 700);
         var titleSlot = new Grid
         {
             Height = logoHeight + 8,
-            MaxWidth = Width * .48,
+            MaxWidth = titleWidth,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Bottom
         };
@@ -101,7 +109,7 @@ public sealed partial class ControllerWindow
             var logo = new Image
             {
                 Source = gameLogo, Stretch = Stretch.Uniform, Height = logoHeight,
-                MaxWidth = Width * .48, HorizontalAlignment = HorizontalAlignment.Left,
+                MaxWidth = titleWidth, HorizontalAlignment = HorizontalAlignment.Left,
                 Margin = new Thickness(0, 0, 0, 8)
             };
             titleSlot.Children.Add(logo);
@@ -154,8 +162,8 @@ public sealed partial class ControllerWindow
         _homeInfo.Children.Add(summary);
         _homeMediaRefreshRequired = false;
         ScheduleHomeScreenshots(game);
-        _homeInfo.Margin = new Thickness(22, Math.Max(0, HomeInfoTopMargin - Math.Max(0, logoHeight - 78)), 0, 0);
-        _homeInfo.MaxWidth = Math.Max(400, Width * .48);
+        _homeInfo.Margin = new Thickness(22, Math.Max(0, HomeInfoTopMargin - Math.Max(0, baseLogoHeight - 78) - (logoHeight - baseLogoHeight)), 0, 0);
+        _homeInfo.MaxWidth = Math.Max(400, titleWidth);
         _homeInfo.HorizontalAlignment = HorizontalAlignment.Left;
         _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White);
         ConsoleFontScaling.Apply(_homeInfo, LibraryTextScale, _accessibilitySettings.BoldText);
@@ -183,7 +191,7 @@ public sealed partial class ControllerWindow
         if (!MotionEnabled || _consoleProfileSigningIn || _loadingScreen is not null) return;
         var rise = new TranslateTransform();
         title.RenderTransform = rise;
-        var duration = TimeSpan.FromMilliseconds(260);
+        var duration = TimeSpan.FromMilliseconds(260 * TitleAppearScale);
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         title.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration)
             { EasingFunction = ease, FillBehavior = FillBehavior.Stop });
@@ -207,7 +215,7 @@ public sealed partial class ControllerWindow
                 return;
             }
 
-            var duration = TimeSpan.FromMilliseconds(300);
+            var duration = TimeSpan.FromMilliseconds(300 * TitleAppearScale);
             var easing = new ExponentialEase { Exponent = 5, EasingMode = EasingMode.EaseOut };
             var fade = new DoubleAnimation(0, 1, duration) { EasingFunction = easing, FillBehavior = FillBehavior.Stop };
             var enter = new DoubleAnimation(12, 0, duration) { EasingFunction = easing, FillBehavior = FillBehavior.Stop };
