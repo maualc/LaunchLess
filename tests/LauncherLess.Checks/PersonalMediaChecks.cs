@@ -168,6 +168,47 @@ internal static partial class Program
         Check(await library.ScalarAsync("SELECT COUNT(*) FROM MediaAssets WHERE Id='synthetic-lost' AND Availability='Missing';") == 1
             && await library.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE AssetId='" + screenshotEntry.Asset.Id.Replace("'", "''", StringComparison.Ordinal) + "';") == 1,
             "Una unidad desconectada conserva el estado Missing y los vínculos existentes");
+        await RunPersonalMediaSteamThumbnailChecksAsync();
+    }
+
+    // Steam keeps a small copy of each screenshot in screenshots\thumbnails: the catalog lists the screenshot once, drops the copies an older
+    // catalog already held, and the previews it draws are pictures the window can use.
+    private static async Task RunPersonalMediaSteamThumbnailChecksAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.Store.SetPreferenceAsync("media.personal.defaultsInitialized", "true");
+        var root = Path.Combine(library.Root, "steam-capture-root");
+        var shots = Path.Combine(root, "remote", "777", "screenshots");
+        var copies = Path.Combine(shots, "thumbnails");
+        Directory.CreateDirectory(copies);
+        var original = Path.Combine(shots, "20261116201512_1.png");
+        var copy = Path.Combine(copies, "20261116201512_1.png");
+        await WritePngAsync(original);
+        await WritePngAsync(copy);
+        foreach (var path in new[] { original, copy }) File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(-5));
+        // a catalog from before the scan skipped the folder: it already lists the copy, linked to a game
+        await library.SqlAsync("INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Steam Capture Game','Windows','','2026-01-01T00:00:00Z');");
+        var staleDate = DateTimeOffset.UtcNow.AddDays(-1);
+        var stale = new MediaAsset("local-stale-steam-copy", GameMediaKind.PersonalScreenshot, MediaStorageKind.ExternalReference,
+            Path.GetFullPath(copy), null, null, "image/png", 10, 40, 40, null, staleDate, MediaAvailability.LocalReady, staleDate, staleDate);
+        await library.Store.SavePersonalMediaBatchAsync([new PersonalMediaObservation(stale, null, 1)], DateTimeOffset.UtcNow);
+
+        await using var catalog = new PersonalMediaCatalogService(library.Store);
+        await catalog.InitializeAsync();
+        await catalog.AddFolderAsync(root);
+        var page = await catalog.GetPageAsync(new PersonalMediaQuery(), 0, 20);
+        Check(page.TotalCount == 1 && page.Items.Single().Asset.LocalPath == Path.GetFullPath(original),
+            "El catálogo lista una captura de Steam una sola vez y no su copia de screenshots\\thumbnails");
+        Check(await library.ScalarAsync("SELECT COUNT(*) FROM MediaAssets WHERE Id='local-stale-steam-copy';") == 0
+            && await library.ScalarAsync("SELECT COUNT(*) FROM GameMediaLinks WHERE AssetId='local-stale-steam-copy';") == 0
+            && File.Exists(copy) && File.Exists(original),
+            "Un escaneo retira del índice las copias de Steam que un catálogo anterior ya tenía, sin tocar los archivos");
+
+        var thumbnails = new PersonalMediaThumbnailService(library.Store);
+        var preview = await thumbnails.GetThumbnailAsync(page.Items.Single().Asset, 64);
+        Check(preview is { IsFrozen: true, PixelWidth: > 0, PixelHeight: > 0 },
+            "La vista previa de una captura es una imagen ya decodificada que la ventana puede usar");
     }
 
     private static async Task WaitForCatalogPathAsync(PersonalMediaCatalogService catalog, string path)

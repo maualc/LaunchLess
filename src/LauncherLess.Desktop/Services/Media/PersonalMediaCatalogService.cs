@@ -231,6 +231,7 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
                             if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
                             if ((attributes & FileAttributes.Directory) != 0)
                             {
+                                if (IsSteamThumbnailFolder(path)) continue;
                                 if (depth < MaximumDepth) pendingFolders.Push((path, depth + 1));
                                 else complete = false;
                                 continue;
@@ -334,6 +335,11 @@ public sealed class PersonalMediaCatalogService : IAsyncDisposable
         }
         return (null, null, null);
     }
+
+    // Steam keeps a small copy of every screenshot in screenshots\thumbnails: those copies are not captures of their own.
+    private static bool IsSteamThumbnailFolder(string path) =>
+        string.Equals(Path.GetFileName(path), "thumbnails", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(Path.GetFileName(Path.GetDirectoryName(path)), "screenshots", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsExcluded(string path, IReadOnlyList<MediaCatalogExclusion> exclusions)
     {

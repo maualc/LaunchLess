@@ -231,6 +231,18 @@ public sealed partial class LibraryStore
         await using var connection = await OpenAsync(ct);
         await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
         await LockMediaWriterAsync(connection, tx, ct);
+        // Catalogs built before the scan skipped Steam's screenshots\thumbnails folders still hold those copies: they go from the index
+        // (the files stay where they are).
+        await using (var thumbnails = connection.CreateCommand())
+        {
+            thumbnails.Transaction = tx;
+            thumbnails.CommandText = """
+                DELETE FROM GameMediaLinks WHERE Provider='Personal' AND AssetId IN
+                  (SELECT Id FROM MediaAssets WHERE Kind='PersonalScreenshot' AND StorageKind='ExternalReference' AND LocalPath LIKE '%\screenshots\thumbnails\%');
+                DELETE FROM MediaAssets WHERE Kind='PersonalScreenshot' AND StorageKind='ExternalReference' AND LocalPath LIKE '%\screenshots\thumbnails\%';
+                """;
+            await thumbnails.ExecuteNonQueryAsync(ct);
+        }
         if (rootMissing || complete)
         {
             await using var missing = connection.CreateCommand(); missing.Transaction = tx;

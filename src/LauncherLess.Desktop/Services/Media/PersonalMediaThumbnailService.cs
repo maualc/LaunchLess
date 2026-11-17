@@ -36,13 +36,19 @@ public sealed class PersonalMediaThumbnailService
         return null;
     }
 
+    // The picture is decoded while the file is open: a delayed decoder keeps reading from a stream that is already closed, and
+    // a frame built on a worker thread cannot be used by the window.
     private static BitmapSource LoadBitmap(string path)
     {
         using var stream = File.OpenRead(path);
-        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.OnLoad);
-        var frame = decoder.Frames.FirstOrDefault() ?? throw new InvalidDataException("La miniatura está vacía.");
-        frame.Freeze();
-        return frame;
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.StreamSource = stream;
+        image.EndInit();
+        if (image.PixelWidth <= 0 || image.PixelHeight <= 0) throw new InvalidDataException("La miniatura está vacía.");
+        image.Freeze();
+        return image;
     }
 
     private static BitmapSource? GetShellThumbnail(string path, int maximumDimension)
@@ -56,9 +62,10 @@ public sealed class PersonalMediaThumbnailService
             var result = SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out factory);
             if (result < 0 || factory is null) return null;
             var size = new SizeI(maximumDimension, maximumDimension);
-            if (factory.GetImage(size, 0x00, out bitmap) < 0 || bitmap == IntPtr.Zero) return null;
-            var source = Imaging.CreateBitmapSourceFromHBitmap(bitmap, IntPtr.Zero, Int32Rect.Empty,
-                BitmapSizeOptions.FromWidthAndHeight(maximumDimension, maximumDimension));
+            // THUMBNAILONLY: a clip Windows cannot draw a frame of stays without a picture instead of showing the generic file icon.
+            if (factory.GetImage(size, 0x08, out bitmap) < 0 || bitmap == IntPtr.Zero) return null;
+            // The shell returns the frame at its own proportions, within the square asked for: it is kept as it comes.
+            var source = Imaging.CreateBitmapSourceFromHBitmap(bitmap, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
             source.Freeze();
             return source;
         }
