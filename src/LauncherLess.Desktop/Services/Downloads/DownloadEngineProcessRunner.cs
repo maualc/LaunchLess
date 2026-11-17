@@ -90,6 +90,7 @@ internal sealed partial class DownloadEngineProcessRunner : IDownloadEngineProce
             start.Environment.Remove("all_proxy");
         }
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        ct.ThrowIfCancellationRequested();
         using var process = new Process { StartInfo = start, EnableRaisingEvents = true };
         if (!process.Start()) throw new InvalidOperationException("Windows no pudo iniciar el motor de descarga.");
         if (processStarted is not null)
@@ -111,11 +112,15 @@ internal sealed partial class DownloadEngineProcessRunner : IDownloadEngineProce
             await Task.WhenAll(stdout, stderr);
             return process.ExitCode;
         }
-        catch (OperationCanceledException)
+        catch
         {
-            try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-            try { await process.WaitForExitAsync(CancellationToken.None); } catch (InvalidOperationException) { }
-            try { await Task.WhenAll(stdout, stderr); } catch (OperationCanceledException) { }
+            if (processStarted is null || ct.IsCancellationRequested)
+            {
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+                catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            }
+            try { if (process.HasExited || processStarted is null || ct.IsCancellationRequested) await process.WaitForExitAsync(CancellationToken.None); } catch (InvalidOperationException) { }
+            try { await Task.WhenAll(stdout, stderr); } catch { }
             throw;
         }
         }

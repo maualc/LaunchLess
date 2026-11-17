@@ -8,7 +8,7 @@ namespace LauncherLess.Desktop.Services;
 public sealed partial class GameLaunchService(LibraryStore store)
 {
     internal Func<ProcessStartInfo, Process?> StartProtocolProcess { get; set; } = Process.Start;
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, byte> _launcherSessions = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, string> _launcherSessions = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<long, Task> _tracking = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, LaunchReservation> _launchReservations = new(StringComparer.Ordinal);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, GameLaunchSnapshot> _launches = new(StringComparer.Ordinal);
@@ -227,7 +227,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
                     && snapshot.State != GameLaunchState.Running)
                     Publish(reservation, GameLaunchState.TimedOut,
                         LocalizationService.TranslateKey("GameLaunchTimedOut"));
-                _launcherSessions.TryRemove(copyId, out _);
+                ((ICollection<KeyValuePair<long, string>>)_launcherSessions).Remove(new(copyId, reservation.Id));
                 RemoveReservation(reservationKey, reservation);
                 SessionChanged?.Invoke();
             }
@@ -312,14 +312,22 @@ public sealed partial class GameLaunchService(LibraryStore store)
             if (!File.Exists(copy.LaunchTarget) || !Directory.Exists(copy.WorkingDirectory)) throw new FileNotFoundException("No se encuentra la instalación de Rockstar. Vuelve a buscar los juegos instalados.");
             var launcher = AccountLibraries.InstalledLauncherScanner.FindRockstarLauncher();
             if (launcher is null) throw new FileNotFoundException("No se encuentra Rockstar Games Launcher. Instálalo o vuelve a abrir su cliente oficial.");
-            var start = new ProcessStartInfo(launcher) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(launcher)! };
-            start.ArgumentList.Add("-launchTitleInFolder"); start.ArgumentList.Add(copy.WorkingDirectory);
-            using var launched = Process.Start(start) ?? throw new InvalidOperationException("Windows no pudo abrir Rockstar Games Launcher.");
-            reservation.SetDeadline(DateTimeOffset.UtcNow + TimeSpan.FromSeconds(90));
-            Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
-            if (!_launcherSessions.TryAdd(copy.Id, 0)) throw new InvalidOperationException("Ya se está registrando una sesión de este juego.");
-            QueueTracking(copy.Id, reservationKey, reservation, ct => TrackRockstarGameAsync(game, copy, reservation, ct), cancellationToken);
-            return;
+            if (!_launcherSessions.TryAdd(copy.Id, reservation.Id)) throw new InvalidOperationException("Ya se está registrando una sesión de este juego.");
+            try
+            {
+                var start = new ProcessStartInfo(launcher) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(launcher)! };
+                start.ArgumentList.Add("-launchTitleInFolder"); start.ArgumentList.Add(copy.WorkingDirectory);
+                using var launched = Process.Start(start) ?? throw new InvalidOperationException("Windows no pudo abrir Rockstar Games Launcher.");
+                reservation.SetDeadline(DateTimeOffset.UtcNow + TimeSpan.FromSeconds(90));
+                Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
+                QueueTracking(copy.Id, reservationKey, reservation, ct => TrackRockstarGameAsync(game, copy, reservation, ct), cancellationToken);
+                return;
+            }
+            catch
+            {
+                ((ICollection<KeyValuePair<long, string>>)_launcherSessions).Remove(new(copy.Id, reservation.Id));
+                throw;
+            }
         }
         if (copy.Store is "Steam" or "Epic")
         {
@@ -347,7 +355,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             if (Directory.Exists(copy.WorkingDirectory) && copy.IsInstalled)
             {
                 reservation.TryAttachTracking();
-                _launcherSessions.TryAdd(copy.Id, 0);
+                _launcherSessions.TryAdd(copy.Id, reservation.Id);
                 QueueTracking(copy.Id, reservationKey, reservation,
                     ct => TrackProtocolGameAsync(copy, reservation, ct), cancellationToken);
             }
@@ -368,7 +376,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         var arguments = copy.Store == "Emulador"
             ? ApplyRomArgument(copy.Arguments, copy.ExternalId)
             : copy.Arguments;
-        if (!_launcherSessions.TryAdd(copy.Id, 0)) throw new InvalidOperationException("Ya se está registrando una sesión de este juego.");
+        if (!_launcherSessions.TryAdd(copy.Id, reservation.Id)) throw new InvalidOperationException("Ya se está registrando una sesión de este juego.");
         Process? process = null;
         long sessionId = 0;
         try
@@ -403,7 +411,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         }
         catch
         {
-            _launcherSessions.TryRemove(copy.Id, out _);
+            ((ICollection<KeyValuePair<long, string>>)_launcherSessions).Remove(new(copy.Id, reservation.Id));
             if (sessionId != 0) await store.FinishSessionAsync(sessionId, 0, "Failed", CancellationToken.None);
             process?.Dispose();
             Publish(reservation, GameLaunchState.Failed, LocalizationService.TranslateKey("GameLaunchFailed"));
@@ -437,7 +445,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
             return;
         }
         if (!reservation.TryAttachTracking()) { launcherProcess.Dispose(); return; }
-        if (!_launcherSessions.TryAdd(copy.Id, 0))
+        if (!_launcherSessions.TryAdd(copy.Id, reservation.Id))
         {
             Publish(reservation, GameLaunchState.Failed, LocalizationService.TranslateKey("GameLaunchRequestFailed"));
             RemoveReservation(reservationKey, reservation); launcherProcess.Dispose(); return;
@@ -446,7 +454,7 @@ public sealed partial class GameLaunchService(LibraryStore store)
         try { tree = new LocalProcessTree(launcherProcess, copy.WorkingDirectory); }
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or ArgumentException)
         {
-            launcherProcess.Dispose(); _launcherSessions.TryRemove(copy.Id, out _);
+            launcherProcess.Dispose(); ((ICollection<KeyValuePair<long, string>>)_launcherSessions).Remove(new(copy.Id, reservation.Id));
             Publish(reservation, GameLaunchState.Failed, LocalizationService.TranslateKey("GameLaunchTrackingFailed"));
             RemoveReservation(reservationKey, reservation); TrackingFailed?.Invoke(); return;
         }

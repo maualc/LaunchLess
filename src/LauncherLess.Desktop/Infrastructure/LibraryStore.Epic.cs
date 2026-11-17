@@ -97,18 +97,93 @@ public sealed partial class LibraryStore
         var prepared = snapshot.Games.ToDictionary(g => g.Item.Identity, StringComparer.Ordinal);
         var installedByApp = snapshot.Installed.Games.ToDictionary(g => g.ExternalId, StringComparer.Ordinal);
         var added = 0; var updated = 0; var linked = 0; var excluded = snapshot.Excluded;
+
+        await using var findCopyCmd = connection.CreateCommand();
+        findCopyCmd.Transaction = transaction;
+        findCopyCmd.CommandText = """
+            SELECT Id,GameId FROM GameCopies WHERE Store='Epic' AND
+            ((ProviderNamespace=$namespace AND CatalogItemId=$catalog AND ArtifactId=$app)
+             OR (ProviderNamespace IS NULL AND ExternalId=$app)) ORDER BY ProviderNamespace IS NULL LIMIT 2;
+            """;
+        var findNamespaceParam = findCopyCmd.Parameters.Add("$namespace", SqliteType.Text);
+        var findCatalogParam = findCopyCmd.Parameters.Add("$catalog", SqliteType.Text);
+        var findAppParam = findCopyCmd.Parameters.Add("$app", SqliteType.Text);
+        findCopyCmd.Prepare();
+
+        await using var enrichCmd = connection.CreateCommand();
+        enrichCmd.Transaction = transaction;
+        enrichCmd.CommandText = "UPDATE GameCopies SET ProviderNamespace=$namespace,CatalogItemId=$catalog,ArtifactId=$app,ProviderTitle=$title,ManagedBy=$managed,LastSyncedAtUtc=$now WHERE Id=$id;";
+        var enrichNamespaceParam = enrichCmd.Parameters.Add("$namespace", SqliteType.Text);
+        var enrichCatalogParam = enrichCmd.Parameters.Add("$catalog", SqliteType.Text);
+        var enrichAppParam = enrichCmd.Parameters.Add("$app", SqliteType.Text);
+        var enrichTitleParam = enrichCmd.Parameters.Add("$title", SqliteType.Text);
+        var enrichManagedParam = enrichCmd.Parameters.Add("$managed", SqliteType.Text);
+        enrichCmd.Parameters.AddWithValue("$now", now);
+        var enrichIdParam = enrichCmd.Parameters.Add("$id", SqliteType.Integer);
+        enrichCmd.Prepare();
+
+        await using var insertGameCmd = connection.CreateCommand();
+        insertGameCmd.Transaction = transaction;
+        insertGameCmd.CommandText = "INSERT INTO Games(Title,Platform,ExecutablePath,AddedAtUtc) VALUES($title,'Windows',$launch,$now); SELECT last_insert_rowid();";
+        var insertGameTitleParam = insertGameCmd.Parameters.Add("$title", SqliteType.Text);
+        var insertGameLaunchParam = insertGameCmd.Parameters.Add("$launch", SqliteType.Text);
+        insertGameCmd.Parameters.AddWithValue("$now", now);
+        insertGameCmd.Prepare();
+
+        await using var insertCopyCmd = connection.CreateCommand();
+        insertCopyCmd.Transaction = transaction;
+        insertCopyCmd.CommandText = """
+            INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,WorkingDirectory,ProviderNamespace,CatalogItemId,ArtifactId,ProviderTitle,ManagedBy,InstallState,LastSyncedAtUtc,SourceTitle)
+            VALUES($game,'Epic',$app,$launch,$working,$namespace,$catalog,$app,$title,$managed,$state,$now,$title); SELECT last_insert_rowid();
+            """;
+        var insertCopyGameParam = insertCopyCmd.Parameters.Add("$game", SqliteType.Integer);
+        var insertCopyAppParam = insertCopyCmd.Parameters.Add("$app", SqliteType.Text);
+        var insertCopyLaunchParam = insertCopyCmd.Parameters.Add("$launch", SqliteType.Text);
+        var insertCopyWorkingParam = insertCopyCmd.Parameters.Add("$working", SqliteType.Text);
+        var insertCopyNamespaceParam = insertCopyCmd.Parameters.Add("$namespace", SqliteType.Text);
+        var insertCopyCatalogParam = insertCopyCmd.Parameters.Add("$catalog", SqliteType.Text);
+        var insertCopyTitleParam = insertCopyCmd.Parameters.Add("$title", SqliteType.Text);
+        var insertCopyManagedParam = insertCopyCmd.Parameters.Add("$managed", SqliteType.Text);
+        var insertCopyStateParam = insertCopyCmd.Parameters.Add("$state", SqliteType.Text);
+        insertCopyCmd.Parameters.AddWithValue("$now", now);
+        insertCopyCmd.Prepare();
+
+        await using var ownershipCmd = connection.CreateCommand();
+        ownershipCmd.Transaction = transaction;
+        ownershipCmd.CommandText = """
+            INSERT INTO GameCopyOwnership(AccountId,GameCopyId,IsPresent,LastSeenAtUtc,LastCompleteSyncId) VALUES($account,$copy,1,$now,$run)
+            ON CONFLICT(AccountId,GameCopyId) DO UPDATE SET IsPresent=1,LastSeenAtUtc=excluded.LastSeenAtUtc,LastCompleteSyncId=excluded.LastCompleteSyncId;
+            """;
+        ownershipCmd.Parameters.AddWithValue("$account", accountId);
+        var ownershipCopyParam = ownershipCmd.Parameters.Add("$copy", SqliteType.Integer);
+        ownershipCmd.Parameters.AddWithValue("$now", now);
+        ownershipCmd.Parameters.AddWithValue("$run", runId);
+        ownershipCmd.Prepare();
+
+        await using var accountTimeCmd = connection.CreateCommand();
+        accountTimeCmd.Transaction = transaction;
+        accountTimeCmd.CommandText = """
+            UPDATE GameCopies SET
+              PlaytimeSeconds=COALESCE((SELECT PlaytimeSeconds FROM GameCopyOwnership WHERE AccountId=$account AND GameCopyId=$copy),0),
+              PlaytimeObservedAtUtc=(SELECT PlaytimeObservedAtUtc FROM GameCopyOwnership WHERE AccountId=$account AND GameCopyId=$copy),
+              LastPlayedAtUtc=(SELECT LastPlayedAtUtc FROM GameCopyOwnership WHERE AccountId=$account AND GameCopyId=$copy),
+              PlaytimeState=CASE WHEN (SELECT PlaytimeSeconds FROM GameCopyOwnership WHERE AccountId=$account AND GameCopyId=$copy) IS NULL THEN 'Unknown' ELSE 'Stale' END
+            WHERE Id=$copy;
+            """;
+        accountTimeCmd.Parameters.AddWithValue("$account", accountId);
+        var accountTimeCopyParam = accountTimeCmd.Parameters.Add("$copy", SqliteType.Integer);
+        accountTimeCmd.Prepare();
+
         foreach (var item in snapshot.AllItems)
         {
             ct.ThrowIfCancellationRequested();
             prepared.TryGetValue(item.Identity, out var owned);
             var candidates = new List<(long Copy, long Game)>();
-            await using (var findCopy = EpicCommand(connection, transaction, """
-                SELECT Id,GameId FROM GameCopies WHERE Store='Epic' AND
-                ((ProviderNamespace=$namespace AND CatalogItemId=$catalog AND ArtifactId=$app)
-                 OR (ProviderNamespace IS NULL AND ExternalId=$app)) ORDER BY ProviderNamespace IS NULL LIMIT 2;
-                """, ("$namespace", item.Namespace), ("$catalog", item.CatalogItemId), ("$app", item.AppName)))
+            findNamespaceParam.Value = item.Namespace;
+            findCatalogParam.Value = item.CatalogItemId;
+            findAppParam.Value = item.AppName;
+            await using (var reader = await findCopyCmd.ExecuteReaderAsync(ct))
             {
-                await using var reader = await findCopy.ExecuteReaderAsync(ct);
                 while (await reader.ReadAsync(ct)) candidates.Add((reader.GetInt64(0), reader.GetInt64(1)));
             }
             if (candidates.Count > 1) throw new EpicApiException(EpicFailure.Protocol, "Hay varias copias locales de un identificador Epic. Se conservan sin fusionar; revisa las entradas antes de sincronizar.");
@@ -119,9 +194,13 @@ public sealed partial class LibraryStore
                 copyId = candidates[0].Copy;
                 if (owned is not null)
                 {
-                    await using var enrich = EpicCommand(connection, transaction, "UPDATE GameCopies SET ProviderNamespace=$namespace,CatalogItemId=$catalog,ArtifactId=$app,ProviderTitle=$title,ManagedBy=$managed,LastSyncedAtUtc=$now WHERE Id=$id;",
-                        ("$namespace", item.Namespace), ("$catalog", item.CatalogItemId), ("$app", item.AppName), ("$title", owned.Title), ("$managed", owned.ManagedBy), ("$now", now), ("$id", copyId));
-                    await enrich.ExecuteNonQueryAsync(ct); updated++;
+                    enrichNamespaceParam.Value = item.Namespace;
+                    enrichCatalogParam.Value = item.CatalogItemId;
+                    enrichAppParam.Value = item.AppName;
+                    enrichTitleParam.Value = owned.Title;
+                    enrichManagedParam.Value = (object?)owned.ManagedBy ?? DBNull.Value;
+                    enrichIdParam.Value = copyId;
+                    await enrichCmd.ExecuteNonQueryAsync(ct); updated++;
                 }
             }
             else
@@ -129,32 +208,25 @@ public sealed partial class LibraryStore
                 if (owned is null) continue;
                 installedByApp.TryGetValue(item.AppName, out var installed);
                 if (snapshot.OnlyInstalled && installed is null) { excluded++; continue; }
-                long gameId;
-                await using (var insert = EpicCommand(connection, transaction, "INSERT INTO Games(Title,Platform,ExecutablePath,AddedAtUtc) VALUES($title,'Windows',$launch,$now); SELECT last_insert_rowid();",
-                    ("$title", owned.Title), ("$launch", EpicLaunchUri(item)), ("$now", now)))
-                    gameId = Convert.ToInt64(await insert.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+                insertGameTitleParam.Value = owned.Title;
+                insertGameLaunchParam.Value = EpicLaunchUri(item);
+                var gameId = Convert.ToInt64(await insertGameCmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
                 added++;
-                await using var copy = EpicCommand(connection, transaction, """
-                    INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,WorkingDirectory,ProviderNamespace,CatalogItemId,ArtifactId,ProviderTitle,ManagedBy,InstallState,LastSyncedAtUtc,SourceTitle)
-                    VALUES($game,'Epic',$app,$launch,$working,$namespace,$catalog,$app,$title,$managed,$state,$now,$title); SELECT last_insert_rowid();
-                    """, ("$game", gameId), ("$app", item.AppName), ("$launch", installed?.LaunchTarget ?? EpicLaunchUri(item)), ("$working", installed?.WorkingDirectory ?? ""),
-                    ("$namespace", item.Namespace), ("$catalog", item.CatalogItemId), ("$title", owned.Title), ("$managed", owned.ManagedBy), ("$state", installed is not null ? "Installed" : snapshot.Installed.IsComplete ? "NotInstalled" : "Unknown"), ("$now", now));
-                copyId = Convert.ToInt64(await copy.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+                insertCopyGameParam.Value = gameId;
+                insertCopyAppParam.Value = item.AppName;
+                insertCopyLaunchParam.Value = installed?.LaunchTarget ?? EpicLaunchUri(item);
+                insertCopyWorkingParam.Value = installed?.WorkingDirectory ?? "";
+                insertCopyNamespaceParam.Value = item.Namespace;
+                insertCopyCatalogParam.Value = item.CatalogItemId;
+                insertCopyTitleParam.Value = owned.Title;
+                insertCopyManagedParam.Value = (object?)owned.ManagedBy ?? DBNull.Value;
+                insertCopyStateParam.Value = installed is not null ? "Installed" : snapshot.Installed.IsComplete ? "NotInstalled" : "Unknown";
+                copyId = Convert.ToInt64(await insertCopyCmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
             }
-            await using var ownership = EpicCommand(connection, transaction, """
-                INSERT INTO GameCopyOwnership(AccountId,GameCopyId,IsPresent,LastSeenAtUtc,LastCompleteSyncId) VALUES($account,$copy,1,$now,$run)
-                ON CONFLICT(AccountId,GameCopyId) DO UPDATE SET IsPresent=1,LastSeenAtUtc=excluded.LastSeenAtUtc,LastCompleteSyncId=excluded.LastCompleteSyncId;
-                """, ("$account", accountId), ("$copy", copyId), ("$now", now), ("$run", runId));
-            await ownership.ExecuteNonQueryAsync(ct);
-            await using var accountTime = EpicCommand(connection, transaction, """
-                UPDATE GameCopies SET
-                  PlaytimeSeconds=COALESCE((SELECT PlaytimeSeconds FROM GameCopyOwnership WHERE AccountId=$account AND GameCopyId=$copy),0),
-                  PlaytimeObservedAtUtc=(SELECT PlaytimeObservedAtUtc FROM GameCopyOwnership WHERE AccountId=$account AND GameCopyId=$copy),
-                  LastPlayedAtUtc=(SELECT LastPlayedAtUtc FROM GameCopyOwnership WHERE AccountId=$account AND GameCopyId=$copy),
-                  PlaytimeState=CASE WHEN (SELECT PlaytimeSeconds FROM GameCopyOwnership WHERE AccountId=$account AND GameCopyId=$copy) IS NULL THEN 'Unknown' ELSE 'Stale' END
-                WHERE Id=$copy;
-                """, ("$account", accountId), ("$copy", copyId));
-            await accountTime.ExecuteNonQueryAsync(ct);
+            ownershipCopyParam.Value = copyId;
+            await ownershipCmd.ExecuteNonQueryAsync(ct);
+            accountTimeCopyParam.Value = copyId;
+            await accountTimeCmd.ExecuteNonQueryAsync(ct);
         }
         await using (var complete = EpicCommand(connection, transaction, """
             INSERT INTO ProviderSyncRuns(Id,AccountId,CompletedAtUtc,ItemsCount) VALUES($run,$account,$now,$count);

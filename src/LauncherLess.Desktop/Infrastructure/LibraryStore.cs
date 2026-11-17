@@ -24,6 +24,11 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
     {
         await DatabaseMigrations.ApplyAsync(databasePath, _connectionString, cancellationToken);
         await using var connection = await OpenAsync(cancellationToken);
+        await using (var ensureIndexes = connection.CreateCommand())
+        {
+            ensureIndexes.CommandText = "CREATE INDEX IF NOT EXISTS IX_PlaySessions_Running ON PlaySessions(State) WHERE State='Running';";
+            await ensureIndexes.ExecuteNonQueryAsync(cancellationToken);
+        }
         await using (var recoverAchievementRuns = connection.CreateCommand())
         {
             recoverAchievementRuns.CommandText = "UPDATE AchievementSyncRuns SET Status='Interrupted',EndedAtUtc=COALESCE(EndedAtUtc,$now) WHERE Status='Running';";

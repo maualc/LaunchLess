@@ -41,6 +41,8 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     private bool _queuePaused;
     private int _storageState = (int)DownloadQueueStorageState.Ready;
     private int _amazonDisconnecting;
+    private int _gogDisconnecting;
+    private int _epicDisconnecting;
     public event Action<DownloadJob>? JobChanged;
     public event Action<string>? JobRemoved;
     public event Action? QueueSettingsChanged;
@@ -84,7 +86,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     public async Task InitializeAsync(CancellationToken ct = default)
     {
         if (_initialized) return;
-        await DownloadEngineProfileHost.ClearStaleSessionsAsync(ct);
+        await DownloadEngineProfileHost.ClearStaleSessionsAsync(_store.DatabasePath, ct);
         var rateText = await _store.GetPreferenceAsync("downloads.speedLimitBytesPerSecond", ct);
         if (!long.TryParse(rateText, NumberStyles.None, CultureInfo.InvariantCulture, out var rate) || rate < 0) rate = 0;
         _runner.SetMaxDownloadBytesPerSecond(rate);
@@ -119,9 +121,8 @@ public sealed class DownloadQueueManager : IAsyncDisposable
     /// the next time this profile opens. Returns false when the queue was already paused.</summary>
     public async Task<bool> PauseForProfileSwitchAsync(CancellationToken ct = default)
     {
-        if (_disposed || _queuePaused) return false;
-        await SetQueuePausedAsync(true, ct, persistPreference: false);
-        return true;
+        if (_disposed) return false;
+        return await SetQueuePausedCoreAsync(true, ct, persistPreference: false);
     }
 
     public async Task SetMaxDownloadBytesPerSecondAsync(long bytesPerSecond, CancellationToken ct = default, bool persistPreference = true)
@@ -134,13 +135,16 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         NotifyQueueSettingsChanged();
     }
 
-    public async Task SetQueuePausedAsync(bool paused, CancellationToken ct = default, bool persistPreference = true)
+    public Task SetQueuePausedAsync(bool paused, CancellationToken ct = default, bool persistPreference = true) =>
+        SetQueuePausedCoreAsync(paused, ct, persistPreference);
+
+    private async Task<bool> SetQueuePausedCoreAsync(bool paused, CancellationToken ct, bool persistPreference)
     {
         ThrowIfDisposed();
         await _jobsGate.WaitAsync(ct);
         try
         {
-            if (_queuePaused == paused) return;
+            if (_queuePaused == paused) return false;
             if (persistPreference)
                 await _store.SetPreferenceAsync("downloads.queuePaused", paused ? "true" : "false", ct);
             _queuePaused = paused;
@@ -166,6 +170,7 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         finally { _jobsGate.Release(); }
         NotifyQueueSettingsChanged();
         if (!paused) SignalWorker();
+        return true;
     }
 
     public async Task SetPriorityAsync(string id, DownloadPriority priority, CancellationToken ct = default)
@@ -396,12 +401,48 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         }, ct);
     }
 
+    public async Task DisconnectEpicAsync(CancellationToken ct = default)
+    {
+        if (Interlocked.CompareExchange(ref _epicDisconnecting, 1, 0) != 0)
+            throw new InvalidOperationException("La desconexión de Epic ya está en curso.");
+        try
+        {
+            await DisconnectStoreJobsAsync("Epic", ct);
+            await _profiles.RemoveProfileAsync("Legendary", ct);
+        }
+        finally { Interlocked.Exchange(ref _epicDisconnecting, 0); }
+    }
+
     public async Task DisconnectGogAsync(CancellationToken ct = default)
+    {
+        if (Interlocked.CompareExchange(ref _gogDisconnecting, 1, 0) != 0)
+            throw new InvalidOperationException("La desconexión de GOG ya está en curso.");
+        try
+        {
+            await DisconnectStoreJobsAsync("GOG", ct);
+            await _profiles.RemoveProfileAsync("Gogdl", ct);
+        }
+        finally { Interlocked.Exchange(ref _gogDisconnecting, 0); }
+    }
+
+    public async Task DisconnectAmazonAsync(CancellationToken ct = default)
+    {
+        if (Interlocked.CompareExchange(ref _amazonDisconnecting, 1, 0) != 0)
+            throw new InvalidOperationException("La desconexión de Amazon ya está en curso.");
+        try
+        {
+            await DisconnectStoreJobsAsync("Amazon", ct);
+            await _profiles.DisconnectAmazonAccountAsync(ct);
+        }
+        finally { Interlocked.Exchange(ref _amazonDisconnecting, 0); }
+    }
+
+    private async Task DisconnectStoreJobsAsync(string storeName, CancellationToken ct)
     {
         await _jobsGate.WaitAsync(ct);
         try
         {
-            foreach (var job in _jobs.Values.Where(item => item.Store == "GOG"
+            foreach (var job in _jobs.Values.Where(item => item.Store == storeName
                 && item.State is "Queued" or "Downloading" or "Paused" or "SetupPending" or "Failed" or "Canceled").ToArray())
             {
                 if (_activeJobId == job.Id && job.State == "Downloading")
@@ -422,50 +463,10 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         {
             ct.ThrowIfCancellationRequested();
             await _jobsGate.WaitAsync(ct);
-            try { if (_activeJobId is null || _jobs.GetValueOrDefault(_activeJobId)?.Store != "GOG") break; }
+            try { if (_activeJobId is null || _jobs.GetValueOrDefault(_activeJobId)?.Store != storeName) break; }
             finally { _jobsGate.Release(); }
-            await Task.Delay(100, ct);
+            await WaitForActiveExecutionAsync().WaitAsync(ct);
         }
-        await _profiles.RemoveProfileAsync("Gogdl", ct);
-    }
-
-    public async Task DisconnectAmazonAsync(CancellationToken ct = default)
-    {
-        if (Interlocked.CompareExchange(ref _amazonDisconnecting, 1, 0) != 0)
-            throw new InvalidOperationException("La desconexión de Amazon ya está en curso.");
-        try
-        {
-            await _jobsGate.WaitAsync(ct);
-            try
-            {
-                foreach (var job in _jobs.Values.Where(item => item.Store == "Amazon"
-                    && item.State is "Queued" or "Downloading" or "Paused" or "SetupPending" or "Failed" or "Canceled").ToArray())
-                {
-                    if (_activeJobId == job.Id && job.State == "Downloading")
-                    {
-                        _stopReasons[job.Id] = "NeedsAccount";
-                        _activeCancellation?.Cancel();
-                        continue;
-                    }
-                    job.State = "NeedsAccount";
-                    job.ErrorMessage = "The job belongs to a different store account. Reconnect the original account to resume it.";
-                    job.SpeedBytesPerSecond = 0; job.UpdatedAtUtc = DateTimeOffset.UtcNow;
-                    await PersistAsync(job, CancellationToken.None); Publish(job);
-                }
-            }
-            finally { _jobsGate.Release(); }
-
-            while (true)
-            {
-                ct.ThrowIfCancellationRequested();
-                await _jobsGate.WaitAsync(ct);
-                try { if (_activeJobId is null || _jobs.GetValueOrDefault(_activeJobId)?.Store != "Amazon") break; }
-                finally { _jobsGate.Release(); }
-                await Task.Delay(100, ct);
-            }
-            await _profiles.DisconnectAmazonAccountAsync(ct);
-        }
-        finally { Interlocked.Exchange(ref _amazonDisconnecting, 0); }
     }
 
     public async Task<DownloadJob> EnqueueAsync(GameCopy copy, string title, string installRoot, string language,
@@ -648,8 +649,13 @@ public sealed class DownloadQueueManager : IAsyncDisposable
         if (copy.IsRetired) throw new InvalidOperationException("Restaura la copia antes de desinstalarla.");
         if (copy.InstallBackend != BackendFor(copy.Store) || !copy.IsInstalled)
             throw new InvalidOperationException("LauncherLess no gestiona esta instalación.");
-        if (_jobs.Values.Any(item => item.GameCopyId == copy.Id && item.State is "Queued" or "Downloading"))
-            throw new InvalidOperationException("Espera a que termine la descarga antes de desinstalar el juego.");
+        await _jobsGate.WaitAsync(ct);
+        try
+        {
+            if (_jobs.Values.Any(item => item.GameCopyId == copy.Id && item.State is "Queued" or "Downloading"))
+                throw new InvalidOperationException("Espera a que termine la descarga antes de desinstalar el juego.");
+        }
+        finally { _jobsGate.Release(); }
         var receipt = await _store.GetManagedInstallReceiptAsync(copy.Id, ct)
             ?? throw new InvalidOperationException("No hay un recibo verificable de esta instalación. Se conservarán los archivos.");
         if (!await _store.ValidateManagedInstallReceiptAsync(copy.Id, receipt.ReceiptId, ct)
@@ -664,14 +670,33 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             await _profiles.WithProfileAsync("Legendary", async directory =>
             {
                 await SeedLegendarySessionAsync(directory, ct, receipt.AccountExternalId);
-                var exit = 0;
-                try { exit = await _runner.RunAsync("Legendary", ["-y", "uninstall", copy.ExternalId, "--keep-files"], directory, ct: ct); }
-                finally { await SyncLegendarySessionAsync(directory, CancellationToken.None); }
-                if (exit != 0) throw new InvalidOperationException("Legendary no pudo retirar la instalación de su catálogo. Los archivos se conservan.");
+                if (!await _store.ValidateManagedInstallReceiptAsync(copy.Id, receipt.ReceiptId, ct))
+                    throw new InvalidOperationException("La instalación cambió durante la operación. Se conservarán los archivos.");
+                DeleteGameFolderSafely(receipt.InstallRoot, receipt.InstallPath);
+                var installedPath = Path.Combine(DownloadEngineProfilePaths.LegendaryDirectory(directory), "installed.json");
+                var registeredInCatalog = true;
+                if (File.Exists(installedPath))
+                {
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(await File.ReadAllBytesAsync(installedPath, ct));
+                        registeredInCatalog = doc.RootElement.ValueKind == JsonValueKind.Object
+                            && doc.RootElement.TryGetProperty(copy.ExternalId, out _);
+                    }
+                    catch (JsonException) { }
+                }
+                if (registeredInCatalog)
+                {
+                    var exit = 0;
+                    try { exit = await _runner.RunAsync("Legendary", ["-y", "uninstall", copy.ExternalId, "--keep-files"], directory, ct: ct); }
+                    finally { await SyncLegendarySessionAsync(directory, CancellationToken.None); }
+                    if (exit != 0 && Directory.Exists(receipt.InstallPath))
+                        throw new InvalidOperationException("Legendary no pudo retirar la instalación de su catálogo. Los archivos se conservan.");
+                }
                 return true;
             }, ct);
         }
-        if (copy.Store == "Amazon")
+        else if (copy.Store == "Amazon")
         {
             var activeAccount = await _store.GetActiveProviderAccountExternalIdAsync("Amazon", ct);
             if (!string.Equals(activeAccount, receipt.AccountExternalId, StringComparison.Ordinal))
@@ -705,13 +730,18 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             DeleteGameFolderSafely(receipt.InstallRoot, receipt.InstallPath);
         }
         await _store.ClearManagedInstallationAsync(copy.Id, receipt.ReceiptId, ct);
-        foreach (var pending in _jobs.Values.Where(item => item.GameCopyId == copy.Id && item.State == "SetupPending").ToArray())
+        await _jobsGate.WaitAsync(CancellationToken.None);
+        try
         {
-            await _store.RemoveDownloadJobAsync(pending.Id, ct);
-            _jobs.TryRemove(pending.Id, out _);
-            _pendingStorageWrites.TryRemove(pending.Id, out _);
-            PublishRemoved(pending.Id);
+            foreach (var pending in _jobs.Values.Where(item => item.GameCopyId == copy.Id && item.State == "SetupPending").ToArray())
+            {
+                await _store.RemoveDownloadJobAsync(pending.Id, CancellationToken.None);
+                _jobs.TryRemove(pending.Id, out _);
+                _pendingStorageWrites.TryRemove(pending.Id, out _);
+                PublishRemoved(pending.Id);
+            }
         }
+        finally { _jobsGate.Release(); }
     }
 
     public async Task LaunchAsync(Game game, GameCopy copy, CancellationToken ct = default, string? launchReservationId = null)
@@ -1051,7 +1081,10 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             if (_shutdown.IsCancellationRequested)
             {
                 job.State = "Paused"; job.PauseReason = "Interrupted"; job.SpeedBytesPerSecond = 0;
-                job.UpdatedAtUtc = DateTimeOffset.UtcNow; Publish(job);
+                job.UpdatedAtUtc = DateTimeOffset.UtcNow;
+                try { await PersistAsync(job, CancellationToken.None); }
+                catch { /* Best effort when shutting down or entering maintenance */ }
+                Publish(job);
                 return;
             }
             if (HasStorageIssue)
@@ -1230,7 +1263,9 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             {
                 using var current = JsonDocument.Parse(await File.ReadAllBytesAsync(path, ct));
                 hasMatchingSession = current.RootElement.TryGetProperty("account_id", out var account)
-                    && string.Equals(account.GetString(), session.AccountId, StringComparison.Ordinal);
+                    && string.Equals(account.GetString(), session.AccountId, StringComparison.Ordinal)
+                    && current.RootElement.TryGetProperty("refresh_token", out var token)
+                    && string.Equals(token.GetString(), session.RefreshToken, StringComparison.Ordinal);
             }
             catch (JsonException) { }
         }
@@ -1253,12 +1288,12 @@ public sealed class DownloadQueueManager : IAsyncDisposable
             var id = Read("account_id"); var access = Read("access_token"); var refresh = Read("refresh_token");
             if (id.Length == 0 || access.Length == 0 || refresh.Length == 0) return;
             if (!DateTimeOffset.TryParse(Read("expires_at"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var expires)) return;
-            var current = await _epicSessions.GetValidAsync(ct: ct);
-            if (current.AccountId != id) throw new CryptographicException("La sesión del motor corresponde a otra cuenta.");
-            DateTimeOffset? refreshExpires = DateTimeOffset.TryParse(Read("refresh_expires_at"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var refreshExpiry) ? refreshExpiry : current.RefreshExpiresAtUtc;
+            var current = await _epicSessions.GetCurrentWithoutRenewalAsync(ct);
+            if (current is not null && current.AccountId != id) throw new CryptographicException("La sesión del motor corresponde a otra cuenta.");
+            DateTimeOffset? refreshExpires = DateTimeOffset.TryParse(Read("refresh_expires_at"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var refreshExpiry) ? refreshExpiry : current?.RefreshExpiresAtUtc;
             await _epicSessions.SaveAsync(new EpicSession
             {
-                AccountId = id, DisplayName = string.IsNullOrWhiteSpace(Read("displayName")) ? current.DisplayName : Read("displayName"),
+                AccountId = id, DisplayName = string.IsNullOrWhiteSpace(Read("displayName")) ? (current?.DisplayName ?? "") : Read("displayName"),
                 AccessToken = access, RefreshToken = refresh, ExpiresAtUtc = expires, RefreshExpiresAtUtc = refreshExpires
             }, CancellationToken.None);
         }

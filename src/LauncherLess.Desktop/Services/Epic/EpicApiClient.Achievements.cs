@@ -122,8 +122,9 @@ public sealed partial class EpicApiClient
                         throw new EpicApiException(EpicFailure.Protocol, "Epic repitió el identificador de un logro en varios conjuntos.");
                 // EGS may return only earned achievements. The authoritative total permits
                 // completing the missing locked entries only when the entire earned set is accounted for.
-                if (catalogComplete && records.GetArrayLength() == 1
-                    && Integer(records[0], "totalUnlocked") == normalizedStates.Values.Count(state => state.State == AchievementState.Unlocked)
+                if (catalogComplete && records.GetArrayLength() > 0
+                    && records.EnumerateArray().All(record => Integer(record, "totalUnlocked") is not null)
+                    && records.EnumerateArray().Sum(record => (long)Integer(record, "totalUnlocked")!.Value) == normalizedStates.Values.Count(state => state.State == AchievementState.Unlocked)
                     && normalizedStates.Keys.All(keys.Contains))
                     foreach (var definition in definitions)
                         normalizedStates.TryAdd(definition.ExternalId, new(definition.ExternalId, "", AchievementState.Locked, null, null, null));

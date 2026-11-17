@@ -292,7 +292,7 @@ public sealed class AchievementSyncService
         $"achievement.localized.{copy.Store}.{copy.ProviderNamespace ?? copy.ExternalId}";
 
     private Task MarkCatalogLanguageAsync(AchievementSyncSnapshot snapshot, AchievementSyncSummary summary, CancellationToken ct) =>
-        summary.CatalogComplete
+        summary.CatalogComplete || snapshot.Progress.Status == "Unsupported"
             ? store.SetPreferenceAsync($"achievement.localized.{snapshot.Catalog.Provider}.{snapshot.Catalog.ScopeId}", snapshot.Catalog.Locale, ct)
             : Task.CompletedTask;
 

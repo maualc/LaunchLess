@@ -95,20 +95,21 @@ public sealed class LibraryBackupService(LibraryStore store)
 
     public async Task RestoreReplaceAsync(string path, CancellationToken ct = default)
     {
+        if (await HasRunningSessionsAsync(store.DatabasePath, ct)) throw new InvalidOperationException("Cierra los juegos controlados por LauncherLess antes de restaurar una copia completa.");
         var validated = await ValidateArchiveAsync(path, ct); await using var archiveStream = validated.Stream; using var archive = validated.Archive;
         var manifest = validated.Manifest;
-        if (await HasRunningSessionsAsync(store.DatabasePath, ct)) throw new InvalidOperationException("Cierra los juegos controlados por LauncherLess antes de restaurar una copia completa.");
         var backupDirectory = Path.Combine(DataRoot, "Backups"); Directory.CreateDirectory(backupDirectory);
         var autoBackup = Path.Combine(backupDirectory, $"before-restore-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}.llbackup");
         await ExportAsync(autoBackup, ct);
         var stagingRoot = Path.Combine(DataRoot, ".restore-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(stagingRoot);
         var owner = await GetOwnerProfileAsync(ct);
+        var createdMediaFiles = new List<string>();
         try
         {
             var stagedDatabase = Path.Combine(stagingRoot, "library.db");
             await ExtractDatabaseAsync(archive, stagedDatabase, ct);
             await new LibraryStore(stagedDatabase).InitializeAsync(ct);
-            await RewriteBackupCoversAsync(archive, stagedDatabase, stagingRoot, ct);
+            await RewriteBackupCoversAsync(archive, stagedDatabase, stagingRoot, createdMediaFiles, ct);
             // A profile's library takes the copy as its own data; its name and picture stay those of the profile list.
             IReadOnlyList<string> restoredAvatarPaths = owner is null ? await PrepareRestoreProfileAvatarAsync(archive, stagedDatabase, stagingRoot, ct) : [];
             await RemoveSecretsAndDisconnectAsync(stagedDatabase, ct);
@@ -136,22 +137,28 @@ public sealed class LibraryBackupService(LibraryStore store)
                 throw;
             }
         }
+        catch
+        {
+            RemoveCreatedMediaFiles(createdMediaFiles);
+            throw;
+        }
         finally { TryDeleteDirectory(stagingRoot); }
     }
 
     public async Task RestoreMergeAsync(string path, CancellationToken ct = default)
     {
-        var validated = await ValidateArchiveAsync(path, ct); await using var archiveStream = validated.Stream; using var archive = validated.Archive;
         if (await HasRunningSessionsAsync(store.DatabasePath, ct)) throw new InvalidOperationException("Cierra los juegos controlados por LauncherLess antes de combinar una copia.");
+        var validated = await ValidateArchiveAsync(path, ct); await using var archiveStream = validated.Stream; using var archive = validated.Archive;
         var backupDirectory = Path.Combine(DataRoot, "Backups"); Directory.CreateDirectory(backupDirectory);
         await ExportAsync(Path.Combine(backupDirectory, $"before-merge-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}.llbackup"), ct);
         var stagingRoot = Path.Combine(DataRoot, ".merge-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(stagingRoot);
+        var createdMediaFiles = new List<string>();
         try
         {
             var incomingDatabase = Path.Combine(stagingRoot, "incoming.db");
             await ExtractDatabaseAsync(archive, incomingDatabase, ct);
             await new LibraryStore(incomingDatabase).InitializeAsync(ct);
-            await RewriteBackupCoversAsync(archive, incomingDatabase, stagingRoot, ct);
+            await RewriteBackupCoversAsync(archive, incomingDatabase, stagingRoot, createdMediaFiles, ct);
             var owner = await GetOwnerProfileAsync(ct);
             IReadOnlyList<string> restoredAvatarPaths = owner is null ? await PrepareRestoreProfileAvatarAsync(archive, incomingDatabase, stagingRoot, ct) : [];
             await RemoveSecretsAndDisconnectAsync(incomingDatabase, ct);
@@ -168,6 +175,11 @@ public sealed class LibraryBackupService(LibraryStore store)
                 RestoreProfileAvatarFiles(avatarCheckpoints);
                 throw;
             }
+        }
+        catch
+        {
+            RemoveCreatedMediaFiles(createdMediaFiles);
+            throw;
         }
         finally { TryDeleteDirectory(stagingRoot); }
     }
@@ -558,7 +570,7 @@ public sealed class LibraryBackupService(LibraryStore store)
         await input.CopyToAsync(output, ct);
     }
 
-    private async Task RewriteBackupCoversAsync(ZipArchive archive, string database, string tempRoot, CancellationToken ct)
+    private async Task RewriteBackupCoversAsync(ZipArchive archive, string database, string tempRoot, List<string> createdMediaFiles, CancellationToken ct)
     {
         var coverRoot = Path.Combine(DataRoot, "Media", "Covers"); Directory.CreateDirectory(coverRoot);
         var incoming = new List<(long Id, string Marker)>();
@@ -578,13 +590,14 @@ public sealed class LibraryBackupService(LibraryStore store)
             var temp = Path.Combine(tempRoot, safeName);
             await using (var input = entry.Open()) await using (var output = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous)) await input.CopyToAsync(output, ct);
             File.Move(temp, finalPath, overwrite: true);
+            createdMediaFiles.Add(finalPath);
             await using var update = db.CreateCommand(); update.CommandText = "UPDATE Games SET CoverPath=$path WHERE Id=$id;";
             update.Parameters.AddWithValue("$path", finalPath); update.Parameters.AddWithValue("$id", id); await update.ExecuteNonQueryAsync(ct);
         }
-        await RewriteBackupMetadataMediaAsync(archive, database, tempRoot, ct);
+        await RewriteBackupMetadataMediaAsync(archive, database, tempRoot, createdMediaFiles, ct);
     }
 
-    private async Task RewriteBackupMetadataMediaAsync(ZipArchive archive, string database, string tempRoot, CancellationToken ct)
+    private async Task RewriteBackupMetadataMediaAsync(ZipArchive archive, string database, string tempRoot, List<string> createdMediaFiles, CancellationToken ct)
     {
         using var imageStore = new MetadataImageStore(DataRoot);
         var metadataRoot = Path.Combine(DataRoot, "Media", "Metadata");
@@ -621,10 +634,20 @@ public sealed class LibraryBackupService(LibraryStore store)
                 throw new InvalidDataException("Rol de imagen de metadatos no válido.");
             var prepared = await imageStore.PrepareAsync(imageRole,
                 new MetadataImageEdit(MetadataChangeAction.Set, LocalPath: stagingPath, Source: MetadataFieldSource.Manual), ct);
+            if (!string.IsNullOrWhiteSpace(prepared.LocalPath)) createdMediaFiles.Add(prepared.LocalPath);
             await using var update = db.CreateCommand();
             update.CommandText = "UPDATE GameMetadataMedia SET LocalPath=$path WHERE GameId=$game AND Role=$role AND LocalPath=$marker;";
             update.Parameters.AddWithValue("$path", prepared.LocalPath); update.Parameters.AddWithValue("$game", gameId); update.Parameters.AddWithValue("$role", role); update.Parameters.AddWithValue("$marker", marker);
             await update.ExecuteNonQueryAsync(ct);
+        }
+    }
+
+    private static void RemoveCreatedMediaFiles(IEnumerable<string> paths)
+    {
+        foreach (var path in paths)
+        {
+            try { if (File.Exists(path)) File.Delete(path); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
     }
 

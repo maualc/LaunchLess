@@ -21,6 +21,7 @@ public sealed class SettingsResetService(LibraryStore store)
         ["sync.intervalHours"] = "4",
         ["sync.paused"] = "false",
         ["desktop.sidebarContent"] = "all",
+        ["desktop.sidebarCollapsed"] = "false",
         ["library.homeStart"] = "home",
         ["library.viewOnOpen"] = "remember",
         ["library.rememberFilters"] = "false",

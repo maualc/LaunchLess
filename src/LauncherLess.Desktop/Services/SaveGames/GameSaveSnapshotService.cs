@@ -294,10 +294,14 @@ public sealed class GameSaveSnapshotService(LibraryStore store, Func<long, bool>
         EnsureNoPendingRestore(identity);
         var assessment = await BuildRestoreAssessmentAsync(gameId, identity, snapshotId, cancellationToken);
         var reviewId = Guid.NewGuid().ToString("N");
-        var plan = new RestorePlan(gameId, identity, snapshotId, assessment.Baselines);
+        var plan = new RestorePlan(gameId, identity, snapshotId, assessment.Baselines, DateTimeOffset.UtcNow);
         _restorePlans[reviewId] = plan;
         if (_restorePlans.Count > 64)
-            foreach (var old in _restorePlans.Keys.Take(_restorePlans.Count - 64)) _restorePlans.TryRemove(old, out _);
+        {
+            foreach (var old in _restorePlans.Where(entry => entry.Key != reviewId)
+                         .OrderBy(entry => entry.Value.CreatedAtUtc).Take(_restorePlans.Count - 64))
+                _restorePlans.TryRemove(old.Key, out _);
+        }
         return new GameSaveRestorePreview(reviewId, snapshotId, assessment.Manifest.CreatedAtUtc, assessment.Changes);
     }
 
@@ -686,7 +690,7 @@ public sealed class GameSaveSnapshotService(LibraryStore store, Func<long, bool>
 
     private static string ManifestKey(string targetId, string relativePath) => targetId + "\0" + relativePath.Replace('/', '\\');
 
-    private sealed record RestorePlan(long GameId, string GameIdentity, string SnapshotId, IReadOnlyList<RestoreBaseline> Baselines);
+    private sealed record RestorePlan(long GameId, string GameIdentity, string SnapshotId, IReadOnlyList<RestoreBaseline> Baselines, DateTimeOffset CreatedAtUtc);
     private sealed record RestoreBaseline(string TargetId, string RelativePath, string DestinationPath,
         GameSaveRestoreChangeKind Kind, long? CurrentBytes, string? CurrentHash);
     private sealed record RestoreAssessment(GameSaveSnapshotManifest Manifest, Dictionary<string, string> Targets,

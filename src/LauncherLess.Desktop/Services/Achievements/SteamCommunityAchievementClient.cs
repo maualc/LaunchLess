@@ -57,7 +57,8 @@ public sealed class SteamCommunityAchievementClient(HttpClient? httpClient = nul
 
         var html = await ReadBoundedAsync(response.Content, MaximumPageBytes, ct);
         var snapshot = ParseAchievementPage(html, session.AccountId, appId, locale);
-        snapshot = await new SteamAchievementCatalogClient(httpClient).LocalizeAsync(snapshot, appId, locale, ct);
+        try { snapshot = await new SteamAchievementCatalogClient(httpClient).LocalizeAsync(snapshot, appId, locale, ct); }
+        catch (Exception error) when (error is not OperationCanceledException) { }
         return await SteamAchievementRarity.EnrichAsync(snapshot, appId, ct);
     }
 

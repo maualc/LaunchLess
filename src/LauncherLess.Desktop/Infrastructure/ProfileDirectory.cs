@@ -307,6 +307,39 @@ public sealed class ProfileDirectory
                 await update.ExecuteNonQueryAsync(ct);
             }
         }
+        foreach (var jsonTable in new[] { "Preferences", "ProfilePreferences" })
+        {
+            if (!columns.Any(item => item.Table == jsonTable && item.Column == "Value")) continue;
+            var jsonRows = new List<(long RowId, string Value)>();
+            await using (var readJson = Command(connection, transaction,
+                $"SELECT rowid,Value FROM \"{jsonTable}\" WHERE Key='media.storageRoots' AND typeof(Value)='text';"))
+            await using (var reader = await readJson.ExecuteReaderAsync(ct))
+                while (await reader.ReadAsync(ct)) jsonRows.Add((reader.GetInt64(0), reader.GetString(1)));
+            foreach (var (rowId, rawJson) in jsonRows)
+            {
+                try
+                {
+                    var items = System.Text.Json.JsonSerializer.Deserialize<string[]>(rawJson);
+                    if (items is null || items.Length == 0) continue;
+                    var changed = false;
+                    for (var i = 0; i < items.Length; i++)
+                    {
+                        if (!items[i].StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase)) continue;
+                        var relative = items[i][oldPrefix.Length..];
+                        var firstSegment = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+                        if (ApplicationEntries.Contains(firstSegment)) continue;
+                        items[i] = newPrefix + relative;
+                        changed = true;
+                    }
+                    if (!changed) continue;
+                    await using var updateJson = Command(connection, transaction,
+                        $"UPDATE \"{jsonTable}\" SET Value=$value WHERE rowid=$row;",
+                        ("$value", System.Text.Json.JsonSerializer.Serialize(items)), ("$row", rowId));
+                    await updateJson.ExecuteNonQueryAsync(ct);
+                }
+                catch (System.Text.Json.JsonException) { }
+            }
+        }
         await WritePreferenceAsync(connection, transaction, PathsRebasedKey, "1", ct);
         await transaction.CommitAsync(ct);
     }
@@ -465,6 +498,7 @@ public sealed class ProfileDirectory
         if (!File.Exists(ownerDatabase))
             throw new InvalidOperationException("No se encontró la biblioteca que se estaba separando por perfiles.");
 
+        var allEntriesMoved = true;
         foreach (var entry in Directory.EnumerateFileSystemEntries(Root))
         {
             var name = Path.GetFileName(entry);
@@ -478,6 +512,7 @@ public sealed class ProfileDirectory
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
+                allEntriesMoved = false;
                 Trace.WriteLine($"Profile data split: {name} stays in the application folder ({error.GetType().Name}).");
             }
         }
@@ -503,8 +538,11 @@ public sealed class ProfileDirectory
         }
         await BindDatabaseAsync(ownerDatabase, owner, adoptExistingProfile: false, ct);
         await RebaseMovedPathsAsync(ownerDatabase, ownerRoot, ct);
-        await SetPreferenceAsync(SplitStateKey, "done", ct);
-        await DeletePreferenceAsync(SplitOwnerKey, ct);
+        if (allEntriesMoved)
+        {
+            await SetPreferenceAsync(SplitStateKey, "done", ct);
+            await DeletePreferenceAsync(SplitOwnerKey, ct);
+        }
     }
 
     private async Task EnsureSchemaAsync(CancellationToken ct)

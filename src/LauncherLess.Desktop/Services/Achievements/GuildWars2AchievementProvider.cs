@@ -321,16 +321,29 @@ public sealed class GuildWars2AchievementProvider(GuildWars2ApiClient api, Guild
         if (!_pendingProgress.TryRemove(ProgressKey(context), out var rows))
             throw new AchievementProviderException(AchievementSyncFailureKind.Protocol, "Falta la página de progreso de Guild Wars 2.");
         var byId = catalog.Definitions.ToDictionary(item => item.ExternalId, StringComparer.Ordinal);
-        var states = rows.Where(row => byId.ContainsKey(row.Id.ToString(CultureInfo.InvariantCulture))).Select(row =>
+        var stateMap = new Dictionary<string, AchievementPlayerState>(StringComparer.Ordinal);
+        var allRowsKnown = true;
+        foreach (var row in rows)
         {
             var id = row.Id.ToString(CultureInfo.InvariantCulture);
-            var definition = byId[id];
+            if (!byId.TryGetValue(id, out var definition))
+            {
+                allRowsKnown = false;
+                continue;
+            }
             var state = row.Done is null ? AchievementState.Unknown : row.Done.Value ? AchievementState.Unlocked : AchievementState.Locked;
             var current = row.Current ?? row.CompletedBits;
             var target = row.Maximum;
-            return new AchievementPlayerState(id, definition.SetId, state, current, target, null);
-        }).ToArray();
-        var complete = rows.Count == catalog.Definitions.Count && rows.All(row => byId.ContainsKey(row.Id.ToString(CultureInfo.InvariantCulture)));
+            stateMap[id] = new AchievementPlayerState(id, definition.SetId, state, current, target, null);
+        }
+        // GW2 /v2/account/achievements omits achievements with zero progress; fill them as Locked when catalog and rows align.
+        if (catalog.IsComplete && allRowsKnown)
+        {
+            foreach (var definition in catalog.Definitions)
+                stateMap.TryAdd(definition.ExternalId, new AchievementPlayerState(definition.ExternalId, definition.SetId, AchievementState.Locked, 0, null, null));
+        }
+        var states = stateMap.Values.ToArray();
+        var complete = catalog.IsComplete && allRowsKnown && states.Length == catalog.Definitions.Count;
         var credentials = await RequireCredentialsAsync(context.Account, ct);
         return new(Provider, catalog.ScopeId, new(Provider, context.Account.ExternalAccountId, credentials.AccountName),
             states, [], complete, complete ? "Current" : "Partial", DateTimeOffset.UtcNow, AwardsComplete: false);

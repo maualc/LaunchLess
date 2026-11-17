@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace LauncherLess.Desktop.Services.Authentication;
 
 /// <summary>Reads the established browser profile without opening a sign-in window.</summary>
-public sealed class SavedStoreSessionReader(Func<IntPtr> parentWindow)
+public sealed class SavedStoreSessionReader(Func<IntPtr> parentWindow, string? profileRoot = null)
 {
     public async Task<AccountLibrarySnapshot> ReadGogAsync(string expectedAccount, CancellationToken ct, string alternateProfile = "default")
     {
@@ -58,7 +58,7 @@ public sealed class SavedStoreSessionReader(Func<IntPtr> parentWindow)
     private async Task<T> WithProfileAsync<T>(string provider, string profile, Func<CoreWebView2, Task<T>> read, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var path = StorefrontSessionManager.ProfilePath(provider, profile);
+        var path = StorefrontSessionManager.ProfilePath(provider, profile, profileRoot);
         if (!Directory.Exists(path)) throw new ProviderConnectionRequiredException($"Vuelve a conectar {provider} para actualizar la biblioteca.");
         using var lease = WebProfileLifetime.Acquire(provider, profile);
         var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: path);

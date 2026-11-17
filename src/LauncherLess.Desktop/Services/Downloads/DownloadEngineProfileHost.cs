@@ -10,8 +10,12 @@ namespace LauncherLess.Desktop.Services.Downloads;
 internal sealed class DownloadEngineProfileHost(LibraryStore store)
 {
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("LauncherLess/DownloadEngineProfile/v1");
-    private static readonly string SessionRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "EngineSessions");
-    private static readonly Dictionary<string, SemaphoreSlim> Locks = new(StringComparer.Ordinal);
+    private static readonly string LegacySessionRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess", "EngineSessions");
+    private static readonly Dictionary<string, SemaphoreSlim> Locks = new(StringComparer.OrdinalIgnoreCase);
+
+    private string SessionRoot => GetSessionRoot(store.DatabasePath);
+    private static string GetSessionRoot(string databasePath) =>
+        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(databasePath)) ?? LegacySessionRoot, "EngineSessions");
 
     public async Task<T> WithProfileAsync<T>(string engine, Func<string, Task<T>> action, CancellationToken ct = default)
     {
@@ -112,9 +116,11 @@ internal sealed class DownloadEngineProfileHost(LibraryStore store)
         finally { gate.Release(); }
     }
 
-    public static async Task ClearStaleSessionsAsync(CancellationToken ct = default)
+    public static async Task ClearStaleSessionsAsync(string? databasePath = null, CancellationToken ct = default)
     {
-        if (!Directory.Exists(SessionRoot)) return;
+        var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { LegacySessionRoot };
+        if (!string.IsNullOrWhiteSpace(databasePath)) roots.Add(GetSessionRoot(databasePath));
+        if (!roots.Any(Directory.Exists)) return;
         var engineDirectory = Path.Combine(AppContext.BaseDirectory, "engines");
         foreach (var processName in new[] { "legendary", "gogdl", "nile" })
         foreach (var process in System.Diagnostics.Process.GetProcessesByName(processName))
@@ -128,7 +134,8 @@ internal sealed class DownloadEngineProfileHost(LibraryStore store)
                 catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException) { }
             }
         }
-        foreach (var directory in Directory.EnumerateDirectories(SessionRoot))
+        foreach (var root in roots.Where(Directory.Exists))
+        foreach (var directory in Directory.EnumerateDirectories(root))
         {
             ct.ThrowIfCancellationRequested();
             WipeAndDelete(directory);
@@ -138,9 +145,10 @@ internal sealed class DownloadEngineProfileHost(LibraryStore store)
 
     private SemaphoreSlim GetGate(string engine)
     {
+        var key = Path.GetFullPath(store.DatabasePath) + "\0" + engine;
         lock (Locks)
         {
-            if (!Locks.TryGetValue(engine, out var gate)) Locks[engine] = gate = new SemaphoreSlim(1, 1);
+            if (!Locks.TryGetValue(key, out var gate)) Locks[key] = gate = new SemaphoreSlim(1, 1);
             return gate;
         }
     }

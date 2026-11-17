@@ -2,10 +2,19 @@ using LauncherLess.Desktop.Models.Epic;
 
 namespace LauncherLess.Desktop.Services.Epic;
 
-public sealed class EpicSessionManager(EpicApiClient api, EpicSessionStore store)
+public sealed class EpicSessionManager(EpicApiClient api, EpicSessionStore store) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private EpicSession? _session;
+    private static EpicSession Clone(EpicSession session) => new()
+    {
+        AccountId = session.AccountId,
+        DisplayName = session.DisplayName,
+        AccessToken = session.AccessToken,
+        RefreshToken = session.RefreshToken,
+        ExpiresAtUtc = session.ExpiresAtUtc,
+        RefreshExpiresAtUtc = session.RefreshExpiresAtUtc
+    };
     public async Task InvalidateAsync(CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);
@@ -14,8 +23,19 @@ public sealed class EpicSessionManager(EpicApiClient api, EpicSessionStore store
     }
     public async Task SaveAsync(EpicSession session, CancellationToken ct = default)
     {
+        var copy = Clone(session);
         await _gate.WaitAsync(ct);
-        try { await store.SaveAsync(session, ct); _session = session; }
+        try { await store.SaveAsync(copy, ct); _session = copy; }
+        finally { _gate.Release(); }
+    }
+    public async Task<EpicSession?> GetCurrentWithoutRenewalAsync(CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            _session ??= await store.LoadAsync(ct);
+            return _session is null ? null : Clone(_session);
+        }
         finally { _gate.Release(); }
     }
     public async Task<EpicSession> GetValidAsync(bool forceRenewal = false, CancellationToken ct = default, string? rejectedAccessToken = null)
@@ -37,14 +57,15 @@ public sealed class EpicSessionManager(EpicApiClient api, EpicSessionStore store
                 await store.SaveAsync(renewed, CancellationToken.None);
                 _session = renewed;
             }
-            return _session;
+            return Clone(_session);
         }
         finally { _gate.Release(); }
     }
     public async Task DisconnectAsync(CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct);
-        try { await store.DisconnectAsync(ct); _session = null; }
+        try { _session = null; await store.DisconnectAsync(CancellationToken.None); }
         finally { _gate.Release(); }
     }
+    public void Dispose() => _gate.Dispose();
 }

@@ -8,9 +8,39 @@ namespace LauncherLess.Desktop.Services;
 internal sealed class GameInstallationProcessObserver(string directory, long requestedAtUtcTicks)
 {
     private readonly string _directory = Path.GetFullPath(directory);
+    private readonly Dictionary<int, (long CreatedTicks, string Path, bool IsElevated)> _known = [];
 
     public IReadOnlyList<GameProcessEvidence> Scan()
     {
+        if (_known.Count > 0)
+        {
+            var cached = new List<GameProcessEvidence>(_known.Count);
+            var hasReadyWindow = false;
+            foreach (var (pid, info) in _known.ToArray())
+            {
+                try
+                {
+                    using var process = Process.GetProcessById(pid);
+                    if (process.HasExited || process.StartTime.ToUniversalTime().Ticks != info.CreatedTicks)
+                    {
+                        _known.Remove(pid);
+                        continue;
+                    }
+                    var id = checked((uint)pid);
+                    var window = GameWindowReadiness.FindWindow(id, mainOnly: true);
+                    if (window == 0) window = GameWindowReadiness.FindWindow(id);
+                    if (window != 0) hasReadyWindow = true;
+                    cached.Add(new(pid, info.CreatedTicks, info.Path, window, info.IsElevated));
+                }
+                catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
+                {
+                    _known.Remove(pid);
+                }
+            }
+            if (cached.Count > 0 && hasReadyWindow) return cached;
+        }
+
+        _known.Clear();
         var result = new List<GameProcessEvidence>();
         foreach (var process in Process.GetProcesses())
         {
@@ -29,7 +59,9 @@ internal sealed class GameInstallationProcessObserver(string directory, long req
                     var id = checked((uint)process.Id);
                     var window = GameWindowReadiness.FindWindow(id, mainOnly: true);
                     if (window == 0) window = GameWindowReadiness.FindWindow(id);
-                    result.Add(new(process.Id, created, path, window, LocalProcessTree.IsElevated(id)));
+                    var elevated = LocalProcessTree.IsElevated(id);
+                    _known[process.Id] = (created, path, elevated);
+                    result.Add(new(process.Id, created, path, window, elevated));
                 }
                 catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
                 { /* The next bounded scan retries processes that are still starting. */ }

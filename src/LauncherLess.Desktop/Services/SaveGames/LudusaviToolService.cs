@@ -195,7 +195,11 @@ public sealed class LudusaviToolService : IDisposable
             result.StandardOutput, result.StandardError, result.ExitCode, DateTimeOffset.UtcNow);
         _reviews[review.ReviewId] = review;
         if (_reviews.Count > 32)
-            foreach (var old in _reviews.Keys.Take(_reviews.Count - 32)) _reviews.TryRemove(old, out _);
+        {
+            foreach (var old in _reviews.Where(entry => entry.Key != review.ReviewId)
+                         .OrderBy(entry => entry.Value.CreatedAtUtc).Take(_reviews.Count - 32))
+                _reviews.TryRemove(old.Key, out _);
+        }
         return review;
     }
 
