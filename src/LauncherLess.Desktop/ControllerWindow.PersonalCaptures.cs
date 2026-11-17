@@ -818,7 +818,87 @@ public partial class ControllerWindow
         var clips = _captureEntries.Select(item => item.Asset)
             .Where(asset => asset.Kind == GameMediaKind.PersonalClip && asset.Availability == MediaAvailability.LocalReady)
             .ToArray();
-        await _videoPlayback.PlayAsync(entry.Asset, clips, this);
+        // the video opens where a screenshot does, over the dimmed page, and says what it is like the viewer does
+        var bounds = CaptureVideoBounds();
+        var backdrop = ShowCaptureVideoBackdrop();
+        try { await _videoPlayback.PlayAsync(entry.Asset, clips, this, window => ConfigureCaptureVideoWindow(window, bounds, backdrop)); }
+        catch { HideCaptureVideoBackdrop(backdrop); throw; }
+    }
+
+    // The area a screenshot takes in the viewer, on the screen.
+    private Rect? CaptureVideoBounds()
+    {
+        var rootWidth = _root.ActualWidth;
+        var rootHeight = _root.ActualHeight;
+        if (rootWidth < 320 || rootHeight < 240 || PresentationSource.FromVisual(_root) is not { } source) return null;
+        var width = Math.Min(rootWidth * ViewerWindowShare, rootHeight * ViewerWindowShare * ViewerPictureAspect);
+        var height = width / ViewerPictureAspect;
+        var corner = _root.PointToScreen(new Point((rootWidth - width) / 2, (rootHeight - height) / 2));
+        var scaled = source.CompositionTarget.TransformFromDevice.Transform(corner);
+        return new Rect(scaled, new Size(width, height));
+    }
+
+    private Border ShowCaptureVideoBackdrop()
+    {
+        var backdrop = new Border { Background = new SolidColorBrush(Color.FromArgb(214, 0, 0, 0)), Tag = "console-video-backdrop" };
+        _root.Children.Add(backdrop);
+        return backdrop;
+    }
+
+    private void HideCaptureVideoBackdrop(Border backdrop) => _root.Children.Remove(backdrop);
+
+    private void ConfigureCaptureVideoWindow(VideoPlayerWindow window, Rect? bounds, Border backdrop)
+    {
+        if (bounds is { } area) window.UseBounds(area);
+        window.CaptionProvider = CaptureVideoCaption;
+        window.NeighbourAvailable = (asset, direction) => CaptureNeighbour(asset, direction) is not null;
+        window.NavigateNeighbour = (asset, direction) => NavigateCaptureVideoAsync(window, asset, direction);
+        window.Closed += (_, _) =>
+        {
+            HideCaptureVideoBackdrop(backdrop);
+            if (_closed || _screen != "Capturas" || window.CurrentAsset is not { } last) return;
+            // the focus goes back to the capture that was last on the screen
+            if (_captureCards.FirstOrDefault(card => card.Entry.Asset.Id == last.Id) is { } card && card.Button.IsVisible && _modal is null) card.Button.Focus();
+        };
+    }
+
+    private (string Title, string? Subtitle) CaptureVideoCaption(MediaAsset asset)
+    {
+        var index = _captureEntries.FindIndex(item => item.Asset.Id == asset.Id);
+        if (index < 0) return (Path.GetFileNameWithoutExtension(asset.LocalPath) ?? "", null);
+        var entry = _captureEntries[index];
+        var date = asset.FileCreatedAtUtc ?? asset.FileModifiedAtUtc ?? asset.CreatedAtUtc;
+        return (CaptureSource(entry).Title, $"{TCapture("Video")} · {ActivityAgoLabel(date)} · {index + 1}/{_captureEntries.Count}");
+    }
+
+    // The capture next to this one in the grid (a clip or a screenshot), if there is one that can be shown.
+    private MediaAsset? CaptureNeighbour(MediaAsset current, int direction)
+    {
+        var index = _captureEntries.FindIndex(item => item.Asset.Id == current.Id);
+        var target = index + direction;
+        if (index < 0 || target < 0 || target >= _captureEntries.Count) return null;
+        var asset = _captureEntries[target].Asset;
+        return asset.Availability == MediaAvailability.LocalReady ? asset : null;
+    }
+
+    // Previous and next in the player go through the captures: another clip plays in place, a screenshot closes the player and opens in the viewer.
+    private async Task NavigateCaptureVideoAsync(VideoPlayerWindow window, MediaAsset current, int direction)
+    {
+        if (CaptureNeighbour(current, direction) is not { } target) return;
+        if (target.Kind == GameMediaKind.PersonalClip)
+        {
+            var playlistIndex = window.IndexOfAsset(target.Id);
+            if (playlistIndex >= 0) await window.MoveToIndexAsync(playlistIndex);
+            return;
+        }
+        var card = _captureCards.FirstOrDefault(item => item.Entry.Asset.Id == target.Id);
+        window.Close();
+        await Dispatcher.InvokeAsync(() =>
+        {
+            if (_closed || _screen != "Capturas" || card is null || !card.Button.IsVisible || _modal is not null) return;
+            card.Button.Focus();
+            OpenScreenshotFromCard(card.Button);
+        }, DispatcherPriority.Loaded);
     }
 
     private void OpenPersonalCaptureFile(MediaAsset asset)

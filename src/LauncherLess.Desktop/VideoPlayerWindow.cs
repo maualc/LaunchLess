@@ -19,13 +19,15 @@ using System.Windows.Threading;
 
 namespace LauncherLess.Desktop;
 
-public sealed class VideoPlayerWindow : Window
+public sealed partial class VideoPlayerWindow : Window
 {
     private const string PlayerHost = "launcherless-player.local";
     private const string PlayerOrigin = "https://launcherless-player.local";
     private const string MediaHost = "launcherless-media.local";
     private const string MediaOrigin = "https://launcherless-media.local";
     private readonly bool _consoleMode;
+    // Console's player for a video you opened: no window furniture, the video fills the window and the controls are icons over it.
+    private readonly bool _cinema;
     private readonly WebView2CompositionControl _webView = new();
     private readonly ConcurrentDictionary<string, VideoPlaybackItem> _approved = new(StringComparer.Ordinal);
     private readonly object _streamLock = new();
@@ -126,9 +128,27 @@ public sealed class VideoPlayerWindow : Window
         return await _core.ExecuteScriptAsync(script);
     }
 
+    // Console asks the window for these when the video belongs to a collection of captures: the text under the video, and what the
+    // previous and next buttons do (they may lead to a screenshot, which Console shows in its own viewer).
+    internal Func<MediaAsset, (string Title, string? Subtitle)>? CaptionProvider { get; set; }
+    internal Func<MediaAsset, int, bool>? NeighbourAvailable { get; set; }
+    internal Func<MediaAsset, int, Task>? NavigateNeighbour { get; set; }
+    public MediaAsset? CurrentAsset => _current?.Asset;
+    internal int IndexOfAsset(string assetId) => _playlist.ToList().FindIndex(item => item.Asset.Id == assetId);
+
+    // Places the window over the given area of the screen instead of covering the whole screen.
+    internal void UseBounds(Rect bounds)
+    {
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        WindowState = WindowState.Normal;
+        MinWidth = MinHeight = 0;
+        Left = bounds.Left; Top = bounds.Top; Width = bounds.Width; Height = bounds.Height;
+    }
+
     public VideoPlayerWindow(bool consoleMode, bool previewMode = false)
     {
         _consoleMode = consoleMode;
+        _cinema = consoleMode && !previewMode;
         Title = T("Video player");
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -152,8 +172,8 @@ public sealed class VideoPlayerWindow : Window
         _playPause.Click += (_, _) => TogglePlayPause();
         _mute.Click += (_, _) => SetMuted(!_muted);
         _fullscreen.Click += (_, _) => ToggleFullscreen();
-        _previous.Click += (_, _) => _ = MoveAsync(-1);
-        _next.Click += (_, _) => _ = MoveAsync(1);
+        _previous.Click += (_, _) => _ = StepAsync(-1);
+        _next.Click += (_, _) => _ = StepAsync(1);
         _seekBack.Click += (_, _) => SeekBy(-10);
         _seekForward.Click += (_, _) => SeekBy(10);
         _external.Click += (_, _) => OpenSelectedExternally();
@@ -161,6 +181,17 @@ public sealed class VideoPlayerWindow : Window
         _seek.ValueChanged += Seek_ValueChanged;
         _volume.ValueChanged += Volume_ValueChanged;
         PreviewKeyDown += Window_PreviewKeyDown;
+        if (_cinema)
+        {
+            _chromeTimer.Tick += ChromeTimer_Tick;
+            PreviewMouseMove += (_, e) =>
+            {
+                var position = e.GetPosition(this);
+                if ((position - _lastMouse).Length < 3) return;
+                _lastMouse = position;
+                ShowChrome();
+            };
+        }
         LocalizationService.LanguageChanged += LocalizationService_LanguageChanged;
         Closed += Window_Closed;
         RefreshLocalizedLabels();
@@ -181,22 +212,9 @@ public sealed class VideoPlayerWindow : Window
         return stage;
     }
 
-    private UIElement BuildLayout()
+    // The video itself, the card shown while it is prepared and the one shown when it cannot be played.
+    private Grid BuildStage()
     {
-        var root = new Grid { Margin = _consoleMode ? new Thickness(24, 18, 24, 16) : new Thickness(20, 14, 20, 14) };
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        var header = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 12) };
-        DockPanel.SetDock(_close, Dock.Right);
-        header.Children.Add(_close);
-        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        titleRow.Children.Add(_title);
-        titleRow.Children.Add(_stateLabel);
-        header.Children.Add(titleRow);
-        root.Children.Add(header);
-
         var stage = new Grid { ClipToBounds = true, Background = Brushes.Transparent };
         _webView.DefaultBackgroundColor = System.Drawing.Color.Transparent;
         stage.Children.Add(_webView);
@@ -219,6 +237,27 @@ public sealed class VideoPlayerWindow : Window
         failureContent.Children.Add(_external);
         _failurePanel.Child = failureContent;
         stage.Children.Add(_failurePanel);
+        return stage;
+    }
+
+    private UIElement BuildLayout()
+    {
+        if (_cinema) return BuildCinemaLayout();
+        var root = new Grid { Margin = _consoleMode ? new Thickness(24, 18, 24, 16) : new Thickness(20, 14, 20, 14) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var header = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 12) };
+        DockPanel.SetDock(_close, Dock.Right);
+        header.Children.Add(_close);
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        titleRow.Children.Add(_title);
+        titleRow.Children.Add(_stateLabel);
+        header.Children.Add(titleRow);
+        root.Children.Add(header);
+
+        var stage = BuildStage();
         Grid.SetRow(stage, 1);
         root.Children.Add(stage);
 
@@ -288,6 +327,7 @@ public sealed class VideoPlayerWindow : Window
         _states.Begin(_current.PlaybackId);
         _title.Text = _current.DisplayName;
         _placeholderTitle.Text = _current.DisplayName;
+        UpdateCaption();
         _failureSource = string.Empty;
         _placeholderStatus.Text = T("Preparing video…");
         _failurePanel.Visibility = Visibility.Collapsed;
@@ -647,10 +687,15 @@ public sealed class VideoPlayerWindow : Window
         catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException or ObjectDisposedException) { }
     }
 
-    private async Task MoveAsync(int direction)
+    private Task MoveAsync(int direction)
     {
-        if (_playlist.Count < 2 || _current is null) return;
-        var next = (_index + direction + _playlist.Count) % _playlist.Count;
+        if (_playlist.Count < 2 || _current is null) return Task.CompletedTask;
+        return MoveToAsync((_index + direction + _playlist.Count) % _playlist.Count);
+    }
+
+    private async Task MoveToAsync(int next)
+    {
+        if (_current is null || next < 0 || next >= _playlist.Count || next == _index) return;
         var previousId = _current.PlaybackId;
         var ack = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _clearAcks[previousId] = ack;
@@ -668,6 +713,7 @@ public sealed class VideoPlayerWindow : Window
         _states.Begin(_current.PlaybackId);
         _title.Text = _current.DisplayName;
         _placeholderTitle.Text = _current.DisplayName;
+        UpdateCaption();
         _placeholderStatus.Text = T("Preparing video…");
         _placeholder.Visibility = Visibility.Visible;
         _failurePanel.Visibility = Visibility.Collapsed;
@@ -719,8 +765,9 @@ public sealed class VideoPlayerWindow : Window
     {
         _muted = muted;
         if (_current is not null) PostCommand(new VideoPlaybackHostCommand("mute", _current.PlaybackId, Muted: muted));
-        _mute.Content = T(muted ? "Unmute" : "Mute");
+        if (!_cinema) _mute.Content = T(muted ? "Unmute" : "Mute");
         AutomationProperties.SetName(_mute, T(muted ? "Unmute" : "Mute"));
+        ApplyCinemaIcons();
     }
 
     internal void SetTrailerPreviewAudioEnabled(bool enabled)
@@ -782,14 +829,17 @@ public sealed class VideoPlayerWindow : Window
 
     public bool HandleControllerAction(ControllerAction action)
     {
+        ShowChrome();
         switch (action)
         {
             case ControllerAction.Confirm: TogglePlayPause(); break;
             case ControllerAction.Back: Close(); break;
             case ControllerAction.Left: SeekBy(-10); break;
             case ControllerAction.Right: SeekBy(10); break;
-            case ControllerAction.Previous: _ = MoveAsync(-1); break;
-            case ControllerAction.Next: _ = MoveAsync(1); break;
+            case ControllerAction.Up when _cinema: AdjustVolume(.1); break;
+            case ControllerAction.Down when _cinema: AdjustVolume(-.1); break;
+            case ControllerAction.Previous: _ = StepAsync(-1); break;
+            case ControllerAction.Next: _ = StepAsync(1); break;
             default: return false;
         }
         return true;
@@ -797,6 +847,7 @@ public sealed class VideoPlayerWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        ShowChrome();
         if (e.Key is Key.Escape or Key.Back) { Close(); e.Handled = true; return; }
         if (e.Key == Key.Space && Keyboard.FocusedElement is not ButtonBase)
         { TogglePlayPause(); e.Handled = true; return; }
@@ -804,8 +855,8 @@ public sealed class VideoPlayerWindow : Window
         if (e.Key == Key.Right) { SeekBy(10); e.Handled = true; return; }
         if (e.Key == Key.F) { ToggleFullscreen(); e.Handled = true; return; }
         if (e.Key == Key.M) { SetMuted(!_muted); e.Handled = true; return; }
-        if (e.Key == Key.PageUp) { _ = MoveAsync(-1); e.Handled = true; return; }
-        if (e.Key == Key.PageDown) { _ = MoveAsync(1); e.Handled = true; }
+        if (e.Key == Key.PageUp) { _ = StepAsync(-1); e.Handled = true; return; }
+        if (e.Key == Key.PageDown) { _ = StepAsync(1); e.Handled = true; }
     }
 
     private void StartupTimer_Tick(object? sender, EventArgs e)
@@ -851,10 +902,10 @@ public sealed class VideoPlayerWindow : Window
             _ => "Video player"
         });
         _placeholderStatus.Visibility = _failurePanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-        _playPause.Content = T(_states.State is VideoPlaybackState.Playing or VideoPlaybackState.Buffering ? "Pause" : "Play");
+        if (!_cinema) _playPause.Content = T(_states.State is VideoPlaybackState.Playing or VideoPlaybackState.Buffering ? "Pause" : "Play");
         AutomationProperties.SetName(_playPause, T(_states.State is VideoPlaybackState.Playing or VideoPlaybackState.Buffering ? "Pause" : "Play"));
-        _previous.IsEnabled = _playlist.Count > 1;
-        _next.IsEnabled = _playlist.Count > 1;
+        _previous.IsEnabled = NeighbourAvailable is { } available && _current is not null ? available(_current.Asset, -1) : _playlist.Count > 1;
+        _next.IsEnabled = NeighbourAvailable is { } availableNext && _current is not null ? availableNext(_current.Asset, 1) : _playlist.Count > 1;
         _seek.IsEnabled = _seekable && double.IsFinite(_durationSeconds) && _durationSeconds > 0;
         _updatingControls = true;
         _seek.Maximum = Math.Max(1, _durationSeconds);
@@ -864,7 +915,7 @@ public sealed class VideoPlayerWindow : Window
         _duration.Text = FormatTime(_durationSeconds);
         _updatingControls = false;
         _placeholderStatus.Text = _failurePanel.Visibility == Visibility.Visible ? _failureText.Text : T("Preparing video…");
-        _fullscreen.Content = T(_isFullscreen ? "Exit full screen" : "Full screen");
+        if (!_cinema) _fullscreen.Content = T(_isFullscreen ? "Exit full screen" : "Full screen");
         AutomationProperties.SetName(_fullscreen, T(_isFullscreen ? "Exit full screen" : "Full screen"));
         AutomationProperties.SetName(_previous, T("Previous clip"));
         AutomationProperties.SetName(_next, T("Next clip"));
@@ -872,12 +923,18 @@ public sealed class VideoPlayerWindow : Window
         AutomationProperties.SetName(_seekForward, T("Skip forward 10 seconds"));
         _external.Content = T("Open in another player");
         AutomationProperties.SetName(_external, T("Open in another player"));
-        _close.Content = T("Close player");
         AutomationProperties.SetName(_close, T("Close player"));
-        _previous.Content = T("Previous");
-        _next.Content = T("Next");
-        _seekBack.Content = T("Back 10s");
-        _seekForward.Content = T("Forward 10s");
+        if (!_cinema)
+        {
+            _close.Content = T("Close player");
+            _previous.Content = T("Previous");
+            _next.Content = T("Next");
+            _seekBack.Content = T("Back 10s");
+            _seekForward.Content = T("Forward 10s");
+        }
+        ApplyCinemaIcons();
+        UpdateCinemaTime();
+        if (_cinema && _states.State is not VideoPlaybackState.Playing) ShowChrome();
         _controllerHint.Text = T("A: play or pause · B: close · Left/Right: seek · LB/RB: change clip");
         if (!string.IsNullOrWhiteSpace(_failureSource)) _failureText.Text = T(_failureSource);
     }
@@ -886,9 +943,12 @@ public sealed class VideoPlayerWindow : Window
     {
         if (_disposed) return;
         Title = T("Video player");
-        _seekBack.Content = T("Back 10s");
-        _seekForward.Content = T("Forward 10s");
-        _mute.Content = T(_muted ? "Unmute" : "Mute");
+        if (!_cinema)
+        {
+            _seekBack.Content = T("Back 10s");
+            _seekForward.Content = T("Forward 10s");
+            _mute.Content = T(_muted ? "Unmute" : "Mute");
+        }
         UpdateControls();
     }
 
@@ -903,6 +963,8 @@ public sealed class VideoPlayerWindow : Window
         _startupTimer.Tick -= StartupTimer_Tick;
         _previewEndWatch.Stop();
         _previewEndWatch.Tick -= PreviewEndWatch_Tick;
+        _chromeTimer.Stop();
+        _chromeTimer.Tick -= ChromeTimer_Tick;
         LocalizationService.LanguageChanged -= LocalizationService_LanguageChanged;
         _states.Dispose();
         if (_core is not null)

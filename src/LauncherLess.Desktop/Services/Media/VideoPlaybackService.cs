@@ -23,7 +23,8 @@ public sealed class VideoPlaybackService : IDisposable
     internal bool IsTrailerPreviewVisible => _trailerWindow is not null && _trailerPreview && _trailerPreviewVisible;
     public event Action<bool>? TrailerPreviewVisibilityChanged;
 
-    public async Task PlayAsync(MediaAsset selected, IReadOnlyList<MediaAsset> collection, Window owner)
+    // configure: lets the owner set up the window (where it goes, what it says) before it is shown.
+    public async Task PlayAsync(MediaAsset selected, IReadOnlyList<MediaAsset> collection, Window owner, Action<VideoPlayerWindow>? configure = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(selected);
@@ -49,6 +50,7 @@ public sealed class VideoPlaybackService : IDisposable
         };
         try
         {
+            configure?.Invoke(window);
             window.Show();
             await window.OpenAsync(playlist, selectedIndex);
         }
