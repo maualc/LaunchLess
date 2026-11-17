@@ -130,11 +130,11 @@ internal static partial class Program
                 && !mediaUsage.Text.Contains("Calculando", StringComparison.OrdinalIgnoreCase)
                 && mediaJobsEmpty.IsVisible && mediaJobsEmpty.Text.Length > 0,
                 "La página de medios muestra el almacenamiento y la cola vacía en " + language);
-            Check(imageMode.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: "Off" }
-                && trailerMode.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: "Off" }
-                && musicMode.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: "Off" }
-                && imageStreaming.IsChecked == false && trailerPersistent.IsChecked == false && pauseHeavy.IsChecked == true,
-                "Los permisos multimedia empiezan desactivados y la pausa de trabajo pesado se conserva en " + language);
+            Check(imageMode.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: "OnSelection" }
+                && trailerMode.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: "OnSelection" }
+                && musicMode.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: "OnSelection" }
+                && imageStreaming.IsChecked == true && trailerPersistent.IsChecked == false && pauseHeavy.IsChecked == true,
+                "Los permisos multimedia empiezan en selección con streaming y conservan la pausa de trabajo pesado en " + language);
             var mediaImage = new System.Windows.Media.Imaging.RenderTargetBitmap((int)((FrameworkElement)window.Content).ActualWidth,
                 (int)((FrameworkElement)window.Content).ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
             mediaImage.Render((FrameworkElement)window.Content);

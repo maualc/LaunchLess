@@ -40,12 +40,15 @@ internal static partial class Program
         Check(await trailers.SaveForGameAsync(42, "https://youtu.be/AbCdEfGhIjK?si=share-token")
             && await trailers.GetVideoIdAsync(42) == expectedId,
             "A saved trailer can be reloaded by game without its share parameters");
+        var policy = new MediaPolicyService(library.Store);
+        Check((await policy.LoadAsync()).Trailers is { NetworkMode: MediaNetworkMode.OnSelection, AllowStreaming: true },
+            "Fresh library defaults allow trailer streaming on selection");
+        await policy.SetCategoryAsync(MediaContentCategory.Trailers, MediaContentPolicy.Disabled);
         var denied = false;
         try { await trailers.OpenForGameAsync(42); }
         catch (MediaPolicyDeniedException) { denied = true; }
         Check(denied && !trailers.IsExternalPlaybackActive,
             "Opening an external trailer respects the disabled streaming policy");
-        var policy = new MediaPolicyService(library.Store);
         await policy.SetCategoryAsync(MediaContentCategory.Trailers, new MediaContentPolicy(MediaNetworkMode.Manual, false, false));
         var safeRequest = false;
         using var http = new System.Net.Http.HttpClient(new FakeHandler((request, _) =>

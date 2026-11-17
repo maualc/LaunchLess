@@ -245,7 +245,7 @@ internal static partial class Program
             Check(surface.Background.ToString() == ((Brush)window.FindResource("RaisedBrush")).ToString() && surface.BorderThickness == new Thickness(0), "Pestaña seleccionada estable sin subrayado al alternar hover");
         }
         Check(summary.FocusVisualStyle is not null, "Las pestañas conservan foco accesible por teclado");
-        var selected = vm.SelectedGame!;
+        var selected = vm.SelectedGame ?? vm.Games.First(game => game.Id == 1);
         var other = vm.Games.First(game => game.Id == 2);
         var menuTask = (Task<ContextMenu>)typeof(MainWindow).GetMethod("BuildGameContextMenuAsync",BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window,[other])!;
         var menu = await menuTask;
@@ -262,13 +262,13 @@ internal static partial class Program
         Check(favorite.IsChecked, "El submenú refleja que el juego indicado ya es favorito");
         favorite.IsChecked = false;
         favorite.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        await WaitUntilAsync(async () => await library.ScalarAsync("SELECT IsFavorite FROM Games WHERE Id=2") == 0,TimeSpan.FromSeconds(4));
-        Check(await library.ScalarAsync("SELECT IsFavorite FROM Games WHERE Id=1") == 1,"El menú actúa sobre el juego señalado y conserva el favorito de la selección anterior");
+        await WaitUntilAsync(async () => await library.ScalarAsync("SELECT IsFavorite FROM ProfileGameState WHERE GameId=2") == 0,TimeSpan.FromSeconds(4));
+        Check(await library.ScalarAsync("SELECT IsFavorite FROM ProfileGameState WHERE GameId=1") == 1,"El menú actúa sobre el juego señalado y conserva el favorito de la selección anterior");
         await library.Store.SetFavoriteAsync(2,true); await vm.RefreshAsync(preserveGallery:true); vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id==1));
 
         Check(vm.EditGameCommand.CanExecute(null), "Un juego exclusivamente remoto permite Editar");
         vm.NavigateCommand.Execute(0); Check(vm.IsLibraryHome,"Biblioteca superior siempre vuelve a la vista general");
-        vm.SelectLibraryGameCommand.Execute(selected);
+        vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id == 1));
         vm.SelectedActivityPeriod = "Últimas 2 semanas";
         await WaitUntilAsync(() => Task.FromResult(vm.ActivityWeeks.Count == 14),TimeSpan.FromSeconds(4));
         vm.SelectedActivityPeriod = "Últimos 7 días";
@@ -276,11 +276,16 @@ internal static partial class Program
         vm.SelectedActivityPeriod = "Últimas 52 semanas";
         await WaitUntilAsync(() => Task.FromResult(vm.ActivityWeeks.Count == 52),TimeSpan.FromSeconds(4));
         Check(true,"Selector de actividad actualiza los tres períodos");
+        vm.SelectedGameCopy = vm.SelectedGame!.Copies.First(copy => copy.Store == "Steam");
+        await WaitUntilAsync(() => Task.FromResult(vm.SelectedAchievements.Count >= 2), TimeSpan.FromSeconds(4));
         await window.Dispatcher.InvokeAsync(() => { },DispatcherPriority.ApplicationIdle);
-        tabs.SelectedIndex = 1;
-        for (var index = 0; index < 35; index++) vm.VisibleAchievements.Add(new("fixture-"+index,"Logro de ejemplo " + index,"Descripción larga para comprobar lectura y desplazamiento del juego seleccionado.",null,false,null,false));
-        window.UpdateLayout();
         var scroll = (ScrollViewer)window.FindName("SelectedGameScroll");
+        var liveTabs = Descendants(scroll).OfType<TabControl>().FirstOrDefault() ?? tabs;
+        liveTabs.SelectedIndex = 1;
+        await window.Dispatcher.InvokeAsync(() => { },DispatcherPriority.ApplicationIdle);
+        for (var index = 0; index < 35; index++) vm.VisibleAchievements.Add(new("fixture-"+index,"Logro de ejemplo " + index,"Descripción larga para comprobar lectura y desplazamiento del juego seleccionado.",null,false,null,false));
+        await window.Dispatcher.InvokeAsync(() => { },DispatcherPriority.ApplicationIdle);
+        window.UpdateLayout();
         Check(scroll.ScrollableHeight > 400,"Los logros extensos amplían el scroll de toda la ficha");
         var nested = Descendants(scroll).OfType<ScrollViewer>().Where(view => view.VerticalScrollBarVisibility == ScrollBarVisibility.Auto).ToArray();
         Check(nested.Length == 0,"La ficha no contiene otro scroll vertical automático");
@@ -375,7 +380,7 @@ internal static partial class Program
         }
         finally { spanishEditor.Close(); LocalizationService.SetLanguage(previousLanguage); }
         await VerifySavedFilterEditorAsync(window, vm, library);
-        vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id==1)); tabs.SelectedIndex=1;
+        vm.SelectLibraryGameCommand.Execute(vm.Games.First(game => game.Id==1)); vm.SelectedGameTabIndex=1;
         Console.WriteLine("PASS: desktop sidebar, library navigation, activity, selected tabs and individual editor; DPI render matrix.");
     }
     private static async Task VerifySavedFilterEditorAsync(Window owner, MainViewModel vm, TemporaryLibrary library)

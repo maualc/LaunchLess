@@ -69,7 +69,7 @@ internal static partial class Program
 
             var profileId = (await library.Store.GetActiveLocalProfileIdAsync());
 
-            var enter = (Task)typeof(ControllerWindow).GetMethod("EnterConsoleProfileAsync", flags)!.Invoke(window, [profileId])!;
+            var enter = (Task)typeof(ControllerWindow).GetMethod("EnterConsoleProfileAsync", flags)!.Invoke(window, [profileId, false])!;
 
             await enter;
 

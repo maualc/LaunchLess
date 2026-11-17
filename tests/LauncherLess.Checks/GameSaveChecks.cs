@@ -258,9 +258,9 @@ internal static partial class Program
         using var legacy = new TemporaryLibrary();
         await legacy.Store.InitializeAsync();
         await legacy.Store.SaveGameAsync(new("Before migration", "Windows", SessionFixtureExecutable, "", AppContext.BaseDirectory, null, "", ""));
-        await legacy.SqlAsync("DROP TABLE GameSaveSettings; DROP TABLE GameSaveTargets; PRAGMA user_version=25;");
+        await legacy.SqlAsync(DowngradeAchievementsToV26Sql + "\nDROP TABLE GameSaveSettings; DROP TABLE GameSaveTargets; PRAGMA user_version=25;");
         await legacy.Store.InitializeAsync();
-        Check(await legacy.ScalarAsync("PRAGMA user_version;") == 26
+        Check(await legacy.ScalarAsync("PRAGMA user_version;") == LauncherLess.Desktop.Infrastructure.DatabaseMigrations.CurrentVersion
             && (await legacy.Store.GetGamesAsync("Before migration", "all", LibraryStore.AllCollectionsId)).Count == 1,
             "The version 25 library migrates to save configuration without losing games");
     }

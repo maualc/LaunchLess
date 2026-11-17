@@ -41,7 +41,7 @@ internal static partial class Program
 
         await Choose("game");
         Call("PreviewGame", game);
-        await Task.Delay(260);
+        await Task.Delay(340);
         window.UpdateLayout();
         var origin = background.TranslatePoint(new Point(0, 0), window);
         Check(background.ActualWidth > window.ActualWidth
@@ -64,7 +64,7 @@ internal static partial class Program
             Check(background.Visibility == Visibility.Collapsed && background.Opacity == 0 && scrim.Opacity == 0,
                 "No queda imagen residual del juego en " + screen);
         }
-        await Task.Delay(260);
+        await Task.Delay(340);
         Check(background.Visibility == Visibility.Collapsed && background.Opacity == 0,
             "La animación pendiente no vuelve a mostrar el juego");
 
@@ -88,6 +88,7 @@ internal static partial class Program
         Set("_screen", "Ajustes");
         Set("_settingsCategory", "personalization");
         Call("Render");
+        await WaitUntilAsync(() => Task.FromResult(!(bool)Field("_screenTransitionPending")), TimeSpan.FromSeconds(5));
         window.UpdateLayout();
         var row = ControllerDescendants(window).OfType<Button>().Single(button => Equals(button.Tag, "home-background-mode"));
         Check(row.IsVisible, "El selector de fondo de Inicio está disponible en Personalización de Console");
@@ -140,32 +141,39 @@ internal static partial class Program
         var pinGames = ((IEnumerable<Game>)Field("_games")).Take(2).ToArray();
         Check(pinGames.All(game => game.StableId is { Length: 32 }),
             "Los juegos de Console tienen identidad estable para la lista fijada");
+        var toggledPins = ControllerHomeLayoutService.TogglePinned([], pinGames[0].StableId!);
+        toggledPins = ControllerHomeLayoutService.TogglePinned(toggledPins, pinGames[1].StableId!);
+        var reorderedPins = ControllerHomeLayoutService.MovePinned(toggledPins, pinGames[1].StableId!, -1);
+        Check(ControllerHomeLayoutService.ReadPinnedGameIds(ControllerHomeLayoutService.SerializePinnedGameIds(reorderedPins))
+                .SequenceEqual([pinGames[1].StableId!, pinGames[0].StableId!]),
+            "ControllerHomeLayoutService conserva el orden serializado de identificadores estables");
         Call("Go", "Inicio");
         await WaitUntilAsync(() => Task.FromResult((string)Field("_screen") == "Inicio"
-            && ((System.Collections.ICollection)Field("_covers")).Count > 0 && !(bool)Field("_refreshing")), TimeSpan.FromSeconds(10));
-        async Task PinActionAsync(Game game, string action, IReadOnlyList<string> expected)
+            && !(bool)Field("_screenTransitionPending")
+            && ((System.Collections.ICollection)Field("_covers")).Count >= 2 && !(bool)Field("_refreshing")), TimeSpan.FromSeconds(10));
+        var initialHomeIds = ((System.Collections.IList)Field("_covers")).Cast<Button>().Select(button => (long)button.Tag).ToArray();
+        var secondHomeGame = ((IEnumerable<Game>)Field("_games")).First(game => game.Id == initialHomeIds[1]);
+        async Task ContextFavoriteActionAsync(Game game, string action, bool expectedFavorite)
         {
-            typeof(ControllerWindow).GetMethod("Context", flags)!.Invoke(window, [game, null, false]);
-            var buttons = ControllerDescendants(window).OfType<Button>().ToArray();
+            typeof(ControllerWindow).GetMethod("Context", flags)!.Invoke(window, [game, null]);
+            var modal = (DependencyObject)Field("_modal")!;
+            var buttons = ControllerDescendants(modal).OfType<Button>().ToArray();
             var expectedName = LocalizationService.Translate(action);
             var button = buttons.SingleOrDefault(candidate => AutomationProperties.GetName(candidate) == expectedName)
                 ?? throw new InvalidOperationException($"No se encontró la acción '{expectedName}'. Acciones visibles: {string.Join(" | ", buttons.Select(AutomationProperties.GetName))}");
             button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            await WaitUntilAsync(async () => ControllerHomeLayoutService.ReadPinnedGameIds(
-                await store.GetPreferenceAsync(ControllerHomeLayoutService.PinnedGamesPreference)).SequenceEqual(expected), TimeSpan.FromSeconds(10));
-            await WaitUntilAsync(() => Task.FromResult(Field("_modal") is null && !(bool)Field("_refreshing")), TimeSpan.FromSeconds(10));
+            await WaitUntilAsync(() => Task.FromResult(Field("_modal") is null && !(bool)Field("_refreshing")
+                && ((IEnumerable<Game>)Field("_games")).First(candidate => candidate.Id == game.Id).IsFavorite == expectedFavorite), TimeSpan.FromSeconds(10));
         }
-        var emptyPins = Array.Empty<string>();
-        var firstPin = new[] { pinGames[0].StableId! };
-        var bothPins = new[] { pinGames[0].StableId!, pinGames[1].StableId! };
-        var movedPins = new[] { pinGames[1].StableId!, pinGames[0].StableId! };
-        await PinActionAsync(pinGames[0], "Fijar en Inicio", firstPin);
-        await PinActionAsync(pinGames[1], "Fijar en Inicio", bothPins);
-        await PinActionAsync(pinGames[1], "Mover hacia arriba en Inicio", movedPins);
-        await PinActionAsync(pinGames[0], "Quitar de Inicio", [pinGames[1].StableId!]);
-        await PinActionAsync(pinGames[1], "Quitar de Inicio", emptyPins);
-        Check(((IReadOnlyList<string>)Field("_pinnedHomeGameIds")).Count == 0,
-            "Console permite fijar, reordenar y retirar juegos desde el menú del mando");
+        await ContextFavoriteActionAsync(secondHomeGame, "Añadir favorito", true);
+        var favoritedHomeIds = ((System.Collections.IList)Field("_covers")).Cast<Button>().Select(button => (long)button.Tag).ToArray();
+        Check(favoritedHomeIds[0] == secondHomeGame.Id,
+            "Console prioriza los favoritos al principio de Inicio desde el menú del mando");
+        var updatedSecondGame = ((IEnumerable<Game>)Field("_games")).First(game => game.Id == secondHomeGame.Id);
+        await ContextFavoriteActionAsync(updatedSecondGame, "Quitar favorito", false);
+        var restoredHomeIds = ((System.Collections.IList)Field("_covers")).Cast<Button>().Select(button => (long)button.Tag).ToArray();
+        Check(restoredHomeIds.SequenceEqual(initialHomeIds),
+            "Console restaura el orden original de Inicio al retirar el favorito");
 
         var localFixturePath = Path.Combine(Path.GetDirectoryName(databasePath)!, "local-background-fixture.png");
         var movedFixturePath = localFixturePath + ".moved";

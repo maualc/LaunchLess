@@ -111,12 +111,15 @@ internal static partial class Program
         using var http = new System.Net.Http.HttpClient(new FakeHandler((_, _) => Json("{}")));
         using var steam = new SteamWebApiClient(http);
         var vm = new MainViewModel(library.Store, new GameLaunchService(library.Store), new SteamIntegrationService(library.Store, steam), new SteamCredentialStore(library.Store), library.DatabasePath);
-        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { });
+        vm.ApplyOffersFeed(new LauncherLess.Desktop.Services.Offers.OfferFeedSnapshot([], DateTimeOffset.UtcNow, false, "Fixture"));
+        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { },
+            offersMediaHandler: new FakeHandler((_, _) => new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable)))
+            { ShowInTaskbar = false };
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         // This UI fixture uses synthetic app IDs. Public metadata is tested below
         // with an injected HTTP client, never against Steam's live service.
         typeof(ControllerWindow).GetField("_steamRarityLastAttemptUtc", flags)!.SetValue(window, DateTimeOffset.UtcNow);
-        var output = Path.GetFullPath("artifacts/console-trophies"); Directory.CreateDirectory(output);
+        var output = Path.Combine(library.Root, "console-trophies"); Directory.CreateDirectory(output);
         void Call(string method, params object[] args) => typeof(ControllerWindow).GetMethods(flags).Single(info => info.Name == method && info.GetParameters().Length == args.Length).Invoke(window, args);
         IEnumerable<T> Find<T>() => ControllerDescendants(window).OfType<T>();
         UniformGrid GameGrid() => Find<UniformGrid>().Single(grid => grid.Rows == 4);
@@ -131,7 +134,7 @@ internal static partial class Program
         {
             window.Show(); await Task.Delay(400);
             var profileId = await library.Store.GetActiveLocalProfileIdAsync();
-            await (Task)typeof(ControllerWindow).GetMethod("EnterConsoleProfileAsync", flags)!.Invoke(window, [profileId])!;
+            await (Task)typeof(ControllerWindow).GetMethod("EnterConsoleProfileAsync", flags)!.Invoke(window, [profileId, false])!;
             window.WindowState = WindowState.Normal; window.Width = 1920; window.Height = 1080;
             Call("Go", "Logros");
             await WaitUntilAsync(() => Task.FromResult(Find<UniformGrid>().Any(grid => grid.Rows == 4 && grid.Children.Count == 8)), TimeSpan.FromSeconds(15));
@@ -153,7 +156,8 @@ internal static partial class Program
                     "Opening an achievement starts its fade transition");
             }
             await Task.Delay(350); Capture("rare-detail-1920");
-            Call("Back"); await Task.Delay(220);
+            Call("Back");
+            await WaitUntilAsync(() => Task.FromResult(!Find<Grid>().Any(grid => Equals(grid.Tag, "rare-trophy-detail"))), TimeSpan.FromSeconds(2));
             Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, rare[0]), "Closing the detail restores the originating icon focus");
             foreach (var faceButton in new[] { ControllerAction.Confirm, ControllerAction.Back, ControllerAction.Context, ControllerAction.Search })
             {
@@ -167,7 +171,7 @@ internal static partial class Program
                     && ControllerDescendants(backHint).OfType<TextBlock>().Any(text => text.Text == LocalizationService.Translate("Volver")),
                     "Achievement details display the circle and localized Back hint at bottom right");
                 Call("Input", faceButton);
-                await Task.Delay(200);
+                await WaitUntilAsync(() => Task.FromResult(!Find<Grid>().Any(grid => Equals(grid.Tag, "rare-trophy-detail"))), TimeSpan.FromSeconds(2));
                 Check(!Find<Grid>().Any(grid => Equals(grid.Tag, "rare-trophy-detail"))
                     && ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, rare[0]),
                     "Every face button closes achievement details and restores focus: " + faceButton);
@@ -346,10 +350,12 @@ internal static partial class Program
                 Check(outgoingTransition.HasAnimatedProperties && transitionSurface.Opacity == 0,
                     "Screen navigation hides the destination during exit: " + destination);
                 await navigation;
-                await Task.Delay(270);
+                var entranceDeadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(2);
+                while ((outgoingTransition.Source is not null || transitionSurface.Opacity <= 0) && DateTimeOffset.UtcNow < entranceDeadline)
+                    await Task.Delay(20);
                 Check(outgoingTransition.Source is null && transitionSurface.HasAnimatedProperties && transitionSurface.Opacity > 0,
                     "Screen entrance starts after releasing the outgoing page: " + destination);
-                await Task.Delay(350);
+                await WaitUntilAsync(() => Task.FromResult(!transitionSurface.HasAnimatedProperties && transitionSurface.Opacity == 1), TimeSpan.FromSeconds(2));
                 Check(!transitionSurface.HasAnimatedProperties && transitionSurface.Opacity == 1,
                     "Screen navigation settles without residual opacity clocks: " + destination);
                 var outgoingFrame = (Image)typeof(ControllerWindow).GetField("_screenTransitionGhost", flags)!.GetValue(window)!;
@@ -362,7 +368,7 @@ internal static partial class Program
                 await (Task)typeof(ControllerWindow).GetMethod("GoCoreAsync", flags)!.Invoke(window, [destination, false])!;
                 await Task.Delay(45);
             }
-            await Task.Delay(650);
+            await WaitUntilAsync(() => Task.FromResult(transitionSurface.Opacity == 1 && !transitionSurface.HasAnimatedProperties), TimeSpan.FromSeconds(2));
             Check(transitionSurface.Opacity == 1 && !transitionSurface.HasAnimatedProperties
                 && outgoingTransition.Source is null && outgoingTransition.Visibility == Visibility.Collapsed,
                 "Rapid navigation cancels stale exits and leaves the latest page fully visible");

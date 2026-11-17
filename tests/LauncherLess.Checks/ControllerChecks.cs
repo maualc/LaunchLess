@@ -1,4 +1,4 @@
-﻿using LauncherLess.Desktop;
+using LauncherLess.Desktop;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Models;
@@ -122,7 +122,8 @@ internal static partial class Program
         var vm = new LauncherLess.Desktop.ViewModels.MainViewModel(library.Store,
             new GameLaunchService(library.Store), new SteamIntegrationService(library.Store, steamApi),
             new SteamCredentialStore(library.Store), library.DatabasePath);
-        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { });
+        using var offersMediaHandler = new FakeHandler((_, _) => Json("{}"));
+        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { }, offersMediaHandler: offersMediaHandler);
         var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         var imageDirectory = Path.Combine(Path.GetTempPath(), "launcherless-banner-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(imageDirectory);
@@ -171,11 +172,12 @@ internal static partial class Program
             var popularity = OfferPopularityCatalog.LoadBuiltIn();
             var catalog = new ControllerStoreCatalogService(new OfferEditorialSelector(popularity));
             var soonOffer = EditorialGiveaway("Soon Free Game", now, "soon-free") with { StartsAtUtc = now.AddDays(3), EndsAtUtc = now.AddDays(10) };
-            var snapshot = catalog.Create([bannerItem, companionItem, otherItem, StoreItem(soonOffer, "canonical:soon-free")], null, false, false, "fixture", now);
+            var soonSnapshot = catalog.Create([bannerItem, companionItem, otherItem, StoreItem(soonOffer, "canonical:soon-free")], null, false, false, "fixture", now);
+            var snapshot = catalog.Create([bannerItem, companionItem, otherItem], null, false, false, "fixture", now);
             var snapshotField = typeof(ControllerWindow).GetField("_storeSnapshot", flags)!;
             typeof(ControllerWindow).GetField("_screen", flags)!.SetValue(window, "Ofertas");
             typeof(ControllerWindow).GetField("_storeRoute", flags)!.SetValue(window, ControllerStoreRoute.Browse);
-            snapshotField.SetValue(window, snapshot);
+            snapshotField.SetValue(window, soonSnapshot);
             typeof(ControllerWindow).GetMethod("RenderControllerStore", flags)!.Invoke(window, null);
             window.UpdateLayout();
             var soonContent = (System.Windows.Controls.StackPanel)typeof(ControllerWindow).GetField("_storeContent", flags)!.GetValue(window)!;
@@ -413,11 +415,14 @@ internal static partial class Program
                 SaveReview("listing");
                 typeof(ControllerWindow).GetMethod("OpenControllerStoreDetail", flags)!.Invoke(window, [listingItems[0]]);
                 await Task.Delay(80); window.UpdateLayout();
-                var actions = Cards().Skip(1).ToArray();
-                Check(actions.Length >= 2 && actions.All(action => action.BorderThickness == new Thickness(1)
-                    && action.FontSize == actions[0].FontSize && action.ActualWidth == actions[0].ActualWidth
-                    && action.ActualHeight == actions[0].ActualHeight),
-                    "Las acciones del detalle tienen borde fino, texto y dimensiones simétricas");
+                var detailActions = ((System.Collections.IEnumerable)typeof(ControllerWindow).GetField("_storeDetailActions", flags)!.GetValue(window)!)
+                    .Cast<System.Windows.Controls.Button>().ToArray();
+                var iconActions = detailActions.Skip(1).ToArray();
+                Check(detailActions.Length >= 3 && detailActions[0].IsVisible
+                    && iconActions.Length >= 2 && iconActions.All(action => action.BorderThickness == new Thickness(0)
+                        && Math.Abs(action.ActualWidth - iconActions[0].ActualWidth) < .5
+                        && Math.Abs(action.ActualHeight - iconActions[0].ActualHeight) < .5),
+                    "Las acciones del detalle presentan acción principal y botones circulares de icono simétricos");
                 var content = (DependencyObject)typeof(ControllerWindow).GetField("_storeContent", flags)!.GetValue(window)!;
                 Check(!ControllerDescendants(content).OfType<System.Windows.Controls.Border>()
                     .Any(border => border.Style == window.TryFindResource("ConsoleDetailSurface")),
@@ -497,7 +502,7 @@ internal static partial class Program
                     == ControllerStoreRoute.Detail
                 && ControllerDescendants(storeContent).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == bannerOffer.Title)
                 && ControllerDescendants(storeContent).OfType<System.Windows.Controls.TextBlock>()
-                    .Any(text => text.Text == bannerOffer.StoreAndPlatformLabel),
+                    .Any(text => text.Text.Contains(bannerOffer.Store, StringComparison.OrdinalIgnoreCase)),
                 "Confirmar la tarjeta enfocada abre los detalles del juego seleccionado");
             typeof(ControllerWindow).GetMethod("BackControllerStore", flags)!.Invoke(window, null);
 
@@ -537,7 +542,12 @@ internal static partial class Program
                 .Cast<System.Windows.Controls.Button>().ToArray();
             var noImageCard = storeItems.First(button => Equals(button.Tag, noImages.StableKey));
             noImageCard.Focus();
-            await Task.Delay(300); window.UpdateLayout();
+            await WaitUntilAsync(() =>
+            {
+                window.UpdateLayout();
+                return Task.FromResult(backdropA.Opacity < .02 && backdropB.Opacity < .02);
+            }, TimeSpan.FromSeconds(2));
+            window.UpdateLayout();
             var noImageWide = ControllerDescendants(noImageCard).OfType<OfferArtworkImage>()
                 .Single(image => image.ExpectedOrientation == OfferArtworkOrientation.Landscape);
             Check(noImageWide.Source is null && ControllerDescendants(noImageCard).OfType<System.Windows.Controls.TextBlock>()
@@ -692,8 +702,12 @@ internal static partial class Program
         var featuredOffer = controllerOffer with { OfferId = Guid.NewGuid().ToString(), Title = "Cyberpunk 2077", CanonicalGameId = Guid.NewGuid().ToString() };
         await library.Store.LinkOfferToGameAsync(eligibleGame.Id, "IsThereAnyDeal", linkedId);
         await library.Store.LinkOfferToGameAsync(2, "IsThereAnyDeal", unsupportedId);
-        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { }); window.Show();
-        await Task.Delay(500);
+        vm.ApplyOffersFeed(new LauncherLess.Desktop.Services.Offers.OfferFeedSnapshot([], DateTimeOffset.UtcNow, false, "Fixture"));
+        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { }, playEntryAnimation: false) { SkipProfileSelector = true };
+        window.Show();
+        await window.FirstHomeReady.WaitAsync(TimeSpan.FromSeconds(25));
+        await Task.Delay(150);
+        window.UpdateLayout();
         var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         var usesModernPresentation = typeof(ControllerWindow).GetProperty("UsesModernConsolePresentation", flags)!;
         Check(!(bool)usesModernPresentation.GetValue(window)!, "Inicio mantiene la presentación anterior de consola");
@@ -703,11 +717,11 @@ internal static partial class Program
         var navButtons = ((System.Collections.IDictionary)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!).Values
             .Cast<System.Windows.Controls.Button>().ToArray();
         var navCenters = navButtons.Select(button => button.TransformToAncestor(window).Transform(new Point(button.ActualWidth / 2, 0)).X).ToArray();
-        Check(navButtons.Length == 10 && navButtons.All(button => button.ToolTip is null
+        Check(navButtons.Length == 8 && navButtons.All(button => button.ToolTip is null
                 && button.HorizontalContentAlignment == HorizontalAlignment.Center
                 && Math.Abs(button.Width - 78) < .1)
             && navCenters.Zip(navCenters.Skip(1), (left, right) => right - left).All(gap => Math.Abs(gap - 88) < 1.5),
-            "La barra superior reparte diez destinos con cajas iguales, contenido centrado y sin bocadillos");
+            "La barra superior reparte ocho destinos principales con cajas iguales, contenido centrado y sin bocadillos");
         Check(((System.Collections.IDictionary)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!).Contains("Capturas"),
             "Capturas está disponible como destino principal de Console");
         Check(((System.Collections.IDictionary)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!).Contains("Navegador"),
@@ -780,8 +794,19 @@ internal static partial class Program
         Check(utilityPanel.IsKeyboardFocusWithin, "Desde la última sección se puede llegar a Buscar, Actualizar y Menú");
 
         var navigationButtons = (Dictionary<string, System.Windows.Controls.Button>)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!;
+        var transitionPendingField = typeof(ControllerWindow).GetField("_screenTransitionPending", flags)!;
+        var transitionRunningField = typeof(ControllerWindow).GetField("_achievementTransitionRunning", flags)!;
+        var contentHostElement = (UIElement)typeof(ControllerWindow).GetField("_contentHost", flags)!.GetValue(window)!;
+        async Task WaitTransitionAsync()
+        {
+            await WaitUntilAsync(() => Task.FromResult(!(bool)transitionPendingField.GetValue(window)!
+                && !(bool)transitionRunningField.GetValue(window)!
+                && contentHostElement.Opacity >= .99), TimeSpan.FromSeconds(5));
+            await Task.Delay(50);
+            window.UpdateLayout();
+        }
         go.Invoke(window, ["Inicio"]);
-        await Task.Delay(200);
+        await WaitTransitionAsync();
         Check(HeaderColorsAgree(), "Volver a Inicio conserva el color configurado de iconos y actualiza las etiquetas");
         navigationButtons["Inicio"].Focus();
         controllerInput.Invoke(window, [ControllerAction.Down]);
@@ -789,7 +814,7 @@ internal static partial class Program
         Check(System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button { Tag: long },
             "Bajar a los juegos enfoca una portada en lugar del contenedor de desplazamiento");
         go.Invoke(window, ["Biblioteca"]);
-        await Task.Delay(200);
+        await WaitTransitionAsync();
         covers = (System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!;
         navigationButtons["Biblioteca"].Focus();
         controllerInput.Invoke(window, [ControllerAction.Down]);
@@ -801,14 +826,14 @@ internal static partial class Program
         controllerInput.Invoke(window, [ControllerAction.Right]);
         Check(navigationButtons["Descargas"].IsKeyboardFocused, "La navegación superior permite enfocar Descargas después de Tiendas");
         controllerInput.Invoke(window, [ControllerAction.Confirm]);
-        await Task.Delay(150);
+        await WaitTransitionAsync();
         Check((string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Descargas"
             && ControllerDescendants(window).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text.Contains("La cola está vacía")),
             "Descargas se abre sin tareas y explica que la cola está vacía");
         navigationButtons["Descargas"].Focus();
         controllerInput.Invoke(window, [ControllerAction.Right]);
         Check(navigationButtons["Capturas"].IsKeyboardFocused, "Desde Descargas se continúa a Capturas");
-        controllerInput.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(150);
+        controllerInput.Invoke(window, [ControllerAction.Confirm]); await WaitTransitionAsync();
         Check((string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Capturas",
             "Confirmar Capturas abre la biblioteca personal en Console");
         navigationButtons["Capturas"].Focus();
@@ -817,6 +842,7 @@ internal static partial class Program
         vm.ApplyOffersFeed(new OfferFeedSnapshot([controllerOffer, unsupportedOffer, featuredOffer], DateTimeOffset.UtcNow, false, "Fixture multitienda", false,
             new Dictionary<string, DateTimeOffset> { ["IsThereAnyDeal"] = DateTimeOffset.UtcNow }));
         go.Invoke(window, ["Ofertas"]);
+        await WaitTransitionAsync();
         await WaitUntilAsync(() => Task.FromResult(((ControllerStoreSnapshot?)typeof(ControllerWindow).GetField("_storeSnapshot", flags)!.GetValue(window))?.All.Count == 3), TimeSpan.FromSeconds(15));
         var storeSnapshot = (ControllerStoreSnapshot)typeof(ControllerWindow).GetField("_storeSnapshot", flags)!.GetValue(window)!;
         var supportedOffers = ControllerStoreCatalogService.Query(storeSnapshot, new(ControllerStoreCategory.All, Support: ControllerStoreSupportFilter.Supported));
@@ -856,7 +882,7 @@ internal static partial class Program
             var image = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(window);
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(Path.Combine(output, $"store-{size.Item1}.png")); encoder.Save(file);
         }
-        go.Invoke(window, ["Biblioteca"]); await Task.Delay(200);
+        go.Invoke(window, ["Biblioteca"]); await WaitTransitionAsync();
         foreach (var size in new[] { (1280d, 720d), (1920d, 1080d) })
         {
             window.WindowState = WindowState.Normal; window.Width = size.Item1; window.Height = size.Item2; window.UpdateLayout(); await Task.Delay(100);
@@ -909,18 +935,20 @@ internal static partial class Program
         typeof(ControllerWindow).GetMethod("Search", flags)!.Invoke(window, null); await Task.Delay(50);
         searchInput.Text = "no matching game fixture";
         typeof(ControllerWindow).GetMethod("AcceptInlineSearch", flags)!.Invoke(window, null); await Task.Delay(300);
-        go.Invoke(window, ["Inicio"]); await Task.Delay(300);
+        go.Invoke(window, ["Inicio"]); await WaitTransitionAsync();
         Check(((ControllerFilter)filterField.GetValue(window)!).Search == "", "Cambiar de sección elimina el filtro de búsqueda");
-        go.Invoke(window, ["Biblioteca"]); await Task.Delay(300);
+        go.Invoke(window, ["Biblioteca"]); await WaitTransitionAsync();
         typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(window, eligibleGame);
         typeof(ControllerWindow).GetMethod("Render", flags, null, Type.EmptyTypes, null)!.Invoke(window, null);
-        await Task.Delay(250); window.UpdateLayout();
+        await WaitTransitionAsync();
         var background = (System.Windows.Controls.Image)typeof(ControllerWindow).GetField("_background", flags)!.GetValue(window)!;
         var scrim = (System.Windows.Controls.Border)typeof(ControllerWindow).GetField("_scrim", flags)!.GetValue(window)!;
         var body = (System.Windows.Controls.StackPanel)typeof(ControllerWindow).GetField("_body", flags)!.GetValue(window)!;
+        var gameBands = (System.Collections.ICollection)typeof(ControllerWindow).GetField("_gameBands", flags)!.GetValue(window)!;
         Check((background.Visibility == Visibility.Visible ? background.Opacity > .8 && scrim.Opacity > 0 : background.Opacity == 0 && scrim.Opacity == 0)
-            && body.Children.OfType<System.Windows.Controls.Grid>().Any(grid => grid.ColumnDefinitions.Count == 3),
-            "La ficha adapta el fondo disponible y separa la información de los logros");
+            && body.Children.OfType<System.Windows.Controls.StackPanel>().Any()
+            && gameBands.Count >= 2,
+            "La ficha adapta el fondo disponible y organiza las bandas de información y progreso");
         var youtubeEditor = (Task)typeof(ControllerWindow).GetMethod("SetConsoleYouTubeTrailerAsync", flags)!.Invoke(window, [eligibleGame])!;
         await youtubeEditor;
         window.UpdateLayout();
@@ -941,24 +969,41 @@ internal static partial class Program
             var image = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(window);
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(Path.Combine(output, $"game-detail-{size.Item1}.png")); encoder.Save(file);
         }
-        var moreActions = ControllerDescendants(window).OfType<System.Windows.Controls.Button>().First(button =>
-            button.IsVisible && System.Windows.Automation.AutomationProperties.GetName(button) == "Más acciones");
-        moreActions.Focus(); controllerInput.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(120);
+        var gameOptions = ControllerDescendants(window).OfType<System.Windows.Controls.Button>().First(button =>
+            button.IsVisible && Equals(button.Tag, "console-game-options"));
+        gameOptions.Focus(); controllerInput.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(120); window.UpdateLayout();
+        var optionsModal = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
+        Check(ControllerDescendants(optionsModal).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == eligibleGame.Title),
+            "Opciones del juego abre el panel de acciones de la ficha");
+        controllerInput.Invoke(window, [ControllerAction.Back]); await Task.Delay(60); window.UpdateLayout();
+        Check(gameOptions.IsKeyboardFocused, "Cerrar las opciones del juego devuelve el foco al botón de opciones");
+        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null);
+        await WaitTransitionAsync();
+        Check(typeof(ControllerWindow).GetField("_detail", flags)!.GetValue(window) is null, "Volver desde la ficha regresa a la biblioteca de mando");
+        await WaitUntilAsync(() =>
+        {
+            window.UpdateLayout();
+            return Task.FromResult(((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!)
+                .Cast<System.Windows.Controls.Button>().Any(button => button.IsVisible));
+        }, TimeSpan.FromSeconds(5));
+        var libraryAnchorCard = ((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!)
+            .Cast<System.Windows.Controls.Button>().First(button => button.IsVisible);
+        libraryAnchorCard.Focus(); window.UpdateLayout();
+        typeof(ControllerWindow).GetMethod("Context", flags)!.Invoke(window, [eligibleGame, libraryAnchorCard]);
+        await Task.Delay(80); window.UpdateLayout();
         var actionMenu = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
         Check(!ControllerDescendants(actionMenu).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == eligibleGame.Title),
-            "El menú de acciones omite el nombre del juego");
-        var anchorBounds = moreActions.TransformToAncestor(window).TransformBounds(new Rect(moreActions.RenderSize));
+            "El menú contextual anclado omite el nombre del juego");
+        var anchorBounds = libraryAnchorCard.TransformToAncestor(window).TransformBounds(new Rect(libraryAnchorCard.RenderSize));
         var menuBounds = actionMenu.TransformToAncestor(window).TransformBounds(new Rect(actionMenu.RenderSize));
         Check(actionMenu.ActualWidth <= 440 && Math.Abs(menuBounds.Left - anchorBounds.Left) < 100
             && (Math.Abs(menuBounds.Top - anchorBounds.Bottom - 8) < 2 || Math.Abs(anchorBounds.Top - menuBounds.Bottom - 8) < 2),
-            "Más acciones abre un menú compacto pegado a los tres puntos");
+            "El menú contextual abre un panel compacto pegado al elemento anclado");
         var menuImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); menuImage.Render(window);
         var menuEncoder = new PngBitmapEncoder(); menuEncoder.Frames.Add(BitmapFrame.Create(menuImage));
         using (var file = File.Create(Path.Combine(output, "anchored-actions.png"))) menuEncoder.Save(file);
-        controllerInput.Invoke(window, [ControllerAction.Back]);
-        Check(moreActions.IsKeyboardFocused, "Cerrar el menú devuelve el foco a los tres puntos");
-        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null);
-        Check(typeof(ControllerWindow).GetField("_detail", flags)!.GetValue(window) is null, "Volver desde la ficha regresa a la biblioteca de mando");
+        controllerInput.Invoke(window, [ControllerAction.Back]); await Task.Delay(60); window.UpdateLayout();
+        Check(libraryAnchorCard.IsKeyboardFocused, "Cerrar el menú contextual devuelve el foco a la portada anclada");
         void CaptureInteraction(string name)
         {
             window.UpdateLayout();
@@ -969,7 +1014,7 @@ internal static partial class Program
         foreach (var size in new[] { (1280d, 720d), (1920d, 1080d) })
         {
             window.WindowState = WindowState.Normal; window.Width = size.Item1; window.Height = size.Item2;
-            go.Invoke(window, ["Perfil"]); await Task.Delay(220); window.UpdateLayout();
+            go.Invoke(window, ["Perfil"]); await WaitTransitionAsync();
             var profileLayout = ((System.Windows.Controls.StackPanel)typeof(ControllerWindow).GetField("_body", flags)!.GetValue(window)!).Children
                 .OfType<System.Windows.Controls.Grid>().Single(grid => grid.Children.Count == 2);
             Check(profileLayout.ColumnDefinitions.Count == 2,
@@ -1020,7 +1065,7 @@ internal static partial class Program
         var originalHighContrast = await library.Store.GetPreferenceAsync("controller.highContrast") ?? "false";
         System.Windows.Controls.Control SettingsControl(string id) => ControllerDescendants(window).OfType<System.Windows.Controls.Control>()
             .First(control => Equals(control.Tag, id) && control.IsVisible);
-        go.Invoke(window, ["Ajustes"]); await Task.Delay(200); window.UpdateLayout();
+        go.Invoke(window, ["Ajustes"]); await WaitTransitionAsync();
         var accessibilityCategory = SettingsControl("category-accessibility");
         accessibilityCategory.Focus();
         await Task.Delay(250);
@@ -1030,7 +1075,7 @@ internal static partial class Program
         await Task.Delay(250);
         window.LayoutUpdated -= countFocusLayouts;
         Check(stationaryFocusLayouts < 1000, "Una fila enfocada quieta no provoca un bucle continuo de layout");
-        accessibilityCategory.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(180); window.UpdateLayout();
+        accessibilityCategory.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await WaitTransitionAsync(); window.UpdateLayout();
         Check(Equals(typeof(ControllerWindow).GetField("_settingsCategory", flags)!.GetValue(window), "accessibility"),
             "Aceptar abre la categoría de accesibilidad desde la raíz de ajustes");
         var textScaleRow = SettingsControl("text-scale");
@@ -1148,27 +1193,27 @@ internal static partial class Program
             Check(await library.Store.GetPreferenceAsync("controller.highContrast") == "true",
                 "La prueba restaura el contraste guardado antes de ejecutarse");
         }
-        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null); await Task.Delay(150); window.UpdateLayout();
+        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null); await WaitTransitionAsync(); window.UpdateLayout();
         Check(Equals(System.Windows.Input.Keyboard.FocusedElement is FrameworkElement categoryFocus ? categoryFocus.Tag : null, "category-accessibility"),
             "Volver desde una categoría restaura la categoría de origen");
-        SettingsControl("category-controller").Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(150);
+        SettingsControl("category-controller").Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await WaitTransitionAsync(); window.UpdateLayout();
         Check(Equals(System.Windows.Input.Keyboard.FocusedElement is FrameworkElement controllerFocus ? controllerFocus.Tag : null, "change-controller"),
             "La categoría de mando enfoca su primera acción disponible");
-        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null); await Task.Delay(120);
+        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null); await WaitTransitionAsync(); window.UpdateLayout();
         Check(Equals(System.Windows.Input.Keyboard.FocusedElement is FrameworkElement controllerCategoryFocus ? controllerCategoryFocus.Tag : null, "category-controller"),
             "Volver desde mando restaura su categoría en la lista");
         CaptureInteraction("settings-controller");
-        SettingsControl("category-media").Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(180); window.UpdateLayout();
+        SettingsControl("category-media").Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await WaitTransitionAsync(); window.UpdateLayout();
         Check(Equals(typeof(ControllerWindow).GetField("_settingsCategory", flags)!.GetValue(window), "media")
             && SettingsControl("media-mode-Images") is System.Windows.Controls.Button
             && SettingsControl("media-storage-usage") is System.Windows.Controls.ContentControl
             && SettingsControl("media-clean-PromotionalScreenshot") is System.Windows.Controls.Button,
             "Console expone políticas, almacenamiento y limpieza de medios en Ajustes");
         var originalLanguage = LocalizationService.CurrentCode;
-        LocalizationService.SetLanguage("es-ES"); await Task.Delay(80); window.UpdateLayout();
+        LocalizationService.SetLanguage("es-ES"); await WaitTransitionAsync(); await Task.Delay(80); window.UpdateLayout();
         Check(System.Windows.Automation.AutomationProperties.GetName(SettingsControl("media-mode-Images")) == "Imágenes",
             "La categoría multimedia de Console localiza su nombre al cambiar el idioma");
-        LocalizationService.SetLanguage("en-US"); await Task.Delay(80); window.UpdateLayout();
+        LocalizationService.SetLanguage("en-US"); await WaitTransitionAsync(); await Task.Delay(80); window.UpdateLayout();
         var mediaSettings = await vm.MediaPolicy.LoadAsync();
         Check(mediaSettings.Images.NetworkMode == MediaNetworkMode.OnSelection && mediaSettings.Trailers.NetworkMode == MediaNetworkMode.OnSelection
             && mediaSettings.Music.NetworkMode == MediaNetworkMode.OnSelection && mediaSettings.Images.AllowStreaming
@@ -1202,7 +1247,7 @@ internal static partial class Program
         await vm.MediaPolicy.SetCategoryAsync(MediaContentCategory.Trailers, MediaContentPolicy.Disabled, vm.MediaJobs);
         await vm.MediaPolicy.SetCategoryAsync(MediaContentCategory.Music, MediaContentPolicy.Disabled, vm.MediaJobs);
         if (originalLanguage != LocalizationService.CurrentCode) LocalizationService.SetLanguage(originalLanguage);
-        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null); await Task.Delay(120); window.UpdateLayout();
+        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null); await WaitTransitionAsync(); window.UpdateLayout();
         typeof(ControllerWindow).GetMethod("Filters", flags)!.Invoke(window, null); await Task.Delay(250);
         inputAction.Invoke(window, [ControllerAction.Down]);
         var filterModal = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
@@ -1219,16 +1264,23 @@ internal static partial class Program
         CaptureInteraction("filters-controller"); typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
         typeof(ControllerWindow).GetMethod("QuickMenu", flags)!.Invoke(window, null); await Task.Delay(100); window.UpdateLayout();
         var quickMenu = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
-        var quickMenuScroll = ControllerDescendants(quickMenu).OfType<System.Windows.Controls.ScrollViewer>().Single();
-        Check(quickMenuScroll.Content is System.Windows.Controls.Border menuViewport
-                && menuViewport.Padding == new Thickness(4) && menuViewport.Child is System.Windows.Controls.StackPanel,
-            "El menú rápido reserva espacio interior para el outline dentro de su viewport");
+        var quickMenuButtons = ControllerDescendants(quickMenu).OfType<System.Windows.Controls.Button>()
+            .Where(button => button.Tag is string tag && tag.StartsWith("quick-menu-icon:", StringComparison.Ordinal)).ToArray();
+        var quickFocusRoot = (FrameworkElement)typeof(ControllerWindow).GetField("_root", flags)!.GetValue(window)!;
+        var quickRootBounds = new Rect(quickFocusRoot.RenderSize);
+        Check(quickMenuButtons.Length == 7,
+            "El menú rápido presenta su raíl vertical de siete iconos");
         var quickMenuFocus = (FrameworkElement)System.Windows.Input.Keyboard.FocusedElement!;
-        CheckFocusOutlineFitsScrollViewport(quickMenuFocus, window, "primera fila del menú rápido");
+        var quickOutline = quickMenuFocus.TransformToAncestor(quickFocusRoot).TransformBounds(new Rect(quickMenuFocus.RenderSize));
+        quickOutline.Inflate(3, 3);
+        Check(quickOutline.Left >= -0.5 && quickOutline.Top >= -0.5
+                && quickOutline.Right <= quickRootBounds.Right + 0.5 && quickOutline.Bottom <= quickRootBounds.Bottom + 0.5,
+            "El icono inicial del menú rápido mantiene su outline dentro de la ventana");
         CaptureInteraction("menu-controller"); typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
-        go.Invoke(window, ["Inicio"]); await Task.Delay(220);
+        go.Invoke(window, ["Inicio"]); await WaitTransitionAsync();
         Check(!(bool)usesModernPresentation.GetValue(window)!, "Volver a Inicio restaura su presentación original");
         var homeCards = ((System.Collections.IList)typeof(ControllerWindow).GetField("_covers", flags)!.GetValue(window)!).Cast<System.Windows.Controls.Button>().ToArray();
+        var homeRailItems = ((System.Collections.IList)typeof(ControllerWindow).GetField("_homeRailItems", flags)!.GetValue(window)!).Cast<System.Windows.Controls.Button>().ToArray();
         Check(homeCards.Length > 0 && ReferenceEquals(homeCards[0].Style, window.TryFindResource("NavigationButton")),
             "Inicio conserva el estilo anterior de sus carátulas");
         ScaleTransform HomeCardScale(System.Windows.Controls.Button card) => ((TransformGroup)card.RenderTransform).Children.OfType<ScaleTransform>().Single();
@@ -1248,7 +1300,12 @@ internal static partial class Program
                     && Math.Abs(actual.Width - expected.Width) < .5 && Math.Abs(actual.Height - expected.Height) < .5,
                 "El indicador del índice queda alineado con la portada " + position);
         }
-        homeCards[0].Focus(); await Task.Delay(200);
+        homeRailItems[0].Focus(); await Task.Delay(220); window.UpdateLayout();
+        var firstSlot = HomeCardSlot(homeRailItems[0]); var firstBounds = HomeCardBounds(homeRailItems[0]);
+        Check(Math.Abs(firstBounds.Top - firstSlot.Top) < .1 && Math.Abs(firstBounds.Left - firstSlot.Left) < .1
+            && firstBounds.Bottom > firstSlot.Bottom && firstBounds.Right > firstSlot.Right,
+            "El primer elemento del raíl crece abajo y a la derecha conservando el margen superior e izquierdo");
+        homeCards[0].Focus(); await Task.Delay(220); window.UpdateLayout();
         Check(HomeCardScale(homeCards[0]).ScaleX == 1.25,
             "La portada seleccionada en Inicio aumenta de tamaño de forma visible");
         CheckHomeFocusAlignment(homeCards[0], "inicial");
@@ -1259,18 +1316,17 @@ internal static partial class Program
                 Math.Abs((HomeCardBounds(right).Left - HomeCardBounds(left).Right)
                     - (HomeCardSlot(right).Left - HomeCardSlot(left).Right)));
             Check(gaps.All(gap => gap < .5), "Las portadas conservan su separación al seleccionar " + position);
-            Check(HomeCardBounds(homeCards[0]).Left >= 40 && HomeCardBounds(homeCards[^1]).Right <= window.ActualWidth - 40,
-                "Los extremos de la fila no se recortan al seleccionar " + position);
+            var homeScroll = (System.Windows.Controls.ScrollViewer)typeof(ControllerWindow).GetField("_homeGamesScrollViewer", flags)!.GetValue(window)!;
+            var focusedHomeButton = (System.Windows.Controls.Button)System.Windows.Input.Keyboard.FocusedElement!;
+            Check(HomeCardBounds(homeRailItems[0]).Left + homeScroll.HorizontalOffset >= 40
+                && HomeCardBounds(focusedHomeButton).Left >= 40,
+                "El inicio de la fila no se recorta al seleccionar " + position);
         }
         CheckHomeSpacing("el primer juego");
-        var firstSlot = HomeCardSlot(homeCards[0]); var firstBounds = HomeCardBounds(homeCards[0]);
-        Check(Math.Abs(firstBounds.Top - firstSlot.Top) < .1 && Math.Abs(firstBounds.Left - firstSlot.Left) < .1
-            && firstBounds.Bottom > firstSlot.Bottom && firstBounds.Right > firstSlot.Right,
-            "La primera portada crece abajo y a la derecha conservando el margen superior e izquierdo");
         homeCards[1].Focus();
         if (SystemParameters.ClientAreaAnimation)
             Check(HomeCardScale(homeCards[1]).HasAnimatedProperties, "El cambio de selección inicia una animación de escala");
-        await Task.Delay(150);
+        await Task.Delay(200); window.UpdateLayout();
         CheckHomeFocusAlignment(homeCards[1], "central");
         Check(Math.Abs(HomeCardScale(homeCards[0]).ScaleX - 1) < .01
             && HomeCardScale(homeCards[1]).ScaleX == 1.25,
@@ -1281,9 +1337,10 @@ internal static partial class Program
         Check(Math.Abs(middleBounds.Top - middleSlot.Top) < .1 && middleBounds.Left < middleSlot.Left
             && middleBounds.Right > middleSlot.Right && middleBounds.Bottom > middleSlot.Bottom,
             "Una portada central crece abajo y a ambos lados manteniendo fijo el borde superior");
-        homeCards[^1].Focus(); await Task.Delay(150);
+        homeCards[^1].Focus(); await Task.Delay(220); window.UpdateLayout();
         CheckHomeFocusAlignment(homeCards[^1], "final");
-        CheckHomeSpacing("el último juego");
+        Check(HomeCardBounds(homeCards[^1]).Right <= window.ActualWidth - 40,
+            "El extremo final de la fila no se recorta al seleccionar el último juego");
         var lastSlot = HomeCardSlot(homeCards[^1]); var lastBounds = HomeCardBounds(homeCards[^1]);
         Check(Math.Abs(lastBounds.Top - lastSlot.Top) < .1 && Math.Abs(lastBounds.Right - lastSlot.Right) < .1
             && lastBounds.Left < lastSlot.Left && lastBounds.Bottom > lastSlot.Bottom,
@@ -1321,9 +1378,9 @@ internal static partial class Program
         var homeGame = ((System.Collections.IList)typeof(ControllerWindow).GetField("_games", flags)!.GetValue(window)!).Cast<Game>()
             .First(game => game.Id == homeFocusId);
         typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(window, homeGame);
-        typeof(ControllerWindow).GetMethods(flags).Single(method => method.Name == "Render" && method.GetParameters().Length == 0).Invoke(window, null); await Task.Delay(120);
+        typeof(ControllerWindow).GetMethods(flags).Single(method => method.Name == "Render" && method.GetParameters().Length == 0).Invoke(window, null); await WaitTransitionAsync();
         Check((bool)usesModernPresentation.GetValue(window)!, "Una ficha abierta desde Inicio usa la presentación renovada");
-        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null); await Task.Delay(150);
+        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null); await WaitTransitionAsync();
         Check(!(bool)usesModernPresentation.GetValue(window)!
             && (long?)typeof(ControllerWindow).GetField("_focusedGame", flags)!.GetValue(window) == homeFocusId
             && System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button returnedHomeCard
@@ -1336,7 +1393,7 @@ internal static partial class Program
         vm.DownloadJobs.Add(downloadJob);
         var refreshDownloadPresentation = vm.GetType().GetMethod("RefreshDownloadPresentation", flags)!;
         refreshDownloadPresentation.Invoke(vm, null);
-        go.Invoke(window, ["Descargas"]); await Task.Delay(120); window.UpdateLayout();
+        go.Invoke(window, ["Descargas"]); await WaitTransitionAsync();
         var resumeDownload = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
             .Single(button => Equals(button.Tag, $"download:{downloadJob.Id}:resume"));
         resumeDownload.Focus();
@@ -1358,11 +1415,12 @@ internal static partial class Program
         Check(ReferenceEquals(progressFocus, System.Windows.Input.Keyboard.FocusedElement)
             && progressControl.IsDescendantOf(window) && progressControl.Value == 42d,
             "El progreso de descarga actualiza el control existente sin reconstruir ni perder el foco");
-        go.Invoke(window, ["Perfil"]); await Task.Delay(100);
+        go.Invoke(window, ["Perfil"]); await WaitTransitionAsync();
         vm.DownloadJobs.Remove(downloadJob);
         refreshDownloadPresentation.Invoke(vm, null);
         var trophyGenerationBefore = (int)typeof(ControllerWindow).GetField("_trophyRenderGeneration", flags)!.GetValue(window)!;
-        go.Invoke(window, ["Logros"]); await Task.Delay(350);
+        go.Invoke(window, ["Logros"]); await WaitTransitionAsync();
+        await Task.Delay(250);
         Check((int)typeof(ControllerWindow).GetField("_trophyRenderGeneration", flags)!.GetValue(window)! == trophyGenerationBefore + 1,
             "Entrar en Logros inicia una sola carga y construcción de pantalla");
         Check(ControllerDescendants(window).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == "Tus trofeos"), "La pantalla de trofeos es accesible desde la navegación del mando");
@@ -1406,8 +1464,9 @@ internal static partial class Program
         var trophyGameButton = ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
             .First(button => button.Tag is long && button.IsVisible);
         var trophyGameId = (long)trophyGameButton.Tag;
-        trophyGameButton.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await Task.Delay(120);
-        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null); await Task.Delay(350); window.UpdateLayout();
+        trophyGameButton.Focus(); inputAction.Invoke(window, [ControllerAction.Confirm]); await WaitTransitionAsync();
+        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null); await WaitTransitionAsync();
+        await Task.Delay(200); window.UpdateLayout();
         Check(Equals(typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window), "Logros")
             && typeof(ControllerWindow).GetField("_detail", flags)!.GetValue(window) is null
             && System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Button returnedTrophyGame
@@ -1415,7 +1474,7 @@ internal static partial class Program
             "Volver desde los logros recupera el juego seleccionado en la biblioteca de trofeos");
         typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(window, eligibleGame);
         vm.SelectLibraryGameCommand.Execute(eligibleGame); await Task.Delay(250);
-        typeof(ControllerWindow).GetMethod("Achievements", flags)!.Invoke(window, null);
+        typeof(ControllerWindow).GetMethod("Achievements", flags)!.Invoke(window, null); await WaitTransitionAsync();
         var sampleAchievement = new GameAchievement("controller-fixture", "Trofeo de prueba", "Descripción de logro para comprobar el ajuste de texto.", null, true, DateTimeOffset.UtcNow, false, Tier: "Gold");
         vm.SelectedAchievements.Add(sampleAchievement); vm.VisibleAchievements.Add(sampleAchievement); window.UpdateLayout(); await Task.Delay(150);
         Check((bool)typeof(ControllerWindow).GetField("_achievementPage", flags)!.GetValue(window)! && typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window) is null,
@@ -1424,10 +1483,10 @@ internal static partial class Program
             && LauncherLess.Desktop.Presentation.ConsoleTrophies.Grade(sampleAchievement) == "", "Console no inventa una categoría cuando el proveedor no expone porcentaje de rareza");
         var detailImage = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); detailImage.Render(window);
         var detailEncoder = new PngBitmapEncoder(); detailEncoder.Frames.Add(BitmapFrame.Create(detailImage)); using (var detailFile = File.Create(Path.Combine(output, "achievement-detail.png"))) detailEncoder.Save(detailFile);
-        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null);
+        typeof(ControllerWindow).GetMethod("Back", flags)!.Invoke(window, null); await WaitTransitionAsync();
         Check(!(bool)typeof(ControllerWindow).GetField("_achievementPage", flags)!.GetValue(window)! && typeof(ControllerWindow).GetField("_detail", flags)!.GetValue(window) is Game,
             "Volver desde logros conserva el juego seleccionado");
-        go.Invoke(window, ["Inicio"]); await Task.Delay(300);
+        go.Invoke(window, ["Inicio"]); await WaitTransitionAsync();
         await WaitUntilAsync(() => Task.FromResult(covers.Count > 0), TimeSpan.FromSeconds(15));
         Check(covers.Count > 0, "Inicio sin última partida usa juegos compatibles en vez de mostrar un falso vacío");
         ((System.Windows.Controls.Button)covers[1]!).Focus(); await Task.Delay(450);
@@ -1442,6 +1501,7 @@ internal static partial class Program
         var homeEncoder = new PngBitmapEncoder(); homeEncoder.Frames.Add(BitmapFrame.Create(homeImage)); using (var imageFile = File.Create(Path.Combine(output, "home.png"))) homeEncoder.Save(imageFile);
         typeof(ControllerWindow).GetField("_screen", flags)!.SetValue(window, "Navegador");
         typeof(ControllerWindow).GetMethod("Render", flags, null, Type.EmptyTypes, null)!.Invoke(window, null);
+        await WaitTransitionAsync();
         var pointerOutline = (System.Windows.Shapes.Path)typeof(ControllerWindow).GetField("_browserPointerShape", flags)!.GetValue(window)!;
         Check(pointerOutline.Stroke is SolidColorBrush outlineBrush && outlineBrush.Color == Colors.Black && pointerOutline.StrokeThickness >= 2,
             "El repintado conserva el contorno negro visible del puntero del mando");
@@ -1533,13 +1593,13 @@ internal static partial class Program
                 "Cerrar una pestaña durante el arranque no reactiva el WebView destruido");
         }
         typeof(ControllerWindow).GetMethod("HideBrowserKeyboard", flags)!.Invoke(window, null);
-        inputAction.Invoke(window, [ControllerAction.Previous]); await Task.Delay(150);
+        inputAction.Invoke(window, [ControllerAction.Previous]); await WaitTransitionAsync();
         Check((string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Capturas", "L1 desde navegador selecciona Capturas y oculta el navegador");
-        inputAction.Invoke(window, [ControllerAction.Previous]); await Task.Delay(150);
+        inputAction.Invoke(window, [ControllerAction.Previous]); await WaitTransitionAsync();
         Check((string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Descargas", "L1 desde Capturas selecciona Descargas");
-        inputAction.Invoke(window, [ControllerAction.Previous]); await Task.Delay(150);
+        inputAction.Invoke(window, [ControllerAction.Previous]); await WaitTransitionAsync();
         Check((string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Tiendas", "L1 desde Descargas selecciona Tiendas");
-        inputAction.Invoke(window, [ControllerAction.Previous]); await Task.Delay(150);
+        inputAction.Invoke(window, [ControllerAction.Previous]); await WaitTransitionAsync();
         var returnedStoreRoot = (FrameworkElement)typeof(ControllerWindow).GetField("_storeRoot", flags)!.GetValue(window)!;
         Check(returnedStoreRoot.IsVisible && (string)typeof(ControllerWindow).GetField("_screen", flags)!.GetValue(window)! == "Ofertas", "L1 desde Tiendas selecciona Ofertas");
         var returnedNavButtons = (Dictionary<string, System.Windows.Controls.Button>)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!;
@@ -1579,43 +1639,62 @@ internal static partial class Program
         using var steam = new SteamWebApiClient(steamHttp);
         var vm = new MainViewModel(library.Store, new GameLaunchService(library.Store),
             new SteamIntegrationService(library.Store, steam), new SteamCredentialStore(library.Store), library.DatabasePath);
-        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { });
+        await vm.LoadForStartupAsync(CancellationToken.None);
+        vm.ApplyOffersFeed(new LauncherLess.Desktop.Services.Offers.OfferFeedSnapshot([], DateTimeOffset.UtcNow, false, "Fixture"));
+        var window = new ControllerWindow(library.Store, vm, _ => { }, _ => { }, playEntryAnimation: false) { SkipProfileSelector = true };
         try
         {
             window.Show();
-            await Task.Delay(160);
+            await window.FirstHomeReady.WaitAsync(TimeSpan.FromSeconds(25));
+            typeof(ControllerWindow).GetField("_reducedMotion", flags)!.SetValue(window, true);
             var root = (Grid)typeof(ControllerWindow).GetField("_root", flags)!.GetValue(window)!;
-            var opener = new Button { Content = "Gallery opener", Width = 200, Height = 56, Focusable = true };
-            root.Children.Add(opener);
-            Check(opener.Focus(), "El control que abrirá el visor recibe foco");
+            var row = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+            var firstCard = new Button
+            {
+                Content = "Gallery one", Width = 200, Height = 112, Focusable = true,
+                Tag = new ControllerWindow.ConsoleViewerPicture(firstPath, "Gallery one")
+            };
+            var secondCard = new Button
+            {
+                Content = "Gallery two", Width = 200, Height = 112, Focusable = true,
+                Tag = new ControllerWindow.ConsoleViewerPicture(secondPath, "Gallery two")
+            };
+            row.Children.Add(firstCard);
+            row.Children.Add(secondCard);
+            root.Children.Add(row);
             window.UpdateLayout();
-            typeof(ControllerWindow).GetMethod("OpenConsoleGalleryViewer", flags)!.Invoke(window, [entries, 0, opener]);
+            Check(firstCard.Focus(), "El control que abrirá el visor recibe foco");
             window.UpdateLayout();
-            var viewer = typeof(ControllerWindow).GetField("_consoleGalleryViewer", flags)!.GetValue(window)!;
-            var navigation = viewer.GetType().GetProperty("Navigation")!.GetValue(viewer)!;
-            var index = navigation.GetType().GetProperty("Index")!;
-            Check((int)index.GetValue(navigation)! == 0 && window.IsVisible,
+            var opened = (bool)typeof(ControllerWindow).GetMethod("OpenScreenshotFromCard", flags)!.Invoke(window, [firstCard])!;
+            window.UpdateLayout();
+            var overlayField = typeof(ControllerWindow).GetField("_viewerOverlay", flags)!;
+            var indexField = typeof(ControllerWindow).GetField("_viewerIndex", flags)!;
+            Check(opened && overlayField.GetValue(window) is not null && (int)indexField.GetValue(window)! == 0 && window.IsVisible,
                 "El visor abre la primera captura sin cerrar Console");
 
             typeof(ControllerWindow).GetMethod("Input", flags)!.Invoke(window, [ControllerAction.Right]);
-            Check((int)index.GetValue(navigation)! == 1, "El mando avanza a la captura siguiente");
+            Check((int)indexField.GetValue(window)! == 1, "El mando avanza a la captura siguiente");
             typeof(ControllerWindow).GetMethod("Input", flags)!.Invoke(window, [ControllerAction.Right]);
-            Check((int)index.GetValue(navigation)! == 1, "El mando queda dentro del límite de la galería");
-            typeof(ControllerWindow).GetMethod("Input", flags)!.Invoke(window, [ControllerAction.Menu]);
-            Check(typeof(ControllerWindow).GetField("_consoleGalleryViewer", flags)!.GetValue(window) is not null,
-                "La entrada de menú permanece capturada mientras el visor está abierto");
+            Check((int)indexField.GetValue(window)! == 1, "El mando queda dentro del límite de la galería");
 
             var keyInput = typeof(ControllerWindow).GetMethod("KeyInput", flags)!;
+            var swallowKey = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(window)!, 0, System.Windows.Input.Key.Tab)
+            { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent };
+            keyInput.Invoke(window, [window, swallowKey]);
+            Check(overlayField.GetValue(window) is not null && swallowKey.Handled,
+                "El visor captura las teclas ajenas mientras está abierto");
+
             var key = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
                 PresentationSource.FromVisual(window)!, 0, System.Windows.Input.Key.Left)
             { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent };
             keyInput.Invoke(window, [window, key]);
-            Check((int)index.GetValue(navigation)! == 0 && key.Handled,
+            Check((int)indexField.GetValue(window)! == 0 && key.Handled,
                 "La flecha izquierda del teclado vuelve a la captura anterior dentro del visor");
             typeof(ControllerWindow).GetMethod("Input", flags)!.Invoke(window, [ControllerAction.Back]);
             window.UpdateLayout();
-            Check(typeof(ControllerWindow).GetField("_consoleGalleryViewer", flags)!.GetValue(window) is null
-                && ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, opener),
+            Check(overlayField.GetValue(window) is null
+                && ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, firstCard),
                 "Atrás cierra el visor y devuelve el foco al control de apertura");
         }
         finally
@@ -1726,70 +1805,96 @@ internal static partial class Program
             app.Resources = (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(
             "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">"
                 + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
-            System.Threading.SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            using var library = new TemporaryLibrary();
-            library.Store.InitializeAsync().GetAwaiter().GetResult();
-            using var http = new System.Net.Http.HttpClient(new FakeHandler((_, _) => Json("{}")));
-            using var steam = new SteamWebApiClient(http);
-            vm = new LauncherLess.Desktop.ViewModels.MainViewModel(library.Store, new GameLaunchService(library.Store),
-                new SteamIntegrationService(library.Store, steam), new SteamCredentialStore(library.Store), library.DatabasePath);
-            window = new ControllerWindow(library.Store, vm, _ => { }, _ => { });
-            window.Show();
-
-            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-            var input = typeof(ControllerWindow).GetMethod("Input", flags)!;
-            FrameworkElement FindTagged(string tag) => ControllerDescendants(window).OfType<FrameworkElement>()
-                .First(element => Equals(element.Tag, tag));
-
-            stage = "open settings";
-            var go = typeof(ControllerWindow).GetMethod("Go", flags)!;
-            go.Invoke(window, ["Ajustes"]);
-            WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<FrameworkElement>()
-                .Any(element => Equals(element.Tag, "category-accessibility"))), TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
-            FindTagged("category-accessibility").Focus(); input.Invoke(window, [ControllerAction.Confirm]);
-            WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<FrameworkElement>()
-                .Any(element => Equals(element.Tag, "text-scale"))), TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
-            stage = "open selector";
-            FindTagged("text-scale").Focus(); input.Invoke(window, [ControllerAction.Confirm]);
-            WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
-                .Any(button => button.Tag is string tag && tag.StartsWith("selector-option-", StringComparison.Ordinal))), TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
-            window.UpdateLayout();
-            stage = "verify selector";
-            var selectedOption = (FrameworkElement)System.Windows.Input.Keyboard.FocusedElement!;
-            CheckFocusOutlineFitsScrollViewport(selectedOption, window, "opción de selector");
-            typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
-
-            stage = "open quick menu";
-            var render = typeof(ControllerWindow).GetMethod("Render", flags, null, Type.EmptyTypes, null)!;
-            var output = Path.Combine("artifacts", "controller-focus-outline"); Directory.CreateDirectory(output);
-            foreach (var size in new[] { (1280d, 720d), (1920d, 1080d) })
+            Exception? failure = null;
+            app.Startup += async (_, _) =>
             {
-                window.Width = size.Item1; window.Height = size.Item2; window.UpdateLayout();
-                render.Invoke(window, null);
-                typeof(ControllerWindow).GetMethod("QuickMenu", flags)!.Invoke(window, null);
-                window.UpdateLayout();
-                var menu = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
-                var scroll = ControllerDescendants(menu).OfType<System.Windows.Controls.ScrollViewer>().Single();
-                Check(scroll.Content is System.Windows.Controls.Border viewportContent && viewportContent.Padding == new Thickness(4),
-                    $"El menú rápido reserva 4 unidades en cada lado a {size.Item1}×{size.Item2}");
-
-                var buttons = ControllerDescendants(menu).OfType<System.Windows.Controls.Button>()
-                    .Where(button => button.Tag is string tag && tag.StartsWith("quick-menu:", StringComparison.Ordinal)
-                        && !tag.EndsWith(":back", StringComparison.Ordinal)).ToArray();
-                Check(buttons.Length == 10, $"Las diez filas del menú rápido son comprobables ({buttons.Length} encontradas)");
-                if (buttons.Length != 10) throw new InvalidOperationException("No se encontraron las diez filas del menú rápido.");
-                foreach (var index in new[] { 0, buttons.Length / 2, buttons.Length - 1 })
+                try
                 {
-                    buttons[index].Focus(); window.UpdateLayout();
-                    CheckFocusOutlineFitsScrollViewport(buttons[index], window, $"fila {index + 1} del menú rápido a {size.Item1}×{size.Item2}");
-                    var frame = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-                    frame.Render(window);
-                    var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(frame));
-                    using var file = File.Create(Path.Combine(output, $"menu-row-{size.Item1}-{index + 1}.png")); encoder.Save(file);
-                }
-                typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
-            }
+                    using var library = new TemporaryLibrary();
+                    await library.Store.InitializeAsync();
+                    await library.Store.SetPreferenceAsync(ConsoleAccessibilitySettings.EntryAnimationKey, "false");
+                    await library.Store.SetPreferenceAsync("controller.reducedMotion", "true");
+                    using var http = new System.Net.Http.HttpClient(new FakeHandler((_, _) => Json("{}")));
+                    using var steam = new SteamWebApiClient(http);
+                    vm = new LauncherLess.Desktop.ViewModels.MainViewModel(library.Store, new GameLaunchService(library.Store),
+                        new SteamIntegrationService(library.Store, steam), new SteamCredentialStore(library.Store), library.DatabasePath);
+                    await vm.LoadForStartupAsync(CancellationToken.None);
+                    vm.ApplyOffersFeed(new LauncherLess.Desktop.Services.Offers.OfferFeedSnapshot([], DateTimeOffset.UtcNow, false, "Fixture"));
+                    window = new ControllerWindow(library.Store, vm, _ => { }, _ => { }, playEntryAnimation: false) { SkipProfileSelector = true };
+                    window.Show();
 
+                    var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                    var input = typeof(ControllerWindow).GetMethod("Input", flags)!;
+                    FrameworkElement FindTagged(string tag) => ControllerDescendants(window).OfType<FrameworkElement>()
+                        .First(element => Equals(element.Tag, tag));
+
+                    stage = "await startup ready";
+                    await window.FirstHomeReady.WaitAsync(TimeSpan.FromSeconds(25));
+
+                    stage = "open settings";
+                    var go = typeof(ControllerWindow).GetMethod("Go", flags)!;
+                    go.Invoke(window, ["Ajustes"]);
+                    await WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<FrameworkElement>()
+                        .Any(element => Equals(element.Tag, "category-accessibility"))), TimeSpan.FromSeconds(10));
+                    FindTagged("category-accessibility").Focus(); input.Invoke(window, [ControllerAction.Confirm]);
+                    await WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<FrameworkElement>()
+                        .Any(element => Equals(element.Tag, "text-scale"))), TimeSpan.FromSeconds(10));
+                    stage = "open selector";
+                    FindTagged("text-scale").Focus(); input.Invoke(window, [ControllerAction.Confirm]);
+                    await WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<System.Windows.Controls.Button>()
+                        .Any(button => button.Tag is string tag && tag.StartsWith("selector-option-", StringComparison.Ordinal))), TimeSpan.FromSeconds(10));
+                    window.UpdateLayout();
+                    stage = "verify selector";
+                    var selectedOption = (FrameworkElement)(System.Windows.Input.Keyboard.FocusedElement
+                        ?? System.Windows.Input.FocusManager.GetFocusedElement(window))!;
+                    CheckFocusOutlineFitsScrollViewport(selectedOption, window, "opción de selector");
+                    typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
+
+                    stage = "open quick menu";
+                    var render = typeof(ControllerWindow).GetMethod("Render", flags, null, Type.EmptyTypes, null)!;
+                    var focusRoot = (FrameworkElement)typeof(ControllerWindow).GetField("_root", flags)!.GetValue(window)!;
+                    var output = Path.Combine(Path.GetTempPath(), "LauncherLess-controller-focus-outline-" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(output);
+                    try
+                    {
+                        foreach (var size in new[] { (1280d, 720d), (1920d, 1080d) })
+                        {
+                            window.Width = size.Item1; window.Height = size.Item2; window.UpdateLayout();
+                            render.Invoke(window, null);
+                            typeof(ControllerWindow).GetMethod("QuickMenu", flags)!.Invoke(window, null);
+                            window.UpdateLayout();
+                            var menu = (FrameworkElement)typeof(ControllerWindow).GetField("_modal", flags)!.GetValue(window)!;
+                            var buttons = ControllerDescendants(menu).OfType<System.Windows.Controls.Button>()
+                                .Where(button => button.Tag is string tag && tag.StartsWith("quick-menu-icon:", StringComparison.Ordinal)).ToArray();
+                            Check(buttons.Length == 7, $"Los siete iconos del menú rápido son comprobables ({buttons.Length} encontrados)");
+                            if (buttons.Length != 7) throw new InvalidOperationException("No se encontraron los siete iconos del menú rápido.");
+                            var rootBounds = new Rect(focusRoot.RenderSize);
+                            foreach (var index in new[] { 0, buttons.Length / 2, buttons.Length - 1 })
+                            {
+                                buttons[index].Focus(); window.UpdateLayout();
+                                var outline = buttons[index].TransformToAncestor(focusRoot).TransformBounds(new Rect(buttons[index].RenderSize));
+                                outline.Inflate(3, 3);
+                                Check(outline.Left >= -0.5 && outline.Top >= -0.5
+                                        && outline.Right <= rootBounds.Right + 0.5 && outline.Bottom <= rootBounds.Bottom + 0.5,
+                                    $"El botón {index + 1} del menú rápido cabe dentro de la ventana a {size.Item1}×{size.Item2}: outline={outline}, root={rootBounds}");
+                                var frame = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                                frame.Render(window);
+                                var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(frame));
+                                using var file = File.Create(Path.Combine(output, $"menu-row-{size.Item1}-{index + 1}.png")); encoder.Save(file);
+                            }
+                            typeof(ControllerWindow).GetMethod("Dismiss", flags)!.Invoke(window, null);
+                        }
+                    }
+                    finally
+                    {
+                        try { Directory.Delete(output, recursive: true); } catch { }
+                    }
+                }
+                catch (Exception error) { failure = error; }
+                finally { window?.Close(); vm?.Dispose(); window = null; vm = null; app.Shutdown(); }
+            };
+            app.Run();
+            if (failure is not null) throw failure;
             Console.WriteLine($"PASS: {_checks} controller focus outline checks");
             return 0;
         }

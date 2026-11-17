@@ -221,7 +221,7 @@ internal static partial class Program
             "La migración de encuadre asigna valores predeterminados a imágenes existentes");
     }
 
-    private static Task DowngradeAchievementsToV26Async(TemporaryLibrary library) => library.SqlAsync("""
+    internal const string DowngradeAchievementsToV26Sql = """
         DROP TABLE AchievementTitleBindings;
         DROP TABLE AchievementAccountTitles;
         DROP TABLE AchievementCatalogTitles;
@@ -264,7 +264,9 @@ internal static partial class Program
         DROP TABLE AchievementSyncStates_v27;
         ALTER TABLE ProviderAccounts DROP COLUMN ConnectionRevision;
         PRAGMA user_version=26;
-        """);
+        """;
+
+    private static Task DowngradeAchievementsToV26Async(TemporaryLibrary library) => library.SqlAsync(DowngradeAchievementsToV26Sql);
 
     private sealed class PausedMediaProvider : IGameMediaProvider
     {

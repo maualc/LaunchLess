@@ -20,7 +20,7 @@ internal static partial class Program
         await using (var removeLaterMediaSchema = connection.CreateCommand())
         {
             removeLaterMediaSchema.Transaction = transaction;
-            removeLaterMediaSchema.CommandText = "DROP TABLE GameSaveSettings; DROP TABLE GameSaveTargets; DROP TRIGGER TR_Games_ProfileState; DROP TABLE ProfileGameCollections; DROP TABLE ProfileCollections; DROP TABLE ProfileGameState; DROP TABLE ProfilePreferences; DROP INDEX IX_PlaySessions_Profile_Game_Started; ALTER TABLE PlaySessions DROP COLUMN ProfileId; DROP TABLE LocalProfiles; DELETE FROM Preferences WHERE Key IN ('profiles.active','profiles.chooseAtStartup'); DROP TABLE MediaWatchedFolders; DROP TABLE MediaCatalogExclusions; DROP TABLE GameMediaLinks; DROP TABLE MediaAssets; DROP TABLE MediaSourceBindings;";
+            removeLaterMediaSchema.CommandText = DowngradeAchievementsToV26Sql + "\nDROP TABLE GameSaveSettings; DROP TABLE GameSaveTargets; DROP TRIGGER TR_Games_ProfileState; DROP TABLE ProfileGameCollections; DROP TABLE ProfileCollections; DROP TABLE ProfileGameState; DROP TABLE ProfilePreferences; DROP INDEX IX_PlaySessions_Profile_Game_Started; ALTER TABLE PlaySessions DROP COLUMN ProfileId; DROP TABLE LocalProfiles; DELETE FROM Preferences WHERE Key IN ('profiles.active','profiles.chooseAtStartup'); DROP TABLE MediaWatchedFolders; DROP TABLE MediaCatalogExclusions; DROP TABLE GameMediaLinks; DROP TABLE MediaAssets; DROP TABLE MediaSourceBindings;";
             await removeLaterMediaSchema.ExecuteNonQueryAsync();
         }
         foreach (var table in new[] { "DownloadJobs", "ManagedInstallReceipts", "DownloadEngineProfiles" })

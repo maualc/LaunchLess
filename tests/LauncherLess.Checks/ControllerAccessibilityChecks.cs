@@ -41,7 +41,7 @@ internal static partial class Program
                 foreach (var cover in covers.Take(2))
                 {
                     cover.Focus();
-                    var title = home.Children.OfType<TextBlock>().First();
+                    var title = ControllerDescendants(home).OfType<TextBlock>().First();
                     var play = ControllerDescendants(home).OfType<Button>().Single(button => Equals(button.Tag, "console-play"));
                     Check(Math.Abs(title.FontSize - 42 * scale / 100d) < .001
                         && Math.Abs(play.FontSize - 22 * scale / 100d) < .001,

@@ -47,8 +47,10 @@ internal static partial class Program
             Check(cropped.PixelWidth == 5 && cropped.PixelHeight == 4, "El logo descarta los márgenes transparentes al mostrarse");
             var gamesField = typeof(ControllerWindow).GetField("_games", flags)!;
             await WaitUntilAsync(() => Task.FromResult(((IEnumerable<Game>)gamesField.GetValue(window)!).Any(game => game.Id == 1)), TimeSpan.FromSeconds(15));
-            // the row is only scheduled once Console has finished preparing and the loading screen is gone
-            await WaitUntilAsync(() => Task.FromResult(typeof(ControllerWindow).GetField("_loadingScreen", flags)!.GetValue(window) is null), TimeSpan.FromSeconds(30));
+            // the row is only scheduled once Console has finished preparing and the loading screen and entry animation are gone
+            var shell = (FrameworkElement)typeof(ControllerWindow).GetField("_shell", flags)!.GetValue(window)!;
+            await WaitUntilAsync(() => Task.FromResult(typeof(ControllerWindow).GetField("_loadingScreen", flags)!.GetValue(window) is null
+                && shell.IsVisible), TimeSpan.FromSeconds(30));
             var game =((IEnumerable<Game>)gamesField.GetValue(window)!).Single(item => item.Id == 1) with { MetadataLogoPath = path };
             typeof(ControllerWindow).GetMethod("PreviewGame", flags)!.Invoke(window, [game]);
             var strip = (ScrollViewer)typeof(ControllerWindow).GetField("_homeScreenshots", flags)!.GetValue(window)!;
@@ -65,7 +67,7 @@ internal static partial class Program
             var viewport = (ScrollViewer)typeof(ControllerWindow).GetField("_bodyScroll", flags)!.GetValue(window)!;
             var top = strip.TranslatePoint(new Point(0, 0), viewport).Y;
             Check(strip.ActualHeight > 0 && top + strip.ActualHeight / 2 <= viewport.ViewportHeight && top + strip.ActualHeight > 0,
-                "Al menos media fila de capturas queda visible en la pantalla de Inicio");
+                $"Al menos media fila de capturas queda visible en la pantalla de Inicio (top={top:0.0}, h={strip.ActualHeight:0.0}, vp={viewport.ViewportHeight:0.0}, win={window.ActualWidth:0}x{window.ActualHeight:0})");
             Check(requests == 0, "Las capturas guardadas se muestran sin acceder a la red cuando está desactivada");
             var next = ((IEnumerable<Game>)gamesField.GetValue(window)!).Single(item => item.Id == 2);
             typeof(ControllerWindow).GetMethod("PreviewGame", flags)!.Invoke(window, [next]);

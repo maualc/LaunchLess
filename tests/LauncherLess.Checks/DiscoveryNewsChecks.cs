@@ -153,7 +153,7 @@ internal static partial class Program
             await singleProfile.Store.InitializeAsync();
             await singleProfile.Store.SaveGameAsync(new("Legacy single profile", "Windows", SessionFixtureExecutable, "", AppContext.BaseDirectory, null, "", ""));
             var game = (await singleProfile.Store.GetGamesAsync("Legacy single profile", "all", LibraryStore.AllCollectionsId)).Single();
-            await singleProfile.SqlAsync($"INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,EndedAtUtc,DurationSeconds,State,StableId) VALUES({game.Id},{game.Copies.Single().Id},'2020-01-01T00:00:00Z','2020-01-01T00:02:00Z',120,'Finished','migration-unattributed'); DROP TABLE GameSaveSettings; DROP TABLE GameSaveTargets; PRAGMA user_version=24;");
+            await singleProfile.SqlAsync(DowngradeAchievementsToV26Sql + $"\nINSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,EndedAtUtc,DurationSeconds,State,StableId) VALUES({game.Id},{game.Copies.Single().Id},'2020-01-01T00:00:00Z','2020-01-01T00:02:00Z',120,'Finished','migration-unattributed'); DROP TABLE GameSaveSettings; DROP TABLE GameSaveTargets; PRAGMA user_version=24;");
             await DatabaseMigrations.ApplyAsync(singleProfile.Store.DatabasePath, MigrationConnectionString(singleProfile.Store.DatabasePath));
             var profile = await singleProfile.Store.GetProfileAsync();
             Check(await singleProfile.ScalarAsync("SELECT COUNT(*) FROM PlaySessions WHERE StableId='migration-unattributed' AND ProfileId IS NOT NULL;") == 1
@@ -167,7 +167,7 @@ internal static partial class Program
             await multipleProfiles.Store.SaveGameAsync(new("Legacy multi profile", "Windows", SessionFixtureExecutable, "", AppContext.BaseDirectory, null, "", ""));
             var game = (await multipleProfiles.Store.GetGamesAsync("Legacy multi profile", "all", LibraryStore.AllCollectionsId)).Single();
             await multipleProfiles.Store.CreateLocalProfileAsync("Other profile");
-            await multipleProfiles.SqlAsync($"INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,EndedAtUtc,DurationSeconds,State,StableId) VALUES({game.Id},{game.Copies.Single().Id},'2020-01-01T00:00:00Z','2020-01-01T00:02:00Z',120,'Finished','migration-ambiguous'); DROP TABLE GameSaveSettings; DROP TABLE GameSaveTargets; PRAGMA user_version=24;");
+            await multipleProfiles.SqlAsync(DowngradeAchievementsToV26Sql + $"\nINSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,EndedAtUtc,DurationSeconds,State,StableId) VALUES({game.Id},{game.Copies.Single().Id},'2020-01-01T00:00:00Z','2020-01-01T00:02:00Z',120,'Finished','migration-ambiguous'); DROP TABLE GameSaveSettings; DROP TABLE GameSaveTargets; PRAGMA user_version=24;");
             await DatabaseMigrations.ApplyAsync(multipleProfiles.Store.DatabasePath, MigrationConnectionString(multipleProfiles.Store.DatabasePath));
             Check(await multipleProfiles.ScalarAsync("SELECT COUNT(*) FROM PlaySessions WHERE StableId='migration-ambiguous' AND ProfileId IS NULL;") == 1
                 && (await multipleProfiles.Store.GetProfileAsync()).LocalSessionSeconds == 0,

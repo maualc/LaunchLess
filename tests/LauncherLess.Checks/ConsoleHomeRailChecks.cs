@@ -59,7 +59,7 @@ internal static partial class Program
             var profile = ControllerDescendants(window).OfType<Button>()
                 .First(button => (button.Tag as string)?.StartsWith("quick-profile-card:") == true);
             await (Task)typeof(ControllerWindow).GetMethod("EnterConsoleProfileAsync", HomeRailFlags)!
-                .Invoke(window, [(profile.Tag as string)!["quick-profile-card:".Length..]])!;
+                .Invoke(window, [(profile.Tag as string)!["quick-profile-card:".Length..], false])!;
             await WaitUntilAsync(() => Task.FromResult(HomeRailField<object?>(window, "_loadingScreen") is null
                 && HomeRailField<List<Button>>(window, "_covers").Count >= 5), TimeSpan.FromSeconds(30));
             await Task.Delay(1200);
@@ -140,7 +140,7 @@ internal static partial class Program
                 && Math.Abs(HomeRailField<StackPanel>(window, "_body").Margin.Bottom - (fadeBrush.EndPoint.Y - fadeBrush.StartPoint.Y)) < .01,
                 "El pie de Inicio se difumina contra el borde inferior de la página, con la barra de juegos a la vista o no, y deja margen para llegar hasta él");
 
-            card.Focus();
+            var focusedOk = card.Focus();
             // The page only travels one way while the rail goes. A delayed animation used to paint the end of the glide first
             // and snap back to the start, which looked like a flicker.
             var hiding = await SampleHomeStripAsync(strip, lowerShift, stripShift, 450);

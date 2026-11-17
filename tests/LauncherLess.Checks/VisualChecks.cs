@@ -35,6 +35,7 @@ internal static partial class Program
             INSERT INTO Collections(Id,Name) VALUES(1,'A, B');
             INSERT INTO GameCollections(GameId,CollectionId) VALUES(1,1);
             UPDATE Games SET IsFavorite=1 WHERE Id IN (1,2);
+            UPDATE ProfileGameState SET IsFavorite=1 WHERE GameId IN (1,2);
             INSERT INTO GameCopies(GameId,Store,ExternalId,LaunchTarget,LastPlayedAtUtc) VALUES
               (1,'Epic','test-epic-1','','2026-10-26T12:00:00Z'),
               (2,'Epic','test-epic-2','','2026-10-26T11:00:00Z'),
@@ -55,6 +56,7 @@ internal static partial class Program
         var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
         app.Resources = (ResourceDictionary)XamlReader.Parse("<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">" + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
         var result = 0;
+        var hadArtifacts = Directory.Exists("artifacts");
         app.Startup += async (_, _) =>
         {
             try
@@ -83,6 +85,7 @@ internal static partial class Program
                 }
                 var tabs = FindTabs(window) ?? throw new Exception("No se encontró Logros");
                 await VerifyLibraryPresentationUiAsync(window, vm, library, tabs);
+                tabs = FindTabs(window) ?? tabs;
                 tabs.SelectedItem = tabs.Items.OfType<System.Windows.Controls.TabItem>().Single(item => Equals(item.Header, "Logros") || Equals(item.Header, "Achievements"));
                 Directory.CreateDirectory("artifacts/achievement-ui");
                 foreach (var size in new[] { (1080, 700), (1440, 900) })
@@ -131,7 +134,10 @@ internal static partial class Program
             catch (Exception exception) { Console.WriteLine(exception); result = 1; }
             finally { app.Shutdown(); }
         };
-        app.Run(); return result;
+        app.Run();
+        if (!hadArtifacts && Directory.Exists("artifacts"))
+            try { Directory.Delete("artifacts", true); } catch { }
+        return result;
     }
 
     private static int RenderEpicUi()

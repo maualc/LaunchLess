@@ -90,6 +90,7 @@ internal static partial class Program
             ShowInTaskbar = false
         };
         spanish.Show();
+        string? previewPath = null;
         try
         {
             await WaitForUiAsync(() => spanish.IsLoaded
@@ -129,7 +130,7 @@ internal static partial class Program
                 return bounds.Top >= 0 && bounds.Bottom <= spanish.ActualHeight - 8;
             }), "Backup and restore actions remain fully inside the minimum-size window with enlarged text");
 
-            var previewPath = Path.Combine(Path.GetTempPath(), "LauncherLess-GameSave-UI-" + Guid.NewGuid().ToString("N") + ".png");
+            previewPath = Path.Combine(Path.GetTempPath(), "LauncherLess-GameSave-UI-" + Guid.NewGuid().ToString("N") + ".png");
             var bitmap = new RenderTargetBitmap((int)Math.Ceiling(spanish.ActualWidth),
                 (int)Math.Ceiling(spanish.ActualHeight), 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(spanish);
@@ -140,7 +141,11 @@ internal static partial class Program
             Check(bitmap.PixelWidth >= 690 && bitmap.PixelHeight >= 540,
                 "The minimum-size save manager renders a complete desktop preview");
         }
-        finally { spanish.Close(); }
+        finally
+        {
+            spanish.Close();
+            if (previewPath is not null) { try { File.Delete(previewPath); } catch { } }
+        }
 
         LocalizationService.SetLanguage("en");
         var english = new GameSaveManagerWindow(desktopOwner, library.Store, snapshots, ludusavi, game, () => false)
@@ -151,6 +156,7 @@ internal static partial class Program
             ShowInTaskbar = false
         };
         english.Show();
+        string? englishPreviewPath = null;
         try
         {
             await WaitForUiAsync(() => english.IsLoaded
@@ -166,7 +172,7 @@ internal static partial class Program
                 "The English save manager localizes its window and accessibility labels");
             Check(englishLists[1].ActualHeight >= 170,
                 "The snapshot list expands to use available space in the normal-size window");
-            var englishPreviewPath = Path.Combine(Path.GetTempPath(), "LauncherLess-GameSave-UI-Normal-"
+            englishPreviewPath = Path.Combine(Path.GetTempPath(), "LauncherLess-GameSave-UI-Normal-"
                 + Guid.NewGuid().ToString("N") + ".png");
             var englishBitmap = new RenderTargetBitmap((int)Math.Ceiling(english.ActualWidth),
                 (int)Math.Ceiling(english.ActualHeight), 96, 96, PixelFormats.Pbgra32);
@@ -180,6 +186,7 @@ internal static partial class Program
         {
             english.Close();
             desktopOwner.Close();
+            if (englishPreviewPath is not null) { try { File.Delete(englishPreviewPath); } catch { } }
         }
 
         LocalizationService.SetLanguage("es-ES");
@@ -188,38 +195,49 @@ internal static partial class Program
 
     private static async Task RunGameSaveConsoleUiCheckAsync(TemporaryLibrary library, LauncherLess.Desktop.Models.Game game)
     {
+        await library.Store.SetPreferenceAsync("controller.reducedMotion", "true");
         using var steamHttp = new HttpClient(new FakeHandler((_, _) => Json("{}")));
         using var steamApi = new SteamWebApiClient(steamHttp);
         var vm = new MainViewModel(library.Store, new GameLaunchService(library.Store),
             new SteamIntegrationService(library.Store, steamApi), new SteamCredentialStore(library.Store), library.DatabasePath);
-        var console = new ControllerWindow(library.Store, vm, _ => { }, _ => {})
+        await vm.LoadForStartupAsync(CancellationToken.None);
+        vm.ApplyOffersFeed(new LauncherLess.Desktop.Services.Offers.OfferFeedSnapshot([], DateTimeOffset.UtcNow, false, "Fixture"));
+        var console = new ControllerWindow(library.Store, vm, _ => { }, _ => {},
+            offersMediaHandler: new FakeHandler((_, _) => new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable)),
+            playEntryAnimation: false)
         {
+            SkipProfileSelector = true,
             Width = 1280,
             Height = 720,
-            Left = 40,
-            Top = 40,
+            Left = -10000,
+            Top = -10000,
             ShowActivated = true,
             ShowInTaskbar = false
         };
+        string? consolePreviewPath = null;
         try
         {
             console.Show();
-            await WaitForUiAsync(() => console.IsLoaded, TimeSpan.FromSeconds(10));
+            await console.FirstHomeReady.WaitAsync(TimeSpan.FromSeconds(20));
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
             await (Task)typeof(ControllerWindow).GetMethod("GoCoreAsync", flags)!.Invoke(console, ["Biblioteca", false])!;
-            typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(console, game);
-            typeof(ControllerWindow).GetMethods(flags).Single(method => method.Name == "Render" && method.GetParameters().Length == 0)
-                .Invoke(console, null);
+            typeof(ControllerWindow).GetMethod("OpenGameDetails", flags)!.Invoke(console, [game]);
             await WaitForUiAsync(() => VisualDescendants<Button>(console).Any(button =>
-                Equals(button.Content, LocalizationService.TranslateKey("GameSavesLabel"))), TimeSpan.FromSeconds(10));
+                Equals(button.Tag, "console-game-options")), TimeSpan.FromSeconds(10));
+            console.UpdateLayout();
+
+            var input = typeof(ControllerWindow).GetMethod("Input", flags)!;
+            input.Invoke(console, [ControllerAction.Menu]);
+            await WaitForUiAsync(() => VisualDescendants<Button>(console).Any(button =>
+                Equals(button.Tag, "game-option-saves")), TimeSpan.FromSeconds(10));
             console.UpdateLayout();
             var saveButton = VisualDescendants<Button>(console).Single(button =>
-                Equals(button.Content, LocalizationService.TranslateKey("GameSavesLabel")));
+                Equals(button.Tag, "game-option-saves"));
             Check(saveButton.IsVisible && saveButton.ActualWidth > 0 && saveButton.MinHeight >= 56
                 && AutomationProperties.GetName(saveButton) == "Guardados",
-                "Console exposes save management as a Spanish-named detail action with a large focus target");
+                "Console exposes save management as a Spanish-named detail option with a large focus target");
 
-            var consolePreviewPath = Path.Combine(Path.GetTempPath(), "LauncherLess-Console-GameSave-UI-"
+            consolePreviewPath = Path.Combine(Path.GetTempPath(), "LauncherLess-Console-GameSave-UI-"
                 + Guid.NewGuid().ToString("N") + ".png");
             var consoleBitmap = new RenderTargetBitmap((int)Math.Ceiling(console.ActualWidth),
                 (int)Math.Ceiling(console.ActualHeight), 96, 96, PixelFormats.Pbgra32);
@@ -229,7 +247,6 @@ internal static partial class Program
             await using (var output = File.Create(consolePreviewPath)) consoleEncoder.Save(output);
             Console.WriteLine("CONSOLE PREVIEW: " + consolePreviewPath);
 
-            var input = typeof(ControllerWindow).GetMethod("Input", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
             var managerOpened = false;
             var consolePaletteInherited = false;
             Exception? inputError = null;
@@ -257,8 +274,11 @@ internal static partial class Program
             };
             backTimer.Start();
             console.Activate();
+            saveButton.Focus();
             Keyboard.Focus(saveButton);
             input.Invoke(console, [ControllerAction.Confirm]);
+            await WaitForUiAsync(() => typeof(ControllerWindow).GetField("_gameSaveWindow", flags)!.GetValue(console) is null && managerOpened,
+                TimeSpan.FromSeconds(10));
             backTimer.Stop();
             Check(managerOpened && inputError is null && console.IsVisible,
                 "The Console detail action opens save management and controller Back closes the modal");
@@ -270,6 +290,7 @@ internal static partial class Program
         {
             console.Close();
             vm.Dispose();
+            if (consolePreviewPath is not null) { try { File.Delete(consolePreviewPath); } catch { } }
         }
     }
 
@@ -293,10 +314,13 @@ internal static partial class Program
             INSERT INTO AchievementSyncStates(ProviderAccountId,CatalogId,ProgressReadState) VALUES(1,1,'Current');
             """);
         game = (await library.Store.GetGamesAsync("Trailer UI fixture", "all", LibraryStore.AllCollectionsId)).Single();
+        await library.Store.SetPreferenceAsync("controller.reducedMotion", "true");
         using var steamHttp = new HttpClient(new FakeHandler((_, _) => Json("{}")));
         using var steamApi = new SteamWebApiClient(steamHttp);
         var vm = new MainViewModel(library.Store, new GameLaunchService(library.Store),
             new SteamIntegrationService(library.Store, steamApi), new SteamCredentialStore(library.Store), library.DatabasePath);
+        await vm.LoadForStartupAsync(CancellationToken.None);
+        vm.ApplyOffersFeed(new LauncherLess.Desktop.Services.Offers.OfferFeedSnapshot([], DateTimeOffset.UtcNow, false, "Fixture"));
         var trailerRequests = 0;
         using var trailerHttp = new HttpClient(new FakeHandler((_, _) =>
         {
@@ -306,32 +330,31 @@ internal static partial class Program
         using var trailerPlayback = new VideoPlaybackService();
         using var trailerService = new SteamTrailerPlaybackService(library.Store, vm.MediaPolicy, vm.MediaJobs,
             trailerPlayback, new SteamStoreTrailerProvider(trailerHttp));
-        var console = new ControllerWindow(library.Store, vm, _ => { }, _ => { }, steamTrailerPlayback: trailerService)
+        var console = new ControllerWindow(library.Store, vm, _ => { }, _ => { }, steamTrailerPlayback: trailerService,
+            offersMediaHandler: new FakeHandler((_, _) => new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable)),
+            playEntryAnimation: false)
         {
-            Width = 1280, Height = 720, ShowInTaskbar = false
+            SkipProfileSelector = true, Width = 1280, Height = 720, Left = -10000, Top = -10000, ShowInTaskbar = false
         };
         try
         {
             console.Show();
-            await WaitForUiAsync(() => console.IsLoaded, TimeSpan.FromSeconds(10));
+            await console.FirstHomeReady.WaitAsync(TimeSpan.FromSeconds(20));
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
             await (Task)typeof(ControllerWindow).GetMethod("GoCoreAsync", flags)!.Invoke(console, ["Biblioteca", false])!;
-            typeof(ControllerWindow).GetField("_detail", flags)!.SetValue(console, game);
-            typeof(ControllerWindow).GetMethods(flags).Single(method => method.Name == "Render" && method.GetParameters().Length == 0)
-                .Invoke(console, null);
+            typeof(ControllerWindow).GetMethod("OpenGameDetails", flags)!.Invoke(console, [game]);
             await WaitForUiAsync(() => VisualDescendants<Button>(console).Any(button =>
-                Equals(button.Content, LocalizationService.TranslateKey("GameSavesLabel"))), TimeSpan.FromSeconds(10));
+                Equals(button.Tag, "console-game-options")), TimeSpan.FromSeconds(10));
             console.UpdateLayout();
-            var save = VisualDescendants<Button>(console).Single(button => Equals(button.Content, LocalizationService.TranslateKey("GameSavesLabel")));
-            var favorite = VisualDescendants<CheckBox>(console).Single(item => Equals(item.Content, LocalizationService.Translate("Favorito")));
-            Check(ReferenceEquals(save.Parent, favorite.Parent) && save.Parent is Grid row
-                && row.ColumnDefinitions.Count == 2 && Math.Abs(save.ActualWidth - favorite.ActualWidth) < 1,
-                "Favorite and save management share equal columns in the game details");
+            var options = VisualDescendants<Button>(console).Single(button => Equals(button.Tag, "console-game-options"));
+            var favorite = VisualDescendants<Button>(console).Single(item => Equals(item.Tag, "console-home-favorite"));
+            Check(ReferenceEquals(options.Parent, favorite.Parent) && options.MinHeight >= 56 && favorite.Width == 58 && favorite.Height == 58,
+                "Game options and round favorite button share the hero actions row in the game details");
             var body = (Panel)typeof(ControllerWindow).GetField("_body", flags)!.GetValue(console)!;
             Check(!VisualDescendants<TextBlock>(body).Any(item => item.Text == LocalizationService.TranslateKey("YouTubeTrailerTitle")
                 || item.Text == LocalizationService.TranslateKey("MediaGalleryTab") || item.Text == LocalizationService.TranslateKey("SimilarGamesHeading")
                 || item.Text == LocalizationService.Translate("Actividad de este perfil")),
-                "Game details omit the YouTube, screenshot gallery, similar games and profile activity sections");
+                "Game details omit the desktop YouTube, screenshot gallery, similar games and profile activity headings");
             await WaitForUiAsync(() => VisualDescendants<TextBlock>(body).Any(item => item.Text == "First"), TimeSpan.FromSeconds(10));
             await Task.Delay(500);
             await CheckEmbeddedTrailerAsync(library, console);
@@ -366,31 +389,44 @@ internal static partial class Program
         var asset = CreateRuntimeAsset("preview", path);
         var playlist = VideoPlaybackMediaResolver.CreatePlaylist(asset, [asset], out _, out _);
         using var playback = new VideoPlaybackService();
-        var task = playback.PlayTrailerStreamAsync(playlist, console, preview: true, muted: true, CancellationToken.None);
-        await WaitForUiAsync(() => playback.ActiveWindow is not null, TimeSpan.FromSeconds(10));
-        var player = playback.ActiveWindow!;
-        await WaitForUiAsync(() => player.HasDisplayedFirstFrame || player.PlaybackState == VideoPlaybackState.Disposed,
-            TimeSpan.FromSeconds(30));
-        Check(player.HasDisplayedFirstFrame && !player.IsVisible && playback.IsTrailerPreviewActive,
-            "Console trailer preview renders its first frame without opening a player window");
-        var host = (Border)typeof(ControllerWindow).GetField("_detailTrailerHost", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(console)!;
-        Check(host.Child is not null && host.Child.IsVisible, "The trailer is placed below achievements in the game details");
-        var bounds = host.TransformToAncestor(console).TransformBounds(new Rect(new Point(), host.RenderSize));
-        Check(bounds.Bottom <= console.ActualHeight - 50, "The trailer fits below the achievement summary without scrolling");
-        var previewPath = Path.Combine(Path.GetTempPath(), "LauncherLess-Console-Trailer-" + Guid.NewGuid().ToString("N") + ".png");
-        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(console.ActualWidth),
-            (int)Math.Ceiling(console.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(console);
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        await using (var output = File.Create(previewPath)) encoder.Save(output);
-        Console.WriteLine("TRAILER PREVIEW: " + previewPath);
-        Check(!playback.HandleControllerAction(ControllerAction.Confirm),
-            "Background trailer preview does not intercept Console controls");
-        playback.StopTrailerStream(previewOnly: true);
-        await task;
-        Check(player.PlaybackState == VideoPlaybackState.Disposed && !playback.IsTrailerPreviewActive && host.Child is null,
-            "Stopping the background preview disposes the player and restores Console");
+        string? previewPath = null;
+        try
+        {
+            var task = playback.PlayTrailerStreamAsync(playlist, console, preview: true, muted: true, CancellationToken.None);
+            await WaitForUiAsync(() => playback.ActiveWindow is not null, TimeSpan.FromSeconds(10));
+            var player = playback.ActiveWindow!;
+            await WaitForUiAsync(() => player.HasDisplayedFirstFrame || player.PlaybackState == VideoPlaybackState.Disposed,
+                TimeSpan.FromSeconds(30));
+            Check(player.HasDisplayedFirstFrame && !player.IsVisible && playback.IsTrailerPreviewActive,
+                "Console trailer preview renders its first frame without opening a player window");
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var host = (Border)typeof(ControllerWindow).GetField("_detailTrailerHost", flags)!.GetValue(console)!;
+            typeof(ControllerWindow).GetField("_gameTrailerDelayElapsed", flags)!.SetValue(console, true);
+            typeof(ControllerWindow).GetMethod("NoteGameTrailerReady", flags)!.Invoke(console, [true]);
+            console.UpdateLayout();
+            Check(host.Child is not null && host.Child.IsVisible && host.Opacity == 1,
+                "The trailer replaces the hero identity slot in the game details");
+            var bounds = host.TransformToAncestor(console).TransformBounds(new Rect(new Point(), host.RenderSize));
+            Check(bounds.Bottom <= console.ActualHeight - 50, "The trailer fits inside the hero slot without scrolling");
+            previewPath = Path.Combine(Path.GetTempPath(), "LauncherLess-Console-Trailer-" + Guid.NewGuid().ToString("N") + ".png");
+            var bitmap = new RenderTargetBitmap((int)Math.Ceiling(console.ActualWidth),
+                (int)Math.Ceiling(console.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(console);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            await using (var output = File.Create(previewPath)) encoder.Save(output);
+            Console.WriteLine("TRAILER PREVIEW: " + previewPath);
+            Check(!playback.HandleControllerAction(ControllerAction.Confirm),
+                "Background trailer preview does not intercept Console controls");
+            playback.StopTrailerStream(previewOnly: true);
+            await task;
+            Check(player.PlaybackState == VideoPlaybackState.Disposed && !playback.IsTrailerPreviewActive && host.Child is null,
+                "Stopping the background preview disposes the player and restores Console");
+        }
+        finally
+        {
+            if (previewPath is not null) { try { File.Delete(previewPath); } catch { } }
+        }
     }
 
     private static async Task WaitForUiAsync(Func<bool> condition, TimeSpan timeout)

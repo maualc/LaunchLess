@@ -24,8 +24,8 @@ internal static partial class Program
             INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) SELECT Id,Id,'Equipo',CAST(Id AS TEXT),'' FROM Games;
             INSERT INTO Preferences(Key,Value) SELECT 'controller.override.Equipo.'||Id,'Full' FROM Games;
             WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<20000)
-            INSERT INTO PlaySessions(GameId,GameCopyId,StartedAtUtc,EndedAtUtc,DurationSeconds,State)
-            SELECT (x%1000)+1,(x%1000)+1,'2026-01-01T12:00:00+00:00','2026-01-01T13:00:00+00:00',3600,'Finished' FROM n;
+            INSERT INTO PlaySessions(GameId,GameCopyId,ProfileId,StartedAtUtc,EndedAtUtc,DurationSeconds,State)
+            SELECT (x%1000)+1,(x%1000)+1,(SELECT Id FROM LocalProfiles LIMIT 1),'2026-01-01T12:00:00+00:00','2026-01-01T13:00:00+00:00',3600,'Finished' FROM n;
             """);
         var controller = new ControllerLibraryService(library.Store);
         async Task Measure(string name, Func<Task> operation)
@@ -155,11 +155,14 @@ internal static partial class Program
                 using var consoleSteam = new SteamWebApiClient(consoleHttp);
                 var consoleViewModel = new MainViewModel(library.Store, new GameLaunchService(library.Store),
                     new SteamIntegrationService(library.Store, consoleSteam), new SteamCredentialStore(library.Store), library.DatabasePath);
+                await consoleViewModel.LoadForStartupAsync(CancellationToken.None);
+                consoleViewModel.ApplyOffersFeed(new LauncherLess.Desktop.Services.Offers.OfferFeedSnapshot([], DateTimeOffset.UtcNow, false, "Fixture"));
                 ControllerWindow? consoleWindow = null;
                 try
                 {
-                    consoleWindow = new ControllerWindow(library.Store, consoleViewModel, _ => { }, _ => { })
+                    consoleWindow = new ControllerWindow(library.Store, consoleViewModel, _ => { }, _ => { }, playEntryAnimation: false)
                     {
+                        SkipProfileSelector = true,
                         Width = 1920,
                         Height = 1080,
                         Left = -10000,
@@ -172,20 +175,25 @@ internal static partial class Program
                     var screenField = typeof(ControllerWindow).GetField("_screen", consoleFlags)!;
                     var gamesField = typeof(ControllerWindow).GetField("_games", consoleFlags)!;
                     var coversField = typeof(ControllerWindow).GetField("_covers", consoleFlags)!;
+                    var transitionPendingField = typeof(ControllerWindow).GetField("_screenTransitionPending", consoleFlags)!;
                     var go = typeof(ControllerWindow).GetMethod("Go", consoleFlags)!;
                     var pageSizeProperty = typeof(ControllerWindow).GetProperty("LibraryPageSize", consoleFlags)!;
                     var shellField = typeof(ControllerWindow).GetField("_shell", consoleFlags)!;
                     await WaitForPerformanceConditionAsync(() => ((FrameworkElement)shellField.GetValue(consoleWindow)!).Visibility == Visibility.Visible,
-                        TimeSpan.FromSeconds(15), "Console preferences loaded");
+                        TimeSpan.FromSeconds(25), "Console preferences loaded");
+                    await consoleWindow.FirstHomeReady.WaitAsync(TimeSpan.FromSeconds(25));
+                    await consoleWindow.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
 
                     var consoleLoadClock = Stopwatch.StartNew();
                     go.Invoke(consoleWindow, ["Biblioteca"]);
                     await WaitForPerformanceConditionAsync(() => ((System.Collections.ICollection)gamesField.GetValue(consoleWindow)!).Count == gameCount
                         && Equals(screenField.GetValue(consoleWindow), "Biblioteca")
+                        && !(bool)transitionPendingField.GetValue(consoleWindow)!
                         && ((System.Collections.ICollection)coversField.GetValue(consoleWindow)!).Count > 0,
                         TimeSpan.FromSeconds(15), "Console library content loaded");
                     await consoleWindow.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                     consoleWindow.UpdateLayout();
+                    await consoleWindow.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
                     consoleLoadClock.Stop();
 
                     var pageSize = (int)pageSizeProperty.GetValue(consoleWindow)!;
@@ -196,6 +204,9 @@ internal static partial class Program
                     {
                         var pageClock = Stopwatch.StartNew();
                         changePage.Invoke(consoleWindow, [1]);
+                        await WaitForPerformanceConditionAsync(() => !(bool)transitionPendingField.GetValue(consoleWindow)!
+                            && ((System.Collections.ICollection)coversField.GetValue(consoleWindow)!).Count > 0,
+                            TimeSpan.FromSeconds(5), $"Console library page {page}");
                         await consoleWindow.Dispatcher.InvokeAsync(() => consoleWindow.UpdateLayout(), DispatcherPriority.ApplicationIdle);
                         pageClock.Stop();
                         pageTimes.Add(pageClock.Elapsed.TotalMilliseconds);
@@ -211,7 +222,9 @@ internal static partial class Program
                     var consoleManagedBytes = GC.GetTotalMemory(forceFullCollection: false);
                     using var consoleProcess = Process.GetCurrentProcess();
                     consoleProcess.Refresh();
-                    Check(finalPageContainers is > 0 && finalPageContainers <= pageSize,
+                    var effectivePageSize = (int)pageSizeProperty.GetValue(consoleWindow)!;
+                    Check( Equals(screenField.GetValue(consoleWindow), "Biblioteca")
+                        && finalPageContainers is > 0 && finalPageContainers <= effectivePageSize,
                         $"Console materializa una sola página acotada de {gameCount} juegos");
                     Check(finalPageImages > 0,
                         $"Console mantiene imágenes visibles en la página actual de {gameCount} juegos");

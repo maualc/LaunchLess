@@ -82,10 +82,15 @@ internal static partial class Program
         var sessions = new StorefrontSessionManager(fixture.Store, webProfileRoot);
         var profile = "checks-" + Guid.NewGuid().ToString("N");
         await sessions.SelectProfileAsync("Steam", profile, default);
-        using var steam = new SteamWebApiClient(new HttpClient(new FakeHandler((_, _) => Json("{\"response\":{\"game_count\":0,\"games\":[]}}"))));
+        using var steam = new SteamWebApiClient(new HttpClient(new FakeHandler((request, _) =>
+            request.RequestUri?.AbsolutePath.Contains("GetFamilyGroupForUser", StringComparison.Ordinal) == true
+                ? Json("{\"response\":{\"is_not_member_of_any_group\":true}}")
+                : request.RequestUri?.AbsolutePath.Contains("GetParentalSettings", StringComparison.Ordinal) == true
+                    ? Json("{\"response\":{\"settings\":{\"is_enabled\":false}}}")
+                    : Json("{\"response\":{\"game_count\":0,\"games\":[]}}"))));
         using var epic = new EpicApiClient(new HttpClient(new FakeHandler((_, _) => throw new Exception("No se esperaba acceso Epic"))));
         var accounts = new StorefrontAccountService(steam, epic);
-        using var view = new StorefrontBrowserView(sessions);
+        using var view = new StorefrontBrowserView(sessions) { AllowInactiveWindowInput = true };
         var desktop = new Grid(); desktop.Children.Add(view);
         var window = new Window { Title = "LauncherLess · Tiendas (comprobaciones)", Content = desktop, Width = 1280, Height = 800 };
         window.SetResourceReference(Control.BackgroundProperty, "CanvasBrush"); window.SetResourceReference(Control.ForegroundProperty, "TextBrush");
@@ -372,15 +377,19 @@ internal static partial class Program
                 controller.Children.Add(view);
                 window.Show(); nativeControllerWindow.Close();
             }
-            var output = Path.Combine("artifacts", "storefront-ui"); Directory.CreateDirectory(output);
-            foreach (var (width, height, controllerMode, name) in new[] { (1280d, 800d, false, "desktop-dark"), (1280d, 720d, true, "controller-dark") })
+            var output = Path.Combine(Path.GetTempPath(), "LauncherLess.Checks", "storefront-ui-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(output);
+            try
             {
-                view.SetControllerMode(controllerMode); window.Width = width; window.Height = height;
-                window.UpdateLayout(); await Task.Delay(150);
-                var image = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(window);
-                var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(Path.Combine(output, name + ".png")); encoder.Save(file);
-                Check(host.ActualHeight > 250 && host.ActualWidth > 900, "La página mantiene espacio útil a " + name);
+                foreach (var (width, height, controllerMode, name) in new[] { (1280d, 800d, false, "desktop-dark"), (1280d, 720d, true, "controller-dark") })
+                {
+                    view.SetControllerMode(controllerMode); window.Width = width; window.Height = height;
+                    window.UpdateLayout(); await Task.Delay(150);
+                    var image = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); image.Render(window);
+                    var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(Path.Combine(output, name + ".png")); encoder.Save(file);
+                    Check(host.ActualHeight > 250 && host.ActualWidth > 900, "La página mantiene espacio útil a " + name);
+                }
             }
+            finally { try { Directory.Delete(output, recursive: true); } catch { } }
             var pageBefore = core.Source;
             await core.ExecuteScriptAsync("location.href='file:///C:/Windows/win.ini';"); await Task.Delay(100);
             Check(core.Source == pageBefore, "La navegación de archivos locales está bloqueada");

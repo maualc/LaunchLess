@@ -138,7 +138,7 @@ internal static partial class Program
             };
             opacity.AddValueChanged(shell, arrival);
             var enter = (Task)typeof(ControllerWindow).GetMethod("EnterConsoleProfileAsync", flags)!
-                .Invoke(window, [(profile.Tag as string)!["quick-profile-card:".Length..]])!;
+                .Invoke(window, [(profile.Tag as string)!["quick-profile-card:".Length..], false])!;
             await Task.Delay(350);
             CaptureConsole("profile-selected");
             await Task.Delay(550);
@@ -192,17 +192,26 @@ internal static partial class Program
             covers[0].Focus();
             await Task.Delay(150);
             typeof(ControllerWindow).GetMethod("Input", flags)!.Invoke(window, [ControllerAction.Right]);
-            await Task.Delay(35);
+            var scale = ((TransformGroup)covers[1].RenderTransform).Children.OfType<ScaleTransform>().Single();
+            await WaitUntilAsync(() =>
+            {
+                window.UpdateLayout();
+                return Task.FromResult(scale.ScaleX < 1.25);
+            }, TimeSpan.FromMilliseconds(500));
             window.UpdateLayout();
 
             Check(ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, covers[1]),
                 "Mover a la derecha enfoca la portada siguiente");
-            var scale = ((TransformGroup)covers[1].RenderTransform).Children.OfType<ScaleTransform>().Single();
             Check(scale.HasAnimatedProperties && scale.ScaleX is > 1 and < 1.25,
                 "La portada de destino se observa a mitad de la animación de selección");
             CheckFocusFrameMatches(covers[1], window, flags, "durante la ampliación");
 
-            await Task.Delay(160);
+            await WaitUntilAsync(() =>
+            {
+                window.UpdateLayout();
+                return Task.FromResult(Math.Abs(scale.ScaleX - 1.25) < .001
+                    && !(bool)typeof(ControllerWindow).GetField("_homeCoverFocusFollowActive", flags)!.GetValue(window)!);
+            }, TimeSpan.FromSeconds(2));
             window.UpdateLayout();
             Check(Math.Abs(scale.ScaleX - 1.25) < .001, "La portada alcanza su escala seleccionada");
             CheckFocusFrameMatches(covers[1], window, flags, "al terminar la ampliación");
@@ -228,7 +237,7 @@ internal static partial class Program
                 && titleSlot.Children.OfType<Image>().Single() is { Opacity: 1, HasAnimatedProperties: false },
                 "Volver a un juego muestra directamente el logotipo guardado");
             Check(titleSlot.HasAnimatedProperties, "El titulo preparado anima su entrada sin mostrar el texto de reserva");
-            await Task.Delay(300);
+            await WaitUntilAsync(() => Task.FromResult(!titleSlot.HasAnimatedProperties || titleSlot.Opacity == 1), TimeSpan.FromSeconds(2));
             Check(!titleSlot.HasAnimatedProperties || titleSlot.Opacity == 1,
                 "El titulo termina visible al acabar su animacion");
 
@@ -253,17 +262,17 @@ internal static partial class Program
             Check(!ReferenceEquals(stableTitle, info.Children[0]), "Solo el destino estable actualiza la informacion");
 
             typeof(ControllerWindow).GetField("_homeBackgroundMode", flags)!.SetValue(window, "game");
-            preview.Invoke(window, [gameWithLogo with { MetadataBackgroundPath = logoPath }]);
-            await Task.Delay(300);
             var background = (Image)typeof(ControllerWindow).GetField("_background", flags)!.GetValue(window)!;
+            preview.Invoke(window, [gameWithLogo with { MetadataBackgroundPath = logoPath }]);
+            await Task.Delay(400);
             var previousSource = background.Source;
             preview.Invoke(window, [games.Last() with { MetadataBackgroundPath = logoPath }]);
             var outgoing = (Image)typeof(ControllerWindow).GetField("_outgoingGameBackground", flags)!.GetValue(window)!;
-            await Task.Delay(35);
+            await WaitUntilAsync(() => Task.FromResult(background.Opacity < 1), TimeSpan.FromSeconds(1));
             Check(ReferenceEquals(outgoing.Source, previousSource) && outgoing.Visibility == Visibility.Visible
                 && background.HasAnimatedProperties && background.Opacity < 1,
                 $"El fondo anterior permanece durante el fundido del nuevo: previous={previousSource is not null}, outgoing={outgoing.Source is not null}, visible={outgoing.Visibility}, animated={background.HasAnimatedProperties}, opacity={background.Opacity}, same={ReferenceEquals(outgoing.Source, previousSource)}");
-            await Task.Delay(320);
+            await Task.Delay(340);
             Check(outgoing.Source is null && background.Opacity == 1,
                 "El fundido libera el fondo anterior y deja visible el nuevo");
             typeof(ControllerWindow).GetField("_reducedMotion", flags)!.SetValue(window, true);
@@ -301,18 +310,28 @@ internal static partial class Program
         System.Reflection.BindingFlags flags)
     {
         var navigation = (Dictionary<string, Button>)typeof(ControllerWindow).GetField("_navButtons", flags)!.GetValue(window)!;
+        var quickMenuButton = (Button)typeof(ControllerWindow).GetField("_quickMenuButton", flags)!.GetValue(window)!;
         var screen = typeof(ControllerWindow).GetField("_screen", flags)!;
         var scroll = (ScrollViewer)typeof(ControllerWindow).GetField("_bodyScroll", flags)!.GetValue(window)!;
         for (var round = 0; round < 3; round++)
         {
-            foreach (var destination in new[] { "Perfil", "Ajustes" })
+            foreach (var (destination, quickTag) in new[] { ("Perfil", "quick-menu-icon:QuickProfile"), ("Ajustes", "quick-menu-icon:QuickSettings") })
             {
                 var previousOffset = scroll.VerticalOffset;
-                Check(navigation[destination].Focus(), $"El botón {destination} recibe foco antes del clic");
+                Check(navigation["Inicio"].Focus(), "La barra superior recibe foco antes de abrir el menú rápido");
                 if (Equals(screen.GetValue(window), "Perfil"))
                     Check(Math.Abs(scroll.VerticalOffset - previousOffset) < .01,
                         "Enfocar la navegación superior no desplaza el contenido de Perfil");
-                navigation[destination].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                Check(quickMenuButton.Focus(), $"El botón Menú recibe foco antes de ir a {destination}");
+                quickMenuButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                await Task.Delay(80);
+                window.UpdateLayout();
+                var targetButton = ControllerDescendants(window).OfType<Button>()
+                    .Single(button => Equals(button.Tag, quickTag));
+                Check(targetButton.Focus(), $"El botón {destination} recibe foco en el menú rápido");
+                targetButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                await WaitUntilAsync(() => Task.FromResult(Equals(screen.GetValue(window), destination)
+                    && !(bool)typeof(ControllerWindow).GetField("_screenTransitionPending", flags)!.GetValue(window)!), TimeSpan.FromSeconds(5));
                 await Task.Delay(180);
                 window.UpdateLayout();
                 Check(Equals(screen.GetValue(window), destination) && window.IsVisible,

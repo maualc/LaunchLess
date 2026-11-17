@@ -215,7 +215,7 @@ internal static partial class Program
             var profile = ControllerDescendants(window).OfType<Button>()
                 .First(button => (button.Tag as string)?.StartsWith("quick-profile-card:") == true);
             await (Task)typeof(ControllerWindow).GetMethod("EnterConsoleProfileAsync", HomeRailFlags)!
-                .Invoke(window, [(profile.Tag as string)!["quick-profile-card:".Length..]])!;
+                .Invoke(window, [(profile.Tag as string)!["quick-profile-card:".Length..], false])!;
             await WaitUntilAsync(() => Task.FromResult(HomeRailField<object?>(window, "_loadingScreen") is null), TimeSpan.FromSeconds(30));
             await Task.Delay(800);
             // The section is prepared while Console loads: its catalog is read, and the first offers have their logos and screenshots.

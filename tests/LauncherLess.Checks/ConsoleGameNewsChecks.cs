@@ -87,7 +87,7 @@ internal static partial class Program
             await WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<Button>()
                 .Any(button => (button.Tag as string)?.StartsWith("quick-profile-card:") == true)), TimeSpan.FromSeconds(30));
             var profile = ControllerDescendants(window).OfType<Button>().First(button => (button.Tag as string)?.StartsWith("quick-profile-card:") == true);
-            await (Task)typeof(ControllerWindow).GetMethod("EnterConsoleProfileAsync", GameNewsUiFlags)!.Invoke(window, [(profile.Tag as string)!["quick-profile-card:".Length..]])!;
+            await (Task)typeof(ControllerWindow).GetMethod("EnterConsoleProfileAsync", GameNewsUiFlags)!.Invoke(window, [(profile.Tag as string)!["quick-profile-card:".Length..], false])!;
             await WaitUntilAsync(() => Task.FromResult(HomeRailField<object?>(window, "_loadingScreen") is null
                 && HomeRailField<List<Button>>(window, "_covers").Count >= 2), TimeSpan.FromSeconds(30));
             await Task.Delay(1000);
