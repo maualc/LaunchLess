@@ -611,7 +611,7 @@ internal static partial class Program
         var upcomingEnd = now.AddDays(10).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
         var epicPromotionsJson = $$$$$"""
             {"data":{"Catalog":{"searchStore":{"elements":[
-              {"id":"current-id","namespace":"current-ns","title":"Current Free Game","productSlug":"current-free","price":{"totalPrice":{"discountPrice":0,"originalPrice":1999,"currencyCode":"EUR","currencyInfo":{"decimals":2}}},"keyImages":[{"type":"OfferImageTall","url":"https://cdn1.epicgames.com/offer/current.jpg"}],"promotions":{"promotionalOffers":[{"promotionalOffers":[{"startDate":"{{{{{currentStart}}}}}","endDate":"{{{{{currentEnd}}}}}","discountSetting":{"discountType":"PERCENTAGE","discountPercentage":0}}]}]}},
+              {"id":"current-id","namespace":"current-ns","title":"Current Free Game","productSlug":"current-free","price":{"totalPrice":{"discountPrice":0,"originalPrice":1999,"currencyCode":"EUR","currencyInfo":{"decimals":2}}},"keyImages":[{"type":"OfferImageTall","url":"https://cdn1.epicgames.com/offer/current.jpg"},{"type":"OfferImageWide","url":"https://cdn1.epicgames.com/offer/current-wide.jpg"}],"promotions":{"promotionalOffers":[{"promotionalOffers":[{"startDate":"{{{{{currentStart}}}}}","endDate":"{{{{{currentEnd}}}}}","discountSetting":{"discountType":"PERCENTAGE","discountPercentage":0}}]}]}},
               {"id":"upcoming-id","namespace":"upcoming-ns","title":"Upcoming Free Game","productSlug":"upcoming-free","price":{"totalPrice":{"discountPrice":1299,"originalPrice":1299,"currencyCode":"EUR","currencyInfo":{"decimals":2}}},"keyImages":[],"promotions":{"upcomingPromotionalOffers":[{"promotionalOffers":[{"startDate":"{{{{{upcomingStart}}}}}","endDate":"{{{{{upcomingEnd}}}}}","discountSetting":{"discountType":"PERCENTAGE","discountPercentage":0}}]}]}},
               {"id":"f2p-id","namespace":"f2p-ns","title":"Permanent Free Game","productSlug":"permanent-free","price":{"totalPrice":{"discountPrice":0,"originalPrice":0,"currencyCode":"EUR","currencyInfo":{"decimals":2}}},"promotions":{"upcomingPromotionalOffers":[{"promotionalOffers":[{"startDate":"{{{{{upcomingStart}}}}}","endDate":"{{{{{upcomingEnd}}}}}","discountSetting":{"discountType":"PERCENTAGE","discountPercentage":0}}]}]}},
               {"id":"partial-id","namespace":"partial-ns","title":"Not Fully Free","productSlug":"partial-free","price":{"totalPrice":{"discountPrice":0,"originalPrice":1999,"currencyCode":"EUR","currencyInfo":{"decimals":2}}},"promotions":{"promotionalOffers":[{"promotionalOffers":[{"startDate":"{{{{{currentStart}}}}}","endDate":"{{{{{currentEnd}}}}}","discountSetting":{"discountType":"PERCENTAGE","discountPercentage":50}}]}]}}
@@ -628,6 +628,10 @@ internal static partial class Program
         Check(currentEpicOffer.EffectivePromotionMode == OfferPromotionMode.TemporaryGiveaway
             && currentEpicOffer.AccessType == OfferAccessType.StoreClaim && currentEpicOffer.EndsAtUtc.HasValue,
             "Epic identifica los regalos temporales y sus fechas de disponibilidad");
+        Check(currentEpicOffer.ImageUrl == "https://cdn1.epicgames.com/offer/current.jpg"
+            && currentEpicOffer.HeroImageUrl == "https://cdn1.epicgames.com/offer/current-wide.jpg"
+            && upcomingOffer.HeroImageUrl is null,
+            "Un juego gratis de Epic guarda su imagen horizontal para rellenar la tarjeta, además de la carátula vertical");
         using (var epicFreeProvider = new EpicPromotionsOffersProvider(new HttpClient(new OfferFakeHandler((request, _) =>
         {
             Check(request.RequestUri!.Query.Contains("country=ES") && request.RequestUri.Query.Contains("locale=es-ES"),

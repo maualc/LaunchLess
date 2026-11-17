@@ -159,7 +159,9 @@ public static class EpicOfferParsing
                 ActivationPlatform: "Epic Games Store",
                 StoreProductType: "catalogItem",
                 StoreProductId: id,
-                PromotionMode: OfferPromotionMode.TemporaryGiveaway));
+                PromotionMode: OfferPromotionMode.TemporaryGiveaway,
+                // the wide art fills the card's picture; without it only the small portrait cover is left to show
+                HeroImageUrl: ReadWideImageUrl(element)?.AbsoluteUri));
         }
 
         var unique = offers.GroupBy(offer => offer.StableKey, StringComparer.OrdinalIgnoreCase)

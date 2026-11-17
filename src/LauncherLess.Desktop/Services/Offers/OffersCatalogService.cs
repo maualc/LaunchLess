@@ -312,7 +312,7 @@ public sealed class OffersCatalogService : IDisposable
         "HumbleCatalog" => $"humble-catalog:{country}",
         "SteamStore" => $"steam-store:v1:{country}",
         "EpicStore" => $"epic-store:v1:{country}",
-        "EpicPromotions" => $"epic-promotions:v1:{country}",
+        "EpicPromotions" => $"epic-promotions:v2:{country}",
         "XboxStore" => $"xbox-store:v1:{country}",
         "XboxGamePass" => $"xbox-gamepass:v1:{country}",
         "PlayStationStore" => $"playstation-store:v1:{country}",
