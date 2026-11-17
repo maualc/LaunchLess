@@ -84,7 +84,7 @@ public sealed partial class ControllerWindow
         _homeMoreButton = null;
         _homeFavoriteButton = null;
         _homeAchievementButton = null;
-        var baseLogoHeight = Height < 900 ? 66 : Math.Clamp(Height * .12, 70, 130);
+        var baseLogoHeight = Height < 820 ? 54 : Height < 900 ? 66 : Math.Clamp(Height * .12, 70, 130);
         // The title picture is larger than the size the layout was drawn for (HomeTitleScale). It stays anchored at the bottom left, so it grows
         // upwards and to the right and what is under it does not move.
         var logoHeight = baseLogoHeight * HomeTitleScale;
@@ -600,7 +600,7 @@ public sealed partial class ControllerWindow
         await RunPrimaryActionAsync(game, copy);
     }
 
-    private StackPanel CreateAchievementSummary(Game game, bool fromHome)
+    private StackPanel CreateAchievementSummary(Game game, bool fromHome, Action<bool>? onVisibilityResolved = null)
     {
         var summaryHeight = fromHome ? (Height < 900 ? 80 : 100) : 96;
         var panel = new StackPanel { Margin = new Thickness(0, 18, 0, 4), MaxWidth = fromHome ? 620 : double.PositiveInfinity, MinHeight = summaryHeight,
@@ -609,6 +609,7 @@ public sealed partial class ControllerWindow
         if (achievementCopies.Length == 0)
         {
             panel.Visibility = Visibility.Hidden;
+            onVisibilityResolved?.Invoke(false);
             return panel;
         }
         var selector = new ComboBox
@@ -679,7 +680,7 @@ public sealed partial class ControllerWindow
                 await LoadAchievementSummaryAsync(game, copy, panel, card, count, progress, tiers, highlights, !fromHome, fromHome,
                     () => request == selectionGeneration && generation == _achievementSummaryGeneration && (fromHome
                         ? _screen == "Inicio" && _detail is null && _focusedGame == gameId
-                        : _detail?.Id == gameId), cancellationToken);
+                        : _detail?.Id == gameId), onVisibilityResolved, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         }
@@ -713,7 +714,7 @@ public sealed partial class ControllerWindow
 
     private async Task LoadAchievementSummaryAsync(Game game, GameCopy copy, StackPanel panel, Button card, TextBlock count,
         ProgressBar progress, TextBlock tiers, StackPanel highlights, bool includeHighlights, bool fromHome,
-        Func<bool> isCurrent, CancellationToken cancellationToken)
+        Func<bool> isCurrent, Action<bool>? onVisibilityResolved, CancellationToken cancellationToken)
     {
         var view = await Task.Run(() => _vm.AchievementReads.GetCopyViewAsync(copy.Id, ct: cancellationToken), cancellationToken);
         if (_closed || cancellationToken.IsCancellationRequested || !isCurrent()) return;
@@ -728,12 +729,14 @@ public sealed partial class ControllerWindow
             count.Text = string.Empty;
             card.Visibility = Visibility.Hidden;
             panel.Visibility = Visibility.Visible;
+            onVisibilityResolved?.Invoke(false);
             return;
         }
 
         panel.Visibility = Visibility.Visible;
         card.Visibility = Visibility.Visible;
         count.Visibility = Visibility.Visible;
+        onVisibilityResolved?.Invoke(true);
         var unlocked = verified.Count(item => item.IsUnlocked);
         var known = verified.Count(item => item.State != AchievementState.Unknown);
         var complete = view.CatalogComplete && view.ProgressComplete && verified.Length == view.Achievements.Count

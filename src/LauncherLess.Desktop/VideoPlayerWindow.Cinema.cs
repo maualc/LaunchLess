@@ -108,7 +108,7 @@ public sealed partial class VideoPlayerWindow
             Background = new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(225, 0, 0, 0), 90)
         });
 
-        StyleIcon(_close, iconStyle, 52, Icon(30, 2.4, ("M15,5 L8,12 L15,19", false)));
+        StyleIcon(_close, iconStyle, 52, CreateCinemaIcon(30, 2.4, ("M15,5 L8,12 L15,19", false)));
         _close.HorizontalAlignment = HorizontalAlignment.Left;
         _close.VerticalAlignment = VerticalAlignment.Top;
         _close.Margin = new Thickness(18, 14, 0, 0);
@@ -138,11 +138,11 @@ public sealed partial class VideoPlayerWindow
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var transport = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-        StyleIcon(_previous, iconStyle, 52, Icon(28, 2, ("M6.5,5.5 V18.5", false), ("M18,5.5 V18.5 L8,12 Z", true)));
+        StyleIcon(_previous, iconStyle, 52, CreateCinemaIcon(28, 2, ("M6.5,5.5 V18.5", false), ("M18,5.5 V18.5 L8,12 Z", true)));
         StyleIcon(_seekBack, iconStyle, 56, SkipIcon(forward: false));
         StyleIcon(_playPause, iconStyle, 64, null);
         StyleIcon(_seekForward, iconStyle, 56, SkipIcon(forward: true));
-        StyleIcon(_next, iconStyle, 52, Icon(28, 2, ("M17.5,5.5 V18.5", false), ("M6,5.5 V18.5 L16,12 Z", true)));
+        StyleIcon(_next, iconStyle, 52, CreateCinemaIcon(28, 2, ("M17.5,5.5 V18.5", false), ("M6,5.5 V18.5 L16,12 Z", true)));
         foreach (var button in new[] { _previous, _seekBack, _playPause, _seekForward, _next }) { button.Margin = new Thickness(6, 0, 6, 0); transport.Children.Add(button); }
         Grid.SetColumn(transport, 1);
         controls.Children.Add(transport);
@@ -189,7 +189,7 @@ public sealed partial class VideoPlayerWindow
     }
 
     // Icons are drawn on a 24 x 24 grid: strokes for lines and arrows, fills for solid shapes.
-    private static Viewbox Icon(double size, double thickness, params (string Data, bool Fill)[] parts)
+    private static Viewbox CreateCinemaIcon(double size, double thickness, params (string Data, bool Fill)[] parts)
     {
         var canvas = new Canvas { Width = 24, Height = 24 };
         foreach (var (data, fill) in parts)
@@ -208,7 +208,7 @@ public sealed partial class VideoPlayerWindow
     // An arrow that goes round, with "10" inside: it skips ten seconds back or forward.
     private static Viewbox SkipIcon(bool forward)
     {
-        var icon = Icon(34, 1.9, forward
+        var icon = CreateCinemaIcon(34, 1.9, forward
             ? [("M12,5.5 A7.5,7.5 0 1 0 18.8,9.5", false), ("M9,2.6 L12,5.5 L9,8.4", false)]
             : [("M12,5.5 A7.5,7.5 0 1 1 5.2,9.5", false), ("M15,2.6 L12,5.5 L15,8.4", false)]);
         var canvas = (Canvas)icon.Child;
@@ -224,15 +224,15 @@ public sealed partial class VideoPlayerWindow
         if (!_cinema) return;
         var playing = _states.State is VideoPlaybackState.Playing or VideoPlaybackState.Buffering;
         _playPause.Content = playing
-            ? Icon(40, 1, ("M7,5 H10.5 V19 H7 Z M13.5,5 H17 V19 H13.5 Z", true))
-            : Icon(40, 1, ("M8,5 L19,12 L8,19 Z", true));
+            ? CreateCinemaIcon(40, 1, ("M7,5 H10.5 V19 H7 Z M13.5,5 H17 V19 H13.5 Z", true))
+            : CreateCinemaIcon(40, 1, ("M8,5 L19,12 L8,19 Z", true));
         var silent = _muted || _volumeValue <= .001;
         _mute.Content = silent
-            ? Icon(28, 2, ("M4,9.5 H8 L13,5.5 V18.5 L8,14.5 H4 Z", true), ("M16.5,9.5 L21.5,14.5 M21.5,9.5 L16.5,14.5", false))
-            : Icon(28, 2, ("M4,9.5 H8 L13,5.5 V18.5 L8,14.5 H4 Z", true), ("M16,9 A4,4 0 0 1 16,15", false), ("M18.6,6.4 A8,8 0 0 1 18.6,17.6", false));
+            ? CreateCinemaIcon(28, 2, ("M4,9.5 H8 L13,5.5 V18.5 L8,14.5 H4 Z", true), ("M16.5,9.5 L21.5,14.5 M21.5,9.5 L16.5,14.5", false))
+            : CreateCinemaIcon(28, 2, ("M4,9.5 H8 L13,5.5 V18.5 L8,14.5 H4 Z", true), ("M16,9 A4,4 0 0 1 16,15", false), ("M18.6,6.4 A8,8 0 0 1 18.6,17.6", false));
         _fullscreen.Content = _isFullscreen
-            ? Icon(28, 2, ("M9,4 V9 H4 M15,4 V9 H20 M20,15 H15 V20 M4,15 H9 V20", false))
-            : Icon(28, 2, ("M4,9 V4 H9 M15,4 H20 V9 M20,15 V20 H15 M9,20 H4 V15", false));
+            ? CreateCinemaIcon(28, 2, ("M9,4 V9 H4 M15,4 V9 H20 M20,15 H15 V20 M4,15 H9 V20", false))
+            : CreateCinemaIcon(28, 2, ("M4,9 V4 H9 M15,4 H20 V9 M20,15 V20 H15 M9,20 H4 V15", false));
     }
 
     // The text under the video: what Console says about it, or the name of the file.

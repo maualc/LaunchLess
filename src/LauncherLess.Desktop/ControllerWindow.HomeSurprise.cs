@@ -169,9 +169,12 @@ public sealed partial class ControllerWindow
         // play, details and "spin again" always share one row; the last one is only an icon
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Opacity = 0 };
         var play = RawButton("", () => { });
+        play.IsEnabled = false;
         var details = RawButton(LocalizationService.TranslateKey("SurpriseDetails"), () => { });
         details.MinHeight = 58;
+        details.IsEnabled = false;
         var again = RawButton("", () => { });
+        again.IsEnabled = false;
         var againIcon = ControllerIcons.Create("Sorpresa", 26);
         againIcon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(Foreground)) { Source = again });
         again.Content = againIcon;
@@ -212,6 +215,9 @@ public sealed partial class ControllerWindow
             }
             _surprisePick = pick;
             _surpriseLastPickId = pick.Id;
+            play.IsEnabled = true;
+            details.IsEnabled = true;
+            again.IsEnabled = true;
             hint.Text = LocalizationService.TranslateKey("SurprisePageHint");
             // a game kept from before (back from its details) or a page without motion shows the wheel already at rest
             if (!ReferenceEquals(wheel.Center, pick) || wheel.IsSpinning) wheel.ShowResting(candidates, pick, _surpriseRandom);
@@ -285,6 +291,9 @@ public sealed partial class ControllerWindow
         // the covers seen first and where it will stop are decoded before the wheel moves, so it never shows an empty card
         foreach (var game in wheel.GamesToPrepare(spin)) _ = ResolveArtwork(game.ArtworkSource, 300);
         _surpriseSpinning = true;
+        play.IsEnabled = false;
+        details.IsEnabled = false;
+        again.IsEnabled = false;
         name.Text = "";
         facts.Text = "";
         actions.Opacity = .35;

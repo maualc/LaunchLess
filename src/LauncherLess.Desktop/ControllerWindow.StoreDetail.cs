@@ -170,13 +170,19 @@ public sealed partial class ControllerWindow
         var track = CreateStoreDetailIconAction("store:detail:track", item.IsTracked ? "Siguiendo" : "Seguir",
             LocalizationService.Translate(item.IsTracked ? "Dejar de seguir oferta" : "Seguir oferta"), () => _ = Safe(async () =>
         {
+            var previousFocusKey = _storeReturnFocusKey;
             await _vm.SetControllerOfferTrackedAsync(item.Offer, !item.IsTracked, _storeLifetime.Token);
+            if (_closed) return;
             var updated = item with { IsTracked = !item.IsTracked };
-            _storeSelectedItem = updated; _storeReturnFocusKey = updated.OfferKey;
+            _storeSelectedItem = updated;
+            _storeReturnFocusKey = !string.IsNullOrEmpty(previousFocusKey)
+                && previousFocusKey.EndsWith("|" + updated.OfferKey, StringComparison.OrdinalIgnoreCase)
+                ? previousFocusKey
+                : updated.OfferKey;
             _storeItems = _storeItems.Select(old => old.OfferKey.Equals(updated.OfferKey, StringComparison.OrdinalIgnoreCase)
                 ? updated : old with { IsTracked = _vm.ControllerOfferListings.FirstOrDefault(listing => listing.Offer.StableKey == old.OfferKey)?.IsTracked ?? old.IsTracked }).ToArray();
             UpdateControllerStoreSnapshot(_storeItems);
-            RenderControllerStore();
+            if (_screen == "Ofertas") RenderControllerStore();
         }));
         RegisterStoreDetailAction(actions, track);
         return actions;

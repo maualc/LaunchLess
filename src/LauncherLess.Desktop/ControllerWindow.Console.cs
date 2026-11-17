@@ -1,4 +1,4 @@
-﻿using System.Collections.Specialized;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
@@ -639,8 +639,11 @@ public sealed partial class ControllerWindow
         }
     }
 
+    private int _backgroundAnimationGeneration;
+
     private void ClearOutgoingGameBackground()
     {
+        ++_backgroundAnimationGeneration;
         _outgoingGameBackground.Source = null;
         _outgoingGameBackground.Visibility = Visibility.Collapsed;
     }
@@ -654,12 +657,12 @@ public sealed partial class ControllerWindow
             return;
         }
         // The previous image remains opaque until the new one has fully arrived.
-        var source = _background.Source;
+        var generation = ++_backgroundAnimationGeneration;
         var fade = new DoubleAnimation(0, _background.Opacity, TimeSpan.FromMilliseconds(280))
         { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop };
         fade.Completed += (_, _) =>
         {
-            if (ReferenceEquals(_background.Source, source)) ClearOutgoingGameBackground();
+            if (generation == _backgroundAnimationGeneration) ClearOutgoingGameBackground();
         };
         _background.BeginAnimation(OpacityProperty, fade);
     }

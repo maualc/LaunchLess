@@ -131,6 +131,7 @@ public sealed partial class ControllerWindow : Window
     private string _labels = "automatic";
     private FrameworkElement? _modal;
     private IInputElement? _returnFocus;
+    private readonly Stack<(FrameworkElement Modal, IInputElement? ReturnFocus)> _modalStack = new();
     private Game? _detail;
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly CancellationTokenSource _discoveryCancellation = new();
@@ -355,7 +356,7 @@ public sealed partial class ControllerWindow : Window
                 _storefrontView.ControllerContentChanged -= ScheduleAccessibilityAppearance;
                 _storefrontView.Deactivate(); _storefrontRoot.Children.Remove(_storefrontView);
             }
-            _closed = true; _launchLifetime?.Dispose(); RemoveLaunchOverlay(); AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
+            _closed = true; CancelSurpriseSpin(); _launchLifetime?.Dispose(); RemoveLaunchOverlay(); AppearancePaletteService.Changed -= DesktopPaletteChanged; _vm.MediaPolicy.Changed -= MediaPolicy_Changed; _vm.MediaJobs.JobsChanged -= MediaJobs_Changed; _vm.GameLauncher.LaunchChanged -= LauncherLaunchChanged; _vm.SimilarGames.CollectionChanged -= SimilarGames_CollectionChanged; _vm.NewsArticles.CollectionChanged -= NewsArticles_CollectionChanged; _mediaConfirmationCompletion?.TrySetResult(false); _mediaConfirmationCompletion = null; StopHomeCoverFocusFollow(); StopHomeCoverScrollAnimation(); ++_generation; _refresh.Stop(); StopAmbientBackground(); StopControllerStoreExpiryTimer(); SaveBrowserSession(); DisposeControllerBrowser(); _input.Sampled -= ControllerBrowserSampled; _input.Sampled -= ControllerProfileSampled; _input.Sampled -= ControllerStoreSampled; _input.BackgroundReturnRequested -= BringLauncherToFront; _input.DeviceChanged -= ControllerDeviceChanged; _input.Dispose(); _vm.PropertyChanged -= VmChanged; _vm.DownloadJobs.CollectionChanged -= DownloadJobs_CollectionChanged; _vm.Downloads.JobChanged -= DownloadQueue_JobChanged;
             _achievementSummaryCancellation?.Cancel();
             _vm.ControllerOfferCatalogChanged -= ControllerOfferCatalogChanged;
             _discoveryCancellation.Cancel();
@@ -682,7 +683,9 @@ public sealed partial class ControllerWindow : Window
         var keepAcceptedSearch = _keepAcceptedSearch;
         var preserveFilter = useCurrentFilter || keepAcceptedSearch;
         var sameScreen = string.Equals(_screen, screen, StringComparison.Ordinal);
-        if (!preserveFilter || sameScreen) SaveCurrentViewPosition();
+        var clearingSearch = !preserveFilter && !sameScreen && !string.IsNullOrWhiteSpace(_filter.Search);
+        if (clearingSearch) _filter = _filter with { Search = "" };
+        if ((!preserveFilter || sameScreen) && !clearingSearch) SaveCurrentViewPosition();
         _keepAcceptedSearch = false;
         if (_screen is ("Inicio" or "Biblioteca") && (!preserveFilter || sameScreen)) _screenFilters[_screen] = _filter;
         if (_screen == "Ajustes" && _settingsCategory == "personalization" && screen != "Ajustes")
@@ -690,7 +693,9 @@ public sealed partial class ControllerWindow : Window
         CancelSteamTrailerPreview(stopAnyTrailer: true);
         _trophyLibraryGames = null; _trophyLibraryProgress = null;
         if (_searchOpen) Dismiss();
+        else if (!_consoleProfileSigningIn && !Equals(_modal?.Tag, "console-profile-switcher") && (_modal is not null || _modalStack.Count > 0)) DismissAllModals();
         if (_screen == "Ofertas" && screen != "Ofertas") SuspendControllerStorePreview();
+        if (_screen == SurpriseScreen && screen != SurpriseScreen) CancelSurpriseSpin();
         if (preserveFilter)
         {
             _screenFilters[screen] = _filter;
@@ -712,7 +717,7 @@ public sealed partial class ControllerWindow : Window
         }
         _achievementSummaryCancellation?.Cancel();
         ++_generation; _refreshing = false;
-        if (screen == "Ofertas") _storeExpiry.Start(); else _storeExpiry.Stop();
+        if (screen == "Ofertas") StartControllerStoreExpiryTimer(); else _storeExpiry.Stop();
         if (screen == "Ofertas") _notice.Text = "";
         _trophyPagingFocus = 0; _achievementPage = false; _achievementFromHome = false; _achievementFromTrophyLibrary = false;
         if (screen != "Logros") { _focusedTrophyGame = null; _restoreTrophyFocus = false; }
@@ -1105,7 +1110,8 @@ public sealed partial class ControllerWindow : Window
         // Home keeps its full horizontal rail; the library materializes one page at a time.
         var homeCoverBase = Math.Clamp(Width * .066, 84, 130) * HomeCoverSizeFactor;
         var coverExpansion = home ? homeCoverBase * (HomeCoverSelectionScale - 1) : 0;
-        Panel row = _screen == "Inicio" ? new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10 + coverExpansion, 12, 10 + coverExpansion, 12 + coverExpansion) } : new UniformGrid { Columns = LibraryColumns, Rows = LibraryRows, Margin = new Thickness(8, 5, 8, 15) };
+        var railVerticalMargin = Height < 820 ? 6 : 12;
+        Panel row = _screen == "Inicio" ? new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10 + coverExpansion, railVerticalMargin, 10 + coverExpansion, railVerticalMargin + coverExpansion) } : new UniformGrid { Columns = LibraryColumns, Rows = LibraryRows, Margin = new Thickness(8, 5, 8, 15) };
         if (home)
         {
             _homeRailSnapNext = true;
@@ -1462,7 +1468,7 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Ofertas") { SearchControllerStore(); return; }
         OpenInlineSearch();
     }
-    private void Keyboard(string title, string value, Action<string> accept, string extraCharacters = "")
+    private void Keyboard(string title, string value, Action<string> accept, string extraCharacters = "", bool pushCurrentModal = false)
     {
         var panel = new StackPanel(); panel.Children.Add(Text(title, 32));
         var input = new TextBox { Text = value, FontSize = 26, MinHeight = 56 }; panel.Children.Add(input);
@@ -1472,7 +1478,7 @@ public sealed partial class ControllerWindow : Window
         foreach (var key in (keyboardCharacters + extraCharacters).Distinct()) { var ch = key; keys.Children.Add(Button(ch.ToString(), () => input.Text += ch)); }
         panel.Children.Add(keys);
         var actions = new WrapPanel(); actions.Children.Add(Button("Espacio", () => input.Text += " ")); actions.Children.Add(Button("Borrar", () => { if (input.Text.Length > 0) input.Text = input.Text[..^1]; })); actions.Children.Add(Button("Limpiar", () => input.Clear()));
-        actions.Children.Add(Button("Aceptar", () => { Dismiss(); accept(input.Text.Trim()); })); panel.Children.Add(actions); ShowModal(panel);
+        actions.Children.Add(Button("Aceptar", () => { Dismiss(); accept(input.Text.Trim()); })); panel.Children.Add(actions); ShowModal(panel, pushCurrentModal);
     }
     private async void Filters()
     {
@@ -1676,10 +1682,21 @@ public sealed partial class ControllerWindow : Window
         }));
         ShowModal(confirm);
     }
-    private void ShowModal(Panel content)
+    private void ShowModal(Panel content, bool pushCurrentModal = false)
     {
         CancelConsoleAchievementPreparation();
-        Dismiss(); _returnFocus = System.Windows.Input.Keyboard.FocusedElement;
+        if (pushCurrentModal && _modal is not null)
+        {
+            _modalStack.Push((_modal, _returnFocus));
+            _modal.IsEnabled = false;
+            _modal = null;
+            _returnFocus = System.Windows.Input.Keyboard.FocusedElement;
+        }
+        else
+        {
+            DismissAllModals();
+            _returnFocus = System.Windows.Input.Keyboard.FocusedElement;
+        }
         ApplyConsoleOverlayStyles(content);
         var dock = new DockPanel(); var close = CreateConsoleBackRow(Dismiss); DockPanel.SetDock(close, Dock.Bottom); dock.Children.Add(close);
         dock.Children.Add(new ScrollViewer { Content = FocusOutlineViewport(content), VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
@@ -1694,13 +1711,25 @@ public sealed partial class ControllerWindow : Window
     private void ShowSelectorPopup(Panel content, FrameworkElement? anchor, FrameworkElement? initialFocus = null)
     {
         CancelConsoleAchievementPreparation();
+        var nestedInCurrentModal = _modal is not null && anchor is not null && IsInside(anchor, _modal);
         if (anchor is null || !anchor.IsDescendantOf(_root) || _root.ActualWidth <= 0 || _root.ActualHeight <= 0)
         {
-            ShowModal(content);
+            ShowModal(content, pushCurrentModal: nestedInCurrentModal);
             return;
         }
 
-        Dismiss(); _returnFocus = anchor;
+        if (nestedInCurrentModal && _modal is not null)
+        {
+            _modalStack.Push((_modal, _returnFocus));
+            _modal.IsEnabled = false;
+            _modal = null;
+            _returnFocus = anchor;
+        }
+        else
+        {
+            DismissAllModals();
+            _returnFocus = anchor;
+        }
         ApplyConsoleOverlayStyles(content);
 
         const double edgeMargin = 24;
@@ -1767,6 +1796,17 @@ public sealed partial class ControllerWindow : Window
         ScheduleAccessibilityAppearance();
     }
 
+    private void DismissAllModals()
+    {
+        while (_modalStack.Count > 0)
+        {
+            var (stacked, _) = _modalStack.Pop();
+            _root.Children.Remove(stacked);
+        }
+        if (_modal?.Tag is ScreenshotViewerTag) CloseScreenshotViewer(immediate: true);
+        Dismiss();
+    }
+
     private void Dismiss()
     {
         if (_mediaConfirmationCompletion is { } confirmation)
@@ -1775,14 +1815,30 @@ public sealed partial class ControllerWindow : Window
             confirmation.TrySetResult(false);
         }
         CloseInlineSearch();
-        if (_modal is null) return;
+        if (_modal is null)
+        {
+            if (_modalStack.Count == 0) _shell.IsEnabled = true;
+            return;
+        }
         if (_modal.Tag is ScreenshotViewerTag) { CloseScreenshotViewer(); return; }
         var returningFromSelector = string.Equals(_modal.Tag as string, "console-selector", StringComparison.Ordinal);
-        _root.Children.Remove(_modal); _modal = null; _shell.IsEnabled = true;
-        if (_screen == "Capturas") UpdateControllerHints();
-        ScheduleConsoleAchievementPreparation();
+        _root.Children.Remove(_modal); _modal = null;
         var target = _returnFocus as FrameworkElement;
         if (returningFromSelector && target is not null) _focusSizeSnapTarget = target;
+        if (_modalStack.Count > 0)
+        {
+            var (parentModal, parentReturnFocus) = _modalStack.Pop();
+            _modal = parentModal;
+            parentModal.IsEnabled = true;
+            _shell.IsEnabled = false;
+            _returnFocus = parentReturnFocus;
+            if (target is { IsVisible: true, IsEnabled: true } && target.IsDescendantOf(_root) && target.Focus()) return;
+            FocusFirst(parentModal);
+            return;
+        }
+        _shell.IsEnabled = true;
+        if (_screen == "Capturas") UpdateControllerHints();
+        ScheduleConsoleAchievementPreparation();
         _returnFocus = null;
         if (target is { IsVisible: true, IsEnabled: true } && target.IsDescendantOf(_root) && target.Focus()) return;
         RestoreScreenFocusFallback();
@@ -1853,6 +1909,9 @@ public sealed partial class ControllerWindow : Window
             return;
         }
         if (HandleScreenshotViewerKey(e)) return;
+        if (_screen == SurpriseScreen && _modal is null && e.Key is Key.Return or Key.Space && SkipSurpriseSpin())
+        { e.Handled = true; return; }
+        if (_modal is ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag } && HandleNewsFeedKeyboardKey(e)) return;
         if (_modal is null && e.Key is Key.Return or Key.Space
             && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement shot && OpenScreenshotFromCard(shot))
         { e.Handled = true; return; }
@@ -1954,11 +2013,12 @@ public sealed partial class ControllerWindow : Window
         GoInDirection(screens[(index + (transitionDirection > 0 ? 1 : screens.Length - 1)) % screens.Length], transitionDirection);
         return;
         }
+        var currentFocus = System.Windows.Input.Keyboard.FocusedElement ?? FocusManager.GetFocusedElement(this);
         if (_screen == "Tiendas" && _modal is null && _storefrontView is not null
-            && !(IsNavigationButton(System.Windows.Input.Keyboard.FocusedElement) && _storefrontView.ControllerToolbar))
+            && !(IsNavigationButton(currentFocus) && _storefrontView.ControllerToolbar))
         { _storefrontView.HandleAction(action, _input.IsDown(ControllerAction.LeftTrigger), _input.IsDown(ControllerAction.Search)); return; }
-        if (HandleAchievementDirectionalInput(action, System.Windows.Input.Keyboard.FocusedElement as FrameworkElement)) return;
-        if (_modal is null && (_screen != "Navegador" || _browserToolbarMode) && IsNavigationButton(System.Windows.Input.Keyboard.FocusedElement)
+        if (HandleAchievementDirectionalInput(action, currentFocus as FrameworkElement)) return;
+        if (_modal is null && (_screen != "Navegador" || _browserToolbarMode) && IsNavigationButton(currentFocus)
             && action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right)
         { MoveNavigationFocus(action); return; }
         if (_screen == "Navegador" && _modal is null && _browserToolbarMode && action == ControllerAction.Up
@@ -1982,7 +2042,7 @@ public sealed partial class ControllerWindow : Window
             if (_screen == "Capturas" && TryShowCaptureOptions()) return;
             if (GamePageActive && _detail is { } pageGame) { ShowGameOptions(pageGame, null); return; }
             if (_screen is ("Inicio" or "Biblioteca") && _focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game); return; }
-        var focused = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
+        var focused = currentFocus as FrameworkElement;
         if (HandleGamePageInput(action, focused)) return;
         if (HandleQuickMenuDirectionalInput(action, focused)) return;
         if (HandleConsoleProfileSwitcherDirectionalInput(action, focused)) return;

@@ -1,4 +1,4 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -120,12 +120,24 @@ public sealed partial class ControllerWindow
         _searchExpansion.BorderThickness = new Thickness(2);
         PreviewTextInput += (_, e) =>
         {
-            if (!_searchOpen || _inlineSearch.IsKeyboardFocusWithin || string.IsNullOrEmpty(e.Text)) return;
+            if (string.IsNullOrEmpty(e.Text)) return;
+            if (_modal is ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag })
+            {
+                var printable = string.Concat(e.Text.Where(ch => !char.IsControl(ch)));
+                if (printable.Length > 0 && _newsAddress.Length + printable.Length <= 2048)
+                {
+                    _newsAddress += printable;
+                    if (_newsAddressBox is not null) _newsAddressBox.Text = _newsAddress;
+                }
+                e.Handled = true;
+                return;
+            }
+            if (!_searchOpen || _inlineSearch.IsKeyboardFocusWithin) return;
             InsertSearchText(e.Text); e.Handled = true;
         };
         _root.PreviewMouseDown += (_, e) =>
         {
-            if (_modal?.Tag is not ("console-actions" or "console-keyboard" or "console-quick-menu" or "console-selector") || _modal.IsMouseOver || _searchOpen && _searchExpansion.IsMouseOver) return;
+            if (_modal?.Tag is not ("console-actions" or "console-keyboard" or "console-quick-menu" or "console-selector" or NewsFeedKeyboardTag) || _modal.IsMouseOver || _searchOpen && _searchExpansion.IsMouseOver) return;
             Dismiss(); e.Handled = true;
         };
     }
@@ -133,8 +145,9 @@ public sealed partial class ControllerWindow
     private void OpenInlineSearch(bool offers = false)
     {
         if (_searchOpen) { _inlineSearch.Focus(); return; }
-        Dismiss(); _returnFocus = offers ? System.Windows.Input.Keyboard.FocusedElement : _searchButton;
+        DismissAllModals(); _returnFocus = offers ? System.Windows.Input.Keyboard.FocusedElement : _searchButton;
         _searchOpen = true; _searchingOffers = offers;
+        _contentHost.IsEnabled = false;
         _storeInlineSearchOriginalQuery = offers ? _storeQuery : null;
         _inlineSearch.BorderThickness = new Thickness(0);
         _inlineSearch.Text = _achievementPage ? _vm.SelectedAchievementSearchText : _downloadSelectorOpen ? _downloadSearch : offers ? _storeQuery.Search : _filter.Search; _inlineSearch.Select(_inlineSearch.Text.Length, 0);
@@ -250,6 +263,7 @@ public sealed partial class ControllerWindow
     private void CloseInlineSearch()
     {
         if (!_searchOpen) return;
+        _contentHost.IsEnabled = true;
         _inlineSearch.Clear();
         if (_downloadSelectorOpen || _achievementPage)
         {
@@ -287,9 +301,22 @@ public sealed partial class ControllerWindow
     {
         if (e.Key == Key.Escape) { Dismiss(); e.Handled = true; return true; }
         if (e.Key == Key.Back && !_inlineSearch.IsKeyboardFocusWithin) { DeleteSearchCharacter(); e.Handled = true; return true; }
-        if (e.Key == Key.Enter && _inlineSearch.IsKeyboardFocusWithin) { AcceptInlineSearch(); e.Handled = true; return true; }
+        if (e.Key == Key.Enter && (_inlineSearch.IsKeyboardFocusWithin || _modal is null || !_modal.IsKeyboardFocusWithin))
+        { AcceptInlineSearch(); e.Handled = true; return true; }
         if (e.Key == Key.Down && _inlineSearch.IsKeyboardFocusWithin && _modal is not null)
         { FocusFirst(_modal); e.Handled = true; return true; }
+        if (!_inlineSearch.IsKeyboardFocusWithin && (_modal is null || !_modal.IsKeyboardFocusWithin)
+            && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
+        {
+            var action = e.Key switch
+            {
+                Key.Up => ControllerAction.Up,
+                Key.Down => ControllerAction.Down,
+                Key.Left => ControllerAction.Left,
+                _ => ControllerAction.Right
+            };
+            if (HandleInlineSearchAction(action)) { e.Handled = true; return true; }
+        }
         return false;
     }
 

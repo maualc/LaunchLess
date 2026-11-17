@@ -467,7 +467,8 @@ public sealed partial class VideoPlayerWindow : Window
             var range = TryGetHeader(e.Request.Headers, "Range");
             var method = e.Request.Method.ToUpperInvariant();
             var response = await Task.Run(() => VideoMediaResponse.Create(item.LocalPath, item.MimeType, method, range,
-                stream => TrackResponseStream(playbackId, stream)));
+                stream => TrackResponseStream(playbackId, stream),
+                stream => UntrackResponseStream(playbackId, stream)));
             if (_disposed || _current?.PlaybackId != playbackId)
             {
                 response.Dispose();
@@ -502,7 +503,7 @@ public sealed partial class VideoPlayerWindow : Window
         }
 
         var playbackId = _current.PlaybackId;
-        var tracked = new ZipEntryResponseStream(content, archive, file);
+        var tracked = new ZipEntryResponseStream(content, archive, file, stream => UntrackResponseStream(playbackId, stream));
         TrackResponseStream(playbackId, tracked);
         var headers = $"Content-Type: {contentType}\r\nContent-Length: {length}\r\n"
             + "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, HEAD\r\n"
@@ -537,7 +538,17 @@ public sealed partial class VideoPlayerWindow : Window
         }
     }
 
-    private sealed class ZipEntryResponseStream(Stream entryStream, ZipArchive archive, FileStream fileStream) : Stream
+    private void UntrackResponseStream(string playbackId, Stream stream)
+    {
+        lock (_streamLock)
+        {
+            if (!_responseStreams.TryGetValue(playbackId, out var streams)) return;
+            streams.Remove(stream);
+            if (streams.Count == 0) _responseStreams.Remove(playbackId);
+        }
+    }
+
+    private sealed class ZipEntryResponseStream(Stream entryStream, ZipArchive archive, FileStream fileStream, Action<Stream>? closed = null) : Stream
     {
         private bool _disposed;
         public override bool CanRead => !_disposed && entryStream.CanRead;
@@ -560,6 +571,7 @@ public sealed partial class VideoPlayerWindow : Window
                 entryStream.Dispose();
                 archive.Dispose();
                 fileStream.Dispose();
+                closed?.Invoke(this);
             }
             base.Dispose(disposing);
         }
@@ -830,6 +842,31 @@ public sealed partial class VideoPlayerWindow : Window
     public bool HandleControllerAction(ControllerAction action)
     {
         ShowChrome();
+        if (_failurePanel.Visibility == Visibility.Visible)
+        {
+            switch (action)
+            {
+                case ControllerAction.Confirm:
+                    if (Keyboard.FocusedElement is Button focusedButton && ReferenceEquals(focusedButton, _close)) Close();
+                    else if (_external.IsVisible && _external.IsEnabled) OpenSelectedExternally();
+                    else Close();
+                    return true;
+                case ControllerAction.Back:
+                    Close();
+                    return true;
+                case ControllerAction.Left:
+                case ControllerAction.Right:
+                case ControllerAction.Up:
+                case ControllerAction.Down:
+                    if (ReferenceEquals(Keyboard.FocusedElement, _external) && _close.IsVisible && _close.IsEnabled) _close.Focus();
+                    else if (_external.IsVisible && _external.IsEnabled) _external.Focus();
+                    else if (_close.IsVisible && _close.IsEnabled) _close.Focus();
+                    return true;
+                case ControllerAction.Previous: _ = StepAsync(-1); return true;
+                case ControllerAction.Next: _ = StepAsync(1); return true;
+                default: return false;
+            }
+        }
         switch (action)
         {
             case ControllerAction.Confirm: TogglePlayPause(); break;
@@ -885,6 +922,13 @@ public sealed partial class VideoPlayerWindow : Window
         _placeholder.Visibility = Visibility.Visible;
         _placeholderStatus.Visibility = Visibility.Collapsed;
         UpdateControls();
+        ShowChrome();
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (_disposed || _failurePanel.Visibility != Visibility.Visible) return;
+            if (_external.IsVisible && _external.IsEnabled) _external.Focus();
+            else if (_close.IsVisible && _close.IsEnabled) _close.Focus();
+        }));
     }
 
     private void UpdateControls()
@@ -983,12 +1027,14 @@ public sealed partial class VideoPlayerWindow : Window
             catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException) { }
         }
         try { _webView.Dispose(); } catch (InvalidOperationException) { }
+        Stream[] remainingStreams;
         lock (_streamLock)
         {
-            foreach (var stream in _responseStreams.Values.SelectMany(streams => streams))
-                try { stream.Dispose(); } catch (IOException) { } catch (ObjectDisposedException) { }
+            remainingStreams = _responseStreams.Values.SelectMany(streams => streams).ToArray();
             _responseStreams.Clear();
         }
+        foreach (var stream in remainingStreams)
+            try { stream.Dispose(); } catch (IOException) { } catch (ObjectDisposedException) { }
         _approved.Clear();
         _clearAcks.Clear();
         _pageReady.TrySetCanceled();
@@ -997,12 +1043,14 @@ public sealed partial class VideoPlayerWindow : Window
 
     private void DisposeResponseStreams(string playbackId)
     {
+        Stream[]? toDispose;
         lock (_streamLock)
         {
             if (!_responseStreams.Remove(playbackId, out var streams)) return;
-            foreach (var stream in streams)
-                try { stream.Dispose(); } catch (IOException) { } catch (ObjectDisposedException) { }
+            toDispose = streams.ToArray();
         }
+        foreach (var stream in toDispose)
+            try { stream.Dispose(); } catch (IOException) { } catch (ObjectDisposedException) { }
     }
 
     private static string FormatTime(double seconds)

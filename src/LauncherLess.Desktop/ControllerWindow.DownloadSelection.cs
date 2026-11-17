@@ -295,50 +295,53 @@ public sealed partial class ControllerWindow
         var root = await _store.GetPreferenceAsync("downloads.installRoot") ?? DownloadQueueManager.DefaultInstallRoot;
         var language = await _store.GetPreferenceAsync("downloads.language") ?? DownloadContentLanguage.DefaultCode;
         if (_closed || !_downloadSelectorOpen || _screen != "Descargas") return;
-        ShowSetup();
-        void ShowSetup()
+        var panel = new StackPanel();
+        panel.Children.Add(Text("Configurar descargas", 32));
+        panel.Children.Add(RawText(string.Join(" · ", selected.Select(entry => entry.Game.Title)), 22));
+        var folderText = RawText(root, 20);
+        panel.Children.Add(Button("Carpeta de instalación", () => Keyboard("Carpeta de instalación", root, value =>
         {
-            var panel = new StackPanel();
-            panel.Children.Add(Text("Configurar descargas", 32));
-            panel.Children.Add(RawText(string.Join(" · ", selected.Select(entry => entry.Game.Title)), 22));
-            panel.Children.Add(Button("Carpeta de instalación", () => Keyboard("Carpeta de instalación", root, value =>
-            { if (!string.IsNullOrWhiteSpace(value)) root = value; ShowSetup(); }, "\\:/._- ()")));
-            panel.Children.Add(RawText(root, 20));
-            panel.Children.Add(Text("Los juegos instalados se actualizarán en su carpeta actual.", 19));
-            var languageSelector = CreateConsoleValueSelector("download-setup:language", "Idioma", "", "Biblioteca", language,
-                DownloadContentLanguage.SupportedCodes.Select(code => (code, code)).ToArray(),
-                value => { language = value; ShowSetup(); });
-            panel.Children.Add(languageSelector.Row);
-            var errorText = RawText("", 19);
-            errorText.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
-            panel.Children.Add(errorText);
-            FrameworkElement? setupOverlay = null;
-            Button start = null!;
-            start = AsyncButton("Añadir a la cola", async () =>
+            if (!string.IsNullOrWhiteSpace(value))
             {
-                if (_downloadEnqueueBusy) return;
-                _downloadEnqueueBusy = true;
-                start.IsEnabled = false;
-                try
+                root = value;
+                folderText.Text = root;
+            }
+        }, "\\:/._- ()", pushCurrentModal: true)));
+        panel.Children.Add(folderText);
+        panel.Children.Add(Text("Los juegos instalados se actualizarán en su carpeta actual.", 19));
+        var languageSelector = CreateConsoleValueSelector("download-setup:language", "Idioma", "", "Biblioteca", language,
+            DownloadContentLanguage.SupportedCodes.Select(code => (code, code)).ToArray(),
+            value => language = value);
+        panel.Children.Add(languageSelector.Row);
+        var errorText = RawText("", 19);
+        errorText.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
+        panel.Children.Add(errorText);
+        FrameworkElement? setupOverlay = null;
+        Button start = null!;
+        start = AsyncButton("Añadir a la cola", async () =>
+        {
+            if (_downloadEnqueueBusy) return;
+            _downloadEnqueueBusy = true;
+            start.IsEnabled = false;
+            try
+            {
+                if (selected.Any(entry => entry.Copy.Store == "GOG") && !_vm.IsGogDownloadConnected)
+                    throw new InvalidOperationException(LocalizationService.Translate("Conecta el acceso de descargas de GOG desde el escritorio antes de continuar."));
+                foreach (var entry in selected.Where(entry => entry.Selected))
                 {
-                    if (selected.Any(entry => entry.Copy.Store == "GOG") && !_vm.IsGogDownloadConnected)
-                        throw new InvalidOperationException(LocalizationService.Translate("Conecta el acceso de descargas de GOG desde el escritorio antes de continuar."));
-                    foreach (var entry in selected.Where(entry => entry.Selected))
-                    {
-                        await _vm.EnqueueDownloadAsync(entry.Copy, entry.Game.Title,
-                            entry.Copy.IsInstalled ? entry.Copy.WorkingDirectory : root, language, entry.Copy.IsInstalled ? "Update" : "Install");
-                        entry.Selected = false;
-                    }
-                    await _store.SetPreferenceAsync("downloads.installRoot", root);
-                    await _store.SetPreferenceAsync("downloads.language", language);
-                    if (ReferenceEquals(_modal, setupOverlay)) { Dismiss(); CloseConsoleDownloadSelection(); }
+                    await _vm.EnqueueDownloadAsync(entry.Copy, entry.Game.Title,
+                        entry.Copy.IsInstalled ? entry.Copy.WorkingDirectory : root, language, entry.Copy.IsInstalled ? "Update" : "Install");
+                    entry.Selected = false;
                 }
-                catch (Exception error) { errorText.Text = LocalizationService.Translate(error.Message); }
-                finally { _downloadEnqueueBusy = false; start.IsEnabled = true; }
-            });
-            panel.Children.Add(start);
-            ShowModal(panel);
-            setupOverlay = _modal;
-        }
+                await _store.SetPreferenceAsync("downloads.installRoot", root);
+                await _store.SetPreferenceAsync("downloads.language", language);
+                if (ReferenceEquals(_modal, setupOverlay)) { Dismiss(); CloseConsoleDownloadSelection(); }
+            }
+            catch (Exception error) { errorText.Text = LocalizationService.Translate(error.Message); }
+            finally { _downloadEnqueueBusy = false; start.IsEnabled = true; }
+        });
+        panel.Children.Add(start);
+        ShowModal(panel);
+        setupOverlay = _modal;
     }
 }

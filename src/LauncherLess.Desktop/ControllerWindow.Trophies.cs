@@ -159,7 +159,8 @@ public sealed partial class ControllerWindow
         {
             var game = games.First(game => game.Id == entry.GameId);
             var achievement = entry.Achievement;
-            var button = RawButton(achievement.Name + " · " + game.Title, () => ShowRareTrophy(game.Title, achievement));
+            Button button = null!;
+            button = RawButton(achievement.Name + " · " + game.Title, () => ShowRareTrophy(game.Title, achievement, button));
             ConsoleComponents.StyleCardButton(button, UsesModernConsolePresentation);
             button.Tag = "rare-trophy-" + entry.DefinitionId;
             button.MinHeight = 0;
@@ -185,11 +186,11 @@ public sealed partial class ControllerWindow
         return root;
     }
 
-    private void ShowRareTrophy(string gameTitle, GameAchievement achievement)
+    private void ShowRareTrophy(string gameTitle, GameAchievement achievement, IInputElement? origin = null)
     {
         Dismiss();
         _rareTrophyClosing = false;
-        _returnFocus = System.Windows.Input.Keyboard.FocusedElement;
+        _returnFocus = System.Windows.Input.Keyboard.FocusedElement ?? origin;
         var content = new StackPanel { MaxWidth = 760, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         content.Children.Add(TrophyArtwork(achievement, 128));
         void Line(string value, int size, bool muted = false)

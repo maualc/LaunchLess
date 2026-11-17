@@ -1,4 +1,4 @@
-﻿using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.Media;
 using LauncherLess.Desktop.Presentation;
@@ -399,13 +399,6 @@ public sealed partial class ControllerWindow
         var previousFocus = System.Windows.Input.Keyboard.FocusedElement as FrameworkElement;
         var previousFocusIndex = previousFocus is null ? -1 : _homeScreenshotCards.IndexOf(previousFocus);
         var previousOffset = _homeScreenshots.HorizontalOffset;
-        ClearHomeScreenshotShimmers();
-        _homeScreenshotCards.Clear();
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6) };
-        KeyboardNavigation.SetTabNavigation(row, KeyboardNavigationMode.Continue);
-        KeyboardNavigation.SetDirectionalNavigation(row, KeyboardNavigationMode.Continue);
-        var imageIndex = 0;
-        var preparedCards = new List<Border>();
         var official = result.Entries.Where(item => item.Asset.Kind == GameMediaKind.PromotionalScreenshot
             && MediaGalleryService.IsPromotionalProvider(item.Link.Provider)
             && item.Asset.Availability == MediaAvailability.LocalReady).ToList();
@@ -414,6 +407,27 @@ public sealed partial class ControllerWindow
         var backgroundFollowsRow = _previewGame is { BackgroundFollowsPromotionalPictures: true };
         if (backgroundFollowsRow)
             official = [.. official.OrderByDescending(item => item.Link.IsPinned).ThenBy(item => item.Link.SortOrder).ThenBy(item => item.Link.Id)];
+
+        if (!showLoadingPlaceholders && _homeScreenshotShimmers.Count == 0
+            && _homeScreenshots.Content is StackPanel existingRow
+            && _homeScreenshotCards.Count == official.Count && official.Count > 0
+            && official.All(entry => _homeScreenshotCardsByAsset.ContainsKey(entry.Asset.Id))
+            && official.Select(entry => (FrameworkElement)_homeScreenshotCardsByAsset[entry.Asset.Id]).SequenceEqual(_homeScreenshotCards)
+            && existingRow.Children.Count == official.Count)
+        {
+            if (backgroundFollowsRow && official.FirstOrDefault()?.Asset.LocalPath is { } unchangedBackground)
+                UseHomePromotionalBackground(unchangedBackground);
+            _homeScreenshots.Visibility = Visibility.Visible;
+            return;
+        }
+
+        ClearHomeScreenshotShimmers();
+        _homeScreenshotCards.Clear();
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6) };
+        KeyboardNavigation.SetTabNavigation(row, KeyboardNavigationMode.Continue);
+        KeyboardNavigation.SetDirectionalNavigation(row, KeyboardNavigationMode.Continue);
+        var imageIndex = 0;
+        var preparedCards = new List<Border>();
         foreach (var entry in official)
         {
             try
@@ -450,27 +464,46 @@ public sealed partial class ControllerWindow
         }
         if (!current()) return;
         if (backgroundFollowsRow && official.FirstOrDefault()?.Asset.LocalPath is { } backgroundPath) UseHomePromotionalBackground(backgroundPath);
-        foreach (var card in preparedCards)
+        _preservingHomeScreenshotFocus = previousFocusIndex >= 0 && preparedCards.Count > 0;
+        try
         {
-            if (card.Parent is Panel previousParent) previousParent.Children.Remove(card);
-            row.Children.Add(card);
-            _homeScreenshotCards.Add(card);
-        }
-        if (showLoadingPlaceholders)
-            for (var index = row.Children.Count; index < 6; index++) row.Children.Add(CreateHomeScreenshotLoadingCard(index));
-        _homeScreenshots.Content = row;
-        _homeScreenshots.Visibility = row.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _homeScreenshots.ScrollToHorizontalOffset(previousOffset);
-        _ = _homeScreenshots.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateHomeScreenshotShimmers));
-        if (previousFocusIndex >= 0 && _homeScreenshotCards.Count > 0)
-        {
-            var nextFocus = _homeScreenshotCards[Math.Min(previousFocusIndex, _homeScreenshotCards.Count - 1)];
-            _ = _homeScreenshots.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            foreach (var card in preparedCards)
             {
-                if (!current() || !nextFocus.IsVisible) return;
-                nextFocus.Focus();
-                BringConsoleFocusIntoView(nextFocus);
-            }));
+                if (card.Parent is Panel previousParent) previousParent.Children.Remove(card);
+                row.Children.Add(card);
+                _homeScreenshotCards.Add(card);
+            }
+            if (showLoadingPlaceholders)
+                for (var index = row.Children.Count; index < 6; index++) row.Children.Add(CreateHomeScreenshotLoadingCard(index));
+            _homeScreenshots.Content = row;
+            _homeScreenshots.Visibility = row.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            _homeScreenshots.ScrollToHorizontalOffset(previousOffset);
+            _ = _homeScreenshots.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateHomeScreenshotShimmers));
+            if (previousFocusIndex >= 0 && _homeScreenshotCards.Count > 0)
+            {
+                var nextFocus = _homeScreenshotCards[Math.Min(previousFocusIndex, _homeScreenshotCards.Count - 1)];
+                _homeScreenshots.UpdateLayout();
+                _preservingHomeScreenshotFocus = false;
+                if (nextFocus.IsVisible && nextFocus.Focus())
+                {
+                    BringConsoleFocusIntoView(nextFocus);
+                    return;
+                }
+                _preservingHomeScreenshotFocus = true;
+                _ = _homeScreenshots.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+                {
+                    _preservingHomeScreenshotFocus = false;
+                    if (!current() || !nextFocus.IsVisible) return;
+                    nextFocus.Focus();
+                    BringConsoleFocusIntoView(nextFocus);
+                }));
+                return;
+            }
+        }
+        finally
+        {
+            if (previousFocusIndex < 0 || _homeScreenshotCards.Count == 0)
+                _preservingHomeScreenshotFocus = false;
         }
     }
 

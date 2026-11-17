@@ -33,9 +33,11 @@ public sealed partial class ControllerWindow
         }
     }
 
+    private bool _preservingHomeScreenshotFocus;
+
     private void UpdateHomeStripForFocus(FrameworkElement focused)
     {
-        if (_screen != "Inicio" || _detail is not null || _modal is not null || _homeGamesScrollViewer is null) return;
+        if (_preservingHomeScreenshotFocus || _screen != "Inicio" || _detail is not null || _modal is not null || _homeGamesScrollViewer is null) return;
         SetHomeStripHidden(_homeScreenshotCards.Contains(focused));
     }
 

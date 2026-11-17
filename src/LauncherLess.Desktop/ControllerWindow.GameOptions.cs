@@ -48,7 +48,7 @@ public sealed partial class ControllerWindow
                     await ReloadAsync();
                 });
             }));
-        panel.Children.Add(CreateConsoleActionButton("game-option-saves", "GameSavesLabel", "Descargas", () =>
+        panel.Children.Add(CreateConsoleActionButton("game-option-saves", LocalizationService.TranslateKey("GameSavesLabel"), "Descargas", () =>
         {
             Dismiss();
             _ = Safe(() => OpenGameSaveManagerAsync(game));

@@ -155,6 +155,17 @@ public sealed partial class ControllerWindow
             var entry = playEntryAnimation ? PlayEntryAnimationAsync() : Task.CompletedTask;
             _entryWindowed = false;
             SetMonitor(_presentationMonitor ?? Forms.Screen.PrimaryScreen!);
+            if (_screen == "Inicio" && _games.Count > 0)
+            {
+                var fullGames = _games;
+                try
+                {
+                    _games = OrderVisibleHomeGames(fullGames).Take(12).ToList();
+                    Render();
+                    if (_games.FirstOrDefault() is { } firstFull) PreviewGame(firstFull);
+                }
+                finally { _games = fullGames; }
+            }
             RemoveLoadingScreen();
             await entry;
             if (_closed) return;

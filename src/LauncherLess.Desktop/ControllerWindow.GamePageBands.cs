@@ -141,37 +141,33 @@ public sealed partial class ControllerWindow
         if (hasAchievements)
         {
             var left = new StackPanel();
+            Button? summaryCard = null;
+            void ArrangeProgress(bool showAchievements)
+            {
+                var hadFocus = !showAchievements && summaryCard?.IsKeyboardFocused == true;
+                left.Visibility = showAchievements ? Visibility.Visible : Visibility.Collapsed;
+                Grid.SetColumn(activityPanel, showAchievements ? 2 : 0);
+                Grid.SetColumnSpan(activityPanel, showAchievements ? 1 : 3);
+                // a hidden button cannot keep the focus: the band above takes it
+                if (hadFocus && _gameBands.IndexOf(band) is > 0 and var index
+                    && _gameBands.Take(index).Reverse().Select(previous => (Band: previous, Item: previous.Items.FirstOrDefault(IsUsableGameItem)))
+                        .FirstOrDefault(candidate => candidate.Item is not null) is { Item: { } rescue } target)
+                    FocusGameItem(target.Band, rescue);
+            }
             left.Children.Add(heading);
-            var summary = CreateAchievementSummary(game, false);
+            var summary = CreateAchievementSummary(game, false, ArrangeProgress);
             summary.Margin = new Thickness(0, 8, 0, 0);
             left.Children.Add(summary);
             if (summary.Children.OfType<Button>().FirstOrDefault() is { } card)
             {
+                summaryCard = card;
                 card.SetResourceReference(StyleProperty, "ConsoleKeyboardKey");
                 card.Padding = new Thickness(16, 12, 16, 12);
                 card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                 band.Items.Add(card);
-                // the card is hidden once the game turns out to have no achievements to show
-                card.IsVisibleChanged += (_, _) =>
-                {
-                    var showAchievements = card.Visibility != Visibility.Hidden || !summary.IsVisible;
-                    var hadFocus = !showAchievements && card.IsKeyboardFocused;
-                    ArrangeProgress(showAchievements);
-                    // a hidden button cannot keep the focus: the band above takes it
-                    if (hadFocus && _gameBands.IndexOf(band) is > 0 and var index
-                        && _gameBands.Take(index).Reverse().Select(previous => (Band: previous, Item: previous.Items.FirstOrDefault(IsUsableGameItem)))
-                            .FirstOrDefault(candidate => candidate.Item is not null) is { Item: { } rescue } target)
-                        FocusGameItem(target.Band, rescue);
-                };
             }
             left.Visibility = Visibility.Collapsed;
             layout.Children.Add(left);
-            void ArrangeProgress(bool showAchievements)
-            {
-                left.Visibility = showAchievements ? Visibility.Visible : Visibility.Collapsed;
-                Grid.SetColumn(activityPanel, showAchievements ? 2 : 0);
-                Grid.SetColumnSpan(activityPanel, showAchievements ? 1 : 3);
-            }
             progressArrange = ArrangeProgress;
         }
 

@@ -1,4 +1,4 @@
-﻿using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models.Offers;
 using LauncherLess.Desktop.Services;
@@ -278,13 +278,7 @@ public sealed partial class ControllerWindow
             _storeItems = input;
             UpdateControllerStoreSnapshot(input);
             RenderControllerStore();
-            // an offer chosen from the page of a game opens as soon as the catalog is in place
-            if (_storePendingOfferKey is { } pendingKey)
-            {
-                _storePendingOfferKey = null;
-                var pending = _storeSnapshot?.Find(pendingKey);
-                if (pending is not null) OpenControllerStoreDetail(pending);
-            }
+            _storePendingOfferKey = null;
         }
         catch (OperationCanceledException) when (_storeLifetime.IsCancellationRequested) { }
         catch (Exception error) { if (!_closed && _screen == "Ofertas") RenderControllerStoreError(error.Message); }
@@ -330,6 +324,14 @@ public sealed partial class ControllerWindow
 
     private void RenderControllerStore()
     {
+        if (_storeSnapshot is not null && _storePendingOfferKey is { } pendingKey && _storeSnapshot.Find(pendingKey) is { } pendingItem)
+        {
+            _storePendingOfferKey = null;
+            _storeSelectedItem = pendingItem;
+            _storeDetailFocusKey = null;
+            _storeRoute = ControllerStoreRoute.Detail;
+            _storeScroller.ScrollToTop();
+        }
         CancelOfferScroll(_storeScroller);
         _storeBackgroundSurface.Visibility = Visibility.Visible;
         if (_storeLayout.RowDefinitions.Count == 3)
@@ -567,7 +569,6 @@ public sealed partial class ControllerWindow
                 _storeCarouselContexts[card] = context;
                 _storeItemFocusKeys[card] = StoreItemFocusKey(rowKey, item.OfferKey);
                 card.GotKeyboardFocus += (_, _) => FocusControllerStoreCarouselCard(context, card);
-                card.MouseEnter += (_, _) => UpdateControllerStorePreview(item);
             }
         }
         context.LoadMore = AppendCards;
@@ -820,11 +821,6 @@ public sealed partial class ControllerWindow
 
         button.Content = card;
         if (inDetail) return button;
-        button.GotKeyboardFocus += (_, _) =>
-        {
-            _storeReturnFocusKey = StoreItemFocusKey("listing", item.OfferKey);
-            UpdateControllerStorePreview(item);
-        };
         button.MouseEnter += (_, _) => UpdateControllerStorePreview(item);
         _storeItemButtons.Add(button); return button;
     }

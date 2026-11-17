@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
@@ -49,7 +49,7 @@ public sealed partial class ControllerWindow
         }
 
         var returnFocus = _quickMenuButton ?? System.Windows.Input.Keyboard.FocusedElement;
-        Dismiss();
+        DismissAllModals();
         _returnFocus = returnFocus;
         _quickMenuPanel = null;
         _quickMenuRailButtons.Clear();
@@ -314,9 +314,10 @@ public sealed partial class ControllerWindow
         if (_quickMenuOverlay is null) return;
 
         var popupContent = panel == QuickMenuPanel.Power ? BuildQuickPowerPanel() : BuildQuickSoundPanel();
-        var anchorIndex = panel == QuickMenuPanel.Power ? 3 : 4;
-        var anchorBounds = _quickMenuRailButtons[anchorIndex].TransformToAncestor(_root)
-            .TransformBounds(new Rect(_quickMenuRailButtons[anchorIndex].RenderSize));
+        var anchor = (panel == QuickMenuPanel.Power ? _quickMenuPowerButton : _quickMenuSoundButton) ?? _quickMenuRailButtons.LastOrDefault();
+        if (anchor is null) return;
+        var anchorBounds = anchor.TransformToAncestor(_root)
+            .TransformBounds(new Rect(anchor.RenderSize));
         var popupWidth = Math.Min(390, Math.Max(280, _root.ActualWidth - 48));
         var popupHeight = Math.Min(Math.Max(300, _root.ActualHeight - 48), 460);
         var top = Math.Clamp(anchorBounds.Top + anchorBounds.Height / 2 - popupHeight / 2,

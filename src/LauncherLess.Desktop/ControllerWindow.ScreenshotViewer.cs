@@ -307,39 +307,40 @@ public sealed partial class ControllerWindow
         }
     }
 
-    private void CloseScreenshotViewer()
+    private void CloseScreenshotViewer(bool immediate = false)
     {
-        if (_viewerOverlay is not { } overlay || _viewerClosing) return;
+        if (_viewerOverlay is not { } overlay || (_viewerClosing && !immediate)) return;
         _viewerClosing = true;
         var card = _viewerCards.Count > _viewerIndex ? _viewerCards[_viewerIndex] : null;
         // The row may have to scroll to show the picture's own thumbnail before the frame can shrink into it.
-        if (card is { IsVisible: true } && card.IsDescendantOf(_root))
+        if (!immediate && card is { IsVisible: true } && card.IsDescendantOf(_root))
         {
             try { card.BringIntoView(); _root.UpdateLayout(); }
             catch (InvalidOperationException) { }
         }
-        var target = ViewerCardBounds(card);
+        var target = immediate ? null : ViewerCardBounds(card);
 
-        void Finish()
+        void Finish(bool restoreShellAndFocus)
         {
             if (_viewerOverlay != overlay) return;
             _root.Children.Remove(overlay);
             if (ReferenceEquals(_modal, overlay)) _modal = null;
-            _shell.IsEnabled = true;
+            if (restoreShellAndFocus && _modal is null && _modalStack.Count == 0) _shell.IsEnabled = true;
             _viewerOverlay = null; _viewerFrame = null; _viewerBackdrop = null; _viewerImages = null;
             _viewerCounter = null; _viewerCaption = null; _viewerChrome = null;
             _viewerPictures = []; _viewerCards = [];
             _viewerClosing = false;
             ++_viewerGeneration;
             RestoreViewerCard();
+            if (!restoreShellAndFocus || _modal is not null || _modalStack.Count > 0) return;
             ScheduleConsoleAchievementPreparation();
             if (card is { IsVisible: true, IsEnabled: true } && card.IsDescendantOf(_root) && card.Focus()) BringConsoleFocusIntoView(card);
             else RestoreScreenFocusFallback();
         }
 
-        if (!MotionEnabled || _viewerFrame is not { } frame || _viewerBackdrop is not { } backdrop || _viewerChrome is not { } chrome)
+        if (immediate || !MotionEnabled || _viewerFrame is not { } frame || _viewerBackdrop is not { } backdrop || _viewerChrome is not { } chrome)
         {
-            Finish();
+            Finish(!immediate);
             return;
         }
         var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
@@ -354,12 +355,12 @@ public sealed partial class ControllerWindow
         {
             var center = new Point(_viewerBox.Left + _viewerBox.Width / 2, _viewerBox.Top + _viewerBox.Height / 2);
             AnimateViewerFrame(scaleX, scaleY, x, y, to.Width / _viewerBox.Width, to.Height / _viewerBox.Height,
-                to.Left + to.Width / 2 - center.X, to.Top + to.Height / 2 - center.Y, leave, ease, Finish);
+                to.Left + to.Width / 2 - center.X, to.Top + to.Height / 2 - center.Y, leave, ease, () => Finish(true));
         }
         else
         {
             frame.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(frame.Opacity, 0, leave) { FillBehavior = FillBehavior.HoldEnd });
-            AnimateViewerFrame(scaleX, scaleY, x, y, .92, .92, x, y, leave, ease, Finish);
+            AnimateViewerFrame(scaleX, scaleY, x, y, .92, .92, x, y, leave, ease, () => Finish(true));
         }
     }
 

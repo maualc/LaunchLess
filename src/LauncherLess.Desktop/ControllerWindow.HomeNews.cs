@@ -770,7 +770,7 @@ public sealed partial class ControllerWindow
 
     private void OpenNewsFeedKeyboard()
     {
-        Dismiss();
+        DismissAllModals();
         _returnFocus = System.Windows.Input.Keyboard.FocusedElement;
         _newsAddress = "https://";
         if (_newsAddressBox is not null) _newsAddressBox.Text = _newsAddress;
@@ -778,7 +778,8 @@ public sealed partial class ControllerWindow
         {
             Width = Math.Min(900, Math.Max(320, ActualWidth - 80)),
             Margin = new Thickness(0, 0, 0, 58),
-            Tag = NewsFeedKeyboardTag
+            Tag = NewsFeedKeyboardTag,
+            Focusable = true
         };
         keyboard.Open(LocalizationService.TranslateKey("NewsFeedKeyboardTitle"), LocalizationService.TranslateKey("NewsFeedKeyboardSubmit"), PlayStationControllerLabels);
         keyboard.TextEntered += text =>
@@ -797,24 +798,71 @@ public sealed partial class ControllerWindow
             _newsAddress = "";
             if (_newsAddressBox is not null) _newsAddressBox.Text = _newsAddress;
         };
-        keyboard.SubmitRequested += () =>
-        {
-            var address = _newsAddress;
-            Dismiss();
-            _ = Safe(async () =>
-            {
-                await FollowNewsFeedAsync(address);
-                _newsAddress = "https://";
-                _homePageFocusTag = "news-feed-type";
-                Render();
-            });
-        };
+        keyboard.SubmitRequested += SubmitNewsFeedKeyboard;
         keyboard.DismissRequested += Dismiss;
         keyboard.LayoutChanged += ScheduleAccessibilityAppearance;
         _modal = keyboard;
         _root.Children.Add(keyboard);
+        _shell.IsEnabled = false;
         KeyboardNavigation.SetTabNavigation(keyboard, KeyboardNavigationMode.Cycle);
         KeyboardNavigation.SetDirectionalNavigation(keyboard, KeyboardNavigationMode.Contained);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (!_closed && ReferenceEquals(_modal, keyboard)) keyboard.Focus();
+        }));
         ScheduleAccessibilityAppearance();
+    }
+
+    private void SubmitNewsFeedKeyboard()
+    {
+        var address = _newsAddress;
+        Dismiss();
+        _ = Safe(async () =>
+        {
+            await FollowNewsFeedAsync(address);
+            _newsAddress = "https://";
+            _homePageFocusTag = "news-feed-type";
+            Render();
+        });
+    }
+
+    private bool HandleNewsFeedKeyboardKey(KeyEventArgs e)
+    {
+        if (_modal is not ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag } keyboard) return false;
+        switch (e.Key)
+        {
+            case Key.Escape:
+                Dismiss();
+                e.Handled = true;
+                return true;
+            case Key.Back:
+                if (_newsAddress.Length > 0) _newsAddress = _newsAddress[..^1];
+                if (_newsAddressBox is not null) _newsAddressBox.Text = _newsAddress;
+                e.Handled = true;
+                return true;
+            case Key.Enter:
+                SubmitNewsFeedKeyboard();
+                e.Handled = true;
+                return true;
+            case Key.Up:
+            case Key.Down:
+            case Key.Left:
+            case Key.Right:
+                var action = e.Key switch
+                {
+                    Key.Up => ControllerAction.Up,
+                    Key.Down => ControllerAction.Down,
+                    Key.Left => ControllerAction.Left,
+                    _ => ControllerAction.Right
+                };
+                if (keyboard.HandleAction(action, _input.IsDown(ControllerAction.LeftTrigger), _input.IsDown(ControllerAction.Search)))
+                {
+                    e.Handled = true;
+                    return true;
+                }
+                return false;
+            default:
+                return false;
+        }
     }
 }

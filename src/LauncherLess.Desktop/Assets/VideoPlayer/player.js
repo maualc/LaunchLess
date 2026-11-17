@@ -96,14 +96,15 @@
     if (!command || typeof command !== "object" || typeof command.type !== "string") return;
     if (command.type === "load") {
       if (!validId(command.playbackId)) return;
-      activePlaybackId = command.playbackId;
-      const startedPlaybackId = activePlaybackId;
-      firstFrameSent = false;
-      lastTimeSent = -1;
+      activePlaybackId = "";
       resetDashPlayer();
       video.pause();
       video.removeAttribute("src");
       video.load();
+      activePlaybackId = command.playbackId;
+      const startedPlaybackId = activePlaybackId;
+      firstFrameSent = false;
+      lastTimeSent = -1;
       video.muted = typeof command.muted === "boolean" ? command.muted : false;
       video.volume = Number.isFinite(command.volume) ? Math.min(1, Math.max(0, command.volume)) : 1;
       if (typeof command.streamUri === "string") {

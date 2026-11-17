@@ -10,7 +10,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using Forms = System.Windows.Forms;
 
 namespace LauncherLess.Desktop;
 
@@ -462,7 +461,17 @@ public partial class ControllerWindow
             _captureCardsByElement[card.Button] = card;
         }
         _ = LoadCaptureThumbnailsAsync(_captureCards.ToArray(), ++_captureGridVersion);
-        if (focusAsset is null || _captureCards.Count == 0) return;
+        if (focusAsset is null) return;
+        if (_captureCards.Count == 0)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (_closed || _screen != "Capturas" || _modal is not null) return;
+                var fallback = CaptureControls().FirstOrDefault();
+                if (fallback is not null && fallback.Focus()) BringConsoleFocusIntoView(fallback);
+            }));
+            return;
+        }
         // the picture that had the focus keeps it, or its neighbour when it is gone
         var target = _captureCards.FirstOrDefault(card => card.Entry.Asset.Id == focusAsset)
             ?? _captureCards[Math.Clamp(previousIndex, 0, _captureCards.Count - 1)];
@@ -958,9 +967,12 @@ public partial class ControllerWindow
     private async Task AddPersonalCaptureFolderAsync()
     {
         if (_personalMediaCatalog is not { } catalog) return;
-        using var dialog = new Forms.FolderBrowserDialog { Description = TCapture("Choose a folder containing screenshots or clips"), UseDescriptionForTitle = true, ShowNewFolderButton = false };
-        if (dialog.ShowDialog() != Forms.DialogResult.OK || string.IsNullOrWhiteSpace(dialog.SelectedPath)) return;
-        await catalog.AddFolderAsync(dialog.SelectedPath);
+        var dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = TCapture("Choose a folder containing screenshots or clips")
+        };
+        if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FolderName)) return;
+        await catalog.AddFolderAsync(dialog.FolderName);
         await LoadPersonalCapturesAsync(scan: false);
     }
 

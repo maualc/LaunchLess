@@ -269,7 +269,10 @@ public sealed partial class ControllerWindow
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         content.Children.Add(scroll);
         Button? steamButton = null;
-        steamButton = RawButton(LocalizationService.TranslateKey("ConsoleSteamAvatars"), () => _ = Safe(LoadSteamAvatarsAsync));
+        steamButton = RawButton(LocalizationService.TranslateKey("ConsoleSteamAvatars"), () =>
+        {
+            if (steamButton is { } target) _ = Safe(() => LoadSteamAvatarsAsync(target));
+        });
         steamButton.Tag = "console-steam-avatars";
         steamButton.MinHeight = 54; steamButton.Margin = new Thickness(4, 8, 4, 0);
         steamButton.SetResourceReference(StyleProperty, "ConsoleQuickMenuButton");
@@ -277,14 +280,14 @@ public sealed partial class ControllerWindow
         content.Children.Add(steamStatus);
         content.Children.Add(ownStatus);
 
-        async Task LoadSteamAvatarsAsync()
+        async Task LoadSteamAvatarsAsync(Button button)
         {
-            steamButton.IsEnabled = false;
+            button.IsEnabled = false;
             var images = _mediaPolicySettings.Images;
             if (images.NetworkMode == LauncherLess.Desktop.Services.Media.MediaNetworkMode.Off || !images.AllowPersistentDownloads)
             {
                 steamStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsOffline");
-                steamButton.IsEnabled = true;
+                button.IsEnabled = true;
                 return;
             }
             steamStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsLoading");
@@ -306,10 +309,10 @@ public sealed partial class ControllerWindow
             catch (Exception error) when (error is not OperationCanceledException) { items.Clear(); }
             // the dialog was closed while Steam answered
             if (_closed || PresentationSource.FromVisual(steamGrid) is null) return;
-            steamButton.IsEnabled = true;
+            button.IsEnabled = true;
             if (items.Count == 0) { steamStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsNone"); return; }
             steamStatus.Text = "";
-            steamButton.Visibility = Visibility.Collapsed;
+            button.Visibility = Visibility.Collapsed;
             foreach (var item in items.Take(60))
             {
                 var tile = RawButton(item.Title, () => { });
@@ -542,10 +545,15 @@ public sealed partial class ControllerWindow
             Topmost = false;
             overlay.BeginAnimation(OpacityProperty, null);
             overlay.Opacity = 1; overlay.IsEnabled = true;
-            foreach (var element in chrome) element.BeginAnimation(OpacityProperty, null);
+            foreach (var element in chrome)
+            {
+                element.BeginAnimation(OpacityProperty, null);
+                element.Opacity = 1;
+            }
             foreach (var card in profileCards)
             {
                 card.BeginAnimation(OpacityProperty, null);
+                card.Opacity = 1;
                 if (Descendants(card).OfType<FrameworkElement>().FirstOrDefault(element => Equals(element.Tag, "console-profile-avatar")) is { } avatar)
                     avatar.RenderTransform = Transform.Identity;
             }
