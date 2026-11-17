@@ -81,8 +81,7 @@ public partial class MainWindow
     {
         try
         {
-            using var store = new Services.Metadata.MetadataImageStore(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LauncherLess"));
+            using var store = new Services.Metadata.MetadataImageStore(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
             var source = await store.LoadPreviewAsync(uri.AbsoluteUri, _exitCancellation.Token, allowSteamArtwork: true);
             if (item.IsDisposed || _trayContextMenu is null || _trayContextMenu.IsDisposed) return;
             var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();

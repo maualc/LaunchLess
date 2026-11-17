@@ -27,6 +27,9 @@ internal static partial class Program
             await shared.SetPreferenceAsync("ui.language", "en-US");
             await shared.SetPreferenceAsync("startup.tray", "true");
             await shared.SetPreferenceAsync(LibraryStore.ChooseProfileAtStartupPreference, "true");
+            // files kept by absolute path move with the library; the application's own folders do not
+            await shared.SetPreferenceAsync("checks.coverPath", Path.Combine(root, "Media", "Library", "cover.txt"));
+            await shared.SetPreferenceAsync("checks.logPath", Path.Combine(root, "Logs", "epic.log"));
             await shared.SetProfilePreferenceAsync(second.Id, "appearance.palette", "violet");
             await shared.SwitchLocalProfileAsync(second.Id);
             Directory.CreateDirectory(Path.Combine(root, "Media", "Library"));
@@ -55,6 +58,10 @@ internal static partial class Program
 
             var ana = await profiles.OpenStoreAsync(owner.Id);
             var beto = await profiles.OpenStoreAsync(second.Id);
+            Check(await ana.GetPreferenceAsync("checks.coverPath") == Path.Combine(profiles.DataRootFor(owner.Id), "Media", "Library", "cover.txt")
+                && File.Exists(await ana.GetPreferenceAsync("checks.coverPath"))
+                && await ana.GetPreferenceAsync("checks.logPath") == Path.Combine(root, "Logs", "epic.log"),
+                "Las rutas guardadas de portadas y medios apuntan a la carpeta del perfil tras moverlos");
             Check((await ana.GetGamesAsync("", "all", LibraryStore.AllCollectionsId)).Count == 1
                 && (await beto.GetGamesAsync("", "all", LibraryStore.AllCollectionsId)).Count == 0,
                 "Los juegos no se comparten: el segundo perfil empieza con la biblioteca vacía");

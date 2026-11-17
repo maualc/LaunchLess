@@ -14,6 +14,8 @@ public sealed class ProfileDirectory
     public const string DatabaseFileName = "library.db";
     private const string SplitStateKey = "profiles.dataSplit";
     private const string SplitOwnerKey = "profiles.dataOwner";
+    // Kept in the library database itself: its file paths already point into the profile's folder.
+    private const string PathsRebasedKey = "profiles.dataPathsRebased";
     private const string DefaultProfileName = "Jugador";
 
     // Settings of the computer rather than of a person: the profile list itself, the startup picker and Windows startup.
@@ -262,7 +264,51 @@ public sealed class ProfileDirectory
         var store = new LibraryStore(database, this);
         await store.InitializeAsync(ct);
         await BindDatabaseAsync(database, profile, adoptExistingProfile: false, ct);
+        await RebaseMovedPathsAsync(database, DataRootFor(profile.Id), ct);
         return store;
+    }
+
+    /// <summary>
+    /// The library keeps some files by absolute path (cached covers and backgrounds, media). They moved from the application folder
+    /// into the profile's folder with the library, so those paths are pointed there. Runs once per library.
+    /// </summary>
+    private async Task RebaseMovedPathsAsync(string database, string dataRoot, CancellationToken ct)
+    {
+        await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = database, Mode = SqliteOpenMode.ReadWrite, ForeignKeys = true, Pooling = true
+        }.ToString());
+        await connection.OpenAsync(ct);
+        await using (var done = Command(connection, null, "SELECT EXISTS(SELECT 1 FROM Preferences WHERE Key=$key);", ("$key", PathsRebasedKey)))
+            if (Convert.ToInt64(await done.ExecuteScalarAsync(ct)) != 0) return;
+        var oldPrefix = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var newPrefix = Path.GetFullPath(dataRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var columns = new List<(string Table, string Column)>();
+        await using (var tables = Command(connection, null,
+            "SELECT m.name,p.name FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type='table' AND m.name NOT LIKE 'sqlite_%' AND (p.type='' OR upper(p.type) LIKE '%TEXT%' OR upper(p.type) LIKE '%CHAR%');"))
+        await using (var reader = await tables.ExecuteReaderAsync(ct))
+            while (await reader.ReadAsync(ct)) columns.Add((reader.GetString(0), reader.GetString(1)));
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        foreach (var (table, column) in columns)
+        {
+            var rows = new List<(long RowId, string Value)>();
+            await using (var read = Command(connection, transaction,
+                $"SELECT rowid,\"{column}\" FROM \"{table}\" WHERE typeof(\"{column}\")='text' AND lower(substr(\"{column}\",1,$length))=lower($prefix);",
+                ("$length", oldPrefix.Length), ("$prefix", oldPrefix)))
+            await using (var reader = await read.ExecuteReaderAsync(ct))
+                while (await reader.ReadAsync(ct)) rows.Add((reader.GetInt64(0), reader.GetString(1)));
+            foreach (var (rowId, value) in rows)
+            {
+                var relative = value[oldPrefix.Length..];
+                var firstSegment = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+                if (ApplicationEntries.Contains(firstSegment)) continue;
+                await using var update = Command(connection, transaction,
+                    $"UPDATE \"{table}\" SET \"{column}\"=$value WHERE rowid=$row;", ("$value", newPrefix + relative), ("$row", rowId));
+                await update.ExecuteNonQueryAsync(ct);
+            }
+        }
+        await WritePreferenceAsync(connection, transaction, PathsRebasedKey, "1", ct);
+        await transaction.CommitAsync(ct);
     }
 
     /// <summary>
@@ -456,6 +502,7 @@ public sealed class ProfileDirectory
             await CreateProfileDatabaseAsync(profile, settings, ct);
         }
         await BindDatabaseAsync(ownerDatabase, owner, adoptExistingProfile: false, ct);
+        await RebaseMovedPathsAsync(ownerDatabase, ownerRoot, ct);
         await SetPreferenceAsync(SplitStateKey, "done", ct);
         await DeletePreferenceAsync(SplitOwnerKey, ct);
     }
