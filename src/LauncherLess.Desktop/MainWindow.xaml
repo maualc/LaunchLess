@@ -1792,6 +1792,15 @@
                   <TextBlock Text="{loc:Loc Key=AudioMusicSettingsDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,18" />
                   <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
                     <StackPanel>
+                      <CheckBox Content="{loc:Loc Key=AudioAmbientEnabled}" IsChecked="{Binding Audio.AmbientMusicEnabled, Mode=TwoWay}" FontWeight="SemiBold" />
+                      <TextBlock Text="{loc:Loc Key=AudioAmbientDescription}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0" />
+                      <TextBlock Text="{loc:Loc Key=AudioAmbientTrack}" Foreground="{DynamicResource MutedBrush}" Margin="0,12,0,6" />
+                      <ComboBox ItemsSource="{Binding Audio.AmbientMusicOptions}" SelectedItem="{Binding Audio.SelectedAmbientOption, Mode=TwoWay}"
+                                DisplayMemberPath="Title" HorizontalAlignment="Left" MinWidth="280" AutomationProperties.Name="{loc:Loc Key=AudioAmbientTrack}" />
+                    </StackPanel>
+                  </Border>
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,0,0,12">
+                    <StackPanel>
                       <TextBlock Text="{loc:Loc Key=AudioMusicFilesLabel}" FontWeight="SemiBold" Margin="0,0,0,7" />
                       <ListBox ItemsSource="{Binding Audio.MusicTracks}" SelectedItem="{Binding Audio.SelectedTrack, Mode=TwoWay}"
                                Height="176" AutomationProperties.Name="{loc:Loc Key=AudioMusicFilesLabel}">

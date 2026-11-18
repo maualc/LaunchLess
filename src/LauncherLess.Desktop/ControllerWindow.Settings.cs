@@ -200,6 +200,19 @@ public sealed partial class ControllerWindow
                 _vm.Audio.IsMuted = muted;
                 return true;
             }, "Audio");
+        AddSettingsToggle(page, "audio-ambient-enabled", "AudioAmbientEnabled", "AudioAmbientDescription",
+            _vm.Audio.AmbientMusicEnabled, "", settings => settings, async enabled =>
+            {
+                _vm.Audio.AmbientMusicEnabled = enabled;
+                return true;
+            }, "Audio");
+        AddSettingsChoice(page, "audio-ambient-track", "AudioAmbientTrack", "AudioAmbientTrack",
+            _vm.Audio.SelectedAmbientOption.Title, "Audio",
+            _vm.Audio.AmbientMusicOptions.Select(option => (option.Id, option.Title)).ToArray(), value =>
+            {
+                _vm.Audio.SelectedAmbientOption = AmbientMusicCatalog.Resolve(value);
+                return Task.FromResult(true);
+            }, selectedId: _vm.Audio.SelectedAmbientOption.Id);
         AddSettingsToggle(page, "audio-ui-enabled", "AudioUiSoundsEnabled", "AudioUiSoundsDescription",
             _vm.Audio.UiSoundsEnabled, "", settings => settings, async enabled =>
             {
@@ -240,7 +253,7 @@ public sealed partial class ControllerWindow
     }
 
     private static IReadOnlyList<(string Id, string Label)> AudioVolumeOptions() =>
-        new[] { "0", "20", "40", "60", "80", "100" }.Select(value => (value, value + "%")).ToArray();
+        new[] { "0", "10", "20", "30", "40", "50", "60", "70", "80", "90", "100" }.Select(value => (value, value + "%")).ToArray();
 
     private void OpenConsoleMusicFiles()
     {

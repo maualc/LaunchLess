@@ -4447,7 +4447,7 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="AudioSelectMusicTrack" xml:space="preserve"><value>Select and play a track</value></data>
   <data name="AudioMusicFileFilter" xml:space="preserve"><value>Audio files|*.aac;*.flac;*.m4a;*.mid;*.midi;*.mp3;*.wav;*.wma</value></data>
   <data name="AudioMusicSettingsTitle" xml:space="preserve"><value>Music and sounds</value></data>
-  <data name="AudioMusicSettingsDescription" xml:space="preserve"><value>Build a local playlist. Music is opt-in and does not start automatically.</value></data>
+  <data name="AudioMusicSettingsDescription" xml:space="preserve"><value>Choose the ambient music or build a local playlist. Your own playlist replaces the ambient music and does not start automatically.</value></data>
   <data name="AudioMusicFilesLabel" xml:space="preserve"><value>Local music files</value></data>
   <data name="AudioMissingFile" xml:space="preserve"><value>file not found</value></data>
   <data name="AudioPauseOnFocusTitle" xml:space="preserve"><value>Pause music when LauncherLess loses focus</value></data>
@@ -4456,6 +4456,9 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="AudioUiSoundsDescription" xml:space="preserve"><value>Play a short original tone for direct mouse and keyboard actions. Automatic content updates stay silent.</value></data>
   <data name="AudioUiSoundsEnabled" xml:space="preserve"><value>Enable interface sounds</value></data>
   <data name="AudioUiSoundVolume" xml:space="preserve"><value>Interface sound volume</value></data>
+  <data name="AudioAmbientEnabled" xml:space="preserve"><value>Ambient background music</value></data>
+  <data name="AudioAmbientDescription" xml:space="preserve"><value>Plays a calm track on a loop in Console when you have no playlist of your own. It stops when you leave Console.</value></data>
+  <data name="AudioAmbientTrack" xml:space="preserve"><value>Ambient track</value></data>
   <data name="AudioGameTrackHeading" xml:space="preserve"><value>Music for this game</value></data>
   <data name="AudioGameUsesPlaylist" xml:space="preserve"><value>Uses the general playlist</value></data>
   <data name="AudioGameTrackMissing" xml:space="preserve"><value>The assigned song is no longer in the playlist</value></data>
