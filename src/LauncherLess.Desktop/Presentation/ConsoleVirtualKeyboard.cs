@@ -23,6 +23,7 @@ internal sealed class ConsoleVirtualKeyboard : Border
     private bool _shifted;
     private bool _symbols;
     private bool _playStation;
+    private bool _showBadges = true;
     private string _contextSource = "";
     private string _submitSource = "Search";
 
@@ -39,6 +40,13 @@ internal sealed class ConsoleVirtualKeyboard : Border
     {
         get => _playStation;
         set { if (_playStation == value) return; _playStation = value; RenderKeyboard(); }
+    }
+
+    // The labels of the pad's buttons on the keys: left out when the keys are pressed with a mouse.
+    public bool ShowBadges
+    {
+        get => _showBadges;
+        set { if (_showBadges == value) return; _showBadges = value; RenderKeyboard(); }
     }
 
     public ConsoleVirtualKeyboard()
@@ -183,8 +191,8 @@ internal sealed class ConsoleVirtualKeyboard : Border
         var leftBadge = _playStation ? "L1" : "LB";
         var rightBadge = _playStation ? "R1" : "RB";
         var rightTriggerBadge = _playStation ? "R2" : "RT";
-        const string leftStickBadge = "L3";
-        const string rightStickBadge = "R3";
+        var leftStickBadge = _playStation ? "L3" : "LS";
+        var rightStickBadge = _playStation ? "R3" : "RS";
 
         PlaceKey(LocalizationService.Translate("Shift"), shiftBadge, 4, 0, 2, ToggleShift);
         PlaceKey(_symbols ? "ABC" : "@#", $"{shiftBadge}+{searchBadge}", 4, 2, 2, ToggleSymbols);
@@ -196,9 +204,9 @@ internal sealed class ConsoleVirtualKeyboard : Border
         PlaceKey("↑", null, 5, 1, 1, () => MoveSelection(ControllerAction.Up));
         PlaceKey("◀", leftBadge, 5, 2, 2, () => CursorLeftRequested?.Invoke());
         PlaceKey("▶", rightBadge, 5, 4, 2, () => CursorRightRequested?.Invoke());
-        PlaceKey("…", LocalizationService.Translate("Clear"), 5, 6, 1, () => ClearRequested?.Invoke(), automationName: "Clear");
+        PlaceKey("…", LocalizationService.Translate("Clear"), 5, 6, 1, () => ClearRequested?.Invoke(), automationName: "Clear", padBadge: false);
         PlaceKey(_spanishLayout ? "ES" : "EN", rightStickBadge, 5, 7, 1, ToggleLayout, automationName: "Keyboard language");
-        _closeButton.Content = KeyContent("×", _playStation ? "○" : "B", 22);
+        _closeButton.Content = KeyContent("×", _showBadges ? _playStation ? "○" : "B" : null, 22);
         AutomationProperties.SetName(_closeButton, LocalizationService.Translate("Close"));
         PlaceKey(_submitLabel, rightTriggerBadge, 5, 8, 2, () => SubmitRequested?.Invoke(), primary: true);
         _keys.Add(new KeyboardKey(_closeButton, -1, 9, 1, Close));
@@ -207,8 +215,9 @@ internal sealed class ConsoleVirtualKeyboard : Border
         UpdateSelection();
     }
 
-    private void PlaceKey(string label, string? badge, int row, int column, int columnSpan, Action activate, bool primary = false, string? automationName = null)
+    private void PlaceKey(string label, string? badge, int row, int column, int columnSpan, Action activate, bool primary = false, string? automationName = null, bool padBadge = true)
     {
+        if (!_showBadges && padBadge) { automationName ??= label; badge = null; }
         var button = CreateButton(label, automationName ?? AccessibleName(label, badge), badge, activate, primary, minHeight: row < 4 ? 42 : 50, fontSize: row < 4 ? 19 : 15);
         if (primary) _submitButton = button;
         Grid.SetRow(button, row);

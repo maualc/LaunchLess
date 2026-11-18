@@ -1059,7 +1059,7 @@ public sealed partial class ControllerWindow
             {
                 if (!await SaveControllerPreferenceAsync("controller.labels", value, settings => settings)) return false;
                 _labels = NormalizeControllerLabels(value);
-                UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
+                RefreshInputPresentation();
                 return true;
             }, selectedId: _labels);
         AddSettingsChoice(page, "navigation-repeat", "Repetición de navegación", "Controla la rapidez al mantener una dirección pulsada.",
@@ -1097,7 +1097,7 @@ public sealed partial class ControllerWindow
                 Render();
                 FocusSettingsElement(_settingsFocusId);
             }
-            UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
+            RefreshInputPresentation();
         }));
     }
 

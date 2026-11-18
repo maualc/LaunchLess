@@ -561,7 +561,6 @@ public partial class ControllerWindow
         var card = new CaptureCard(entry, button, picture, placeholder, title);
         button.Click += (_, _) => ActivateCaptureCard(card);
         button.GotKeyboardFocus += (_, _) => CaptureCardFocused(card);
-        button.MouseRightButtonUp += (_, e) => { button.Focus(); ShowCaptureOptions(card); e.Handled = true; };
         button.PreviewKeyDown += (_, e) =>
         {
             if (e.Key != Key.Apps) return;

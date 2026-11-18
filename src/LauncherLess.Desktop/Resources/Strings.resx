@@ -4854,4 +4854,13 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="CapturesClipUnavailable" xml:space="preserve"><value>This clip cannot be played here. Use Open file to play it with Windows.</value></data>
   <data name="CapturesLoading" xml:space="preserve"><value>Looking for your captures…</value></data>
   <data name="CapturesShowingLimit" xml:space="preserve"><value>Showing the newest {0} of {1}. Use the filters to narrow the list.</value></data>
+  <data name="ConsoleKeyEnter" xml:space="preserve"><value>Enter</value></data>
+  <data name="ConsoleKeyShiftF10" xml:space="preserve"><value>Shift+F10</value></data>
+  <data name="ConsoleKeyPageUp" xml:space="preserve"><value>PgUp</value></data>
+  <data name="ConsoleKeyPageDown" xml:space="preserve"><value>PgDn</value></data>
+  <data name="ConsoleKeyClick" xml:space="preserve"><value>Click</value></data>
+  <data name="ConsoleKeyWheel" xml:space="preserve"><value>Wheel</value></data>
+  <data name="ConsoleHintMenu" xml:space="preserve"><value>Menu</value></data>
+  <data name="ConsoleHintOptions" xml:space="preserve"><value>Options</value></data>
+  <data name="ConsoleHintSearch" xml:space="preserve"><value>Search</value></data>
 </root>

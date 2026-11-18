@@ -3,7 +3,7 @@ using System.Windows.Threading;
 
 namespace LauncherLess.Desktop.Services;
 
-public enum ControllerAction { Up, Down, Left, Right, Confirm, Back, Context, Search, Previous, Next, Menu, LeftTrigger, RightTrigger, LeftStickClick, RightStickClick }
+public enum ControllerAction { Up, Down, Left, Right, Confirm, Back, Context, Search, Previous, Next, Menu, LeftTrigger, RightTrigger, LeftStickClick, RightStickClick, View }
 public readonly record struct ControllerSample(HashSet<ControllerAction> Actions, short LeftX, short LeftY, short RightX, short RightY, short LeftTrigger, short RightTrigger)
 {
     public static ControllerSample Empty => new([], 0, 0, 0, 0, 0, 0);
@@ -16,6 +16,7 @@ public interface IGamepadBackend : IDisposable
 {
     string Name { get; }
     bool PlayStation { get; }
+    bool HasGamepad => false;
     HashSet<ControllerAction> Read();
     ControllerSample ReadSample() => new(Read(), 0, 0, 0, 0, 0, 0);
 }
@@ -27,8 +28,10 @@ public sealed class SdlGamepadBackend : IGamepadBackend
     private readonly Dictionary<uint, nint> _devices = [];
     private bool _initialized;
     private ControllerAction? _stick;
+    private long _nextDeviceScan;
     public string Name { get; private set; } = "Sin mando · teclado disponible";
     public bool PlayStation { get; private set; }
+    public bool HasGamepad => _pad != 0;
     public SdlGamepadBackend()
     {
         try { _initialized = SDL_InitSubSystem(0x00002000); if (!_initialized) Name = "No se pudo iniciar el mando · teclado disponible"; }
@@ -45,28 +48,16 @@ public sealed class SdlGamepadBackend : IGamepadBackend
         SDL_UpdateGamepads();
         foreach (var (id, device) in _devices.ToArray())
             if (!SDL_GamepadConnected(device)) { if (_pad == device) { _pad = 0; Name = "Mando desconectado · pulsa un botón para conectar"; } SDL_CloseGamepad(device); _devices.Remove(id); }
-        if (_pad == 0)
+        // Every connected pad stays open: the one that is pressed becomes the active one, so the labels follow the pad in the player's hands.
+        if (_pad == 0 || Environment.TickCount64 >= _nextDeviceScan)
         {
-            var list = SDL_GetGamepads(out var count);
-            try
-            {
-                for (var i = 0; i < count && list != 0; i++)
-                {
-                    var id = (uint)Marshal.ReadInt32(list, i * sizeof(uint));
-                    if (!_devices.TryGetValue(id, out var device)) { device = SDL_OpenGamepad(id); if (device != 0) _devices[id] = device; }
-                    if (device == 0) continue;
-                    if (Enumerable.Range(0, 4).Any(button => SDL_GetGamepadButton(device, button)) || Enumerable.Range(11, 4).Any(button => SDL_GetGamepadButton(device, button))) { _pad = device; break; }
-                }
-            }
-            finally { if (list != 0) SDL_free(list); }
-            if (_pad != 0)
-            {
-                Name = Marshal.PtrToStringUTF8(SDL_GetGamepadName(_pad)) ?? "Mando";
-                var type = SDL_GetGamepadType(_pad); PlayStation = type is 4 or 5 or 6;
-            }
+            _nextDeviceScan = Environment.TickCount64 + 750;
+            OpenAvailableGamepads();
         }
+        foreach (var device in _devices.Values.ToArray())
+            if (device != _pad && FaceOrDirectionPressed(device)) { Select(device); break; }
         if (_pad == 0) return ControllerSample.Empty;
-        var buttons = new[] { (11, ControllerAction.Up), (12, ControllerAction.Down), (13, ControllerAction.Left), (14, ControllerAction.Right), (0, ControllerAction.Confirm), (1, ControllerAction.Back), (2, ControllerAction.Context), (3, ControllerAction.Search), (7, ControllerAction.LeftStickClick), (8, ControllerAction.RightStickClick), (9, ControllerAction.Previous), (10, ControllerAction.Next), (6, ControllerAction.Menu) };
+        var buttons = new[] { (11, ControllerAction.Up), (12, ControllerAction.Down), (13, ControllerAction.Left), (14, ControllerAction.Right), (0, ControllerAction.Confirm), (1, ControllerAction.Back), (2, ControllerAction.Context), (3, ControllerAction.Search), (7, ControllerAction.LeftStickClick), (8, ControllerAction.RightStickClick), (9, ControllerAction.Previous), (10, ControllerAction.Next), (6, ControllerAction.Menu), (4, ControllerAction.View) };
         foreach (var (button, action) in buttons) if (SDL_GetGamepadButton(_pad, button)) actions.Add(action);
         var x = SDL_GetGamepadAxis(_pad, 0); var y = SDL_GetGamepadAxis(_pad, 1);
         var rightX = SDL_GetGamepadAxis(_pad, 2); var rightY = SDL_GetGamepadAxis(_pad, 3);
@@ -78,6 +69,27 @@ public sealed class SdlGamepadBackend : IGamepadBackend
         else if (magnitude < 10000) _stick = null;
         if (_stick is { } direction) actions.Add(direction);
         return new(actions, x, y, rightX, rightY, leftTrigger, rightTrigger);
+    }
+    private void OpenAvailableGamepads()
+    {
+        var list = SDL_GetGamepads(out var count);
+        try
+        {
+            for (var i = 0; i < count && list != 0; i++)
+            {
+                var id = (uint)Marshal.ReadInt32(list, i * sizeof(uint));
+                if (!_devices.ContainsKey(id)) { var device = SDL_OpenGamepad(id); if (device != 0) _devices[id] = device; }
+            }
+        }
+        finally { if (list != 0) SDL_free(list); }
+    }
+    private static bool FaceOrDirectionPressed(nint device) =>
+        Enumerable.Range(0, 4).Any(button => SDL_GetGamepadButton(device, button)) || Enumerable.Range(11, 4).Any(button => SDL_GetGamepadButton(device, button));
+    private void Select(nint device)
+    {
+        _pad = device; _stick = null;
+        Name = Marshal.PtrToStringUTF8(SDL_GetGamepadName(_pad)) ?? "Mando";
+        var type = SDL_GetGamepadType(_pad); PlayStation = type is 4 or 5 or 6;
     }
     public void ReleaseDevice() { _pad = 0; Name = "Pulsa un botón en el mando que quieras utilizar"; }
     public void Dispose() { foreach (var pad in _devices.Values) SDL_CloseGamepad(pad); _devices.Clear(); _pad = 0; if (_initialized) SDL_QuitSubSystem(0x00002000); _initialized = false; }
@@ -120,6 +132,7 @@ public sealed class ControllerInputService : IDisposable
     public event Action? DeviceChanged;
     public string Name => _backend.Name;
     public bool PlayStation => _backend.PlayStation;
+    public bool HasGamepad => _backend.HasGamepad;
     public void ReleaseDevice()
     {
         if (_backend is SdlGamepadBackend sdl) sdl.ReleaseDevice();

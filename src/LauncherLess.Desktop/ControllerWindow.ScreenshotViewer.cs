@@ -1,3 +1,4 @@
+using LauncherLess.Desktop.Presentation;
 using LauncherLess.Desktop.Services;
 using System.IO;
 using System.Windows;
@@ -116,7 +117,7 @@ public sealed partial class ControllerWindow
             VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 22)
         };
         if (pictures.Count > 1) hints.Children.Add(CreateTextActionHint("‹ ›", LocalizationService.TranslateKey("ScreenshotViewerChange")));
-        hints.Children.Add(CreateActionHint(1, PlayStationControllerLabels, "Volver"));
+        if (CreateHintElement(new ConsoleHint(ConsoleControl.Back, LocalizationService.Translate("Volver"))) is { } backHint) hints.Children.Add(backHint);
         chrome.Children.Add(hints);
         overlay.Children.Add(chrome);
         _viewerBackdrop = backdrop; _viewerFrame = frame; _viewerChrome = chrome;
@@ -387,8 +388,8 @@ public sealed partial class ControllerWindow
         if (_modal?.Tag is not ScreenshotViewerTag) return false;
         switch (e.Key)
         {
-            case Key.Left: HandleScreenshotViewerInput(ControllerAction.Left); break;
-            case Key.Right: HandleScreenshotViewerInput(ControllerAction.Right); break;
+            case Key.Left or Key.PageUp: HandleScreenshotViewerInput(ControllerAction.Left); break;
+            case Key.Right or Key.PageDown: HandleScreenshotViewerInput(ControllerAction.Right); break;
             case Key.Escape or Key.Return or Key.Space or Key.Back: HandleScreenshotViewerInput(ControllerAction.Back); break;
             case Key.F11: return false;
         }

@@ -350,7 +350,7 @@ internal static partial class Program
                 var cards = Cards();
                 var hints = (System.Windows.Controls.WrapPanel)typeof(ControllerWindow).GetField("_hints", flags)!.GetValue(window)!;
                 Check(hints.HorizontalAlignment == HorizontalAlignment.Left
-                    && ControllerDescendants(hints).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text == "R2"),
+                    && ControllerDescendants(hints).OfType<System.Windows.Controls.TextBlock>().Any(text => text.Text is "RT" or "R2"),
                     "La ayuda de desplazamiento aparece alineada a la izquierda en Ofertas");
                 Check(scroller.VerticalScrollBarVisibility == System.Windows.Controls.ScrollBarVisibility.Hidden
                     && Cards().Count == 10, "El listado comienza con diez tarjetas en un carrusel horizontal");

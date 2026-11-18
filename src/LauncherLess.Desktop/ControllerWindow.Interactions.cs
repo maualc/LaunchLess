@@ -194,9 +194,12 @@ public sealed partial class ControllerWindow
         keyboard.SubmitRequested += AcceptInlineSearch;
         keyboard.DismissRequested += Dismiss;
         keyboard.LayoutChanged += ScheduleAccessibilityAppearance;
+        keyboard.ShowBadges = _inputMode.Mode == ConsoleInputMode.Gamepad;
         _modal = keyboard; _root.Children.Add(keyboard);
         KeyboardNavigation.SetTabNavigation(keyboard, KeyboardNavigationMode.Cycle);
         KeyboardNavigation.SetDirectionalNavigation(keyboard, KeyboardNavigationMode.Contained);
+        UpdateSearchKeyboardVisibility();
+        UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
         ScheduleAccessibilityAppearance();
     }
 

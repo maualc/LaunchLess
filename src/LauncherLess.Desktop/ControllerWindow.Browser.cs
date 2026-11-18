@@ -962,8 +962,11 @@ public sealed partial class ControllerWindow
         { UpdateControllerHints(browser: true); return; }
         if (action is ControllerAction.Previous or ControllerAction.Next)
         {
-            var screens = new[] { "Inicio", "Biblioteca", "Logros", "Ofertas", "Tiendas", "Navegador", "Perfil", "Ajustes" };
-            var index = Array.IndexOf(screens, _screen); Go(screens[(index + (action == ControllerAction.Next ? 1 : screens.Length - 1)) % screens.Length]); return;
+            // the same order as the tabs, with the player's own arrangement
+            var screens = _navigationOrder.ToArray();
+            var index = Array.IndexOf(screens, _screen); if (index < 0) index = Array.IndexOf(screens, "Navegador");
+            var step = action == ControllerAction.Next ? 1 : -1;
+            GoInDirection(screens[(index + (step > 0 ? 1 : screens.Length - 1)) % screens.Length], step); return;
         }
         if (!_browserReady)
         {
@@ -1086,7 +1089,7 @@ public sealed partial class ControllerWindow
     {
         if (_modal is not null || !_browserReady) return false;
         if (e.Key == Key.F11) { Close(); e.Handled = true; return true; }
-        if (e.Key == Key.F10) { BrowserMenu(); e.Handled = true; return true; }
+        if (e.Key == Key.F10 || e.Key == Key.System && e.SystemKey == Key.F10) { BrowserMenu(); e.Handled = true; return true; }
         if (System.Windows.Input.Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.L)
         { _browserToolbarMode = true; FocusBrowserAddress(); e.Handled = true; return true; }
         if (System.Windows.Input.Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.T)

@@ -211,8 +211,8 @@ public sealed partial class ControllerWindow : Window
         }
         var navigationBar = new DockPanel { LastChildFill = false, VerticalAlignment = VerticalAlignment.Center };
         _headerNavigationBar = navigationBar;
-        _leftNavigationShoulder = NavigationShoulderHint("L1");
-        _rightNavigationShoulder = NavigationShoulderHint("R1");
+        _leftNavigationShoulder = NavigationShoulderHint(ConsoleControl.Previous);
+        _rightNavigationShoulder = NavigationShoulderHint(ConsoleControl.Next);
         navigationBar.Children.Add(_leftNavigationShoulder);
         _navigationContent.Children.Add(nav); _navigationItems = nav;
         navigationBar.Children.Add(_navigationContent);
@@ -298,7 +298,7 @@ public sealed partial class ControllerWindow : Window
         };
         _notice.Foreground = Brushes.White;
         UpdateControllerHints();
-        _input.Action += Input;
+        InitializeInputMode();
         _input.BackgroundReturnRequested += BringLauncherToFront;
         _input.DeviceChanged += ControllerDeviceChanged;
         _input.Sampled += ControllerBrowserSampled;
@@ -308,7 +308,6 @@ public sealed partial class ControllerWindow : Window
         _input.Sampled += StorefrontSampled;
         InitializeIdleScreen();
         PreviewKeyDown += KeyInput;
-        PreviewMouseMove += (_, _) => Mouse.OverrideCursor = null;
         SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas" or "Perfil" or "Ajustes" or "Logros" or ActivityScreen or SurpriseScreen or NewsScreen))) Render(); };
         Activated += async (_, _) =>
         {
@@ -508,19 +507,6 @@ public sealed partial class ControllerWindow : Window
         UpdateAchievementEdgeFade();
     }
 
-    private static Border NavigationShoulderHint(string label)
-    {
-        var text = new TextBlock { Text = label, FontSize = 11, FontWeight = FontWeights.SemiBold,
-            HorizontalAlignment = HorizontalAlignment.Center };
-        text.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-        var hint = new Border { Child = text, MinWidth = 26, Padding = new Thickness(3, 4, 3, 4),
-            Margin = new Thickness(0, 0, 0, 8), CornerRadius = new CornerRadius(3),
-            BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
-        hint.SetResourceReference(Border.BackgroundProperty, "RaisedBrush");
-        hint.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-        AutomationProperties.SetName(hint, LocalizationService.Translate("L1 / R1 · Cambiar pantalla"));
-        return hint;
-    }
     private async Task DiscoverCompatibilityAsync()
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_discoveryCancellation.Token);
@@ -725,7 +711,7 @@ public sealed partial class ControllerWindow : Window
         _screen = screen; _detail = null; _page = _pendingViewPosition?.Page ?? 0;
         _lastSignature = "";
         if (screen == "Tiendas") { RenderWithDirection(transitionDirection); _storefrontView?.ActivatePresentation(); if (_storefrontView is not null) await Safe(() => _storefrontView.OpenAsync(_storefrontView.SelectedProvider)); return; }
-        if (screen == "Navegador") { Mouse.OverrideCursor = Cursors.None; RenderWithDirection(transitionDirection); ActivateControllerBrowser(); return; }
+        if (screen == "Navegador") { ApplyInputCursor(); RenderWithDirection(transitionDirection); ActivateControllerBrowser(); return; }
         RenderWithDirection(transitionDirection);
         if (screen == "Capturas") { await Safe(() => LoadPersonalCapturesAsync(scan: true)); return; }
         if (screen is "Ajustes" or "Perfil" or "Logros" or "Descargas" or ActivityScreen or SurpriseScreen or NewsScreen) return;
@@ -1887,6 +1873,9 @@ public sealed partial class ControllerWindow : Window
     }
     private void KeyInput(object sender, KeyEventArgs e)
     {
+        // F10 and Alt combinations arrive as Key.System; the key itself is in SystemKey.
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        _inputMode.ObserveKey(key);
         if (_loadingScreen is not null)
         {
             if (e.Key == Key.F11) { Close(); e.Handled = true; return; }
@@ -1920,7 +1909,6 @@ public sealed partial class ControllerWindow : Window
         {
             Input(e.Key switch { Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down,
                 Key.Left => ControllerAction.Left, _ => ControllerAction.Right });
-            Mouse.OverrideCursor = null;
             e.Handled = true;
             return;
         }
@@ -1928,25 +1916,32 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Navegador" && _modal is null && HandleBrowserPhysicalKey(e)) return;
         if (e.Key == Key.Up && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement screenshot
             && ReturnHomeScreenshotFocusToActions(screenshot))
-        { e.Handled = true; Mouse.OverrideCursor = null; return; }
+        { e.Handled = true; return; }
         if (e.Key is Key.Left or Key.Right && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement screenshotCard
             && MoveHomeScreenshotFocus(screenshotCard, e.Key == Key.Right))
-        { e.Handled = true; Mouse.OverrideCursor = null; return; }
+        { e.Handled = true; return; }
         if (_modal is null && e.Key is Key.Up or Key.Down or Key.Left or Key.Right
             && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement pageItem
             && (GamePageActive && _gameBands.Any(band => band.Items.Contains(pageItem)) || IsStoreDetailBandItem(pageItem)))
         {
             Input(e.Key switch { Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down, Key.Left => ControllerAction.Left, _ => ControllerAction.Right });
-            Mouse.OverrideCursor = null; e.Handled = true; return;
+            e.Handled = true; return;
         }
         if (System.Windows.Input.Keyboard.FocusedElement is Button && e.Key is Key.Up or Key.Down or Key.Left or Key.Right)
         {
-            Input(e.Key switch { Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down, Key.Left => ControllerAction.Left, _ => ControllerAction.Right }); Mouse.OverrideCursor = null; e.Handled = true; return;
+            Input(e.Key switch { Key.Up => ControllerAction.Up, Key.Down => ControllerAction.Down, Key.Left => ControllerAction.Left, _ => ControllerAction.Right }); e.Handled = true; return;
         }
-        if (e.Key == Key.F11) { Close(); e.Handled = true; return; }
-        if (e.Key == Key.Escape) { Back(); e.Handled = true; return; }
-        if (e.Key == Key.F10) { QuickMenu(); e.Handled = true; return; }
-        if (e.Key == Key.F && System.Windows.Input.Keyboard.Modifiers == ModifierKeys.Control) { Search(); e.Handled = true; }
+        if (key == Key.F11) { Close(); e.Handled = true; return; }
+        if (key == Key.Escape) { Back(); e.Handled = true; return; }
+        var modifiers = System.Windows.Input.Keyboard.Modifiers;
+        if (_modal is null && ConsoleKeyMap.Translate(key, modifiers) is { } mapped
+            && !ConsoleKeyMap.BelongsToFocusedSurface(key, System.Windows.Input.Keyboard.FocusedElement is TextBox, _screen == "Navegador"))
+        {
+            if (mapped == ControllerAction.Back) Back(); else Input(mapped);
+            e.Handled = true; return;
+        }
+        if (key == Key.F10) { QuickMenu(); e.Handled = true; return; }
+        if (key == Key.F && modifiers == ModifierKeys.Control) { Search(); e.Handled = true; }
     }
     private void Input(ControllerAction action)
     {
@@ -1992,7 +1987,6 @@ public sealed partial class ControllerWindow : Window
             return;
         }
         var physicalConfirm = action == ControllerAction.Confirm;
-        Mouse.OverrideCursor = Cursors.None;
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
         if (_searchOpen && HandleInlineSearchAction(action)) return;
         if (_modal is ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag } feedKeyboard
@@ -2028,12 +2022,16 @@ public sealed partial class ControllerWindow : Window
         if (_screen == "Ofertas" && _modal is null && HandleControllerStoreInput(action)) return;
         if (_achievementPage && _modal is null && action == ControllerAction.RightTrigger) return;
         if (action == ControllerAction.Back) { Back(); return; }
+        // Menu / Options is the quick menu, as on a console; the options of the thing in focus are on X / square.
         if (action == ControllerAction.Menu)
         {
-            if (_modal is not null) Back();
-            else if (_detail is { } detail) { if (GamePageActive) ShowGameOptions(detail, null); else Context(detail); }
-            else if (_screen is ("Inicio" or "Biblioteca") && _focusedGame is { } gameId && _games.FirstOrDefault(game => game.Id == gameId) is { } selectedGame) Context(selectedGame);
-            else QuickMenu();
+            if (_modal is not null) Back(); else QuickMenu();
+            return;
+        }
+        // View / Create opens the captures (the pad's own capture button).
+        if (action == ControllerAction.View)
+        {
+            if (_modal is null && _screen != "Capturas") Go("Capturas");
             return;
         }
         if (action == ControllerAction.Search && _modal is null) { Search(); return; }
@@ -2041,7 +2039,9 @@ public sealed partial class ControllerWindow : Window
         {
             if (_screen == "Capturas" && TryShowCaptureOptions()) return;
             if (GamePageActive && _detail is { } pageGame) { ShowGameOptions(pageGame, null); return; }
-            if (_screen is ("Inicio" or "Biblioteca") && _focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game); return; }
+            if (_screen is ("Inicio" or "Biblioteca") && _focusedGame is { } id && _games.FirstOrDefault(g => g.Id == id) is { } game) Context(game);
+            else if (_detail is { } detail) Context(detail);
+            return; }
         var focused = currentFocus as FrameworkElement;
         if (HandleGamePageInput(action, focused)) return;
         if (HandleQuickMenuDirectionalInput(action, focused)) return;
@@ -2178,50 +2178,7 @@ public sealed partial class ControllerWindow : Window
         foreach (var section in normalized)
             if (_navButtons.TryGetValue(section, out var button)) panel.Children.Add(button);
     }
-    private void UpdateControllerHints(bool browser = false)
-    {
-        var keyboardVisible = _searchOpen || (_screen == "Tiendas" ? _storefrontView?.KeyboardVisible == true : _browserKeyboard.Visibility == Visibility.Visible);
-        var playStation = PlayStationControllerLabels;
-        if (_searchOpen && _modal is ConsoleVirtualKeyboard searchKeyboard) searchKeyboard.PlayStation = playStation;
-        _browserKeyboard.PlayStation = playStation;
-        _storefrontView?.SetControllerLabels(playStation);
-        const int confirmButton = 0;
-        const int cancelButton = 1;
-        _hints.Children.Clear();
-        _hints.HorizontalAlignment = HorizontalAlignment.Left;
-        AddActionHint(confirmButton, playStation, keyboardVisible ? "Escribir" : browser ? "Clic" : "Aceptar");
-        AddActionHint(cancelButton, playStation, keyboardVisible ? "Cerrar" : browser ? "Atrás" : "Volver");
-        if ((_screen is "Perfil" or "Ofertas" or "Tiendas" or "Navegador" || _achievementPage
-            || _screen == "Ajustes" && _bodyScroll.ScrollableHeight > 0) && !keyboardVisible)
-            AddTextActionHint("R2", "Desplazarse");
-        if (_screen == "Capturas" && _modal is null && !keyboardVisible) AddActionHint(2, playStation, "CapturesOptionsHint");
-        if (browser || keyboardVisible)
-        {
-            AddActionHint(2, playStation, keyboardVisible ? "Borrar" : "Controles"); AddActionHint(3, playStation, keyboardVisible ? "Espacio" : "Buscar/teclado");
-        }
-    }
     private bool PlayStationControllerLabels => _labels == "playstation" || _labels == "automatic" && _input.PlayStation;
-    private void AddActionHint(int button, bool playStation, string action) => _hints.Children.Add(CreateActionHint(button, playStation, action));
-    private void AddTextActionHint(string control, string action) => _hints.Children.Add(CreateTextActionHint(control, action));
-    private static StackPanel CreateActionHint(int button, bool playStation, string action)
-    {
-        var group = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 5) };
-        var face = playStation ? ControllerIcons.CreateFaceButton(button switch
-        {
-            0 => "Cross", 1 => "Circle", 2 => "Square", _ => "Triangle"
-        }) : null;
-        if (face is not null) group.Children.Add(face);
-        else group.Children.Add(new TextBlock { Text = new[] { "A", "B", "X", "Y" }[button], FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Brushes.White, Width = 23, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
-        group.Children.Add(new TextBlock { Text = LocalizationService.Translate(action), FontSize = 15, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) });
-        return group;
-    }
-    private static StackPanel CreateTextActionHint(string control, string action)
-    {
-        var group = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 5) };
-        group.Children.Add(new TextBlock { Text = control, FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Brushes.White, MinWidth = 30, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
-        group.Children.Add(new TextBlock { Text = LocalizationService.Translate(action), FontSize = 15, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) });
-        return group;
-    }
     private static bool IsInside(DependencyObject element, DependencyObject ancestor)
     { for (var node = element; node is not null; node = VisualTreeHelper.GetParent(node)) if (node == ancestor) return true; return false; }
     private void FocusFirst(DependencyObject panel)
