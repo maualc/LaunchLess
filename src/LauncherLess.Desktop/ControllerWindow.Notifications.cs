@@ -23,7 +23,12 @@ public sealed partial class ControllerWindow
     {
         _notifications = new InAppNotificationHost(_vm.Notifications, 96, NotificationsCanShow,
             id => _vm.Games.FirstOrDefault(game => game.Id == id), () => !_reducedMotion, () => _vm.NotificationSoundEnabled,
-            () => _vm.Audio.PlayUiSound());
+            kind => PlayConsoleSound(kind switch
+            {
+                InAppNotificationKind.Session => Services.Media.UiSound.Success,
+                InAppNotificationKind.Warning => Services.Media.UiSound.Alert,
+                _ => Services.Media.UiSound.OpenPanel
+            }));
         Panel.SetZIndex(_notifications, 96);
         _root.Children.Add(_notifications);
     }
