@@ -20,7 +20,6 @@ public partial class MainWindow
         Activated += AudioWindow_Activated;
         Deactivated += AudioWindow_Deactivated;
         PreviewKeyDown += AudioWindow_PreviewKeyDown;
-        AddHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler(AudioWindow_PreviewMouseDown), true);
         ScheduleAudioFocusRefresh();
     }
 
@@ -31,7 +30,6 @@ public partial class MainWindow
         Activated -= AudioWindow_Activated;
         Deactivated -= AudioWindow_Deactivated;
         PreviewKeyDown -= AudioWindow_PreviewKeyDown;
-        RemoveHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler(AudioWindow_PreviewMouseDown));
         _viewModel.Audio.SetApplicationFocused(false);
     }
 
@@ -49,12 +47,6 @@ public partial class MainWindow
         }));
     }
 
-    private void AudioWindow_PreviewMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton == MouseButton.Left && IsAudioUiSoundTarget(e.OriginalSource as DependencyObject))
-            _viewModel.Audio.PlayUiSound();
-    }
-
     private void AudioWindow_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         switch (e.Key)
@@ -64,19 +56,6 @@ public partial class MainWindow
             case Key.MediaNextTrack: _viewModel.Audio.Next(); e.Handled = true; return;
             case Key.MediaPreviousTrack: _viewModel.Audio.Previous(); e.Handled = true; return;
         }
-
-        if (e.Key is Key.Enter or Key.Space && IsAudioUiSoundTarget(Keyboard.FocusedElement as DependencyObject))
-            _viewModel.Audio.PlayUiSound();
-    }
-
-    private static bool IsAudioUiSoundTarget(DependencyObject? source)
-    {
-        for (var current = source; current is not null; current = current is Visual or System.Windows.Media.Media3D.Visual3D
-                 ? VisualTreeHelper.GetParent(current) : LogicalTreeHelper.GetParent(current))
-        {
-            if (current is ButtonBase or ComboBox or ListBoxItem or MenuItem) return true;
-        }
-        return false;
     }
 
     private async void AudioAddMusicFiles_Click(object sender, RoutedEventArgs e)

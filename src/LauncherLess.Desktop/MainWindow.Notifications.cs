@@ -20,7 +20,7 @@ public partial class MainWindow
     {
         _notifications = new InAppNotificationHost(_viewModel.Notifications, 110, DesktopCanShowNotifications,
             id => _viewModel.Games.FirstOrDefault(game => game.Id == id), () => SystemParameters.ClientAreaAnimation,
-            () => _viewModel.NotificationSoundEnabled, () => _viewModel.Audio.PlayUiSound());
+            () => _viewModel.NotificationSoundEnabled, _ => { });
         Panel.SetZIndex(_notifications, 50);
         Grid.SetRowSpan(_notifications, 2);
         if (Content is Grid root) root.Children.Add(_notifications);

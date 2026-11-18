@@ -45,16 +45,19 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     private double _introFactor = 1;
     private DispatcherTimer? _introTimer;
     private readonly System.Diagnostics.Stopwatch _introClock = new();
-    private double _uiSoundVolume = 35;
+    public const double DefaultUiSoundVolume = 50;
+    private double _uiSoundVolume = DefaultUiSoundVolume;
     private bool _isMuted;
     private bool _isPlaying;
     private bool _pauseOnFocusLoss = true;
     private bool _applicationFocused = true;
-    private bool _uiSoundsEnabled;
+    private bool _uiSoundsEnabled = true;
     private bool _playWhenOpened;
     private bool _disposed;
     private bool _suppressPlayerEvents;
-    private int _uiSoundPlaying;
+    private readonly Dictionary<UiSound, MediaPlayer> _uiPlayers = [];
+    private readonly Dictionary<UiSound, long> _uiLastPlayed = [];
+    private bool _uiSoundsPreparing;
     private CancellationTokenSource? _musicVolumeSave;
     private CancellationTokenSource? _uiVolumeSave;
     private string _statusKey = "AudioMusicStopped";
@@ -254,10 +257,10 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             _gameTrackPaths.Clear();
             foreach (var (gameId, path) in gameTracks) _gameTrackPaths[gameId] = path;
             MusicVolume = ParseVolume(Read(MusicVolumePreference), DefaultMusicVolume);
-            UiSoundVolume = ParseVolume(Read(UiSoundsVolumePreference), 35);
+            UiSoundVolume = ParseVolume(Read(UiSoundsVolumePreference), DefaultUiSoundVolume);
             _isMuted = string.Equals(Read(MusicMutedPreference), "true", StringComparison.OrdinalIgnoreCase);
             _pauseOnFocusLoss = !string.Equals(Read(PauseOnFocusPreference), "false", StringComparison.OrdinalIgnoreCase);
-            _uiSoundsEnabled = string.Equals(Read(UiSoundsEnabledPreference), "true", StringComparison.OrdinalIgnoreCase);
+            _uiSoundsEnabled = !string.Equals(Read(UiSoundsEnabledPreference), "false", StringComparison.OrdinalIgnoreCase);
             _ambientEnabled = !string.Equals(Read(AmbientEnabledPreference), "false", StringComparison.OrdinalIgnoreCase);
             _ambientOption = AmbientMusicCatalog.Resolve(Read(AmbientTrackPreference));
             OnPropertyChanged(nameof(AmbientMusicEnabled));
@@ -437,30 +440,81 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
         return new InterruptionLease(this, AudioInterruptionReason.Video);
     }
 
-    public void BeginGameLaunch() => BeginInterruption(AudioInterruptionReason.GameLaunch, stop: true);
+    public void BeginGameLaunch()
+    {
+        PlayUiSound(UiSound.Launch);
+        BeginInterruption(AudioInterruptionReason.GameLaunch, stop: true);
+    }
 
     public void HandleGameLaunchChanged(GameLaunchSnapshot snapshot)
     {
+        if (snapshot.State == GameLaunchState.Running) PlayUiSound(UiSound.Ready);
         if (snapshot.State is GameLaunchState.Ended or GameLaunchState.Interrupted or GameLaunchState.Failed or GameLaunchState.TimedOut)
             EndInterruption(AudioInterruptionReason.GameLaunch);
     }
 
-    public void PlayUiSound()
+    /// <summary>Console opened: its music and interface sounds may play from now on.</summary>
+    public void EnterConsole()
     {
-        if (!UiSoundsEnabled || _disposed || UiSoundVolume <= 0) return;
-        if (Interlocked.Exchange(ref _uiSoundPlaying, 1) != 0) return;
-        var data = BuildUiSoundWave(UiSoundVolume);
-        _ = Task.Run(() =>
+        if (!_dispatcher.CheckAccess())
         {
-            try
+            if (!_dispatcher.HasShutdownStarted) _dispatcher.BeginInvoke(new Action(EnterConsole));
+            return;
+        }
+        _consoleActive = true;
+        _ = PrepareUiSoundsAsync();
+    }
+
+    /// <summary>
+    /// Plays one of Console's interface sounds. They belong to Console only, stay silent while another application is in front
+    /// (except the launch and ready cues, which accompany the game), and a cue repeated within a few milliseconds plays once.
+    /// </summary>
+    public void PlayUiSound(UiSound sound)
+    {
+        if (!_dispatcher.CheckAccess())
+        {
+            if (!_dispatcher.HasShutdownStarted) _dispatcher.BeginInvoke(new Action(() => PlayUiSound(sound)));
+            return;
+        }
+        if (_disposed || !_consoleActive || !UiSoundsEnabled || UiSoundVolume <= 0) return;
+        if (sound is not (UiSound.Launch or UiSound.Ready) && !_applicationFocused) return;
+        var now = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (_uiLastPlayed.TryGetValue(sound, out var last)
+            && System.Diagnostics.Stopwatch.GetElapsedTime(last, now) < UiSoundTiming.MinimumGap(sound)) return;
+        if (!_uiPlayers.TryGetValue(sound, out var player))
+        {
+            _ = PrepareUiSoundsAsync();
+            return;
+        }
+        _uiLastPlayed[sound] = now;
+        try
+        {
+            player.Volume = Math.Clamp(UiSoundVolume / 100d * UiSoundTiming.Gain(sound), 0, 1);
+            player.Stop();
+            player.Position = TimeSpan.Zero;
+            player.Play();
+        }
+        catch (InvalidOperationException) { }
+    }
+
+    private async Task PrepareUiSoundsAsync()
+    {
+        if (_uiSoundsPreparing || _disposed || _uiPlayers.Count == Enum.GetValues<UiSound>().Length) return;
+        _uiSoundsPreparing = true;
+        try
+        {
+            var files = await Task.Run(UiSoundFiles.Write);
+            if (_disposed) return;
+            foreach (var (sound, path) in files)
             {
-                using var stream = new MemoryStream(data, writable: false);
-                using var player = new SoundPlayer(stream);
-                player.PlaySync();
+                if (_uiPlayers.ContainsKey(sound)) continue;
+                var player = new MediaPlayer { Volume = 0 };
+                player.Open(new Uri(path, UriKind.Absolute));
+                _uiPlayers[sound] = player;
             }
-            catch { }
-            finally { Interlocked.Exchange(ref _uiSoundPlaying, 0); }
-        });
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException) { }
+        finally { _uiSoundsPreparing = false; }
     }
 
     public static bool IsSupportedMusicPath(string? path) => !string.IsNullOrWhiteSpace(path)
@@ -479,6 +533,11 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             ClosePlayer();
             _loopTimer = null;
             StopIntroFade();
+            foreach (var player in _uiPlayers.Values)
+            {
+                try { player.Stop(); player.Close(); } catch (InvalidOperationException) { }
+            }
+            _uiPlayers.Clear();
         }
         if (_dispatcher.CheckAccess()) CloseOnDispatcher();
         else _dispatcher.Invoke(CloseOnDispatcher);
@@ -576,7 +635,7 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             if (!_dispatcher.HasShutdownStarted) _dispatcher.BeginInvoke(new Action(StartAmbientWhenReady));
             return;
         }
-        _consoleActive = true;
+        if (!_consoleActive) EnterConsole();
         if (_userSilencedMusic) return;
         _ambientAutoStartPending = true;
         TryAutoStartAmbient();
@@ -608,6 +667,10 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
             return;
         }
         _consoleActive = false;
+        foreach (var player in _uiPlayers.Values)
+        {
+            try { player.Stop(); } catch (InvalidOperationException) { }
+        }
         SettleAmbientVolume(immediate: true);
         StopAmbientPlayback();
     }
@@ -1092,33 +1155,6 @@ public sealed class AudioPlaybackCoordinator : INotifyPropertyChanged, IDisposab
     private static double ParseVolume(string? value, double fallback) =>
         double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed)
             ? NormalizeVolume(parsed) : fallback;
-
-    private static byte[] BuildUiSoundWave(double volume)
-    {
-        const int sampleRate = 22050;
-        const short channels = 1;
-        const short bitsPerSample = 16;
-        const int durationMs = 42;
-        var sampleCount = sampleRate * durationMs / 1000;
-        var dataSize = sampleCount * channels * bitsPerSample / 8;
-        var wave = new byte[44 + dataSize];
-        using var stream = new MemoryStream(wave);
-        using var writer = new BinaryWriter(stream);
-        writer.Write("RIFF"u8); writer.Write(36 + dataSize); writer.Write("WAVE"u8);
-        writer.Write("fmt "u8); writer.Write(16); writer.Write((short)1); writer.Write(channels);
-        writer.Write(sampleRate); writer.Write(sampleRate * channels * bitsPerSample / 8);
-        writer.Write((short)(channels * bitsPerSample / 8)); writer.Write(bitsPerSample);
-        writer.Write("data"u8); writer.Write(dataSize);
-        var amplitude = (int)(short.MaxValue * (volume / 100d) * .16);
-        for (var index = 0; index < sampleCount; index++)
-        {
-            var progress = index / (double)sampleCount;
-            var envelope = Math.Min(1, index / 180d) * Math.Min(1, (sampleCount - index) / 260d);
-            var sample = (short)(Math.Sin(2 * Math.PI * 880 * index / sampleRate) * amplitude * envelope);
-            writer.Write(sample);
-        }
-        return wave;
-    }
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 

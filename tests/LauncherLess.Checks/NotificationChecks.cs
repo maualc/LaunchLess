@@ -232,8 +232,8 @@ internal static partial class Program
             // tall on purpose: a card that let its picture decide its size would grow to fill all of this height
             var canvas = new Grid { Width = 900, Height = 1100 };
             canvas.SetResourceReference(Panel.BackgroundProperty, "CanvasBrush");
-            var sessionHost = new InAppNotificationHost(sessionCenter, 24, () => true, _ => null, () => false, () => false, () => { });
-            var noticeHost = new InAppNotificationHost(noticeCenter, 190, () => true, _ => null, () => false, () => false, () => { });
+            var sessionHost = new InAppNotificationHost(sessionCenter, 24, () => true, _ => null, () => false, () => false, _ => { });
+            var noticeHost = new InAppNotificationHost(noticeCenter, 190, () => true, _ => null, () => false, () => false, _ => { });
             canvas.Children.Add(sessionHost);
             canvas.Children.Add(noticeHost);
 
@@ -248,7 +248,7 @@ internal static partial class Program
             using (var coverStream = File.Create(coverPath)) coverEncoder.Save(coverStream);
             var portraitGame = new Game(1, "Portrait cover game", "Windows", "", "", "", coverPath, "", false, false, 0, null, "");
             var artCenter = new InAppNotificationCenter();
-            var artHost = new InAppNotificationHost(artCenter, 290, () => true, id => id == 1 ? portraitGame : null, () => false, () => false, () => { });
+            var artHost = new InAppNotificationHost(artCenter, 290, () => true, id => id == 1 ? portraitGame : null, () => false, () => false, _ => { });
             canvas.Children.Add(artHost);
             artCenter.Enqueue(new InAppNotification("ui-art", InAppNotificationKind.Session, portraitGame.Title, null, 1, 2700, 162000) { Hold = TimeSpan.FromMinutes(5) }, DateTimeOffset.UtcNow);
             artCenter.Pump(DateTimeOffset.UtcNow, true);

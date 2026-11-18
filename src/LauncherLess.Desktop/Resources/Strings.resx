@@ -4453,7 +4453,7 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="AudioPauseOnFocusTitle" xml:space="preserve"><value>Pause music when LauncherLess loses focus</value></data>
   <data name="AudioPauseOnFocusDescription" xml:space="preserve"><value>Music pauses when another application becomes active and resumes when LauncherLess returns.</value></data>
   <data name="AudioUiSoundsTitle" xml:space="preserve"><value>Interface sounds</value></data>
-  <data name="AudioUiSoundsDescription" xml:space="preserve"><value>Play a short original tone for direct mouse and keyboard actions. Automatic content updates stay silent.</value></data>
+  <data name="AudioUiSoundsDescription" xml:space="preserve"><value>Soft chimes in Console when you move, select, go back, open the menu or launch a game. Automatic content updates stay silent.</value></data>
   <data name="AudioUiSoundsEnabled" xml:space="preserve"><value>Enable interface sounds</value></data>
   <data name="AudioUiSoundVolume" xml:space="preserve"><value>Interface sound volume</value></data>
   <data name="AudioAmbientEnabled" xml:space="preserve"><value>Ambient background music</value></data>

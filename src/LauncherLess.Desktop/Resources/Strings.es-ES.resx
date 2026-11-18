@@ -4453,7 +4453,7 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="AudioPauseOnFocusTitle" xml:space="preserve"><value>Pausar música cuando LauncherLess pierda el foco</value></data>
   <data name="AudioPauseOnFocusDescription" xml:space="preserve"><value>La música se pausa cuando otra aplicación pasa a primer plano y se reanuda al volver a LauncherLess.</value></data>
   <data name="AudioUiSoundsTitle" xml:space="preserve"><value>Sonidos de la interfaz</value></data>
-  <data name="AudioUiSoundsDescription" xml:space="preserve"><value>Reproduce un tono original breve al usar directamente el ratón o el teclado. Las actualizaciones automáticas no producen sonidos.</value></data>
+  <data name="AudioUiSoundsDescription" xml:space="preserve"><value>Campanillas suaves en Console al moverte, seleccionar, volver, abrir el menú o lanzar un juego. Las actualizaciones automáticas no producen sonidos.</value></data>
   <data name="AudioUiSoundsEnabled" xml:space="preserve"><value>Activar sonidos de la interfaz</value></data>
   <data name="AudioUiSoundVolume" xml:space="preserve"><value>Volumen de sonidos de la interfaz</value></data>
   <data name="AudioAmbientEnabled" xml:space="preserve"><value>Música ambiental de fondo</value></data>
