@@ -4866,4 +4866,27 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ConsoleHintMenu" xml:space="preserve"><value>Menú</value></data>
   <data name="ConsoleHintOptions" xml:space="preserve"><value>Opciones</value></data>
   <data name="ConsoleHintSearch" xml:space="preserve"><value>Buscar</value></data>
+  <data name="ConsoleSearchGamesTitle" xml:space="preserve"><value>Buscar un juego</value></data>
+  <data name="ConsoleSearchGamesPlaceholder" xml:space="preserve"><value>Escribe el nombre de un juego</value></data>
+  <data name="ConsoleSearchGamesEmpty" xml:space="preserve"><value>Tus juegos aparecen aquí mientras escribes.</value></data>
+  <data name="ConsoleSearchGamesNone" xml:space="preserve"><value>Ningún juego se llama así.</value></data>
+  <data name="ConsoleSearchOffersTitle" xml:space="preserve"><value>Buscar una oferta</value></data>
+  <data name="ConsoleSearchOffersPlaceholder" xml:space="preserve"><value>Escribe un juego o una tienda</value></data>
+  <data name="ConsoleSearchOffersEmpty" xml:space="preserve"><value>Las ofertas aparecen aquí mientras escribes.</value></data>
+  <data name="ConsoleSearchOffersNone" xml:space="preserve"><value>Ninguna oferta coincide con eso.</value></data>
+  <data name="ConsoleSearchSettingsTitle" xml:space="preserve"><value>Buscar un ajuste</value></data>
+  <data name="ConsoleSearchSettingsPlaceholder" xml:space="preserve"><value>Escribe el nombre de un ajuste</value></data>
+  <data name="ConsoleSearchSettingsEmpty" xml:space="preserve"><value>Los ajustes aparecen aquí mientras escribes.</value></data>
+  <data name="ConsoleSearchSettingsNone" xml:space="preserve"><value>Ningún ajuste coincide con eso.</value></data>
+  <data name="ConsoleSearchAchievementsTitle" xml:space="preserve"><value>Buscar logros</value></data>
+  <data name="ConsoleSearchAchievementsPlaceholder" xml:space="preserve"><value>Escribe el nombre de un logro</value></data>
+  <data name="ConsoleSearchDownloadsTitle" xml:space="preserve"><value>Buscar juegos para descargar</value></data>
+  <data name="ConsoleSearchFilterNote" xml:space="preserve"><value>Pulsa Buscar para mostrar solo lo que coincida.</value></data>
+  <data name="ConsoleSearchKeySpace" xml:space="preserve"><value>Espacio</value></data>
+  <data name="ConsoleSearchKeyErase" xml:space="preserve"><value>Borrar</value></data>
+  <data name="ConsoleSearchKeyOpen" xml:space="preserve"><value>Abrir</value></data>
+  <data name="ConsoleSearchKeyFilter" xml:space="preserve"><value>Buscar</value></data>
+  <data name="ConsoleSearchHintClose" xml:space="preserve"><value>Cerrar</value></data>
+  <data name="ConsoleSearchHintOpenFirst" xml:space="preserve"><value>Abrir el primero</value></data>
+  <data name="ConsoleSearchHintSelect" xml:space="preserve"><value>Seleccionar</value></data>
 </root>

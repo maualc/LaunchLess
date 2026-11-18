@@ -69,7 +69,6 @@ public sealed partial class ControllerWindow
         if (_closed) return;
         ApplyInputCursor();
         RefreshInputPresentation();
-        UpdateSearchKeyboardVisibility();
     }
 
     // The pointer is only shown while the mouse is the device in use; the window that has the focus owns it.
@@ -84,13 +83,6 @@ public sealed partial class ControllerWindow
     {
         UpdateNavigationShoulderHints();
         UpdateControllerHints(HintsForBrowser);
-    }
-
-    // A search started from the keyboard is typed on it: the on-screen keys come back when a pad is picked up again.
-    private void UpdateSearchKeyboardVisibility()
-    {
-        if (!_searchOpen || _modal is not ConsoleVirtualKeyboard keyboard) return;
-        keyboard.Visibility = _inputMode.Mode == ConsoleInputMode.Keyboard ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // ---- section arrows (beside the tabs) ----
@@ -189,7 +181,7 @@ public sealed partial class ControllerWindow
     {
         var playStation = PlayStationControllerLabels;
         var showBadges = _inputMode.Mode == ConsoleInputMode.Gamepad;
-        if (_searchOpen && _modal is ConsoleVirtualKeyboard searchKeyboard) { searchKeyboard.PlayStation = playStation; searchKeyboard.ShowBadges = showBadges; }
+        RefreshSearchOverlayInput();
         _browserKeyboard.PlayStation = playStation; _browserKeyboard.ShowBadges = showBadges;
         _storefrontView?.SetControllerLabels(playStation, showBadges);
         var hints = BuildHints(browser);

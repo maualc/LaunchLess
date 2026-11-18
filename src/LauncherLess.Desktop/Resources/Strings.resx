@@ -4866,4 +4866,27 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ConsoleHintMenu" xml:space="preserve"><value>Menu</value></data>
   <data name="ConsoleHintOptions" xml:space="preserve"><value>Options</value></data>
   <data name="ConsoleHintSearch" xml:space="preserve"><value>Search</value></data>
+  <data name="ConsoleSearchGamesTitle" xml:space="preserve"><value>Find a game</value></data>
+  <data name="ConsoleSearchGamesPlaceholder" xml:space="preserve"><value>Type a game's name</value></data>
+  <data name="ConsoleSearchGamesEmpty" xml:space="preserve"><value>Your games show here as you type.</value></data>
+  <data name="ConsoleSearchGamesNone" xml:space="preserve"><value>No game called that.</value></data>
+  <data name="ConsoleSearchOffersTitle" xml:space="preserve"><value>Find an offer</value></data>
+  <data name="ConsoleSearchOffersPlaceholder" xml:space="preserve"><value>Type a game or a store</value></data>
+  <data name="ConsoleSearchOffersEmpty" xml:space="preserve"><value>Offers show here as you type.</value></data>
+  <data name="ConsoleSearchOffersNone" xml:space="preserve"><value>No offer matches that.</value></data>
+  <data name="ConsoleSearchSettingsTitle" xml:space="preserve"><value>Find a setting</value></data>
+  <data name="ConsoleSearchSettingsPlaceholder" xml:space="preserve"><value>Type a setting's name</value></data>
+  <data name="ConsoleSearchSettingsEmpty" xml:space="preserve"><value>Settings show here as you type.</value></data>
+  <data name="ConsoleSearchSettingsNone" xml:space="preserve"><value>No setting matches that.</value></data>
+  <data name="ConsoleSearchAchievementsTitle" xml:space="preserve"><value>Find achievements</value></data>
+  <data name="ConsoleSearchAchievementsPlaceholder" xml:space="preserve"><value>Type an achievement's name</value></data>
+  <data name="ConsoleSearchDownloadsTitle" xml:space="preserve"><value>Find games to download</value></data>
+  <data name="ConsoleSearchFilterNote" xml:space="preserve"><value>Press Search to show only what matches.</value></data>
+  <data name="ConsoleSearchKeySpace" xml:space="preserve"><value>Space</value></data>
+  <data name="ConsoleSearchKeyErase" xml:space="preserve"><value>Erase</value></data>
+  <data name="ConsoleSearchKeyOpen" xml:space="preserve"><value>Open</value></data>
+  <data name="ConsoleSearchKeyFilter" xml:space="preserve"><value>Search</value></data>
+  <data name="ConsoleSearchHintClose" xml:space="preserve"><value>Close</value></data>
+  <data name="ConsoleSearchHintOpenFirst" xml:space="preserve"><value>Open first</value></data>
+  <data name="ConsoleSearchHintSelect" xml:space="preserve"><value>Select</value></data>
 </root>

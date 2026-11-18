@@ -345,7 +345,7 @@ public sealed partial class ControllerWindow
         if (target is null || !target.IsDescendantOf(_root)
             || target.IsDescendantOf(_contentHost) && _contentHost.Opacity < .99)
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
-        if (target is ListBox or ScrollViewer or ScrollContentPresenter || ReferenceEquals(target, _inlineSearch))
+        if (target is ListBox or ScrollViewer or ScrollContentPresenter || target is ConsoleSearchOverlay)
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
         if (target.RenderSize.Width <= 0 || target.RenderSize.Height <= 0)
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }

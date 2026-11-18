@@ -37,34 +37,13 @@ public sealed partial class ControllerWindow
         if (string.IsNullOrEmpty(_settingsCategory))
         {
             page.Children.Add(SettingsTitle("Ajustes"));
-            AddCategory(page, "accessibility", "Accesibilidad", "Ajustes", "Texto, contraste, foco y movimiento.");
-            AddCategory(page, "display", "Pantalla", "Pantalla", "Elige en qué monitor se muestra Console.");
-            AddCategory(page, "personalization", "Personalización de Console", "Inicio", "Paleta, fondo, encuadre y orden de navegación.");
-            AddCategory(page, "home", "HomeTilesSettingsTitle", "Inicio", "HomeTilesSettingsDescription");
-            AddCategory(page, "controller", "Mando y navegación", "Mando", "Mando activo, símbolos y respuesta de navegación.");
-            AddCategory(page, "library", "Biblioteca", "Biblioteca", "Filtros y compatibilidad con mando.");
-            AddCategory(page, "media", "MediaCategoryConsoleTitle", "Ajustes", "MediaCategoryConsoleDescription");
-            AddCategory(page, "audio", "AudioMusicSettingsTitle", "AudioMusicSettingsTitle", "AudioMusicSettingsDescription");
-            AddCategory(page, "notifications", "NotificationsSettingsTitle", "Ajustes", "NotificationsSettingsDescription");
-            AddCategory(page, "general", "General", "Ajustes", "Idioma e inicio del modo consola.");
+            BuildSettingsRoot(page);
         }
         else
         {
             var categoryName = LocalizationService.Translate(SettingsCategoryNames[_settingsCategory]);
             page.Children.Add(SettingsTitle(categoryName, LocalizationService.Translate("Ajustes") + " / " + categoryName));
-            switch (_settingsCategory)
-            {
-                case "accessibility": BuildAccessibilitySettings(page); break;
-                case "display": BuildDisplaySettings(page); break;
-                case "personalization": BuildPersonalizationSettings(page); break;
-                case "home": BuildHomeTileSettings(page); break;
-                case "controller": BuildControllerSettings(page); break;
-                case "library": BuildLibrarySettings(page); break;
-                case "media": BuildMediaSettings(page); break;
-                case "audio": BuildAudioSettings(page); break;
-                case "notifications": BuildNotificationSettings(page); break;
-                case "general": BuildGeneralSettings(page); break;
-            }
+            BuildSettingsCategory(page, _settingsCategory);
         }
 
         _body.Children.Add(new Border
@@ -75,6 +54,37 @@ public sealed partial class ControllerWindow
             Child = page
         });
         RestoreSettingsPagePosition();
+    }
+
+    private void BuildSettingsRoot(Panel page)
+    {
+        AddCategory(page, "accessibility", "Accesibilidad", "Ajustes", "Texto, contraste, foco y movimiento.");
+        AddCategory(page, "display", "Pantalla", "Pantalla", "Elige en qué monitor se muestra Console.");
+        AddCategory(page, "personalization", "Personalización de Console", "Inicio", "Paleta, fondo, encuadre y orden de navegación.");
+        AddCategory(page, "home", "HomeTilesSettingsTitle", "Inicio", "HomeTilesSettingsDescription");
+        AddCategory(page, "controller", "Mando y navegación", "Mando", "Mando activo, símbolos y respuesta de navegación.");
+        AddCategory(page, "library", "Biblioteca", "Biblioteca", "Filtros y compatibilidad con mando.");
+        AddCategory(page, "media", "MediaCategoryConsoleTitle", "Ajustes", "MediaCategoryConsoleDescription");
+        AddCategory(page, "audio", "AudioMusicSettingsTitle", "AudioMusicSettingsTitle", "AudioMusicSettingsDescription");
+        AddCategory(page, "notifications", "NotificationsSettingsTitle", "Ajustes", "NotificationsSettingsDescription");
+        AddCategory(page, "general", "General", "Ajustes", "Idioma e inicio del modo consola.");
+    }
+
+    private void BuildSettingsCategory(Panel page, string category)
+    {
+        switch (category)
+        {
+            case "accessibility": BuildAccessibilitySettings(page); break;
+            case "display": BuildDisplaySettings(page); break;
+            case "personalization": BuildPersonalizationSettings(page); break;
+            case "home": BuildHomeTileSettings(page); break;
+            case "controller": BuildControllerSettings(page); break;
+            case "library": BuildLibrarySettings(page); break;
+            case "media": BuildMediaSettings(page); break;
+            case "audio": BuildAudioSettings(page); break;
+            case "notifications": BuildNotificationSettings(page); break;
+            case "general": BuildGeneralSettings(page); break;
+        }
     }
 
     private void BuildMediaSettings(Panel page)

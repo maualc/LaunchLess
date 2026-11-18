@@ -234,8 +234,6 @@ public sealed partial class ControllerWindow : Window
         header.Children.Add(_headerSeparator);
         _headerOverlayHost = header;
         InitializeInlineSearch();
-        Panel.SetZIndex(_searchExpansion, 10);
-        header.Children.Add(_searchExpansion);
         DockPanel.SetDock(header, Dock.Top); _shell.Children.Add(header); _clock.Text = DateTime.Now.ToString("HH:mm");
         _bodyScroll.Content = FocusOutlineViewport(_body);
         _body.AddHandler(FrameworkElement.RequestBringIntoViewEvent,
@@ -448,7 +446,6 @@ public sealed partial class ControllerWindow : Window
             LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTopNavigationButton(button, modern);
         foreach (var button in _utilities.Children.OfType<Button>())
             LauncherLess.Desktop.Presentation.ConsoleComponents.StyleNavigationButton(button, modern);
-        LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTextBox(_inlineSearch, modern);
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTextBox(_browserAddress, modern);
         foreach (var button in _browserControls.Children.OfType<Button>())
             LauncherLess.Desktop.Presentation.ConsoleComponents.StyleButton(button, modern);
@@ -1450,13 +1447,7 @@ public sealed partial class ControllerWindow : Window
     {
         // (the search opens in the bar at the top, which these pages do not show)
         if (IsHomeTileScreen(_screen)) return;
-        if (_screen == "Descargas" && _downloadSelectorOpen)
-        {
-            Keyboard("Buscar juegos", _downloadSearch, value => { _downloadSearch = value; _downloadPage = 0; Render(); });
-            return;
-        }
-        if (_screen == "Ofertas") { SearchControllerStore(); return; }
-        OpenInlineSearch();
+        OpenInlineSearch(offers: _screen == "Ofertas");
     }
     private void Keyboard(string title, string value, Action<string> accept, string extraCharacters = "", bool pushCurrentModal = false)
     {
