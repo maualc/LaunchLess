@@ -432,6 +432,8 @@ public sealed partial class ControllerWindow
     {
         if (_consoleProfileSigningIn || _modal is not Grid overlay) return;
         _consoleProfileSigningIn = true;
+        _vm.Audio.SettleAmbientVolume();
+        PlayConsoleSound(Services.Media.UiSound.SignIn);
         overlay.IsEnabled = false;
         var profileCards = Descendants(overlay).OfType<Button>()
             .Where(button => button.Tag is string tag && tag.StartsWith("quick-profile-", StringComparison.Ordinal)).ToArray();

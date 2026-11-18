@@ -143,7 +143,7 @@ public sealed partial class ControllerWindow : Window
         _store = store; _vm = vm; _desktop = desktop; _openOffer = openOffer; _library = new(store); _mediaGalleryService = mediaGalleryService; _personalMediaCatalog = personalMediaCatalog; _videoPlayback = videoPlayback; _steamTrailerPlayback = steamTrailerPlayback; _youtubeTrailerEmbed = youtubeTrailerEmbed;
         InitializeControllerAudioIntegration();
         _vm.DeferAchievementPreparation = true;
-        Closed += (_, _) => { CancelConsoleAchievementPreparation(); _vm.DeferAchievementPreparation = false; };
+        Closed += (_, _) => { CancelConsoleAchievementPreparation(); _vm.DeferAchievementPreparation = false; _vm.Audio.LeaveConsole(); };
         if (_steamTrailerPlayback is not null) _steamTrailerPlayback.PreviewVisibilityChanged += HomeTrailerPreviewVisibilityChanged;
         if (_personalMediaCatalog is not null) _personalMediaCatalog.CatalogChanged += PersonalMediaCatalogChanged;
         if (_personalMediaCatalog is not null) _personalCaptureThumbnails = new PersonalMediaThumbnailService(store);
@@ -382,7 +382,11 @@ public sealed partial class ControllerWindow : Window
         }
         else { Left = p.X; Top = p.Y; Width = size.X; Height = size.Y; }
     }
-    private void Fail(Exception error) => _notice.Text = LocalizationService.Translate(error.Message);
+    private void Fail(Exception error)
+    {
+        _notice.Text = LocalizationService.Translate(error.Message);
+        PlayConsoleSound(Services.Media.UiSound.Alert);
+    }
     private void ApplyConsolePalette()
     {
         if (!_consolePaletteLinked)
@@ -1849,6 +1853,7 @@ public sealed partial class ControllerWindow : Window
     }
     private void Back()
     {
+        PlayConsoleSound(Services.Media.UiSound.Back);
         if (_modal?.Tag is string modalTag && modalTag is "console-quick-menu" or "console-profile-switcher")
         { BackQuickMenu(); return; }
         if (_modal?.Tag is "rare-trophy-detail") { CloseRareTrophy(); return; }
@@ -1946,6 +1951,8 @@ public sealed partial class ControllerWindow : Window
     private void Input(ControllerAction action)
     {
         if (TakeActionForIdleScreen()) return;
+        if (action is ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right) MarkDirectionalInput();
+        else if (action == ControllerAction.Back && _loadingScreen is null) PlayConsoleSound(Services.Media.UiSound.Back);
         if (_loadingScreen is not null)
         {
             if (_loadingRecovery)

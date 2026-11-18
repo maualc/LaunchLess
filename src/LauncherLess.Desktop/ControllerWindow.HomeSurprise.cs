@@ -297,7 +297,7 @@ public sealed partial class ControllerWindow
         name.Text = "";
         facts.Text = "";
         actions.Opacity = .35;
-        wheel.CoversCrossed += _ => { if (_surpriseSpinning && !_closed) _vm.Audio.PlayUiSound(); };
+        wheel.CoversCrossed += _ => { if (_surpriseSpinning && !_closed) PlayConsoleSound(Services.Media.UiSound.Navigate); };
         wheel.Spin(spin, () =>
         {
             if (_closed || _screen != SurpriseScreen || generation != _generation || !ReferenceEquals(_surpriseWheel, wheel))

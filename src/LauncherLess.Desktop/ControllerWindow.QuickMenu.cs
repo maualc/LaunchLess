@@ -48,6 +48,7 @@ public sealed partial class ControllerWindow
             return;
         }
 
+        PlayConsoleSound(Services.Media.UiSound.OpenPanel);
         var returnFocus = _quickMenuButton ?? System.Windows.Input.Keyboard.FocusedElement;
         DismissAllModals();
         _returnFocus = returnFocus;
@@ -877,6 +878,7 @@ public sealed partial class ControllerWindow
                 }
                 _consoleProfileReloadRequired = true;
                 _quickProfileCreationLayer = null;
+                PlayConsoleSound(Services.Media.UiSound.Success);
                 await OpenQuickProfileSelectorAsync();
             }
             catch (Exception error)

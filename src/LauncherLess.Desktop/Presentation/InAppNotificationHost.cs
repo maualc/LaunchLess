@@ -23,7 +23,7 @@ internal sealed class InAppNotificationHost : Grid
     private readonly Func<long, Game?> _findGame;
     private readonly Func<bool> _motion;
     private readonly Func<bool> _soundOn;
-    private readonly Action _playSound;
+    private readonly Action<InAppNotificationKind> _playSound;
     private readonly Grid _slot = new() { Opacity = 0 };
     private readonly TranslateTransform _slide = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(150) };
@@ -31,7 +31,7 @@ internal sealed class InAppNotificationHost : Grid
     private FrameworkElement? _card;
 
     public InAppNotificationHost(InAppNotificationCenter center, double topOffset, Func<bool> canShow, Func<long, Game?> findGame,
-        Func<bool> motion, Func<bool> soundOn, Action playSound)
+        Func<bool> motion, Func<bool> soundOn, Action<InAppNotificationKind> playSound)
     {
         _center = center;
         _canShow = canShow;
@@ -87,7 +87,7 @@ internal sealed class InAppNotificationHost : Grid
             _slot.BeginAnimation(OpacityProperty, null);
             _slot.Opacity = 1;
         }
-        if (_soundOn()) _playSound();
+        if (_soundOn()) _playSound(notification.Kind);
     }
 
     private void Hide()

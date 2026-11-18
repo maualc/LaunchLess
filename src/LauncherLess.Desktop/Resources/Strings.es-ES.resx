@@ -4447,15 +4447,18 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="AudioSelectMusicTrack" xml:space="preserve"><value>Elegir y reproducir una pista</value></data>
   <data name="AudioMusicFileFilter" xml:space="preserve"><value>Archivos de audio|*.aac;*.flac;*.m4a;*.mid;*.midi;*.mp3;*.wav;*.wma</value></data>
   <data name="AudioMusicSettingsTitle" xml:space="preserve"><value>Música y sonidos</value></data>
-  <data name="AudioMusicSettingsDescription" xml:space="preserve"><value>Crea una lista local. La música es opcional y no se inicia automáticamente.</value></data>
+  <data name="AudioMusicSettingsDescription" xml:space="preserve"><value>Elige la música ambiental o crea una lista local. Tu propia lista sustituye a la música ambiental y no se inicia automáticamente.</value></data>
   <data name="AudioMusicFilesLabel" xml:space="preserve"><value>Archivos de música locales</value></data>
   <data name="AudioMissingFile" xml:space="preserve"><value>archivo no encontrado</value></data>
   <data name="AudioPauseOnFocusTitle" xml:space="preserve"><value>Pausar música cuando LauncherLess pierda el foco</value></data>
   <data name="AudioPauseOnFocusDescription" xml:space="preserve"><value>La música se pausa cuando otra aplicación pasa a primer plano y se reanuda al volver a LauncherLess.</value></data>
   <data name="AudioUiSoundsTitle" xml:space="preserve"><value>Sonidos de la interfaz</value></data>
-  <data name="AudioUiSoundsDescription" xml:space="preserve"><value>Reproduce un tono original breve al usar directamente el ratón o el teclado. Las actualizaciones automáticas no producen sonidos.</value></data>
+  <data name="AudioUiSoundsDescription" xml:space="preserve"><value>Campanillas suaves en Console al moverte, seleccionar, volver, abrir el menú o lanzar un juego. Las actualizaciones automáticas no producen sonidos.</value></data>
   <data name="AudioUiSoundsEnabled" xml:space="preserve"><value>Activar sonidos de la interfaz</value></data>
   <data name="AudioUiSoundVolume" xml:space="preserve"><value>Volumen de sonidos de la interfaz</value></data>
+  <data name="AudioAmbientEnabled" xml:space="preserve"><value>Música ambiental de fondo</value></data>
+  <data name="AudioAmbientDescription" xml:space="preserve"><value>Reproduce una pista tranquila en bucle en Console cuando no tienes una lista propia. Se detiene al salir de Console.</value></data>
+  <data name="AudioAmbientTrack" xml:space="preserve"><value>Pista ambiental</value></data>
   <data name="AudioGameTrackHeading" xml:space="preserve"><value>Música de este juego</value></data>
   <data name="AudioGameUsesPlaylist" xml:space="preserve"><value>Usa la lista general</value></data>
   <data name="AudioGameTrackMissing" xml:space="preserve"><value>La canción asignada ya no está en la lista</value></data>
