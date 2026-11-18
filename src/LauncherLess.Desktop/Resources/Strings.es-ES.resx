@@ -4336,6 +4336,8 @@ Elige si quieres reemplazar la biblioteca actual o combinarla con esta copia.</v
   <data name="T_ae19ec80c92d36903f62" xml:space="preserve"><value>Elige en qué monitor se muestra Console.</value></data>
   <data name="GameLaunchRequested" xml:space="preserve"><value>Preparando el inicio del juego…</value></data>
   <data name="GameLaunchWaitingForClient" xml:space="preserve"><value>Abriendo el cliente del juego…</value></data>
+  <data name="GameLaunchWaitingForAccountTitle" xml:space="preserve"><value>Elige tu cuenta de Steam</value></data>
+  <data name="GameLaunchWaitingForAccount" xml:space="preserve"><value>Steam está esperando a que elijas una cuenta. Elígela en la ventana de Steam y el juego se abrirá solo.</value></data>
   <data name="GameLaunchWaitingForGame" xml:space="preserve"><value>Esperando al proceso del juego…</value></data>
   <data name="GameLaunchObserved" xml:space="preserve"><value>Proceso del juego detectado</value></data>
   <data name="GameLaunchWindowAvailable" xml:space="preserve"><value>La ventana del juego está lista</value></data>

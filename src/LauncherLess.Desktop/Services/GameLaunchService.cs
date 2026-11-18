@@ -8,6 +8,14 @@ namespace LauncherLess.Desktop.Services;
 public sealed partial class GameLaunchService(LibraryStore store)
 {
     internal Func<ProcessStartInfo, Process?> StartProtocolProcess { get; set; } = Process.Start;
+    // Steam can sit on its account chooser with the game request pending. These seams let the checks fake the client.
+    internal Func<SteamClientSnapshot> ReadSteamClient { get; set; } = SteamClientProbe.Read;
+    internal Func<bool> SteamExpectsAccountChooser { get; set; } = SteamClientProbe.ExpectsAccountChooser;
+    internal Func<bool> FocusSteamSignIn { get; set; } = SteamClientProbe.TryFocusSignIn;
+    internal TimeSpan SteamAutoSignInGrace { get; set; } = TimeSpan.FromSeconds(15);
+    internal TimeSpan SteamChooserGrace { get; set; } = TimeSpan.FromSeconds(3);
+    internal TimeSpan SteamResendDelay { get; set; } = TimeSpan.FromSeconds(6);
+    internal TimeSpan SteamSignInTimeout { get; set; } = TimeSpan.FromMinutes(10);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<long, string> _launcherSessions = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<long, Task> _tracking = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, LaunchReservation> _launchReservations = new(StringComparer.Ordinal);
@@ -338,11 +346,13 @@ public sealed partial class GameLaunchService(LibraryStore store)
                 if(protocol is null) throw new InvalidOperationException("Instala o abre el cliente oficial de Epic Games para iniciar o instalar este juego.");
             }
             Publish(reservation, GameLaunchState.WaitingForClient, LocalizationService.TranslateKey("GameLaunchWaitingForClient"));
-            var launcherProcess = StartProtocolProcess(new ProcessStartInfo
-            {
-                FileName = copy.Store == "Epic" && !copy.IsInstalled ? "com.epicgames.launcher://library" : copy.LaunchTarget,
-                UseShellExecute = true
-            });
+            var launcherProcess = StartProtocolProcess(copy.Store == "Steam"
+                ? SteamClientProbe.CreateLaunch(copy.LaunchTarget, ReadSteamClient().ExecutablePath)
+                : new ProcessStartInfo
+                {
+                    FileName = copy.Store == "Epic" && !copy.IsInstalled ? "com.epicgames.launcher://library" : copy.LaunchTarget,
+                    UseShellExecute = true
+                });
             launcherProcess?.Dispose();
             if (copy.Store == "Epic" && copy.IsInstalled)
             {

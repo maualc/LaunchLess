@@ -4,6 +4,8 @@ public enum GameLaunchState
 {
     Requested,
     WaitingForClient,
+    // The store client is open but waiting for the person to choose an account; nothing LauncherLess can do for them.
+    WaitingForAccount,
     WaitingForGame,
     GameObserved,
     WindowAvailable,

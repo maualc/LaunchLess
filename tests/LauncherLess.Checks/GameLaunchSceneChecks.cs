@@ -58,6 +58,12 @@ internal static partial class Program
                 Check(ReferenceEquals(scene, overlayField.GetValue(window)),
                     $"{state} sin ventana conserva la pantalla y no reinicia la escena");
             }
+            changed.Invoke(window, [snapshot with { State = GameLaunchState.WaitingForAccount, Detail = "Choose an account" }]);
+            Check(ReferenceEquals(scene, overlayField.GetValue(window)) && !cover.Topmost,
+                "Mientras el cliente espera una cuenta la pantalla de espera deja de ser topmost para no tapar su ventana");
+            changed.Invoke(window, [snapshot with { State = GameLaunchState.WaitingForGame }]);
+            Check(ReferenceEquals(scene, overlayField.GetValue(window)) && cover.Topmost,
+                "Al elegir cuenta la pantalla de espera vuelve a cubrir el monitor");
             var images = Descendants(scene).OfType<Image>().ToArray();
             Check(images.Count(image => image.Source is BitmapSource) == 2, "La escena muestra el fondo y el logo del juego");
             var logo = images.Single(image => image.Source is BitmapSource bitmap && bitmap.PixelWidth < 1000);
@@ -104,6 +110,7 @@ internal static partial class Program
             fallback.Dispose();
 
             var dispatch = vm.GameLauncher.StartProtocolProcess;
+            vm.GameLauncher.ReadSteamClient = () => new SteamClientSnapshot(null, true, 1);
             try
             {
                 vm.GameLauncher.StartProtocolProcess = _ =>

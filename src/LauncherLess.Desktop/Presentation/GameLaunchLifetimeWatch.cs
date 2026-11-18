@@ -12,7 +12,8 @@ internal sealed class GameLaunchLifetimeWatch : IDisposable
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly Action _returnHome;
     private GameProcessEvidence? _evidence;
-    private TimeSpan? _goneSince;
+    private TimeSpan? _goneSince, _accountSince;
+    private TimeSpan _accountWait;
     private bool _ready;
 
     public GameLaunchLifetimeWatch(Action returnHome)
@@ -30,11 +31,15 @@ internal sealed class GameLaunchLifetimeWatch : IDisposable
         else if (_ready && snapshot.Process is { WindowHandle: not 0 } replacement
             && GameWindowReadiness.IsMainGameWindow(replacement.WindowHandle)) _evidence = replacement;
         if (ready) _ready = true;
+        // Choosing an account is up to the person; the start timeout only counts the time the client is actually working.
+        if (snapshot.State == GameLaunchState.WaitingForAccount) _accountSince ??= _clock.Elapsed;
+        else if (_accountSince is { } since) { _accountWait += _clock.Elapsed - since; _accountSince = null; }
     }
 
     private void Check()
     {
-        if (!_ready && _clock.Elapsed >= TimeSpan.FromMinutes(2)) { ReturnHome(); return; }
+        if (_accountSince is not null) return;
+        if (!_ready && _clock.Elapsed - _accountWait >= TimeSpan.FromMinutes(2)) { ReturnHome(); return; }
         if (_evidence is { } evidence)
         {
             _ = GetWindowThreadProcessId(evidence.WindowHandle, out var owner);

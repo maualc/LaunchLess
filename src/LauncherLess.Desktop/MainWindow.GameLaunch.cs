@@ -152,6 +152,7 @@ public partial class MainWindow
             _gameLaunchStatusWindow.Show();
         }
         _gameLaunchStatusWindow.Scene.Update(snapshot, snapshot.Process is { WindowHandle: not 0 }, showStatus: _keepGameLaunchStatusVisible);
+        _gameLaunchStatusWindow.SetAccountPrompt(snapshot.State == GameLaunchState.WaitingForAccount);
     }
 
     private void CloseGameLaunchStatusWindow()

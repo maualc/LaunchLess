@@ -76,6 +76,7 @@ public sealed partial class ControllerWindow
             _launchCoverWindow.Show();
         }
         _launchOverlay.Update(snapshot, snapshot.Process is { WindowHandle: not 0 });
+        _launchCoverWindow?.SetAccountPrompt(snapshot.State == GameLaunchState.WaitingForAccount);
     }
 
     private void RemoveLaunchOverlay()

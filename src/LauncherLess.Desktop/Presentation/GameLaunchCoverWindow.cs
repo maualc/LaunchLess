@@ -17,7 +17,7 @@ internal sealed class GameLaunchCoverWindow : Window
     private readonly Action _dismiss;
     private nint _foregroundHook, _showHook;
     private HwndSource? _source;
-    private bool _released, _closed, _closingByOwner;
+    private bool _released, _closed, _closingByOwner, _accountPrompt;
 
     public GameLaunchScene Scene { get; }
 
@@ -113,6 +113,16 @@ internal sealed class GameLaunchCoverWindow : Window
         if (_foregroundHook != 0) { UnhookWinEvent(_foregroundHook); _foregroundHook = 0; }
         if (_showHook != 0) { UnhookWinEvent(_showHook); _showHook = 0; }
         Topmost = false;
+    }
+
+    // While a store client waits for the person to choose an account its window has to be reachable, so the cover steps down from
+    // topmost; it goes back up once the client moves on.
+    public void SetAccountPrompt(bool prompting)
+    {
+        if (_closed || prompting == _accountPrompt) return;
+        _accountPrompt = prompting;
+        if (prompting) ReleaseForGame();
+        else KeepCover();
     }
 
     public void KeepCover()

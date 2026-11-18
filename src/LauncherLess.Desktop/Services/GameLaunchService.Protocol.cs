@@ -12,9 +12,67 @@ public sealed partial class GameLaunchService
         return RaiseSessionCompletedAsync(reservation, (long)(endedAt - started).TotalSeconds, persisted: false);
     }
 
+    private enum SteamSignInResult { Ready, ReadyAfterPrompt, Abandoned }
+
+    // Steam keeps the requested game pending while its account chooser is open. Wait for the person instead of counting that
+    // time against the start timeout, and say so: the launch cover must give way to Steam's window meanwhile.
+    private async Task<SteamSignInResult> WaitForSteamSignInAsync(LaunchReservation reservation, CancellationToken ct)
+    {
+        var grace = SteamExpectsAccountChooser() ? SteamChooserGrace : SteamAutoSignInGrace;
+        var clock = Stopwatch.StartNew();
+        bool prompted = false, focused = false;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            var steam = ReadSteamClient();
+            if (steam.IsSignedIn) return prompted ? SteamSignInResult.ReadyAfterPrompt : SteamSignInResult.Ready;
+            if (clock.Elapsed >= SteamSignInTimeout) return SteamSignInResult.Abandoned;
+            if (!steam.IsRunning)
+            {
+                // Closed while asking, or never opened: nobody is choosing an account, so the normal start timeout applies.
+                if (prompted) return SteamSignInResult.Abandoned;
+                if (clock.Elapsed >= grace) return SteamSignInResult.Ready;
+            }
+            else if (!prompted && clock.Elapsed >= grace)
+            {
+                prompted = true;
+                Publish(reservation, GameLaunchState.WaitingForAccount, LocalizationService.TranslateKey("GameLaunchWaitingForAccount"));
+            }
+            if (prompted && !focused)
+            {
+                try { focused = FocusSteamSignIn(); }
+                catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            }
+            await Task.Delay(250, ct);
+        }
+    }
+
+    // The URL that was pending when Steam started is not always acted on once the account is chosen. Send it again, once, if no
+    // game process shows up; Steam ignores a request for a game that is already starting.
+    private async Task ResendSteamLaunchIfIdleAsync(Models.GameCopy copy, GameInstallationProcessObserver observer, CancellationToken ct)
+    {
+        var clock = Stopwatch.StartNew();
+        while (clock.Elapsed < SteamResendDelay)
+        {
+            if (observer.Scan().Count > 0) return;
+            await Task.Delay(500, ct);
+        }
+        StartProtocolProcess(SteamClientProbe.CreateLaunch(copy.LaunchTarget, ReadSteamClient().ExecutablePath))?.Dispose();
+    }
+
     private async Task TrackProtocolGameAsync(Models.GameCopy copy, LaunchReservation reservation, CancellationToken ct)
     {
         var observer = new GameInstallationProcessObserver(copy.WorkingDirectory, reservation.RequestedAtUtcTicks);
+        if (copy.Store == "Steam")
+        {
+            var signIn = await WaitForSteamSignInAsync(reservation, ct);
+            if (signIn == SteamSignInResult.Abandoned)
+            {
+                Publish(reservation, GameLaunchState.TimedOut, LocalizationService.TranslateKey("GameLaunchProtocolTimedOut"));
+                return;
+            }
+            if (signIn == SteamSignInResult.ReadyAfterPrompt) await ResendSteamLaunchIfIdleAsync(copy, observer, ct);
+        }
         var readiness = await CreateReadinessAsync(reservation.GameTitle);
         var clock = Stopwatch.StartNew();
         TimeSpan? emptySince = null, windowGoneSince = null, runningSince = null;

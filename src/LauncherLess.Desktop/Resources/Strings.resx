@@ -4336,6 +4336,8 @@ Choose whether to replace the current library or merge it with this backup.</val
   <data name="T_ae19ec80c92d36903f62" xml:space="preserve"><value>Choose which display shows Console.</value></data>
   <data name="GameLaunchRequested" xml:space="preserve"><value>Preparing game launch…</value></data>
   <data name="GameLaunchWaitingForClient" xml:space="preserve"><value>Opening the game client…</value></data>
+  <data name="GameLaunchWaitingForAccountTitle" xml:space="preserve"><value>Choose your Steam account</value></data>
+  <data name="GameLaunchWaitingForAccount" xml:space="preserve"><value>Steam is waiting for you to choose an account. Pick one in the Steam window and the game will start by itself.</value></data>
   <data name="GameLaunchWaitingForGame" xml:space="preserve"><value>Waiting for the game process…</value></data>
   <data name="GameLaunchObserved" xml:space="preserve"><value>Game process detected</value></data>
   <data name="GameLaunchWindowAvailable" xml:space="preserve"><value>Game window is ready</value></data>

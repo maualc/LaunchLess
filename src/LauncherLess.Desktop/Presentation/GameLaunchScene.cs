@@ -128,7 +128,8 @@ internal sealed class GameLaunchScene : Grid
 
     public void Update(GameLaunchSnapshot snapshot, bool canReturn, string? focusRecovery = null, bool showStatus = false)
     {
-        var show = showStatus || focusRecovery is not null || snapshot.State is GameLaunchState.Failed or GameLaunchState.TimedOut;
+        var show = showStatus || focusRecovery is not null
+            || snapshot.State is GameLaunchState.Failed or GameLaunchState.TimedOut or GameLaunchState.WaitingForAccount;
         var wasVisible = _recovery.Visibility == Visibility.Visible;
         _recovery.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         _return.Visibility = canReturn ? Visibility.Visible : Visibility.Collapsed;
@@ -136,6 +137,7 @@ internal sealed class GameLaunchScene : Grid
         {
             GameLaunchState.Failed => "GameLaunchFailed",
             GameLaunchState.TimedOut => "GameLaunchTimedOut",
+            GameLaunchState.WaitingForAccount => "GameLaunchWaitingForAccountTitle",
             GameLaunchState.Running or GameLaunchState.WindowAvailable => "GameLaunchRunning",
             _ => "GameLaunchScreenTitle"
         });
