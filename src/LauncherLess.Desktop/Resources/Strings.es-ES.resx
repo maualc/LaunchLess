@@ -4905,6 +4905,28 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ConsoleSearchHintClose" xml:space="preserve"><value>Cerrar</value></data>
   <data name="ConsoleSearchHintOpenFirst" xml:space="preserve"><value>Abrir el primero</value></data>
   <data name="ConsoleSearchHintSelect" xml:space="preserve"><value>Seleccionar</value></data>
+  <data name="ProfileLookTitle" xml:space="preserve"><value>Apariencia del perfil</value></data>
+  <data name="ProfileLookNext" xml:space="preserve"><value>Siguiente</value></data>
+  <data name="ProfileLookBack" xml:space="preserve"><value>Atrás</value></data>
+  <data name="ProfileLookBackgrounds" xml:space="preserve"><value>Fondo</value></data>
+  <data name="ProfileLookPalettes" xml:space="preserve"><value>Paleta de colores</value></data>
+  <data name="ProfileLookPreview" xml:space="preserve"><value>Así se verá Inicio</value></data>
+  <data name="ProfileLookPaletteDefault" xml:space="preserve"><value>Predeterminada</value></data>
+  <data name="ProfileLookPaletteCurrent" xml:space="preserve"><value>Actual</value></data>
+  <data name="ProfileLookBackgroundTheme" xml:space="preserve"><value>Del tema</value></data>
+  <data name="ProfileLookBackgroundGradient" xml:space="preserve"><value>Degradado</value></data>
+  <data name="ProfileLookBackgroundDots" xml:space="preserve"><value>Puntos</value></data>
+  <data name="ProfileLookBackgroundGrid" xml:space="preserve"><value>Retícula</value></data>
+  <data name="ProfileLookBackgroundLines" xml:space="preserve"><value>Diagonales</value></data>
+  <data name="ProfileLookBackgroundGlow" xml:space="preserve"><value>Resplandor</value></data>
+  <data name="ProfileLookBackgroundStars" xml:space="preserve"><value>Estrellas</value></data>
+  <data name="ProfileLookBackgroundBlackWaves" xml:space="preserve"><value>Ondas negras</value></data>
+  <data name="ProfileLookBackgroundBlueWaves" xml:space="preserve"><value>Ondas azules</value></data>
+  <data name="ProfileLookBackgroundPinkWaves" xml:space="preserve"><value>Ondas rosas</value></data>
+  <data name="ProfileLookBackgroundRedWaves" xml:space="preserve"><value>Ondas rojas</value></data>
+  <data name="ProfileLookBackgroundSolid" xml:space="preserve"><value>Color sólido</value></data>
+  <data name="ProfileLookBackgroundLocal" xml:space="preserve"><value>Tu imagen</value></data>
+  <data name="ProfileLookPreviewOptions" xml:space="preserve"><value>Opciones</value></data>
   <data name="T_4b9dc140ce2a8e0bef24" xml:space="preserve"><value>Fondo del tema</value></data>
   <data name="T_f3c33edc110ab83275c3" xml:space="preserve"><value>Diagonales del tema</value></data>
   <data name="T_985d973a3ba533ab443e" xml:space="preserve"><value>Resplandor del tema</value></data>

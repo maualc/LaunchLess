@@ -134,6 +134,23 @@ internal static partial class Program
             var only = (await freshProfiles.GetProfilesAsync()).Single();
             var freshStore = await freshProfiles.OpenStoreAsync(only.Id);
             Check((await freshStore.GetActiveLocalProfileAsync()).Id == only.Id, "La primera vez se crea un perfil con su propia biblioteca");
+
+            // The look chosen while editing a profile is saved in that profile's library, also when another profile is open.
+            var other = await freshStore.CreateLocalProfileAsync("Otro");
+            await freshStore.SetLocalProfilePreferencesAsync(other.Id, new Dictionary<string, string>
+            {
+                ["controller.background"] = "theme-dots", ["controller.appearance.surface"] = "theme:nord"
+            });
+            await freshStore.SetLocalProfilePreferencesAsync(only.Id, new Dictionary<string, string> { ["controller.background"] = "blue-waves" });
+            Check(await freshStore.GetLocalProfilePreferenceAsync(other.Id, "controller.background") == "theme-dots"
+                && await freshStore.GetLocalProfilePreferenceAsync(other.Id, "controller.appearance.surface") == "theme:nord"
+                && await freshStore.GetPreferenceAsync("controller.background") == "blue-waves"
+                && await freshStore.GetLocalProfilePreferenceAsync(only.Id, "controller.background") == "blue-waves",
+                "La apariencia elegida al editar un perfil se guarda en ese perfil sin tocar el abierto");
+            var rejected = false;
+            try { await freshStore.SetLocalProfilePreferencesAsync(other.Id, new Dictionary<string, string> { ["profile.displayName"] = "Otra" }); }
+            catch (ArgumentException) { rejected = true; }
+            Check(rejected, "Solo se guardan en otro perfil los ajustes que pertenecen al perfil");
         }
         finally
         {

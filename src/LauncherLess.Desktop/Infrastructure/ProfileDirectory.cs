@@ -255,6 +255,39 @@ public sealed class ProfileDirectory
         catch (SqliteException) { return null; }
     }
 
+    /// <summary>Saves settings of another profile without opening its session (the look chosen while editing it).</summary>
+    public async Task WriteProfilePreferencesAsync(string profileId, IReadOnlyDictionary<string, string> values, CancellationToken ct = default)
+    {
+        if (values.Count == 0) return;
+        if (values.Keys.FirstOrDefault(key => IsMachinePreference(key) || key.StartsWith("profile.", StringComparison.Ordinal)) is { } shared)
+            throw new ArgumentException("The preference is not kept in a profile's library.", shared);
+        var database = DatabasePathFor(profileId);
+        if (!File.Exists(database))
+        {
+            var profile = await GetProfileAsync(profileId, ct) ?? throw new InvalidOperationException("El perfil ya no existe.");
+            await CreateProfileDatabaseAsync(profile, [], ct);
+        }
+        await using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = database, Mode = SqliteOpenMode.ReadWrite, Pooling = false
+        }.ToString());
+        await connection.OpenAsync(ct);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        foreach (var (key, value) in values)
+        {
+            // where ReadProfilePreferenceAsync looks: the profile's own table, or the library's for its other settings
+            await using var command = ProfilePreferencePolicy.IsProfilePreference(key)
+                ? Command(connection, transaction,
+                    "INSERT INTO ProfilePreferences(ProfileId,Key,Value) VALUES($profile,$key,$value) ON CONFLICT(ProfileId,Key) DO UPDATE SET Value=excluded.Value;",
+                    ("$profile", profileId), ("$key", key), ("$value", value))
+                : Command(connection, transaction,
+                    "INSERT INTO Preferences(Key,Value) VALUES($key,$value) ON CONFLICT(Key) DO UPDATE SET Value=excluded.Value;",
+                    ("$key", key), ("$value", value));
+            await command.ExecuteNonQueryAsync(ct);
+        }
+        await transaction.CommitAsync(ct);
+    }
+
     /// <summary>Opens the library of a profile, creating it when the profile has none yet.</summary>
     public async Task<LibraryStore> OpenStoreAsync(string profileId, CancellationToken ct = default)
     {

@@ -166,6 +166,57 @@ internal static partial class Program
             && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ResolveStyle("theme-default", "theme-default") == "black-stars"
             && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ResolveStyle("blue-waves", "theme-dots") == "blue-waves",
             "Sin tema con nombre, el fondo del tema es el predeterminado");
+        CheckProfileLook();
+    }
+
+    private static void CheckProfileLook()
+    {
+        var empty = LauncherLess.Desktop.ProfileLook.FromPreferences(_ => null);
+        Check(empty.Theme == LauncherLess.Desktop.ProfileLook.DefaultTheme && empty.Kind == "ambient" && empty.HomeArt && empty.Style == "black-stars"
+            && empty.ScreensMode == "game", "Un perfil sin ajustes empieza con la paleta y el fondo predeterminados");
+        Check(empty.ToPreferences(empty, newProfile: false).Count == 0, "Guardar sin cambios no escribe ajustes");
+        var stored = new Dictionary<string, string>
+        {
+            ["controller.appearance.linked"] = "false", ["controller.appearance.surface"] = "theme:nord",
+            ["controller.appearance.accent"] = "theme:nord", ["controller.background"] = "theme-dots",
+            ["controller.background.mode"] = "ambient", ["controller.background.homeMode"] = "local",
+            ["controller.background.localImage"] = @"C:ondo.png"
+        };
+        var nord = LauncherLess.Desktop.ProfileLook.FromPreferences(key => stored.GetValueOrDefault(key));
+        Check(nord.Theme == "theme:nord" && nord.Kind == "local" && !nord.HomeArt && nord.LocalPath == @"C:ondo.png" && nord.Style == "theme-dots",
+            "La apariencia guardada de un perfil se lee como tema, fondo y arte de Inicio");
+        var custom = LauncherLess.Desktop.ProfileLook.FromPreferences(key => key switch
+        {
+            "controller.appearance.linked" => "false", "controller.appearance.surface" => "oled", "controller.appearance.accent" => "blue", _ => null
+        });
+        Check(custom.IsCustomTheme && custom.Palettes == ("oled", "blue") && custom.ToPreferences(custom, false).Count == 0,
+            "Una combinación propia de superficie y énfasis se conserva si no se elige otra paleta");
+        var changed = nord with { Theme = "theme:gruvbox", Kind = "solid", HomeArt = true };
+        var values = changed.ToPreferences(nord, newProfile: false);
+        Check(values["controller.appearance.surface"] == "theme:gruvbox" && values["controller.appearance.accent"] == "theme:gruvbox"
+            && values["controller.appearance.linked"] == "false" && values["controller.background.mode"] == "solid"
+            && values["controller.background.homeMode"] == "game" && !values.ContainsKey("controller.background")
+            && !values.ContainsKey("controller.background.localImage"),
+            "Al editar solo se guardan la paleta y el fondo que cambian");
+        var fresh = LauncherLess.Desktop.ProfileLook.NewProfile.ToPreferences(LauncherLess.Desktop.ProfileLook.NewProfile, newProfile: true);
+        Check(!fresh.ContainsKey("controller.appearance.surface") && fresh["controller.background"] == "theme-default"
+            && fresh["controller.background.mode"] == "game" && fresh["controller.background.homeMode"] == "ambient",
+            "Un perfil nuevo guarda su fondo, lo muestra en Inicio y sigue la paleta predeterminada si no elige otra");
+        var resources = new System.Windows.ResourceDictionary();
+        AppearancePaletteService.Apply(resources, false, "theme:retro-82", "theme:retro-82");
+        Check((string)resources[LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ThemeStyleResourceKey] == "theme-grid",
+            "Cada tema publica el fondo que propone");
+        var steamRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "LauncherLessSteam-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(steamRoot, "config", "avatarcache"));
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(steamRoot, "config", "avatarcache", "76561198000000001.png"), [1]);
+            Check(SteamInstallationScanner.AccountAvatarCache("76561198000000001", steamRoot) is { } cached && cached.EndsWith("76561198000000001.png", StringComparison.Ordinal)
+                && SteamInstallationScanner.AccountAvatarCache("76561198000000002", steamRoot) is null
+                && SteamInstallationScanner.AccountAvatarCache(@"..\config", steamRoot) is null,
+                "El avatar de la cuenta de Steam se lee de la caché del cliente y solo con un SteamID válido");
+        }
+        finally { System.IO.Directory.Delete(steamRoot, recursive: true); }
     }
 
     private static Game CreateGame(long id, string title, string stableId) =>

@@ -113,8 +113,37 @@ public sealed partial class LibraryStore
     {
         if (profiles is not null && profileId != await GetActiveLocalProfileIdAsync(ct))
             return await profiles.ReadProfilePreferenceAsync(profileId, key, ct);
+        // a setting not scoped to a profile is in the library's own table (as ReadProfilePreferenceAsync reads it for the others)
+        if (!ProfilePreferencePolicy.IsProfilePreference(key)) return await GetPreferenceAsync(key, ct);
         await using var connection = await OpenAsync(ct);
         return await GetProfilePreferenceAsync(connection, null, profileId, key, ct);
+    }
+
+    /// <summary>
+    /// Saves settings that belong to a local profile, also one whose session is not open here (its own library when each profile has one).
+    /// </summary>
+    public async Task SetLocalProfilePreferencesAsync(string profileId, IReadOnlyDictionary<string, string> values, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(profileId);
+        if (values.Count == 0) return;
+        // each profile has its own library, so its other settings (such as the Console background) are its own too
+        if (values.Keys.FirstOrDefault(key => key.StartsWith("profile.", StringComparison.Ordinal) || ProfileDirectory.IsMachinePreference(key)) is { } invalid)
+            throw new ArgumentException("The preference cannot be saved for a local profile.", invalid);
+        var active = profileId == await GetActiveLocalProfileIdAsync(ct);
+        if (profiles is not null && !active)
+        {
+            await profiles.WriteProfilePreferencesAsync(profileId, values, ct);
+            return;
+        }
+        await using var connection = await OpenAsync(ct);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(ct);
+        foreach (var (key, value) in values)
+        {
+            if (ProfilePreferencePolicy.IsProfilePreference(key)) await SetProfilePreferenceAsync(connection, transaction, profileId, key, value, ct);
+            // one library shared by every profile: its own settings are everyone's, so only the open profile changes them
+            else if (active) await SetGlobalPreferenceAsync(connection, transaction, key, value, ct);
+        }
+        await transaction.CommitAsync(ct);
     }
 
     public async Task UpdateLocalProfileIdentityAsync(string profileId, string name, string? avatarPath, CancellationToken ct = default)
