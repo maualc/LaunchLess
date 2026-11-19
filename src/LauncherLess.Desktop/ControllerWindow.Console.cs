@@ -48,11 +48,16 @@ public sealed partial class ControllerWindow
     private Rect _focusClipRect = Rect.Empty;
     private bool _homeCoverFocusFollowActive;
     private long _homeCoverFocusFollowUntil;
+    // The rail scrolls at once and its row glides from where it was seen on a critically damped spring stepped every frame.
+    // A move while the row is still gliding only moves the target and keeps its speed, so a held direction runs smoothly
+    // instead of as a chain of short slides that each brake; a single move starts at full speed and eases out.
+    private const double HomeRailGlideOmega = 18;
+    private static readonly TimeSpan HomeRailChainedMoveWindow = TimeSpan.FromMilliseconds(260);
     private bool _homeCoverScrollAnimationActive;
-    private long _homeCoverScrollAnimationStartedAt;
-    private double _homeCoverScrollAnimationStartOffset;
-    private double _homeCoverScrollAnimationCurrentOffset;
-    private double _homeCoverScrollAnimationTargetOffset;
+    private TranslateTransform? _homeRailGlide;
+    private double _homeRailGlideVelocity;
+    private TimeSpan _homeRailGlideLastFrame;
+    private long _homeRailLastMove;
     private bool _consoleFocusUpdateQueued;
     private bool _consoleFocusUpdateAnimateQueued;
     private bool _achievementPage;
@@ -518,60 +523,76 @@ public sealed partial class ControllerWindow
         var scrollViewer = _homeGamesScrollViewer;
         if (scrollViewer is null) return;
         StopHomeCoverScrollAnimation();
-        offset = Math.Clamp(offset, 0, scrollViewer.ScrollableWidth);
-        _homeCoverScrollAnimationCurrentOffset = offset;
-        scrollViewer.ScrollToHorizontalOffset(offset);
+        scrollViewer.ScrollToHorizontalOffset(Math.Clamp(offset, 0, scrollViewer.ScrollableWidth));
     }
 
     private void AnimateHomeCoverScrollTo(double targetOffset)
     {
         var scrollViewer = _homeGamesScrollViewer;
-        if (scrollViewer is null) return;
+        if (scrollViewer?.Content is not FrameworkElement row) return;
         targetOffset = Math.Clamp(targetOffset, 0, scrollViewer.ScrollableWidth);
-        var currentOffset = _homeCoverScrollAnimationActive
-            ? _homeCoverScrollAnimationCurrentOffset
-            : scrollViewer.HorizontalOffset;
-        if (!MotionEnabled || Math.Abs(targetOffset - currentOffset) < .5)
+        var currentOffset = scrollViewer.HorizontalOffset;
+        if (!MotionEnabled)
         {
             StopHomeCoverScrollAnimation();
-            _homeCoverScrollAnimationCurrentOffset = targetOffset;
             scrollViewer.ScrollToHorizontalOffset(targetOffset);
             return;
         }
+        // the rail is already there: a glide still under way just carries on
+        if (Math.Abs(targetOffset - currentOffset) < .5) return;
 
-        _homeCoverScrollAnimationStartedAt = Stopwatch.GetTimestamp();
-        _homeCoverScrollAnimationStartOffset = currentOffset;
-        _homeCoverScrollAnimationCurrentOffset = currentOffset;
-        _homeCoverScrollAnimationTargetOffset = targetOffset;
+        var chained = _homeRailLastMove != 0 && Stopwatch.GetElapsedTime(_homeRailLastMove) < HomeRailChainedMoveWindow;
+        _homeRailLastMove = Stopwatch.GetTimestamp();
+        if (!ReferenceEquals(row.RenderTransform, _homeRailGlide) || _homeRailGlide is null)
+        {
+            StopHomeCoverScrollAnimation();
+            _homeRailGlide = new TranslateTransform();
+            row.RenderTransform = _homeRailGlide;
+        }
+        scrollViewer.ScrollToHorizontalOffset(targetOffset);
+        scrollViewer.UpdateLayout();
+        // the covers jumped by the scroll in layout: shift the row back so it starts where it was seen
+        _homeRailGlide.X += scrollViewer.HorizontalOffset - currentOffset;
+        if (!chained || !_homeCoverScrollAnimationActive) _homeRailGlideVelocity = -HomeRailGlideOmega * _homeRailGlide.X;
         if (_homeCoverScrollAnimationActive) return;
         _homeCoverScrollAnimationActive = true;
+        _homeRailGlideLastFrame = TimeSpan.Zero;
         CompositionTarget.Rendering += HomeCoverScrollAnimation_Rendering;
     }
 
     private void HomeCoverScrollAnimation_Rendering(object? sender, EventArgs e)
     {
-        var scrollViewer = _homeGamesScrollViewer;
-        if (_closed || _screen != "Inicio" || scrollViewer is null)
+        var glide = _homeRailGlide;
+        if (_closed || _screen != "Inicio" || _homeGamesScrollViewer is null || glide is null)
         {
             StopHomeCoverScrollAnimation();
             return;
         }
-
-        var elapsed = (Stopwatch.GetTimestamp() - _homeCoverScrollAnimationStartedAt) / (double)Stopwatch.Frequency;
-        var progress = Math.Clamp(elapsed / (HomeCoverTransitionDurationMs / 1000d), 0, 1);
-        var eased = 1 - Math.Pow(1 - progress, 3);
-        _homeCoverScrollAnimationCurrentOffset = _homeCoverScrollAnimationStartOffset
-            + (_homeCoverScrollAnimationTargetOffset - _homeCoverScrollAnimationStartOffset) * eased;
-        scrollViewer.ScrollToHorizontalOffset(_homeCoverScrollAnimationCurrentOffset);
-
-        if (progress < 1) return;
-        _homeCoverScrollAnimationCurrentOffset = _homeCoverScrollAnimationTargetOffset;
-        scrollViewer.ScrollToHorizontalOffset(_homeCoverScrollAnimationCurrentOffset);
-        StopHomeCoverScrollAnimation();
+        var now = ((RenderingEventArgs)e).RenderingTime;
+        // Rendering can be raised more than once for the same frame
+        if (now == _homeRailGlideLastFrame) return;
+        var step = _homeRailGlideLastFrame == TimeSpan.Zero ? 1 / 60d : Math.Min(.05, (now - _homeRailGlideLastFrame).TotalSeconds);
+        _homeRailGlideLastFrame = now;
+        // exact critically damped step towards 0: x(t) = (x0 + (v0 + w x0) t) e^-wt
+        var x0 = glide.X;
+        var decay = Math.Exp(-HomeRailGlideOmega * step);
+        var b = _homeRailGlideVelocity + HomeRailGlideOmega * x0;
+        var x = (x0 + b * step) * decay;
+        _homeRailGlideVelocity = (_homeRailGlideVelocity - HomeRailGlideOmega * b * step) * decay;
+        if (Math.Abs(x) < .3 && Math.Abs(_homeRailGlideVelocity) < 6)
+        {
+            StopHomeCoverScrollAnimation();
+            QueueVisibleHomeCoverArtwork();
+            return;
+        }
+        glide.X = x;
     }
 
+    // Stops the glide with the row at rest where the scroll put it.
     private void StopHomeCoverScrollAnimation()
     {
+        _homeRailGlideVelocity = 0;
+        if (_homeRailGlide is { } glide) glide.X = 0;
         if (!_homeCoverScrollAnimationActive) return;
         CompositionTarget.Rendering -= HomeCoverScrollAnimation_Rendering;
         _homeCoverScrollAnimationActive = false;
@@ -603,7 +624,8 @@ public sealed partial class ControllerWindow
         }
 
         UpdateConsoleFocus(animateTransition: false);
-        if (Stopwatch.GetTimestamp() >= _homeCoverFocusFollowUntil)
+        // the frame rides with the rail for as long as it glides
+        if (Stopwatch.GetTimestamp() >= _homeCoverFocusFollowUntil && !_homeCoverScrollAnimationActive)
             StopHomeCoverFocusFollow();
     }
 
