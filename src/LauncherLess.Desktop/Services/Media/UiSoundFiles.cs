@@ -18,6 +18,7 @@ public static class UiSoundTiming
     {
         UiSound.Navigate => 0.7,
         UiSound.Launch => 0.75,
+        UiSound.Section => 0.8,
         UiSound.SignIn or UiSound.Ready => 0.9,
         _ => 0.85
     };

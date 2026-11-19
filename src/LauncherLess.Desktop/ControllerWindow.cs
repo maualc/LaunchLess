@@ -197,6 +197,7 @@ public sealed partial class ControllerWindow : Window
         foreach (var name in NavigationSections)
         {
             var button = IconButton(name, () => Go(name));
+            SetClickSound(button, Services.Media.UiSound.Section);
             var content = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             FrameworkElement icon = ControllerIcons.Create(name, 23); icon.HorizontalAlignment = HorizontalAlignment.Center;
             icon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "ConsoleIconBrush");
@@ -532,6 +533,7 @@ public sealed partial class ControllerWindow : Window
         AutomationProperties.SetName(button, displayedLabel);
         button.Click += (_, _) => { try { action(); } catch (Exception error) { Fail(error); } };
         button.GotKeyboardFocus += (_, _) => { BringConsoleFocusIntoView(button); MoveConsoleFocus(button); };
+        if (BackSoundLabels.Contains(label)) SetClickSound(button, Services.Media.UiSound.Back);
         return button;
     }
     private Button AsyncButton(string label, Func<Task> action) => Button(label, () => _ = Safe(action));
@@ -2030,6 +2032,7 @@ public sealed partial class ControllerWindow : Window
         var screens = _navigationOrder.ToArray();
         var index = Array.IndexOf(screens, _screen);
         var transitionDirection = action == ControllerAction.Next ? 1 : -1;
+        PlayConsoleSound(Services.Media.UiSound.Section);
         GoInDirection(screens[(index + (transitionDirection > 0 ? 1 : screens.Length - 1)) % screens.Length], transitionDirection);
         return;
         }
