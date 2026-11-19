@@ -415,6 +415,29 @@ internal static partial class Program
             SaveTileShot(window, "1b-home-two-platforms");
             await Press(ControllerAction.Confirm, 700);
             Check(System.Windows.Automation.AutomationProperties.GetName(Platform()!) == firstName, "Pulsarlo otra vez vuelve a la primera plataforma");
+
+            // Installing from Console opens its own setup, laid out as the desktop window: sizes, drives, folder, options and actions.
+            var setupGame = HomeRailField<List<Game>>(window, "_games").First(game => game.Id == 1);
+            var epicCopy = setupGame.SourceCopies[0] with { Id = 9001, Store = "Epic", InstallState = "NotInstalled", WorkingDirectory = "" };
+            var setupTask = (Task<bool>)typeof(ControllerWindow).GetMethod("OpenConsoleDownloadSetupAsync", HomeTileFlags)!.Invoke(window, [setupGame, epicCopy, "Install"])!;
+            await Task.Delay(1500);
+            window.UpdateLayout();
+            var setup = HomeRailField<FrameworkElement?>(window, "_modal");
+            string[] SetupTags() => setup is null ? [] : ControllerDescendants(setup).OfType<Button>().Select(button => button.Tag as string ?? "").ToArray();
+            Check(setup?.Tag as string == "console-download-setup"
+                && SetupTags().Any(tag => tag.StartsWith("download-setup:drive:", StringComparison.Ordinal))
+                && new[] { "download-setup:refresh", "download-setup:folder", "download-setup:advanced", "download-setup:cancel", "download-setup:schedule", "download-setup:install" }.All(SetupTags().Contains),
+                $"Instalar desde Console abre su propia pantalla con unidades, carpeta, opciones avanzadas, cancelar, programar e instalar ({string.Join(", ", SetupTags())})");
+            Check(System.Windows.Input.Keyboard.FocusedElement is Button { Tag: string focusedSetup } && focusedSetup.StartsWith("download-setup:drive:", StringComparison.Ordinal),
+                "La pantalla de instalación empieza en la unidad de destino");
+            SaveTileShot(window, "1c-home-download-setup");
+            ControllerDescendants(setup!).OfType<Button>().First(button => Equals(button.Tag, "download-setup:advanced")).Focus();
+            await Press(ControllerAction.Confirm, 500);
+            SaveTileShot(window, "1d-home-download-setup-advanced");
+            ControllerDescendants(setup!).OfType<Button>().First(button => Equals(button.Tag, "download-setup:cancel")).Focus();
+            await Press(ControllerAction.Confirm, 600);
+            Check(setupTask.IsCompleted && !setupTask.Result && HomeRailField<FrameworkElement?>(window, "_modal") is null,
+                "Cancelar cierra la pantalla de instalación sin añadir la descarga");
             covers[0].Focus();
             await Task.Delay(700);
 

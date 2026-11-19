@@ -289,60 +289,25 @@ public sealed partial class ControllerWindow
             Descendants(_body).OfType<Button>().FirstOrDefault(button => Equals(button.Tag, "downloads:queue"))?.Focus()));
     }
 
+    // The games chosen are set up one after another, each with the setup of Console (as the desktop does with its window).
     private async Task ConfigureConsoleDownloadsAsync()
     {
+        if (_downloadEnqueueBusy) return;
         var selected = _downloadEntries.Where(entry => entry.Selected).ToArray();
         if (selected.Length == 0) return;
-        var root = await _store.GetPreferenceAsync("downloads.installRoot") ?? DownloadQueueManager.DefaultInstallRoot;
-        var language = await _store.GetPreferenceAsync("downloads.language") ?? DownloadContentLanguage.DefaultCode;
-        if (_closed || !_downloadSelectorOpen || _screen != "Descargas") return;
-        var panel = new StackPanel();
-        panel.Children.Add(Text("Configurar descargas", 32));
-        panel.Children.Add(RawText(string.Join(" · ", selected.Select(entry => entry.Game.Title)), 22));
-        var folderText = RawText(root, 20);
-        panel.Children.Add(Button("Carpeta de instalación", () => Keyboard("Carpeta de instalación", root, value =>
+        _downloadEnqueueBusy = true;
+        var added = 0;
+        try
         {
-            if (!string.IsNullOrWhiteSpace(value))
+            foreach (var entry in selected)
             {
-                root = value;
-                folderText.Text = root;
+                if (_closed || !_downloadSelectorOpen || _screen != "Descargas") return;
+                if (!await OpenConsoleDownloadSetupAsync(entry.Game, entry.Copy, entry.Copy.IsInstalled ? "Update" : "Install")) continue;
+                entry.Selected = false;
+                added++;
             }
-        }, "\\:/._- ()", pushCurrentModal: true)));
-        panel.Children.Add(folderText);
-        panel.Children.Add(Text("Los juegos instalados se actualizarán en su carpeta actual.", 19));
-        var languageSelector = CreateConsoleValueSelector("download-setup:language", "Idioma", "", "Biblioteca", language,
-            DownloadContentLanguage.SupportedCodes.Select(code => (code, code)).ToArray(),
-            value => language = value);
-        panel.Children.Add(languageSelector.Row);
-        var errorText = RawText("", 19);
-        errorText.SetResourceReference(TextBlock.ForegroundProperty, "ErrorBrush");
-        panel.Children.Add(errorText);
-        FrameworkElement? setupOverlay = null;
-        Button start = null!;
-        start = AsyncButton("Añadir a la cola", async () =>
-        {
-            if (_downloadEnqueueBusy) return;
-            _downloadEnqueueBusy = true;
-            start.IsEnabled = false;
-            try
-            {
-                if (selected.Any(entry => entry.Copy.Store == "GOG") && !_vm.IsGogDownloadConnected)
-                    throw new InvalidOperationException(LocalizationService.Translate("Conecta el acceso de descargas de GOG desde el escritorio antes de continuar."));
-                foreach (var entry in selected.Where(entry => entry.Selected))
-                {
-                    await _vm.EnqueueDownloadAsync(entry.Copy, entry.Game.Title,
-                        entry.Copy.IsInstalled ? entry.Copy.WorkingDirectory : root, language, entry.Copy.IsInstalled ? "Update" : "Install");
-                    entry.Selected = false;
-                }
-                await _store.SetPreferenceAsync("downloads.installRoot", root);
-                await _store.SetPreferenceAsync("downloads.language", language);
-                if (ReferenceEquals(_modal, setupOverlay)) { Dismiss(); CloseConsoleDownloadSelection(); }
-            }
-            catch (Exception error) { errorText.Text = LocalizationService.Translate(error.Message); }
-            finally { _downloadEnqueueBusy = false; start.IsEnabled = true; }
-        });
-        panel.Children.Add(start);
-        ShowModal(panel);
-        setupOverlay = _modal;
+        }
+        finally { _downloadEnqueueBusy = false; }
+        if (added > 0 && !_closed && _downloadSelectorOpen) CloseConsoleDownloadSelection();
     }
 }

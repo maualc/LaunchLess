@@ -4759,6 +4759,12 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="NewsFeedsAdd" xml:space="preserve"><value>Add a feed</value></data>
   <data name="NewsFeedRemove" xml:space="preserve"><value>Remove</value></data>
   <data name="ConsolePlatformSwitch" xml:space="preserve"><value>{0} · switch to {1}</value></data>
+  <data name="ConsoleScheduleToday" xml:space="preserve"><value>Today</value></data>
+  <data name="ConsoleScheduleTomorrow" xml:space="preserve"><value>Tomorrow</value></data>
+  <data name="ConsoleScheduleDay" xml:space="preserve"><value>Day</value></data>
+  <data name="ConsoleScheduleHour" xml:space="preserve"><value>Hour</value></data>
+  <data name="ConsoleScheduleMinute" xml:space="preserve"><value>Minutes</value></data>
+  <data name="ConsoleDownloadScheduled" xml:space="preserve"><value>{0} will download at the scheduled time.</value></data>
   <data name="NewsFeedRemoved" xml:space="preserve"><value>Removed {0}.</value></data>
   <data name="NewsFeedsMany" xml:space="preserve"><value>You follow {0} feeds. What you follow shows up in the News panel and its page.</value></data>
   <data name="NewsFeedsNone" xml:space="preserve"><value>You follow no feeds yet. Pick a suggestion or add the address of a site's RSS or Atom feed.</value></data>

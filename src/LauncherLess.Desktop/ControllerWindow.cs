@@ -1684,7 +1684,9 @@ public sealed partial class ControllerWindow : Window
         }));
         ShowModal(confirm);
     }
-    private void ShowModal(Panel content, bool pushCurrentModal = false)
+    // backRow: false for a dialog with buttons of its own to leave it; footer: those buttons, kept in view under what scrolls;
+    // width: a dialog narrower than the usual one, of that width
+    private void ShowModal(Panel content, bool pushCurrentModal = false, bool backRow = true, double? width = null, FrameworkElement? footer = null)
     {
         CancelConsoleAchievementPreparation();
         if (pushCurrentModal && _modal is not null)
@@ -1700,9 +1702,12 @@ public sealed partial class ControllerWindow : Window
             _returnFocus = System.Windows.Input.Keyboard.FocusedElement;
         }
         ApplyConsoleOverlayStyles(content);
-        var dock = new DockPanel(); var close = CreateConsoleBackRow(Dismiss); DockPanel.SetDock(close, Dock.Bottom); dock.Children.Add(close);
+        var dock = new DockPanel();
+        if (backRow) { var close = CreateConsoleBackRow(Dismiss); DockPanel.SetDock(close, Dock.Bottom); dock.Children.Add(close); }
+        if (footer is not null) { DockPanel.SetDock(footer, Dock.Bottom); dock.Children.Add(footer); }
         dock.Children.Add(new ScrollViewer { Content = FocusOutlineViewport(content), VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         var border = new Border { Padding = new Thickness(32), Margin = new Thickness(Math.Max(20, Width * .12), 25, Math.Max(20, Width * .12), 25), Child = dock };
+        if (width is { } narrow) { border.Width = Math.Min(narrow, Math.Max(320, ActualWidth - 40)); border.HorizontalAlignment = HorizontalAlignment.Center; }
         border.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDialogSurface");
         _modal = border; _root.Children.Add(border); _shell.IsEnabled = false;
         KeyboardNavigation.SetTabNavigation(border, KeyboardNavigationMode.Cycle);

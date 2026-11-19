@@ -669,8 +669,8 @@ public sealed partial class ControllerWindow
         if (!capability.Available) throw new InvalidOperationException(capability.Reason);
         if (capability.ActionId == "install.managed")
         {
-            _vm.RequestDownload(game, copy, "Install");
-            _notice.Text = LocalizationService.Format("Se ha añadido {0} a la preparación de descarga.", game.Title);
+            // Console's own setup (drive, folder, options, schedule), not the window of the desktop
+            await OpenConsoleDownloadSetupAsync(game, copy);
             return;
         }
         if (capability.ActionId == "install.client")
