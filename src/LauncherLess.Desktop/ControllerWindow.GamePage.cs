@@ -434,7 +434,7 @@ public sealed partial class ControllerWindow
         for (var index = 0; index < copies.Length; index++)
         {
             if (index > 0) line.Inlines.Add(new Run("  ·  "));
-            if (HomeStoreLogo(copies[index].Store) is { } logo)
+            if (HomeCopyLogo(copies[index], 21, Brushes.White) is { } logo)
                 line.Inlines.Add(new InlineUIContainer(logo) { BaselineAlignment = BaselineAlignment.Center });
             line.Inlines.Add(new Run(copies[index].DisplayLabel));
         }

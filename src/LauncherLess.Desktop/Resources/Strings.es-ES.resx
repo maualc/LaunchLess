@@ -4758,6 +4758,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="NewsFeedType" xml:space="preserve"><value>Escribir una dirección</value></data>
   <data name="NewsFeedsAdd" xml:space="preserve"><value>Añadir una fuente</value></data>
   <data name="NewsFeedRemove" xml:space="preserve"><value>Eliminar</value></data>
+  <data name="ConsolePlatformSwitch" xml:space="preserve"><value>{0} · cambiar a {1}</value></data>
   <data name="NewsFeedRemoved" xml:space="preserve"><value>Se eliminó {0}.</value></data>
   <data name="NewsFeedsMany" xml:space="preserve"><value>Sigues {0} fuentes. Lo que sigues aparece en el panel de Noticias y en su página.</value></data>
   <data name="NewsFeedsNone" xml:space="preserve"><value>Todavía no sigues ninguna fuente. Elige una sugerencia o añade la dirección RSS o Atom de un sitio.</value></data>

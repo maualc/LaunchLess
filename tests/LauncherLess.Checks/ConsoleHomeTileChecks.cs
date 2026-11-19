@@ -295,9 +295,10 @@ internal static partial class Program
               (4,'Tile Four','Windows','','2026-01-01'),(5,'Tile Five','Windows','','2026-01-01'),(6,'Tile Six','Windows','','2026-01-01');
             INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) VALUES
               (1,1,'Equipo','tile-one','{launcherSql}'),(2,2,'Equipo','tile-two','{launcherSql}'),(3,3,'Equipo','tile-three','{launcherSql}'),
-              (4,4,'Equipo','tile-four','{launcherSql}'),(5,5,'Equipo','tile-five','{launcherSql}'),(6,6,'Equipo','tile-six','{launcherSql}');
+              (4,4,'Equipo','tile-four','{launcherSql}'),(5,5,'Equipo','tile-five','{launcherSql}'),(6,6,'Equipo','tile-six','{launcherSql}'),
+              (100,6,'GOG','tile-six-gog','{launcherSql}');
             INSERT INTO Preferences(Key,Value) VALUES
-              ('controller.override.Equipo.tile-one','Full'),('controller.override.Equipo.tile-two','Full'),('controller.override.Equipo.tile-three','Full'),
+              ('controller.override.GOG.tile-six-gog','Full'),('controller.override.Equipo.tile-one','Full'),('controller.override.Equipo.tile-two','Full'),('controller.override.Equipo.tile-three','Full'),
               ('controller.override.Equipo.tile-four','Full'),('controller.override.Equipo.tile-five','Full'),('controller.override.Equipo.tile-six','Full');
             """);
         // twenty more games nobody has played, so a row of covers is longer than the window
@@ -392,6 +393,30 @@ internal static partial class Program
             var firstCoverLeft = covers[0].TransformToAncestor(viewport).Transform(new Point()).X;
             Check(firstCoverLeft > 0 && firstCoverLeft + covers[0].ActualWidth <= viewport.ViewportWidth + 1, "El primer juego seleccionado se ve entero en la fila");
             SaveTileShot(window, "1-home-first-game");
+            Check(!ControllerDescendants(window).OfType<Button>().Any(button => Equals(button.Tag, "console-home-platform")),
+                "Un juego de una sola plataforma no tiene botón de plataforma");
+
+            // A game on two platforms: the platform button sits between the main action and the options, and switches platform.
+            var twoPlatforms = covers.First(cover => Equals(cover.Tag, 6L));
+            twoPlatforms.Focus();
+            await Task.Delay(700);
+            window.UpdateLayout();
+            Button? Platform() => ControllerDescendants(window).OfType<Button>().FirstOrDefault(button => Equals(button.Tag, "console-home-platform"));
+            var actionRow = Platform()?.Parent as Panel;
+            Check(actionRow is not null && actionRow.Children.OfType<Button>().Select(button => button.Tag as string).Take(3).SequenceEqual(["console-play", "console-home-platform", "console-game-actions"]),
+                "Un juego en dos plataformas tiene el botón de plataforma entre la acción principal y las opciones");
+            Check(!ControllerDescendants(window).OfType<ComboBox>().Any(box => box.IsVisible), "Inicio ya no muestra el desplegable de plataformas");
+            var firstName = System.Windows.Automation.AutomationProperties.GetName(Platform()!);
+            Platform()!.Focus();
+            await Press(ControllerAction.Confirm, 700);
+            var secondName = System.Windows.Automation.AutomationProperties.GetName(Platform()!);
+            Check(firstName != secondName && System.Windows.Input.Keyboard.FocusedElement is Button { Tag: "console-home-platform" },
+                $"Pulsar el botón de plataforma cambia a la otra y mantiene el foco en él ({firstName} → {secondName})");
+            SaveTileShot(window, "1b-home-two-platforms");
+            await Press(ControllerAction.Confirm, 700);
+            Check(System.Windows.Automation.AutomationProperties.GetName(Platform()!) == firstName, "Pulsarlo otra vez vuelve a la primera plataforma");
+            covers[0].Focus();
+            await Task.Delay(700);
 
             // Left walks onto the panels: News, Surprise me, Activity, and stops at the first.
             await Press(ControllerAction.Left);
