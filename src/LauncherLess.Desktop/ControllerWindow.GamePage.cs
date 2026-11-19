@@ -561,7 +561,16 @@ public sealed partial class ControllerWindow
         }
         var first = band.Key == "actions";
         var top = first ? 0 : band.Anchor.TransformToAncestor(page).Transform(new Point()).Y - 16;
-        AnimateOfferScroll(_bodyScroll, Math.Max(0, top), horizontal: false);
+        AnimateOfferScroll(_bodyScroll, Math.Min(Math.Max(0, top), ContentEndScrollLimit(_bodyScroll, page)), horizontal: false);
+    }
+
+    // The furthest a page of bands may glide: until its last band sits at the foot of the view, never past it into the empty
+    // space below. A page that fits whole stays where it is.
+    private static double ContentEndScrollLimit(ScrollViewer scroller, FrameworkElement page)
+    {
+        if (scroller.Content is not Visual content || !page.IsDescendantOf(content)) return double.MaxValue;
+        var bottom = page.TransformToAncestor(content).Transform(new Point(0, page.ActualHeight)).Y;
+        return Math.Max(0, bottom + 16 - scroller.ViewportHeight);
     }
 
     // A row of cards that scrolls sideways as the focus moves along it. The wheel scrolls the page that holds it (the page of a game
