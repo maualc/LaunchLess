@@ -709,6 +709,8 @@ public sealed partial class ControllerWindow : Window
         _trophyPagingFocus = 0; _achievementPage = false; _achievementFromHome = false; _achievementFromTrophyLibrary = false;
         if (screen != "Logros") { _focusedTrophyGame = null; _restoreTrophyFocus = false; }
         _downloadSelectorOpen = false;
+        // Offers chosen again from the page of an offer goes back to the offers, as Back does
+        if (sameScreen && screen == "Ofertas" && _storeRoute == ControllerStoreRoute.Detail) _storeRoute = ControllerStoreRoute.Browse;
         _screen = screen; _detail = null; _page = _pendingViewPosition?.Page ?? 0;
         _lastSignature = "";
         if (screen == "Tiendas") { RenderWithDirection(transitionDirection); _storefrontView?.ActivatePresentation(); if (_storefrontView is not null) await Safe(() => _storefrontView.OpenAsync(_storefrontView.SelectedProvider)); return; }
