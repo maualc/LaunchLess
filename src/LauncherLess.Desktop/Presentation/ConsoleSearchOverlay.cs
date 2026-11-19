@@ -28,12 +28,17 @@ internal sealed class ConsoleSearchOptions
     public int MaxResults { get; init; } = 8;
     public Func<string, IReadOnlyList<ConsoleSearchHit>>? Find { get; init; }
     public Action<string>? Submit { get; init; }
+    // (with bands: the matches of each kind in a column on the right, the suggested searches under the field, and the
+    // searches that led somewhere remembered)
+    public Func<string, IReadOnlyList<ConsoleSearchBand>>? FindBands { get; init; }
+    public Func<string, ConsoleSearchSuggestions>? Suggest { get; init; }
+    public Action<string>? Remember { get; init; }
 }
 
 // The search of Console: the field and the matches over a blurred, darkened copy of the screen, and below them an on-screen
 // keyboard. The pad moves over the keys (rows wrap at the ends) and up into the matches; A presses, X erases, Y types a
 // space, Menu opens the first match and B closes. A physical keyboard types straight into the field.
-internal sealed class ConsoleSearchOverlay : Grid
+internal sealed partial class ConsoleSearchOverlay : Grid
 {
     public const string OverlayTag = "console-search";
     private static readonly string[] Rows = ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm-."];
@@ -119,20 +124,21 @@ internal sealed class ConsoleSearchOverlay : Grid
         _field.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
         layout.Children.Add(_field);
 
-        // the matches, or a note while there are none
+        // the matches, or a note while there are none (with bands: the suggested searches)
         var resultsArea = new Grid { Height = 250, Margin = new Thickness(0, 26, 0, 0) };
         resultsArea.Children.Add(_resultsPanel);
         _resultsNote.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         resultsArea.Children.Add(_resultsNote);
         _resultTitle.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         resultsArea.Children.Add(_resultTitle);
-        layout.Children.Add(resultsArea);
+        if (!Banded) layout.Children.Add(resultsArea);
 
         BuildKeyboard();
         layout.Children.Add(_board);
+        var whole = Banded ? BuildBandedLayout(layout, title, layout.Children.IndexOf(_board)) : layout;
 
         // (on a small window the whole search shrinks to fit above the hints)
-        var fit = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = layout, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(16, 0, 16, 84) };
+        var fit = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = whole, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(16, 0, 16, 84) };
         _content.Children.Add(fit);
         _content.Children.Add(_prompts);
         Children.Add(_content);
@@ -149,7 +155,7 @@ internal sealed class ConsoleSearchOverlay : Grid
     public void SetFocusBrush(Brush brush)
     {
         _focusBrush = brush;
-        foreach (var tile in _keys.SelectMany(row => row).Concat(_resultTiles)) tile.SetRingBrush(brush);
+        foreach (var tile in _keys.SelectMany(row => row).Concat(_resultTiles).Concat(BandedTiles)) tile.SetRingBrush(brush);
     }
 
     // The hints along the bottom and the buttons on the keys follow the device in use.
@@ -219,6 +225,7 @@ internal sealed class ConsoleSearchOverlay : Grid
 
     private void Search()
     {
+        if (Banded) { SearchBanded(); return; }
         _results.Clear();
         _resultTiles.Clear();
         _resultsPanel.Children.Clear();
@@ -261,6 +268,13 @@ internal sealed class ConsoleSearchOverlay : Grid
         _results[index].Open();
     }
 
+    // Open on the keyboard: the first match of what was typed.
+    private void OpenFirst()
+    {
+        if (Banded) { OpenFirstBandHit(); return; }
+        Open(0);
+    }
+
     // ---- the keyboard ----
 
     private void BuildKeyboard()
@@ -284,7 +298,7 @@ internal sealed class ConsoleSearchOverlay : Grid
                 key.MouseLeftButtonUp += (_, e) =>
                 {
                     e.Handled = true;
-                    _result = -1; _row = row; _column = column;
+                    _result = -1; _zone = Zone.Keys; _row = row; _column = column;
                     ShowFocus();
                     Press();
                 };
@@ -349,7 +363,7 @@ internal sealed class ConsoleSearchOverlay : Grid
         Pop(_keys[_row][_column]);
         switch (value)
         {
-            case "done": Open(0); break;
+            case "done": OpenFirst(); break;
             case "erase": Erase(); break;
             case "space": Type(" "); break;
             default: Type(value); break;
@@ -360,6 +374,7 @@ internal sealed class ConsoleSearchOverlay : Grid
 
     private void Move(ControllerAction direction)
     {
+        if (Banded && MoveBanded(direction)) return;
         if (_result >= 0)
         {
             if (direction == ControllerAction.Down) { _result = -1; _row = 0; Moved(); return; }
@@ -403,9 +418,10 @@ internal sealed class ConsoleSearchOverlay : Grid
     {
         for (var row = 0; row < _keys.Count; row++)
             for (var column = 0; column < _keys[row].Count; column++)
-                _keys[row][column].SetFocused(_result < 0 && row == _row && column == _column, _motion);
+                _keys[row][column].SetFocused(_zone == Zone.Keys && _result < 0 && row == _row && column == _column, _motion);
         for (var index = 0; index < _resultTiles.Count; index++) _resultTiles[index].SetFocused(index == _result, _motion);
         _resultTitle.Text = _result >= 0 && _result < _results.Count ? _results[_result].Title : "";
+        ShowBandedFocus();
     }
 
     // ---- input ----
@@ -419,9 +435,10 @@ internal sealed class ConsoleSearchOverlay : Grid
             case ControllerAction.Back: CloseRequested?.Invoke(); return true;
             case ControllerAction.Context: Erase(); return true;
             case ControllerAction.Search: Type(" "); return true;
-            case ControllerAction.Menu: Open(0); return true;
+            case ControllerAction.Menu: OpenFirst(); return true;
             case ControllerAction.Confirm:
-                if (_result >= 0) Open(_result);
+                if (Banded) ConfirmBanded();
+                else if (_result >= 0) Open(_result);
                 else Press();
                 return true;
             default: return true;   // (nothing behind the search reacts while it is open)
@@ -436,7 +453,11 @@ internal sealed class ConsoleSearchOverlay : Grid
         {
             case Key.Escape: CloseRequested?.Invoke(); break;
             case Key.Back: Erase(); break;
-            case Key.Enter: Open(_result >= 0 ? _result : 0); break;
+            case Key.Enter:
+                if (Banded && _zone != Zone.Keys) ConfirmBanded();
+                else if (_result >= 0) Open(_result);
+                else OpenFirst();
+                break;
             case Key.Up: Move(ControllerAction.Up); break;
             case Key.Down: Move(ControllerAction.Down); break;
             case Key.Left: Move(ControllerAction.Left); break;

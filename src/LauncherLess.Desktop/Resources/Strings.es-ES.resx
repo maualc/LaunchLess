@@ -4870,6 +4870,12 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ConsoleSearchGamesPlaceholder" xml:space="preserve"><value>Escribe el nombre de un juego</value></data>
   <data name="ConsoleSearchGamesEmpty" xml:space="preserve"><value>Tus juegos aparecen aquí mientras escribes.</value></data>
   <data name="ConsoleSearchGamesNone" xml:space="preserve"><value>Ningún juego se llama así.</value></data>
+  <data name="ConsoleSearchRecentTitle" xml:space="preserve"><value>Búsquedas recientes</value></data>
+  <data name="ConsoleSearchSuggestedTitle" xml:space="preserve"><value>Búsquedas sugeridas</value></data>
+  <data name="ConsoleSearchSuggestionsTitle" xml:space="preserve"><value>Sugerencias</value></data>
+  <data name="ConsoleSearchAllTitle" xml:space="preserve"><value>Buscar</value></data>
+  <data name="ConsoleSearchAllPlaceholder" xml:space="preserve"><value>Busca juegos, ofertas y ajustes</value></data>
+  <data name="ConsoleSearchAllNone" xml:space="preserve"><value>No hay nada con ese nombre.</value></data>
   <data name="ConsoleSearchOffersTitle" xml:space="preserve"><value>Buscar una oferta</value></data>
   <data name="ConsoleSearchOffersPlaceholder" xml:space="preserve"><value>Escribe un juego o una tienda</value></data>
   <data name="ConsoleSearchOffersEmpty" xml:space="preserve"><value>Las ofertas aparecen aquí mientras escribes.</value></data>

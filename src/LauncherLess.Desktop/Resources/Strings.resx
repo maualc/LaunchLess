@@ -4870,6 +4870,12 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ConsoleSearchGamesPlaceholder" xml:space="preserve"><value>Type a game's name</value></data>
   <data name="ConsoleSearchGamesEmpty" xml:space="preserve"><value>Your games show here as you type.</value></data>
   <data name="ConsoleSearchGamesNone" xml:space="preserve"><value>No game called that.</value></data>
+  <data name="ConsoleSearchRecentTitle" xml:space="preserve"><value>Recent searches</value></data>
+  <data name="ConsoleSearchSuggestedTitle" xml:space="preserve"><value>Suggested searches</value></data>
+  <data name="ConsoleSearchSuggestionsTitle" xml:space="preserve"><value>Suggestions</value></data>
+  <data name="ConsoleSearchAllTitle" xml:space="preserve"><value>Search</value></data>
+  <data name="ConsoleSearchAllPlaceholder" xml:space="preserve"><value>Search games, offers and settings</value></data>
+  <data name="ConsoleSearchAllNone" xml:space="preserve"><value>Nothing found with that name.</value></data>
   <data name="ConsoleSearchOffersTitle" xml:space="preserve"><value>Find an offer</value></data>
   <data name="ConsoleSearchOffersPlaceholder" xml:space="preserve"><value>Type a game or a store</value></data>
   <data name="ConsoleSearchOffersEmpty" xml:space="preserve"><value>Offers show here as you type.</value></data>

@@ -69,6 +69,7 @@ public static class ControllerIcons
                 "Tabulación" => "M2,12 H20 M14,6 L20,12 L14,18 M23,4 V20",
                 "Limpiar" => "M3,5 H21 M9,5 V2 H15 V5 M6,5 L7,22 H17 L18,5 M10,9 V18 M14,9 V18",
                 "Volver" => "M5,5 L19,19 M19,5 L5,19",
+                "Recientes" => "M12,2 A10,10 0 1 1 12,22 A10,10 0 1 1 12,2 Z M12,6 V12 L16,15",
                 "Actividad" => "M3,3 H21 V21 H3 Z M7,16 L10,11 L13,14 L17,8",
                 "Sorpresa" => "M2,6 H6 C11,6 12,18 17,18 H21 M18,15 L21,18 L18,21 M2,18 H6 C8,18 9,16 10,14 M14,10 C15,8 16,6 17,6 H21 M18,3 L21,6 L18,9",
                 "Noticias" => "M3,4 H17 V20 H3 Z M17,8 H21 V19 C21,19.6 20.6,20 20,20 H17 M6,8 H14 M6,12 H14 M6,16 H11",

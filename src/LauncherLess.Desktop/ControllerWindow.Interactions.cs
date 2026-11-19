@@ -42,6 +42,10 @@ public sealed partial class ControllerWindow
     private Button _searchButton = null!;
     private ConsoleSearchOverlay? _searchOverlay;
     private IReadOnlyList<Game>? _searchGames;
+    private List<string> _recentSearches = [];
+    private const string RecentSearchesPreference = "controller.navigation.recentSearches";
+    private const int RecentSearchesKept = 8, SearchGamesShown = 8, SearchOffersShown = 4, SearchSettingsShown = 4;
+    private const double SearchOfferCardWidth = 360;
     private List<SettingsSearchEntry>? _settingsSearchIndex;
     private string? _searchPromptSignature;
     private int _searchGeneration;
@@ -264,33 +268,142 @@ public sealed partial class ControllerWindow
     {
         OpenConsoleSearch(new ConsoleSearchOptions
         {
-            Title = LocalizationService.TranslateKey("ConsoleSearchGamesTitle"),
-            Placeholder = LocalizationService.TranslateKey("ConsoleSearchGamesPlaceholder"),
+            Title = LocalizationService.TranslateKey("ConsoleSearchAllTitle"),
+            Placeholder = LocalizationService.TranslateKey("ConsoleSearchAllPlaceholder"),
             EmptyNote = LocalizationService.TranslateKey("ConsoleSearchGamesEmpty"),
-            NoneNote = LocalizationService.TranslateKey("ConsoleSearchGamesNone"),
+            NoneNote = LocalizationService.TranslateKey("ConsoleSearchAllNone"),
             DoneLabel = LocalizationService.TranslateKey("ConsoleSearchKeyOpen"),
-            Find = FindSearchGames
+            FindBands = FindSearchBands,
+            Suggest = SuggestSearches,
+            Remember = RememberSearch
         });
-        // (the screen's own games answer until the whole library is read)
+        // (the screen's own games answer until the whole library is read; the offers and the settings join when ready)
         var generation = _searchGeneration;
+        bool Current() => !_closed && _searchOpen && generation == _searchGeneration;
         _ = Safe(async () =>
         {
+            var recent = await _store.GetPreferenceAsync(RecentSearchesPreference);
+            if (!Current()) return;
+            _recentSearches = ParseRecentSearches(recent);
+            _searchOverlay?.Refresh();
             var games = await _library.LoadAsync(_partial, new ControllerFilter("search", ""), _libraryCompatibleOnly);
-            if (_closed || !_searchOpen || generation != _searchGeneration) return;
+            if (!Current()) return;
             _searchGames = games;
             _searchOverlay?.Refresh();
+        });
+        _ = Safe(async () =>
+        {
+            try { await _vm.EnsureControllerOfferCatalogAsync(); }
+            catch (Exception error) when (error is InvalidOperationException or IOException or System.Net.Http.HttpRequestException or System.Text.Json.JsonException) { return; }
+            if (Current()) _searchOverlay?.Refresh();
+        });
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (!Current()) return;
+            try { _settingsSearchIndex = BuildSettingsSearchIndex(); }
+            catch (Exception error) when (error is InvalidOperationException or ArgumentException or NullReferenceException or KeyNotFoundException) { _settingsSearchIndex = []; }
+            _searchOverlay?.Refresh();
+        }, DispatcherPriority.Background);
+    }
+
+    // The column of the search of Inicio and Biblioteca: the games, the offers and the settings that match, each in its band.
+    // Before typing: the games played last, the offers of the moment and the pages of the settings.
+    private IReadOnlyList<ConsoleSearchBand> FindSearchBands(string query)
+    {
+        var typed = query.Length > 0;
+        var games = typed
+            ? MatchingSearchGames(query).Take(SearchGamesShown)
+            : SearchableGames().Where(game => game.LastPlayedAtUtc is not null).OrderByDescending(game => game.LastPlayedAtUtc).Take(SearchGamesShown);
+        var offers = (typed ? MatchingSearchOffers(query) : _vm.ControllerOfferListings).Take(SearchOffersShown);
+        var settings = typed
+            ? MatchingSearchSettings(query).Take(SearchSettingsShown)
+            : (_settingsSearchIndex ?? []).Where(entry => entry.Id == "category-" + entry.Category).Take(SearchSettingsShown);
+        return
+        [
+            new(LocalizationService.Translate(typed ? "Juegos" : "Jugados recientemente"),
+                games.Select(game => new ConsoleSearchHit(game.Title, 177, GameShelfCardHeight, () => SearchGameCover(game), () => OpenSearchedGame(game))).ToArray()),
+            new(LocalizationService.Translate("Ofertas"),
+                offers.Select(listing => new ConsoleSearchHit(listing.Offer.Title, SearchOfferCardWidth, SearchOfferCardWidth / 1.78,
+                    () => SimilarOfferArt(listing, SearchOfferCardWidth), () => OpenSimilarOffer(listing.Offer))).ToArray()),
+            new(LocalizationService.Translate("Ajustes"),
+                settings.Select(entry => new ConsoleSearchHit(entry.Name, 276, 132, () => SearchSettingCard(entry), () => OpenSearchedSettingAnywhere(entry))).ToArray())
+        ];
+    }
+
+    // Under the field: the recent searches (or some to try) before typing, and the names the typed text may be completing after.
+    private ConsoleSearchSuggestions SuggestSearches(string query)
+    {
+        if (query.Length == 0)
+        {
+            if (_recentSearches.Count > 0)
+                return new(LocalizationService.TranslateKey("ConsoleSearchRecentTitle"), "Recientes", _recentSearches);
+            var tries = _vm.ControllerOfferListings.Select(listing => listing.Offer.Title)
+                .Concat(SearchableGames().OrderByDescending(game => game.LastPlayedAtUtc).Select(game => game.Title));
+            return new(LocalizationService.TranslateKey("ConsoleSearchSuggestedTitle"), "Buscar", tries.Take(8).ToArray());
+        }
+        var names = MatchingSearchGames(query).Select(game => game.Title)
+            .Concat(MatchingSearchOffers(query).Select(listing => listing.Offer.Title))
+            .Where(name => !string.Equals(name.Trim(), query, StringComparison.CurrentCultureIgnoreCase))
+            .OrderBy(name => name.StartsWith(query, StringComparison.CurrentCultureIgnoreCase) ? 0 : 1)
+            .Take(8)
+            .ToArray();
+        return new(LocalizationService.TranslateKey("ConsoleSearchSuggestionsTitle"), "Buscar", names);
+    }
+
+    private static List<string> ParseRecentSearches(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return [];
+        try { return (System.Text.Json.JsonSerializer.Deserialize<List<string>>(value) ?? []).Where(text => !string.IsNullOrWhiteSpace(text)).Take(RecentSearchesKept).ToList(); }
+        catch (System.Text.Json.JsonException) { return []; }
+    }
+
+    private void RememberSearch(string query)
+    {
+        _recentSearches.RemoveAll(text => string.Equals(text, query, StringComparison.CurrentCultureIgnoreCase));
+        _recentSearches.Insert(0, query);
+        if (_recentSearches.Count > RecentSearchesKept) _recentSearches.RemoveRange(RecentSearchesKept, _recentSearches.Count - RecentSearchesKept);
+        var value = System.Text.Json.JsonSerializer.Serialize(_recentSearches);
+        _ = Safe(() => _store.SetPreferenceAsync(RecentSearchesPreference, value));
+    }
+
+    private IEnumerable<Game> SearchableGames() =>
+        ((IEnumerable<Game>?)_searchGames ?? _games).Where(game => !game.IsHidden && !string.IsNullOrWhiteSpace(game.Title));
+
+    private IEnumerable<Game> MatchingSearchGames(string query)
+    {
+        var key = SearchKey(query);
+        return SearchableGames()
+            .Where(game => game.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) || key.Length > 0 && SearchKey(game.Title).Contains(key, StringComparison.Ordinal))
+            .OrderBy(game => game.Title.StartsWith(query, StringComparison.CurrentCultureIgnoreCase) ? 0 : 1)
+            .ThenBy(game => game.IsInstalled ? 0 : 1)
+            .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase);
+    }
+
+    private IEnumerable<ViewModels.OfferListing> MatchingSearchOffers(string query)
+    {
+        var key = SearchKey(query);
+        return _vm.ControllerOfferListings
+            .Where(listing => listing.Offer.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || key.Length > 0 && SearchKey(listing.Offer.Title).Contains(key, StringComparison.Ordinal))
+            .DistinctBy(listing => listing.Offer.StableKey, StringComparer.Ordinal)
+            .OrderBy(listing => listing.Offer.Title.StartsWith(query, StringComparison.CurrentCultureIgnoreCase) ? 0 : 1)
+            .ThenBy(listing => listing.Offer.Title, StringComparer.CurrentCultureIgnoreCase);
+    }
+
+    // A setting found from Inicio or Biblioteca: Ajustes opens first, then the setting's page.
+    private void OpenSearchedSettingAnywhere(SettingsSearchEntry entry)
+    {
+        if (_screen == "Ajustes") { OpenSearchedSetting(entry); return; }
+        _ = Safe(async () =>
+        {
+            await GoCoreAsync("Ajustes", useCurrentFilter: false);
+            if (!_closed && _screen == "Ajustes") OpenSearchedSetting(entry);
         });
     }
 
     private IReadOnlyList<ConsoleSearchHit> FindSearchGames(string query)
     {
-        var key = SearchKey(query);
-        return ((IEnumerable<Game>?)_searchGames ?? _games)
-            .Where(game => !game.IsHidden && !string.IsNullOrWhiteSpace(game.Title)
-                && (game.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) || key.Length > 0 && SearchKey(game.Title).Contains(key, StringComparison.Ordinal)))
-            .OrderBy(game => game.Title.StartsWith(query, StringComparison.CurrentCultureIgnoreCase) ? 0 : 1)
-            .ThenBy(game => game.IsInstalled ? 0 : 1)
-            .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase)
+        return MatchingSearchGames(query)
             .Take(8)
             .Select(game => new ConsoleSearchHit(game.Title, 140, 186, () => SearchGameCover(game), () => OpenSearchedGame(game)))
             .ToArray();
@@ -389,16 +502,17 @@ public sealed partial class ControllerWindow
         _settingsSearchIndex = BuildSettingsSearchIndex();
     }
 
-    private IReadOnlyList<ConsoleSearchHit> FindSearchSettings(string query)
+    private IReadOnlyList<ConsoleSearchHit> FindSearchSettings(string query) =>
+        MatchingSearchSettings(query).Select(entry => new ConsoleSearchHit(entry.Name, 276, 132, () => SearchSettingCard(entry), () => OpenSearchedSetting(entry))).ToArray();
+
+    private IEnumerable<SettingsSearchEntry> MatchingSearchSettings(string query)
     {
         var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(SearchKey).Where(word => word.Length > 0).ToArray();
         if (words.Length == 0) return [];
         var first = SearchKey(query);
         return (_settingsSearchIndex ?? [])
             .Where(entry => words.All(word => SearchKey(entry.Name + " " + entry.Help + " " + entry.Place + " " + entry.Value).Contains(word, StringComparison.Ordinal)))
-            .OrderBy(entry => SearchKey(entry.Name).StartsWith(first, StringComparison.Ordinal) ? 0 : SearchKey(entry.Name).Contains(first, StringComparison.Ordinal) ? 1 : 2)
-            .Select(entry => new ConsoleSearchHit(entry.Name, 276, 132, () => SearchSettingCard(entry), () => OpenSearchedSetting(entry)))
-            .ToArray();
+            .OrderBy(entry => SearchKey(entry.Name).StartsWith(first, StringComparison.Ordinal) ? 0 : SearchKey(entry.Name).Contains(first, StringComparison.Ordinal) ? 1 : 2);
     }
 
     private FrameworkElement SearchSettingCard(SettingsSearchEntry entry)
