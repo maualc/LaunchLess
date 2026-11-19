@@ -357,7 +357,8 @@ public sealed partial class ControllerWindow
             || target.Tag is string profileActionTag && (profileActionTag.StartsWith("console-profile-action:", StringComparison.Ordinal)
                 || profileActionTag.StartsWith("quick-profile-", StringComparison.Ordinal) || profileActionTag == "console-avatar-choice"))
             ? new CornerRadius(10000)
-            : UsesModernConsoleFocusPresentation ? new CornerRadius(0) : new CornerRadius(6);
+            // The section bar keeps the rounded Home frame on every screen.
+            : UsesModernConsoleFocusPresentation && !IsNavigationButton(target) ? new CornerRadius(0) : new CornerRadius(6);
         var visibleRect = GetVisibleFocusOutlineBounds(target, rect);
         if (visibleRect.IsEmpty)
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
