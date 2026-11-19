@@ -11,3 +11,8 @@ artifacts/
 .codex-remote-attachments/
 .impeccable/
 /work/
+*.log
+*.log.previous
+logs/
+*.dmp
+
