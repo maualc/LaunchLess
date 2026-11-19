@@ -195,6 +195,7 @@ internal static partial class Program
         var values = changed.ToPreferences(nord, newProfile: false);
         Check(values["controller.appearance.surface"] == "theme:gruvbox" && values["controller.appearance.accent"] == "theme:gruvbox"
             && values["controller.appearance.linked"] == "false" && values["controller.background.mode"] == "solid"
+            && values["controller.appearance.iconColor"] == "accent" && values["controller.focusColor"] == "accent"
             && values["controller.background.homeMode"] == "game" && !values.ContainsKey("controller.background")
             && !values.ContainsKey("controller.background.localImage"),
             "Al editar solo se guardan la paleta y el fondo que cambian");

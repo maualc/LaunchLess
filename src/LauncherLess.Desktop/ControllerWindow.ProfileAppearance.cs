@@ -62,6 +62,9 @@ internal sealed record ProfileLook(string Theme, string Style, string Kind, stri
             values["controller.appearance.linked"] = "false";
             values["controller.appearance.surface"] = surface;
             values["controller.appearance.accent"] = accent;
+            // the icons and the focus frame take the palette's accent too
+            values["controller.appearance.iconColor"] = "accent";
+            values[ConsoleAccessibilitySettings.FocusColorKey] = "accent";
         }
         if (newProfile || Style != initial.Style) values[ConsoleAmbientBackground.PreferenceKey] = Style;
         if (newProfile || Kind != initial.Kind || HomeArt != initial.HomeArt)
@@ -230,11 +233,10 @@ public sealed partial class ControllerWindow
         Grid.SetColumn(right, 1);
         page.Children.Add(right);
         right.Children.Add(SectionLabel("ProfileLookPreview"));
-        var frame = new Border
-        {
-            CornerRadius = new CornerRadius(10), ClipToBounds = true, BorderThickness = new Thickness(1),
-            Child = new Viewbox { Stretch = Stretch.Uniform, Child = preview.Stage }
-        };
+        var previewBox = new Viewbox { Stretch = Stretch.Uniform, Child = preview.Stage };
+        // a border's corner radius does not clip what is inside it: the picture is cut to the same rounded corners
+        previewBox.SizeChanged += (_, args) => previewBox.Clip = new RectangleGeometry(new Rect(args.NewSize), 9, 9);
+        var frame = new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Child = previewBox };
         frame.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
         frame.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 30, ShadowDepth = 6, Opacity = .55, Color = Colors.Black };
         right.Children.Add(frame);
@@ -464,6 +466,8 @@ public sealed partial class ControllerWindow
             var changedTheme = _shownKey is null || !_shownKey.StartsWith($"{surface}|{accent}|", StringComparison.Ordinal);
             _shownKey = key;
             AppearancePaletteService.Apply(Stage.Resources, false, surface, accent);
+            // Home's icons follow the palette's accent, as they will once it is saved
+            Stage.Resources["ConsoleIconBrush"] = Stage.Resources["AccentBrush"];
             Ambient.StyleId = look.Style;
             if (changedTheme) Ambient.RefreshTheme();
             var art = look.HomeArt && Art.Source is not null;
@@ -582,8 +586,10 @@ public sealed partial class ControllerWindow
                 var frame = new Border
                 {
                     Width = 134, Height = 134, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(2),
-                    BorderBrush = Brushes.White, Padding = new Thickness(9), Child = cover
+                    Padding = new Thickness(9), Child = cover
                 };
+                // the focus frame is drawn in the accent of the palette
+                frame.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
                 Place(frame, x + 2, 121);
                 x += 152;
             }
@@ -696,6 +702,8 @@ public sealed partial class ControllerWindow
             LinkPalette = Value("controller.appearance.linked", current.LinkPalette ? "true" : "false") != "false",
             Surface = Value("controller.appearance.surface", current.Surface),
             Accent = Value("controller.appearance.accent", current.Accent),
+            IconColor = Value("controller.appearance.iconColor", current.IconColor),
+            FocusColor = Value(ConsoleAccessibilitySettings.FocusColorKey, current.FocusColor),
             BackgroundStyle = Value(ConsoleAmbientBackground.PreferenceKey, current.BackgroundStyle),
             BackgroundMode = Value("controller.background.mode", current.BackgroundMode),
             HomeBackgroundMode = Value(HomeBackgroundPreferenceKey, current.HomeBackgroundMode),

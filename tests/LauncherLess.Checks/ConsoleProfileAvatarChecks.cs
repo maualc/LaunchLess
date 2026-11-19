@@ -172,6 +172,8 @@ internal static partial class Program
                 "El GIF guardado es el original descargado y sigue moviéndose");
             Check(await library.Store.GetLocalProfilePreferenceAsync(created.Id, "controller.appearance.surface") == "theme:nord"
                 && await library.Store.GetLocalProfilePreferenceAsync(created.Id, "controller.appearance.linked") == "false"
+                && await library.Store.GetLocalProfilePreferenceAsync(created.Id, "controller.appearance.iconColor") == "accent"
+                && await library.Store.GetLocalProfilePreferenceAsync(created.Id, "controller.focusColor") == "accent"
                 && await library.Store.GetLocalProfilePreferenceAsync(created.Id, "controller.background.homeMode") == "ambient",
                 "El perfil nuevo guarda la paleta y el fondo elegidos en el paso de apariencia");
         }
