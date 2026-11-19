@@ -23,6 +23,7 @@ public static class NewsFeedCatalog
         new("PC Gamer", "https://www.pcgamer.com/rss/", NewsFeedGroup.Media, English, IsDefault: true),
         // IGN keeps a single English feed (its UK address leads to the same one) and a Spanish edition of its own
         new("IGN", "https://www.ign.com/rss/v2/articles/feed", NewsFeedGroup.Media, English, IsDefault: true),
+        new("Rock Paper Shotgun", "https://www.rockpapershotgun.com/feed", NewsFeedGroup.Media, English),
         new("Sheep Esports", SheepEnglish, NewsFeedGroup.Esports, English, IsDefault: true, Site: SheepSite),
         new("Dexerto", "https://www.dexerto.com/feed/", NewsFeedGroup.Esports, English),
         new("PlayStation Blog", "https://blog.playstation.com/feed/", NewsFeedGroup.Official, English),
