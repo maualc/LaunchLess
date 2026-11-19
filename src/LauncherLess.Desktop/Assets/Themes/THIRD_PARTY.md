@@ -11,5 +11,8 @@ only uses the colour values and ships no artwork from them.
 - Rosé Pine: https://github.com/rose-pine/rose-pine-theme (MIT)
 - Kanagawa: https://github.com/rebelot/kanagawa.nvim (MIT)
 - Everforest: https://github.com/sainnhe/everforest (MIT)
+- Ethereal, Hackerman, Matte Black, Osaka Jade, Retro 82, Ristretto, Vantablack, Miasma, Solitude, Last Horizon and Glaciar (named
+  "Lumon" there): the colour values of the themes of Omarchy, https://github.com/basecamp/omarchy (MIT, Copyright (c) David Heinemeier
+  Hansson)
 
 The surface and text colours were adjusted where needed so that every theme meets the contrast checks of the application.

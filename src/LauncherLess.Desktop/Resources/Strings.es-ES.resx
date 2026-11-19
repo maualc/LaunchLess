@@ -4905,4 +4905,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ConsoleSearchHintClose" xml:space="preserve"><value>Cerrar</value></data>
   <data name="ConsoleSearchHintOpenFirst" xml:space="preserve"><value>Abrir el primero</value></data>
   <data name="ConsoleSearchHintSelect" xml:space="preserve"><value>Seleccionar</value></data>
+  <data name="T_4b9dc140ce2a8e0bef24" xml:space="preserve"><value>Fondo del tema</value></data>
+  <data name="T_f3c33edc110ab83275c3" xml:space="preserve"><value>Diagonales del tema</value></data>
+  <data name="T_985d973a3ba533ab443e" xml:space="preserve"><value>Resplandor del tema</value></data>
 </root>

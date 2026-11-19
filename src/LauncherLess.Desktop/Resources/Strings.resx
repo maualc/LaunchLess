@@ -4905,4 +4905,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ConsoleSearchHintClose" xml:space="preserve"><value>Close</value></data>
   <data name="ConsoleSearchHintOpenFirst" xml:space="preserve"><value>Open first</value></data>
   <data name="ConsoleSearchHintSelect" xml:space="preserve"><value>Select</value></data>
+  <data name="T_4b9dc140ce2a8e0bef24" xml:space="preserve"><value>Theme's background</value></data>
+  <data name="T_f3c33edc110ab83275c3" xml:space="preserve"><value>Theme diagonals</value></data>
+  <data name="T_985d973a3ba533ab443e" xml:space="preserve"><value>Theme glow</value></data>
 </root>

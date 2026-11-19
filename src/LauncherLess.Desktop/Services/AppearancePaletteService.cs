@@ -112,6 +112,9 @@ internal static class AppearancePaletteService
             brush.Freeze();
             resources[key] = brush;
         }
+        // the generated background the theme proposes, for a Console background that follows the theme
+        resources[Presentation.ConsoleAmbientBackground.ThemeStyleResourceKey] =
+            AppearanceThemeCatalog.Find(surfaceKey)?.Backdrop ?? Presentation.ConsoleAmbientBackground.DefaultStyle;
     }
 
     private static string ColorToHex(Color color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";

@@ -67,7 +67,8 @@ internal static partial class Program
     private static void CheckAppearanceThemes()
     {
         var themes = AppearanceThemeCatalog.All;
-        Check(themes.Count >= 7 && themes.Select(theme => theme.Id).Distinct(StringComparer.Ordinal).Count() == themes.Count
+        Check(themes.Count >= 18 && themes.All(theme => LauncherLess.Desktop.Presentation.ConsoleThemeBackdrop.IsThemeStyle(theme.Backdrop))
+            && themes.Select(theme => theme.Id).Distinct(StringComparer.Ordinal).Count() == themes.Count
             && themes.All(theme => theme.Surface.Length == 9 && theme.Key == "theme:" + theme.Id),
             "El catálogo de temas tiene identificadores únicos y las nueve superficies de cada uno");
         foreach (var theme in themes)
@@ -142,7 +143,7 @@ internal static partial class Program
 
     private static void CheckThemeBackdrops()
     {
-        var styles = new[] { "theme-gradient", "theme-dots", "theme-grid" };
+        var styles = new[] { "theme-gradient", "theme-dots", "theme-grid", "theme-lines", "theme-glow", "theme-default" };
         Check(styles.All(style => LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.NormalizeStyle(style) == style)
             && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.NormalizeStyle("theme-otro") == LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.DefaultStyle,
             "Los fondos generados por el tema se reconocen y un estilo desconocido vuelve al predeterminado");
@@ -154,6 +155,17 @@ internal static partial class Program
         Check(!nordGradient.SequenceEqual(nordDots) && !nordDots.SequenceEqual(nordGrid) && !nordGradient.SequenceEqual(nordGrid),
             "Degradado, puntos y retícula son fondos distintos");
         Check(!nordGradient.SequenceEqual(gruvboxGradient), "El fondo generado cambia con el tema");
+        var nordLines = RenderBackdrop("theme-lines", "theme:nord");
+        var nordGlow = RenderBackdrop("theme-glow", "theme:nord");
+        Check(!nordLines.SequenceEqual(nordGradient) && !nordGlow.SequenceEqual(nordGradient) && !nordLines.SequenceEqual(nordGlow),
+            "Diagonales y resplandor son fondos distintos del degradado");
+        Check(RenderBackdrop("theme-default", "theme:nord").SequenceEqual(nordGradient)
+            && RenderBackdrop("theme-default", "theme:gruvbox").SequenceEqual(RenderBackdrop("theme-grid", "theme:gruvbox")),
+            "El fondo del tema dibuja el que propone cada tema y cambia con él");
+        Check(LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ResolveStyle("theme-default", null) == "black-stars"
+            && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ResolveStyle("theme-default", "theme-default") == "black-stars"
+            && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ResolveStyle("blue-waves", "theme-dots") == "blue-waves",
+            "Sin tema con nombre, el fondo del tema es el predeterminado");
     }
 
     private static Game CreateGame(long id, string title, string stableId) =>

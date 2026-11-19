@@ -538,8 +538,10 @@ public sealed partial class ControllerWindow
             "Pantalla", [
                 ("black-stars", "Negro estelar"), ("black-waves", "Ondas negras"),
                 ("blue-waves", "Ondas azules"), ("pink-waves", "Ondas rosas"), ("red-waves", "Ondas rojas"),
+                (ConsoleAmbientBackground.ThemeDefaultStyle, "Fondo del tema"),
                 (ConsoleThemeBackdrop.Gradient, "Degradado del tema"), (ConsoleThemeBackdrop.Dots, "Puntos del tema"),
-                (ConsoleThemeBackdrop.Grid, "Retícula del tema")],
+                (ConsoleThemeBackdrop.Grid, "Retícula del tema"), (ConsoleThemeBackdrop.Lines, "Diagonales del tema"),
+                (ConsoleThemeBackdrop.Glow, "Resplandor del tema")],
             value => Task.FromResult(StageControllerAppearance(draft => draft with { BackgroundStyle = value })),
             selectedId: current.BackgroundStyle);
         AddSettingsChoice(page, "background-intensity", "Intensidad del fondo",
@@ -671,6 +673,8 @@ public sealed partial class ControllerWindow
         "red-waves" => "Ondas rojas", "black-stars" => "Negro estelar",
         ConsoleThemeBackdrop.Gradient => "Degradado del tema", ConsoleThemeBackdrop.Dots => "Puntos del tema",
         ConsoleThemeBackdrop.Grid => "Retícula del tema",
+        ConsoleThemeBackdrop.Lines => "Diagonales del tema", ConsoleThemeBackdrop.Glow => "Resplandor del tema",
+        ConsoleAmbientBackground.ThemeDefaultStyle => "Fondo del tema",
         _ => "Ondas negras"
     };
 
@@ -713,7 +717,13 @@ public sealed partial class ControllerWindow
     private ControllerAppearanceDraft EnsureControllerAppearanceDraft()
     {
         if (_appearanceDraft is not null) return _appearanceDraft;
-        var original = new ControllerAppearancePreferences(
+        _appearanceOriginalLocalImage = _localBackgroundImage;
+        _appearanceDraft = new ControllerAppearanceDraft(CurrentControllerAppearance());
+        return _appearanceDraft;
+    }
+
+    private ControllerAppearancePreferences CurrentControllerAppearance() =>
+        new(
             _consolePaletteLinked, _consoleSurfacePalette, _consoleAccentPalette, _consoleIconColor,
             _ambientMode, _homeBackgroundMode, _ambientStyle, _ambientIntensity,
             _ambientVisual.ParticleDensity switch { 0 => "none", < .75 => "reduced", _ => "normal" },
@@ -722,10 +732,6 @@ public sealed partial class ControllerWindow
             ConsoleAccessibilitySettings.FocusStyleValue(_accessibilitySettings.FocusStyle),
             ConsoleAccessibilitySettings.FocusColorValue(_accessibilitySettings.FocusColor),
             ControllerNavigationOrder.Serialize(_navigationOrder));
-        _appearanceOriginalLocalImage = _localBackgroundImage;
-        _appearanceDraft = new ControllerAppearanceDraft(original);
-        return _appearanceDraft;
-    }
 
     private bool StageControllerAppearance(Func<ControllerAppearancePreferences, ControllerAppearancePreferences> update,
         ImageSource? localImage = null, bool replaceLocalImage = false)
