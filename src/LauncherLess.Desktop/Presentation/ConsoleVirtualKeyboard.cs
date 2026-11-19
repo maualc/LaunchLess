@@ -21,6 +21,7 @@ internal sealed class ConsoleVirtualKeyboard : Border
 
     private readonly TextBlock _context = new() { FontSize = 16, Margin = new Thickness(4, 0, 4, 10), TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly StackPanel _board = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly ContentControl _field = new() { Focusable = false, IsTabStop = false, Visibility = Visibility.Collapsed, Margin = new Thickness(4, 0, 4, 12) };
     private readonly List<List<Key>> _rows = [];
     private int _row = 1, _column;
     private bool _shifted, _symbols, _playStation, _showBadges = true;
@@ -65,6 +66,7 @@ internal sealed class ConsoleVirtualKeyboard : Border
         _context.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         var layout = new StackPanel();
         layout.Children.Add(_context);
+        layout.Children.Add(_field);
         // (a narrow page shrinks the keys to fit)
         layout.Children.Add(new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = _board });
         Child = layout;
@@ -93,6 +95,13 @@ internal sealed class ConsoleVirtualKeyboard : Border
         _context.Text = LocalizationService.Translate(_contextSource);
         _submitLabel = LocalizationService.Translate(_submitSource);
         RenderKeyboard();
+    }
+
+    // What is being typed, shown between the title and the keys, for a page whose own field the keyboard would cover.
+    public void SetField(FrameworkElement? field)
+    {
+        _field.Content = field;
+        _field.Visibility = field is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     public void SetFocusBrush(Brush brush)

@@ -17,7 +17,8 @@ namespace LauncherLess.Desktop;
 // News: the latest headlines of the feeds the profile follows. A panel under the rail shows a few of them; the page shows the
 // article in focus at the top and rows of article cards under it: the latest of every feed first, then one row per followed
 // website. Two rows show at a time. Feeds are followed and unfollowed from a page of their own, with the sources of the language
-// in use at hand. Pictures are only fetched while the media policy allows images, and are kept on disk.
+// in use at hand, each with the logo of its site (its initial on the colour of the source until the logo arrives, or when pictures
+// may not be fetched). Pictures are only fetched while the media policy allows images, and are kept on disk.
 public sealed partial class ControllerWindow
 {
     private const int NewsPanelCards = 4;
@@ -47,6 +48,9 @@ public sealed partial class ControllerWindow
     private long _newsFollowUntil;
     private string _newsAddress = "https://";
     private TextBox? _newsAddressBox;
+    // the logo found for each site (by its home page), so a page drawn again shows it at once
+    private readonly Dictionary<string, string> _newsSiteIcons = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Border> _newsFeedIconHosts = new(StringComparer.OrdinalIgnoreCase);
 
     // the news collection is already followed by the window (see its constructor); this only releases what the pages hold
     private void InitializeHomeTiles()
@@ -193,20 +197,24 @@ public sealed partial class ControllerWindow
 
     private static string NewsFeedName(string url) => NewsFeedCatalog.DisplayName(url);
 
-    private async Task FollowNewsFeedAsync(string url)
+    private async Task<bool> FollowNewsFeedAsync(string url)
     {
         var address = url.Trim();
-        if (!NewsFeedService.TryValidateFeedUrl(address, out var uri)) { _notice.Text = LocalizationService.TranslateKey("NewsFeedInvalid"); return; }
+        if (!NewsFeedService.TryValidateFeedUrl(address, out var uri)) { _notice.Text = LocalizationService.TranslateKey("NewsFeedInvalid"); return false; }
         var feeds = CurrentNewsFeeds().ToList();
-        if (feeds.Contains(uri.AbsoluteUri, StringComparer.OrdinalIgnoreCase) || feeds.Contains(address, StringComparer.OrdinalIgnoreCase)) return;
+        if (feeds.Contains(uri.AbsoluteUri, StringComparer.OrdinalIgnoreCase) || feeds.Contains(address, StringComparer.OrdinalIgnoreCase)) return true;
         feeds.Add(address);
-        if (await SetNewsFeedsAsync(feeds)) _notice.Text = LocalizationService.FormatKey("NewsFeedNowFollowing", NewsFeedName(address));
+        if (!await SetNewsFeedsAsync(feeds)) return false;
+        _notice.Text = LocalizationService.FormatKey("NewsFeedNowFollowing", NewsFeedName(address));
+        return true;
     }
 
+    // A source of the catalog is only unfollowed (it goes back to the suggestions); an address the person added is removed.
     private async Task UnfollowNewsFeedAsync(string url)
     {
         var feeds = CurrentNewsFeeds().Where(feed => !string.Equals(feed, url, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (await SetNewsFeedsAsync(feeds)) _notice.Text = LocalizationService.FormatKey("NewsFeedStopped", NewsFeedName(url));
+        if (await SetNewsFeedsAsync(feeds))
+            _notice.Text = LocalizationService.FormatKey(NewsFeedCatalog.Find(url) is null ? "NewsFeedRemoved" : "NewsFeedStopped", NewsFeedName(url));
     }
 
     private void OpenConsoleNewsArticle(string articleUrl)
@@ -656,6 +664,7 @@ public sealed partial class ControllerWindow
     {
         ShowHomePageBackground(null);
         _newsAddressBox = null;
+        _newsFeedIconHosts.Clear();
         var generation = _generation;
         var feeds = CurrentNewsFeeds();
         _body.Children.Add(Text(LocalizationService.TranslateKey("NewsFeedsTitle"), 34));
@@ -696,25 +705,32 @@ public sealed partial class ControllerWindow
             _body.Children.Add(panel);
         }
 
+        // the field of the address: pressing it opens the keyboard (the pad's keys or the desk keyboard type into it)
         _body.Children.Add(CreateNewsFeedsHeading(LocalizationService.TranslateKey("NewsFeedsAdd")));
-        _newsAddressBox = new TextBox
-        {
-            Text = _newsAddress, IsReadOnly = true, FontSize = 22, MinHeight = 52, MinWidth = 560, MaxWidth = 900, HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(0, 0, 0, 10), Focusable = false, IsTabStop = false, TextWrapping = TextWrapping.NoWrap
-        };
-        ConsoleComponents.StyleTextBox(_newsAddressBox, UsesModernConsolePresentation);
-        _body.Children.Add(_newsAddressBox);
-        var add = new WrapPanel();
+        var add = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
         var type = RawButton(LocalizationService.TranslateKey("NewsFeedType"), OpenNewsFeedKeyboard);
         type.Tag = "news-feed-type";
+        type.Width = 560;
+        type.MinHeight = 56;
+        type.Margin = new Thickness(0, 0, 14, 0);
+        type.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        type.SetResourceReference(BackgroundProperty, "SurfaceBrush");
+        var placeholder = new Grid();
+        placeholder.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        placeholder.ColumnDefinitions.Add(new ColumnDefinition());
+        placeholder.Children.Add(new TextBlock { Text = "https://", FontSize = 22, VerticalAlignment = VerticalAlignment.Center });
+        var prompt = new TextBlock { Text = LocalizationService.TranslateKey("NewsFeedType"), FontSize = 17, Opacity = .55, Margin = new Thickness(14, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        Grid.SetColumn(prompt, 1);
+        placeholder.Children.Add(prompt);
+        type.Content = placeholder;
+        AutomationProperties.SetName(type, LocalizationService.TranslateKey("NewsFeedType"));
         var paste = RawButton(LocalizationService.TranslateKey("NewsFeedPaste"), () => _ = Safe(PasteNewsFeedAsync));
         paste.Tag = "news-feed-paste";
-        var back = RawButton(LocalizationService.TranslateKey("NewsFeedsBack"), CloseNewsFeedsPage);
-        back.Tag = "news-feeds-back";
         add.Children.Add(type);
         add.Children.Add(paste);
-        add.Children.Add(back);
         _body.Children.Add(add);
+        LoadNewsFeedIcons(generation);
 
         Button? target = _homePageFocusTag is { } tag
             ? Descendants(_body).OfType<Button>().FirstOrDefault(button => Equals(button.Tag, tag)) : null;
@@ -734,6 +750,7 @@ public sealed partial class ControllerWindow
     private Button CreateNewsFeedCard(string url, bool following, Action toggle)
     {
         var name = NewsFeedCatalog.DisplayName(url);
+        var known = NewsFeedCatalog.Find(url);
         var card = RawButton(name, toggle);
         card.Tag = "news-feed:" + url;
         card.Width = 330;
@@ -741,20 +758,79 @@ public sealed partial class ControllerWindow
         card.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         card.Margin = new Thickness(0, 0, 14, 14);
         card.SetResourceReference(BackgroundProperty, "SurfaceBrush");
-        // a source of the catalog says what kind it is; any other says where it comes from
-        var detail = NewsFeedCatalog.Find(url) is { } known ? NewsGroupLabel(known.Group)
+        // a source of the catalog says what kind it is; any other says where it comes from, and is removed rather than unfollowed
+        var detail = known is not null ? NewsGroupLabel(known.Group)
             : Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : url;
-        var content = new StackPanel();
+        var action = LocalizationService.TranslateKey(!following ? "NewsFeedFollow" : known is null ? "NewsFeedRemove" : "NewsFeedStopFollowing");
+        var layout = new Grid();
+        layout.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        layout.ColumnDefinitions.Add(new ColumnDefinition());
+        layout.Children.Add(CreateNewsFeedIcon(url, name));
+        var content = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         content.Children.Add(new TextBlock { Text = name, FontSize = 21, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
         content.Children.Add(new TextBlock { Text = detail, FontSize = 14, Opacity = .7, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 6) });
-        content.Children.Add(new TextBlock
-        {
-            Text = LocalizationService.TranslateKey(following ? "NewsFeedStopFollowing" : "NewsFeedFollow"), FontSize = 14, FontWeight = FontWeights.SemiBold,
-            Opacity = following ? .9 : 1
-        });
-        card.Content = content;
-        AutomationProperties.SetName(card, name + ", " + LocalizationService.TranslateKey(following ? "NewsFeedStopFollowing" : "NewsFeedFollow"));
+        content.Children.Add(new TextBlock { Text = action, FontSize = 14, FontWeight = FontWeights.SemiBold, Opacity = following ? .9 : 1 });
+        Grid.SetColumn(content, 1);
+        layout.Children.Add(content);
+        card.Content = layout;
+        AutomationProperties.SetName(card, name + ", " + action);
         return card;
+    }
+
+    // The logo of a feed: its site's own when it is known, else the initial of its name on the colour of the source.
+    private Border CreateNewsFeedIcon(string url, string name)
+    {
+        var host = new Border { Width = 52, Height = 52, CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
+        var site = NewsFeedCatalog.SiteOf(url)?.AbsoluteUri;
+        if (site is not null && _newsSiteIcons.TryGetValue(site, out var path) && LoadLocalBitmap(path, 128) is { } logo) ShowNewsFeedLogo(host, logo);
+        else
+        {
+            host.Background = NewsSourceTint(name, NewsFeedService.Normalize(url));
+            var initial = name.FirstOrDefault(char.IsLetterOrDigit);
+            host.Child = new TextBlock
+            {
+                Text = initial == default ? "?" : char.ToUpper(initial, CultureInfo.CurrentCulture).ToString(), FontSize = 24, FontWeight = FontWeights.SemiBold,
+                Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            };
+            if (site is not null) _newsFeedIconHosts[url] = host;
+        }
+        return host;
+    }
+
+    // (on white: most logos are drawn for a light page, and a dark one would vanish on the cards)
+    private static void ShowNewsFeedLogo(Border host, ImageSource logo)
+    {
+        host.Background = Brushes.White;
+        host.Child = new Border { CornerRadius = host.CornerRadius, Background = new ImageBrush(logo) { Stretch = Stretch.Uniform } };
+    }
+
+    // The logos not found yet are looked for on the home page of each site, one site after another, and shown as each arrives.
+    private void LoadNewsFeedIcons(int generation)
+    {
+        if (!NewsImagesAllowed || _newsFeedIconHosts.Count == 0) return;
+        var work = _newsFeedIconHosts.ToArray();
+        bool Current() => !_closed && generation == _generation && _screen == NewsScreen && _newsManaging;
+        _ = Safe(async () =>
+        {
+            try
+            {
+                foreach (var (url, host) in work)
+                {
+                    if (NewsFeedCatalog.SiteOf(url) is not { } site) continue;
+                    if (!_newsSiteIcons.TryGetValue(site.AbsoluteUri, out var path))
+                    {
+                        _newsPictureFinder ??= new NewsArticlePictureFinder();
+                        foreach (var candidate in await _newsPictureFinder.FindSiteIconsAsync(site, _discoveryCancellation.Token))
+                            if (await GetNewsImageCache().GetOrDownloadAsync(candidate, _discoveryCancellation.Token) is { } found) { path = found; break; }
+                        if (path is null) continue;
+                        _newsSiteIcons[site.AbsoluteUri] = path;
+                    }
+                    if (!Current()) return;
+                    if (LoadLocalBitmap(path, 128) is { } logo) ShowNewsFeedLogo(host, logo);
+                }
+            }
+            catch (OperationCanceledException) { }
+        });
     }
 
     private async Task PasteNewsFeedAsync()
@@ -768,12 +844,28 @@ public sealed partial class ControllerWindow
         Render();
     }
 
+    private void SetNewsAddress(string address)
+    {
+        _newsAddress = address.Length > 2048 ? address[..2048] : address;
+        if (_newsAddressBox is null) return;
+        _newsAddressBox.Text = _newsAddress;
+        _newsAddressBox.CaretIndex = _newsAddress.Length;
+        _newsAddressBox.ScrollToEnd();
+    }
+
+    // The keyboard shows the address it types above its keys: the field of the page sits under it.
     private void OpenNewsFeedKeyboard()
     {
         DismissAllModals();
         _returnFocus = System.Windows.Input.Keyboard.FocusedElement;
-        _newsAddress = "https://";
-        if (_newsAddressBox is not null) _newsAddressBox.Text = _newsAddress;
+        _newsAddressBox = new TextBox
+        {
+            IsReadOnly = true, FontSize = 24, MinHeight = 56, Focusable = false, IsTabStop = false, TextWrapping = TextWrapping.NoWrap,
+            VerticalContentAlignment = VerticalAlignment.Center
+        };
+        ConsoleComponents.StyleTextBox(_newsAddressBox, UsesModernConsolePresentation);
+        AutomationProperties.SetName(_newsAddressBox, LocalizationService.TranslateKey("NewsFeedKeyboardTitle"));
+        SetNewsAddress("https://");
         var keyboard = new ConsoleVirtualKeyboard
         {
             Width = Math.Min(900, Math.Max(320, ActualWidth - 80)),
@@ -782,22 +874,10 @@ public sealed partial class ControllerWindow
             Focusable = true
         };
         keyboard.Open(LocalizationService.TranslateKey("NewsFeedKeyboardTitle"), LocalizationService.TranslateKey("NewsFeedKeyboardSubmit"), PlayStationControllerLabels);
-        keyboard.TextEntered += text =>
-        {
-            if (_newsAddress.Length + text.Length > 2048) return;
-            _newsAddress += text;
-            if (_newsAddressBox is not null) _newsAddressBox.Text = _newsAddress;
-        };
-        keyboard.BackspaceRequested += () =>
-        {
-            if (_newsAddress.Length > 0) _newsAddress = _newsAddress[..^1];
-            if (_newsAddressBox is not null) _newsAddressBox.Text = _newsAddress;
-        };
-        keyboard.ClearRequested += () =>
-        {
-            _newsAddress = "";
-            if (_newsAddressBox is not null) _newsAddressBox.Text = _newsAddress;
-        };
+        keyboard.SetField(_newsAddressBox);
+        keyboard.TextEntered += TypeNewsAddress;
+        keyboard.BackspaceRequested += EraseNewsAddress;
+        keyboard.ClearRequested += () => SetNewsAddress("");
         keyboard.SubmitRequested += SubmitNewsFeedKeyboard;
         keyboard.DismissRequested += Dismiss;
         keyboard.LayoutChanged += ScheduleAccessibilityAppearance;
@@ -813,14 +893,30 @@ public sealed partial class ControllerWindow
         ScheduleAccessibilityAppearance();
     }
 
+    private void TypeNewsAddress(string text)
+    {
+        var printable = string.Concat(text.Where(character => !char.IsControl(character)));
+        if (printable.Length > 0 && _newsAddress.Length + printable.Length <= 2048) SetNewsAddress(_newsAddress + printable);
+    }
+
+    private void EraseNewsAddress()
+    {
+        if (_newsAddress.Length > 0) SetNewsAddress(_newsAddress[..^1]);
+    }
+
+    // An address that is not a valid one keeps the keyboard open, so it can be put right.
     private void SubmitNewsFeedKeyboard()
     {
-        var address = _newsAddress;
+        var address = _newsAddress.Trim();
+        if (!NewsFeedService.TryValidateFeedUrl(address, out _))
+        {
+            _notice.Text = LocalizationService.TranslateKey("NewsFeedInvalid");
+            return;
+        }
         Dismiss();
         _ = Safe(async () =>
         {
             await FollowNewsFeedAsync(address);
-            _newsAddress = "https://";
             _homePageFocusTag = "news-feed-type";
             Render();
         });
@@ -836,8 +932,14 @@ public sealed partial class ControllerWindow
                 e.Handled = true;
                 return true;
             case Key.Back:
-                if (_newsAddress.Length > 0) _newsAddress = _newsAddress[..^1];
-                if (_newsAddressBox is not null) _newsAddressBox.Text = _newsAddress;
+                EraseNewsAddress();
+                e.Handled = true;
+                return true;
+            case Key.V when System.Windows.Input.Keyboard.Modifiers == ModifierKeys.Control:
+                string clipboard;
+                try { clipboard = Clipboard.GetText().Trim(); }
+                catch (System.Runtime.InteropServices.ExternalException) { clipboard = ""; }
+                TypeNewsAddress(clipboard);
                 e.Handled = true;
                 return true;
             case Key.Enter:

@@ -651,6 +651,40 @@ internal static partial class Program
             feedCards().First(card => Equals(card.Tag, "news-feed:" + suggested.Url)).Focus();
             await Press(ControllerAction.Confirm, 1500);
             Check(!vm.NewsFeedUrlsText.Contains(suggested.Url, StringComparison.OrdinalIgnoreCase), "Dejar de seguir una fuente la quita");
+            Check(feedCards().All(card => card.Content is Grid { Children.Count: 2 } layout && layout.Children[0] is Border { Width: 52, Height: 52 }),
+                "Cada fuente lleva su logo (o su inicial) a la izquierda de la tarjeta");
+            Check(!ControllerDescendants(window).OfType<Button>().Any(button => Equals(button.Tag, "news-feeds-back")), "La página de fuentes ya no tiene el botón de volver a Noticias");
+
+            // An address typed with the keys of the pad and the desk keyboard, shown above the keys while it is typed.
+            ControllerDescendants(window).OfType<Button>().First(button => Equals(button.Tag, "news-feed-type")).Focus();
+            await Press(ControllerAction.Confirm, 600);
+            var feedKeyboard = HomeRailField<FrameworkElement?>(window, "_modal") as ConsoleVirtualKeyboard;
+            var addressBox = HomeRailField<TextBox?>(window, "_newsAddressBox");
+            Check(feedKeyboard is not null && addressBox is not null && addressBox.IsVisible && addressBox.IsDescendantOf(feedKeyboard) && addressBox.Text == "https://",
+                "Pulsar el campo de dirección abre el teclado con la dirección visible sobre las teclas");
+            void TypeOnDesk(string text)
+            {
+                var target = System.Windows.Input.Keyboard.FocusedElement ?? window;
+                window.RaiseEvent(new System.Windows.Input.TextCompositionEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                    new System.Windows.Input.TextComposition(System.Windows.Input.InputManager.Current, target, text)) { RoutedEvent = System.Windows.Input.TextCompositionManager.PreviewTextInputEvent });
+            }
+            TypeOnDesk("games.example/custom-rs");
+            await Press(ControllerAction.Confirm, 300);   // the key in focus at the start: q
+            await Press(ControllerAction.Context, 300);   // erase
+            Check(addressBox!.Text == "https://games.example/custom-rs", $"El teclado del escritorio y el del mando escriben y borran en la dirección ({addressBox.Text})");
+            TypeOnDesk("s");
+            SaveTileShot(window, "6b-news-feed-keyboard");
+            await Press(ControllerAction.Menu, 1500);
+            const string customFeed = "https://games.example/custom-rss";
+            Check(HomeRailField<FrameworkElement?>(window, "_modal") is null && vm.NewsFeedUrlsText.Contains(customFeed, StringComparison.OrdinalIgnoreCase),
+                "Añadir desde el teclado sigue la dirección escrita");
+            var customCard = feedCards().FirstOrDefault(card => Equals(card.Tag, "news-feed:" + customFeed));
+            Check(customCard is not null && System.Windows.Automation.AutomationProperties.GetName(customCard).EndsWith(LocalizationService.TranslateKey("NewsFeedRemove"), StringComparison.Ordinal),
+                "Una fuente añadida a mano se puede eliminar");
+            customCard!.Focus();
+            await Press(ControllerAction.Confirm, 1500);
+            Check(!vm.NewsFeedUrlsText.Contains(customFeed, StringComparison.OrdinalIgnoreCase) && feedCards().All(card => !Equals(card.Tag, "news-feed:" + customFeed)),
+                "Eliminar una fuente añadida a mano la quita de la lista");
             await Press(ControllerAction.Back, 800);
             Check(NewsRowKeys().SequenceEqual(expectedRows), "Una web que ya no se sigue pierde su barra");
             await Press(ControllerAction.Back, 1200);

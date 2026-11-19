@@ -127,12 +127,7 @@ public sealed partial class ControllerWindow
             if (string.IsNullOrEmpty(e.Text)) return;
             if (_modal is ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag })
             {
-                var printable = string.Concat(e.Text.Where(ch => !char.IsControl(ch)));
-                if (printable.Length > 0 && _newsAddress.Length + printable.Length <= 2048)
-                {
-                    _newsAddress += printable;
-                    if (_newsAddressBox is not null) _newsAddressBox.Text = _newsAddress;
-                }
+                TypeNewsAddress(e.Text);
                 e.Handled = true;
                 return;
             }
