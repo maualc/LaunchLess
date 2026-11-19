@@ -10,7 +10,6 @@ public enum UiSound
     Key,
     Success,
     Alert,
-    Boot,
     SignIn,
     Launch,
     Ready
@@ -35,7 +34,6 @@ public static class UiSoundSynth
         UiSound.Key => Key(),
         UiSound.Success => Success(),
         UiSound.Alert => Alert(),
-        UiSound.Boot => Boot(),
         UiSound.SignIn => SignIn(),
         UiSound.Launch => Launch(),
         UiSound.Ready => Ready(),
@@ -133,17 +131,7 @@ public static class UiSoundSynth
         return Normalize(FadeTail(Trim(Room(Smooth(sound, 0.45), 0.12, 0.25), total), 0.12), 0.45);
     }
 
-    // Console opening: the profile chime left to ring, its two tones echoing into each other for about two seconds.
-    private static float[] Boot()
-    {
-        const double total = 2.2;
-        var sound = Chime(total, 0.84, 0.6);
-        sound = Add(Echo(sound, (0.12, 0.18), (0.25, 0.12), (0.42, 0.07)),
-            Tone(10950, 10950, 0, 0.0, 0.02, 0.1, 0.2, 0.05, total));
-        return Normalize(FadeTail(Trim(Room(sound, 0.2, 0.6), total), 0.5), 0.5);
-    }
-
-    // Picking a profile: the opening of the boot chime with a short tail.
+    // Picking a profile: the family chord left to ring, its two tones echoing into each other, with a short tail.
     // Approved by ear: keep it unchanged (a check pins its exact output).
     private static float[] SignIn() => Normalize(FadeTail(SignInCore(), 0.3), 0.5);
 

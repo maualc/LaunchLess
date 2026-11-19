@@ -63,13 +63,15 @@ public sealed partial class ControllerWindow
 
     private void MarkDirectionalInput() => _lastDirectionalInput = Stopwatch.GetTimestamp();
 
-    // Every button, toggle and card press (mouse, keyboard or pad) confirms; a key of the on-screen keyboard taps instead.
+    // Every button, toggle and card press (mouse, keyboard or pad) confirms; a key of the on-screen keyboard taps instead,
+    // and choosing a profile has its own sound, so it does not confirm on top of it.
     private void ControllerAudioWindow_Click(object sender, RoutedEventArgs e)
     {
         for (var current = e.OriginalSource as DependencyObject; current is not null;
              current = current is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(current) : LogicalTreeHelper.GetParent(current))
         {
             if (current is ConsoleVirtualKeyboard) { PlayConsoleSound(UiSound.Key); return; }
+            if (current is FrameworkElement { Tag: string tag } && tag.StartsWith("quick-profile-card:", StringComparison.Ordinal)) return;
         }
         PlayConsoleSound(UiSound.Confirm);
     }

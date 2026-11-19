@@ -154,7 +154,6 @@ public sealed partial class ControllerWindow
             // in the same dispatcher turn, without painting the splash at full size.
             // The ambient music starts with the entry animation, never during the white loading splash.
             _vm.Audio.StartAmbientWhenReady();
-            PlayConsoleSound(Services.Media.UiSound.Boot);
             var entry = playEntryAnimation ? PlayEntryAnimationAsync() : Task.CompletedTask;
             _entryWindowed = false;
             SetMonitor(_presentationMonitor ?? Forms.Screen.PrimaryScreen!);
