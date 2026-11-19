@@ -238,7 +238,8 @@ public sealed partial class ControllerWindow
             AutomationProperties.SetHelpText(button, LocalizationService.Translate("Seleccionar"));
             cards.Children.Add(button);
         }
-        var cardScroll = new ScrollViewer { Content = cards, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        // (room around the cards, so the focus outline of a card against an edge is not cut off)
+        var cardScroll = new ScrollViewer { Content = FocusOutlineViewport(cards), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         if (matches.Length == 0) cardScroll.Content = Text("No games match the current filters.", 22);
         Grid.SetRow(cardScroll, 2); root.Children.Add(cardScroll);
 
