@@ -185,10 +185,11 @@ public sealed partial class ControllerWindow : Window
         _quickMenuButton = IconButton("Menú", QuickMenu);
         _utilities.Children.Add(_quickMenuButton);
         _utilities.Children.Add(_clock);
-        var nav = new System.Windows.Controls.Primitives.UniformGrid
+        // Each section is as wide as its label plus the same padding, so the
+        // visible gap between neighbouring sections is constant.
+        var nav = new StackPanel
         {
-            Columns = NavigationSections.Length,
-            Width = NavigationSections.Length * 88,
+            Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -202,8 +203,8 @@ public sealed partial class ControllerWindow : Window
             label.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(Foreground)) { Source = button });
             content.Children.Add(icon); content.Children.Add(label);
             button.Content = content;
-            button.Width = 78; button.MinHeight = 70; button.Padding = new Thickness(3);
-            button.Margin = new Thickness(5, 0, 5, 8);
+            button.MinWidth = 60; button.MinHeight = 70; button.Padding = new Thickness(14, 3, 14, 3);
+            button.Margin = new Thickness(2, 0, 2, 8);
             button.HorizontalAlignment = HorizontalAlignment.Center;
             button.HorizontalContentAlignment = HorizontalAlignment.Center;
             button.VerticalContentAlignment = VerticalAlignment.Center;
