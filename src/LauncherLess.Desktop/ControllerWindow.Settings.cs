@@ -415,7 +415,24 @@ public sealed partial class ControllerWindow
             block.Children.Add(path);
         }
         block.Children.Add(Text(title, 40));
-        return block;
+        // Settings keeps its search next to the title, in line with the rows,
+        // instead of in the top bar (hidden on this screen).
+        var search = IconButton("Buscar", OpenSettingsSearch);
+        search.Tag = "settings-search";
+        var searchLabel = LocalizationService.TranslateKey("ConsoleSearchSettingsTitle");
+        AutomationProperties.SetName(search, searchLabel);
+        ToolTipService.SetIsEnabled(search, true);
+        ToolTipService.SetToolTip(search, searchLabel);
+        search.Margin = new Thickness(16, 0, 0, 0);
+        search.HorizontalAlignment = HorizontalAlignment.Right;
+        search.VerticalAlignment = VerticalAlignment.Bottom;
+        var header = new Grid { Margin = block.Margin };
+        block.Margin = new Thickness(0);
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(search, 1);
+        header.Children.Add(block); header.Children.Add(search);
+        return header;
     }
 
     private void AddCategory(Panel page, string id, string title, string icon, string description)

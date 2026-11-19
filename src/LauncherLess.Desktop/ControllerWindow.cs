@@ -999,6 +999,7 @@ public sealed partial class ControllerWindow : Window
         UpdateHomeBottomFade();
         _libraryPager.Children.Clear(); _libraryPager.Visibility = Visibility.Collapsed;
         _utilities.Visibility = _screen == "Ofertas" ? Visibility.Collapsed : Visibility.Visible;
+        _searchButton.Visibility = _screen == "Ajustes" ? Visibility.Collapsed : Visibility.Visible;
         _bodyScroll.Visibility = _achievementPage || _screen is "Ofertas" or "Navegador" or "Tiendas" ? Visibility.Collapsed : Visibility.Visible;
         _storeRoot.Visibility = _screen == "Ofertas" ? Visibility.Visible : Visibility.Collapsed;
         _storeBackgroundSurface.Visibility = _storeRoot.Visibility;
@@ -1843,6 +1844,8 @@ public sealed partial class ControllerWindow : Window
         }
         if (_screen == "Tiendas" && _storefrontRoot.IsVisible) { FocusFirst(_storefrontRoot); return; }
         if (_screen == "Ofertas" && _storeRoot.IsVisible) { FocusFirst(_storeRoot); return; }
+        // (the first control of Settings is now its search button: go back to the remembered row)
+        if (_screen == "Ajustes" && _detail is null && !string.IsNullOrWhiteSpace(_settingsFocusId)) { FocusSettingsElement(_settingsFocusId); return; }
         if (_achievementPage && _achievementBackButton is { IsVisible: true } back) { back.Focus(); return; }
         if (_detailPrimaryButton is { IsVisible: true, IsEnabled: true }) { _detailPrimaryButton.Focus(); return; }
         if (FocusHomeRailSelection()) return;
