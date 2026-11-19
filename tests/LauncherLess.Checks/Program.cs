@@ -135,6 +135,7 @@ internal static partial class Program
         if (args.Contains("--audio")) return RunIsolatedCheckGroup("audio", RunAudioChecksAsync);
         if (args.Contains("--audio-ambient")) return RunAmbientPlaybackChecks();
         if (args.Contains("--ui-sounds")) return RunUiSoundChecks();
+        if (args.Contains("--console-home-wheel")) return RunConsoleHomeWheelChecks();
         if (args.Contains("--youtube-trailer")) return RunIsolatedCheckGroup("youtube-trailer", RunYouTubeTrailerChecksAsync);
         if (args.Contains("--game-saves")) return RunIsolatedCheckGroup("game-saves", RunGameSaveChecksAsync);
         if (args.Contains("--game-saves-ui")) return RunGameSaveUiChecks();

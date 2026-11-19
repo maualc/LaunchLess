@@ -1209,6 +1209,8 @@ public sealed partial class ControllerWindow : Window
             _homeGamesScrollViewer = new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, RenderTransform = _homeStripShift };
             _homeGamesScrollViewer.ScrollChanged += (_, _) => QueueVisibleHomeCoverArtwork();
             _homeGamesScrollViewer.Loaded += (_, _) => QueueVisibleHomeCoverArtwork();
+            _homeGamesScrollViewer.PreviewMouseWheel += HomeRail_PreviewMouseWheel;
+            _homeWheelRemainder = 0;
             _body.Children.Add(_homeGamesScrollViewer);
         }
         else if (libraryLayout is not null) { Grid.SetRow(row, libraryCardsRow); libraryLayout.Children.Add(row); }
@@ -2154,6 +2156,34 @@ public sealed partial class ControllerWindow : Window
         var navigation = _navigationOrder.Select(name => _navButtons[name]).Concat(_utilities.Children.OfType<Button>()).Where(button => button.IsVisible && button.IsEnabled).ToArray();
         var index = Array.IndexOf(navigation, focused);
         if (index >= 0) navigation[(index + (action == ControllerAction.Left ? navigation.Length - 1 : 1)) % navigation.Length].Focus();
+    }
+
+    private int _homeWheelRemainder;
+
+    // The mouse wheel walks the Home rail one game per notch, like Left/Right: down or towards you moves on, up moves back.
+    // A finer wheel or touchpad adds up its small steps; the page under the rail does not scroll.
+    private void HomeRail_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        e.Handled = true;
+        if (_screen != "Inicio" || _detail is not null || _modal is not null || _homeRailItems.Count == 0) return;
+        _homeWheelRemainder += e.Delta;
+        var steps = _homeWheelRemainder / System.Windows.Input.Mouse.MouseWheelDeltaForOneLine;
+        if (steps == 0) return;
+        _homeWheelRemainder -= steps * System.Windows.Input.Mouse.MouseWheelDeltaForOneLine;
+        var focused = System.Windows.Input.Keyboard.FocusedElement as Button;
+        var index = focused is null ? -1 : _homeRailItems.IndexOf(focused);
+        if (index < 0)
+        {
+            // the focus is elsewhere on Home: start from the game shown above, else from the first cover
+            var shown = _focusedGame is { } gameId ? _covers.FirstOrDefault(cover => cover.Tag is long id && id == gameId) : null;
+            index = shown is null ? _homeRailItems.IndexOf(_covers.FirstOrDefault()!) : _homeRailItems.IndexOf(shown);
+            if (index < 0) index = 0;
+            steps -= steps > 0 ? 1 : -1;
+        }
+        var target = Math.Clamp(index - steps, 0, _homeRailItems.Count - 1);
+        if (target == index && focused is not null && _homeRailItems.Contains(focused)) return;
+        MarkDirectionalInput();
+        if (_homeRailItems[target].Focus()) BringConsoleFocusIntoView(_homeRailItems[target]);
     }
 
     private bool MoveHomeCoverFocus(FrameworkElement? focused, bool forward)
