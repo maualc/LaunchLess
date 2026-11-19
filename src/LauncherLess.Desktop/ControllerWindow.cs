@@ -185,11 +185,12 @@ public sealed partial class ControllerWindow : Window
         _quickMenuButton = IconButton("Menú", QuickMenu);
         _utilities.Children.Add(_quickMenuButton);
         _utilities.Children.Add(_clock);
-        // Each section is as wide as its label plus the same padding, so the
-        // visible gap between neighbouring sections is constant.
-        var nav = new StackPanel
+        // The bar keeps its old overall width (88 px per section), but each
+        // section is as wide as its label and the spare room is split into
+        // equal gaps, so the space between neighbouring labels is constant.
+        var nav = new Grid
         {
-            Orientation = Orientation.Horizontal,
+            Width = NavigationSections.Length * 88,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -203,13 +204,14 @@ public sealed partial class ControllerWindow : Window
             label.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(Foreground)) { Source = button });
             content.Children.Add(icon); content.Children.Add(label);
             button.Content = content;
-            button.MinWidth = 60; button.MinHeight = 70; button.Padding = new Thickness(14, 3, 14, 3);
-            button.Margin = new Thickness(2, 0, 2, 8);
+            button.Width = double.NaN; button.MinWidth = 60; button.MinHeight = 70; button.Padding = new Thickness(8, 3, 8, 3);
+            button.Margin = new Thickness(0, 0, 0, 8);
             button.HorizontalAlignment = HorizontalAlignment.Center;
             button.HorizontalContentAlignment = HorizontalAlignment.Center;
             button.VerticalContentAlignment = VerticalAlignment.Center;
-            _navButtons[name] = button; nav.Children.Add(button);
+            _navButtons[name] = button;
         }
+        LayoutNavigationButtons(nav, NavigationSections.Select(name => _navButtons[name]));
         var navigationBar = new DockPanel { LastChildFill = false, VerticalAlignment = VerticalAlignment.Center };
         _headerNavigationBar = navigationBar;
         _leftNavigationShoulder = NavigationShoulderHint(ConsoleControl.Previous);
@@ -2203,12 +2205,28 @@ public sealed partial class ControllerWindow : Window
 
     private void ApplyNavigationOrder(IReadOnlyList<string> order)
     {
-        if (_navigationItems is not Panel panel || _navButtons.Count == 0) return;
+        if (_navigationItems is not Grid panel || _navButtons.Count == 0) return;
         var normalized = ControllerNavigationOrder.Normalize(ControllerNavigationOrder.Serialize(order), NavigationSections);
         _navigationOrder = normalized;
-        panel.Children.Clear();
-        foreach (var section in normalized)
-            if (_navButtons.TryGetValue(section, out var button)) panel.Children.Add(button);
+        LayoutNavigationButtons(panel, normalized.Where(_navButtons.ContainsKey).Select(section => _navButtons[section]));
+    }
+
+    // Auto columns for the sections with star spacers between them (half
+    // spacers at both ends), so every gap between labels is the same.
+    private static void LayoutNavigationButtons(Grid panel, IEnumerable<Button> buttons)
+    {
+        panel.Children.Clear(); panel.ColumnDefinitions.Clear();
+        panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(.5, GridUnitType.Star) });
+        var first = true;
+        foreach (var button in buttons)
+        {
+            if (!first) panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            first = false;
+            panel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(button, panel.ColumnDefinitions.Count - 1);
+            panel.Children.Add(button);
+        }
+        panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(.5, GridUnitType.Star) });
     }
     private bool PlayStationControllerLabels => _labels == "playstation" || _labels == "automatic" && _input.PlayStation;
     private static bool IsInside(DependencyObject element, DependencyObject ancestor)
