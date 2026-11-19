@@ -278,6 +278,26 @@ public sealed partial class ControllerWindow
                 SelectAvatar(button);
             }
         }
+        // the picture of the connected Steam account, as the Steam client keeps it on this PC (no network), right after "your own picture"
+        _ = Safe(async () =>
+        {
+            var steamId = await _store.GetPreferenceAsync("steam.id");
+            var path = await Task.Run(() => SteamInstallationScanner.AccountAvatarCache(steamId));
+            if (path is null || _closed || PresentationSource.FromVisual(choices) is null) return;
+            BitmapSource picture;
+            try { picture = DecodeProfileImage(path); }
+            catch (Exception error) when (error is InvalidDataException or IOException or NotSupportedException or InvalidOperationException
+                or System.IO.FileFormatException or UnauthorizedAccessException) { return; }
+            var label = LocalizationService.TranslateKey("ConsoleSteamAccountAvatar");
+            var button = RawButton(label, () => { });
+            button.Tag = "console-avatar-choice";
+            button.MinHeight = 76; button.Margin = new Thickness(4); button.Padding = new Thickness(6);
+            button.SetResourceReference(StyleProperty, "ConsoleQuickMenuButton");
+            button.Content = new System.Windows.Shapes.Ellipse { Tag = "console-profile-avatar", Width = 64, Height = 64,
+                Fill = new ImageBrush(picture) { Stretch = Stretch.UniformToFill } };
+            button.Click += (_, _) => { selected = picture; selectedAnimated = null; SelectAvatar(button); };
+            choices.Children.Insert(Math.Min(1, choices.Children.Count), button);
+        });
         // the avatars Steam sells with points for the games of the library (and the one the connected account wears), under the presets
         var steamGrid = new UniformGrid { Columns = 6 };
         var steamStatus = QuickMenuText("", 16);

@@ -36,6 +36,22 @@ public static class SteamInstallationScanner
         lock (CacheGate) _snapshotAtUtc = DateTimeOffset.MinValue;
     }
 
+    /// <summary>
+    /// The picture of a Steam account as the Steam client keeps it on this PC (<c>config/avatarcache/&lt;steamid&gt;.png</c>), or null.
+    /// </summary>
+    public static string? AccountAvatarCache(string? steamId, string? steamRoot = null)
+    {
+        if (string.IsNullOrWhiteSpace(steamId) || steamId.Length > 20 || !steamId.All(char.IsAsciiDigit)) return null;
+        steamRoot ??= ResolveSteamRoot();
+        if (string.IsNullOrWhiteSpace(steamRoot)) return null;
+        try
+        {
+            var path = Path.Combine(Path.GetFullPath(steamRoot), "config", "avatarcache", steamId + ".png");
+            return File.Exists(path) ? path : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException or System.Security.SecurityException) { return null; }
+    }
+
     private static string? ResolveSteamRoot()
     {
         try
