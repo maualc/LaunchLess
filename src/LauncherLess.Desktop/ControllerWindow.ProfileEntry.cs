@@ -139,38 +139,58 @@ public sealed partial class ControllerWindow
         ShowConsoleProfilePanel(content);
     }
 
+    // The keys of the search under the name: four rows of characters, then the space and erase. A letter typed at the start
+    // of a word goes in as a capital, so a name comes out as "Ana María" without a shift key.
     private void AddProfileNameKeyboard(Panel container, TextBox name)
     {
-        var keys = new Grid { Margin = new Thickness(0, 0, 0, 12) };
-        for (var column = 0; column < 10; column++) keys.ColumnDefinitions.Add(new ColumnDefinition());
-        for (var row = 0; row < 5; row++) keys.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        void AddKey(string label, int row, int column, int span, Action action, string? icon = null)
+        const double keySize = 62, keyGap = 8;
+        var board = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 12) };
+        void Type(string text)
+        {
+            if (name.Text.Length >= name.MaxLength) return;
+            if (text == " " && (name.Text.Length == 0 || name.Text.EndsWith(' '))) return;
+            var wordStart = name.Text.Length == 0 || name.Text.EndsWith(' ');
+            name.Text += wordStart ? text.ToUpper(System.Globalization.CultureInfo.CurrentCulture) : text;
+            name.CaretIndex = name.Text.Length;
+        }
+        Button Key(string label, double span, Action action, bool eraseGlyph = false)
         {
             var key = RawButton(label, action);
             key.Tag = "console-profile-name-key";
-            key.MinHeight = 46; key.Margin = new Thickness(3); key.Padding = new Thickness(2);
-            if (icon is not null)
+            key.Width = span * keySize + (span - 1) * keyGap;
+            key.Height = keySize - 4; key.MinHeight = 0;
+            key.Margin = new Thickness(keyGap / 2, 0, keyGap / 2, 0); key.Padding = new Thickness(0);
+            key.FontSize = span > 1 ? 18 : 22;
+            if (eraseGlyph)
             {
-                var glyph = ControllerIcons.Create(icon, 24);
+                var glyph = new System.Windows.Shapes.Path
+                {
+                    Data = Geometry.Parse("M9,4 H21 V18 H9 L3,11 Z M12,8 L17,14 M17,8 L12,14"),
+                    Width = 24, Height = 18, Stretch = Stretch.Uniform, StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round
+                };
                 glyph.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "TextBrush");
                 key.Content = glyph;
                 AutomationProperties.SetName(key, label);
             }
-            Grid.SetRow(key, row); Grid.SetColumn(key, column); Grid.SetColumnSpan(key, span); keys.Children.Add(key);
+            return key;
         }
-        const string characters = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-        for (var i = 0; i < characters.Length; i++)
+        StackPanel Row() => new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, keyGap) };
+        foreach (var characters in new[] { "1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm-." })
         {
-            var letter = characters[i].ToString();
-            var row = i / 10; var column = i % 10;
-            if (row == 3) column += 2;
-            AddKey(letter, row, column, 1, () => { if (name.Text.Length < name.MaxLength) name.Text += letter; name.CaretIndex = name.Text.Length; });
+            var row = Row();
+            foreach (var character in characters)
+            {
+                var text = character.ToString();
+                row.Children.Add(Key(text, 1, () => Type(text)));
+            }
+            board.Children.Add(row);
         }
-        AddKey(LocalizationService.TranslateKey("ConsoleKeyboardSpace"), 4, 2, 4,
-            () => { if (name.Text.Length < name.MaxLength) name.Text += " "; }, "Espacio");
-        AddKey(LocalizationService.TranslateKey("ConsoleKeyboardBackspace"), 4, 6, 2,
-            () => { if (name.Text.Length > 0) name.Text = name.Text[..^1]; }, "Borrar");
-        container.Children.Add(keys);
+        var actions = Row();
+        actions.Children.Add(Key(LocalizationService.TranslateKey("ConsoleKeyboardSpace"), 4.4, () => Type(" ")));
+        actions.Children.Add(Key(LocalizationService.TranslateKey("ConsoleKeyboardBackspace"), 2.1,
+            () => { if (name.Text.Length > 0) name.Text = name.Text[..^1]; name.CaretIndex = name.Text.Length; }, eraseGlyph: true));
+        board.Children.Add(actions);
+        container.Children.Add(board);
     }
 
     // What the person picked as avatar: the picture, plus the original GIF file when it moves and should keep moving.

@@ -1458,11 +1458,23 @@ public sealed partial class ControllerWindow : Window
         if (IsHomeTileScreen(_screen)) return;
         OpenInlineSearch(offers: _screen == "Ofertas");
     }
-    private void Keyboard(string title, string value, Action<string> accept, string extraCharacters = "", bool pushCurrentModal = false)
+    // (profileName: the keys of the search, as when a profile is made, for a name of up to 32 characters)
+    private void Keyboard(string title, string value, Action<string> accept, string extraCharacters = "", bool pushCurrentModal = false, bool profileName = false)
     {
         var panel = new StackPanel(); panel.Children.Add(Text(title, 32));
         var input = new TextBox { Text = value, FontSize = 26, MinHeight = 56 }; panel.Children.Add(input);
         LauncherLess.Desktop.Presentation.ConsoleComponents.StyleTextBox(input, UsesModernConsolePresentation);
+        if (profileName)
+        {
+            input.MaxLength = 32;
+            input.Margin = new Thickness(0, 0, 0, 16);
+            AddProfileNameKeyboard(panel, input);
+            var nameActions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
+            nameActions.Children.Add(Button("Limpiar", () => input.Clear()));
+            nameActions.Children.Add(Button("Aceptar", () => { Dismiss(); accept(input.Text.Trim()); }));
+            panel.Children.Add(nameActions); ShowModal(panel, pushCurrentModal);
+            return;
+        }
         var keys = new UniformGrid { Columns = 10, Margin = new Thickness(0, 15, 0, 10) };
         var keyboardCharacters = LocalizationService.CurrentCode == "es-ES" ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ÁÉÍÓÚÑ" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
         foreach (var key in (keyboardCharacters + extraCharacters).Distinct()) { var ch = key; keys.Children.Add(Button(ch.ToString(), () => input.Text += ch)); }

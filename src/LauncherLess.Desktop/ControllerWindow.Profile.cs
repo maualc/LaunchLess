@@ -256,7 +256,7 @@ public sealed partial class ControllerWindow
             await _store.SetPreferenceAsync(ProfileNameKey, clean);
             nameElement.Text = clean;
             initialsElement.Text = GetProfileInitials(clean);
-        })));
+        }), profileName: true));
         renameButton.Tag = ProfileRenameTag;
         renameButton.GotKeyboardFocus += (_, _) => _profileScopeReturnTag = ProfileRenameTag;
         StyleProfileAction(renameButton, horizontal);

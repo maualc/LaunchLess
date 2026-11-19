@@ -544,7 +544,8 @@ internal sealed partial class ConsoleSearchOverlay : Grid
     }
 
     // A key or a match: a raised face that grows a little and shows a ring of the focus color while it has the focus.
-    private sealed class SearchTile : Grid
+    // (also the key of the on-screen keyboards of the browser and the stores)
+    internal sealed class SearchTile : Grid
     {
         private readonly Border _ring;
         private readonly Grid _badgeHost = new() { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 5, 0), IsHitTestVisible = false };

@@ -105,7 +105,11 @@ public sealed class StorefrontBrowserView : Grid, IDisposable
 
     private CoreWebView2? Core => _current?.ActiveCore;
 
-    public void SetControllerLabels(bool playStation, bool showBadges = true) { _keyboard.PlayStation = playStation; _keyboard.ShowBadges = showBadges; }
+    public void SetControllerLabels(bool playStation, bool showBadges = true, Brush? focusBrush = null)
+    {
+        _keyboard.PlayStation = playStation; _keyboard.ShowBadges = showBadges;
+        if (focusBrush is not null) _keyboard.SetFocusBrush(focusBrush);
+    }
     private Button MakeButton(string label, Action action)
     {
         var localizedLabel = LocalizationService.Translate(label);

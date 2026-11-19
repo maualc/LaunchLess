@@ -132,6 +132,7 @@ public sealed partial class ControllerWindow
             {
                 hints.Add(new(ConsoleControl.Context, LocalizationService.Translate("Borrar")));
                 hints.Add(new(ConsoleControl.Search, LocalizationService.Translate("Espacio")));
+                if (!_searchOpen) hints.Add(new(ConsoleControl.LeftTrigger, LocalizationService.Translate("Shift")));
             }
             return hints;
         }
@@ -183,7 +184,8 @@ public sealed partial class ControllerWindow
         var showBadges = _inputMode.Mode == ConsoleInputMode.Gamepad;
         RefreshSearchOverlayInput();
         _browserKeyboard.PlayStation = playStation; _browserKeyboard.ShowBadges = showBadges;
-        _storefrontView?.SetControllerLabels(playStation, showBadges);
+        _browserKeyboard.SetFocusBrush(CurrentConsoleFocusBrush);
+        _storefrontView?.SetControllerLabels(playStation, showBadges, CurrentConsoleFocusBrush);
         var hints = BuildHints(browser);
         var family = ControllerFamilyInUse;
         var signature = $"{_inputMode.Mode}|{family}|" + string.Join('|', hints.Select(hint => $"{hint.Control}:{hint.Label}"));
