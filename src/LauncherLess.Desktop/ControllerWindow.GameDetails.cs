@@ -162,7 +162,10 @@ public sealed partial class ControllerWindow
         _homeInfo.Children.Add(summary);
         _homeMediaRefreshRequired = false;
         ScheduleHomeScreenshots(game);
-        _homeInfo.Margin = new Thickness(22, Math.Max(0, HomeInfoTopMargin - Math.Max(0, baseLogoHeight - 78) - (logoHeight - baseLogoHeight)), 0, 0);
+        // The block sits higher than it was drawn for, by the height the larger title adds once more: the buttons and the
+        // screenshots rise by that much and the title grows upwards into the space over it.
+        var raise = logoHeight + 8 - baseLogoHeight;
+        _homeInfo.Margin = new Thickness(22, Math.Max(0, HomeInfoTopMargin - Math.Max(0, baseLogoHeight - 78) - (logoHeight - baseLogoHeight) - raise), 0, 0);
         _homeInfo.MaxWidth = Math.Max(400, titleWidth);
         _homeInfo.HorizontalAlignment = HorizontalAlignment.Left;
         _homeInfo.SetValue(TextElement.ForegroundProperty, Brushes.White);
