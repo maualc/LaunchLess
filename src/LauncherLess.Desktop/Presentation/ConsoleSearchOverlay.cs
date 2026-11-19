@@ -33,6 +33,7 @@ internal sealed class ConsoleSearchOptions
     public Func<string, IReadOnlyList<ConsoleSearchBand>>? FindBands { get; init; }
     public Func<string, ConsoleSearchSuggestions>? Suggest { get; init; }
     public Action<string>? Remember { get; init; }
+    public Action<string>? Forget { get; init; }
 }
 
 // The search of Console: the field and the matches over a blurred, darkened copy of the screen, and below them an on-screen
@@ -434,7 +435,10 @@ internal sealed partial class ConsoleSearchOverlay : Grid
             case ControllerAction.Up or ControllerAction.Down or ControllerAction.Left or ControllerAction.Right: Move(action); return true;
             case ControllerAction.Back: CloseRequested?.Invoke(); return true;
             case ControllerAction.Context: Erase(); return true;
-            case ControllerAction.Search: Type(" "); return true;
+            case ControllerAction.Search:
+                if (CanForget) ForgetFocused();
+                else Type(" ");
+                return true;
             case ControllerAction.Menu: OpenFirst(); return true;
             case ControllerAction.Confirm:
                 if (Banded) ConfirmBanded();
@@ -453,6 +457,7 @@ internal sealed partial class ConsoleSearchOverlay : Grid
         {
             case Key.Escape: CloseRequested?.Invoke(); break;
             case Key.Back: Erase(); break;
+            case Key.Delete when CanForget: ForgetFocused(); break;
             case Key.Enter:
                 if (Banded && _zone != Zone.Keys) ConfirmBanded();
                 else if (_result >= 0) Open(_result);

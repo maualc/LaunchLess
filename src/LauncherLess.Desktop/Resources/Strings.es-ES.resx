@@ -4858,6 +4858,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="CapturesLoading" xml:space="preserve"><value>Buscando tus capturas…</value></data>
   <data name="CapturesShowingLimit" xml:space="preserve"><value>Mostrando las {0} más recientes de {1}. Usa los filtros para acotar la lista.</value></data>
   <data name="ConsoleKeyEnter" xml:space="preserve"><value>Intro</value></data>
+  <data name="ConsoleKeyDelete" xml:space="preserve"><value>Supr</value></data>
   <data name="ConsoleKeyShiftF10" xml:space="preserve"><value>Mayús+F10</value></data>
   <data name="ConsoleKeyPageUp" xml:space="preserve"><value>RePág</value></data>
   <data name="ConsoleKeyPageDown" xml:space="preserve"><value>AvPág</value></data>
@@ -4876,6 +4877,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ConsoleSearchAllTitle" xml:space="preserve"><value>Buscar</value></data>
   <data name="ConsoleSearchAllPlaceholder" xml:space="preserve"><value>Busca juegos, ofertas y ajustes</value></data>
   <data name="ConsoleSearchAllNone" xml:space="preserve"><value>No hay nada con ese nombre.</value></data>
+  <data name="ConsoleSearchForget" xml:space="preserve"><value>Borrar búsqueda</value></data>
   <data name="ConsoleSearchOffersTitle" xml:space="preserve"><value>Buscar una oferta</value></data>
   <data name="ConsoleSearchOffersPlaceholder" xml:space="preserve"><value>Escribe un juego o una tienda</value></data>
   <data name="ConsoleSearchOffersEmpty" xml:space="preserve"><value>Las ofertas aparecen aquí mientras escribes.</value></data>

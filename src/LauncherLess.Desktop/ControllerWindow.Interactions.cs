@@ -182,6 +182,7 @@ public sealed partial class ControllerWindow
         var overlay = new ConsoleSearchOverlay(options, CaptureSearchBackdrop(), CurrentConsoleFocusBrush, MotionEnabled);
         overlay.SoundRequested += PlayConsoleSound;
         overlay.CloseRequested += Dismiss;
+        overlay.PromptsChanged += RefreshSearchOverlayInput;
         _searchOverlay = overlay; _searchOpen = true; _searchPromptSignature = null;
         _modal = overlay; _root.Children.Add(overlay); _shell.IsEnabled = false;
         RefreshSearchOverlayInput();
@@ -217,7 +218,8 @@ public sealed partial class ControllerWindow
         if (!_searchOpen || _searchOverlay is not { } overlay) return;
         var mode = _inputMode.Mode;
         var family = ControllerFamilyInUse;
-        var signature = $"{mode}|{family}|{LocalizationService.CurrentCode}";
+        var forget = overlay.CanForget;
+        var signature = $"{mode}|{family}|{LocalizationService.CurrentCode}|{forget}";
         if (signature == _searchPromptSignature) return;
         _searchPromptSignature = signature;
         var gamepad = mode == ConsoleInputMode.Gamepad;
@@ -226,15 +228,35 @@ public sealed partial class ControllerWindow
         if (gamepad)
         {
             left.Add(new(ConsoleControl.Context, LocalizationService.TranslateKey("ConsoleSearchKeyErase")));
-            right.Add(new(ConsoleControl.Search, LocalizationService.TranslateKey("ConsoleSearchKeySpace")));
+            right.Add(new(ConsoleControl.Search, LocalizationService.TranslateKey(forget ? "ConsoleSearchForget" : "ConsoleSearchKeySpace")));
             right.Add(new(ConsoleControl.Menu, LocalizationService.TranslateKey(_achievementPage || _downloadSelectorOpen ? "ConsoleSearchKeyFilter" : "ConsoleSearchHintOpenFirst")));
         }
         right.Add(new(ConsoleControl.Confirm, LocalizationService.TranslateKey("ConsoleSearchHintSelect")));
+        var rightElements = right.Select(CreateHintElement).OfType<FrameworkElement>().ToList();
+        if (forget && !gamepad) rightElements.Insert(0, CreateSearchForgetHint(overlay));
         overlay.SetPrompts(
             left.Select(CreateHintElement).OfType<FrameworkElement>(),
-            right.Select(CreateHintElement).OfType<FrameworkElement>(),
+            rightElements,
             control => gamepad ? ConsoleButtonGlyphs.Create(control, mode, family, 20) : null);
         overlay.SetFocusBrush(CurrentConsoleFocusBrush);
+    }
+
+    // Delete on a keyboard (no button of the console's own stands for it): a keycap that also forgets the search when clicked.
+    private static FrameworkElement CreateSearchForgetHint(ConsoleSearchOverlay overlay)
+    {
+        var label = LocalizationService.TranslateKey("ConsoleSearchForget");
+        var group = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 5),
+            Background = Brushes.Transparent, Cursor = Cursors.Hand
+        };
+        var key = ConsoleButtonGlyphs.Keycap(LocalizationService.TranslateKey("ConsoleKeyDelete"));
+        key.VerticalAlignment = VerticalAlignment.Center;
+        group.Children.Add(key);
+        group.Children.Add(new TextBlock { Text = label, FontSize = 15, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0) });
+        AutomationProperties.SetName(group, label);
+        group.MouseLeftButtonUp += (_, e) => { e.Handled = true; overlay.ForgetFocused(); };
+        return group;
     }
 
     private void CloseInlineSearch()
@@ -275,7 +297,8 @@ public sealed partial class ControllerWindow
             DoneLabel = LocalizationService.TranslateKey("ConsoleSearchKeyOpen"),
             FindBands = FindSearchBands,
             Suggest = SuggestSearches,
-            Remember = RememberSearch
+            Remember = RememberSearch,
+            Forget = ForgetSearch
         });
         // (the screen's own games answer until the whole library is read; the offers and the settings join when ready)
         var generation = _searchGeneration;
@@ -336,7 +359,7 @@ public sealed partial class ControllerWindow
         if (query.Length == 0)
         {
             if (_recentSearches.Count > 0)
-                return new(LocalizationService.TranslateKey("ConsoleSearchRecentTitle"), "Recientes", _recentSearches);
+                return new(LocalizationService.TranslateKey("ConsoleSearchRecentTitle"), "Recientes", _recentSearches.ToArray(), Removable: true);
             var tries = _vm.ControllerOfferListings.Select(listing => listing.Offer.Title)
                 .Concat(SearchableGames().OrderByDescending(game => game.LastPlayedAtUtc).Select(game => game.Title));
             return new(LocalizationService.TranslateKey("ConsoleSearchSuggestedTitle"), "Buscar", tries.Take(8).ToArray());
@@ -362,6 +385,13 @@ public sealed partial class ControllerWindow
         _recentSearches.RemoveAll(text => string.Equals(text, query, StringComparison.CurrentCultureIgnoreCase));
         _recentSearches.Insert(0, query);
         if (_recentSearches.Count > RecentSearchesKept) _recentSearches.RemoveRange(RecentSearchesKept, _recentSearches.Count - RecentSearchesKept);
+        var value = System.Text.Json.JsonSerializer.Serialize(_recentSearches);
+        _ = Safe(() => _store.SetPreferenceAsync(RecentSearchesPreference, value));
+    }
+
+    private void ForgetSearch(string query)
+    {
+        if (_recentSearches.RemoveAll(text => string.Equals(text, query, StringComparison.CurrentCultureIgnoreCase)) == 0) return;
         var value = System.Text.Json.JsonSerializer.Serialize(_recentSearches);
         _ = Safe(() => _store.SetPreferenceAsync(RecentSearchesPreference, value));
     }

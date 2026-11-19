@@ -13,8 +13,9 @@ namespace LauncherLess.Desktop.Presentation;
 // A row of matches of one kind (games, offers, settings) in the column beside the search.
 internal sealed record ConsoleSearchBand(string Title, IReadOnlyList<ConsoleSearchHit> Hits);
 
-// The searches listed under the field: the recent ones, or what the typed text may be completing.
-internal sealed record ConsoleSearchSuggestions(string Title, string Icon, IReadOnlyList<string> Queries);
+// The searches listed under the field: the recent ones, or what the typed text may be completing. Removable ones (the recent
+// searches) go away with Delete or the top face button.
+internal sealed record ConsoleSearchSuggestions(string Title, string Icon, IReadOnlyList<string> Queries, bool Removable = false);
 
 // The search with bands: the field, the suggested searches and the keyboard on the left; on the right the matches in
 // bands, one under another like the bands of a game's page. Down and up go from band to band and the column scrolls to
@@ -47,6 +48,25 @@ internal sealed partial class ConsoleSearchOverlay
     private readonly TextBlock _bandNote = new() { FontSize = 19, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(BandEdge, 4, 0, 0), VerticalAlignment = VerticalAlignment.Top };
     private readonly List<BandView> _bands = [];
     private int _suggestion, _band;
+    private bool _suggestRemovable, _couldForget;
+
+    // The hints along the bottom change while a removable search has the focus.
+    public event Action? PromptsChanged;
+
+    public bool CanForget => Banded && _zone == Zone.Suggestions && _suggestRemovable && _suggestion >= 0 && _suggestion < _suggestQueries.Count;
+
+    // The focused recent search is forgotten; the focus stays on the one that takes its place.
+    public void ForgetFocused()
+    {
+        if (!CanForget) { Shake(); return; }
+        var text = _suggestQueries[_suggestion];
+        _options.Forget?.Invoke(text);
+        SoundRequested?.Invoke(UiSound.Key);
+        BuildSuggestions(_query.Trim(), animate: false);
+        if (_suggestTiles.Count == 0) { _zone = Zone.Keys; _row = 0; }
+        else _suggestion = Math.Min(_suggestion, _suggestTiles.Count - 1);
+        ShowFocus();
+    }
     private double _bandScrollTarget;
 
     private bool Banded => _options.FindBands is not null;
@@ -97,7 +117,7 @@ internal sealed partial class ConsoleSearchOverlay
         else ScrollBandsTo(0, animate: false);
     }
 
-    private void BuildSuggestions(string query)
+    private void BuildSuggestions(string query, bool animate = true)
     {
         _suggestList.Children.Clear();
         _suggestTiles.Clear();
@@ -108,6 +128,7 @@ internal sealed partial class ConsoleSearchOverlay
         var queries = (found?.Queries ?? []).Where(text => !string.IsNullOrWhiteSpace(text))
             .Distinct(StringComparer.CurrentCultureIgnoreCase).Take(MaxSuggestions).ToArray();
         _suggestHeading.Text = found?.Title ?? "";
+        _suggestRemovable = found?.Removable == true;
         _suggestHeading.Visibility = queries.Length > 0 ? Visibility.Visible : Visibility.Hidden;
         for (var index = 0; index < queries.Length; index++)
         {
@@ -131,7 +152,7 @@ internal sealed partial class ConsoleSearchOverlay
             _suggestList.Children.Add(tile);
             _suggestTiles.Add(tile);
             _suggestQueries.Add(text);
-            Rise(tile, index * 25, 6, 180);
+            if (animate) Rise(tile, index * 25, 6, 180);
         }
     }
 
@@ -336,6 +357,7 @@ internal sealed partial class ConsoleSearchOverlay
 
     private void ShowBandedFocus()
     {
+        if (CanForget != _couldForget) { _couldForget = CanForget; PromptsChanged?.Invoke(); }
         for (var index = 0; index < _suggestTiles.Count; index++) _suggestTiles[index].SetFocused(_zone == Zone.Suggestions && index == _suggestion, _motion);
         for (var band = 0; band < _bands.Count; band++)
             for (var index = 0; index < _bands[band].Tiles.Count; index++)
