@@ -174,7 +174,8 @@ internal static partial class Program
                 && await library.Store.GetLocalProfilePreferenceAsync(created.Id, "controller.appearance.linked") == "false"
                 && await library.Store.GetLocalProfilePreferenceAsync(created.Id, "controller.appearance.iconColor") == "accent"
                 && await library.Store.GetLocalProfilePreferenceAsync(created.Id, "controller.focusColor") == "accent"
-                && await library.Store.GetLocalProfilePreferenceAsync(created.Id, "controller.background.homeMode") == "ambient",
+                && await library.Store.GetLocalProfilePreferenceAsync(created.Id, "controller.background.homeMode") == "game"
+                && await library.Store.GetLocalProfilePreferenceAsync(created.Id, "controller.background.mode") == "game",
                 "El perfil nuevo guarda la paleta y el fondo elegidos en el paso de apariencia");
         }
         finally { window.Close(); }

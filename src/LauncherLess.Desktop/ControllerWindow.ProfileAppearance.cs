@@ -25,7 +25,7 @@ internal sealed record ProfileLook(string Theme, string Style, string Kind, stri
     public const string CustomPrefix = "custom:";
 
     public static ProfileLook NewProfile { get; } =
-        new(DefaultTheme, ConsoleAmbientBackground.ThemeDefaultStyle, "ambient", "", HomeArt: false, ScreensMode: "game");
+        new(DefaultTheme, ConsoleAmbientBackground.ThemeDefaultStyle, "ambient", "", HomeArt: true, ScreensMode: "game");
 
     public bool IsCustomTheme => Theme.StartsWith(CustomPrefix, StringComparison.Ordinal);
 
@@ -358,12 +358,12 @@ public sealed partial class ControllerWindow
 
         void ChooseBackground(string style)
         {
-            // what is chosen here is what Home shows (not the game's art over it)
+            // the background chosen here is the base: Home, the library and the rest keep showing the game's own art over it
             look = style switch
             {
-                "local" => look with { Kind = "local", HomeArt = false },
-                "solid" => look with { Kind = "solid", HomeArt = false },
-                _ => look with { Kind = "ambient", Style = style, HomeArt = false }
+                "local" => look with { Kind = "local" },
+                "solid" => look with { Kind = "solid" },
+                _ => look with { Kind = "ambient", Style = style }
             };
             status.Text = "";
             RefreshSelection();
@@ -372,7 +372,7 @@ public sealed partial class ControllerWindow
 
         void RefreshSelection()
         {
-            var background = look.HomeArt ? null : SelectedBackground(look);
+            var background = SelectedBackground(look);
             foreach (var (style, button, outline) in backgroundTiles)
             {
                 if (button.IsKeyboardFocused)

@@ -201,8 +201,8 @@ internal static partial class Program
             "Al editar solo se guardan la paleta y el fondo que cambian");
         var fresh = LauncherLess.Desktop.ProfileLook.NewProfile.ToPreferences(LauncherLess.Desktop.ProfileLook.NewProfile, newProfile: true);
         Check(!fresh.ContainsKey("controller.appearance.surface") && fresh["controller.background"] == "theme-default"
-            && fresh["controller.background.mode"] == "game" && fresh["controller.background.homeMode"] == "ambient",
-            "Un perfil nuevo guarda su fondo, lo muestra en Inicio y sigue la paleta predeterminada si no elige otra");
+            && fresh["controller.background.mode"] == "game" && fresh["controller.background.homeMode"] == "game",
+            "Un perfil nuevo guarda su fondo como base, mantiene el arte de los juegos y sigue la paleta predeterminada si no elige otra");
         var resources = new System.Windows.ResourceDictionary();
         AppearancePaletteService.Apply(resources, false, "theme:retro-82", "theme:retro-82");
         Check((string)resources[LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ThemeStyleResourceKey] == "theme-grid",
