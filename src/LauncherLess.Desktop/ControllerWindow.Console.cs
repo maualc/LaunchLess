@@ -396,6 +396,15 @@ public sealed partial class ControllerWindow
              ancestor is not null && ancestor != _root;
              ancestor = VisualTreeHelper.GetParent(ancestor))
         {
+            // the rows of Activity and News slide inside a clipped host instead of a scroll view: the frame is cut at its edges
+            // too, so it never covers the header above while the rows glide into place
+            if (ancestor is FrameworkElement rowsHost && (ReferenceEquals(rowsHost, _activityRowsHost) || ReferenceEquals(rowsHost, _newsRowsHost)))
+            {
+                if (!rowsHost.IsVisible) return Rect.Empty;
+                visibleBounds.Intersect(rowsHost.TransformToAncestor(_root).TransformBounds(new Rect(rowsHost.RenderSize)));
+                if (visibleBounds.IsEmpty) return Rect.Empty;
+                continue;
+            }
             if (ancestor is not ScrollViewer scrollViewer) continue;
 
             var viewport = scrollViewer.Template?.FindName("PART_ScrollContentPresenter", scrollViewer) as ScrollContentPresenter

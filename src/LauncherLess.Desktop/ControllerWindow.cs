@@ -982,7 +982,8 @@ public sealed partial class ControllerWindow : Window
         if (_screen != "Inicio" || _detail is not null) _homePreviewStale = true;
         _achievementSummaryCancellation?.Cancel();
         _libraryPager.HorizontalAlignment = HorizontalAlignment.Right;
-        _bodyScroll.VerticalScrollBarVisibility = _screen == "Biblioteca" ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden;
+        // the paged grid of the Library never scrolls, but the page of a game opened from it glides through its bands
+        _bodyScroll.VerticalScrollBarVisibility = _screen == "Biblioteca" && _detail is null ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Hidden;
         ApplyConsoleShellPresentation();
         _achievementListScroll.Content = null;
         _achievementSurface.Children.Clear();
