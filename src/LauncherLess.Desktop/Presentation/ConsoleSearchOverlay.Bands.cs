@@ -18,12 +18,14 @@ internal sealed record ConsoleSearchBand(string Title, IReadOnlyList<ConsoleSear
 internal sealed record ConsoleSearchSuggestions(string Title, string Icon, IReadOnlyList<string> Queries, bool Removable = false);
 
 // The search with bands: the field, the suggested searches and the keyboard on the left; on the right the matches in
-// bands, one under another like the bands of a game's page. Down and up go from band to band and the column scrolls to
-// keep the band in use at its top; left and right go along a band, which slides to keep its tile in sight.
+// bands, one under another like the bands of a game's page. Each band is a grid as wide as the column (its tiles as many to
+// a row as fit), so every match is in sight; the pad moves over the grids as over one, and the column scrolls only when
+// the bands are taller than it.
 internal sealed partial class ConsoleSearchOverlay
 {
     private const double SearchColumnWidth = 820, BandGap = 90, BandWidth = 760, BandViewportHeight = 846;
-    private const double SuggestionHeight = 52, SuggestionGap = 12, SuggestionColumnGap = 12, SuggestionWidth = (SearchColumnWidth - 40 - SuggestionColumnGap) / 2, BandTileGap = 16, BandEdge = 10;
+    private const double SuggestionHeight = 52, SuggestionGap = 12, SuggestionColumnGap = 12, SuggestionWidth = (SearchColumnWidth - 40 - SuggestionColumnGap) / 2, BandTileGap = 12, BandEdge = 10;
+    public const double BandInnerWidth = BandWidth - BandEdge * 2;
     private const int MaxSuggestions = 4, SuggestionColumns = 2;
 
     private enum Zone { Keys, Suggestions, Bands }
@@ -31,11 +33,22 @@ internal sealed partial class ConsoleSearchOverlay
     private sealed class BandView
     {
         public required FrameworkElement Section { get; init; }
-        public required TranslateTransform Slide { get; init; }
+        public required int Columns { get; init; }
+        public required double Pitch { get; init; }
         public List<SearchTile> Tiles { get; } = [];
         public List<ConsoleSearchHit> Hits { get; } = [];
         public int Focus { get; set; }
-        public double SlideTarget { get; set; }
+        public int Rows => (Tiles.Count + Columns - 1) / Columns;
+        public double Center(int index) => index % Columns * Pitch + Tiles[index].Width / 2;
+
+        // The tile of a row nearest to a point across the band.
+        public int Nearest(int row, double x)
+        {
+            var best = row * Columns;
+            for (var index = best; index < Math.Min(Tiles.Count, (row + 1) * Columns); index++)
+                if (Math.Abs(Center(index) - x) < Math.Abs(Center(best) - x)) best = index;
+            return best;
+        }
     }
 
     private Zone _zone = Zone.Keys;
@@ -168,26 +181,27 @@ internal sealed partial class ConsoleSearchOverlay
         {
             var heading = new TextBlock { Text = band.Title, FontSize = 23, FontWeight = FontWeights.SemiBold, Margin = new Thickness(BandEdge, 0, 0, 2) };
             heading.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(BandEdge, 14, 0, 14) };
-            var slide = new TranslateTransform();
-            row.RenderTransform = slide;
-            // (a canvas leaves the row its whole width, so it can slide; the strip shows the part in sight)
-            var strip = new Canvas { ClipToBounds = true, Height = band.Hits.Max(hit => hit.Height) + 28, Children = { row } };
-            var section = new StackPanel { Margin = new Thickness(0, _bandStack.Children.Count == 0 ? 0 : 22, 0, 0), Children = { heading, strip } };
-            var view = new BandView { Section = section, Slide = slide };
+            // (as many to a row as fit the column: the tiles of a band are all the same size)
+            var tileWidth = band.Hits.Max(hit => hit.Width);
+            var columns = Math.Max(1, (int)((BandInnerWidth + BandTileGap + .5) / (tileWidth + BandTileGap)));
+            var grid = new WrapPanel { Orientation = Orientation.Horizontal, Width = BandInnerWidth, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(BandEdge, 12, 0, 0) };
+            var section = new StackPanel { Margin = new Thickness(0, _bandStack.Children.Count == 0 ? 0 : 20, 0, 0), Children = { heading, grid } };
+            var view = new BandView { Section = section, Columns = columns, Pitch = tileWidth + BandTileGap };
             var bandIndex = _bands.Count;
             for (var index = 0; index < band.Hits.Count; index++)
             {
                 var hit = band.Hits[index];
-                var tile = new SearchTile(hit.Width, hit.Height, 1.05, _focusBrush) { Margin = new Thickness(0, 0, BandTileGap, 0) };
+                var lastColumn = index % columns == columns - 1;
+                var lastRow = index / columns == (band.Hits.Count - 1) / columns;
+                var tile = new SearchTile(hit.Width, hit.Height, 1.05, _focusBrush) { Margin = new Thickness(0, 0, lastColumn ? 0 : BandTileGap, lastRow ? 0 : BandTileGap) };
                 tile.Face.Child = hit.Build();
                 AutomationProperties.SetName(tile, hit.Title);
                 var position = index;
                 tile.MouseLeftButtonUp += (_, e) => { e.Handled = true; _zone = Zone.Bands; _band = bandIndex; view.Focus = position; ShowFocus(); OpenBandHit(); };
-                row.Children.Add(tile);
+                grid.Children.Add(tile);
                 view.Tiles.Add(tile);
                 view.Hits.Add(hit);
-                Rise(tile, bandIndex * 60 + index * 30, 10, 220);
+                Rise(tile, bandIndex * 60 + index * 20, 10, 220);
             }
             view.Focus = bandIndex < previous.Length ? Math.Min(previous[bandIndex], view.Tiles.Count - 1) : 0;
             _bandStack.Children.Add(section);
@@ -304,41 +318,43 @@ internal sealed partial class ConsoleSearchOverlay
         return true;
     }
 
+    // Over the grids as over one: up and down go row by row and on into the band above or below, to the tile nearest across.
     private void MoveInBands(ControllerAction direction)
     {
         var view = _bands[_band];
+        var row = view.Focus / view.Columns;
+        var column = view.Focus % view.Columns;
+        var x = view.Center(view.Focus);
         switch (direction)
         {
-            case ControllerAction.Left when view.Focus == 0:
+            case ControllerAction.Left when column == 0:
                 _zone = Zone.Keys;
                 break;
             case ControllerAction.Left: view.Focus--; break;
-            case ControllerAction.Right when view.Focus + 1 < view.Tiles.Count: view.Focus++; break;
-            case ControllerAction.Up when _band > 0: _band--; break;
-            case ControllerAction.Down when _band + 1 < _bands.Count: _band++; break;
+            case ControllerAction.Right when column + 1 < view.Columns && view.Focus + 1 < view.Tiles.Count: view.Focus++; break;
+            case ControllerAction.Up when row > 0: view.Focus = view.Nearest(row - 1, x); break;
+            case ControllerAction.Up when _band > 0:
+                _band--;
+                _bands[_band].Focus = _bands[_band].Nearest(_bands[_band].Rows - 1, x);
+                break;
+            case ControllerAction.Down when row + 1 < view.Rows: view.Focus = view.Nearest(row + 1, x); break;
+            case ControllerAction.Down when _band + 1 < _bands.Count:
+                _band++;
+                _bands[_band].Focus = _bands[_band].Nearest(0, x);
+                break;
             default: return;
         }
         Moved();
         if (_zone == Zone.Bands) KeepBandInSight(_motion);
     }
 
-    // The band in use at the top of the column (as far as the column scrolls) and its tile within the band's width.
+    // The band in use at the top of the column (as far as the column scrolls: with the bands in sight it stays still).
     private void KeepBandInSight(bool animate)
     {
         if (_band < 0 || _band >= _bands.Count) return;
         var view = _bands[_band];
         var top = view.Section.TranslatePoint(new Point(), _bandStack).Y - view.Section.Margin.Top;
         ScrollBandsTo(_band == 0 ? 0 : top, animate);
-
-        var x = 0d;
-        for (var index = 0; index < view.Focus; index++) x += view.Tiles[index].Width + BandTileGap;
-        var width = view.Tiles[view.Focus].Width;
-        var visible = BandWidth - BandEdge * 2;
-        var target = view.SlideTarget;
-        if (x - target < 0) target = x;
-        else if (x + width - target > visible) target = x + width - visible;
-        view.SlideTarget = target;
-        Slide(view.Slide, TranslateTransform.XProperty, -target, animate);
     }
 
     private void ScrollBandsTo(double offset, bool animate = true)

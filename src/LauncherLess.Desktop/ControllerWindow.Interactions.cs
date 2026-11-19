@@ -44,8 +44,11 @@ public sealed partial class ControllerWindow
     private IReadOnlyList<Game>? _searchGames;
     private List<string> _recentSearches = [];
     private const string RecentSearchesPreference = "controller.navigation.recentSearches";
-    private const int RecentSearchesKept = 8, SearchGamesShown = 8, SearchOffersShown = 4, SearchSettingsShown = 4;
-    private const double SearchOfferCardWidth = 360;
+    // (the column beside the search shows them all at once: two rows of five covers, a row of three offers, a row of four settings)
+    private const int RecentSearchesKept = 8, SearchGamesShown = 10, SearchOffersShown = 3, SearchSettingsShown = 4;
+    private const double SearchCoverWidth = (ConsoleSearchOverlay.BandInnerWidth - 4 * 12) / 5, SearchCoverHeight = SearchCoverWidth * 4 / 3;
+    private const double SearchOfferCardWidth = (ConsoleSearchOverlay.BandInnerWidth - 2 * 12) / 3;
+    private const double SearchSettingWidth = (ConsoleSearchOverlay.BandInnerWidth - 3 * 12) / 4, SearchSettingHeight = 88;
     private List<SettingsSearchEntry>? _settingsSearchIndex;
     private string? _searchPromptSignature;
     private int _searchGeneration;
@@ -344,12 +347,12 @@ public sealed partial class ControllerWindow
         return
         [
             new(LocalizationService.Translate(typed ? "Juegos" : "Jugados recientemente"),
-                games.Select(game => new ConsoleSearchHit(game.Title, 177, GameShelfCardHeight, () => SearchGameCover(game), () => OpenSearchedGame(game))).ToArray()),
+                games.Select(game => new ConsoleSearchHit(game.Title, SearchCoverWidth, SearchCoverHeight, () => SearchGameCover(game), () => OpenSearchedGame(game))).ToArray()),
             new(LocalizationService.Translate("Ofertas"),
                 offers.Select(listing => new ConsoleSearchHit(listing.Offer.Title, SearchOfferCardWidth, SearchOfferCardWidth / 1.78,
                     () => SimilarOfferArt(listing, SearchOfferCardWidth), () => OpenSimilarOffer(listing.Offer))).ToArray()),
             new(LocalizationService.Translate("Ajustes"),
-                settings.Select(entry => new ConsoleSearchHit(entry.Name, 276, 132, () => SearchSettingCard(entry), () => OpenSearchedSettingAnywhere(entry))).ToArray())
+                settings.Select(entry => new ConsoleSearchHit(entry.Name, SearchSettingWidth, SearchSettingHeight, () => SearchSettingCard(entry, compact: true), () => OpenSearchedSettingAnywhere(entry))).ToArray())
         ];
     }
 
@@ -545,16 +548,17 @@ public sealed partial class ControllerWindow
             .OrderBy(entry => SearchKey(entry.Name).StartsWith(first, StringComparison.Ordinal) ? 0 : SearchKey(entry.Name).Contains(first, StringComparison.Ordinal) ? 1 : 2);
     }
 
-    private FrameworkElement SearchSettingCard(SettingsSearchEntry entry)
+    // (compact: the small card of the search of Inicio, its name on one line and without the value)
+    private FrameworkElement SearchSettingCard(SettingsSearchEntry entry, bool compact = false)
     {
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 18, 0) };
-        var name = new TextBlock { Text = entry.Name, FontSize = 19, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, MaxHeight = 52, TextTrimming = TextTrimming.CharacterEllipsis };
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = compact ? new Thickness(14, 0, 12, 0) : new Thickness(18, 0, 18, 0) };
+        var name = new TextBlock { Text = entry.Name, FontSize = compact ? 17 : 19, FontWeight = FontWeights.SemiBold, TextWrapping = compact ? TextWrapping.NoWrap : TextWrapping.Wrap, MaxHeight = 52, TextTrimming = TextTrimming.CharacterEllipsis };
         name.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         words.Children.Add(name);
         var place = new TextBlock { Text = entry.Place, FontSize = 14, Margin = new Thickness(0, 6, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
         place.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
         words.Children.Add(place);
-        if (entry.Value.Length > 0)
+        if (!compact && entry.Value.Length > 0)
         {
             var value = new TextBlock { Text = entry.Value, FontSize = 14, Margin = new Thickness(0, 3, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
             value.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
