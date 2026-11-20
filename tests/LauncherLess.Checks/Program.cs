@@ -38,6 +38,7 @@ internal static partial class Program
         if (args.Contains("--friends")) return RunFriendsChecks();
         if (args.Contains("--friends-ui")) return RunFriendsUiChecks();
         if (args.Contains("--friends-console")) return RunFriendsConsoleChecks();
+        if (args.Contains("--friends-live")) return RunFriendsLiveChecks();
         if (args.Contains("--console-input")) return RunConsoleInputChecks();
         if (args.Contains("--console-capture-video")) return RunConsoleCaptureVideoChecks();
         if (args.Contains("--news-catalog")) { try { RunNewsCatalogChecks(); Console.WriteLine($"PASS: {_checks} comprobaciones del catálogo de noticias."); return 0; } catch (Exception error) { Console.Error.WriteLine(error); return 1; } }

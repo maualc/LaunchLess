@@ -296,7 +296,9 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
         _presence.TryGetValue((account.Provider, account.ExternalId), out var presence);
         var availability = presence?.Availability ?? FriendAvailability.Unknown;
         var gameTitle = availability == FriendAvailability.Playing ? presence?.GameTitle : null;
-        var linked = gameTitle is null ? null : ResolveGame(account.Provider, presence!.GameId, gameTitle, titles);
+        var linked = availability == FriendAvailability.Playing ? ResolveGame(account.Provider, presence!.GameId, gameTitle ?? "", titles) : null;
+        // a platform that names the game only by its id: the library's title, when the game is in it
+        gameTitle ??= linked is { } linkedId ? _links.FirstOrDefault(link => link.GameId == linkedId)?.Title : null;
         var lastOnline = new[] { presence?.LastOnlineUtc, account.LastOnlineUtc }.Where(value => value is not null).Max();
         var path = account.AvatarPath is not null && File.Exists(account.AvatarPath) ? account.AvatarPath : null;
         return new FriendAccountEntry(account.Id, account.Provider, FriendProviders.DisplayName(account.Provider), account.DisplayName,

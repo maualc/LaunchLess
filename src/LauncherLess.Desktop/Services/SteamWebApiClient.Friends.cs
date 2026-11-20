@@ -63,6 +63,8 @@ public sealed partial class SteamWebApiClient
 
     public async Task<IReadOnlyList<SteamPlayerSummary>> GetPlayerSummariesAsync(string? accessToken, string? apiKey, IReadOnlyCollection<string> steamIds, CancellationToken ct = default)
     {
+        // the web session's access is refused by GetPlayerSummaries; the details Steam's own pages read take it
+        if (!string.IsNullOrWhiteSpace(accessToken)) return await GetPlayerLinkDetailsAsync(accessToken, steamIds, ct);
         var summaries = new List<SteamPlayerSummary>();
         foreach (var batch in steamIds.Where(IsSteamId64).Distinct(StringComparer.Ordinal).Chunk(PlayerSummaryBatchSize))
         {
@@ -79,6 +81,83 @@ public sealed partial class SteamWebApiClient
         }
         return summaries;
     }
+
+    private async Task<IReadOnlyList<SteamPlayerSummary>> GetPlayerLinkDetailsAsync(string accessToken, IReadOnlyCollection<string> steamIds, CancellationToken ct)
+    {
+        var summaries = new List<SteamPlayerSummary>();
+        foreach (var batch in steamIds.Where(IsSteamId64).Distinct(StringComparer.Ordinal).Chunk(PlayerSummaryBatchSize))
+        {
+            var parameters = new Dictionary<string, string>
+            {
+                ["access_token"] = accessToken, ["input_json"] = JsonSerializer.Serialize(new { steamids = batch })
+            };
+            var (status, document) = await GetFriendJsonAsync(BuildUri("IPlayerService", "GetPlayerLinkDetails", 1, parameters), ct);
+            using (document)
+            {
+                if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                    throw new SteamFriendsAccessException("Steam no permite leer los perfiles de tus amigos con esta conexión.", privateList: false);
+                if (status != HttpStatusCode.OK || document is null)
+                    throw new HttpRequestException($"Steam respondió con el código HTTP {(int)status}.", null, status);
+                summaries.AddRange(ParsePlayerLinkDetails(document));
+            }
+        }
+        return summaries;
+    }
+
+    internal static IReadOnlyList<SteamPlayerSummary> ParsePlayerLinkDetails(JsonDocument document)
+    {
+        if (!document.RootElement.TryGetProperty("response", out var response)
+            || !response.TryGetProperty("accounts", out var accounts) || accounts.ValueKind != JsonValueKind.Array)
+            throw new InvalidOperationException("Steam no devolvió los perfiles de los amigos.");
+        var summaries = new List<SteamPlayerSummary>();
+        foreach (var account in accounts.EnumerateArray())
+        {
+            var open = account.TryGetProperty("public_data", out var publicData) && publicData.ValueKind == JsonValueKind.Object ? publicData : default;
+            var own = account.TryGetProperty("private_data", out var privateData) && privateData.ValueKind == JsonValueKind.Object ? privateData : default;
+            if (open.ValueKind != JsonValueKind.Object) continue;
+            var id = ReadString(open, "steamid");
+            if (!IsSteamId64(id)) continue;
+            string? avatar = null;
+            try
+            {
+                var digest = Convert.FromBase64String(ReadString(open, "sha_digest_avatar"));
+                if (digest.Length == 20)
+                    avatar = "https://avatars.steamstatic.com/" + (digest.All(value => value == 0)
+                        ? "fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb" : Convert.ToHexString(digest).ToLowerInvariant()) + "_full.jpg";
+            }
+            catch (FormatException) { }
+            var vanity = ReadString(open, "profile_url");
+            var profile = vanity.Length > 0 && vanity.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-')
+                ? "https://steamcommunity.com/id/" + vanity + "/" : "https://steamcommunity.com/profiles/" + id + "/";
+            var gameId = own.ValueKind == JsonValueKind.Object ? ReadString(own, "game_id") : "";
+            var gameName = own.ValueKind == JsonValueKind.Object ? ReadString(own, "game_extra_info") : "";
+            var lastSeen = own.ValueKind == JsonValueKind.Object ? Math.Max(ReadInt64(own, "last_seen_online"), ReadInt64(own, "last_logoff_time")) : 0;
+            summaries.Add(new SteamPlayerSummary(id, ReadString(open, "persona_name"), avatar, profile,
+                own.ValueKind == JsonValueKind.Object ? (int)ReadInt64(own, "persona_state") : 0,
+                own.ValueKind == JsonValueKind.Object ? 3 : (int)ReadInt64(open, "visibility_state"),
+                gameId is "" or "0" ? null : gameId, gameName.Length == 0 ? null : gameName,
+                lastSeen > 0 ? DateTimeOffset.FromUnixTimeSeconds(lastSeen) : null));
+        }
+        return summaries;
+    }
+
+    /// <summary>The store name of a Steam app (a friend's game named only by its id), or null.</summary>
+    public async Task<string?> GetAppNameAsync(string appId, CancellationToken ct = default)
+    {
+        if (!uint.TryParse(appId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id == 0) return null;
+        var uri = new Uri($"https://store.steampowered.com/api/appdetails?appids={id.ToString(CultureInfo.InvariantCulture)}&filters=basic&l={Uri.EscapeDataString(LocalizationService.SteamLanguage)}");
+        var (status, document) = await GetFriendJsonAsync(uri, ct);
+        using (document)
+        {
+            if (status != HttpStatusCode.OK || document is null) return null;
+            return ParseAppName(document, appId);
+        }
+    }
+
+    internal static string? ParseAppName(JsonDocument document, string appId) =>
+        document.RootElement.TryGetProperty(appId, out var app) && app.ValueKind == JsonValueKind.Object
+        && app.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
+        && ReadString(data, "name") is { Length: > 0 } name ? name : null;
 
     /// <summary>How many achievements of a game a player has unlocked, out of how many; null when their profile hides them.</summary>
     public async Task<(int Unlocked, int Total)?> GetPlayerAchievementCountAsync(string? accessToken, string? apiKey, string steamId, uint appId, CancellationToken ct = default)

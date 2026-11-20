@@ -88,14 +88,31 @@ public sealed class SteamFriendSource(
             friends.Add(new FriendIdentity(Provider, entry.SteamId, name, summary?.AvatarUrl, summary?.ProfileUrl, entry.FriendSinceUtc));
             if (summary is not null) presence.Add(ToPresence(summary));
         }
+        await NameGamesAsync(presence, ct);
         return new FriendSourceResult(Provider, steamId, FriendListState.Complete, friends, presence, listIncluded);
+    }
+
+    // Steam names a friend's Steam game only by its id: its store name is read once per game and kept for the session.
+    private readonly Dictionary<string, string?> _gameNames = new(StringComparer.Ordinal);
+
+    private async Task NameGamesAsync(List<FriendPresence> presence, CancellationToken ct)
+    {
+        foreach (var appId in presence.Where(state => state.GameTitle is null && state.GameId is not null).Select(state => state.GameId!)
+            .Distinct(StringComparer.Ordinal).Where(appId => !_gameNames.ContainsKey(appId)).Take(12).ToArray())
+        {
+            try { _gameNames[appId] = await api.GetAppNameAsync(appId, ct); }
+            catch (Exception error) when (error is HttpRequestException or System.Text.Json.JsonException or InvalidOperationException) { }
+        }
+        for (var index = 0; index < presence.Count; index++)
+            if (presence[index] is { GameTitle: null, GameId: { } appId } state && _gameNames.GetValueOrDefault(appId) is { } name)
+                presence[index] = state with { GameTitle = name };
     }
 
     internal static FriendPresence ToPresence(SteamPlayerSummary summary)
     {
         // a hidden profile always reads as offline: that is not known, not "offline"
         var hidden = summary.Visibility is > 0 and < 3 && summary.PersonaState == 0 && summary.GameName is null;
-        var availability = summary.GameName is not null ? FriendAvailability.Playing : summary.PersonaState switch
+        var availability = summary.GameName is not null || summary.GameId is not null ? FriendAvailability.Playing : summary.PersonaState switch
         {
             1 or 5 or 6 => FriendAvailability.Online,
             2 => FriendAvailability.Busy,

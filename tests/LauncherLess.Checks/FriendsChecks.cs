@@ -133,6 +133,24 @@ internal static partial class Program
             "Un amigo de Steam en un juego aparece jugando a ese juego");
         Check(states[FriendB].Availability == FriendAvailability.Away, "Ausente en Steam se muestra ausente");
         Check(states[FriendC].Availability == FriendAvailability.Unknown, "Un perfil privado no se da por desconectado");
+        using (var links = JsonDocument.Parse(Ids("""
+            {"response":{"accounts":[
+              {"public_data":{"steamid":"{A}","visibility_state":3,"profile_state":1,"sha_digest_avatar":"AAECAwQFBgcICQoLDA0ODxAREhM=","persona_name":"Ana","profile_url":"ana_m"},
+               "private_data":{"persona_state":1,"game_id":"730","game_extra_info":"Counter-Strike 2","last_seen_online":1763600000}},
+              {"public_data":{"steamid":"{B}","visibility_state":3,"sha_digest_avatar":"AAAAAAAAAAAAAAAAAAAAAAAAAAA=","persona_name":"Bruno","profile_url":""},
+               "private_data":{"persona_state":0,"last_logoff_time":1763500000}}
+            ]}}
+            """)))
+        {
+            var details = SteamWebApiClient.ParsePlayerLinkDetails(links);
+            var anaState = SteamFriendSource.ToPresence(details[0]);
+            Check(details[0].AvatarUrl == "https://avatars.steamstatic.com/000102030405060708090a0b0c0d0e0f10111213_full.jpg"
+                && details[0].ProfileUrl == "https://steamcommunity.com/id/ana_m/" && anaState is { Availability: FriendAvailability.Playing, GameTitle: "Counter-Strike 2" },
+                "Los perfiles de la sesión web de Steam dan foto, perfil y juego");
+            Check(details[1].AvatarUrl!.Contains("fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb") && details[1].ProfileUrl!.EndsWith("/profiles/" + FriendB + "/")
+                && SteamFriendSource.ToPresence(details[1]) is { Availability: FriendAvailability.Offline, LastOnlineUtc: not null },
+                "Sin foto propia se usa la de Steam por defecto y se sabe cuándo estuvo en línea");
+        }
         using (var achievements = JsonDocument.Parse("""{"playerstats":{"steamID":"1","gameName":"Game","achievements":[{"apiname":"a","achieved":1},{"apiname":"b","achieved":0},{"apiname":"c","achieved":1}],"success":true}}"""))
             Check(SteamWebApiClient.ParseAchievementCount(achievements) == (2, 3), "Los logros de un amigo se cuentan para compararlos");
         using (var hidden = JsonDocument.Parse("""{"playerstats":{"error":"Profile is not public","success":false}}"""))
