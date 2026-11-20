@@ -316,7 +316,7 @@ internal static partial class Program
 
                 await Task.Delay(100);
 
-                var cards = ((StackPanel)typeof(StartupProfileWindow).GetField("_profiles", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(picker)!).Children.OfType<Button>().Where(button => button.Tag is LocalProfileInfo).ToArray();
+                var cards = ((List<Button>)typeof(StartupProfileWindow).GetField("_cards", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(picker)!).ToArray();
 
                 var method = typeof(StartupProfileWindow).GetMethod("SelectAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
 

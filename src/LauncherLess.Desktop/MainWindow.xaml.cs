@@ -1460,6 +1460,8 @@ public partial class MainWindow : Window
             if (await LeaveRemovedProfileAsync(console: false)) return;
             if (_store.Profiles is null && picker.ProfileChanged && !_exitCancellation.IsCancellationRequested)
                 await ReloadActiveProfileContextAsync();
+            else if (picker.OpenProfileEdited && _profileIconReady && !_exitCancellation.IsCancellationRequested)
+                await LauncherLess.Desktop.Presentation.ProfileAvatarIcon.RefreshAsync(DesktopProfileIcon, _store);
         }
         finally
         {

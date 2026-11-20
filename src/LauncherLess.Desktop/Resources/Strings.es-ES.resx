@@ -4592,7 +4592,24 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="StartupProfileName" xml:space="preserve"><value>Nombre del perfil</value></data>
   <data name="StartupProfileInstruction" xml:space="preserve"><value>Selecciona un perfil para continuar.</value></data>
   <data name="StartupProfileChoose" xml:space="preserve"><value>Seleccionar perfil {0}</value></data>
+  <data name="StartupProfileManage" xml:space="preserve"><value>Gestionar perfiles</value></data>
+  <data name="StartupProfileManageHeading" xml:space="preserve"><value>Gestionar perfiles</value></data>
+  <data name="StartupProfileManageInstruction" xml:space="preserve"><value>Elige un perfil para editarlo o usa la papelera de su lado para eliminarlo.</value></data>
+  <data name="StartupProfileDone" xml:space="preserve"><value>Listo</value></data>
+  <data name="StartupProfileEdit" xml:space="preserve"><value>Editar el perfil {0}</value></data>
+  <data name="StartupProfileDelete" xml:space="preserve"><value>Eliminar el perfil {0}</value></data>
+  <data name="ProfileEditorEditHeading" xml:space="preserve"><value>Editar perfil</value></data>
+  <data name="ProfileEditorNewHeading" xml:space="preserve"><value>Nuevo perfil</value></data>
+  <data name="ProfileEditorPicture" xml:space="preserve"><value>Imagen</value></data>
+  <data name="ProfileEditorChoosePicture" xml:space="preserve"><value>Elegir imagen…</value></data>
+  <data name="ProfileEditorPalette" xml:space="preserve"><value>Paleta de colores</value></data>
+  <data name="ProfileEditorPaletteHint" xml:space="preserve"><value>Los colores del modo escritorio. En Ajustes › Apariencia puedes cambiar cada color y guardar tu propia paleta.</value></data>
   <data name="ProfileEditorPaletteCurrent" xml:space="preserve"><value>Actual</value></data>
+  <data name="ProfileEditorSave" xml:space="preserve"><value>Guardar</value></data>
+  <data name="ProfileEditorCancel" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="ProfileEditorBuiltInAvatar" xml:space="preserve"><value>Avatar {0}</value></data>
+  <data name="ProfileDeleteHeading" xml:space="preserve"><value>¿Eliminar a {0}?</value></data>
+  <data name="ProfileDeleteDetails" xml:space="preserve"><value>Se eliminarán su biblioteca, sus conexiones de tiendas, sus suscripciones y todos sus ajustes. Los juegos instalados seguirán en el PC.</value></data>
   <data name="DesktopPaletteChosen" xml:space="preserve"><value>Elegida</value></data>
   <data name="DesktopPaletteHeading" xml:space="preserve"><value>Paleta de colores</value></data>
   <data name="DesktopPaletteHint" xml:space="preserve"><value>Elige una paleta o cambia cualquiera de sus colores abajo y guárdala como tuya.</value></data>

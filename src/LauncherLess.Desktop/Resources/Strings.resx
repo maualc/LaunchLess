@@ -4592,7 +4592,24 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="StartupProfileName" xml:space="preserve"><value>Profile name</value></data>
   <data name="StartupProfileInstruction" xml:space="preserve"><value>Choose a profile to continue.</value></data>
   <data name="StartupProfileChoose" xml:space="preserve"><value>Select profile {0}</value></data>
+  <data name="StartupProfileManage" xml:space="preserve"><value>Manage profiles</value></data>
+  <data name="StartupProfileManageHeading" xml:space="preserve"><value>Manage profiles</value></data>
+  <data name="StartupProfileManageInstruction" xml:space="preserve"><value>Choose a profile to edit it, or use the bin beside it to delete it.</value></data>
+  <data name="StartupProfileDone" xml:space="preserve"><value>Done</value></data>
+  <data name="StartupProfileEdit" xml:space="preserve"><value>Edit profile {0}</value></data>
+  <data name="StartupProfileDelete" xml:space="preserve"><value>Delete profile {0}</value></data>
+  <data name="ProfileEditorEditHeading" xml:space="preserve"><value>Edit profile</value></data>
+  <data name="ProfileEditorNewHeading" xml:space="preserve"><value>New profile</value></data>
+  <data name="ProfileEditorPicture" xml:space="preserve"><value>Picture</value></data>
+  <data name="ProfileEditorChoosePicture" xml:space="preserve"><value>Choose an image…</value></data>
+  <data name="ProfileEditorPalette" xml:space="preserve"><value>Colour palette</value></data>
+  <data name="ProfileEditorPaletteHint" xml:space="preserve"><value>The colours of desktop mode. You can change each colour and save your own palette in Settings › Appearance.</value></data>
   <data name="ProfileEditorPaletteCurrent" xml:space="preserve"><value>Current</value></data>
+  <data name="ProfileEditorSave" xml:space="preserve"><value>Save</value></data>
+  <data name="ProfileEditorCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="ProfileEditorBuiltInAvatar" xml:space="preserve"><value>Avatar {0}</value></data>
+  <data name="ProfileDeleteHeading" xml:space="preserve"><value>Delete {0}?</value></data>
+  <data name="ProfileDeleteDetails" xml:space="preserve"><value>Its library, store connections, subscriptions and all its settings will be deleted. Installed games stay on the PC.</value></data>
   <data name="DesktopPaletteChosen" xml:space="preserve"><value>Chosen</value></data>
   <data name="DesktopPaletteHeading" xml:space="preserve"><value>Colour palette</value></data>
   <data name="DesktopPaletteHint" xml:space="preserve"><value>Choose a palette, or change any of its colours below and save it as your own.</value></data>

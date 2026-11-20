@@ -33,6 +33,7 @@ internal static partial class Program
         if (args.Contains("--console-screenshots")) return RunControllerHomeFocusChecks(screenshotsOnly: true);
         if (args.Contains("--console-home-tiles")) return RunConsoleHomeTileChecks();
         if (args.Contains("--console-captures")) return RunConsoleCaptureChecks();
+        if (args.Contains("--profile-picker")) return RunProfilePickerChecks();
         if (args.Contains("--console-input")) return RunConsoleInputChecks();
         if (args.Contains("--console-capture-video")) return RunConsoleCaptureVideoChecks();
         if (args.Contains("--news-catalog")) { try { RunNewsCatalogChecks(); Console.WriteLine($"PASS: {_checks} comprobaciones del catálogo de noticias."); return 0; } catch (Exception error) { Console.Error.WriteLine(error); return 1; } }

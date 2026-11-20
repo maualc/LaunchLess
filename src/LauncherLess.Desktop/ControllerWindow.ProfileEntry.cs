@@ -26,8 +26,8 @@ public sealed partial class ControllerWindow
 
     /// <summary>Opens the session of another profile (its own library, connections and settings) in place of this one.</summary>
     internal Func<string, Task>? SwitchProfileSessionAsync { get; set; }
-    private static readonly string[] ConsoleAvatarStyles = ["pixel-art", "lorelei", "notionists"];
-    private static readonly string[] ConsoleAvatarSeeds = ["orbit", "nova", "comet", "luna", "atlas", "vega"];
+    internal static readonly string[] ConsoleAvatarStyles = ["pixel-art", "lorelei", "notionists"];
+    internal static readonly string[] ConsoleAvatarSeeds = ["orbit", "nova", "comet", "luna", "atlas", "vega"];
 
     private void AddConsoleProfileActions(Grid overlay)
     {
@@ -201,7 +201,7 @@ public sealed partial class ControllerWindow
     private XboxGamerpicCatalog? _xboxGamerpicCatalog;
 
     // The GIF itself when the file is a GIF with several frames within the size limit; otherwise null and the first frame is used.
-    private static string? AnimatedAvatarFile(string path)
+    internal static string? AnimatedAvatarFile(string path)
     {
         try
         {
@@ -455,58 +455,11 @@ public sealed partial class ControllerWindow
         return () => selected is null ? null : new ConsoleAvatarChoice(selected, selectedAnimated);
     }
 
-    private async Task SaveAnimatedConsoleAvatarAsync(LocalProfileInfo profile, string name, string gifFile)
-    {
-        var relative = LocalProfileAvatarStorage.AnimatedRelativePathFor(profile.Id);
-        var target = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile with { AvatarPath = relative }, createPath: true);
-        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        var temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        var previous = File.Exists(target) ? await File.ReadAllBytesAsync(target) : null;
-        try
-        {
-            File.Copy(gifFile, temporary, overwrite: true);
-            File.Move(temporary, target, overwrite: true);
-            await _store.UpdateLocalProfileIdentityAsync(profile.Id, name, relative);
-            LocalProfileAvatarStorage.DeleteOtherFormat(_store.AppDataRoot, profile, relative);
-        }
-        catch
-        {
-            if (previous is not null) await File.WriteAllBytesAsync(target, previous);
-            else if (File.Exists(target)) File.Delete(target);
-            throw;
-        }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
-    }
-
     private async Task SaveConsoleProfileIdentityAsync(LocalProfileInfo profile, string name, ConsoleAvatarChoice? choice)
     {
         if (choice is null) { await _store.UpdateLocalProfileIdentityAsync(profile.Id, name, null); return; }
-        if (choice.AnimatedFile is { } animatedFile) { await SaveAnimatedConsoleAvatarAsync(profile, name, animatedFile); return; }
-        var image = choice.Image;
-        var side = Math.Min(image.PixelWidth, image.PixelHeight);
-        var cropped = new CroppedBitmap(image, new Int32Rect((image.PixelWidth - side) / 2, (image.PixelHeight - side) / 2, side, side));
-        var normalized = new TransformedBitmap(cropped, new ScaleTransform(256d / side, 256d / side));
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(normalized));
-        var relative = LocalProfileAvatarStorage.RelativePathFor(profile.Id);
-        var target = LocalProfileAvatarStorage.GetFullPath(_store.AppDataRoot, profile with { AvatarPath = relative }, createPath: true);
-        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        var temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        var previous = File.Exists(target) ? await File.ReadAllBytesAsync(target) : null;
-        try
-        {
-            using (var output = File.Create(temporary)) encoder.Save(output);
-            File.Move(temporary, target, overwrite: true);
-            await _store.UpdateLocalProfileIdentityAsync(profile.Id, name, relative);
-            LocalProfileAvatarStorage.DeleteOtherFormat(_store.AppDataRoot, profile, relative);
-        }
-        catch
-        {
-            if (previous is not null) await File.WriteAllBytesAsync(target, previous);
-            else if (File.Exists(target)) File.Delete(target);
-            throw;
-        }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        if (choice.AnimatedFile is { } animatedFile) { await LocalProfileAvatarWriter.SaveAnimatedAsync(_store, profile, name, animatedFile); return; }
+        await LocalProfileAvatarWriter.SaveStillAsync(_store, profile, name, choice.Image);
     }
 
     // Leaves only the background of the selector, for a profile that was already chosen.
