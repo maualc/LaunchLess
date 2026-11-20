@@ -1,6 +1,9 @@
 using LauncherLess.Desktop.Models;
 using LauncherLess.Desktop.Services;
 using LauncherLess.Desktop.Services.AccountLibraries;
+using LauncherLess.Desktop.Services.Media;
+using LauncherLess.Desktop.Services.Metadata;
+using System.Net.Http.Headers;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -18,7 +21,55 @@ internal static partial class Program
         await CheckUbisoftAccountClientAsync();
         await CheckBattleNetAccountClientAsync();
         await CheckStoreLibraryImportAsync();
+        await CheckBattleNetArtworkAsync();
         CheckBattleNetLogo();
+    }
+
+    private static async Task CheckBattleNetArtworkAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.Store.ApplyAccountLibraryAsync(new("BattleNet", "test-account", "Test", [
+            new("bnet:D3", "Diablo III", "battlenet://D3"),
+            new("bnet-title:999", "New PC Game", "battlenet://")
+        ]));
+        var games = await library.Store.GetGamesAsync("", "all", "Todas las colecciones");
+        var diablo = games.Single(game => game.Title == "Diablo III");
+        var newGame = games.Single(game => game.Title == "New PC Game");
+        Check(diablo.Copies.Single().CoverUrl is null && diablo.ArtworkSource is not null
+            && diablo.HeroArtworkSource is not null && diablo.LogoSource is not null,
+            "Battle.net muestra recursos en copias sin imágenes guardadas");
+        Check((diablo with { CoverPath = "custom-cover.png" }).ArtworkSource == "custom-cover.png"
+            && BattleNetCatalog.Products.All(product => BattleNetArtwork.Find(product.ExternalId) is not null)
+            && BattleNetArtwork.Find("bnet:AUKS")?.Cover != BattleNetArtwork.Find("bnet:PNTA")?.Cover,
+            "Battle.net respeta la carátula personalizada y distingue las ediciones");
+
+        var image = Path.Combine(library.Root, "capture.png");
+        await WritePngAsync(image);
+        var bytes = await File.ReadAllBytesAsync(image);
+        var policy = new MediaPolicyService(library.Store);
+        await using var jobs = new MediaWorkQueue(policy);
+        using var steamHttp = new HttpClient(new FakeHandler((_, _) => Json("""
+            {"123":{"success":true,"data":{"screenshots":[{"id":0,"path_full":"https://shared.akamai.steamstatic.com/game.png"}]}}}
+            """)));
+        using var gallery = new MediaGalleryService(library.Store, policy, jobs,
+            new SteamStoreScreenshotProvider(steamHttp), new IgdbMetadataProvider(new IgdbCredentialStore(library.Store)),
+            null, (title, _) => Task.FromResult<uint?>(title == "New PC Game" ? 123u : null),
+            () => new FakeHandler((request, _) => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                RequestMessage = request,
+                Content = new ByteArrayContent(bytes) { Headers = { ContentType = new MediaTypeHeaderValue("image/png") } }
+            }));
+        var official = await gallery.LoadAsync(diablo, diablo.Copies.Single(), MediaRequestTrigger.Selection);
+        Check(official.Entries.Count > 0 && official.Entries.All(entry => entry.Link.Provider == "BattleNet"
+            && entry.Link.GameCopyId == diablo.Copies.Single().Id && File.Exists(entry.Asset.LocalPath)),
+            "La galería guarda medios de Battle.net tras una búsqueda de Steam sin coincidencias");
+        var steam = await gallery.LoadAsync(newGame, newGame.Copies.Single(), MediaRequestTrigger.Selection);
+        var reloaded = (await library.Store.GetGamesAsync("", "all", "Todas las colecciones")).Single(game => game.Id == newGame.Id);
+        Check(steam.Entries.Single().Link.Provider == "Steam" && reloaded.MediaSteamAppId == "123"
+            && reloaded.ArtworkSource?.Contains("/123/", StringComparison.Ordinal) == true
+            && reloaded.Copies.Single().Store == "BattleNet",
+            "Una coincidencia exacta en Steam sirve para la galería y la carátula de la copia de Battle.net");
     }
 
     private static void CheckBattleNetCatalog()

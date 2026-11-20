@@ -463,6 +463,17 @@ public sealed partial class LibraryStore
     private static async Task<(string Product, long Revision)> ReadMediaSourceAsync(SqliteConnection connection, SqliteTransaction tx,
         long gameId, long? copyId, string provider, CancellationToken ct)
     {
+        if (provider == BattleNetScreenshotProvider.ProviderName)
+        {
+            var battleNetProduct = await ScalarAsync(connection, tx, """
+                SELECT ExternalId FROM GameCopies
+                WHERE GameId=$game AND Id=$copy AND Store='BattleNet' AND IsRetired=0;
+                """, ct, ("$game", gameId), ("$copy", (object?)copyId ?? DBNull.Value)) as string;
+            if (battleNetProduct is null)
+                throw new InvalidOperationException("No existe una copia de Battle.net confirmada para este juego.");
+            return (battleNetProduct, 0);
+        }
+
         await using var command = connection.CreateCommand();
         command.Transaction = tx;
         command.CommandText = provider == "IGDB"

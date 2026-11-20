@@ -181,6 +181,7 @@ public partial class MainWindow
             var online = await service.LoadAsync(game, copy, MediaRequestTrigger.Selection, cancellationToken);
             if (!IsCurrentGallerySelection(game.Id, cancellationToken)) return;
             await RenderDesktopGalleryAsync(game.Id, online, cancellationToken);
+            await RefreshBattleNetSteamArtworkAsync(game, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception)
@@ -282,6 +283,7 @@ public partial class MainWindow
             var result = await service.LoadAsync(game, _viewModel.SelectedGameCopy, MediaRequestTrigger.Manual, cancellation);
             if (!IsCurrentGallerySelection(game.Id, cancellation)) return;
             await RenderDesktopGalleryAsync(game.Id, result, cancellation);
+            await RefreshBattleNetSteamArtworkAsync(game, cancellation);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception)
@@ -295,6 +297,16 @@ public partial class MainWindow
             if (CurrentMediaGallerySearchButton is { } restoreSearchButton) restoreSearchButton.IsEnabled = true;
             if (CurrentMediaGalleryAddFilesButton is { } restoreAddButton) restoreAddButton.IsEnabled = true;
         }
+    }
+
+    private async Task RefreshBattleNetSteamArtworkAsync(Game game, CancellationToken cancellationToken)
+    {
+        if (game.MediaSteamAppId is not null || game.HasSteamCopy
+            || !game.Copies.Any(copy => copy.Store == "BattleNet")
+            || !IsCurrentGallerySelection(game.Id, cancellationToken)) return;
+        var sources = await _store.GetMediaSourcesAsync(game.Id, cancellationToken);
+        if (sources.Any(source => source.Provider == "Steam") && IsCurrentGallerySelection(game.Id, cancellationToken))
+            await _viewModel.RefreshAsync(_exitCancellation.Token, preserveGallery: true);
     }
 
     private async void MediaGalleryAddFiles_Click(object sender, RoutedEventArgs e)

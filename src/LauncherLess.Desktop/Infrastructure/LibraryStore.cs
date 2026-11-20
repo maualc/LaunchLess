@@ -99,9 +99,10 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                              FROM ProfileCollections c JOIN ProfileGameCollections gc
                                ON gc.ProfileId=c.ProfileId AND gc.CollectionId=c.Id
                              WHERE gc.GameId = g.Id AND c.ProfileId=$profile), '')
-                   ,g.StableId
+                   ,g.StableId, mediaSteam.ExternalProductId
             FROM Games g
             LEFT JOIN ProfileGameState personal ON personal.GameId=g.Id AND personal.ProfileId=$profile
+            LEFT JOIN MediaSourceBindings mediaSteam ON mediaSteam.GameId=g.Id AND mediaSteam.Provider='Steam'
             WHERE ($filter = 'includingHidden' OR ($filter = 'hidden' AND COALESCE(personal.IsHidden,g.IsHidden) = 1) OR ($filter <> 'hidden' AND COALESCE(personal.IsHidden,g.IsHidden) = 0))
               AND (NOT EXISTS (SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id) OR EXISTS (SELECT 1 FROM GameCopies c WHERE c.GameId=g.Id AND c.IsRetired=0))
               AND ($filter <> 'favorites' OR COALESCE(personal.IsFavorite,g.IsFavorite) = 1)
@@ -1196,8 +1197,9 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                ) AS recent) AS LastPlayed,
                COALESCE((SELECT group_concat(c.Name, ', ') FROM ProfileCollections c
                          JOIN ProfileGameCollections gc ON gc.ProfileId=c.ProfileId AND gc.CollectionId = c.Id
-                         WHERE gc.GameId = g.Id AND c.ProfileId=$profile), ''), g.StableId
+                         WHERE gc.GameId = g.Id AND c.ProfileId=$profile), ''), g.StableId, mediaSteam.ExternalProductId
         FROM Games g LEFT JOIN ProfileGameState personal ON personal.GameId=g.Id AND personal.ProfileId=$profile
+        LEFT JOIN MediaSourceBindings mediaSteam ON mediaSteam.GameId=g.Id AND mediaSteam.Provider='Steam'
         """;
 
     private static Task<IReadOnlyList<ActivityBar>> GetActivityAsync(SqliteConnection connection, CancellationToken cancellationToken) =>
@@ -1217,7 +1219,11 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                     reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
                     reader.GetString(4), reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6),
                     reader.GetString(7), reader.GetInt64(8) == 1, reader.GetInt64(9) == 1,
-                    reader.GetInt64(10), lastPlayed, reader.GetString(12)) { StableId = reader.IsDBNull(13) ? null : reader.GetString(13) });
+                    reader.GetInt64(10), lastPlayed, reader.GetString(12))
+                {
+                    StableId = reader.IsDBNull(13) ? null : reader.GetString(13),
+                    MediaSteamAppId = reader.IsDBNull(14) ? null : reader.GetString(14)
+                });
             }
         }
 
@@ -1326,6 +1332,8 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                 AvailableCopies = copiesByGame[game.Id].Where(copy => !copy.IsRetired).Select(copy => copy.Store == "Steam"
                     ? copy with { InstallState = steamInstalled.ContainsKey(copy.ExternalId) ? "Installed" : "NotInstalled", WorkingDirectory = steamInstalled.GetValueOrDefault(copy.ExternalId) ?? "" }
                     : copy).ToArray(),
+                MediaSteamAppId = copiesByGame[game.Id].Any(copy => copy is { Store: "BattleNet", IsRetired: false })
+                    ? game.MediaSteamAppId : null,
                 MetadataCoverPath = images.GetValueOrDefault(MetadataImageRole.Cover),
                 MetadataBackgroundPath = images.GetValueOrDefault(MetadataImageRole.Background),
                 MetadataIconPath = images.GetValueOrDefault(MetadataImageRole.Icon),

@@ -32,30 +32,32 @@ public sealed record Game(
     public string? MediaSteamAppId { get; init; }
     public string? LogoSource => MetadataLogoPath is { } metadataLogo && File.Exists(metadataLogo)
         ? metadataLogo
-        : GameArtworkResolver.SteamLibraryLogo(SteamAppId) ?? GameArtworkResolver.ForSteamApp(SteamAppId, "logo.png");
+        : GameArtworkResolver.SteamLibraryLogo(SteamAppId) ?? GameArtworkResolver.ForSteamApp(SteamAppId, "logo.png")
+            ?? SourceCopies.Select(GameArtworkResolver.BattleNetLogo).FirstOrDefault(path => path is not null);
 
     private string? SteamAppId => SourceCopies.FirstOrDefault(copy => copy.Store == "Steam")?.ExternalId ?? MediaSteamAppId;
 
     public string? IconSource => CoverPath ?? MetadataIconPath
         ?? SourceCopies.Select(copy => copy.IconUrl).FirstOrDefault(icon => !string.IsNullOrWhiteSpace(icon))
-        ?? MetadataCoverPath ?? SourceCopies.Select(GameArtworkResolver.EpicCover).FirstOrDefault(path=>path is not null);
+        ?? MetadataCoverPath ?? SourceCopies.Select(GameArtworkResolver.StoreCover).FirstOrDefault(path => path is not null);
 
     public string? ArtworkSource => CoverPath ?? MetadataCoverPath
-        ?? SourceCopies.Select(GameArtworkResolver.EpicCover).FirstOrDefault(path => path is not null)
+        ?? SourceCopies.Select(GameArtworkResolver.StoreCover).FirstOrDefault(path => path is not null)
         ?? GameArtworkResolver.ForSteamApp(SteamAppId, "library_600x900.jpg");
 
     public bool IsEpicArtwork => CoverPath is null && MetadataCoverPath is null
-        && SourceCopies.FirstOrDefault(copy => GameArtworkResolver.EpicCover(copy) is not null)?.Store == "Epic";
+        && SourceCopies.FirstOrDefault(copy => GameArtworkResolver.StoreCover(copy) is not null)?.Store == "Epic";
 
     // An official promotional picture stored for the game (Console fills it in). It is the game's background when no dedicated
     // hero art exists: a game with a Steam identity keeps the hero Steam made for it.
     public string? PromotionalBackgroundPath { get; init; }
 
-    public bool BackgroundFollowsPromotionalPictures => SteamAppId is null;
+    public bool BackgroundFollowsPromotionalPictures => SteamAppId is null
+        && !SourceCopies.Any(copy => copy.Store == "BattleNet" && GameArtworkResolver.StoreBackground(copy) is not null);
 
     public IEnumerable<string> HeroArtworkCandidates => new string?[] { MetadataBackgroundPath }
         .Concat(BackgroundFollowsPromotionalPictures ? new string?[] { PromotionalBackgroundPath } : [])
-        .Concat(SourceCopies.Select(GameArtworkResolver.EpicBackground))
+        .Concat(SourceCopies.Select(GameArtworkResolver.StoreBackground))
         .Append(GameArtworkResolver.SteamLibraryHero(SteamAppId))
         .Append(GameArtworkResolver.ForSteamApp(SteamAppId, "library_hero.jpg"))
         .Where(path => !string.IsNullOrWhiteSpace(path))

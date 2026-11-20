@@ -1,5 +1,6 @@
 ﻿using LauncherLess.Desktop.Infrastructure;
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Services.AccountLibraries;
 using LauncherLess.Desktop.Services.Metadata;
 using System.Net.Http;
 
@@ -82,6 +83,7 @@ public sealed class MediaGalleryService : IDisposable
     private readonly SteamStoreScreenshotProvider _steam;
     private readonly IgdbMetadataProvider _igdb;
     private readonly Lazy<EpicStoreScreenshotProvider> _epic;
+    private readonly BattleNetScreenshotProvider _battleNet = new();
     private readonly IGameMediaProvider _igdbVideos;
     private readonly Func<string, CancellationToken, Task<uint?>>? _steamTitleSearch;
     private readonly Func<HttpMessageHandler>? _downloadHandler;
@@ -120,7 +122,7 @@ public sealed class MediaGalleryService : IDisposable
 
     // The sources whose official images belong in the Console home strip; manual and personal files do not.
     public static bool IsPromotionalProvider(string provider) =>
-        provider is "Steam" or "IGDB" or EpicStoreScreenshotProvider.ProviderName;
+        provider is "Steam" or "IGDB" or EpicStoreScreenshotProvider.ProviderName or BattleNetScreenshotProvider.ProviderName;
 
     public async Task<IReadOnlyList<MediaCandidate>> GetIgdbTrailerCandidatesAsync(long gameId, long? copyId,
         MediaRequestTrigger trigger, CancellationToken cancellationToken = default)
@@ -174,6 +176,8 @@ public sealed class MediaGalleryService : IDisposable
             catch (Exception) { providerFailed = true; }
         }
 
+        var battleNetCopy = selectedCopy ?? game.SourceCopies.FirstOrDefault(copy =>
+            copy is { Store: "BattleNet", IsRetired: false } && BattleNetArtwork.Find(copy.ExternalId)?.Screenshots.Count > 0);
         if (candidates.Count == 0 && selectedCopy?.Store != "Steam")
         {
             try
@@ -183,7 +187,9 @@ public sealed class MediaGalleryService : IDisposable
                 var sources = await _catalog.GetSourcesAsync(game.Id, cancellationToken);
                 if (!sources.Any(source => source.Provider == "Steam"))
                 {
-                    var appId = await FindSteamAppIdByTitleAsync(game.Title, cancellationToken);
+                    var title = battleNetCopy is { Store: "BattleNet", IsRetired: false }
+                        && !string.IsNullOrWhiteSpace(battleNetCopy.SourceTitle) ? battleNetCopy.SourceTitle : game.Title;
+                    var appId = await FindSteamAppIdByTitleAsync(title, cancellationToken);
                     if (appId is not null)
                         await _store.SetMediaSourceAsync(game.Id, "Steam", appId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), cancellationToken, exactSteamTitleMatch: true);
                 }
@@ -194,7 +200,24 @@ public sealed class MediaGalleryService : IDisposable
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (MediaPolicyDeniedException) { throw; }
-            catch (InvalidOperationException) when (includeEpicStore) { } // not a Steam game: the Epic step below decides, this is no failure
+            catch (InvalidOperationException) when (includeEpicStore || battleNetCopy?.Store == "BattleNet") { }
+            catch (Exception) { providerFailed = true; }
+        }
+
+        if (candidates.Count == 0 && battleNetCopy is { Store: "BattleNet", IsRetired: false } && BattleNetArtwork.Find(battleNetCopy.ExternalId)?.Screenshots.Count > 0)
+        {
+            try
+            {
+                context = await _catalog.CaptureQueryAsync(game.Id, battleNetCopy.Id, BattleNetScreenshotProvider.ProviderName, cancellationToken);
+                hadConfirmedSource = true;
+                provider = _battleNet;
+                candidates = await _catalog.FindCandidatesAsync(context, provider, GameMediaKind.PromotionalScreenshot, trigger, cancellationToken);
+            }
+            catch (MediaPolicyDeniedException)
+            {
+                return new MediaGalleryLoadResult(existing, existing.Count > 0 ? MediaGalleryLoadState.Ready : MediaGalleryLoadState.NetworkRestricted);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception) { providerFailed = true; }
         }
 
@@ -307,6 +330,8 @@ public sealed class MediaGalleryService : IDisposable
                     && uri.Port == 443 && uri.IdnHost.Equals("images.igdb.com", StringComparison.OrdinalIgnoreCase)),
             EpicStoreScreenshotProvider => Transfer(EpicStoreScreenshotProvider.ProviderName,
                 EpicStoreScreenshotProvider.ApprovedImageHosts, EpicStoreScreenshotProvider.IsApprovedImageUri),
+            BattleNetScreenshotProvider => Transfer(BattleNetScreenshotProvider.ProviderName,
+                BattleNetScreenshotProvider.ImageHosts, BattleNetScreenshotProvider.IsApprovedImageUri),
             _ => throw new InvalidOperationException("No hay un servicio de descarga para el proveedor de la galería.")
         };
 
