@@ -170,7 +170,9 @@ internal static partial class Program
             // (the screen puts the focus on the chosen background once it is laid out)
             await Task.Delay(400);
             Check(Tagged("profile-look-background:theme-dots") is not null && Tagged("profile-look-background:wallpaper-obsidian") is not null
-                && Tagged("profile-look-save") is null, "Más fondos muestra todos los fondos en su propia pantalla");
+                && Tagged("profile-look-save") is null && Tagged("profile-look-background:wallpaper-kanagawa") is null
+                && Tagged("profile-look-background:blue-waves") is null && Tagged("profile-look-background:solid") is null,
+                "Más fondos muestra solo los fondos que no están en la apariencia del perfil");
             TextBlock? Name(string tag) => Tagged(tag) is { } card ? ControllerDescendants(card).OfType<TextBlock>().FirstOrDefault(text => Equals(text.Tag, "profile-look-background-name")) : null;
             Tagged("profile-look-background:wallpaper-obsidian")!.Focus();
             await Task.Delay(500);
@@ -183,6 +185,11 @@ internal static partial class Program
             await WaitUntilAsync(() => Task.FromResult(Tagged("profile-look-save") is not null), TimeSpan.FromSeconds(10));
             Check(Tagged("profile-look-use-background") is null && Tagged("profile-look-background:theme-dots") is null,
                 "Elegir un fondo en más fondos vuelve a la apariencia del perfil");
+            await Task.Delay(700);
+            Check(ControllerDescendants(window).OfType<TextBlock>().Any(text => Equals(text.Tag, "profile-look-palette-name") && text.Text == "Nord")
+                && ControllerDescendants(window).OfType<StackPanel>().FirstOrDefault(panel => Equals(panel.Tag, "profile-look-palette-strip")) is { Children.Count: 10 } strip
+                && strip.Children.OfType<UIElement>().All(pill => pill.Opacity > .9),
+                "Bajo la vista previa aparecen el nombre y los colores de la paleta");
             await Task.Delay(400);
             Shoot("LL_PROFILE_LOOK_SHOT");
             Tagged("profile-look-save")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));

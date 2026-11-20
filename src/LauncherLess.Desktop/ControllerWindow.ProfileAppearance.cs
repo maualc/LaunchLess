@@ -156,7 +156,11 @@ public sealed partial class ControllerWindow
         var thumbnails = new List<(FrameworkElement Host, ConsoleAmbientBackground? Ambient)>();
         var preview = BuildProfileLookPreview();
         var activePreview = preview;
-        Action<RenderTargetBitmap>? animatePreview = null;
+        Action<RenderTargetBitmap>? animatePreview = null, fadePreview = null;
+        var paletteStrip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 18, 0, 0), Height = 22, Tag = "profile-look-palette-strip" };
+        var paletteName = QuickMenuText("", 24);
+        string? stripTheme = null;
+        var paletteLabels = new Dictionary<string, string>(StringComparer.Ordinal);
         Button? moreTile = null;
         Polygon? moreOutline = null;
         var mainStyles = ConsoleWallpapers.Featured.Select(ConsoleWallpapers.Style).Concat(ProfileLookAnimatedBackgrounds).Append("solid").ToHashSet(StringComparer.Ordinal);
@@ -252,7 +256,15 @@ public sealed partial class ControllerWindow
         Grid.SetColumn(right, 1);
         page.Children.Add(right);
         right.Children.Add(SectionLabel("ProfileLookPreview"));
-        right.Children.Add(PreviewFrame(preview, out _));
+        right.Children.Add(PreviewFrame(preview, out var mainHost));
+        // under the preview, the colours of the palette in view (they come in one after another when it changes) and its name
+        right.Children.Add(paletteStrip);
+        paletteName.Margin = new Thickness(2, 10, 0, 0);
+        paletteName.Tag = "profile-look-palette-name";
+        right.Children.Add(paletteName);
+        foreach (var choice in paletteChoices) paletteLabels[choice.Theme] = choice.Name;
+        fadePreview = before => AnimatePreviewChange(mainHost, before);
+        animatePreview = fadePreview;
 
         // ---- actions ----
         status.TextWrapping = TextWrapping.Wrap;
@@ -445,7 +457,7 @@ public sealed partial class ControllerWindow
             return tile;
         }
 
-        // every background in a row along the top and Home large under it; changing the one in focus slides the new one in
+        // every background in a row along the top and Home large under it; changing the one in focus fades the new one in
         void OpenMoreBackgrounds()
         {
             if (_closed || !lookRoot.IsDescendantOf(panel)) return;
@@ -463,7 +475,7 @@ public sealed partial class ControllerWindow
             heading.Margin = new Thickness(0, 0, 0, 14);
             more.Children.Add(heading);
 
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 4, 40, 4) };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 4), HorizontalAlignment = HorizontalAlignment.Center };
             var strip = new ScrollViewer
             {
                 Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -471,7 +483,8 @@ public sealed partial class ControllerWindow
             };
             Grid.SetRow(strip, 1);
             more.Children.Add(strip);
-            var styles = ConsoleWallpapers.All.Select(ConsoleWallpapers.Style).Concat(ProfileLookThemeBackgrounds).Concat(ProfileLookAnimatedBackgrounds).Append("solid");
+            // only what the look page does not already show: the rest of the pictures and the theme's own backgrounds
+            var styles = ConsoleWallpapers.All.Select(ConsoleWallpapers.Style).Concat(ProfileLookThemeBackgrounds).Where(style => !mainStyles.Contains(style));
             if (localImage is not null) styles = styles.Prepend("local");
             const double stripScale = .8;
             foreach (var style in styles)
@@ -488,6 +501,8 @@ public sealed partial class ControllerWindow
                 tile.Click += (_, _) => Close(focusMore: true);
                 row.Children.Add(tile);
             }
+            // the last card has no neighbour to overlap, so the row is as wide as what it draws and sits in the middle
+            if (row.Children.Count > 0) ((FrameworkElement)row.Children[^1]).Margin = new Thickness(0);
             backgroundTiles.AddRange(stripTiles);
 
             var frame = PreviewFrame(bigPreview, out var host);
@@ -512,7 +527,7 @@ public sealed partial class ControllerWindow
             moreRoot.Child = more;
             panel.Child = moreRoot;
             activePreview = bigPreview;
-            animatePreview = before => AnimatePreviewChange(host, bigPreview.Stage, before);
+            animatePreview = before => AnimatePreviewChange(host, before);
             _profileLookBack = () => Close(focusMore: true);
             RefreshSelection();
             RenderPreview();
@@ -537,7 +552,7 @@ public sealed partial class ControllerWindow
                 });
                 bigPreview.Ambient.Dispose();
                 activePreview = preview;
-                animatePreview = null;
+                animatePreview = fadePreview;
                 previewBackground = null;
                 _profileLookBack = previousBack;
                 panel.Child = lookRoot;
@@ -613,10 +628,42 @@ public sealed partial class ControllerWindow
             var animate = animatePreview;
             var before = animate is null ? null : SnapshotPreview(activePreview.Stage);
             if (activePreview.Show(shown, localImage, MotionEnabled && _accessibilitySettings.AnimateBackground) && before is not null) animate!(before);
+            ShowPaletteStrip(shown.Theme);
+        }
+
+        void ShowPaletteStrip(string theme)
+        {
+            if (theme == stripTheme) return;
+            stripTheme = theme;
+            paletteName.Text = paletteLabels.GetValueOrDefault(theme, "");
+            paletteStrip.Children.Clear();
+            var (surface, accent) = new ProfileLook(theme, "", "", "", false, "").Palettes;
+            var resources = new ResourceDictionary();
+            AppearancePaletteService.Apply(resources, false, surface, accent);
+            var keys = new[] { "CanvasBrush", "SidebarBrush", "SurfaceBrush", "RaisedBrush", "LineBrush", "HoverBrush", "SelectedBrush", "MutedBrush", "TextBrush", "AccentBrush" };
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            for (var index = 0; index < keys.Length; index++)
+            {
+                if (resources[keys[index]] is not Brush brush) continue;
+                var pill = new Border { Width = 40, Height = 20, CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 9, 0), Background = brush };
+                pill.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+                pill.BorderThickness = new Thickness(1);
+                paletteStrip.Children.Add(pill);
+                if (!MotionEnabled) continue;
+                // each colour fades in a moment after the one before it, sliding a little into place
+                var delay = TimeSpan.FromMilliseconds(45 * index);
+                var slide = new TranslateTransform(-8, 0);
+                pill.RenderTransform = slide;
+                pill.Opacity = 0;
+                pill.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)) { BeginTime = delay, EasingFunction = ease });
+                slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-8, 0, TimeSpan.FromMilliseconds(260)) { BeginTime = delay, EasingFunction = ease });
+            }
+            if (MotionEnabled)
+                paletteName.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
         }
     }
 
-    // the picture of Home as it is before it changes, so the new one can slide in over it
+    // the picture of Home as it is before it changes, so it can fade away over the new one
     private RenderTargetBitmap? SnapshotPreview(FrameworkElement stage)
     {
         if (!MotionEnabled || stage.ActualWidth <= 0) return null;
@@ -626,22 +673,15 @@ public sealed partial class ControllerWindow
         return bitmap;
     }
 
-    // the old picture fades away while the new one grows into place from a little to the right
-    private static void AnimatePreviewChange(Grid host, FrameworkElement stage, ImageSource before)
+    // the old picture fades away over the new one
+    private static void AnimatePreviewChange(Grid host, ImageSource before)
     {
-        var ghost = new Image { Source = before, Width = stage.Width, Height = stage.Height, IsHitTestVisible = false };
+        foreach (var old in host.Children.OfType<Image>().Where(image => Equals(image.Tag, "profile-look-preview-ghost")).ToList()) host.Children.Remove(old);
+        var ghost = new Image { Source = before, Stretch = Stretch.Fill, IsHitTestVisible = false, Tag = "profile-look-preview-ghost" };
         host.Children.Add(ghost);
-        var duration = TimeSpan.FromMilliseconds(380);
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var fade = new DoubleAnimation(1, 0, duration) { EasingFunction = ease };
+        var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(320)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
         fade.Completed += (_, _) => host.Children.Remove(ghost);
         ghost.BeginAnimation(UIElement.OpacityProperty, fade);
-        var move = new TranslateTransform(60, 0);
-        var grow = new ScaleTransform(1.04, 1.04, stage.Width / 2, stage.Height / 2);
-        stage.RenderTransform = new TransformGroup { Children = { grow, move } };
-        move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(60, 0, duration) { EasingFunction = ease });
-        grow.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1.04, 1, duration) { EasingFunction = ease });
-        grow.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1.04, 1, duration) { EasingFunction = ease });
     }
 
     private static string SelectedBackground(ProfileLook look) => look.Kind is "solid" or "local" ? look.Kind : look.Style;
