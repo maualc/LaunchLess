@@ -839,7 +839,7 @@ public sealed partial class ControllerWindow
         Grid.SetColumn(right, 1);
         layout.Children.Add(content);
         layout.Children.Add(right);
-        var title = QuickMenuText(LocalizationService.TranslateKey(editing is null ? "QuickAddProfileHeading" : "ConsoleEditProfile"), 30);
+        var title = QuickMenuText(LocalizationService.TranslateKey(editing is null ? "QuickAddProfileHeading" : "ConsoleEditProfileHeading"), 30);
         title.FontWeight = FontWeights.SemiBold;
         title.Margin = new Thickness(0, 0, 0, 18);
         content.Children.Add(title);
@@ -850,6 +850,13 @@ public sealed partial class ControllerWindow
         content.Children.Add(_quickProfileNameInput);
         AddProfileNameKeyboard(content, _quickProfileNameInput);
         var avatarSelection = AddConsoleAvatarPicker(right, editing);
+        // the avatar list grows until the right column is as tall as the name and keyboard column
+        if (right.Children.OfType<ScrollViewer>().FirstOrDefault() is { } avatarList)
+            content.SizeChanged += (_, _) =>
+            {
+                var around = right.ActualHeight - avatarList.ActualHeight;
+                if (content.ActualHeight > 0 && around >= 0) avatarList.Height = Math.Max(220, content.ActualHeight - around);
+            };
         var status = QuickMenuText("", 16);
         status.TextWrapping = TextWrapping.Wrap;
         status.Margin = new Thickness(0, 0, 0, 10);

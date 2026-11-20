@@ -251,6 +251,8 @@ public sealed partial class ControllerWindow
         _storeLogos?.Dispose();
         _steamAvatarCatalog?.Dispose();
         _steamAvatarCatalog = null;
+        _xboxGamerpicCatalog?.Dispose();
+        _xboxGamerpicCatalog = null;
         _steamGameNews?.Dispose();
         _steamGameNews = null;
     }

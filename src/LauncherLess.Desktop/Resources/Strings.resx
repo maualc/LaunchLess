@@ -4614,6 +4614,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ControllerLibraryGameVisibilityTitle" xml:space="preserve"><value>Games to show</value></data>
   <data name="ControllerLibraryGameVisibilityDescription" xml:space="preserve"><value>Choose whether Home and Library show all games or only games compatible with a controller.</value></data>
   <data name="ConsoleEditProfile" xml:space="preserve"><value>Edit profile · F2</value></data>
+  <data name="ConsoleEditProfileHeading" xml:space="preserve"><value>Edit profile</value></data>
   <data name="ConsoleDeleteProfile" xml:space="preserve"><value>Remove profile · Del</value></data>
   <data name="ConsoleDeleteProfileMessage" xml:space="preserve"><value>Remove this local profile? Its library, connections, subscriptions, and settings will be removed. Installed games will stay on this PC.</value></data>
   <data name="ConsoleChooseAvatar" xml:space="preserve"><value>Choose your avatar</value></data>
@@ -4826,10 +4827,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="T_b8fcf328dee32ddfc53f" xml:space="preserve"><value>Theme gradient</value></data>
   <data name="T_420b2efd71903ad396c9" xml:space="preserve"><value>Theme dots</value></data>
   <data name="T_10bf7315131cabd14624" xml:space="preserve"><value>Theme grid</value></data>
-  <data name="ConsoleSteamAvatars" xml:space="preserve"><value>Avatars from your Steam games</value></data>
-  <data name="ConsoleSteamAvatarsLoading" xml:space="preserve"><value>Looking for avatars on Steam…</value></data>
   <data name="ConsoleSteamAvatarsDownloading" xml:space="preserve"><value>Downloading the avatar…</value></data>
-  <data name="ConsoleSteamAvatarsNone" xml:space="preserve"><value>Steam has no avatars on sale for the games of your library.</value></data>
   <data name="ConsoleSteamAvatarsOffline" xml:space="preserve"><value>Image downloads are turned off in the Media settings.</value></data>
   <data name="ConsoleSteamAvatarsFailed" xml:space="preserve"><value>That avatar could not be downloaded. Try another one.</value></data>
   <data name="SurpriseWheelName" xml:space="preserve"><value>Game wheel</value></data>

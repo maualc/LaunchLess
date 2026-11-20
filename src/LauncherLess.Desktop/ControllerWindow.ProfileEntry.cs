@@ -198,6 +198,7 @@ public sealed partial class ControllerWindow
 
     private const long AnimatedAvatarLimitBytes = 8L * 1024 * 1024;
     private SteamCommunityItemCatalog? _steamAvatarCatalog;
+    private XboxGamerpicCatalog? _xboxGamerpicCatalog;
 
     // The GIF itself when the file is a GIF with several frames within the size limit; otherwise null and the first frame is used.
     private static string? AnimatedAvatarFile(string path)
@@ -331,41 +332,71 @@ public sealed partial class ControllerWindow
             var still = Decode(await catalog.DownloadAsync(worn, animated: false)) ?? Decode(moving) ?? picture;
             if (still is not null && Alive()) Show(still, moving);
         });
-        // the avatars Steam sells with points for the games of the library, under the presets (the one the account wears is the second tile)
-        var steamGrid = new UniformGrid { Columns = 6 };
-        var steamStatus = QuickMenuText("", 16);
-        steamStatus.TextWrapping = TextWrapping.Wrap;
+        // right after the presets in the same grid, with no button to press: the Xbox gamer pictures, then the avatars Steam sells with
+        // points for the games of the library (the one the account wears is already the second tile). A tile downloads its picture when
+        // it scrolls into view.
+        var onlineStatus = QuickMenuText("", 16);
+        onlineStatus.TextWrapping = TextWrapping.Wrap;
         var list = new StackPanel();
         list.Children.Add(choices);
-        list.Children.Add(steamGrid);
-        var scroll = new ScrollViewer { Content = list, MaxHeight = Math.Clamp(Height * .32, 150, 280),
+        // a first height; the dialog then matches it to the name and keyboard column beside it
+        var scroll = new ScrollViewer { Content = list, Height = Math.Clamp(Height * .40, 220, 720),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         content.Children.Add(scroll);
-        Button? steamButton = null;
-        steamButton = RawButton(LocalizationService.TranslateKey("ConsoleSteamAvatars"), () =>
-        {
-            if (steamButton is { } target) _ = Safe(() => LoadSteamAvatarsAsync(target));
-        });
-        steamButton.Tag = "console-steam-avatars";
-        steamButton.MinHeight = 54; steamButton.Margin = new Thickness(4, 8, 4, 0);
-        steamButton.SetResourceReference(StyleProperty, "ConsoleQuickMenuButton");
-        content.Children.Add(steamButton);
-        content.Children.Add(steamStatus);
+        content.Children.Add(onlineStatus);
         content.Children.Add(ownStatus);
 
-        async Task LoadSteamAvatarsAsync(Button button)
+        var waiting = new List<(System.Windows.Shapes.Ellipse Face, Func<Task<string?>> Preview)>();
+        // the tiles inside the visible part of the list (and a screen above and below it) get their picture
+        void LoadVisible()
         {
-            button.IsEnabled = false;
-            var images = _mediaPolicySettings.Images;
-            if (images.NetworkMode == LauncherLess.Desktop.Services.Media.MediaNetworkMode.Off || !images.AllowPersistentDownloads)
+            if (_closed || waiting.Count == 0 || scroll.ViewportHeight <= 0) return;
+            for (var index = waiting.Count - 1; index >= 0; index--)
             {
-                steamStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsOffline");
-                button.IsEnabled = true;
-                return;
+                var (face, preview) = waiting[index];
+                double top;
+                try { top = face.TranslatePoint(new Point(0, 0), scroll).Y; }
+                catch (InvalidOperationException) { continue; }
+                if (top + face.ActualHeight < -scroll.ViewportHeight || top > scroll.ViewportHeight * 2) continue;
+                waiting.RemoveAt(index);
+                _ = Safe(async () =>
+                {
+                    var file = await preview();
+                    if (file is null || _closed) return;
+                    if (AnimatedAvatar.CreateBrush(file, 128, animate: false) is { } brush) face.Fill = brush;
+                });
             }
-            steamStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsLoading");
+        }
+        scroll.ScrollChanged += (_, _) => LoadVisible();
+        Button OnlineTile(string label, Func<Task<string?>> preview, Func<Button, Task> choose)
+        {
+            var tile = RawButton(label, () => { });
+            tile.Tag = "console-avatar-choice";
+            tile.MinHeight = 76; tile.Margin = new Thickness(4); tile.Padding = new Thickness(6);
+            tile.SetResourceReference(StyleProperty, "ConsoleQuickMenuButton");
+            var face = new System.Windows.Shapes.Ellipse { Tag = "console-profile-avatar", Width = 64, Height = 64 };
+            face.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "RaisedBrush");
+            tile.Content = face;
+            tile.Click += (_, _) => _ = Safe(() => choose(tile));
+            choices.Children.Add(tile);
+            waiting.Add((face, preview));
+            return tile;
+        }
+
+        var downloads = _mediaPolicySettings.Images;
+        if (downloads.NetworkMode == LauncherLess.Desktop.Services.Media.MediaNetworkMode.Off || !downloads.AllowPersistentDownloads)
+            onlineStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsOffline");
+        else
+        {
+            var xbox = _xboxGamerpicCatalog ??= new XboxGamerpicCatalog(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
+            foreach (var id in XboxGamerpicCatalog.Ids)
+                OnlineTile("Xbox " + id, () => xbox.DownloadAsync(id, large: false), tile => ChooseXboxGamerpicAsync(xbox, id, tile));
+            _ = Safe(LoadSteamAvatarsAsync);
+        }
+
+        async Task LoadSteamAvatarsAsync()
+        {
             var catalog = _steamAvatarCatalog ??= new SteamCommunityItemCatalog(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
-            var language = LocalizationService.SteamLanguage;
             var items = new List<SteamAvatarItem>();
             try
             {
@@ -374,52 +405,51 @@ public sealed partial class ControllerWindow
                         .Select(copy => uint.Parse(copy.ExternalId)))
                     .Distinct().Take(120).ToList();
                 if (apps.Count > 0)
-                    items.AddRange((await catalog.GetItemsAsync(apps, language)).Where(item => items.All(known => known.AppId != item.AppId || known.DefinitionId != item.DefinitionId)));
+                    items.AddRange((await catalog.GetItemsAsync(apps, LocalizationService.SteamLanguage))
+                        .DistinctBy(item => (item.AppId, item.DefinitionId)));
             }
             catch (Exception error) when (error is not OperationCanceledException) { items.Clear(); }
             // the dialog was closed while Steam answered
-            if (_closed || PresentationSource.FromVisual(steamGrid) is null) return;
-            button.IsEnabled = true;
-            if (items.Count == 0) { steamStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsNone"); return; }
-            steamStatus.Text = "";
-            button.Visibility = Visibility.Collapsed;
+            if (_closed) return;
             foreach (var item in items.Take(60))
+                OnlineTile(item.Title, () => catalog.DownloadAsync(item, animated: false), tile => ChooseSteamAvatarAsync(catalog, item, tile));
+        }
+
+        async Task ChooseXboxGamerpicAsync(XboxGamerpicCatalog catalog, string id, Button tile)
+        {
+            onlineStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsDownloading");
+            BitmapSource? picture = null;
+            foreach (var large in new[] { true, false })
             {
-                var tile = RawButton(item.Title, () => { });
-                tile.Tag = "console-avatar-choice";
-                tile.MinHeight = 76; tile.Margin = new Thickness(4); tile.Padding = new Thickness(6);
-                tile.SetResourceReference(StyleProperty, "ConsoleQuickMenuButton");
-                var face = new System.Windows.Shapes.Ellipse { Tag = "console-profile-avatar", Width = 64, Height = 64 };
-                face.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "RaisedBrush");
-                tile.Content = face;
-                tile.Click += (_, _) => _ = Safe(() => ChooseSteamAvatarAsync(catalog, item, tile));
-                steamGrid.Children.Add(tile);
-                _ = Safe(async () =>
-                {
-                    var preview = await catalog.DownloadAsync(item, animated: false);
-                    if (preview is null || _closed) return;
-                    if (AnimatedAvatar.CreateBrush(preview, 128, animate: false) is { } brush) face.Fill = brush;
-                });
+                if (await catalog.DownloadAsync(id, large) is not { } path) continue;
+                try { picture = DecodeProfileImage(path); break; }
+                catch (Exception error) when (error is InvalidDataException or IOException or NotSupportedException or System.IO.FileFormatException) { }
             }
+            if (_closed) return;
+            if (picture is null) { onlineStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsFailed"); return; }
+            selected = picture;
+            selectedAnimated = null;
+            SelectAvatar(tile);
+            onlineStatus.Text = "";
         }
 
         async Task ChooseSteamAvatarAsync(SteamCommunityItemCatalog catalog, SteamAvatarItem item, Button tile)
         {
-            steamStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsDownloading");
+            onlineStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsDownloading");
             var still = await catalog.DownloadAsync(item, animated: false);
             var gif = item.Animated && item.SmallImage is { } small && small.EndsWith(".gif", StringComparison.Ordinal)
                 ? await catalog.DownloadAsync(item, animated: true) : null;
             var picture = still ?? gif;
-            if (picture is null) { steamStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsFailed"); return; }
+            if (picture is null) { onlineStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsFailed"); return; }
             try { selected = DecodeProfileImage(picture); }
             catch (Exception error) when (error is InvalidDataException or IOException or NotSupportedException or System.IO.FileFormatException)
             {
-                steamStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsFailed");
+                onlineStatus.Text = LocalizationService.TranslateKey("ConsoleSteamAvatarsFailed");
                 return;
             }
             selectedAnimated = gif is null ? null : AnimatedAvatarFile(gif);
             SelectAvatar(tile);
-            steamStatus.Text = item.Title;
+            onlineStatus.Text = item.Title;
         }
 
         return () => selected is null ? null : new ConsoleAvatarChoice(selected, selectedAnimated);
