@@ -12,7 +12,7 @@ using System.Windows.Shapes;
 
 namespace LauncherLess.Desktop;
 
-// The panels at the left of Console Home's game rail: Activity, Surprise me and News. Each is a tile in the rail, shaped like a
+// The panels at the left of Console Home's game rail: Activity, Surprise me, News and Friends. Each is a tile in the rail, shaped like a
 // game cover. Resting on one shows a headline, a few numbers and a strip of pictures under the rail; opening it shows its own
 // page. They can be switched off in Console settings, and Home still opens on the first game.
 public sealed partial class ControllerWindow
@@ -22,7 +22,7 @@ public sealed partial class ControllerWindow
     private const string ActivityScreen = "Actividad";
     private const string SurpriseScreen = "Sorpresa";
     private const string NewsScreen = "Noticias";
-    private static readonly HomeTileKind[] HomeTileOrder = [HomeTileKind.Activity, HomeTileKind.Surprise, HomeTileKind.News];
+    private static readonly HomeTileKind[] HomeTileOrder = [HomeTileKind.Activity, HomeTileKind.Surprise, HomeTileKind.News, HomeTileKind.Friends];
 
     private readonly HashSet<HomeTileKind> _homeTilesHidden = [];
     private SurprisePool? _surprisePoolSaved;
@@ -43,7 +43,8 @@ public sealed partial class ControllerWindow
     private double HomeTileCardHeight => Math.Clamp(Height * .2, 150, HomeScreenshotCardHeight);
     private double HomeTileCardWidth => HomeTileCardHeight * HomeScreenshotCardWidth / HomeScreenshotCardHeight;
 
-    private sealed record HomeTileCardSpec(string Title, string? Subtitle, string Glyph, Func<ImageSource?>? Image, Action Open, string? ImageUrl = null, string? PageUrl = null);
+    private sealed record HomeTileCardSpec(string Title, string? Subtitle, string Glyph, Func<ImageSource?>? Image, Action Open, string? ImageUrl = null, string? PageUrl = null,
+        Models.Friends.FriendEntry? Friend = null);
     private sealed record HomeTileContent(string Headline, string About, IReadOnlyList<(string Value, string Label)> Stats, IReadOnlyList<HomeTileCardSpec> Cards);
 
     private static string HomeTileTag(HomeTileKind kind) => "home-tile:" + kind.ToString().ToLowerInvariant();
@@ -53,6 +54,7 @@ public sealed partial class ControllerWindow
     {
         HomeTileKind.Activity => ActivityScreen,
         HomeTileKind.Surprise => SurpriseScreen,
+        HomeTileKind.Friends => FriendsScreen,
         _ => NewsScreen
     };
 
@@ -61,6 +63,7 @@ public sealed partial class ControllerWindow
         ActivityScreen => HomeTileKind.Activity,
         SurpriseScreen => HomeTileKind.Surprise,
         NewsScreen => HomeTileKind.News,
+        FriendsScreen => HomeTileKind.Friends,
         _ => null
     };
 
@@ -70,6 +73,7 @@ public sealed partial class ControllerWindow
     {
         HomeTileKind.Activity => "Actividad",
         HomeTileKind.Surprise => "Sorpresa",
+        HomeTileKind.Friends => "Amigos",
         _ => "Noticias"
     };
 
@@ -77,6 +81,7 @@ public sealed partial class ControllerWindow
     {
         HomeTileKind.Activity => "HomeTileActivityTitle",
         HomeTileKind.Surprise => "HomeTileSurpriseTitle",
+        HomeTileKind.Friends => "HomeTileFriendsTitle",
         _ => "HomeTileNewsTitle"
     });
 
@@ -165,6 +170,7 @@ public sealed partial class ControllerWindow
         label.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         face.Children.Add(label);
         surface.Children.Add(face);
+        if (kind == HomeTileKind.Friends) AddFriendsTileBadge(surface, size);
         var dimmer = new Border { Background = Brushes.Black, Opacity = 0, IsHitTestVisible = false };
         surface.Children.Add(dimmer);
         _homeCoverDimmers[tile] = dimmer;
@@ -224,6 +230,7 @@ public sealed partial class ControllerWindow
         _focusedHomeTile = kind;
         if (kind == HomeTileKind.Surprise) PrepareSurprisePage(null);
         if (kind == HomeTileKind.News) PrepareNewsPage();
+        if (kind == HomeTileKind.Friends) _homePageFocusTag = null;
         Go(HomeTileScreen(kind));
     }
 
@@ -275,6 +282,7 @@ public sealed partial class ControllerWindow
         {
             HomeTileKind.Activity => BuildActivityTileContent(),
             HomeTileKind.Surprise => BuildSurpriseTileContent(),
+            HomeTileKind.Friends => BuildFriendsTileContent(),
             _ => BuildNewsTileContent()
         };
         FillHomeTilePanel(kind, content);
@@ -396,7 +404,7 @@ public sealed partial class ControllerWindow
         glyph.VerticalAlignment = VerticalAlignment.Center;
         glyph.Margin = new Thickness(0, 0, 0, 28);
         glyph.SetResourceReference(Shape.StrokeProperty, "TextBrush");
-        placeholder.Child = glyph;
+        if (spec.Friend is null) placeholder.Child = glyph;
         surface.Children.Add(placeholder);
         image = new Image { Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
         surface.Children.Add(image);
@@ -421,6 +429,7 @@ public sealed partial class ControllerWindow
         card.Content = ConsoleComponents.Raise(surface);
         card.GotKeyboardFocus += (_, _) => BringConsoleFocusIntoView(card);
         if (spec.Image?.Invoke() is { } source) SetHomeTileCardImage(image, source);
+        if (spec.Friend is { } friend) DecorateFriendCard(surface, image, friend, HomeTileCardHeight);
         return card;
     }
 
@@ -460,6 +469,7 @@ public sealed partial class ControllerWindow
     {
         HomeTileKind.Activity => "HomeTileSettingActivityTitle",
         HomeTileKind.Surprise => "HomeTileSettingSurpriseTitle",
+        HomeTileKind.Friends => "HomeTileSettingFriendsTitle",
         _ => "HomeTileSettingNewsTitle"
     };
 
@@ -467,6 +477,7 @@ public sealed partial class ControllerWindow
     {
         HomeTileKind.Activity => "HomeTileSettingActivityDescription",
         HomeTileKind.Surprise => "HomeTileSettingSurpriseDescription",
+        HomeTileKind.Friends => "HomeTileSettingFriendsDescription",
         _ => "HomeTileSettingNewsDescription"
     };
 

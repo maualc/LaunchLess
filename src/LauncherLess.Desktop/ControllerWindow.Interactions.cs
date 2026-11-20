@@ -131,12 +131,18 @@ public sealed partial class ControllerWindow
                 e.Handled = true;
                 return;
             }
+            if (_modal is ConsoleVirtualKeyboard { Tag: FriendNicknameKeyboardTag })
+            {
+                TypeFriendNickname(e.Text);
+                e.Handled = true;
+                return;
+            }
             if (!_searchOpen || _searchOverlay is not { } overlay) return;
             overlay.Type(e.Text); e.Handled = true;
         };
         _root.PreviewMouseDown += (_, e) =>
         {
-            if (_modal?.Tag is not ("console-actions" or "console-keyboard" or "console-quick-menu" or "console-selector" or NewsFeedKeyboardTag) || _modal.IsMouseOver) return;
+            if (_modal?.Tag is not ("console-actions" or "console-keyboard" or "console-quick-menu" or "console-selector" or NewsFeedKeyboardTag or FriendNicknameKeyboardTag) || _modal.IsMouseOver) return;
             Dismiss(); e.Handled = true;
         };
     }

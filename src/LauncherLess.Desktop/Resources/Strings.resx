@@ -5059,4 +5059,23 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="FriendsOpenFailed" xml:space="preserve"><value>The page could not be opened.</value></data>
   <data name="FriendsChangeFailed" xml:space="preserve"><value>The change to the friend could not be saved.</value></data>
   <data name="FriendsLastSeenOneDay" xml:space="preserve"><value>Online 1 day ago</value></data>
+  <data name="HomeTileFriendsTitle" xml:space="preserve"><value>Friends</value></data>
+  <data name="HomeTileSettingFriendsTitle" xml:space="preserve"><value>Friends</value></data>
+  <data name="HomeTileSettingFriendsDescription" xml:space="preserve"><value>Shows your friends from Steam, Epic Games, GOG, Xbox and PlayStation, with who is playing and what.</value></data>
+  <data name="FriendsHeadlineNone" xml:space="preserve"><value>Your friends</value></data>
+  <data name="FriendsAboutConnect" xml:space="preserve"><value>Connect Steam, Epic Games, GOG, Xbox or PlayStation on the desktop (Settings › Friends) to see your friends here, with what they are playing.</value></data>
+  <data name="FriendsHeadlineNobody" xml:space="preserve"><value>No friends online</value></data>
+  <data name="FriendsHeadlineOneOnline" xml:space="preserve"><value>1 friend online</value></data>
+  <data name="FriendsHeadlineOnline" xml:space="preserve"><value>{0} friends online</value></data>
+  <data name="FriendsHeadlineOnePlaying" xml:space="preserve"><value>1 friend playing</value></data>
+  <data name="FriendsHeadlinePlaying" xml:space="preserve"><value>{0} friends playing</value></data>
+  <data name="FriendsAboutPlays" xml:space="preserve"><value>{0} plays {1}</value></data>
+  <data name="FriendsAboutQuiet" xml:space="preserve"><value>Nobody is playing right now.</value></data>
+  <data name="FriendsAboutDown" xml:space="preserve"><value>Go down to see them, or open the page to see everyone.</value></data>
+  <data name="FriendsStatPlaying" xml:space="preserve"><value>Playing</value></data>
+  <data name="FriendsStatOnline" xml:space="preserve"><value>Online</value></data>
+  <data name="FriendsStatTotal" xml:space="preserve"><value>Friends</value></data>
+  <data name="FriendsConsoleJoinHint" xml:space="preserve"><value>To join a friend's accounts of several platforms into one, use the friends panel of the desktop.</value></data>
+  <data name="FriendsNicknameKeyboardTitle" xml:space="preserve"><value>Nickname for {0}</value></data>
+  <data name="FriendsNicknameKeyboardSubmit" xml:space="preserve"><value>Save</value></data>
 </root>

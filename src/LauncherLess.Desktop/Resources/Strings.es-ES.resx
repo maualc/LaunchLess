@@ -5059,4 +5059,23 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="FriendsOpenFailed" xml:space="preserve"><value>No se pudo abrir la página.</value></data>
   <data name="FriendsChangeFailed" xml:space="preserve"><value>No se pudo guardar el cambio del amigo.</value></data>
   <data name="FriendsLastSeenOneDay" xml:space="preserve"><value>En línea hace 1 día</value></data>
+  <data name="HomeTileFriendsTitle" xml:space="preserve"><value>Amigos</value></data>
+  <data name="HomeTileSettingFriendsTitle" xml:space="preserve"><value>Amigos</value></data>
+  <data name="HomeTileSettingFriendsDescription" xml:space="preserve"><value>Muestra a tus amigos de Steam, Epic Games, GOG, Xbox y PlayStation, con quién está jugando y a qué.</value></data>
+  <data name="FriendsHeadlineNone" xml:space="preserve"><value>Tus amigos</value></data>
+  <data name="FriendsAboutConnect" xml:space="preserve"><value>Conecta Steam, Epic Games, GOG, Xbox o PlayStation en el escritorio (Ajustes › Amigos) para ver aquí a tus amigos, con lo que están jugando.</value></data>
+  <data name="FriendsHeadlineNobody" xml:space="preserve"><value>Ningún amigo en línea</value></data>
+  <data name="FriendsHeadlineOneOnline" xml:space="preserve"><value>1 amigo en línea</value></data>
+  <data name="FriendsHeadlineOnline" xml:space="preserve"><value>{0} amigos en línea</value></data>
+  <data name="FriendsHeadlineOnePlaying" xml:space="preserve"><value>1 amigo jugando</value></data>
+  <data name="FriendsHeadlinePlaying" xml:space="preserve"><value>{0} amigos jugando</value></data>
+  <data name="FriendsAboutPlays" xml:space="preserve"><value>{0} juega a {1}</value></data>
+  <data name="FriendsAboutQuiet" xml:space="preserve"><value>Ahora mismo nadie está jugando.</value></data>
+  <data name="FriendsAboutDown" xml:space="preserve"><value>Baja para verlos o abre la página para ver a todos.</value></data>
+  <data name="FriendsStatPlaying" xml:space="preserve"><value>Jugando</value></data>
+  <data name="FriendsStatOnline" xml:space="preserve"><value>En línea</value></data>
+  <data name="FriendsStatTotal" xml:space="preserve"><value>Amigos</value></data>
+  <data name="FriendsConsoleJoinHint" xml:space="preserve"><value>Para unir en una sola persona las cuentas de un amigo en varias plataformas, usa el panel de amigos del escritorio.</value></data>
+  <data name="FriendsNicknameKeyboardTitle" xml:space="preserve"><value>Apodo para {0}</value></data>
+  <data name="FriendsNicknameKeyboardSubmit" xml:space="preserve"><value>Guardar</value></data>
 </root>

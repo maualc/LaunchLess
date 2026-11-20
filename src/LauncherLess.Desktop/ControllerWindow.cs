@@ -151,6 +151,7 @@ public sealed partial class ControllerWindow : Window
         InitializeSteamTrailerPreview();
         _vm.MediaPolicy.Changed += MediaPolicy_Changed;
         _vm.MediaJobs.JobsChanged += MediaJobs_Changed;
+        AttachFriends();
         _gameInstall = new(downloads: vm.Downloads);
         ApplyConsolePalette();
         AppearancePaletteService.Changed += DesktopPaletteChanged;
@@ -310,7 +311,7 @@ public sealed partial class ControllerWindow : Window
         _input.Sampled += StorefrontSampled;
         InitializeIdleScreen();
         PreviewKeyDown += KeyInput;
-        SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas" or "Perfil" or "Ajustes" or "Logros" or ActivityScreen or SurpriseScreen or NewsScreen))) Render(); };
+        SizeChanged += (_, _) => { if (_games.Count > 0 && _modal is null && (_detail is not null || (_screen is "Inicio" or "Biblioteca" or "Ofertas" or "Perfil" or "Ajustes" or "Logros" or ActivityScreen or SurpriseScreen or NewsScreen or FriendsScreen))) Render(); };
         Activated += async (_, _) =>
         {
             if (_loadingScreen is not null || _consoleProfileEntryRequired) return;
@@ -722,7 +723,7 @@ public sealed partial class ControllerWindow : Window
         if (screen == "Navegador") { ApplyInputCursor(); RenderWithDirection(transitionDirection); ActivateControllerBrowser(); return; }
         RenderWithDirection(transitionDirection);
         if (screen == "Capturas") { await Safe(() => LoadPersonalCapturesAsync(scan: true)); return; }
-        if (screen is "Ajustes" or "Perfil" or "Logros" or "Descargas" or ActivityScreen or SurpriseScreen or NewsScreen) return;
+        if (screen is "Ajustes" or "Perfil" or "Logros" or "Descargas" or ActivityScreen or SurpriseScreen or NewsScreen or FriendsScreen) return;
         await Safe(ReloadAsync);
     }
     private async Task ReloadAsync()
@@ -733,7 +734,7 @@ public sealed partial class ControllerWindow : Window
         // the first visit finds the catalog already read while Console loaded, and has nothing to read again
         if (_screen == "Ofertas") { if (!TakePreparedControllerStore()) await LoadControllerStoreAsync(); return; }
         if (_refreshing) return;
-        if (_screen is "Ajustes" or "Perfil" or ActivityScreen or SurpriseScreen or NewsScreen) return;
+        if (_screen is "Ajustes" or "Perfil" or ActivityScreen or SurpriseScreen or NewsScreen or FriendsScreen) return;
         if (_screen == "Logros") { Render(); return; }
         _refreshing = true; var generation = ++_generation;
         try
@@ -1051,6 +1052,7 @@ public sealed partial class ControllerWindow : Window
         if (_screen == ActivityScreen) { RenderActivityPage(); return; }
         if (_screen == SurpriseScreen) { RenderSurprisePage(); return; }
         if (_screen == NewsScreen) { RenderNewsPage(); return; }
+        if (_screen == FriendsScreen) { RenderFriendsPage(); return; }
         var games = home ? GetVisibleGames("Inicio") : _screen == "Biblioteca"
             ? _games.OrderByDescending(game => game.PlaytimeSeconds)
                 .ThenBy(game => game.Title, StringComparer.CurrentCultureIgnoreCase).ToList()
@@ -1927,6 +1929,7 @@ public sealed partial class ControllerWindow : Window
         if (_screen == SurpriseScreen && _modal is null && e.Key is Key.Return or Key.Space && SkipSurpriseSpin())
         { e.Handled = true; return; }
         if (_modal is ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag } && HandleNewsFeedKeyboardKey(e)) return;
+        if (_modal is ConsoleVirtualKeyboard { Tag: FriendNicknameKeyboardTag } && HandleFriendNicknameKeyboardKey(e)) return;
         if (_modal is null && e.Key is Key.Return or Key.Space
             && System.Windows.Input.Keyboard.FocusedElement is FrameworkElement shot && OpenScreenshotFromCard(shot))
         { e.Handled = true; return; }
@@ -2017,7 +2020,7 @@ public sealed partial class ControllerWindow : Window
         var physicalConfirm = action == ControllerAction.Confirm;
         UpdateControllerHints(browser: _screen is "Navegador" or "Tiendas");
         if (_searchOpen && HandleInlineSearchAction(action)) return;
-        if (_modal is ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag } feedKeyboard
+        if (_modal is ConsoleVirtualKeyboard { Tag: NewsFeedKeyboardTag or FriendNicknameKeyboardTag } feedKeyboard
             && feedKeyboard.HandleAction(action, _input.IsDown(ControllerAction.LeftTrigger), _input.IsDown(ControllerAction.Search))) return;
         if (_modal is null && _screen == "Navegador" && _browserKeyboard.Visibility == Visibility.Visible)
         { HandleControllerBrowserAction(action); return; }
