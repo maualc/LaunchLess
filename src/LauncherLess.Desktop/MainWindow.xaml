@@ -100,7 +100,7 @@
     <DataTemplate x:Key="CoverCard" DataType="{x:Type models:Game}">
       <Grid Width="{DynamicResource LibraryCoverWidth}" Margin="0,0,16,20">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-        <Grid Grid.Row="0" Height="{DynamicResource LibraryCoverHeight}" Background="Transparent">
+        <Grid Grid.Row="0" Height="{DynamicResource LibraryCoverHeight}" Background="Transparent" MouseEnter="GameCover_MouseEnter" MouseLeave="GameCover_MouseLeave">
           <Button Style="{StaticResource NavigationButton}" Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
                   Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ContextMenuOpening="SidebarGame_ContextMenuOpening">
             <Border Height="{DynamicResource LibraryCoverHeight}" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" CornerRadius="2">
@@ -135,7 +135,7 @@
     <DataTemplate x:Key="LibraryGridCoverCard" DataType="{x:Type models:Game}">
       <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-        <Grid Grid.Row="0" Background="Transparent">
+        <Grid Grid.Row="0" Background="Transparent" MouseEnter="GameCover_MouseEnter" MouseLeave="GameCover_MouseLeave">
           <Button Style="{StaticResource NavigationButton}" Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
                   Command="{Binding DataContext.SelectLibraryGameCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title}" ContextMenuOpening="SidebarGame_ContextMenuOpening">
             <layout:CoverAspectBorder HeightToWidthRatio="1.5" Background="{DynamicResource RaisedBrush}" ClipToBounds="True" CornerRadius="2">

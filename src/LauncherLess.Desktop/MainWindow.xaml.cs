@@ -200,6 +200,7 @@ public partial class MainWindow : Window
         _viewModel.PropertyChanged += LibraryPresentation_PropertyChanged;
         DataContext = _viewModel;
         InitializeMediaGallery();
+        InitializeGameHoverPreview();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.F11) { OpenControllerMode(); e.Handled = true; } };
         InitializeLibraryPresentation();
         Loaded += Window_Loaded;
@@ -233,6 +234,7 @@ public partial class MainWindow : Window
                 _viewModel.DownloadScheduleRequested -= ViewModel_DownloadScheduleRequested;
                 _viewModel.PropertyChanged -= OffersViewModel_PropertyChanged;
                 _viewModel.PropertyChanged -= LibraryPresentation_PropertyChanged;
+                DisposeGameHoverPreview();
                 DisposeMediaGallery();
                 _viewModel.MediaPolicy.Changed -= MediaPolicy_Changed;
                 _viewModel.MediaJobs.JobsChanged -= MediaJobs_JobsChanged;
@@ -1505,6 +1507,7 @@ public partial class MainWindow : Window
     {
         if (!IsInitialized || _viewModel is null || _offerCarouselTimer is null) return;
         if (!ReferenceEquals(e.OriginalSource, MainPages)) return;
+        CloseGameHoverPreview();
         if (!StorefrontsTab.IsSelected && _storefrontView is not null)
             _storefrontView.ReleaseBrowserViews();
         if (OffersTab.IsSelected)

@@ -115,7 +115,7 @@ public sealed class VideoPlaybackService : IDisposable
             _window = _trailerWindow = window;
             _trailerPreview = preview;
             SetTrailerPreviewVisible(false);
-            _embeddedPreview = preview && owner is ControllerWindow;
+            _embeddedPreview = preview && owner is ITrailerPreviewHost;
             var embedded = _embeddedPreview;
             if (embedded) TrailerPreviewLog.Write($"play: {playlist.Count} item(s), muted={muted}");
             window.FirstFrameDisplayed += (_, _) =>
@@ -130,11 +130,11 @@ public sealed class VideoPlaybackService : IDisposable
             if (_embeddedPreview)
             {
                 surface = window.DetachBackgroundSurface();
-                ((ControllerWindow)owner).AttachTrailerBackground(surface);
+                ((ITrailerPreviewHost)owner).AttachTrailerBackground(surface);
             }
             window.Closed += (_, _) =>
             {
-                if (surface is not null && owner is ControllerWindow console) console.DetachTrailerBackground(surface);
+                if (surface is not null && owner is ITrailerPreviewHost host) host.DetachTrailerBackground(surface);
                 if (embedded) TrailerPreviewLog.Write($"closed, surface still in Console: {surface is FrameworkElement { Parent: not null }}");
                 if (ReferenceEquals(_window, window)) _window = null;
                 if (ReferenceEquals(_trailerWindow, window))

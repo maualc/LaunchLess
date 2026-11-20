@@ -4592,6 +4592,13 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="StartupProfileName" xml:space="preserve"><value>Nombre del perfil</value></data>
   <data name="StartupProfileInstruction" xml:space="preserve"><value>Selecciona un perfil para continuar.</value></data>
   <data name="StartupProfileChoose" xml:space="preserve"><value>Seleccionar perfil {0}</value></data>
+  <data name="GameHoverPreviewName" xml:space="preserve"><value>Vista previa de {0}</value></data>
+  <data name="GameHoverTrailer" xml:space="preserve"><value>Tráiler</value></data>
+  <data name="GameHoverScreenshot" xml:space="preserve"><value>Captura {0} de {1}</value></data>
+  <data name="GameHoverLoading" xml:space="preserve"><value>Buscando el tráiler y las capturas…</value></data>
+  <data name="GameHoverNoMedia" xml:space="preserve"><value>No hay tráiler ni capturas de este juego.</value></data>
+  <data name="GameHoverPrevious" xml:space="preserve"><value>Anterior</value></data>
+  <data name="GameHoverNext" xml:space="preserve"><value>Siguiente</value></data>
   <data name="StartupProfileManage" xml:space="preserve"><value>Gestionar perfiles</value></data>
   <data name="StartupProfileManageHeading" xml:space="preserve"><value>Gestionar perfiles</value></data>
   <data name="StartupProfileManageInstruction" xml:space="preserve"><value>Elige un perfil para editarlo o usa la papelera de su lado para eliminarlo.</value></data>
