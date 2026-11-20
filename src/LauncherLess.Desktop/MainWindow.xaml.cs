@@ -98,12 +98,6 @@ public partial class MainWindow : Window
     internal MainWindow(string databasePath, LibraryStore initializedStore)
     {
         InitializeComponent();
-        foreach (var page in new UIElement[] { LibraryHomeScroll, SelectedGameScroll })
-            page.IsVisibleChanged += (_, args) =>
-            {
-                if (IsLoaded && args.NewValue is true)
-                    LauncherLess.Desktop.Presentation.PageTransitions.Reveal(page, true);
-            };
         SystemParameters.StaticPropertyChanged += SystemParameters_StaticPropertyChanged;
         InitializeDesktopWindowBounds();
         var store = _store = initializedStore;
@@ -1548,14 +1542,7 @@ public partial class MainWindow : Window
     private void MainPages_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         if (!IsInitialized || _viewModel is null || _offerCarouselTimer is null) return;
-        if (!ReferenceEquals(e.OriginalSource, MainPages))
-        {
-            if (e.OriginalSource is TabControl tabs && tabs.SelectedContent is UIElement tabPage)
-                LauncherLess.Desktop.Presentation.PageTransitions.Reveal(tabPage, true);
-            return;
-        }
-        if ((MainPages.SelectedItem as TabItem)?.Content is UIElement page)
-            LauncherLess.Desktop.Presentation.PageTransitions.Reveal(page, true);
+        if (!ReferenceEquals(e.OriginalSource, MainPages)) return;
         if (!StorefrontsTab.IsSelected && _storefrontView is not null)
             _storefrontView.ReleaseBrowserViews();
         if (OffersTab.IsSelected)
