@@ -235,6 +235,7 @@ public sealed partial class ControllerWindow
         company.Margin = new Thickness(0, 0, 0, 4);
         meta.Children.Add(company);
         meta.Children.Add(GameSourcesLine(game));
+        if (FriendsPlayingLine(game) is { } friendsLine) meta.Children.Add(friendsLine);
         hero.Children.Add(meta);
 
         var actionsBand = new GameBand("actions", slot);

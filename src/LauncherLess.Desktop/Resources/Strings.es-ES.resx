@@ -5101,4 +5101,11 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="FriendsSignInFailedToOpen" xml:space="preserve"><value>No se pudo abrir la página de inicio de sesión. Comprueba que WebView2 está instalado e inténtalo de nuevo.</value></data>
   <data name="FriendsSignInSaving" xml:space="preserve"><value>Sesión iniciada. Guardando una sesión protegida en este equipo…</value></data>
   <data name="FriendsNoticePlaying" xml:space="preserve"><value>{0} está jugando</value></data>
+  <data name="FriendsPlayingThisOne" xml:space="preserve"><value>{0} está jugando ahora</value></data>
+  <data name="FriendsPlayingThisMany" xml:space="preserve"><value>{0} y {1} amigos más están jugando ahora</value></data>
+  <data name="FriendsCompareAchievements" xml:space="preserve"><value>Comparar logros de {0}</value></data>
+  <data name="FriendsCompareReading" xml:space="preserve"><value>Leyendo los logros…</value></data>
+  <data name="FriendsCompareHidden" xml:space="preserve"><value>Su perfil de Steam no deja ver los logros de este juego.</value></data>
+  <data name="FriendsCompareResult" xml:space="preserve"><value>{0}: {1} de {2} logros · Tú: {3} de {4}</value></data>
+  <data name="FriendsCompareTheirs" xml:space="preserve"><value>{0}: {1} de {2} logros. Sincroniza tus logros para compararlos.</value></data>
 </root>

@@ -51,6 +51,23 @@ public sealed class SteamFriendSource(
         catch (Exception error) when (error is not OperationCanceledException) { return Failure(error); }
     }
 
+    /// <summary>A friend's unlocked achievements in a Steam game, read with the connected account; null when hidden or not available.</summary>
+    public async Task<(int Unlocked, int Total)?> GetFriendAchievementsAsync(string friendSteamId, uint appId, CancellationToken ct)
+    {
+        SteamWebSessionCandidate? session = null;
+        try { session = await sessions.GetAsync(ct); }
+        catch (CryptographicException) { }
+        string? apiKey = null;
+        if (session is null)
+        {
+            try { apiKey = await credentials.GetApiKeyAsync(ct); }
+            catch (CryptographicException) { }
+        }
+        if (session is null && string.IsNullOrWhiteSpace(apiKey)) return null;
+        try { return await api.GetPlayerAchievementCountAsync(session?.AuthorizationToken, apiKey, friendSteamId, appId, ct); }
+        catch (Exception error) when (error is HttpRequestException or InvalidOperationException) { return null; }
+    }
+
     private async Task<FriendSourceResult> ReadWithAsync(string? token, string? apiKey, string steamId, FriendReadMode mode,
         IReadOnlyCollection<StoredFriendAccount> known, CancellationToken ct)
     {

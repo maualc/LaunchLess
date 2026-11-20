@@ -1092,6 +1092,10 @@
                   Click="FriendDetailOpenGame_Click" Visibility="{Binding HasLinkedGame, Converter={StaticResource BooleanToVisibility}}">
             <TextBlock Text="{loc:Loc Key=FriendsOpenGameButton}" />
           </Button>
+          <StackPanel x:Name="FriendDetailAchievements" Margin="0,10,0,0" Visibility="Collapsed">
+            <Button x:Name="FriendDetailCompareButton" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Padding="12,6" Click="FriendDetailCompare_Click" />
+            <TextBlock x:Name="FriendDetailCompareText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" />
+          </StackPanel>
           <TextBlock Text="{loc:Loc Key=FriendsAccounts}" Style="{StaticResource FriendsSectionHeader}" Margin="0,14,0,2" />
           <ItemsControl ItemsSource="{Binding Accounts}" Focusable="False">
             <ItemsControl.ItemTemplate>
@@ -1285,6 +1289,22 @@
                                        Visibility="{Binding DataContext.HasSelectedGameLogo, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}}" />
                           </Grid>
                           <TextBlock Text="{Binding DataContext.SelectedGameSourcesLabel, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="#B3B3B3" Margin="0,7,0,0" />
+                          <!-- the friends playing this game right now -->
+                          <StackPanel x:Name="SelectedGameFriendsStrip" Orientation="Horizontal" Margin="0,10,0,0"
+                                      Visibility="{Binding DataContext.SelectedGameFriendsPlaying.Count, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBooleanToVisibility}, ConverterParameter=invert}">
+                            <ItemsControl ItemsSource="{Binding DataContext.SelectedGameFriendsPlaying, RelativeSource={RelativeSource AncestorType=Window}}" Focusable="False" VerticalAlignment="Center">
+                              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type friends:FriendEntry}">
+                                  <Viewbox Width="28" Height="28" Margin="0,0,4,0" ToolTip="{Binding ActivityText}">
+                                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource FriendAvatar}" />
+                                  </Viewbox>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{Binding DataContext.SelectedGameFriendsLabel, RelativeSource={RelativeSource AncestorType=Window}}"
+                                       Foreground="{x:Static converters:FriendAvailabilityBrushConverter.Playing}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="6,0,0,0" />
+                          </StackPanel>
                         </StackPanel>
                       </Grid>
                     </Border>

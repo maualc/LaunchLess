@@ -136,6 +136,15 @@ internal static partial class Program
             Check(HomeRailField<FrameworkElement?>(window, "_modal") is ConsoleVirtualKeyboard, "El apodo se escribe con el teclado en pantalla");
             SaveFriendsShot(window, "console-5-nickname");
             await Press(ControllerAction.Back, 500);
+
+            // the page of a game shows the friends playing it now
+            var counterStrike = HomeRailField<List<LauncherLess.Desktop.Models.Game>>(window, "_games").First(game => game.Id == 1);
+            typeof(ControllerWindow).GetMethod("OpenGameDetails", flags)!.Invoke(window, [counterStrike]);
+            await Task.Delay(1500);
+            window.UpdateLayout();
+            Check(ControllerDescendants(window).OfType<TextBlock>().Any(text => text.Text == "Lucía está jugando ahora"),
+                "La página de Counter-Strike 2 en Console dice qué amigo está jugando ahora");
+            SaveFriendsShot(window, "console-6-game");
         }
         finally { window.Close(); vm.Dispose(); Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); }
     }

@@ -11,6 +11,27 @@ public sealed partial class MainViewModel
 
     public FriendsService Friends { get; private set; } = null!;
 
+    /// <summary>The friends playing the selected game right now, for its page.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<Models.Friends.FriendEntry> SelectedGameFriendsPlaying { get; } = [];
+
+    /// <summary>"Lucía is playing now", "Lucía and 2 more friends are playing now", or empty.</summary>
+    public string SelectedGameFriendsLabel { get; private set; } = "";
+
+    private void UpdateSelectedGameFriends()
+    {
+        var playing = SelectedGame is { } game && Friends is { } friends ? friends.PlayingIn(game.Id) : [];
+        if (SelectedGameFriendsPlaying.SequenceEqual(playing)) return;
+        SelectedGameFriendsPlaying.Clear();
+        foreach (var friend in playing) SelectedGameFriendsPlaying.Add(friend);
+        SelectedGameFriendsLabel = playing.Count switch
+        {
+            0 => "",
+            1 => LocalizationService.FormatKey("FriendsPlayingThisOne", playing[0].Name),
+            _ => LocalizationService.FormatKey("FriendsPlayingThisMany", playing[0].Name, playing.Count - 1)
+        };
+        OnPropertyChanged(nameof(SelectedGameFriendsLabel));
+    }
+
     /// <summary>Creates the friends list with the platforms the library can read without a window; the others are added later.</summary>
     public void InitializeFriends(SteamWebApiClient steamApi)
     {
@@ -20,5 +41,7 @@ public sealed partial class MainViewModel
             new SteamFriendSource(steamApi, _steamWebSessions, _steamCredentials, () => RenewSteamSessionAsync),
             new EpicFriendSource(EpicApi, _epicSessions)
         ], new FriendAvatarCache(folder, FriendsHttp));
+        Friends.Changed += (_, _) => UpdateSelectedGameFriends();
+        PropertyChanged += (_, e) => { if (e.PropertyName == nameof(SelectedGame)) UpdateSelectedGameFriends(); };
     }
 }

@@ -5101,4 +5101,11 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="FriendsSignInFailedToOpen" xml:space="preserve"><value>The sign-in page could not be opened. Check that WebView2 is installed and try again.</value></data>
   <data name="FriendsSignInSaving" xml:space="preserve"><value>Signed in. Saving a protected session on this PC…</value></data>
   <data name="FriendsNoticePlaying" xml:space="preserve"><value>{0} is playing</value></data>
+  <data name="FriendsPlayingThisOne" xml:space="preserve"><value>{0} is playing it now</value></data>
+  <data name="FriendsPlayingThisMany" xml:space="preserve"><value>{0} and {1} more friends are playing it now</value></data>
+  <data name="FriendsCompareAchievements" xml:space="preserve"><value>Compare achievements in {0}</value></data>
+  <data name="FriendsCompareReading" xml:space="preserve"><value>Reading the achievements…</value></data>
+  <data name="FriendsCompareHidden" xml:space="preserve"><value>Their Steam profile does not show the achievements of this game.</value></data>
+  <data name="FriendsCompareResult" xml:space="preserve"><value>{0}: {1} of {2} achievements · You: {3} of {4}</value></data>
+  <data name="FriendsCompareTheirs" xml:space="preserve"><value>{0}: {1} of {2} achievements. Synchronise your achievements to compare them.</value></data>
 </root>

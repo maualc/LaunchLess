@@ -175,6 +175,9 @@ internal static partial class Program
             var detail = (FrameworkElement)window.FindName("FriendDetailContent");
             Check(Descendants(detail).OfType<TextBlock>().Any(text => text.Text == "Ver Counter-Strike 2 en la biblioteca"),
                 "La ficha lleva al juego de la biblioteca al que está jugando");
+            Check(((FrameworkElement)window.FindName("FriendDetailAchievements")).Visibility == Visibility.Visible
+                && Descendants(detail).OfType<TextBlock>().Any(text => text.Text == "Comparar logros de Counter-Strike 2"),
+                "La ficha permite comparar los logros del juego de Steam al que juega");
             CaptureFriends(window, popup, "friends-3-detail");
             popup.IsOpen = false;
 
@@ -184,6 +187,14 @@ internal static partial class Program
             var providers = (ItemsControl)window.FindName("FriendsSettingsProviders");
             Check(providers.IsVisible && providers.Items.Count == 5, "Ajustes › Amigos muestra las cinco plataformas");
             CaptureFriends(window, null, "friends-4-settings");
+
+            // the page of a game shows the friends playing it now
+            viewModel.SelectLibraryGameCommand.Execute(viewModel.FindLibraryGame(1));
+            await Task.Delay(800);
+            window.UpdateLayout();
+            Check(viewModel.SelectedGameFriendsPlaying.SequenceEqual([lucia]) && viewModel.SelectedGameFriendsLabel == "Lucía está jugando ahora",
+                "La página de Counter-Strike 2 dice qué amigo está jugando ahora");
+            CaptureFriends(window, null, "friends-5-game");
         }
         finally { window.Close(); SqliteConnection.ClearAllPools(); }
     }

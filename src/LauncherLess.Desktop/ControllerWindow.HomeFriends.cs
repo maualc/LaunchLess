@@ -180,6 +180,30 @@ public sealed partial class ControllerWindow
         return marks;
     }
 
+    // ---- a game's page: who is playing it right now ----
+
+    private FrameworkElement? FriendsPlayingLine(Game game)
+    {
+        if (Friends?.PlayingIn(game.Id) is not { Count: > 0 } playing) return null;
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+        foreach (var friend in playing.Take(5))
+        {
+            var avatar = FriendAvatarElement(friend, 34);
+            avatar.Margin = new Thickness(0, 0, 6, 0);
+            line.Children.Add(avatar);
+        }
+        var text = playing.Count == 1
+            ? LocalizationService.FormatKey("FriendsPlayingThisOne", playing[0].Name)
+            : LocalizationService.FormatKey("FriendsPlayingThisMany", playing[0].Name, playing.Count - 1);
+        line.Children.Add(new TextBlock
+        {
+            Text = text, FontSize = 18, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center,
+            Foreground = FriendAvailabilityBrushConverter.Playing, Margin = new Thickness(4, 0, 0, 0)
+        });
+        AutomationProperties.SetName(line, text);
+        return line;
+    }
+
     // ---- the page ----
 
     private void OpenFriendsPage(FriendEntry? friend)

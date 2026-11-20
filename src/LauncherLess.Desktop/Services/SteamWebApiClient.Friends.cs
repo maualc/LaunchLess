@@ -80,6 +80,40 @@ public sealed partial class SteamWebApiClient
         return summaries;
     }
 
+    /// <summary>How many achievements of a game a player has unlocked, out of how many; null when their profile hides them.</summary>
+    public async Task<(int Unlocked, int Total)?> GetPlayerAchievementCountAsync(string? accessToken, string? apiKey, string steamId, uint appId, CancellationToken ct = default)
+    {
+        var parameters = new Dictionary<string, string>(CredentialParameters(accessToken, apiKey))
+        {
+            ["steamid"] = steamId, ["appid"] = appId.ToString(CultureInfo.InvariantCulture)
+        };
+        var (status, document) = await GetFriendJsonAsync(BuildUri("ISteamUserStats", "GetPlayerAchievements", 1, parameters), ct);
+        using (document)
+        {
+            if (document is null)
+            {
+                if (status is HttpStatusCode.Forbidden or HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized) return null;
+                throw new HttpRequestException($"Steam respondió con el código HTTP {(int)status}.", null, status);
+            }
+            return ParseAchievementCount(document);
+        }
+    }
+
+    internal static (int Unlocked, int Total)? ParseAchievementCount(JsonDocument document)
+    {
+        if (!document.RootElement.TryGetProperty("playerstats", out var stats) || stats.ValueKind != JsonValueKind.Object
+            || !stats.TryGetProperty("success", out var success) || success.ValueKind != JsonValueKind.True
+            || !stats.TryGetProperty("achievements", out var achievements) || achievements.ValueKind != JsonValueKind.Array) return null;
+        var total = 0;
+        var unlocked = 0;
+        foreach (var achievement in achievements.EnumerateArray())
+        {
+            total++;
+            if (ReadInt64(achievement, "achieved") == 1) unlocked++;
+        }
+        return total == 0 ? null : (unlocked, total);
+    }
+
     internal static IReadOnlyList<SteamFriendEntry> ParseFriendList(JsonDocument document)
     {
         if (!document.RootElement.TryGetProperty("friendslist", out var list) || list.ValueKind != JsonValueKind.Object)

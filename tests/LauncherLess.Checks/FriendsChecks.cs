@@ -133,6 +133,10 @@ internal static partial class Program
             "Un amigo de Steam en un juego aparece jugando a ese juego");
         Check(states[FriendB].Availability == FriendAvailability.Away, "Ausente en Steam se muestra ausente");
         Check(states[FriendC].Availability == FriendAvailability.Unknown, "Un perfil privado no se da por desconectado");
+        using (var achievements = JsonDocument.Parse("""{"playerstats":{"steamID":"1","gameName":"Game","achievements":[{"apiname":"a","achieved":1},{"apiname":"b","achieved":0},{"apiname":"c","achieved":1}],"success":true}}"""))
+            Check(SteamWebApiClient.ParseAchievementCount(achievements) == (2, 3), "Los logros de un amigo se cuentan para compararlos");
+        using (var hidden = JsonDocument.Parse("""{"playerstats":{"error":"Profile is not public","success":false}}"""))
+            Check(SteamWebApiClient.ParseAchievementCount(hidden) is null, "Un perfil que oculta sus logros no da números");
     }
 
     private static void CheckEpicFriendParsing()
@@ -307,6 +311,7 @@ internal static partial class Program
         var ana = service.Friends.Single(friend => friend.PrimaryName == "Ana");
         Check(ana.IsPlaying && ana.LinkedGameId == 1 && ana.ActivityText == "Jugando a Counter-Strike 2" && ana.Providers.SequenceEqual(["Steam"]),
             "El juego de un amigo se enlaza con la copia de Steam de la biblioteca");
+        Check(service.PlayingIn(1).SequenceEqual([ana]) && service.PlayingIn(3).Count == 0, "La página de un juego sabe qué amigos están jugando a él");
         var dani = service.Friends.Single(friend => friend.PrimaryName == "Dani");
         Check(dani.LinkedGameId == 2, "Sin identificador común, el juego se enlaza por su título");
         var carla = service.Friends.Single(friend => friend.PrimaryName == "Carla");

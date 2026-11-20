@@ -239,6 +239,47 @@ public partial class MainWindow
         FriendDetailJoinButton.IsEnabled = _viewModel.Friends.TotalCount > 1;
         if (friend.LinkedGameId is { } gameId && _viewModel.FindLibraryGame(gameId) is { } game)
             FriendDetailGameButton.Content = new TextBlock { Text = LocalizationService.FormatKey("FriendsOpenGame", game.Title), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 290 };
+        // achievements can be compared in the Steam game the friend is playing, when it is in the library
+        var target = FriendAchievementTarget(friend);
+        FriendDetailAchievements.Visibility = target is null ? Visibility.Collapsed : Visibility.Visible;
+        FriendDetailCompareText.Visibility = Visibility.Collapsed;
+        FriendDetailCompareButton.IsEnabled = true;
+        if (target is { } found)
+            FriendDetailCompareButton.Content = new TextBlock { Text = LocalizationService.FormatKey("FriendsCompareAchievements", found.Game.Title), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 290 };
+    }
+
+    private (FriendAccountEntry Account, Models.Game Game, Models.GameCopy Copy, uint AppId)? FriendAchievementTarget(FriendEntry friend)
+    {
+        if (friend.Accounts.FirstOrDefault(account => account.Provider == FriendProviders.Steam) is not { } steam
+            || steam.LinkedGameId is not { } gameId || _viewModel.FindLibraryGame(gameId) is not { } game
+            || game.SourceCopies.FirstOrDefault(copy => copy.Store == "Steam") is not { } copy
+            || !uint.TryParse(copy.ExternalId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var appId)) return null;
+        return (steam, game, copy, appId);
+    }
+
+    private async void FriendDetailCompare_Click(object sender, RoutedEventArgs e)
+    {
+        if (_friendDetail is not { } friend || FriendAchievementTarget(friend) is not { } target
+            || _viewModel.Friends.Source(FriendProviders.Steam) is not SteamFriendSource steam) return;
+        FriendDetailCompareButton.IsEnabled = false;
+        FriendDetailCompareText.Text = LocalizationService.TranslateKey("FriendsCompareReading");
+        FriendDetailCompareText.Visibility = Visibility.Visible;
+        try
+        {
+            var theirs = await steam.GetFriendAchievementsAsync(target.Account.ExternalId, target.AppId, _exitCancellation.Token);
+            var summaries = await _viewModel.AchievementReads.GetCardSummariesAsync(_exitCancellation.Token);
+            var mine = summaries.TryGetValue(target.Copy.Id, out var own) && own.Total > 0 ? own : ((int Unlocked, int Total, double Percent)?)null;
+            if (!ReferenceEquals(_friendDetail, friend)) return;
+            FriendDetailCompareText.Text = theirs is not { } friendCount
+                ? LocalizationService.TranslateKey("FriendsCompareHidden")
+                : mine is { } myCount
+                    ? LocalizationService.FormatKey("FriendsCompareResult", target.Account.DisplayName, friendCount.Unlocked, friendCount.Total, myCount.Unlocked, myCount.Total)
+                    : LocalizationService.FormatKey("FriendsCompareTheirs", target.Account.DisplayName, friendCount.Unlocked, friendCount.Total);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) when (error is InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
+        { FriendDetailCompareText.Text = LocalizationService.TranslateKey("FriendsCompareHidden"); }
+        finally { FriendDetailCompareButton.IsEnabled = true; }
     }
 
     private void FriendDetailPopup_Closed(object? sender, EventArgs e) => _friendDetail = null;

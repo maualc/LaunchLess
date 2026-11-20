@@ -126,6 +126,8 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
 
     public FriendProviderStatus? Status(string provider) => Providers.FirstOrDefault(status => status.Provider == provider);
 
+    public IFriendSource? Source(string provider) => _sources.GetValueOrDefault(provider);
+
     /// <summary>Shows what the library keeps right away, then reads the platforms.</summary>
     public async Task StartAsync(CancellationToken ct = default)
     {
@@ -463,6 +465,9 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
     }
 
     public FriendEntry? Find(long personId) => _entries.GetValueOrDefault(personId);
+
+    /// <summary>The friends playing a game of the library right now, favourites first.</summary>
+    public IReadOnlyList<FriendEntry> PlayingIn(long gameId) => PlayingFriends.Where(friend => friend.LinkedGameId == gameId).ToArray();
 
     public void Dispose()
     {
