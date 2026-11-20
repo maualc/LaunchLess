@@ -4592,6 +4592,32 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="StartupProfileName" xml:space="preserve"><value>Profile name</value></data>
   <data name="StartupProfileInstruction" xml:space="preserve"><value>Choose a profile to continue.</value></data>
   <data name="StartupProfileChoose" xml:space="preserve"><value>Select profile {0}</value></data>
+  <data name="ProfileEditorPaletteCurrent" xml:space="preserve"><value>Current</value></data>
+  <data name="DesktopPaletteChosen" xml:space="preserve"><value>Chosen</value></data>
+  <data name="DesktopPaletteHeading" xml:space="preserve"><value>Colour palette</value></data>
+  <data name="DesktopPaletteHint" xml:space="preserve"><value>Choose a palette, or change any of its colours below and save it as your own.</value></data>
+  <data name="DesktopPaletteColors" xml:space="preserve"><value>Colours of the palette</value></data>
+  <data name="DesktopPaletteHexHint" xml:space="preserve"><value>A colour in #RRGGBB format</value></data>
+  <data name="DesktopPaletteRoleCanvas" xml:space="preserve"><value>Background</value></data>
+  <data name="DesktopPaletteRoleSidebar" xml:space="preserve"><value>Sidebar</value></data>
+  <data name="DesktopPaletteRoleSurface" xml:space="preserve"><value>Panels</value></data>
+  <data name="DesktopPaletteRoleRaised" xml:space="preserve"><value>Raised controls</value></data>
+  <data name="DesktopPaletteRoleLine" xml:space="preserve"><value>Borders and lines</value></data>
+  <data name="DesktopPaletteRoleText" xml:space="preserve"><value>Text</value></data>
+  <data name="DesktopPaletteRoleMuted" xml:space="preserve"><value>Secondary text</value></data>
+  <data name="DesktopPaletteRoleHover" xml:space="preserve"><value>Pointer over</value></data>
+  <data name="DesktopPaletteRoleSelected" xml:space="preserve"><value>Selection</value></data>
+  <data name="DesktopPaletteRoleAccent" xml:space="preserve"><value>Accent</value></data>
+  <data name="DesktopPaletteName" xml:space="preserve"><value>Name</value></data>
+  <data name="DesktopPaletteSaveChanges" xml:space="preserve"><value>Save changes</value></data>
+  <data name="DesktopPaletteSaveNew" xml:space="preserve"><value>Save as a new palette</value></data>
+  <data name="DesktopPaletteDiscard" xml:space="preserve"><value>Discard changes</value></data>
+  <data name="DesktopPaletteDelete" xml:space="preserve"><value>Delete palette</value></data>
+  <data name="DesktopPaletteUnsaved" xml:space="preserve"><value>The changes are only a preview until you save them.</value></data>
+  <data name="DesktopPaletteDefaultName" xml:space="preserve"><value>My palette</value></data>
+  <data name="DesktopPaletteLimit" xml:space="preserve"><value>You have reached the limit of 24 palettes of your own. Delete one to save another.</value></data>
+  <data name="DesktopPaletteSaved" xml:space="preserve"><value>The palette has been saved.</value></data>
+  <data name="DesktopPaletteDeleteConfirm" xml:space="preserve"><value>Delete the palette “{0}”? Profiles that use it go back to the default palette.</value></data>
   <data name="QuickProfile" xml:space="preserve"><value>Profile</value></data>
   <data name="QuickSettings" xml:space="preserve"><value>Settings</value></data>
   <data name="QuickDesktop" xml:space="preserve"><value>Desktop</value></data>
