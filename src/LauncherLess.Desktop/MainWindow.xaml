@@ -766,7 +766,7 @@
                       </Style>
                     </Button.Style>
                     <Grid>
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="{DynamicResource DesktopSidebarArtworkColumnWidth}" /><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /></Grid.ColumnDefinitions>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="{DynamicResource DesktopSidebarArtworkColumnWidth}" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                       <Border Width="{DynamicResource DesktopSidebarArtworkWidth}" Height="{DynamicResource DesktopSidebarArtworkHeight}" Background="{DynamicResource RaisedBrush}" CornerRadius="2" ClipToBounds="True" VerticalAlignment="Center">
                         <Grid>
                           <TextBlock Text="{Binding Initials}" Foreground="{DynamicResource AccentBrush}" FontSize="8"
@@ -774,11 +774,8 @@
                           <Image Source="{Binding ArtworkSource, Converter={StaticResource FileImage}, ConverterParameter=72}" Stretch="UniformToFill" />
                         </Grid>
                       </Border>
-                      <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" Margin="5,0,3,0"
+                      <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" Margin="5,0,6,0"
                                  FontSize="12" TextTrimming="CharacterEllipsis" />
-                      <Path Grid.Column="2" Width="12" Height="12" Stretch="Uniform" Fill="{x:Static converters:ControllerIcons.FavoriteBrush}"
-                            Data="{x:Static converters:ControllerIcons.FavoriteGeometry}"
-                            Visibility="{Binding IsFavorite, Converter={StaticResource BooleanToVisibility}}" />
                     </Grid>
                   </Button>
                 </DataTemplate>
