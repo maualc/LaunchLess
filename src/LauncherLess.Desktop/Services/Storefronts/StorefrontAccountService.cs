@@ -18,6 +18,8 @@ public sealed class StorefrontValidation
     public SteamWebSessionValidation? Steam { get; init; }
     public EpicAuthenticationResult? Epic { get; init; }
     public AccountLibrarySnapshot? Gog { get; init; }
+    /// <summary>The library read while connecting EA, Ubisoft or Battle.net.</summary>
+    public AccountLibrarySnapshot? AccountLibrary { get; init; }
 }
 
 public sealed class StorefrontSignInRequiredException() : InvalidOperationException("Completa el acceso en la página oficial y pulsa Validar sesión.");

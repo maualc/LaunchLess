@@ -2393,23 +2393,23 @@ public partial class MainWindow : Window
                     card.HasOperationError = _viewModel.EpicLastOperationFailed;
                 }
             }
-            else if (provider == "GOG" && card.IsConnected)
+            else if (Services.AccountLibraries.StoreAccountLibraryReader.Supports(provider) && card.IsConnected)
             {
-                await using var attempt = _storeAuthenticationCoordinator.TryBegin("GOG", _exitCancellation.Token)
-                    ?? throw new InvalidOperationException("Ya hay una conexión de GOG en curso.");
+                await using var attempt = _storeAuthenticationCoordinator.TryBegin(provider, _exitCancellation.Token)
+                    ?? throw new InvalidOperationException("Ya hay una conexión de esta tienda en curso.");
                 await using var maintenance = await _syncCoordinator.EnterMaintenanceAsync(attempt.Token);
-                var dialog = new StoreAccountWindow("GOG", autoImport: true) { Owner = this };
+                var dialog = new StoreAccountWindow(provider, autoImport: true) { Owner = this };
                 dialog.ProgressChanged += message => UpdateConnectionProgress(card, message);
                 if (dialog.ShowDialog() == true && dialog.Result is { } snapshot)
                 {
                     await _viewModel.ImportAccountLibraryAsync(snapshot, attempt.Token, throwOnFailure: true);
+                    await _syncCoordinator.RecordManualLibrarySuccessAsync(provider, snapshot.Games.Count, attempt.Token);
                     card.OperationStatus = LocalizationService.Translate("Library synchronized.");
                 }
                 else if (dialog.RequiresReauthentication)
                 {
-                    _viewModel.MarkGogReconnectRequired();
-                    await _store.SetPreferenceAsync("gog.libraryAuth.needsReconnect", "true", _exitCancellation.Token);
-                    card.OperationStatus = LocalizationService.Translate("Reconnect to GOG to update this library.");
+                    await _viewModel.MarkAccountLibraryReconnectRequiredAsync(provider, _exitCancellation.Token);
+                    card.OperationStatus = ReconnectMessage(card);
                     card.HasOperationError = true;
                 }
                 else card.OperationStatus = LocalizationService.Translate("Sync cancelled.");
@@ -2424,9 +2424,9 @@ public partial class MainWindow : Window
             else
             {
                 var connected = await ConnectProviderAsync(provider, progress: message => UpdateConnectionProgress(card, message));
-                if (!connected && provider == "GOG" && _viewModel.GogLibraryNeedsReconnect)
+                if (!connected && _viewModel.AccountLibraryNeedsReconnect(provider))
                 {
-                    card.OperationStatus = LocalizationService.Translate("Reconnect to GOG to update this library.");
+                    card.OperationStatus = ReconnectMessage(card);
                     card.HasOperationError = true;
                 }
                 else if (!card.HasOperationError)
@@ -2444,9 +2444,13 @@ public partial class MainWindow : Window
         finally { card.IsBusy = false; }
     }
 
+    private static string ReconnectMessage(ConnectionCardViewModel card) => card.Provider == "GOG"
+        ? LocalizationService.Translate("Reconnect to GOG to update this library.")
+        : LocalizationService.Format("Reconnect to {0} to update this library.", card.Name);
+
     private void UpdateConnectionProgress(ConnectionCardViewModel card, string status)
     {
-        if (card.Provider != "GOG")
+        if (!Services.AccountLibraries.StoreAccountLibraryReader.Supports(card.Provider))
         {
             card.OperationStatus = status;
             card.HasOperationError = false;
@@ -2454,12 +2458,14 @@ public partial class MainWindow : Window
         }
         if (status.StartsWith("ImportProgress:", StringComparison.Ordinal)
             && int.TryParse(status.AsSpan("ImportProgress:".Length), out var progress))
-            card.OperationStatus = LocalizationService.Format("Importing the GOG library… {0}%", Math.Clamp(progress, 0, 100));
+            card.OperationStatus = card.Provider == "GOG"
+                ? LocalizationService.Format("Importing the GOG library… {0}%", Math.Clamp(progress, 0, 100))
+                : LocalizationService.Format("Importing the {0} library… {1}%", card.Name, Math.Clamp(progress, 0, 100));
         else if (status.StartsWith("ImportRejected:AuthenticationRequired|", StringComparison.Ordinal)
             || status == "ReauthenticationRequired")
         {
-            _viewModel.MarkGogReconnectRequired();
-            card.OperationStatus = LocalizationService.Translate("Reconnect to GOG to update this library.");
+            if (card.Provider == "GOG") _viewModel.MarkGogReconnectRequired();
+            card.OperationStatus = ReconnectMessage(card);
             card.HasOperationError = true;
         }
         else if (status.StartsWith("ImportRejected:", StringComparison.Ordinal) || status.StartsWith("ImportFailed|", StringComparison.Ordinal))
@@ -2512,9 +2518,9 @@ public partial class MainWindow : Window
         {
             var changed = await ConnectProviderAsync(provider, changeAccount: true,
                 progress: message => UpdateConnectionProgress(card, message));
-            if (!changed && provider == "GOG" && _viewModel.GogLibraryNeedsReconnect)
+            if (!changed && _viewModel.AccountLibraryNeedsReconnect(provider))
             {
-                card.OperationStatus = LocalizationService.Translate("Reconnect to GOG to update this library.");
+                card.OperationStatus = ReconnectMessage(card);
                 card.HasOperationError = true;
             }
             else if (!card.HasOperationError)

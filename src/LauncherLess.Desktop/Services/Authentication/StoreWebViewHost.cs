@@ -28,6 +28,9 @@ public sealed class StoreWebViewHost : Grid, IDisposable
             "AMAZON" => "Amazon",
             "XBOX" => "Xbox",
             "PLAYSTATION" => "PlayStation",
+            "EA" => "EA",
+            "UBISOFT" => "Ubisoft",
+            "BATTLENET" => "BattleNet",
             _ => throw new ArgumentOutOfRangeException(nameof(provider), "Proveedor de acceso no compatible.")
         };
         if (string.IsNullOrWhiteSpace(profileId) || profileId.Length > 64

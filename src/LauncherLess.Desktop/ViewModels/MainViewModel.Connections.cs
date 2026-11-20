@@ -89,5 +89,12 @@ public sealed partial class MainViewModel
             .Update(_gogLibrarySessionVerified, _gogLibraryNeedsReconnect, gogLibrary);
         ConnectionCards.First(card => card.Provider == "Amazon")
             .Update(_amazonLibrarySessionVerified, _amazonNeedsReconnect || !_amazonLibrarySessionVerified && amazonLibrary.IsActive, amazonLibrary);
+        foreach (var provider in WebSessionLibraryProviders)
+        {
+            var library = await _store.GetAccountLibrarySummaryAsync(provider, ct);
+            var verified = _webLibraryVerified.GetValueOrDefault(provider);
+            var reconnect = _webLibraryNeedsReconnect.GetValueOrDefault(provider);
+            ConnectionCards.First(card => card.Provider == provider).Update(verified, reconnect, library);
+        }
     }
 }

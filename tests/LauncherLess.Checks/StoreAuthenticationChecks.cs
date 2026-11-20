@@ -15,21 +15,18 @@ internal static partial class Program
 {
     private static async Task RunStoreAuthenticationChecksAsync()
     {
-        var providers = LauncherLess.Desktop.Services.Storefronts.ConnectionProviderRegistry.All;
+        var providers = ConnectionProviderRegistry.All;
         Check(providers.Select(provider => provider.Id).Distinct(StringComparer.Ordinal).Count() == providers.Count
-            && providers.Where(provider => provider.ConnectionAvailable).Select(provider => provider.Id).SequenceEqual(["Steam", "Epic", "GOG", "Amazon"])
-            && providers.Where(provider => !provider.ConnectionAvailable).Select(provider => provider.Id).SequenceEqual(["EA", "Ubisoft", "Rockstar"]),
-            "El catálogo solo marca como conectadas las tiendas con identidad y biblioteca verificables");
-        var eaProvider = providers.Single(provider => provider.Id == "EA");
-        Check(eaProvider.Capabilities.Has(LauncherLess.Desktop.Services.Storefronts.StorefrontCapability.LocalInstallDiscovery)
-            && eaProvider.CanOpenClient
-            && !eaProvider.Capabilities.Has(LauncherLess.Desktop.Services.Storefronts.StorefrontCapability.AccountLibrary),
-            "EA expone detección y cliente local mientras la biblioteca de cuenta queda pendiente");
-        var ubiProvider = providers.Single(provider => provider.Id == "Ubisoft");
-        Check(ubiProvider.Capabilities.Has(LauncherLess.Desktop.Services.Storefronts.StorefrontCapability.LocalInstallDiscovery)
-            && ubiProvider.CanOpenClient
-            && !ubiProvider.Capabilities.Has(LauncherLess.Desktop.Services.Storefronts.StorefrontCapability.AccountLibrary),
-            "Ubisoft expone detección y cliente local mientras la biblioteca de cuenta queda pendiente");
+            && providers.Where(provider => provider.ConnectionAvailable).Select(provider => provider.Id)
+                .SequenceEqual(["Steam", "Epic", "GOG", "BattleNet", "EA", "Ubisoft", "Amazon"])
+            && providers.Where(provider => !provider.ConnectionAvailable).Select(provider => provider.Id).SequenceEqual(["Rockstar"]),
+            "El catálogo ofrece conexión para los proveedores con importación de cuenta");
+        foreach (var id in new[] { "BattleNet", "EA", "Ubisoft" })
+        {
+            var provider = providers.Single(provider => provider.Id == id);
+            Check(provider.Capabilities.Has(StorefrontCapability.LocalInstallDiscovery | StorefrontCapability.AccountLibrary)
+                && provider.CanOpenClient, $"{id} ofrece detección local, biblioteca de cuenta y cliente oficial");
+        }
         var rockstarProvider = providers.Single(provider => provider.Id == "Rockstar");
         Check(rockstarProvider.Capabilities.Has(LauncherLess.Desktop.Services.Storefronts.StorefrontCapability.LocalInstallDiscovery)
             && rockstarProvider.CanOpenClient

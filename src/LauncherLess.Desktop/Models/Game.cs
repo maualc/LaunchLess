@@ -147,6 +147,7 @@ public sealed record GameCopy(
         "EA" => "EA app",
         "Ubisoft" => "Ubisoft Connect",
         "Rockstar" => "Rockstar Games",
+        "BattleNet" => "Battle.net",
         "Emulador" => "Emulador",
         _ => store
     });
@@ -182,8 +183,9 @@ public sealed record GameCopy(
             "Missing" => "No aparece en la última biblioteca de la cuenta",
             _ => "Cuenta sin conexión · acceso sin verificar"
         },
-        "EA" => IsInstalled ? "Installed through EA app" : "Local EA installation not found",
-        "Ubisoft" => IsInstalled ? "Installed through Ubisoft Connect" : "Local Ubisoft installation not found",
+        "EA" => IsInstalled ? "Installed through EA app" : AccountLibraryStatus ?? "Local EA installation not found",
+        "Ubisoft" => IsInstalled ? "Installed through Ubisoft Connect" : AccountLibraryStatus ?? "Local Ubisoft installation not found",
+        "BattleNet" => IsInstalled ? "Instalado en este equipo" : AccountLibraryStatus ?? "No se encuentra la instalación local",
         "Rockstar" => IsInstalled ? "Local Rockstar installation found" : "Local Rockstar installation not found",
         "Epic" => IsInstalled ? "Instalado en Epic Games" : OwnershipStatus switch
         {
@@ -196,6 +198,16 @@ public sealed record GameCopy(
         "Emulador" => IsInstalled ? "Emulador y ROM disponibles" : "Falta el emulador o la ROM",
         _ => File.Exists(LaunchTarget) ? "Instalado" : "Ruta no disponible"
     });
+
+    // The state of a copy imported from an account library read through the store's web session (EA, Ubisoft, Battle.net).
+    private string? AccountLibraryStatus => OwnershipStatus switch
+    {
+        "CurrentAccount" => "Disponible en la biblioteca de cuenta",
+        "OtherAccount" => "Guardado de otra cuenta · verifica el acceso en el cliente",
+        "Missing" => "No aparece en la última biblioteca de la cuenta",
+        "Disconnected" => "Cuenta sin conexión · acceso sin verificar",
+        _ => null
+    };
 
     public string LaunchDescription => IsManagedInstallation ? "LauncherLess · " + (Store == "Epic" ? "Epic Games" : Store == "Amazon" ? "Amazon Games" : "GOG") : LocalizationService.Translate(Store switch
     {
@@ -212,6 +224,8 @@ public sealed record GameCopy(
         "Amazon" when InstallBackend == "Nile" => InstallState == "Installed" && Directory.Exists(WorkingDirectory),
         "Emulador" => File.Exists(LaunchTarget) && File.Exists(ExternalId),
         "Steam" => InstallState == "Installed" && Directory.Exists(WorkingDirectory),
+        // A Battle.net game starts through the client, which stays installed after the game is removed.
+        "BattleNet" => File.Exists(LaunchTarget) && Directory.Exists(WorkingDirectory),
         _ => File.Exists(LaunchTarget)
     });
 

@@ -3617,8 +3617,8 @@ It will be removed from {1} game(s). Games and saved content will be kept.</valu
   <data name="T_6f59ad8c61ccc5a010b7" xml:space="preserve"><value>Open client</value></data>
   <data name="T_9f8a9e29b61d1ac9bc7e" xml:space="preserve"><value>Opening official client…</value></data>
   <data name="T_e12c16ad520768421e61" xml:space="preserve"><value>Opened the official {0} client. Scan installed games from Library.</value></data>
-  <data name="T_7b7f6db26aeab8a17d61" xml:space="preserve"><value>Searching for installed games from Epic, GOG, EA, Ubisoft Connect, and Rockstar…</value></data>
-  <data name="T_ea37230ea9d4f1c85dc4" xml:space="preserve"><value>No Epic, GOG, EA, Ubisoft Connect, or Rockstar installations were found on this computer.</value></data>
+  <data name="T_996d39d2ff04c40a1fac" xml:space="preserve"><value>Searching for installed games from Epic, GOG, Battle.net, EA, Ubisoft Connect, and Rockstar…</value></data>
+  <data name="T_5e62bd0049e2efd64f74" xml:space="preserve"><value>No Epic, GOG, Battle.net, EA, Ubisoft Connect, or Rockstar installations were found on this computer.</value></data>
   <data name="T_3bfa2d7dda180fe3b7c4" xml:space="preserve"><value>EA app</value></data>
   <data name="T_a178fe41c36f74de2151" xml:space="preserve"><value>Installed through EA app</value></data>
   <data name="T_5fe723057b951f17d898" xml:space="preserve"><value>Local EA installation not found</value></data>
@@ -5108,4 +5108,29 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="FriendsCompareHidden" xml:space="preserve"><value>Their Steam profile does not show the achievements of this game.</value></data>
   <data name="FriendsCompareResult" xml:space="preserve"><value>{0}: {1} of {2} achievements · You: {3} of {4}</value></data>
   <data name="FriendsCompareTheirs" xml:space="preserve"><value>{0}: {1} of {2} achievements. Synchronise your achievements to compare them.</value></data>
+  <data name="T_b276c19c96386fb1afa9" xml:space="preserve"><value>Connect {0}</value></data>
+  <data name="T_5e1d58a6cda7dc4d8f9d" xml:space="preserve"><value>Sign in on the official {0} page. The library imports automatically when your account is verified.</value></data>
+  <data name="T_0e6da776191fc67cf106" xml:space="preserve"><value>Use the official {0} sign-in; external pages do not open in this window.</value></data>
+  <data name="T_c8354dacb660f5460ce2" xml:space="preserve"><value>Reconnect to {0} to update this library.</value></data>
+  <data name="T_310a8f0bf5544e3fb678" xml:space="preserve"><value>Importing the {0} library… {1}%</value></data>
+  <data name="T_3caffc7e42fd702537e4" xml:space="preserve"><value>Local installation not found</value></data>
+  <data name="T_d98645396947bd016f77" xml:space="preserve"><value>Install in EA app</value></data>
+  <data name="T_1e9c70ee8b0d41fbb0a8" xml:space="preserve"><value>Install in Ubisoft Connect</value></data>
+  <data name="T_3c160cbcfab0cc0e5b1c" xml:space="preserve"><value>Open Ubisoft Connect</value></data>
+  <data name="T_f4dadcaebc028442ae39" xml:space="preserve"><value>Install in Battle.net</value></data>
+  <data name="T_6786c2075ee56861962e" xml:space="preserve"><value>Open Battle.net</value></data>
+  <data name="T_ff1afe7c49488da75ecb" xml:space="preserve"><value>Source: Battle.net</value></data>
+  <data name="T_e174f71a593e9bf93fec" xml:space="preserve"><value>Sign in to EA before importing.</value></data>
+  <data name="T_f74d72e4978a2c2485f6" xml:space="preserve"><value>Sign in to Ubisoft before importing.</value></data>
+  <data name="T_2dc724620476b9f206b2" xml:space="preserve"><value>Sign in to Battle.net before importing.</value></data>
+  <data name="T_49f68cfa53cabafca2ea" xml:space="preserve"><value>EA returned an incomplete library. Saved data is kept.</value></data>
+  <data name="T_3b0b8104a339ee981873" xml:space="preserve"><value>EA returned an error while reading the library. Saved data is kept.</value></data>
+  <data name="T_6f5541f3a5523f8996d3" xml:space="preserve"><value>EA did not return the account identity.</value></data>
+  <data name="T_ca5f54d7022d8f9e9df3" xml:space="preserve"><value>The EA session changed accounts while reading. Try again.</value></data>
+  <data name="T_5b7911b99018b16791ee" xml:space="preserve"><value>EA did not return valid access. Try again.</value></data>
+  <data name="T_afca909f50fbad05f2ef" xml:space="preserve"><value>Ubisoft returned an incomplete library. Saved data is kept.</value></data>
+  <data name="T_7dbf22da60aba3301817" xml:space="preserve"><value>The Ubisoft session belongs to another account. Reconnect Ubisoft.</value></data>
+  <data name="T_de53d4c3440a67762110" xml:space="preserve"><value>Ubisoft returned an error while reading the library. Saved data is kept.</value></data>
+  <data name="T_02ccffdcc464578a4c16" xml:space="preserve"><value>Battle.net returned an incomplete library. Saved data is kept.</value></data>
+  <data name="T_0de065f483afac2d8c1b" xml:space="preserve"><value>Battle.net did not return the account identity.</value></data>
 </root>

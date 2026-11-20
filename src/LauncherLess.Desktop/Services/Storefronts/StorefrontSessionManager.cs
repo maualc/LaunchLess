@@ -21,7 +21,9 @@ public sealed class StorefrontSessionManager(LibraryStore store, string? profile
 
     public static string ProfilePath(string provider, string profile, string? profileRoot = null)
     {
-        var id = StorefrontDefinition.Get(provider).Id;
+        var id = StorefrontDefinition.All.FirstOrDefault(s => s.Id.Equals(provider, StringComparison.OrdinalIgnoreCase))?.Id
+            ?? ConnectionProviderRegistry.Find(provider)?.Id
+            ?? throw new ArgumentException("Tienda no compatible.", nameof(provider));
         if (string.IsNullOrEmpty(profile) || profile.Length > 64 || profile.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_')))
             throw new ArgumentException("Perfil web no válido.", nameof(profile));
         var root = Path.GetFullPath(Path.Combine(profileRoot ?? LauncherLess.Desktop.Infrastructure.AppDataPaths.WebProfilesRoot, id));

@@ -52,7 +52,7 @@ public sealed class SyncCoordinator : IAsyncDisposable
     private string? _activeProvider;
     private int _syncWorkTotal, _syncWorkFinished;
     private int _failedJobs;
-    private static readonly string[] Providers = ["Steam", "Epic", "GOG", "Amazon", "RetroAchievements", "GuildWars2"];
+    private static readonly string[] Providers = ["Steam", "Epic", "GOG", "Amazon", "BattleNet", "EA", "Ubisoft", "RetroAchievements", "GuildWars2"];
 
     public SyncCoordinator(LibraryStore store, Func<string, bool> canSync,
         Func<string, CancellationToken, Task<int>> syncLibrary,

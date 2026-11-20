@@ -953,9 +953,11 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
         var linked = 0;
         var updated = 0;
 
+        var accountMatches = await FindAccountCopiesForInstallationsAsync(connection, (SqliteTransaction)transaction,
+            importedGames, cancellationToken);
         foreach (var imported in importedGames)
         {
-            if (imported.Store is not ("Epic" or "GOG" or "EA" or "Ubisoft" or "Rockstar")
+            if (imported.Store is not ("Epic" or "GOG" or "EA" or "Ubisoft" or "Rockstar" or "BattleNet")
                 || string.IsNullOrWhiteSpace(imported.ExternalId)
                 || string.IsNullOrWhiteSpace(imported.Name)
                 || string.IsNullOrWhiteSpace(imported.LaunchTarget))
@@ -977,13 +979,27 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                 if(await reader.ReadAsync(cancellationToken)) throw new InvalidOperationException("Hay varias copias de un identificador de tienda. El escaneo se conserva sin fusionarlas.");
             }
 
-            if (gameId is not null)
+            var existingExternalId = imported.ExternalId;
+            string? catalogItemId = imported.CatalogItemId;
+            if (gameId is null && accountMatches.TryGetValue((imported.Store, imported.ExternalId), out var match))
+            {
+                gameId = match.GameId;
+                existingExternalId = match.ExternalId;
+                catalogItemId = match.ExternalId;
+                linked++;
+            }
+            else if (gameId is not null)
             {
                 updated++;
+            }
+
+            if (gameId is not null)
+            {
                 await using var updateCopy = connection.CreateCommand();
                 updateCopy.Transaction = (SqliteTransaction)transaction;
                 updateCopy.CommandText = """
                     UPDATE GameCopies SET
+                        ExternalId=$localExternal,
                         LaunchTarget=CASE WHEN InstallBackend IS NULL THEN $launch ELSE LaunchTarget END,
                         Arguments=CASE WHEN InstallBackend IS NULL THEN $arguments ELSE Arguments END,
                         WorkingDirectory=CASE WHEN InstallBackend IS NULL THEN $working ELSE WorkingDirectory END,
@@ -999,10 +1015,11 @@ public sealed partial class LibraryStore(string databasePath, ProfileDirectory? 
                 updateCopy.Parameters.AddWithValue("$working", imported.WorkingDirectory);
                 updateCopy.Parameters.AddWithValue("$synced", UtcNow());
                 updateCopy.Parameters.AddWithValue("$store", imported.Store);
-                updateCopy.Parameters.AddWithValue("$external", imported.ExternalId);
+                updateCopy.Parameters.AddWithValue("$external", existingExternalId);
+                updateCopy.Parameters.AddWithValue("$localExternal", imported.ExternalId);
                 updateCopy.Parameters.AddWithValue("$game", gameId.Value);
                 updateCopy.Parameters.AddWithValue("$namespace",(object?)imported.ProviderNamespace??DBNull.Value);
-                updateCopy.Parameters.AddWithValue("$catalog",(object?)imported.CatalogItemId??DBNull.Value);
+                updateCopy.Parameters.AddWithValue("$catalog", (object?)catalogItemId ?? DBNull.Value);
                 updateCopy.Parameters.AddWithValue("$artifact", imported.Store=="Epic" && imported.ProviderNamespace is not null && imported.CatalogItemId is not null ? imported.ExternalId : DBNull.Value);
                 await updateCopy.ExecuteNonQueryAsync(cancellationToken);
                 continue;

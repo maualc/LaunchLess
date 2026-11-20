@@ -1,4 +1,5 @@
 using LauncherLess.Desktop.Models;
+using LauncherLess.Desktop.Infrastructure;
 
 namespace LauncherLess.Desktop.ViewModels;
 
@@ -22,12 +23,48 @@ public sealed partial class MainViewModel
         _gogLibraryNeedsReconnect = false;
     }
 
+    // The stores whose library is read with the web session of their sign-in page, besides GOG.
+    public static readonly string[] WebSessionLibraryProviders = ["EA", "Ubisoft", "BattleNet"];
+    private readonly Dictionary<string, bool> _webLibraryVerified = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> _webLibraryNeedsReconnect = new(StringComparer.Ordinal);
+
+    public bool AccountLibraryNeedsReconnect(string provider) => provider == "GOG" ? _gogLibraryNeedsReconnect
+        : _webLibraryNeedsReconnect.GetValueOrDefault(provider);
+
+    public async Task MarkAccountLibraryReconnectRequiredAsync(string provider, CancellationToken ct = default)
+    {
+        if (provider == "GOG")
+        {
+            MarkGogReconnectRequired();
+            await _store.SetPreferenceAsync("gog.libraryAuth.needsReconnect", "true", ct);
+            return;
+        }
+        _webLibraryVerified[provider] = false;
+        _webLibraryNeedsReconnect[provider] = true;
+        await _store.SetPreferenceAsync(LibraryStore.AccountLibraryReconnectKey(provider), "true", ct);
+    }
+
+    public async Task DisconnectAccountLibraryAsync(string provider, CancellationToken ct = default)
+    {
+        await _store.DisconnectAccountLibraryAsync(provider, ct);
+        _webLibraryVerified[provider] = false;
+        _webLibraryNeedsReconnect[provider] = false;
+        await RefreshConnectionCardsAsync(ct);
+    }
+
     private async Task LoadAccountLibrariesAsync(CancellationToken ct = default)
     {
         GogConnectionStatus = await _store.GetAccountLibraryStatusAsync("GOG", ct);
         var library = await _store.GetAccountLibrarySummaryAsync("GOG", ct);
         _gogLibraryNeedsReconnect = await _store.GetPreferenceAsync("gog.libraryAuth.needsReconnect", ct) == "true";
         _gogLibrarySessionVerified = library.IsActive && library.HasImportedLibrary && !_gogLibraryNeedsReconnect;
+        foreach (var provider in WebSessionLibraryProviders)
+        {
+            var summary = await _store.GetAccountLibrarySummaryAsync(provider, ct);
+            var reconnect = await _store.GetPreferenceAsync(LibraryStore.AccountLibraryReconnectKey(provider), ct) == "true";
+            _webLibraryNeedsReconnect[provider] = reconnect;
+            _webLibraryVerified[provider] = summary.IsActive && summary.HasImportedLibrary && !reconnect;
+        }
     }
 
     public async Task ImportAccountLibraryAsync(AccountLibrarySnapshot snapshot, CancellationToken ct = default, bool throwOnFailure = false, bool restoreRemoved = true)
@@ -42,9 +79,18 @@ public sealed partial class MainViewModel
             IsLoading = true; StatusMessage = LocalizationService.Format("Importando la biblioteca de {0}…", snapshot.Provider);
             var report = await Task.Run(() => _store.ApplyAccountLibraryAsync(snapshot, ct), ct);
             if (restoreRemoved) await _store.RestoreRemovedImportsAsync(snapshot.Provider, snapshot.AccountId, ct);
-            _gogLibrarySessionVerified = true;
-            _gogLibraryNeedsReconnect = false;
-            await _store.DeletePreferencesAsync(["gog.libraryAuth.needsReconnect"], ct);
+            if (snapshot.Provider == "GOG")
+            {
+                _gogLibrarySessionVerified = true;
+                _gogLibraryNeedsReconnect = false;
+                await _store.DeletePreferencesAsync(["gog.libraryAuth.needsReconnect"], ct);
+            }
+            else
+            {
+                _webLibraryVerified[snapshot.Provider] = true;
+                _webLibraryNeedsReconnect[snapshot.Provider] = false;
+                await _store.DeletePreferencesAsync([LibraryStore.AccountLibraryReconnectKey(snapshot.Provider)], ct);
+            }
             await LoadAccountLibrariesAsync(ct);
             await RefreshAsync(ct, throwOnFailure: true);
             await RefreshConnectionCardsAsync(ct);

@@ -66,7 +66,10 @@ public sealed class AccountLibraryClient(HttpClient http)
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         return await SendAsync(request, ct);
     }
-    private async Task<JsonDocument> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    private Task<JsonDocument> SendAsync(HttpRequestMessage request, CancellationToken ct) => SendJsonAsync(http, request, ct);
+
+    /// <summary>Sends a request and reads its JSON answer, refusing failures and answers larger than 16 MB.</summary>
+    internal static async Task<JsonDocument> SendJsonAsync(HttpClient http, HttpRequestMessage request, CancellationToken ct)
     {
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!response.IsSuccessStatusCode) throw new AccountLibraryException($"La tienda respondió HTTP {(int)response.StatusCode}. Vuelve a iniciar sesión o reintenta más tarde.", $"Http{(int)response.StatusCode}");
@@ -90,3 +93,6 @@ public sealed class AccountLibraryException(string message, string code) : Inval
 {
     public string Code { get; } = code;
 }
+
+/// <summary>The store page answered without a signed-in account: the sign-in has to be completed (or repeated) first.</summary>
+public sealed class AccountLibrarySignInRequiredException(string message) : InvalidOperationException(message);

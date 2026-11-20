@@ -52,6 +52,12 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
 
         var provider = copy.Store == "Epic" && !string.IsNullOrWhiteSpace(copy.ManagedBy) ? copy.ManagedBy : copy.Store;
         if (provider == "Amazon") return new("client", "Open platform library", new Uri("https://gaming.amazon.com/"), provider);
+        if (ClientInstallTarget(copy) is { } client)
+        {
+            if (!OwnershipCannotBeInstalled(copy.OwnershipStatus) && _environment.IsProtocolAvailable(client.Target.Scheme))
+                return new("external", client.Label, client.Target);
+            return new("client", "Open platform library", Provider: provider);
+        }
         var query = Uri.EscapeDataString(title);
         var search = provider switch
         {
@@ -174,7 +180,34 @@ public sealed class GameInstallService(IGameInstallEnvironment? environment = nu
         if (copy.Store == "Amazon" && downloads is not null && copy.OwnershipStatus == "CurrentAccount")
             return Task.FromResult(new GameInstallCapability(true, "Descargar con LauncherLess", "", null, true));
 
+        if (ClientInstallTarget(copy) is { } client && _environment.IsProtocolAvailable(client.Target.Scheme))
+            return Task.FromResult(new GameInstallCapability(true, client.Label, "", client.Target, true));
+
         return Task.FromResult(new GameInstallCapability(false, "Abrir tienda", "Este origen instala el juego desde su cliente.", null, false));
+    }
+
+    // The page of the official client that installs an EA, Ubisoft or Battle.net game, or the client itself when the
+    // game has no identity it understands.
+    internal static (Uri Target, string Label)? ClientInstallTarget(GameCopy copy)
+    {
+        switch (copy.Store)
+        {
+            case "EA" when Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var ea) && ea.Scheme == "origin2":
+                return (ea, "Instalar en EA app");
+            case "Ubisoft":
+                var product = copy.ExternalId.StartsWith("uplay:", StringComparison.Ordinal) ? copy.ExternalId["uplay:".Length..] : "";
+                if (product.Length > 0 && product.All(char.IsAsciiDigit))
+                    return (new Uri("uplay://install/" + product), "Instalar en Ubisoft Connect");
+                return Uri.TryCreate(copy.LaunchTarget, UriKind.Absolute, out var uplay) && uplay.Scheme == "uplay"
+                    ? (new Uri("uplay://"), "Abrir Ubisoft Connect") : null;
+            case "BattleNet":
+                var code = copy.ExternalId.StartsWith("bnet:", StringComparison.Ordinal) ? copy.ExternalId["bnet:".Length..] : "";
+                if (AccountLibraries.BattleNetCatalog.FindByCode(code) is { IsClassic: false } known)
+                    return (new Uri("battlenet://" + known.Code), "Instalar en Battle.net");
+                return (new Uri("battlenet://"), "Abrir Battle.net");
+            default:
+                return null;
+        }
     }
 
     public async Task RequestInstallAsync(GameCopy copy, CancellationToken cancellationToken = default)
@@ -221,7 +254,9 @@ internal sealed class WindowsGameInstallRunner : IGameInstallRunner
     public Task OpenAsync(Uri target, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        Process.Start(new ProcessStartInfo(target.AbsoluteUri) { UseShellExecute = true })?.Dispose();
+        // Battle.net reads its product codes as written (WoW, Pro); the normalized form lowercases them.
+        var address = target.Scheme == "battlenet" ? target.OriginalString : target.AbsoluteUri;
+        Process.Start(new ProcessStartInfo(address) { UseShellExecute = true })?.Dispose();
         return Task.CompletedTask;
     }
 }

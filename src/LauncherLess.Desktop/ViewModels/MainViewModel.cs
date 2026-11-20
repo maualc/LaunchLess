@@ -238,6 +238,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public const string UbisoftSourceFilter = "__source_ubisoft";
     public const string RockstarSourceFilter = "__source_rockstar";
     public const string AmazonSourceFilter = "__source_amazon";
+    public const string BattleNetSourceFilter = "__source_battlenet";
     private const string AllFilterId = "all";
     private const string FavoritesFilterId = "favorites";
     private const string RecentFilterId = "recent";
@@ -285,9 +286,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                 "Epic" => 1,
                 "GOG" => 2,
                 "Amazon" => 3,
-                "Ubisoft" => 4,
-                "Rockstar" => 5,
-                "EA" => 6,
+                "BattleNet" => 4,
+                "EA" => 5,
+                "Ubisoft" => 6,
+                "Rockstar" => 7,
                 _ => int.MaxValue
             })
             .Select(provider => new ConnectionCardViewModel(provider.Id, provider.Name, provider.LogoAsset, provider.Capabilities)));
@@ -946,7 +948,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
                     new LocalizedOption(EaSourceFilter, LocalizationService.Translate("EA")),
                     new LocalizedOption(UbisoftSourceFilter, LocalizationService.Translate("Ubisoft Connect")),
                     new LocalizedOption(RockstarSourceFilter, LocalizationService.Translate("Rockstar")),
-                    new LocalizedOption(AmazonSourceFilter, LocalizationService.Translate("Amazon Games"))
+                    new LocalizedOption(AmazonSourceFilter, LocalizationService.Translate("Amazon Games")),
+                    new LocalizedOption(BattleNetSourceFilter, LocalizationService.Translate("Battle.net"))
                 }.Concat(snapshot.Collections.Select(name => new LocalizedOption(name, name))).ToArray();
                 if (!collections.Any(option => string.Equals(option.Id, SelectedCollection, StringComparison.Ordinal))) _selectedCollection = LibraryStore.AllCollectionsId;
                 Replace(CollectionFilters, collections);
@@ -1001,6 +1004,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             games = games.Where(game => game.Copies.Any(copy => copy.Store == "Rockstar"));
         else if (SelectedCollection == AmazonSourceFilter)
             games = games.Where(game => game.Copies.Any(copy => copy.Store == "Amazon"));
+        else if (SelectedCollection == BattleNetSourceFilter)
+            games = games.Where(game => game.Copies.Any(copy => copy.Store == "BattleNet"));
         else if (SelectedCollection != LibraryStore.AllCollectionsId)
             games = games.Where(game => _collectionMemberships.TryGetValue(SelectedCollection, out var ids) && ids.Contains(game.Id));
         if (query.Length > 0)
@@ -1123,7 +1128,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             [LibraryStore.AllCollectionsId] = "Todas las colecciones",
             [SteamSourceFilter] = "Steam", [EpicSourceFilter] = "Epic Games",
-            [GogSourceFilter] = "GOG", [EaSourceFilter] = "EA", [UbisoftSourceFilter] = "Ubisoft Connect", [RockstarSourceFilter] = "Rockstar", [AmazonSourceFilter] = "Amazon Games"
+            [GogSourceFilter] = "GOG", [EaSourceFilter] = "EA", [UbisoftSourceFilter] = "Ubisoft Connect", [RockstarSourceFilter] = "Rockstar", [AmazonSourceFilter] = "Amazon Games", [BattleNetSourceFilter] = "Battle.net"
         };
         foreach (var option in CollectionFilters)
             if (collectionLabels.TryGetValue(option.Id, out var source))
@@ -1424,7 +1429,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             IsInstalledScanBusy = true;
             IsLoading = true;
-            StatusMessage = LocalizationService.Translate("Searching for installed games from Epic, GOG, EA, Ubisoft Connect, and Rockstar…");
+            StatusMessage = LocalizationService.Translate("Searching for installed games from Epic, GOG, Battle.net, EA, Ubisoft Connect, and Rockstar…");
             InstalledScanStatus = StatusMessage;
             var epicScan=await Task.Run(()=>new Services.Epic.EpicInstalledGameScanner().Scan(),cancellationToken);
             var steamInstallations = await Task.Run(() => Services.SteamInstallationScanner.Scan().Values.ToArray(), cancellationToken);
@@ -1434,13 +1439,14 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
             var importedGames=epicScan.Games.Concat(gogGames)
                 .Concat(await Task.Run(() => new Services.AccountLibraries.EaInstalledGameScanner().Scan(otherStoreInstallations), cancellationToken))
                 .Concat(await Task.Run(() => new Services.AccountLibraries.UbisoftInstalledGameScanner().Scan(otherStoreInstallations), cancellationToken))
+                .Concat(await Task.Run(() => new Services.AccountLibraries.BattleNetInstalledGameScanner().Scan(otherStoreInstallations), cancellationToken))
                 .Concat(await Task.Run(() => new Services.AccountLibraries.InstalledLauncherScanner().Scan(otherStoreInstallations), cancellationToken))
                 .GroupBy(g=>$"{g.Store}:{g.ExternalId}",StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).ToArray();
             await _store.ReconcileEpicInstallationsAsync(epicScan,cancellationToken);
             if (importedGames.Length == 0)
             {
                 await RefreshAsync(cancellationToken);
-                StatusMessage = LocalizationService.Translate("No Epic, GOG, EA, Ubisoft Connect, or Rockstar installations were found on this computer.");
+                StatusMessage = LocalizationService.Translate("No Epic, GOG, Battle.net, EA, Ubisoft Connect, or Rockstar installations were found on this computer.");
                 InstalledScanStatus = StatusMessage;
                 return;
             }
@@ -2214,7 +2220,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
         {
             (LibraryStore.AllCollectionsId, "Todas las colecciones"),
             (SteamSourceFilter, "Origen: Steam"), (EpicSourceFilter, "Origen: Epic Games"),
-            (GogSourceFilter, "Origen: GOG"), (EaSourceFilter, "Origen: EA"), (UbisoftSourceFilter, "Origen: Ubisoft Connect"), (RockstarSourceFilter, "Origen: Rockstar"), (AmazonSourceFilter, "Origen: Amazon Games")
+            (GogSourceFilter, "Origen: GOG"), (EaSourceFilter, "Origen: EA"), (UbisoftSourceFilter, "Origen: Ubisoft Connect"), (RockstarSourceFilter, "Origen: Rockstar"), (AmazonSourceFilter, "Origen: Amazon Games"), (BattleNetSourceFilter, "Origen: Battle.net")
         };
         foreach (var option in fixedOptions)
             if (string.Equals(value, option.Id, StringComparison.Ordinal)

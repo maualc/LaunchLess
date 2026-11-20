@@ -65,6 +65,11 @@ internal static partial class Program
             try { RunAccountLibraryChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} account library checks."); return 0; }
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
+        if (args.Contains("--store-libraries"))
+        {
+            try { RunStoreLibraryChecksAsync().GetAwaiter().GetResult(); Console.WriteLine($"PASS: {_checks} store library checks."); return 0; }
+            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
         if (args.Contains("--message-boxes")) return RunMessageBoxChecks();
         if (args.Contains("--startup-diagnostics"))
         {
