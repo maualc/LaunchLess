@@ -4931,4 +4931,21 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="T_f3c33edc110ab83275c3" xml:space="preserve"><value>Theme diagonals</value></data>
   <data name="T_985d973a3ba533ab443e" xml:space="preserve"><value>Theme glow</value></data>
   <data name="ConsoleSteamAccountAvatar" xml:space="preserve"><value>Your Steam avatar</value></data>
+  <data name="ConsoleWallpaperKanagawa" xml:space="preserve"><value>Kanagawa</value></data>
+  <data name="ConsoleWallpaperPinkCamellia" xml:space="preserve"><value>Pink camellia</value></data>
+  <data name="ConsoleWallpaperGlacierFjord" xml:space="preserve"><value>Glacier fjord</value></data>
+  <data name="ConsoleWallpaperMistyForest" xml:space="preserve"><value>Forest in the mist</value></data>
+  <data name="ConsoleWallpaperGreyMountains" xml:space="preserve"><value>Grey mountains</value></data>
+  <data name="ConsoleWallpaperBlackAmber" xml:space="preserve"><value>Black and amber</value></data>
+  <data name="ConsoleWallpaperAlpineNight" xml:space="preserve"><value>Alpine night</value></data>
+  <data name="ConsoleWallpaperCobaltSurf" xml:space="preserve"><value>Cobalt surf</value></data>
+  <data name="ConsoleWallpaperPinkSea" xml:space="preserve"><value>Pink sea</value></data>
+  <data name="ConsoleWallpaperObsidian" xml:space="preserve"><value>Obsidian</value></data>
+  <data name="ConsoleWallpaperFloatingCeramics" xml:space="preserve"><value>Floating ceramics</value></data>
+  <data name="ConsoleWallpaperBasaltCliffs" xml:space="preserve"><value>Basalt cliffs</value></data>
+  <data name="ConsoleWallpaperSunsetDunes" xml:space="preserve"><value>Dunes at sunset</value></data>
+  <data name="ConsoleWallpaperCitrineQuartz" xml:space="preserve"><value>Citrine quartz</value></data>
+  <data name="ProfileLookMoreBackgrounds" xml:space="preserve"><value>More backgrounds</value></data>
+  <data name="ProfileLookUseBackground" xml:space="preserve"><value>Use this background</value></data>
+  <data name="ProfileLookMoreTile" xml:space="preserve"><value>More</value></data>
 </root>

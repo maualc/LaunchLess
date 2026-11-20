@@ -541,7 +541,8 @@ public sealed partial class ControllerWindow
                 (ConsoleAmbientBackground.ThemeDefaultStyle, "Fondo del tema"),
                 (ConsoleThemeBackdrop.Gradient, "Degradado del tema"), (ConsoleThemeBackdrop.Dots, "Puntos del tema"),
                 (ConsoleThemeBackdrop.Grid, "Retícula del tema"), (ConsoleThemeBackdrop.Lines, "Diagonales del tema"),
-                (ConsoleThemeBackdrop.Glow, "Resplandor del tema")],
+                (ConsoleThemeBackdrop.Glow, "Resplandor del tema"),
+                .. ConsoleWallpapers.All.Select(id => (ConsoleWallpapers.Style(id), ConsoleWallpapers.Name(ConsoleWallpapers.Style(id))))],
             value => Task.FromResult(StageControllerAppearance(draft => draft with { BackgroundStyle = value })),
             selectedId: current.BackgroundStyle);
         AddSettingsChoice(page, "background-intensity", "Intensidad del fondo",
@@ -669,6 +670,7 @@ public sealed partial class ControllerWindow
 
     private static string BackgroundStyleLabel(string value) => value switch
     {
+        _ when ConsoleWallpapers.IsWallpaperStyle(value) => ConsoleWallpapers.Name(value),
         "blue-waves" => "Ondas azules", "pink-waves" => "Ondas rosas",
         "red-waves" => "Ondas rojas", "black-stars" => "Negro estelar",
         ConsoleThemeBackdrop.Gradient => "Degradado del tema", ConsoleThemeBackdrop.Dots => "Puntos del tema",

@@ -166,6 +166,11 @@ internal static partial class Program
             && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ResolveStyle("theme-default", "theme-default") == "black-stars"
             && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.ResolveStyle("blue-waves", "theme-dots") == "blue-waves",
             "Sin tema con nombre, el fondo del tema es el predeterminado");
+        Check(LauncherLess.Desktop.Presentation.ConsoleWallpapers.All.All(id =>
+                LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.NormalizeStyle("wallpaper-" + id) == "wallpaper-" + id)
+            && LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.NormalizeStyle("wallpaper-otro") == LauncherLess.Desktop.Presentation.ConsoleAmbientBackground.DefaultStyle
+            && LauncherLess.Desktop.Presentation.ConsoleWallpapers.Featured.Count == 6,
+            "Las imágenes incluidas son estilos de fondo y una desconocida vuelve al predeterminado");
         CheckProfileLook();
     }
 

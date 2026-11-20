@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <Resource Include="Assets/Avatars/*.png" />
+    <Resource Include="Assets/Wallpapers/*.jpg" />
     <Resource Include="Assets/Connections/*.svg" />
     <Resource Include="Assets/Connections/amazon-games.png" />
     <Resource Include="Assets/Brand/launcherless-logo.png" />

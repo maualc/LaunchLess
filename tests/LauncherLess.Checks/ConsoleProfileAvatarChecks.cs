@@ -137,9 +137,12 @@ internal static partial class Program
             Button? Tagged(string tag) { window.UpdateLayout(); return ControllerDescendants(window).OfType<Button>().FirstOrDefault(button => Equals(button.Tag, tag)); }
             await WaitUntilAsync(() => Task.FromResult(Tagged("profile-look-save") is not null), TimeSpan.FromSeconds(10));
             Check((await library.Store.GetLocalProfilesAsync()).Count == 1
-                && Tagged("profile-look-background:theme-default") is not null && Tagged("profile-look-palette:default") is not null
+                && Tagged("profile-look-background:wallpaper-kanagawa") is not null && Tagged("profile-look-background:wallpaper-black-amber") is not null
+                && Tagged("profile-look-more-backgrounds") is not null && Tagged("profile-look-palette:default") is not null
                 && Tagged("profile-look-palette:theme:last-horizon") is not null,
                 "Siguiente abre los fondos y las paletas sin crear todavía el perfil");
+            Check(Tagged("profile-look-background:theme-default") is null && Tagged("profile-look-background:wallpaper-obsidian") is null,
+                "Los fondos del tema y el resto de imágenes quedan para la pantalla de más fondos");
             Check(Tagged("profile-look-background:local") is null && Tagged("profile-look-home-art") is null,
                 "El paso de apariencia no abre selectores de archivos ni tiene el interruptor del arte del juego");
             var backButton = Tagged("profile-look-back")!;
@@ -150,18 +153,38 @@ internal static partial class Program
                 && Math.Abs(backButton.ActualWidth - saveButton.ActualWidth) < .5,
                 "Volver y Guardar quedan alineados y del mismo tamaño");
             Tagged("profile-look-palette:theme:nord")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            Tagged("profile-look-background:theme-dots")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            Tagged("profile-look-background:theme-dots")!.Focus();
-            await Task.Delay(400);
-            if (Environment.GetEnvironmentVariable("LL_PROFILE_LOOK_SHOT") is { Length: > 0 } shot && window.Content is FrameworkElement root)
+            void Shoot(string variable)
             {
+                if (Environment.GetEnvironmentVariable(variable) is not { Length: > 0 } path || window.Content is not FrameworkElement shotRoot) return;
                 window.UpdateLayout();
-                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-                bitmap.Render(root);
-                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
-                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-                using (var output = File.Create(shot)) encoder.Save(output);
+                var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)shotRoot.ActualWidth, (int)shotRoot.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                image.Render(shotRoot);
+                var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                using var file = File.Create(path);
+                png.Save(file);
             }
+            // the plus opens every background: the theme's ones and the rest of the pictures, with Home large under them
+            Tagged("profile-look-more-backgrounds")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await WaitUntilAsync(() => Task.FromResult(Tagged("profile-look-use-background") is not null), TimeSpan.FromSeconds(10));
+            // (the screen puts the focus on the chosen background once it is laid out)
+            await Task.Delay(400);
+            Check(Tagged("profile-look-background:theme-dots") is not null && Tagged("profile-look-background:wallpaper-obsidian") is not null
+                && Tagged("profile-look-save") is null, "Más fondos muestra todos los fondos en su propia pantalla");
+            TextBlock? Name(string tag) => Tagged(tag) is { } card ? ControllerDescendants(card).OfType<TextBlock>().FirstOrDefault(text => Equals(text.Tag, "profile-look-background-name")) : null;
+            Tagged("profile-look-background:wallpaper-obsidian")!.Focus();
+            await Task.Delay(500);
+            Check(Name("profile-look-background:wallpaper-obsidian") is { Opacity: > .9 } && Name("profile-look-background:theme-dots") is { Opacity: < .1 },
+                "En más fondos solo se ve el nombre del fondo enfocado");
+            Tagged("profile-look-background:theme-dots")!.Focus();
+            await Task.Delay(500);
+            Shoot("LL_PROFILE_LOOK_MORE_SHOT");
+            Tagged("profile-look-background:theme-dots")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await WaitUntilAsync(() => Task.FromResult(Tagged("profile-look-save") is not null), TimeSpan.FromSeconds(10));
+            Check(Tagged("profile-look-use-background") is null && Tagged("profile-look-background:theme-dots") is null,
+                "Elegir un fondo en más fondos vuelve a la apariencia del perfil");
+            await Task.Delay(400);
+            Shoot("LL_PROFILE_LOOK_SHOT");
             Tagged("profile-look-save")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             await WaitUntilAsync(async () => (await library.Store.GetLocalProfilesAsync()).Count == 2, TimeSpan.FromSeconds(20));
             await Task.Delay(500);

@@ -353,7 +353,7 @@ public sealed partial class ControllerWindow
         if (target is ListBox or ScrollViewer or ScrollContentPresenter || target is ConsoleSearchOverlay)
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
         // the slanted background cards of the profile look draw their own outline along their shape
-        if (target.Tag is string lookTag && lookTag.StartsWith("profile-look-background:", StringComparison.Ordinal))
+        if (target.Tag is string lookTag && (lookTag.StartsWith("profile-look-background:", StringComparison.Ordinal) || lookTag == "profile-look-more-backgrounds"))
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }
         if (target.RenderSize.Width <= 0 || target.RenderSize.Height <= 0)
         { _consoleFocus.Visibility = Visibility.Collapsed; return; }

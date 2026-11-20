@@ -82,27 +82,40 @@ internal sealed record ProfileLook(string Theme, string Style, string Kind, stri
 
 public sealed partial class ControllerWindow
 {
-    private static readonly (string Style, string LabelKey)[] ProfileLookBackgrounds =
+    private static readonly Dictionary<string, string> ProfileLookBackgroundLabels = new(StringComparer.Ordinal)
+    {
+        [ConsoleAmbientBackground.ThemeDefaultStyle] = "ProfileLookBackgroundTheme",
+        [ConsoleThemeBackdrop.Gradient] = "ProfileLookBackgroundGradient",
+        [ConsoleThemeBackdrop.Dots] = "ProfileLookBackgroundDots",
+        [ConsoleThemeBackdrop.Grid] = "ProfileLookBackgroundGrid",
+        [ConsoleThemeBackdrop.Lines] = "ProfileLookBackgroundLines",
+        [ConsoleThemeBackdrop.Glow] = "ProfileLookBackgroundGlow",
+        ["black-stars"] = "ProfileLookBackgroundStars",
+        ["black-waves"] = "ProfileLookBackgroundBlackWaves",
+        ["blue-waves"] = "ProfileLookBackgroundBlueWaves",
+        ["pink-waves"] = "ProfileLookBackgroundPinkWaves",
+        ["red-waves"] = "ProfileLookBackgroundRedWaves",
+        ["solid"] = "ProfileLookBackgroundSolid",
+        ["local"] = "ProfileLookBackgroundLocal"
+    };
+
+    private static readonly string[] ProfileLookAnimatedBackgrounds = ["black-stars", "black-waves", "blue-waves", "pink-waves", "red-waves"];
+
+    private static readonly string[] ProfileLookThemeBackgrounds =
     [
-        (ConsoleAmbientBackground.ThemeDefaultStyle, "ProfileLookBackgroundTheme"),
-        (ConsoleThemeBackdrop.Gradient, "ProfileLookBackgroundGradient"),
-        (ConsoleThemeBackdrop.Dots, "ProfileLookBackgroundDots"),
-        (ConsoleThemeBackdrop.Grid, "ProfileLookBackgroundGrid"),
-        (ConsoleThemeBackdrop.Lines, "ProfileLookBackgroundLines"),
-        (ConsoleThemeBackdrop.Glow, "ProfileLookBackgroundGlow"),
-        ("black-stars", "ProfileLookBackgroundStars"),
-        ("black-waves", "ProfileLookBackgroundBlackWaves"),
-        ("blue-waves", "ProfileLookBackgroundBlueWaves"),
-        ("pink-waves", "ProfileLookBackgroundPinkWaves"),
-        ("red-waves", "ProfileLookBackgroundRedWaves"),
-        ("solid", "ProfileLookBackgroundSolid"),
-        ("local", "ProfileLookBackgroundLocal")
+        ConsoleAmbientBackground.ThemeDefaultStyle, ConsoleThemeBackdrop.Gradient, ConsoleThemeBackdrop.Dots,
+        ConsoleThemeBackdrop.Grid, ConsoleThemeBackdrop.Lines, ConsoleThemeBackdrop.Glow
     ];
+
+    private static string ProfileLookBackgroundLabel(string style) => ConsoleWallpapers.IsWallpaperStyle(style)
+        ? ConsoleWallpapers.Name(style)
+        : LocalizationService.TranslateKey(ProfileLookBackgroundLabels.GetValueOrDefault(style, "ProfileLookBackgroundStars"));
 
     // the page is laid out for this size and scaled to the screen as a whole
     private const double ProfileLookPageWidth = 1832, ProfileLookPageHeight = 1000;
     // a background tile is a slanted card: its top edge starts Slant to the right of its bottom edge
     private const double LookTileWidth = 126, LookTileHeight = 178, LookTileSlant = 30, LookTileStep = 106;
+    private const string MoreBackgroundsTag = "profile-look-more-backgrounds";
 
     private Action? _profileLookBack;
 
@@ -122,8 +135,8 @@ public sealed partial class ControllerWindow
 
     /// <summary>
     /// Replaces the name and avatar page of the profile dialog with the look page: the backgrounds and below them the palettes on the
-    /// left, Home as it would look on the right. <paramref name="save"/> stores the profile with the look; B or Back returns to the
-    /// first page with everything kept.
+    /// left, Home as it would look on the right. The last background card opens every background with a large preview.
+    /// <paramref name="save"/> stores the profile with the look; B or Back returns to the first page with everything kept.
     /// </summary>
     private async Task ShowProfileLookStepAsync(Border panel, UIElement firstStep, Button returnFocus, LocalProfileInfo? editing,
         Func<ProfileLook, ProfileLook, Task> save)
@@ -142,7 +155,13 @@ public sealed partial class ControllerWindow
         var backgroundTiles = new List<(string Style, Button Button, Polygon Outline)>();
         var thumbnails = new List<(FrameworkElement Host, ConsoleAmbientBackground? Ambient)>();
         var preview = BuildProfileLookPreview();
+        var activePreview = preview;
+        Action<RenderTargetBitmap>? animatePreview = null;
+        Button? moreTile = null;
+        Polygon? moreOutline = null;
+        var mainStyles = ConsoleWallpapers.Featured.Select(ConsoleWallpapers.Style).Concat(ProfileLookAnimatedBackgrounds).Append("solid").ToHashSet(StringComparer.Ordinal);
         var status = QuickMenuText("", 16);
+        var lookRoot = new Viewbox { Stretch = Stretch.Uniform };
         var page = new Grid { Width = ProfileLookPageWidth, Height = ProfileLookPageHeight };
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -156,23 +175,23 @@ public sealed partial class ControllerWindow
         Grid.SetColumnSpan(title, 2);
         page.Children.Add(title);
 
-        // ---- left: the backgrounds, then the colour palettes ----
+        // ---- left: the backgrounds (the pictures, then the animated ones, the plain colour and more), then the colour palettes ----
         var left = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
         Grid.SetRow(left, 1);
         page.Children.Add(left);
         left.Children.Add(SectionLabel("ProfileLookBackgrounds"));
-        var choices = ProfileLookBackgrounds.Where(entry => entry.Style != "local" || localImage is not null).ToArray();
-        var perRow = (choices.Length + 1) / 2;
         var backgroundRows = new StackPanel { Margin = new Thickness(4, 0, 0, 0) };
         left.Children.Add(backgroundRows);
-        for (var index = 0; index < choices.Length; index++)
-        {
-            if (index % perRow == 0)
-                backgroundRows.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) });
-            var (style, labelKey) = choices[index];
-            var tile = BackgroundTile(style, LocalizationService.TranslateKey(labelKey));
-            ((Panel)backgroundRows.Children[^1]).Children.Add(tile);
-        }
+        var pictures = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+        foreach (var id in ConsoleWallpapers.Featured)
+            pictures.Children.Add(BackgroundTile(ConsoleWallpapers.Style(id), 1, backgroundTiles));
+        backgroundRows.Children.Add(pictures);
+        var others = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+        foreach (var style in ProfileLookAnimatedBackgrounds.Append("solid"))
+            others.Children.Add(BackgroundTile(style, 1, backgroundTiles));
+        moreTile = MoreTile();
+        others.Children.Add(moreTile);
+        backgroundRows.Children.Add(others);
 
         left.Children.Add(SectionLabel("ProfileLookPalettes", top: 14));
         var palettes = new UniformGrid { Columns = 5, HorizontalAlignment = HorizontalAlignment.Left };
@@ -233,29 +252,17 @@ public sealed partial class ControllerWindow
         Grid.SetColumn(right, 1);
         page.Children.Add(right);
         right.Children.Add(SectionLabel("ProfileLookPreview"));
-        var previewBox = new Viewbox { Stretch = Stretch.Uniform, Child = preview.Stage };
-        // a border's corner radius does not clip what is inside it: the picture is cut to the same rounded corners
-        previewBox.SizeChanged += (_, args) => previewBox.Clip = new RectangleGeometry(new Rect(args.NewSize), 9, 9);
-        var frame = new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Child = previewBox };
-        frame.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-        frame.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 30, ShadowDepth = 6, Opacity = .55, Color = Colors.Black };
-        right.Children.Add(frame);
+        right.Children.Add(PreviewFrame(preview, out _));
 
         // ---- actions ----
         status.TextWrapping = TextWrapping.Wrap;
         status.HorizontalAlignment = HorizontalAlignment.Center;
         status.Margin = new Thickness(0, 8, 0, 0);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 12, 0, 0) };
         var footer = new StackPanel();
         footer.Children.Add(status);
-        footer.Children.Add(actions);
         Grid.SetRow(footer, 2);
         Grid.SetColumnSpan(footer, 2);
         page.Children.Add(footer);
-        var back = RawButton(LocalizationService.TranslateKey("ProfileLookBack"), () => _profileLookBack?.Invoke());
-        SetClickSound(back, Services.Media.UiSound.Back);
-        back.Tag = "profile-look-back";
-        actions.Children.Add(back);
         Button? finish = null;
         finish = RawButton(LocalizationService.TranslateKey(editing is null ? "QuickCreateProfile" : "ConsoleSaveProfile"), () => _ = Safe(async () =>
         {
@@ -271,18 +278,17 @@ public sealed partial class ControllerWindow
             }
         }));
         finish.Tag = "profile-look-save";
-        actions.Children.Add(finish);
-        // the same size and the same line for both (the console buttons carry a margin of their own)
-        foreach (var button in new[] { back, finish })
-        {
-            button.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDetailButton");
-            button.MinHeight = 60; button.Height = 60; button.MinWidth = 0; button.Width = 220;
-            button.VerticalAlignment = VerticalAlignment.Center;
-            button.Margin = new Thickness(ReferenceEquals(button, back) ? 0 : 8, 0, ReferenceEquals(button, back) ? 8 : 0, 0);
-        }
+        footer.Children.Add(FooterButtons("profile-look-back", finish));
 
-        page.Unloaded += (_, _) => { preview.Ambient.Dispose(); foreach (var (_, ambient) in thumbnails) ambient?.Dispose(); };
-        panel.Child = new Viewbox { Stretch = Stretch.Uniform, Child = page };
+        lookRoot.Child = page;
+        page.Unloaded += (_, _) =>
+        {
+            if (lookRoot.IsDescendantOf(panel)) return;
+            if (panel.Child is Viewbox { Tag: "profile-look-more" }) return;
+            preview.Ambient.Dispose();
+            foreach (var (_, ambient) in thumbnails) ambient?.Dispose();
+        };
+        panel.Child = lookRoot;
         _profileLookBack = () =>
         {
             _profileLookBack = null;
@@ -293,7 +299,7 @@ public sealed partial class ControllerWindow
         RenderPreview();
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
-            var start = backgroundTiles.FirstOrDefault(tile => tile.Style == SelectedBackground(look)).Button ?? backgroundTiles[0].Button;
+            var start = backgroundTiles.FirstOrDefault(tile => tile.Style == SelectedBackground(look)).Button ?? moreTile;
             start.Focus();
         }));
 
@@ -305,55 +311,241 @@ public sealed partial class ControllerWindow
             return label;
         }
 
-        // a slanted card with the background drawn in it and its name under it
-        Button BackgroundTile(string style, string label)
+        // Back (which leaves the page shown) and the button that ends it: the same size and on the same line
+        StackPanel FooterButtons(string backTag, Button primary)
         {
-            const double w = LookTileWidth, h = LookTileHeight, s = LookTileSlant;
-            var shape = new PointCollection { new(s, 0), new(w, 0), new(w - s, h), new(0, h) };
-            var thumbnail = new Grid
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 12, 0, 0) };
+            var back = RawButton(LocalizationService.TranslateKey("ProfileLookBack"), () => _profileLookBack?.Invoke());
+            SetClickSound(back, Services.Media.UiSound.Back);
+            back.Tag = backTag;
+            actions.Children.Add(back);
+            actions.Children.Add(primary);
+            foreach (var button in new[] { back, primary })
             {
-                Width = w, Height = h,
+                button.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleDetailButton");
+                button.MinHeight = 60; button.Height = 60; button.MinWidth = 0; button.Width = 240;
+                button.VerticalAlignment = VerticalAlignment.Center;
+                button.Margin = new Thickness(ReferenceEquals(button, back) ? 0 : 8, 0, ReferenceEquals(button, back) ? 8 : 0, 0);
+            }
+            return actions;
+        }
+
+        // the picture of Home in a rounded frame (a border's corner radius does not clip what is inside it, so the picture is cut too)
+        Border PreviewFrame(ProfileLookPreviewView view, out Grid host)
+        {
+            host = new Grid();
+            host.Children.Add(view.Stage);
+            var box = new Viewbox { Stretch = Stretch.Uniform, Child = host };
+            box.SizeChanged += (_, args) => box.Clip = new RectangleGeometry(new Rect(args.NewSize), 9, 9);
+            var frame = new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Child = box };
+            frame.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+            frame.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 30, ShadowDepth = 6, Opacity = .55, Color = Colors.Black };
+            return frame;
+        }
+
+        (Polygon Outline, Grid Card) SlantedCard(double scale)
+        {
+            double w = LookTileWidth * scale, h = LookTileHeight * scale, s = LookTileSlant * scale;
+            var shape = new PointCollection { new(s, 0), new(w, 0), new(w - s, h), new(0, h) };
+            var outline = new Polygon { Points = shape, StrokeThickness = 0, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false };
+            var card = new Grid
+            {
+                Width = w, Height = h, Tag = "profile-look-card",
                 Clip = new PathGeometry([new PathFigure(shape[0], [new PolyLineSegment(shape.Skip(1), true)], true)])
             };
+            return (outline, card);
+        }
+
+        Button SlantedButton(Grid card, Polygon outline, string label, string tag, double scale)
+        {
+            var frame = new Grid { Width = card.Width, Height = card.Height };
+            frame.Children.Add(card);
+            frame.Children.Add(outline);
+            var caption = QuickMenuText(label, 13);
+            caption.HorizontalAlignment = HorizontalAlignment.Center;
+            caption.TextAlignment = TextAlignment.Center;
+            caption.TextTrimming = TextTrimming.CharacterEllipsis;
+            caption.MaxWidth = LookTileStep * scale - 8;
+            caption.Margin = new Thickness(0, 6, 0, 0);
+            var content = new StackPanel { Background = Brushes.Transparent };
+            content.Children.Add(frame);
+            content.Children.Add(caption);
+            var tile = new Button
+            {
+                Content = content, Tag = tag, Width = card.Width, Focusable = true, Cursor = System.Windows.Input.Cursors.Hand,
+                Margin = new Thickness(0, 0, (LookTileStep - LookTileWidth) * scale, 0), FocusVisualStyle = null,
+                Template = new ControlTemplate(typeof(Button)) { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) }
+            };
+            AutomationProperties.SetName(tile, label);
+            // the smaller cards of every background keep their names hidden: the name of the one in focus rises into view under it
+            if (scale < 1)
+            {
+                var lift = new TranslateTransform(0, 8);
+                caption.Opacity = 0;
+                caption.RenderTransform = lift;
+                caption.MaxWidth = 260;
+                caption.Margin = new Thickness(-80, 8, -80, 0);
+                caption.FontSize = 15;
+                caption.FontWeight = FontWeights.SemiBold;
+                caption.Tag = "profile-look-background-name";
+                void Reveal(bool shown)
+                {
+                    var duration = TimeSpan.FromMilliseconds(MotionEnabled ? 220 : 0);
+                    var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+                    caption.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(shown ? 1 : 0, duration) { EasingFunction = ease });
+                    lift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(shown ? 0 : 8, duration) { EasingFunction = ease });
+                }
+                tile.GotKeyboardFocus += (_, _) => { Panel.SetZIndex(tile, 1); Reveal(true); };
+                tile.LostKeyboardFocus += (_, _) => { Panel.SetZIndex(tile, 0); Reveal(false); };
+            }
+            return tile;
+        }
+
+        // a slanted card with the background drawn in it and its name under it
+        Button BackgroundTile(string style, double scale, List<(string Style, Button Button, Polygon Outline)> list)
+        {
+            var (outline, card) = SlantedCard(scale);
             ConsoleAmbientBackground? ambient = null;
             if (style == "solid")
             {
                 var solid = new Border();
                 solid.SetResourceReference(Border.BackgroundProperty, "CanvasBrush");
-                thumbnail.Children.Add(solid);
+                card.Children.Add(solid);
             }
-            else if (style == "local") thumbnail.Children.Add(new Image { Stretch = Stretch.UniformToFill, Source = localImage });
+            else if (style == "local") card.Children.Add(new Image { Stretch = Stretch.UniformToFill, Source = localImage });
             else
             {
-                ambient = new ConsoleAmbientBackground { StyleId = style, ParticleDensity = 1, Width = w, Height = h };
-                thumbnail.Children.Add(ambient);
+                ambient = new ConsoleAmbientBackground { StyleId = style, ParticleDensity = 1, Width = card.Width, Height = card.Height };
+                card.Children.Add(ambient);
             }
-            thumbnails.Add((thumbnail, ambient));
-            var outline = new Polygon { Points = shape, StrokeThickness = 0, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false };
-            var card = new Grid { Width = w, Height = h };
-            card.Children.Add(thumbnail);
-            card.Children.Add(outline);
-            var caption = QuickMenuText(label, 13);
-            caption.HorizontalAlignment = HorizontalAlignment.Center;
-            caption.TextAlignment = TextAlignment.Center;
-            caption.TextTrimming = TextTrimming.CharacterEllipsis;
-            caption.MaxWidth = LookTileStep - 8;
-            caption.Margin = new Thickness(0, 6, 0, 0);
-            var content = new StackPanel { Background = Brushes.Transparent };
-            content.Children.Add(card);
-            content.Children.Add(caption);
-            var tile = new Button
-            {
-                Content = content, Tag = "profile-look-background:" + style, Width = w, Focusable = true, Cursor = System.Windows.Input.Cursors.Hand,
-                Margin = new Thickness(0, 0, LookTileStep - w, 0), FocusVisualStyle = null,
-                Template = new ControlTemplate(typeof(Button)) { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) }
-            };
-            AutomationProperties.SetName(tile, label);
-            tile.Click += (_, _) => { ChooseBackground(style); };
+            thumbnails.Add((card, ambient));
+            var tile = SlantedButton(card, outline, ProfileLookBackgroundLabel(style), "profile-look-background:" + style, scale);
+            tile.Click += (_, _) => ChooseBackground(style);
             tile.GotKeyboardFocus += (_, _) => { previewBackground = style; RefreshSelection(); SchedulePreview(); };
             tile.LostKeyboardFocus += (_, _) => { if (previewBackground == style) previewBackground = null; RefreshSelection(); SchedulePreview(); };
-            backgroundTiles.Add((style, tile, outline));
+            list.Add((style, tile, outline));
             return tile;
+        }
+
+        // the last card: a plus that opens every background
+        Button MoreTile()
+        {
+            var (outline, card) = SlantedCard(1);
+            card.SetResourceReference(Panel.BackgroundProperty, "RaisedBrush");
+            var plus = ControllerIcons.Create("Add profile", 34);
+            plus.SetResourceReference(Shape.StrokeProperty, "TextBrush");
+            plus.HorizontalAlignment = HorizontalAlignment.Center;
+            plus.VerticalAlignment = VerticalAlignment.Center;
+            card.Children.Add(plus);
+            moreOutline = outline;
+            var tile = SlantedButton(card, outline, LocalizationService.TranslateKey("ProfileLookMoreTile"), MoreBackgroundsTag, 1);
+            tile.Click += (_, _) => OpenMoreBackgrounds();
+            tile.GotKeyboardFocus += (_, _) => RefreshSelection();
+            tile.LostKeyboardFocus += (_, _) => RefreshSelection();
+            return tile;
+        }
+
+        // every background in a row along the top and Home large under it; changing the one in focus slides the new one in
+        void OpenMoreBackgrounds()
+        {
+            if (_closed || !lookRoot.IsDescendantOf(panel)) return;
+            var stripTiles = new List<(string Style, Button Button, Polygon Outline)>();
+            var moreRoot = new Viewbox { Stretch = Stretch.Uniform, Tag = "profile-look-more" };
+            var previousBack = _profileLookBack;
+            var bigPreview = BuildProfileLookPreview();
+            var more = new Grid { Width = ProfileLookPageWidth, Height = ProfileLookPageHeight };
+            more.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            more.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            more.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            more.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var heading = QuickMenuText(LocalizationService.TranslateKey("ProfileLookMoreBackgrounds"), 30);
+            heading.FontWeight = FontWeights.SemiBold;
+            heading.Margin = new Thickness(0, 0, 0, 14);
+            more.Children.Add(heading);
+
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 4, 40, 4) };
+            var strip = new ScrollViewer
+            {
+                Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Focusable = false, Margin = new Thickness(60, 0, 60, 0)
+            };
+            Grid.SetRow(strip, 1);
+            more.Children.Add(strip);
+            var styles = ConsoleWallpapers.All.Select(ConsoleWallpapers.Style).Concat(ProfileLookThemeBackgrounds).Concat(ProfileLookAnimatedBackgrounds).Append("solid");
+            if (localImage is not null) styles = styles.Prepend("local");
+            const double stripScale = .8;
+            foreach (var style in styles)
+            {
+                var tile = BackgroundTile(style, stripScale, stripTiles);
+                tile.GotKeyboardFocus += (_, _) =>
+                {
+                    var bounds = tile.TransformToAncestor(row).TransformBounds(new Rect(tile.RenderSize));
+                    if (bounds.Left < strip.HorizontalOffset + 60) strip.ScrollToHorizontalOffset(Math.Max(0, bounds.Left - 60));
+                    else if (bounds.Right > strip.HorizontalOffset + strip.ViewportWidth - 60)
+                        strip.ScrollToHorizontalOffset(bounds.Right - strip.ViewportWidth + 60);
+                };
+                // A on a card takes it and goes back to the look
+                tile.Click += (_, _) => Close(focusMore: true);
+                row.Children.Add(tile);
+            }
+            backgroundTiles.AddRange(stripTiles);
+
+            var frame = PreviewFrame(bigPreview, out var host);
+            frame.Width = 1180;
+            frame.HorizontalAlignment = HorizontalAlignment.Center;
+            frame.VerticalAlignment = VerticalAlignment.Center;
+            frame.Margin = new Thickness(0, 18, 0, 0);
+            Grid.SetRow(frame, 2);
+            more.Children.Add(frame);
+
+            string? lastFocused = null;
+            var use = RawButton(LocalizationService.TranslateKey("ProfileLookUseBackground"), () =>
+            {
+                if (lastFocused is not null) ChooseBackground(lastFocused);
+                Close(focusMore: true);
+            });
+            use.Tag = "profile-look-use-background";
+            var moreFooter = FooterButtons("profile-look-more-back", use);
+            Grid.SetRow(moreFooter, 3);
+            more.Children.Add(moreFooter);
+
+            moreRoot.Child = more;
+            panel.Child = moreRoot;
+            activePreview = bigPreview;
+            animatePreview = before => AnimatePreviewChange(host, bigPreview.Stage, before);
+            _profileLookBack = () => Close(focusMore: true);
+            RefreshSelection();
+            RenderPreview();
+            _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                var start = stripTiles.FirstOrDefault(entry => entry.Style == SelectedBackground(look)).Button ?? stripTiles[0].Button;
+                start.Focus();
+            }));
+            // the background last looked at stays in the preview while the focus is on the buttons, and Use takes it
+            foreach (var (style, button, _) in stripTiles) button.GotKeyboardFocus += (_, _) => lastFocused = style;
+            use.GotKeyboardFocus += (_, _) => { if (lastFocused is not null) { previewBackground = lastFocused; SchedulePreview(); } };
+
+            void Close(bool focusMore)
+            {
+                if (!moreRoot.IsDescendantOf(panel)) return;
+                foreach (var entry in stripTiles) backgroundTiles.Remove(entry);
+                thumbnails.RemoveAll(item =>
+                {
+                    if (!item.Host.IsDescendantOf(moreRoot)) return false;
+                    item.Ambient?.Dispose();
+                    return true;
+                });
+                bigPreview.Ambient.Dispose();
+                activePreview = preview;
+                animatePreview = null;
+                previewBackground = null;
+                _profileLookBack = previousBack;
+                panel.Child = lookRoot;
+                RefreshSelection();
+                RenderPreview();
+                if (focusMore) _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+                    (backgroundTiles.FirstOrDefault(entry => entry.Style == SelectedBackground(look)).Button ?? moreTile)?.Focus()));
+            }
         }
 
         void ChooseBackground(string style)
@@ -373,20 +565,9 @@ public sealed partial class ControllerWindow
         void RefreshSelection()
         {
             var background = SelectedBackground(look);
-            foreach (var (style, button, outline) in backgroundTiles)
-            {
-                if (button.IsKeyboardFocused)
-                {
-                    outline.Stroke = Brushes.White;
-                    outline.StrokeThickness = 4;
-                }
-                else if (style == background)
-                {
-                    outline.SetResourceReference(Shape.StrokeProperty, "AccentBrush");
-                    outline.StrokeThickness = 3;
-                }
-                else outline.StrokeThickness = 0;
-            }
+            foreach (var (style, button, outline) in backgroundTiles) Outline(outline, button.IsKeyboardFocused, style == background);
+            // the plus stands for the chosen background when it is not one of the cards on this page
+            if (moreTile is not null && moreOutline is not null) Outline(moreOutline, moreTile.IsKeyboardFocused, !mainStyles.Contains(background));
             foreach (var (theme, _, face) in paletteTiles) MarkSelected(face, theme == look.Theme);
             // the thumbnails take the palette the look will have, so the theme's own backgrounds show in its colours
             var (surface, accent) = new ProfileLook(previewTheme ?? look.Theme, "", "", "", false, "").Palettes;
@@ -395,6 +576,21 @@ public sealed partial class ControllerWindow
                 AppearancePaletteService.Apply(host.Resources, false, surface, accent);
                 ambient?.RefreshTheme();
             }
+        }
+
+        static void Outline(Polygon outline, bool focused, bool selected)
+        {
+            if (focused)
+            {
+                outline.Stroke = Brushes.White;
+                outline.StrokeThickness = 4;
+            }
+            else if (selected)
+            {
+                outline.SetResourceReference(Shape.StrokeProperty, "AccentBrush");
+                outline.StrokeThickness = 3;
+            }
+            else outline.StrokeThickness = 0;
         }
 
         void SchedulePreview()
@@ -414,8 +610,38 @@ public sealed partial class ControllerWindow
                     "local" => shown with { Kind = "local", HomeArt = false },
                     _ => shown with { Kind = "ambient", Style = hovered, HomeArt = false }
                 };
-            preview.Show(shown, localImage, MotionEnabled && _accessibilitySettings.AnimateBackground);
+            var animate = animatePreview;
+            var before = animate is null ? null : SnapshotPreview(activePreview.Stage);
+            if (activePreview.Show(shown, localImage, MotionEnabled && _accessibilitySettings.AnimateBackground) && before is not null) animate!(before);
         }
+    }
+
+    // the picture of Home as it is before it changes, so the new one can slide in over it
+    private RenderTargetBitmap? SnapshotPreview(FrameworkElement stage)
+    {
+        if (!MotionEnabled || stage.ActualWidth <= 0) return null;
+        var bitmap = new RenderTargetBitmap((int)stage.ActualWidth, (int)stage.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(stage);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    // the old picture fades away while the new one grows into place from a little to the right
+    private static void AnimatePreviewChange(Grid host, FrameworkElement stage, ImageSource before)
+    {
+        var ghost = new Image { Source = before, Width = stage.Width, Height = stage.Height, IsHitTestVisible = false };
+        host.Children.Add(ghost);
+        var duration = TimeSpan.FromMilliseconds(380);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var fade = new DoubleAnimation(1, 0, duration) { EasingFunction = ease };
+        fade.Completed += (_, _) => host.Children.Remove(ghost);
+        ghost.BeginAnimation(UIElement.OpacityProperty, fade);
+        var move = new TranslateTransform(60, 0);
+        var grow = new ScaleTransform(1.04, 1.04, stage.Width / 2, stage.Height / 2);
+        stage.RenderTransform = new TransformGroup { Children = { grow, move } };
+        move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(60, 0, duration) { EasingFunction = ease });
+        grow.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1.04, 1, duration) { EasingFunction = ease });
+        grow.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1.04, 1, duration) { EasingFunction = ease });
     }
 
     private static string SelectedBackground(ProfileLook look) => look.Kind is "solid" or "local" ? look.Kind : look.Style;
@@ -458,11 +684,12 @@ public sealed partial class ControllerWindow
         public required UIElement ArtScrim { get; init; }
         private string? _shownKey;
 
-        public void Show(ProfileLook look, ImageSource? localImage, bool animate)
+        /// <summary>Draws the look; false when it was already the one shown.</summary>
+        public bool Show(ProfileLook look, ImageSource? localImage, bool animate)
         {
             var (surface, accent) = look.Palettes;
             var key = $"{surface}|{accent}|{look.Kind}|{look.Style}|{look.HomeArt}|{localImage?.GetHashCode()}";
-            if (key == _shownKey) return;
+            if (key == _shownKey) return false;
             var changedTheme = _shownKey is null || !_shownKey.StartsWith($"{surface}|{accent}|", StringComparison.Ordinal);
             _shownKey = key;
             AppearancePaletteService.Apply(Stage.Resources, false, surface, accent);
@@ -478,6 +705,7 @@ public sealed partial class ControllerWindow
             Wallpaper.Visibility = local ? Visibility.Visible : Visibility.Collapsed;
             Ambient.Visibility = !art && !local && look.Kind != "solid" ? Visibility.Visible : Visibility.Collapsed;
             Ambient.SetPlaybackEnabled(animate && Ambient.Visibility == Visibility.Visible);
+            return true;
         }
     }
 

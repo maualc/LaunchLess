@@ -4931,4 +4931,21 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="T_f3c33edc110ab83275c3" xml:space="preserve"><value>Diagonales del tema</value></data>
   <data name="T_985d973a3ba533ab443e" xml:space="preserve"><value>Resplandor del tema</value></data>
   <data name="ConsoleSteamAccountAvatar" xml:space="preserve"><value>Tu avatar de Steam</value></data>
+  <data name="ConsoleWallpaperKanagawa" xml:space="preserve"><value>Kanagawa</value></data>
+  <data name="ConsoleWallpaperPinkCamellia" xml:space="preserve"><value>Camelia rosa</value></data>
+  <data name="ConsoleWallpaperGlacierFjord" xml:space="preserve"><value>Fiordo glaciar</value></data>
+  <data name="ConsoleWallpaperMistyForest" xml:space="preserve"><value>Bosque entre niebla</value></data>
+  <data name="ConsoleWallpaperGreyMountains" xml:space="preserve"><value>Montañas grises</value></data>
+  <data name="ConsoleWallpaperBlackAmber" xml:space="preserve"><value>Negro y ámbar</value></data>
+  <data name="ConsoleWallpaperAlpineNight" xml:space="preserve"><value>Noche alpina</value></data>
+  <data name="ConsoleWallpaperCobaltSurf" xml:space="preserve"><value>Oleaje cobalto</value></data>
+  <data name="ConsoleWallpaperPinkSea" xml:space="preserve"><value>Mar rosa</value></data>
+  <data name="ConsoleWallpaperObsidian" xml:space="preserve"><value>Obsidiana</value></data>
+  <data name="ConsoleWallpaperFloatingCeramics" xml:space="preserve"><value>Cerámica flotante</value></data>
+  <data name="ConsoleWallpaperBasaltCliffs" xml:space="preserve"><value>Acantilados de basalto</value></data>
+  <data name="ConsoleWallpaperSunsetDunes" xml:space="preserve"><value>Dunas al atardecer</value></data>
+  <data name="ConsoleWallpaperCitrineQuartz" xml:space="preserve"><value>Cuarzo citrino</value></data>
+  <data name="ProfileLookMoreBackgrounds" xml:space="preserve"><value>Más fondos</value></data>
+  <data name="ProfileLookUseBackground" xml:space="preserve"><value>Usar este fondo</value></data>
+  <data name="ProfileLookMoreTile" xml:space="preserve"><value>Más</value></data>
 </root>

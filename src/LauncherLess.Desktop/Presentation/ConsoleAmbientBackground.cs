@@ -64,7 +64,7 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     public string StyleId
     {
         get => _styleId;
-        set { var style = NormalizeStyle(value); if (_styleId == style) return; _styleId = style; InvalidateVisual(); }
+        set { var style = NormalizeStyle(value); if (_styleId == style) return; _styleId = style; UpdatePlayback(); }
     }
 
     public double ParticleDensity
@@ -74,7 +74,7 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     }
 
     public static string NormalizeStyle(string? value) => value is "black-waves" or "blue-waves" or "pink-waves" or "red-waves" or "black-stars" or ThemeDefaultStyle
-        || ConsoleThemeBackdrop.IsThemeStyle(value) ? value! : DefaultStyle;
+        || ConsoleThemeBackdrop.IsThemeStyle(value) || ConsoleWallpapers.IsWallpaperStyle(value) ? value! : DefaultStyle;
 
     /// <summary>The style actually drawn: the theme's own background for <see cref="ThemeDefaultStyle"/>, else the style itself.</summary>
     public static string ResolveStyle(string? style, string? themeStyle) => NormalizeStyle(style) is var normalized && normalized == ThemeDefaultStyle
@@ -104,7 +104,8 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
     private void UpdatePlayback()
     {
         if (_disposed) return;
-        if (_playbackEnabled && IsVisible && IsLoaded)
+        // a picture does not move, so it is drawn once
+        if (_playbackEnabled && IsVisible && IsLoaded && !ConsoleWallpapers.IsWallpaperStyle(_styleId))
         {
             _clock.Start();
             if (!_renderingSubscribed)
@@ -156,6 +157,11 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         seconds = ((seconds % Duration) + Duration) % Duration;
         var t = seconds / Duration * Tau;
         _drawStyle = ResolveStyle(_styleId, TryFindResource(ThemeStyleResourceKey) as string);
+        if (ConsoleWallpapers.IsWallpaperStyle(_drawStyle))
+        {
+            DrawWallpaper(dc);
+            return;
+        }
         if (ConsoleThemeBackdrop.IsThemeStyle(_drawStyle))
         {
             DrawThemeFrame(dc, t);
@@ -219,6 +225,16 @@ internal sealed class ConsoleAmbientBackground : FrameworkElement, IDisposable
         }
         dc.DrawImage(GetWaveVignette(), new Rect(0, 0, 1280, 720));
         dc.Pop();
+    }
+
+    // the picture covers the whole area; a screen of another shape crops it evenly
+    private void DrawWallpaper(DrawingContext dc)
+    {
+        var dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        if (ConsoleWallpapers.Image(_drawStyle, RenderSize.Width * dpi) is not { } image) return;
+        var scale = Math.Max(RenderSize.Width / image.Width, RenderSize.Height / image.Height);
+        var size = new Size(image.Width * scale, image.Height * scale);
+        dc.DrawImage(image, new Rect(new Point((RenderSize.Width - size.Width) / 2, (RenderSize.Height - size.Height) / 2), size));
     }
 
     // the style takes the colours of the window it is in, so the backdrop changes with the theme
