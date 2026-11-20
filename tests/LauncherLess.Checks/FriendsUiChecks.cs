@@ -1,0 +1,213 @@
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using LauncherLess.Desktop;
+using LauncherLess.Desktop.Models.Friends;
+using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Friends;
+using LauncherLess.Desktop.ViewModels;
+using Microsoft.Data.Sqlite;
+
+internal static partial class Program
+{
+    // The friends panel of the desktop with synthetic friends of every platform: collapsed at the start, expanded, searched, and a
+    // friend's card. Uses a temporary library and the avatars bundled with the app as the friends' pictures; no network.
+    // PNGs go to work/friends/.
+    private static int RunFriendsUiChecks()
+    {
+        Application? app = null;
+        try
+        {
+            app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var xaml = File.ReadAllText("src/LauncherLess.Desktop/App.xaml");
+            var start = xaml.IndexOf("<Application.Resources>") + "<Application.Resources>".Length;
+            app.Resources = (ResourceDictionary)XamlReader.Parse(
+                "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\" xmlns:shell=\"clr-namespace:System.Windows.Shell;assembly=PresentationFramework\">"
+                + xaml[start..xaml.IndexOf("</Application.Resources>")] + "</ResourceDictionary>");
+            AppearancePaletteService.Apply(app.Resources, false, "charcoal", "neutral");
+            LocalizationService.SetLanguage("es-ES");
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            var task = CheckFriendsUiAsync();
+            while (!task.IsCompleted)
+            {
+                var frame = new DispatcherFrame();
+                Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                Dispatcher.PushFrame(frame);
+            }
+            task.GetAwaiter().GetResult();
+            Console.WriteLine($"PASS: {_checks} friends UI checks.");
+            return 0;
+        }
+        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        finally { app?.Shutdown(); }
+    }
+
+    private sealed record SyntheticFriend(string Provider, string Id, string Name, string Avatar, FriendAvailability State, string? Game = null, string? GameId = null,
+        string? Detail = null, double HoursAgo = 0, string? Platform = null);
+
+    // Invented people and the avatars of Assets/Avatars: nothing here is a real account.
+    private static readonly SyntheticFriend[] SyntheticFriends =
+    [
+        new("Steam", "76561198000000101", "Lucía_M", "lorelei-luna", FriendAvailability.Playing, "Counter-Strike 2", "730"),
+        new("Steam", "76561198000000102", "marcoplays", "notionists-atlas", FriendAvailability.Online),
+        new("Steam", "76561198000000103", "Nora", "pixel-art-nova", FriendAvailability.Away),
+        new("Steam", "76561198000000104", "Tomás R.", "lorelei-orbit", FriendAvailability.Offline, HoursAgo: 5),
+        new("Epic", "0123456789abcdef0123456789ab0001", "IkerGG", "notionists-comet", FriendAvailability.Playing, "Fortnite", "fortnite", "Battle Royale"),
+        new("Epic", "0123456789abcdef0123456789ab0002", "LuciaMtz", "lorelei-luna", FriendAvailability.Offline, HoursAgo: 30),
+        new("GOG", "48600000000000001", "clara.gog", "pixel-art-vega", FriendAvailability.Offline, HoursAgo: 72),
+        new("Xbox", "2533274900000001", "Sofi Vela", "lorelei-vega", FriendAvailability.Playing, "Hades II", null, null, 0, "PC"),
+        new("Xbox", "2533274900000002", "BrunoXP", "pixel-art-atlas", FriendAvailability.Offline, HoursAgo: 2),
+        new("PlayStation", "1000000000000000001", "elena_ps", "notionists-luna", FriendAvailability.Playing, "Astro Bot", "PPSA00001_00", null, 0, "PS5"),
+        new("PlayStation", "1000000000000000002", "dani-ps", "notionists-orbit", FriendAvailability.Online, Platform: "PS5"),
+        new("PlayStation", "1000000000000000003", "Marta", "pixel-art-comet", FriendAvailability.Offline, HoursAgo: 240)
+    ];
+
+    private static string SyntheticAvatarUrl(SyntheticFriend friend) => "https://avatars.example/" + friend.Avatar + ".png";
+
+    private static FriendsService InstallSyntheticFriends(MainViewModel viewModel, string libraryRoot)
+    {
+        var folder = Path.Combine(libraryRoot, "Media", "Friends");
+        Directory.CreateDirectory(folder);
+        foreach (var friend in SyntheticFriends)
+        {
+            var target = Path.Combine(folder, FriendAvatarCache.FileNameFor(SyntheticAvatarUrl(friend)));
+            if (!File.Exists(target)) File.Copy($"src/LauncherLess.Desktop/Assets/Avatars/{friend.Avatar}.png", target);
+        }
+        var friends = viewModel.Friends;
+        foreach (var group in SyntheticFriends.GroupBy(friend => friend.Provider))
+        {
+            var provider = group.Key;
+            var list = group.ToArray();
+            friends.AddSource(new FakeFriendSource(provider, mode => new FriendSourceResult(provider, "synthetic-owner", FriendListState.Complete,
+                list.Select(friend => new FriendIdentity(provider, friend.Id, friend.Name, SyntheticAvatarUrl(friend))).ToArray(),
+                list.Select(friend => new FriendPresence(provider, friend.Id, friend.State, friend.Game, friend.GameId, friend.Detail,
+                    friend.State == FriendAvailability.Offline ? DateTimeOffset.UtcNow.AddHours(-friend.HoursAgo) : DateTimeOffset.UtcNow, friend.Platform)).ToArray(),
+                mode == FriendReadMode.Full)));
+        }
+        return friends;
+    }
+
+    private static async Task CheckFriendsUiAsync()
+    {
+        using var library = new TemporaryLibrary();
+        await library.Store.InitializeAsync();
+        await library.Store.SetPreferenceAsync("sync.enabled", "false");
+        await library.Store.SetPreferenceAsync("offers.autoRefresh", "false");
+        await library.SqlAsync("""
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(1,'Counter-Strike 2','Windows','','2026-01-01');
+            INSERT INTO GameCopies(Id,GameId,Store,ExternalId,LaunchTarget) VALUES(1,1,'Steam','730','steam://rungameid/730');
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(2,'Hades II','Windows','','2026-01-01');
+            INSERT INTO Games(Id,Title,Platform,ExecutablePath,AddedAtUtc) VALUES(3,'Baldur''s Gate 3','Windows','','2026-01-01');
+            """);
+        var window = new MainWindow(library.DatabasePath) { ShowActivated = true, ShowInTaskbar = false, Left = 0, Top = 0, Width = 1440, Height = 900 };
+        window.Show();
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        T Field<T>(string name) => (T)typeof(MainWindow).GetField(name, flags)!.GetValue(window)!;
+        try
+        {
+            await window.Initialization.WaitAsync(TimeSpan.FromSeconds(20));
+            await Task.Delay(1500);
+            var viewModel = Field<MainViewModel>("_viewModel");
+            var friends = InstallSyntheticFriends(viewModel, library.Root);
+            await friends.RefreshAsync();
+            for (var wait = 0; wait < 50 && Descendants(window).OfType<System.Windows.Shapes.Ellipse>().Count(e => e.Fill is ImageBrush { ImageSource: not null }) < 6; wait++) await Task.Delay(100);
+            window.UpdateLayout();
+
+            var column = (ColumnDefinition)window.FindName("DesktopFriendsColumn");
+            var collapsedList = (ItemsControl)window.FindName("DesktopFriendsCollapsedList");
+            Check(column.ActualWidth == 60 && ((FrameworkElement)window.FindName("DesktopFriendsCollapsed")).IsVisible,
+                "El panel de amigos empieza contraído a la derecha");
+            Check(collapsedList.Items.Count == SyntheticFriends.Length && friends.PlayingCount == 4 && friends.OnlineCount == 7,
+                "Contraído muestra a todos los amigos, los que juegan primero");
+            Check(Descendants(window).OfType<System.Windows.Shapes.Ellipse>().Count(e => e.Fill is ImageBrush { ImageSource: not null }) >= SyntheticFriends.Length,
+                "Cada amigo tiene su foto de perfil");
+            CaptureFriends(window, null, "friends-1-collapsed");
+
+            Check(MainWindow.DesktopFriendsDragExpands(false, 30) && !MainWindow.DesktopFriendsDragExpands(false, 10)
+                && !MainWindow.DesktopFriendsDragExpands(true, -30) && MainWindow.DesktopFriendsDragExpands(true, -10),
+                "Un tirón corto a la izquierda del borde lo abre y a la derecha lo cierra");
+            var thumb = (Thumb)window.FindName("DesktopFriendsResizeThumb");
+            thumb.RaiseEvent(new DragStartedEventArgs(0, 0));
+            typeof(MainWindow).GetMethod("SetDesktopFriendsExpanded", flags)!.Invoke(window, [true]);
+            window.UpdateLayout();
+            await Task.Delay(300);
+            Check(column.ActualWidth == 300 && ((FrameworkElement)window.FindName("DesktopFriendsExpanded")).IsVisible, "Abierto muestra la lista completa");
+            var lucia = friends.Friends.First(friend => friend.PrimaryName == "Lucía_M");
+            Check(lucia.ActivityText == "Jugando a Counter-Strike 2" && lucia.LinkedGameId == 1 && lucia.Providers.SequenceEqual(["Steam"]),
+                "Cada amigo muestra su actividad y la marca de su plataforma");
+            var rows = Descendants(window).OfType<Button>().Where(button => button.Tag is FriendEntry && button.IsVisible && button.ActualWidth > 200).ToArray();
+            Check(rows.Length == SyntheticFriends.Length, "Cada amigo tiene su fila en el panel abierto");
+            Check(Descendants(window).OfType<System.Windows.Shapes.Path>().Count(path => path.IsVisible && path.Width == 13 && path.Data is not null) >= SyntheticFriends.Length,
+                "Las filas llevan el logotipo de su plataforma");
+
+            // a nickname and joining the same person's Steam and Epic accounts
+            await friends.SetNicknameAsync(lucia.PersonId, "Lucía");
+            var luciaEpic = friends.Friends.First(friend => friend.PrimaryName == "LuciaMtz");
+            await friends.MergeAsync(lucia.PersonId, luciaEpic.PersonId);
+            await friends.SetFavoriteAsync(lucia.PersonId, true);
+            window.UpdateLayout();
+            await Task.Delay(300);
+            Check(lucia.Name == "Lucía" && lucia.Accounts.Count == 2 && lucia.OtherNames == "Lucía_M · LuciaMtz" && lucia.Providers.SequenceEqual(["Steam", "Epic"]),
+                "Un apodo sustituye al nombre y las dos cuentas quedan en una persona");
+            CaptureFriends(window, null, "friends-2-expanded");
+
+            var search = (TextBox)window.FindName("DesktopFriendsSearchInput");
+            search.Text = "ps";
+            window.UpdateLayout();
+            await Task.Delay(200);
+            var shown = Descendants(window).OfType<Button>().Count(button => button.Tag is FriendEntry && button.IsVisible && button.ActualWidth > 200);
+            Check(shown == SyntheticFriends.Count(friend => friend.Name.Contains("ps", StringComparison.OrdinalIgnoreCase)), "La búsqueda filtra por cualquiera de los nombres");
+            search.Text = "";
+            window.UpdateLayout();
+            await Task.Delay(200);
+
+            var row = Descendants(window).OfType<Button>().First(button => button.Tag is FriendEntry entry && entry == lucia && button.ActualWidth > 200);
+            typeof(MainWindow).GetMethod("ShowFriendDetail", flags)!.Invoke(window, [lucia, row]);
+            await Task.Delay(500);
+            var popup = (Popup)window.FindName("FriendDetailPopup");
+            Check(popup.IsOpen && ((FrameworkElement)popup.Child).IsVisible, "La ficha del amigo se abre junto al panel");
+            var detail = (FrameworkElement)window.FindName("FriendDetailContent");
+            Check(Descendants(detail).OfType<TextBlock>().Any(text => text.Text == "Ver Counter-Strike 2 en la biblioteca"),
+                "La ficha lleva al juego de la biblioteca al que está jugando");
+            CaptureFriends(window, popup, "friends-3-detail");
+            popup.IsOpen = false;
+        }
+        finally { window.Close(); SqliteConnection.ClearAllPools(); }
+    }
+
+    // The window, with the friend's card drawn over it where the popup stands.
+    private static void CaptureFriends(Window window, Popup? popup, string name)
+    {
+        window.UpdateLayout();
+        var width = (int)window.ActualWidth;
+        var height = (int)window.ActualHeight;
+        var page = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        page.Render(window);
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen())
+        {
+            context.DrawImage(page, new Rect(0, 0, width, height));
+            if (popup is { IsOpen: true, Child: FrameworkElement child })
+            {
+                var card = new RenderTargetBitmap((int)child.ActualWidth, (int)child.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                card.Render(child);
+                var origin = child.PointToScreen(new Point(0, 0));
+                var windowOrigin = window.PointToScreen(new Point(0, 0));
+                context.DrawImage(card, new Rect(origin.X - windowOrigin.X, origin.Y - windowOrigin.Y, child.ActualWidth, child.ActualHeight));
+            }
+        }
+        var output = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        output.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(output));
+        Directory.CreateDirectory("work/friends");
+        using var file = File.Create($"work/friends/{name}.png");
+        encoder.Save(file);
+    }
+}

@@ -19,6 +19,8 @@ internal static class StoreLogos
         "EA" => "ea",
         "Ubisoft" => "ubisoft",
         "Rockstar" => "rockstargames",
+        "Xbox" => "xbox",
+        "PlayStation" => "playstation",
         _ => null
     };
 

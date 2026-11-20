@@ -5026,4 +5026,37 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="FriendsLastSeenHours" xml:space="preserve"><value>Online {0} h ago</value></data>
   <data name="FriendsLastSeenDays" xml:space="preserve"><value>Online {0} days ago</value></data>
   <data name="FriendsLastSeenDate" xml:space="preserve"><value>Last online {0}</value></data>
+  <data name="FriendsTitle" xml:space="preserve"><value>Friends</value></data>
+  <data name="FriendsExpand" xml:space="preserve"><value>Show friends</value></data>
+  <data name="FriendsCollapse" xml:space="preserve"><value>Hide friends</value></data>
+  <data name="FriendsRefresh" xml:space="preserve"><value>Refresh friends</value></data>
+  <data name="FriendsSearch" xml:space="preserve"><value>Search friends</value></data>
+  <data name="FriendsSectionPlaying" xml:space="preserve"><value>PLAYING</value></data>
+  <data name="FriendsSectionOnline" xml:space="preserve"><value>ONLINE</value></data>
+  <data name="FriendsSectionOffline" xml:space="preserve"><value>OFFLINE</value></data>
+  <data name="FriendsEmptyTitle" xml:space="preserve"><value>Your friends will show here</value></data>
+  <data name="FriendsEmptyBody" xml:space="preserve"><value>Connect Steam, Epic Games, GOG, Xbox or PlayStation to see your friends in one list, with what they are playing.</value></data>
+  <data name="FriendsOpenSettings" xml:space="preserve"><value>Connect platforms</value></data>
+  <data name="FriendsPanelResizeHint" xml:space="preserve"><value>Drag the edge to show or hide your friends</value></data>
+  <data name="FriendsAccounts" xml:space="preserve"><value>ACCOUNTS</value></data>
+  <data name="FriendsExperimental" xml:space="preserve"><value>experimental</value></data>
+  <data name="FriendsOpenGameButton" xml:space="preserve"><value>See the game</value></data>
+  <data name="FriendsOpenGame" xml:space="preserve"><value>See {0} in the library</value></data>
+  <data name="FriendsOpenChat" xml:space="preserve"><value>Open the chat</value></data>
+  <data name="FriendsOpenChatOn" xml:space="preserve"><value>Open the chat in {0}</value></data>
+  <data name="FriendsOpenProfileShort" xml:space="preserve"><value>Open the profile</value></data>
+  <data name="FriendsOpenProfile" xml:space="preserve"><value>Open the profile on {0}</value></data>
+  <data name="FriendsSeparateShort" xml:space="preserve"><value>Separate this account</value></data>
+  <data name="FriendsSeparate" xml:space="preserve"><value>Separate the {0} account</value></data>
+  <data name="FriendsSetNickname" xml:space="preserve"><value>Add a nickname…</value></data>
+  <data name="FriendsChangeNickname" xml:space="preserve"><value>Change the nickname…</value></data>
+  <data name="FriendsRemoveNickname" xml:space="preserve"><value>Remove the nickname</value></data>
+  <data name="FriendsNicknamePrompt" xml:space="preserve"><value>Nickname for {0}. It is only shown in LauncherLess; leave it empty to use the platform name.</value></data>
+  <data name="FriendsNicknameCaption" xml:space="preserve"><value>Nickname</value></data>
+  <data name="FriendsAddFavorite" xml:space="preserve"><value>Mark as favourite</value></data>
+  <data name="FriendsRemoveFavorite" xml:space="preserve"><value>Remove from favourites</value></data>
+  <data name="FriendsJoinWith" xml:space="preserve"><value>Join with…</value></data>
+  <data name="FriendsOpenFailed" xml:space="preserve"><value>The page could not be opened.</value></data>
+  <data name="FriendsChangeFailed" xml:space="preserve"><value>The change to the friend could not be saved.</value></data>
+  <data name="FriendsLastSeenOneDay" xml:space="preserve"><value>Online 1 day ago</value></data>
 </root>

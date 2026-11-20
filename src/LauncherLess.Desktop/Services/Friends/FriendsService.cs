@@ -352,6 +352,7 @@ public sealed class FriendsService : INotifyPropertyChanged, IDisposable
         if (elapsed < TimeSpan.FromMinutes(1)) return LocalizationService.TranslateKey("FriendsLastSeenNow");
         if (elapsed < TimeSpan.FromHours(1)) return LocalizationService.FormatKey("FriendsLastSeenMinutes", (int)elapsed.TotalMinutes);
         if (elapsed < TimeSpan.FromDays(1)) return LocalizationService.FormatKey("FriendsLastSeenHours", (int)elapsed.TotalHours);
+        if (elapsed < TimeSpan.FromDays(2)) return LocalizationService.TranslateKey("FriendsLastSeenOneDay");
         if (elapsed < TimeSpan.FromDays(30)) return LocalizationService.FormatKey("FriendsLastSeenDays", (int)elapsed.TotalDays);
         return LocalizationService.FormatKey("FriendsLastSeenDate", seen.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture));
     }
