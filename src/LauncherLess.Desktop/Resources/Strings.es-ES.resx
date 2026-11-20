@@ -5003,4 +5003,27 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="ProfileLookMoreBackgrounds" xml:space="preserve"><value>Más fondos</value></data>
   <data name="ProfileLookUseBackground" xml:space="preserve"><value>Usar este fondo</value></data>
   <data name="ProfileLookMoreTile" xml:space="preserve"><value>Más</value></data>
+  <data name="FriendsStateOneFriend" xml:space="preserve"><value>1 amigo</value></data>
+  <data name="FriendsStateFriends" xml:space="preserve"><value>{0} amigos</value></data>
+  <data name="FriendsStatePending" xml:space="preserve"><value>Leyendo amigos…</value></data>
+  <data name="FriendsStateNotConnected" xml:space="preserve"><value>Sin conectar</value></data>
+  <data name="FriendsStateDisabled" xml:space="preserve"><value>Oculta en la lista</value></data>
+  <data name="FriendsStateUnavailable" xml:space="preserve"><value>No se pudieron leer los amigos ahora. Se conserva la lista guardada.</value></data>
+  <data name="FriendsStateSteamReconnect" xml:space="preserve"><value>Hay que volver a conectar Steam para leer tus amigos.</value></data>
+  <data name="FriendsStateSteamPrivate" xml:space="preserve"><value>Tu lista de amigos de Steam es privada. Hazla visible en la privacidad del perfil o conecta Steam con su inicio de sesión web.</value></data>
+  <data name="FriendsStateEpicReconnect" xml:space="preserve"><value>Hay que volver a conectar Epic Games para leer tus amigos.</value></data>
+  <data name="FriendsStateNoPermission" xml:space="preserve"><value>Esta plataforma no permite leer tus amigos con esta sesión.</value></data>
+  <data name="FriendsSummaryNone" xml:space="preserve"><value>Sin amigos todavía</value></data>
+  <data name="FriendsSummary" xml:space="preserve"><value>{0} en línea · {1} amigos</value></data>
+  <data name="FriendsActivityPlaying" xml:space="preserve"><value>Jugando a {0}</value></data>
+  <data name="FriendsActivityOnline" xml:space="preserve"><value>En línea</value></data>
+  <data name="FriendsActivityBusy" xml:space="preserve"><value>Ocupado</value></data>
+  <data name="FriendsActivityAway" xml:space="preserve"><value>Ausente</value></data>
+  <data name="FriendsActivityOffline" xml:space="preserve"><value>Desconectado</value></data>
+  <data name="FriendsActivityUnknown" xml:space="preserve"><value>Estado no visible</value></data>
+  <data name="FriendsLastSeenNow" xml:space="preserve"><value>En línea hace un momento</value></data>
+  <data name="FriendsLastSeenMinutes" xml:space="preserve"><value>En línea hace {0} min</value></data>
+  <data name="FriendsLastSeenHours" xml:space="preserve"><value>En línea hace {0} h</value></data>
+  <data name="FriendsLastSeenDays" xml:space="preserve"><value>En línea hace {0} días</value></data>
+  <data name="FriendsLastSeenDate" xml:space="preserve"><value>En línea por última vez el {0}</value></data>
 </root>

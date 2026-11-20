@@ -5003,4 +5003,27 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ProfileLookMoreBackgrounds" xml:space="preserve"><value>More backgrounds</value></data>
   <data name="ProfileLookUseBackground" xml:space="preserve"><value>Use this background</value></data>
   <data name="ProfileLookMoreTile" xml:space="preserve"><value>More</value></data>
+  <data name="FriendsStateOneFriend" xml:space="preserve"><value>1 friend</value></data>
+  <data name="FriendsStateFriends" xml:space="preserve"><value>{0} friends</value></data>
+  <data name="FriendsStatePending" xml:space="preserve"><value>Reading friends…</value></data>
+  <data name="FriendsStateNotConnected" xml:space="preserve"><value>Not connected</value></data>
+  <data name="FriendsStateDisabled" xml:space="preserve"><value>Hidden from the list</value></data>
+  <data name="FriendsStateUnavailable" xml:space="preserve"><value>The friends could not be read right now. The saved list is kept.</value></data>
+  <data name="FriendsStateSteamReconnect" xml:space="preserve"><value>Steam needs to be connected again to read your friends.</value></data>
+  <data name="FriendsStateSteamPrivate" xml:space="preserve"><value>Your Steam friend list is private. Make it visible in your profile privacy or connect Steam with its web sign-in.</value></data>
+  <data name="FriendsStateEpicReconnect" xml:space="preserve"><value>Epic Games needs to be connected again to read your friends.</value></data>
+  <data name="FriendsStateNoPermission" xml:space="preserve"><value>This platform does not let this session read your friends.</value></data>
+  <data name="FriendsSummaryNone" xml:space="preserve"><value>No friends yet</value></data>
+  <data name="FriendsSummary" xml:space="preserve"><value>{0} online · {1} friends</value></data>
+  <data name="FriendsActivityPlaying" xml:space="preserve"><value>Playing {0}</value></data>
+  <data name="FriendsActivityOnline" xml:space="preserve"><value>Online</value></data>
+  <data name="FriendsActivityBusy" xml:space="preserve"><value>Busy</value></data>
+  <data name="FriendsActivityAway" xml:space="preserve"><value>Away</value></data>
+  <data name="FriendsActivityOffline" xml:space="preserve"><value>Offline</value></data>
+  <data name="FriendsActivityUnknown" xml:space="preserve"><value>Status not visible</value></data>
+  <data name="FriendsLastSeenNow" xml:space="preserve"><value>Online a moment ago</value></data>
+  <data name="FriendsLastSeenMinutes" xml:space="preserve"><value>Online {0} min ago</value></data>
+  <data name="FriendsLastSeenHours" xml:space="preserve"><value>Online {0} h ago</value></data>
+  <data name="FriendsLastSeenDays" xml:space="preserve"><value>Online {0} days ago</value></data>
+  <data name="FriendsLastSeenDate" xml:space="preserve"><value>Last online {0}</value></data>
 </root>

@@ -2104,6 +2104,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged
     public void Dispose()
     {
         _disposed = true;
+        Friends?.Dispose();
         GameLaunchStarting -= Audio_GameLaunchStarting;
         _launcher.LaunchChanged -= Audio.HandleGameLaunchChanged;
         _launcher.LaunchChanged -= GameSaveLaunchChanged;

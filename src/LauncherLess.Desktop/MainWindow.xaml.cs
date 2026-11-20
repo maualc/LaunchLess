@@ -126,6 +126,7 @@ public partial class MainWindow : Window
             new SteamComingSoonOffersProvider());
         _offerPriceWatch = new OfferPriceWatchService(store, _offersCache, _offersCredentials, new IsThereAnyDealOffersProvider());
         _viewModel = new MainViewModel(store, new GameLaunchService(store), steam, steamCredentials, databasePath, offersService);
+        InitializeFriends();
         InitializeGameLaunchPresentation();
         InitializeNotifications();
         _viewModel.MediaPolicy.Changed += MediaPolicy_Changed;
@@ -302,6 +303,7 @@ public partial class MainWindow : Window
         await _viewModel.InitializeDownloadsAsync(ct);
         ct.ThrowIfCancellationRequested();
         await _storefrontSessions.InitializeAsync(ct);
+        await StartFriendsAsync(ct);
         if (_viewModel.OffersAutoRefreshEnabled) _ = BootstrapMissingOfferSourcesAsync();
         await LoadSettingsControlsAsync();
         ct.ThrowIfCancellationRequested();

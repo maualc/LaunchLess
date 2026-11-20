@@ -122,9 +122,12 @@ public partial class MainWindow
         _controllerWindow.SkipProfileSelector = SkipConsoleProfileSelector;
         SkipConsoleProfileSelector = false;
         if (_store.Profiles is not null) _controllerWindow.SwitchProfileSessionAsync = SwitchProfileFromConsoleAsync;
+        _controllerWindow.IsVisibleChanged += (_, _) => UpdateFriendsActivity();
+        _controllerWindow.StateChanged += (_, _) => UpdateFriendsActivity();
         _controllerWindow.Closed += async (_, _) =>
         {
             _controllerWindow = null;
+            UpdateFriendsActivity();
             _storefrontView.SetControllerMode(false);
             DesktopStorefrontHost.Children.Add(_storefrontView);
             if (!StorefrontsTab.IsSelected) _storefrontView.ReleaseBrowserViews();
