@@ -278,27 +278,60 @@ public sealed partial class ControllerWindow
                 SelectAvatar(button);
             }
         }
-        // the picture of the connected Steam account, as the Steam client keeps it on this PC (no network), right after "your own picture"
+        // the picture of the connected Steam account, right after "+": the still one the Steam client keeps on this PC shows at once,
+        // and the animated avatar the account wears on its profile replaces it when there is one and downloads are allowed
         _ = Safe(async () =>
         {
             var steamId = await _store.GetPreferenceAsync("steam.id");
-            var path = await Task.Run(() => SteamInstallationScanner.AccountAvatarCache(steamId));
-            if (path is null || _closed || PresentationSource.FromVisual(choices) is null) return;
-            BitmapSource picture;
-            try { picture = DecodeProfileImage(path); }
-            catch (Exception error) when (error is InvalidDataException or IOException or NotSupportedException or InvalidOperationException
-                or System.IO.FileFormatException or UnauthorizedAccessException) { return; }
-            var label = LocalizationService.TranslateKey("ConsoleSteamAccountAvatar");
-            var button = RawButton(label, () => { });
-            button.Tag = "console-avatar-choice";
-            button.MinHeight = 76; button.Margin = new Thickness(4); button.Padding = new Thickness(6);
-            button.SetResourceReference(StyleProperty, "ConsoleQuickMenuButton");
-            button.Content = new System.Windows.Shapes.Ellipse { Tag = "console-profile-avatar", Width = 64, Height = 64,
-                Fill = new ImageBrush(picture) { Stretch = Stretch.UniformToFill } };
-            button.Click += (_, _) => { selected = picture; selectedAnimated = null; SelectAvatar(button); };
-            choices.Children.Insert(Math.Min(1, choices.Children.Count), button);
+            if (string.IsNullOrEmpty(steamId)) return;
+            var cached = await Task.Run(() => SteamInstallationScanner.AccountAvatarCache(steamId));
+            Button? button = null;
+            System.Windows.Shapes.Ellipse? face = null;
+            BitmapSource? picture = null;
+            string? animated = null;
+            // (the grid may not be laid out yet when the answers come in; a discarded dialog just keeps a tile nobody sees)
+            bool Alive() => !_closed;
+            void Show(BitmapSource still, string? gif)
+            {
+                picture = still;
+                animated = gif;
+                if (button is null)
+                {
+                    button = RawButton(LocalizationService.TranslateKey("ConsoleSteamAccountAvatar"), () => { });
+                    button.Tag = "console-avatar-choice";
+                    System.Windows.Automation.AutomationProperties.SetAutomationId(button, "console-steam-account-avatar");
+                    button.MinHeight = 76; button.Margin = new Thickness(4); button.Padding = new Thickness(6);
+                    button.SetResourceReference(StyleProperty, "ConsoleQuickMenuButton");
+                    face = new System.Windows.Shapes.Ellipse { Tag = "console-profile-avatar", Width = 64, Height = 64 };
+                    button.Content = face;
+                    var target = button;
+                    button.Click += (_, _) => { selected = picture; selectedAnimated = animated; SelectAvatar(target); };
+                    choices.Children.Insert(Math.Min(1, choices.Children.Count), button);
+                }
+                else if (selectedButton == button) { selected = picture; selectedAnimated = animated; }
+                face!.Fill = (gif is null ? null : AnimatedAvatar.CreateBrush(gif, 128, animate: true))
+                    ?? new ImageBrush(still) { Stretch = Stretch.UniformToFill };
+            }
+            static BitmapSource? Decode(string? path)
+            {
+                if (path is null) return null;
+                try { return DecodeProfileImage(path); }
+                catch (Exception error) when (error is InvalidDataException or IOException or NotSupportedException or InvalidOperationException
+                    or System.IO.FileFormatException or UnauthorizedAccessException) { return null; }
+            }
+            if (Decode(cached) is { } local && Alive()) Show(local, null);
+            var images = _mediaPolicySettings.Images;
+            if (images.NetworkMode == LauncherLess.Desktop.Services.Media.MediaNetworkMode.Off || !images.AllowPersistentDownloads || !Alive()) return;
+            var catalog = _steamAvatarCatalog ??= new SteamCommunityItemCatalog(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!);
+            if (await catalog.GetEquippedAsync(steamId, LocalizationService.SteamLanguage) is not { AnimatedAvatar: { } worn }) return;
+            var gif = worn.SmallImage is { } small && small.EndsWith(".gif", StringComparison.Ordinal)
+                ? await catalog.DownloadAsync(worn, animated: true) : null;
+            var moving = gif is null ? null : AnimatedAvatarFile(gif);
+            if (moving is null || !Alive()) return;
+            var still = Decode(await catalog.DownloadAsync(worn, animated: false)) ?? Decode(moving) ?? picture;
+            if (still is not null && Alive()) Show(still, moving);
         });
-        // the avatars Steam sells with points for the games of the library (and the one the connected account wears), under the presets
+        // the avatars Steam sells with points for the games of the library, under the presets (the one the account wears is the second tile)
         var steamGrid = new UniformGrid { Columns = 6 };
         var steamStatus = QuickMenuText("", 16);
         steamStatus.TextWrapping = TextWrapping.Wrap;
@@ -336,9 +369,6 @@ public sealed partial class ControllerWindow
             var items = new List<SteamAvatarItem>();
             try
             {
-                if (await _store.GetPreferenceAsync("steam.id") is { Length: > 0 } steamId
-                    && await catalog.GetEquippedAsync(steamId, language) is { AnimatedAvatar: { } worn })
-                    items.Add(worn);
                 var apps = _games.Where(game => !game.IsHidden).OrderByDescending(game => game.PlaytimeSeconds)
                     .SelectMany(game => game.SourceCopies.Where(copy => copy.Store == "Steam" && uint.TryParse(copy.ExternalId, out _))
                         .Select(copy => uint.Parse(copy.ExternalId)))
@@ -367,7 +397,7 @@ public sealed partial class ControllerWindow
                 _ = Safe(async () =>
                 {
                     var preview = await catalog.DownloadAsync(item, animated: false);
-                    if (preview is null || _closed || PresentationSource.FromVisual(face) is null) return;
+                    if (preview is null || _closed) return;
                     if (AnimatedAvatar.CreateBrush(preview, 128, animate: false) is { } brush) face.Fill = brush;
                 });
             }

@@ -19,8 +19,8 @@ internal static partial class Program
 {
     private const BindingFlags AvatarUiFlags = BindingFlags.Instance | BindingFlags.NonPublic;
 
-    // The avatar picker of the Console profile dialog: the Steam avatars of the library's games appear under the presets, choosing
-    // one downloads it and creating the profile keeps the GIF itself. Steam answers from fixtures.
+    // The avatar picker of the Console profile dialog: the animated avatar the Steam account wears comes right after "+", the Steam
+    // avatars of the library's games appear under the presets, and creating the profile keeps the GIF itself. Steam answers from fixtures.
     private static int RunConsoleProfileAvatarChecks()
     {
         Application? app = null;
@@ -82,7 +82,7 @@ internal static partial class Program
             HttpResponseMessage Json(string text) => new(HttpStatusCode.OK) { Content = new StringContent(text, System.Text.Encoding.UTF8, "application/json") };
             if (address.Contains("QueryRewardItems", StringComparison.Ordinal)) return Json(RewardItemsJson(1091500));
             if (address.Contains("GetProfileItemsEquipped", StringComparison.Ordinal))
-                return Json("{\"response\":{\"animated_avatar\":{\"communityitemid\":\"98765\",\"appid\":1091500,\"image_small\":\"" + AvatarHashB + ".gif\",\"item_title\":\"Mi avatar\"},\"avatar_frame\":{}}}");
+                return Json("{\"response\":{\"animated_avatar\":{\"communityitemid\":\"98765\",\"appid\":1091500,\"image_small\":\"" + AvatarHashB + ".gif\",\"image_large\":\"" + StillHash + ".jpg\",\"item_title\":\"Mi avatar\"},\"avatar_frame\":{}}}");
             if (address.EndsWith(".gif", StringComparison.Ordinal)) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(gif) };
             if (address.EndsWith(".jpg", StringComparison.Ordinal)) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(jpeg) };
             return new HttpResponseMessage(HttpStatusCode.NotFound);
@@ -110,24 +110,31 @@ internal static partial class Program
             var steamButton = ControllerDescendants(window).OfType<Button>().First(button => Equals(button.Tag, "console-steam-avatars"));
             // the tiles sit in a ScrollViewer, whose template is only built by a layout pass
             int Choices() { window.UpdateLayout(); return ControllerDescendants(window).OfType<Button>().Count(button => Equals(button.Tag, "console-avatar-choice")); }
+            Button? AccountTile() { window.UpdateLayout(); return ControllerDescendants(window).OfType<Button>()
+                .FirstOrDefault(button => System.Windows.Automation.AutomationProperties.GetAutomationId(button) == "console-steam-account-avatar"); }
+            await WaitUntilAsync(() => Task.FromResult(AccountTile() is { Content: System.Windows.Shapes.Ellipse { Fill: ImageBrush brush } }
+                && brush.HasAnimatedProperties), TimeSpan.FromSeconds(15));
+            var account = AccountTile()!;
+            Check(account.Parent is System.Windows.Controls.Primitives.UniformGrid grid && grid.Children.IndexOf(account) == 1,
+                "El avatar de la cuenta de Steam va justo después de la imagen propia y se mueve cuando la cuenta lleva uno animado");
+            Check(requests.Any(address => address.Contains("GetProfileItemsEquipped", StringComparison.Ordinal) && address.Contains("76561198000000000", StringComparison.Ordinal))
+                && !requests.Any(address => address.Contains("QueryRewardItems", StringComparison.Ordinal)),
+                "Al abrir solo se consulta el avatar de la cuenta conectada; la tienda de puntos espera al botón");
             var presets = Choices();
-            Check(presets >= 19 && requests.Count == 0, "El selector de avatares ofrece un botón para los avatares de Steam y no pide nada hasta que se pulsa");
+            Check(presets >= 20, "El selector de avatares ofrece un botón para los avatares de Steam");
 
             steamButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             await WaitUntilAsync(() => Task.FromResult(Choices() > presets), TimeSpan.FromSeconds(15));
-            // the avatar the account wears first, then the two of the game (the third answer of the fixture lacks pictures)
-            Check(Choices() - presets == 3, "Aparecen el avatar animado de la cuenta y los avatares a la venta de los juegos de la biblioteca");
-            Check(requests.Any(address => address.Contains("GetProfileItemsEquipped", StringComparison.Ordinal) && address.Contains("76561198000000000", StringComparison.Ordinal))
-                && requests.Any(address => address.Contains("QueryRewardItems", StringComparison.Ordinal) && Uri.UnescapeDataString(address).Contains("[1091500]", StringComparison.Ordinal)),
-                "Se consulta la cuenta conectada y solo los juegos de Steam de la biblioteca");
+            // the two of the game (the third answer of the fixture lacks pictures); the one the account wears is not repeated
+            Check(Choices() - presets == 2, "Aparecen los avatares a la venta de los juegos de la biblioteca");
+            Check(requests.Any(address => address.Contains("QueryRewardItems", StringComparison.Ordinal) && Uri.UnescapeDataString(address).Contains("[1091500]", StringComparison.Ordinal)),
+                "Se consultan solo los juegos de Steam de la biblioteca");
             await WaitUntilAsync(() => Task.FromResult(ControllerDescendants(window).OfType<Button>().Where(button => Equals(button.Tag, "console-avatar-choice")).Skip(presets)
-                .Count(tile => tile.Content is System.Windows.Shapes.Ellipse { Fill: ImageBrush }) == 3), TimeSpan.FromSeconds(15));
+                .Count(tile => tile.Content is System.Windows.Shapes.Ellipse { Fill: ImageBrush }) == 2), TimeSpan.FromSeconds(15));
             Check(true, "Las vistas previas de los avatares de Steam se descargan y se pintan en sus círculos");
 
-            var tiles = ControllerDescendants(window).OfType<Button>().Where(button => Equals(button.Tag, "console-avatar-choice")).Skip(presets).ToList();
-            tiles[1].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            await WaitUntilAsync(() => Task.FromResult(requests.Any(address => address.EndsWith(".gif", StringComparison.Ordinal))), TimeSpan.FromSeconds(15));
-            await Task.Delay(500);
+            account.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await Task.Delay(300);
 
             var name = (TextBox)typeof(ControllerWindow).GetField("_quickProfileNameInput", AvatarUiFlags)!.GetValue(window)!;
             name.Text = "Fan de Steam";
@@ -196,7 +203,7 @@ internal static partial class Program
             await WaitUntilAsync(async () => (await library.Store.GetLocalProfilesAsync()).Count == 2, TimeSpan.FromSeconds(20));
             await Task.Delay(500);
             var created = (await library.Store.GetLocalProfilesAsync()).Single(profile => profile.Name == "Fan de Steam");
-            Check(created.AvatarPath == $"profiles/{created.Id}/avatar.gif", "El perfil nuevo guarda el avatar de Steam elegido como GIF");
+            Check(created.AvatarPath == $"profiles/{created.Id}/avatar.gif", "El perfil nuevo guarda como GIF el avatar animado de la cuenta de Steam");
             var saved = Path.Combine(library.Root, "profiles", created.Id, "avatar.gif");
             Check(File.Exists(saved) && (await File.ReadAllBytesAsync(saved)).SequenceEqual(gif) && AnimatedGifDecoder.Decode(saved, 64) is { Count: 2 },
                 "El GIF guardado es el original descargado y sigue moviéndose");
