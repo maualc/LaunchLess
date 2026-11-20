@@ -4592,6 +4592,7 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="StartupProfileName" xml:space="preserve"><value>Nombre del perfil</value></data>
   <data name="StartupProfileInstruction" xml:space="preserve"><value>Selecciona un perfil para continuar.</value></data>
   <data name="StartupProfileChoose" xml:space="preserve"><value>Seleccionar perfil {0}</value></data>
+  <data name="DesktopSidebarResizeHint" xml:space="preserve"><value>Arrastra para contraer o expandir la barra lateral</value></data>
   <data name="GameHoverPreviewName" xml:space="preserve"><value>Vista previa de {0}</value></data>
   <data name="GameHoverTrailer" xml:space="preserve"><value>Tráiler</value></data>
   <data name="GameHoverScreenshot" xml:space="preserve"><value>Captura {0} de {1}</value></data>

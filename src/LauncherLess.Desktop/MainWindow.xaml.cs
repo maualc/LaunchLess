@@ -1997,9 +1997,43 @@ public partial class MainWindow : Window
     {
         var collapsed = !_desktopSidebarCollapsed;
         SetDesktopSidebarCollapsed(collapsed);
+        await SaveDesktopSidebarCollapsedAsync(collapsed);
+    }
+
+    private async Task SaveDesktopSidebarCollapsedAsync(bool collapsed)
+    {
         try { await _store.SetPreferenceAsync("desktop.sidebarCollapsed", collapsed ? "true" : "false", _exitCancellation.Token); }
         catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
         catch { _viewModel.SetStatusMessage("No se pudo guardar el estado de la barra lateral."); }
+    }
+
+    // Dragging the edge of the sidebar switches it between its two widths, never in between: a short pull to the left collapses
+    // it, a short pull to the right expands it.
+    private const double DesktopSidebarCollapsedWidth = 64, DesktopSidebarExpandedWidth = 240, DesktopSidebarDragThreshold = 24;
+    private double _desktopSidebarDragStartX;
+    private bool _desktopSidebarDragStartCollapsed;
+
+    private void DesktopSidebarResize_DragStarted(object sender, System.Windows.Controls.Primitives.DragStartedEventArgs e)
+    {
+        CloseGameHoverPreview();
+        _desktopSidebarDragStartX = Mouse.GetPosition(this).X;
+        _desktopSidebarDragStartCollapsed = _desktopSidebarCollapsed;
+    }
+
+    private void DesktopSidebarResize_DragDelta(object sender, System.Windows.Controls.Primitives.DragDeltaEventArgs e)
+    {
+        // measured on the window, not on the edge, which jumps when the sidebar switches; going back undoes it
+        var pull = Mouse.GetPosition(this).X - _desktopSidebarDragStartX;
+        var collapse = DesktopSidebarDragCollapses(_desktopSidebarDragStartCollapsed, pull);
+        if (collapse != _desktopSidebarCollapsed) SetDesktopSidebarCollapsed(collapse);
+    }
+
+    internal static bool DesktopSidebarDragCollapses(bool startCollapsed, double pull) =>
+        startCollapsed ? pull < DesktopSidebarDragThreshold : pull <= -DesktopSidebarDragThreshold;
+
+    private async void DesktopSidebarResize_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        if (_desktopSidebarCollapsed != _desktopSidebarDragStartCollapsed) await SaveDesktopSidebarCollapsedAsync(_desktopSidebarCollapsed);
     }
 
     private async Task LoadDesktopSidebarStateAsync(CancellationToken cancellationToken)
@@ -2011,7 +2045,7 @@ public partial class MainWindow : Window
     private void SetDesktopSidebarCollapsed(bool collapsed)
     {
         _desktopSidebarCollapsed = collapsed;
-        DesktopSidebarColumn.Width = new GridLength(collapsed ? 64 : 240);
+        DesktopSidebarColumn.Width = new GridLength(collapsed ? DesktopSidebarCollapsedWidth : DesktopSidebarExpandedWidth);
         DesktopSidebarToggleIcon.Data = System.Windows.Media.Geometry.Parse(collapsed ? "M9,4 L17,12 L9,20" : "M15,4 L7,12 L15,20");
         DesktopSidebarToggleLabel.Text = LocalizationService.Translate(collapsed ? "Expand navigation" : "Collapse navigation");
         System.Windows.Automation.AutomationProperties.SetName(DesktopSidebarToggleButton, DesktopSidebarToggleLabel.Text);

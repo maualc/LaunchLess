@@ -4592,6 +4592,7 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="StartupProfileName" xml:space="preserve"><value>Profile name</value></data>
   <data name="StartupProfileInstruction" xml:space="preserve"><value>Choose a profile to continue.</value></data>
   <data name="StartupProfileChoose" xml:space="preserve"><value>Select profile {0}</value></data>
+  <data name="DesktopSidebarResizeHint" xml:space="preserve"><value>Drag to collapse or expand the sidebar</value></data>
   <data name="GameHoverPreviewName" xml:space="preserve"><value>Preview of {0}</value></data>
   <data name="GameHoverTrailer" xml:space="preserve"><value>Trailer</value></data>
   <data name="GameHoverScreenshot" xml:space="preserve"><value>Screenshot {0} of {1}</value></data>
