@@ -132,12 +132,21 @@ internal static partial class Program
             Check(MainWindow.DesktopFriendsDragExpands(false, 30) && !MainWindow.DesktopFriendsDragExpands(false, 10)
                 && !MainWindow.DesktopFriendsDragExpands(true, -30) && MainWindow.DesktopFriendsDragExpands(true, -10),
                 "Un tirón corto a la izquierda del borde lo abre y a la derecha lo cierra");
+            // a real drag of the edge with the mouse, as with the sidebar at the left: to the left opens, to the right closes
             var thumb = (Thumb)window.FindName("DesktopFriendsResizeThumb");
-            thumb.RaiseEvent(new DragStartedEventArgs(0, 0));
-            typeof(MainWindow).GetMethod("SetDesktopFriendsExpanded", flags)!.Invoke(window, [true]);
-            window.UpdateLayout();
-            await Task.Delay(300);
-            Check(column.ActualWidth == 300 && ((FrameworkElement)window.FindName("DesktopFriendsExpanded")).IsVisible, "Abierto muestra la lista completa");
+            window.Topmost = true;
+            window.Activate();
+            await DragWithMouseAsync(window, thumb, -70);
+            Check(column.ActualWidth == 300 && ((FrameworkElement)window.FindName("DesktopFriendsExpanded")).IsVisible,
+                "Arrastrar el borde a la izquierda con el ratón abre la lista completa");
+            await DragWithMouseAsync(window, thumb, 70);
+            Check(column.ActualWidth == 60 && ((FrameworkElement)window.FindName("DesktopFriendsCollapsed")).IsVisible,
+                "Arrastrarlo a la derecha la vuelve a plegar");
+            await DragWithMouseAsync(window, thumb, -12);
+            Check(column.ActualWidth == 60, "Un roce del borde no la abre");
+            await DragWithMouseAsync(window, thumb, -70);
+            window.Topmost = false;
+            Check(column.ActualWidth == 300, "Se vuelve a abrir arrastrando");
             var lucia = friends.Friends.First(friend => friend.PrimaryName == "Lucía_M");
             Check(lucia.ActivityText == "Jugando a Counter-Strike 2" && lucia.LinkedGameId == 1 && lucia.Providers.SequenceEqual(["Steam"]),
                 "Cada amigo muestra su actividad y la marca de su plataforma");
@@ -197,6 +206,32 @@ internal static partial class Program
             CaptureFriends(window, null, "friends-5-game");
         }
         finally { window.Close(); SqliteConnection.ClearAllPools(); }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetCursorPos(out NativePoint point);
+    private struct NativePoint { public int X, Y; }
+
+    // Presses the mouse on the middle of an element, moves it sideways in small steps and lets go, then puts the cursor back.
+    private static async Task DragWithMouseAsync(Window window, FrameworkElement element, double distance)
+    {
+        window.UpdateLayout();
+        GetCursorPos(out var before);
+        var start = element.PointToScreen(new Point(element.ActualWidth / 2, element.ActualHeight / 2));
+        SetCursorPos((int)start.X, (int)start.Y);
+        await Task.Delay(120);
+        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+        await Task.Delay(80);
+        for (var step = 1; step <= 10; step++)
+        {
+            SetCursorPos((int)(start.X + distance * step / 10), (int)start.Y);
+            await Task.Delay(30);
+        }
+        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+        await Task.Delay(250);
+        SetCursorPos(before.X, before.Y);
+        window.UpdateLayout();
     }
 
     // The window, with the friend's card drawn over it where the popup stands.
