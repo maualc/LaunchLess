@@ -177,7 +177,7 @@ internal static partial class Program
     private static void CheckProfileLook()
     {
         var empty = LauncherLess.Desktop.ProfileLook.FromPreferences(_ => null);
-        Check(empty.Theme == LauncherLess.Desktop.ProfileLook.DefaultTheme && empty.Kind == "ambient" && empty.HomeArt && empty.Style == "black-stars"
+        Check(empty.Theme == LauncherLess.Desktop.ProfileLook.DefaultTheme && empty.Kind == "ambient" && empty.GameArt && empty.Style == "black-stars"
             && empty.ScreensMode == "game", "Un perfil sin ajustes empieza con la paleta y el fondo predeterminados");
         Check(empty.ToPreferences(empty, newProfile: false).Count == 0, "Guardar sin cambios no escribe ajustes");
         var stored = new Dictionary<string, string>
@@ -188,7 +188,7 @@ internal static partial class Program
             ["controller.background.localImage"] = @"C:ondo.png"
         };
         var nord = LauncherLess.Desktop.ProfileLook.FromPreferences(key => stored.GetValueOrDefault(key));
-        Check(nord.Theme == "theme:nord" && nord.Kind == "local" && !nord.HomeArt && nord.LocalPath == @"C:ondo.png" && nord.Style == "theme-dots",
+        Check(nord.Theme == "theme:nord" && nord.Kind == "local" && !nord.GameArt && nord.LocalPath == @"C:ondo.png" && nord.Style == "theme-dots",
             "La apariencia guardada de un perfil se lee como tema, fondo y arte de Inicio");
         var custom = LauncherLess.Desktop.ProfileLook.FromPreferences(key => key switch
         {
@@ -196,14 +196,34 @@ internal static partial class Program
         });
         Check(custom.IsCustomTheme && custom.Palettes == ("oled", "blue") && custom.ToPreferences(custom, false).Count == 0,
             "Una combinación propia de superficie y énfasis se conserva si no se elige otra paleta");
-        var changed = nord with { Theme = "theme:gruvbox", Kind = "solid", HomeArt = true };
+        var changed = nord with { Theme = "theme:gruvbox", Kind = "solid", GameArt = true };
         var values = changed.ToPreferences(nord, newProfile: false);
         Check(values["controller.appearance.surface"] == "theme:gruvbox" && values["controller.appearance.accent"] == "theme:gruvbox"
-            && values["controller.appearance.linked"] == "false" && values["controller.background.mode"] == "solid"
+            && values["controller.appearance.linked"] == "false" && values["controller.background.mode"] == "game"
             && values["controller.appearance.iconColor"] == "accent" && values["controller.focusColor"] == "accent"
             && values["controller.background.homeMode"] == "game" && !values.ContainsKey("controller.background")
             && !values.ContainsKey("controller.background.localImage"),
-            "Al editar solo se guardan la paleta y el fondo que cambian");
+            "Al editar solo se guardan la paleta y el fondo que cambian, y elegir la imagen del juego la pone en todas las pantallas");
+        var chosen = (nord with { GameArt = false }).ToPreferences(nord with { GameArt = true }, newProfile: false);
+        Check(chosen["controller.background.mode"] == "local" && chosen["controller.background.homeMode"] == "local",
+            "Elegir el fondo elegido para un juego seleccionado lo pone en Inicio y en el resto de pantallas");
+        // the profile of the report: the game's art on the screens, the background on Home. The art is the base, so it reads as
+        // chosen and saving puts it on Home too
+        var mixed = LauncherLess.Desktop.ProfileLook.FromPreferences(key => key switch
+        {
+            "controller.background.mode" => "game", "controller.background.homeMode" => "ambient", "controller.background" => "black-stars", _ => null
+        });
+        var resaved = mixed.ToPreferences(mixed, newProfile: false);
+        Check(mixed.GameArt && mixed.Mixed && resaved["controller.background.mode"] == "game" && resaved["controller.background.homeMode"] == "game",
+            "Un perfil con la imagen del juego solo en algunas pantallas la muestra elegida y al guardar la pone en todas");
+        // a profile with the chosen background everywhere: a new background alone replaces it everywhere and keeps the choice
+        var everywhere = LauncherLess.Desktop.ProfileLook.FromPreferences(key => key switch
+        {
+            "controller.background.mode" => "ambient", "controller.background.homeMode" => "ambient", _ => null
+        });
+        var restyled = (everywhere with { Kind = "solid" }).ToPreferences(everywhere, newProfile: false);
+        Check(!everywhere.GameArt && !everywhere.Mixed && restyled["controller.background.mode"] == "solid" && restyled["controller.background.homeMode"] == "solid",
+            "Cambiar solo el fondo lo cambia en todas las pantallas que lo muestran");
         var fresh = LauncherLess.Desktop.ProfileLook.NewProfile.ToPreferences(LauncherLess.Desktop.ProfileLook.NewProfile, newProfile: true);
         Check(!fresh.ContainsKey("controller.appearance.surface") && fresh["controller.background"] == "theme-default"
             && fresh["controller.background.mode"] == "game" && fresh["controller.background.homeMode"] == "game",

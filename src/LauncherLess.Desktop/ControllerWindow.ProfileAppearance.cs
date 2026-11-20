@@ -19,13 +19,13 @@ namespace LauncherLess.Desktop;
 /// The second step of making or editing a profile: its background on the left, its colour palette below, and on the right a
 /// picture of Home drawn with what is chosen. Nothing is applied to the app until the profile is saved.
 /// </summary>
-internal sealed record ProfileLook(string Theme, string Style, string Kind, string LocalPath, bool HomeArt, string ScreensMode)
+internal sealed record ProfileLook(string Theme, string Style, string Kind, string LocalPath, bool GameArt, string ScreensMode, bool Mixed = false)
 {
     public const string DefaultTheme = "default";
     public const string CustomPrefix = "custom:";
 
     public static ProfileLook NewProfile { get; } =
-        new(DefaultTheme, ConsoleAmbientBackground.ThemeDefaultStyle, "ambient", "", HomeArt: true, ScreensMode: "game");
+        new(DefaultTheme, ConsoleAmbientBackground.ThemeDefaultStyle, "ambient", "", GameArt: true, ScreensMode: "game");
 
     public bool IsCustomTheme => Theme.StartsWith(CustomPrefix, StringComparison.Ordinal);
 
@@ -48,8 +48,9 @@ internal sealed record ProfileLook(string Theme, string Style, string Kind, stri
         var screens = Mode(read("controller.background.mode"), "game");
         var home = Mode(read("controller.background.homeMode"), screens);
         var kind = home != "game" ? home : screens != "game" ? screens : "ambient";
+        // the game's art is the base: a profile that shows it anywhere counts as showing it, and saving puts it everywhere
         return new(theme, ConsoleAmbientBackground.NormalizeStyle(read(ConsoleAmbientBackground.PreferenceKey)), kind,
-            read("controller.background.localImage") ?? "", home == "game", screens);
+            read("controller.background.localImage") ?? "", home == "game" || screens == "game", screens, Mixed: (home == "game") != (screens == "game"));
     }
 
     /// <summary>The settings to store for this look: all of them for a new profile, only what changed for an existing one.</summary>
@@ -67,11 +68,18 @@ internal sealed record ProfileLook(string Theme, string Style, string Kind, stri
             values[ConsoleAccessibilitySettings.FocusColorKey] = "accent";
         }
         if (newProfile || Style != initial.Style) values[ConsoleAmbientBackground.PreferenceKey] = Style;
-        if (newProfile || Kind != initial.Kind || HomeArt != initial.HomeArt)
+        if (newProfile || GameArt != initial.GameArt || initial.Mixed)
         {
-            // Console screens that showed the game's art keep it (the new background shows where there is none)
-            values["controller.background.mode"] = initial.ScreensMode == "game" ? "game" : Kind;
-            values["controller.background.homeMode"] = HomeArt ? "game" : Kind;
+            // the choice for a selected game covers Home and the other Console screens alike
+            var mode = GameArt ? "game" : Kind;
+            values["controller.background.mode"] = mode;
+            values["controller.background.homeMode"] = mode;
+        }
+        else if (Kind != initial.Kind)
+        {
+            // only a new background: the screens that showed it show the new one, the ones with the game's art keep it
+            if (initial.ScreensMode != "game") values["controller.background.mode"] = Kind;
+            if (!GameArt) values["controller.background.homeMode"] = Kind;
         }
         if (Kind == "local" && LocalPath != initial.LocalPath) values["controller.background.localImage"] = LocalPath;
         return values;
@@ -154,6 +162,7 @@ public sealed partial class ControllerWindow
         var paletteTiles = new List<(string Theme, Button Button, Border Face)>();
         var backgroundTiles = new List<(string Style, Button Button, Polygon Outline)>();
         var thumbnails = new List<(FrameworkElement Host, ConsoleAmbientBackground? Ambient)>();
+        var gameBackgroundChoices = new List<(bool GameArt, Border Face)>();
         var preview = BuildProfileLookPreview();
         var activePreview = preview;
         Action<RenderTargetBitmap>? animatePreview = null, fadePreview = null;
@@ -263,6 +272,27 @@ public sealed partial class ControllerWindow
         paletteName.Tag = "profile-look-palette-name";
         right.Children.Add(paletteName);
         foreach (var choice in paletteChoices) paletteLabels[choice.Theme] = choice.Name;
+        // what the background is while a game is selected: the game's own art, or the background chosen here
+        right.Children.Add(SectionLabel("ProfileLookGameBackground", top: 22));
+        var gameBackground = new StackPanel { Orientation = Orientation.Horizontal };
+        right.Children.Add(gameBackground);
+        foreach (var (gameArt, key, tag) in new[] { (true, "ProfileLookGameArt", "profile-look-game-art"), (false, "ProfileLookChosenBackground", "profile-look-chosen-background") })
+        {
+            var label = LocalizationService.TranslateKey(key);
+            var text = QuickMenuText(label, 18);
+            text.HorizontalAlignment = HorizontalAlignment.Center;
+            text.VerticalAlignment = VerticalAlignment.Center;
+            var face = new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(18, 10, 18, 10), Child = text };
+            var choice = RawButton(label, () => { });
+            choice.Tag = tag;
+            choice.Content = face;
+            choice.MinHeight = 0; choice.Width = 260; choice.Padding = new Thickness(4); choice.Margin = new Thickness(0, 0, 12, 0);
+            choice.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            choice.SetResourceReference(StyleProperty, "ConsoleQuickMenuButton");
+            choice.Click += (_, _) => { look = look with { GameArt = gameArt }; RefreshSelection(); SchedulePreview(); };
+            gameBackgroundChoices.Add((gameArt, face));
+            gameBackground.Children.Add(choice);
+        }
         fadePreview = before => AnimatePreviewChange(mainHost, before);
         animatePreview = fadePreview;
 
@@ -565,7 +595,7 @@ public sealed partial class ControllerWindow
 
         void ChooseBackground(string style)
         {
-            // the background chosen here is the base: Home, the library and the rest keep showing the game's own art over it
+            // the background chosen here is the base: with the game's art chosen for a selected game, Home and the rest show that over it
             look = style switch
             {
                 "local" => look with { Kind = "local" },
@@ -584,6 +614,7 @@ public sealed partial class ControllerWindow
             // the plus stands for the chosen background when it is not one of the cards on this page
             if (moreTile is not null && moreOutline is not null) Outline(moreOutline, moreTile.IsKeyboardFocused, !mainStyles.Contains(background));
             foreach (var (theme, _, face) in paletteTiles) MarkSelected(face, theme == look.Theme);
+            foreach (var (gameArt, face) in gameBackgroundChoices) MarkSelected(face, gameArt == look.GameArt);
             // the thumbnails take the palette the look will have, so the theme's own backgrounds show in its colours
             var (surface, accent) = new ProfileLook(previewTheme ?? look.Theme, "", "", "", false, "").Palettes;
             foreach (var (host, ambient) in thumbnails)
@@ -621,9 +652,9 @@ public sealed partial class ControllerWindow
             if (previewBackground is { } hovered)
                 shown = hovered switch
                 {
-                    "solid" => shown with { Kind = "solid", HomeArt = false },
-                    "local" => shown with { Kind = "local", HomeArt = false },
-                    _ => shown with { Kind = "ambient", Style = hovered, HomeArt = false }
+                    "solid" => shown with { Kind = "solid", GameArt = false },
+                    "local" => shown with { Kind = "local", GameArt = false },
+                    _ => shown with { Kind = "ambient", Style = hovered, GameArt = false }
                 };
             var animate = animatePreview;
             var before = animate is null ? null : SnapshotPreview(activePreview.Stage);
@@ -728,7 +759,7 @@ public sealed partial class ControllerWindow
         public bool Show(ProfileLook look, ImageSource? localImage, bool animate)
         {
             var (surface, accent) = look.Palettes;
-            var key = $"{surface}|{accent}|{look.Kind}|{look.Style}|{look.HomeArt}|{localImage?.GetHashCode()}";
+            var key = $"{surface}|{accent}|{look.Kind}|{look.Style}|{look.GameArt}|{localImage?.GetHashCode()}";
             if (key == _shownKey) return false;
             var changedTheme = _shownKey is null || !_shownKey.StartsWith($"{surface}|{accent}|", StringComparison.Ordinal);
             _shownKey = key;
@@ -737,7 +768,7 @@ public sealed partial class ControllerWindow
             Stage.Resources["ConsoleIconBrush"] = Stage.Resources["AccentBrush"];
             Ambient.StyleId = look.Style;
             if (changedTheme) Ambient.RefreshTheme();
-            var art = look.HomeArt && Art.Source is not null;
+            var art = look.GameArt && Art.Source is not null;
             var local = !art && look.Kind == "local" && localImage is not null;
             Art.Visibility = art ? Visibility.Visible : Visibility.Collapsed;
             ArtScrim.Visibility = art || local ? Visibility.Visible : Visibility.Collapsed;

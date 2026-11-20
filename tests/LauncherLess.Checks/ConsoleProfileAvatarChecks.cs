@@ -197,6 +197,15 @@ internal static partial class Program
             Check(Math.Abs(backTop - saveTop) < .5 && Math.Abs(backButton.ActualHeight - saveButton.ActualHeight) < .5
                 && Math.Abs(backButton.ActualWidth - saveButton.ActualWidth) < .5,
                 "Volver y Guardar quedan alineados y del mismo tamaño");
+            // what the background is while a game is selected: the game's art unless the person chooses the background
+            Border ChoiceFace(string tag) => (Border)Tagged(tag)!.Content;
+            Check(Tagged("profile-look-game-art") is not null && Tagged("profile-look-chosen-background") is not null
+                && ChoiceFace("profile-look-game-art").BorderThickness.Left == 3 && ChoiceFace("profile-look-chosen-background").BorderThickness.Left == 0,
+                "El paso de apariencia deja elegir el fondo al seleccionar un juego, con la imagen del juego por defecto");
+            Tagged("profile-look-chosen-background")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check(ChoiceFace("profile-look-chosen-background").BorderThickness.Left == 3 && ChoiceFace("profile-look-game-art").BorderThickness.Left == 0,
+                "Elegir el fondo elegido lo marca");
+            Tagged("profile-look-game-art")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             Tagged("profile-look-palette:theme:nord")!.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             void Shoot(string variable)
             {

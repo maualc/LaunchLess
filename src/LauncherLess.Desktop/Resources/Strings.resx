@@ -4615,6 +4615,12 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="ControllerLibraryGameVisibilityDescription" xml:space="preserve"><value>Choose whether Home and Library show all games or only games compatible with a controller.</value></data>
   <data name="ConsoleEditProfile" xml:space="preserve"><value>Edit profile · F2</value></data>
   <data name="ConsoleEditProfileHeading" xml:space="preserve"><value>Edit profile</value></data>
+  <data name="ProfileLookGameBackground" xml:space="preserve"><value>When a game is selected</value></data>
+  <data name="ProfileLookGameArt" xml:space="preserve"><value>Game art</value></data>
+  <data name="ProfileLookChosenBackground" xml:space="preserve"><value>Chosen background</value></data>
+  <data name="T_88f271036961e1e7a6b3" xml:space="preserve"><value>Background when a game is selected</value></data>
+  <data name="T_5afe03c7f653516009f2" xml:space="preserve"><value>Shows the selected game’s art or the background you chose, on Home and across Console.</value></data>
+  <data name="T_f582757b3737bdf35a34" xml:space="preserve"><value>Chosen background</value></data>
   <data name="ConsoleDeleteProfile" xml:space="preserve"><value>Remove profile · Del</value></data>
   <data name="ConsoleDeleteProfileMessage" xml:space="preserve"><value>Remove this local profile? Its library, connections, subscriptions, and settings will be removed. Installed games will stay on this PC.</value></data>
   <data name="ConsoleChooseAvatar" xml:space="preserve"><value>Choose your avatar</value></data>

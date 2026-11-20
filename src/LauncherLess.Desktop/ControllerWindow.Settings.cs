@@ -516,6 +516,21 @@ public sealed partial class ControllerWindow
                 : System.IO.Path.GetFileName(current.LocalBackgroundPath), null,
             () => _ = Safe(ChooseLocalConsoleBackgroundAsync));
 
+        // one choice for every screen: the selected game's art, or the background chosen for the profile (the two below go screen by
+        // screen). The game's art is the base: it shows as chosen while any screen uses it.
+        var gameArt = current.BackgroundMode == "game" || current.HomeBackgroundMode == "game";
+        AddSettingsChoice(page, "game-background", "Fondo al seleccionar un juego",
+            "Muestra la imagen del juego seleccionado o el fondo que has elegido, en Inicio y en el resto de Console.",
+            LocalizationService.Translate(gameArt ? "Imagen del juego" : "Fondo seleccionado"),
+            "Pantalla", [("game", "Imagen del juego"), ("selected", "Fondo seleccionado")],
+            value => Task.FromResult(StageControllerAppearance(draft =>
+            {
+                var mode = value == "game" ? "game"
+                    : draft.HomeBackgroundMode != "game" ? draft.HomeBackgroundMode
+                    : draft.BackgroundMode != "game" ? draft.BackgroundMode : "ambient";
+                return draft with { BackgroundMode = mode, HomeBackgroundMode = mode };
+            })),
+            selectedId: gameArt ? "game" : "selected");
         AddSettingsChoice(page, "background-mode", "Fondo de Console",
             "Elige una imagen del juego, un fondo animado, un color sólido o tu imagen local.",
             LocalizationService.Translate(BackgroundModeLabel(current.BackgroundMode)),
