@@ -140,6 +140,30 @@ public sealed class FriendAvailabilityBrushConverter : IValueConverter
     }
 }
 
+/// <summary>
+/// Which connection button a platform of the friends settings shows, from its name and state: "connect" and "disconnect" for
+/// the platforms whose sign-in lives in the friends settings (Xbox, PlayStation), "library" for those connected in Connections.
+/// </summary>
+public sealed class FriendsConnectionActionConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (values.Length < 2 || values[0] is not string provider || values[1] is not Models.Friends.FriendListState state) return Visibility.Collapsed;
+        var own = provider is "Xbox" or "PlayStation";
+        var disconnected = state is Models.Friends.FriendListState.NotConnected or Models.Friends.FriendListState.NeedsReconnect;
+        var visible = parameter as string switch
+        {
+            "connect" => own && disconnected,
+            "disconnect" => own && state != Models.Friends.FriendListState.NotConnected,
+            "library" => !own && disconnected,
+            _ => false
+        };
+        return visible ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 public sealed class FileImageConverter : IValueConverter
 {
     internal bool LocalOnly { get; set; }

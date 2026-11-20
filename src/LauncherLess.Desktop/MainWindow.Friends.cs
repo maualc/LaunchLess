@@ -1,5 +1,6 @@
 using LauncherLess.Desktop.Models.Friends;
 using LauncherLess.Desktop.Services;
+using LauncherLess.Desktop.Services.Friends;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -20,9 +21,23 @@ public partial class MainWindow
     private bool _desktopFriendsDragStartExpanded;
     private FriendEntry? _friendDetail;
 
+    private static readonly System.Net.Http.HttpClient FriendsHttp = new() { Timeout = TimeSpan.FromSeconds(30) };
+    private const string FriendsNotificationPreference = "notifications.friendsPlaying";
+    private XboxFriendSource? _xboxFriends;
+    private PlayStationFriendSource? _playStationFriends;
+    private bool _friendsNotify, _loadingFriendsSettings;
+    private readonly Dictionary<long, DateTimeOffset> _friendNotifiedAt = [];
+
     private void InitializeFriends()
     {
         _viewModel.InitializeFriends(_steamApi);
+        var credentials = new FriendCredentialStore(_store);
+        _xboxFriends = new XboxFriendSource(credentials, FriendsHttp);
+        _playStationFriends = new PlayStationFriendSource(credentials, FriendsHttp);
+        _viewModel.Friends.AddSource(new GogFriendSource(ReadGogFriendsAccessAsync, FriendsHttp));
+        _viewModel.Friends.AddSource(_xboxFriends);
+        _viewModel.Friends.AddSource(_playStationFriends);
+        _viewModel.Friends.PresenceChanged += FriendPresenceChanged;
         IsVisibleChanged += (_, _) => UpdateFriendsActivity();
         StateChanged += (_, _) => UpdateFriendsActivity();
         SetDesktopFriendsExpanded(false);
@@ -30,8 +45,106 @@ public partial class MainWindow
 
     private async Task StartFriendsAsync(CancellationToken ct)
     {
+        _friendsNotify = await _store.GetPreferenceAsync(FriendsNotificationPreference, ct) == "true";
+        _loadingFriendsSettings = true;
+        FriendsNotificationsToggle.IsChecked = _friendsNotify;
+        _loadingFriendsSettings = false;
         await _viewModel.Friends.StartAsync(ct);
         UpdateFriendsActivity();
+    }
+
+    // GOG's friends need the access of its saved sign-in, read from that browser profile without showing it.
+    private async Task<GogWebAccess?> ReadGogFriendsAccessAsync(CancellationToken ct)
+    {
+        if (await _store.GetStorefrontAccountAsync("GOG", ct) is not { } account) return null;
+        var webProfilesRoot = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_store.DatabasePath))!, "WebProfiles");
+        var reader = new Services.Authentication.SavedStoreSessionReader(() => new System.Windows.Interop.WindowInteropHelper(this).Handle, webProfilesRoot);
+        var profile = (await _storefrontSessions.GetAsync("GOG", ct)).ProfileId;
+        return await reader.ReadGogWebAccessAsync(account.AccountId, ct, profile);
+    }
+
+    // ---- a notice when a friend starts playing ----
+
+    private void FriendPresenceChanged(FriendEntry friend, FriendAvailability before)
+    {
+        // nothing at the first read (the states were unknown), and one notice per friend every ten minutes at most
+        if (!_friendsNotify || before == FriendAvailability.Unknown || before == FriendAvailability.Playing || !friend.IsPlaying) return;
+        var now = DateTimeOffset.UtcNow;
+        if (_friendNotifiedAt.TryGetValue(friend.PersonId, out var last) && now - last < TimeSpan.FromMinutes(10)) return;
+        _friendNotifiedAt[friend.PersonId] = now;
+        _viewModel.Notifications.Enqueue(new InAppNotification("friend:" + friend.PersonId + ":" + friend.GameTitle, InAppNotificationKind.Notice,
+            LocalizationService.FormatKey("FriendsNoticePlaying", friend.Name), friend.GameTitle, friend.LinkedGameId), now);
+    }
+
+    private async void FriendsNotifications_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loadingFriendsSettings || !IsLoaded) return;
+        _friendsNotify = FriendsNotificationsToggle.IsChecked == true;
+        try { await _store.SetPreferenceAsync(FriendsNotificationPreference, _friendsNotify ? "true" : "false", _exitCancellation.Token); }
+        catch (Exception error) when (error is OperationCanceledException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException) { }
+    }
+
+    // ---- the platforms in Settings › Friends ----
+
+    private void FriendsOpenConnections_Click(object sender, RoutedEventArgs e) => _viewModel.NavigateCommand.Execute(3);
+
+    private async void FriendsProviderEnabled_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox { Tag: string provider } check) return;
+        await RunFriendChangeAsync(() => _viewModel.Friends.SetProviderEnabledAsync(provider, check.IsChecked == true));
+    }
+
+    private async void FriendsProviderConnect_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string provider }) return;
+        var xbox = provider == FriendProviders.Xbox;
+        var window = new FriendsSignInWindow(provider, xbox ? XboxAuthorization.LoginUri : PlayStationAuthorization.LoginUri,
+            uri => xbox ? XboxAuthorization.TryGetCode(uri, out _) : PlayStationAuthorization.TryGetCode(uri, out _)) { Owner = this };
+        if (window.ShowDialog() != true) return;
+        try
+        {
+            if (xbox && window.AuthorizationCallback is { } callback && XboxAuthorization.TryGetCode(callback, out var code))
+                await _xboxFriends!.ConnectAsync(code, _exitCancellation.Token);
+            else if (!xbox && window.AuthorizationCallback is { } psCallback && PlayStationAuthorization.TryGetCode(psCallback, out var psCode))
+                await _playStationFriends!.ConnectWithCodeAsync(psCode, _exitCancellation.Token);
+            else if (!xbox && window.SessionCookie is { } cookie)
+                await _playStationFriends!.ConnectWithNpssoAsync(cookie, _exitCancellation.Token);
+            else throw new System.Net.Http.HttpRequestException();
+            await _viewModel.Friends.RefreshAsync();
+        }
+        catch (OperationCanceledException) when (_exitCancellation.IsCancellationRequested) { }
+        catch (Exception error) when (error is System.Net.Http.HttpRequestException or System.Text.Json.JsonException or InvalidOperationException
+            or System.Security.Cryptography.CryptographicException or KeyNotFoundException)
+        {
+            DialogService.Show(this, LocalizationService.FormatKey("FriendsConnectFailed", FriendProviders.DisplayName(provider)),
+                LocalizationService.TranslateKey("FriendsTitle"), AppDialogButtons.OK, AppDialogKind.Warning);
+        }
+    }
+
+    private async void FriendsProviderDisconnect_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string provider }) return;
+        var name = FriendProviders.DisplayName(provider);
+        if (!DialogService.Confirm(this, LocalizationService.FormatKey("FriendsDisconnectConfirm", name), LocalizationService.TranslateKey("FriendsTitle"),
+            LocalizationService.TranslateKey("FriendsDisconnectAccount"))) return;
+        await RunFriendChangeAsync(async () =>
+        {
+            if (provider == FriendProviders.Xbox) await _xboxFriends!.DisconnectAsync(_exitCancellation.Token);
+            else if (provider == FriendProviders.PlayStation) await _playStationFriends!.DisconnectAsync(_exitCancellation.Token);
+            await _viewModel.Friends.ForgetAsync(provider);
+            _viewModel.Friends.SourceDisconnected(provider);
+        });
+    }
+
+    private async void FriendsForget_Click(object sender, RoutedEventArgs e)
+    {
+        if (!DialogService.Confirm(this, LocalizationService.TranslateKey("FriendsForgetConfirm"), LocalizationService.TranslateKey("FriendsTitle"),
+            LocalizationService.TranslateKey("FriendsForget"))) return;
+        await RunFriendChangeAsync(async () =>
+        {
+            await _viewModel.Friends.ForgetAsync();
+            _ = _viewModel.Friends.RefreshAsync();
+        });
     }
 
     internal void UpdateFriendsActivity()
@@ -84,7 +197,9 @@ public partial class MainWindow
     private void OpenFriendsSettings()
     {
         FriendDetailPopup.IsOpen = false;
-        _viewModel.NavigateCommand.Execute(3);
+        MainPages.SelectedItem = SettingsTab;
+        SettingsCategoryList.SelectedItem = SettingsCategoryList.Items.OfType<ListBoxItem>()
+            .FirstOrDefault(item => string.Equals(item.Tag as string, "friends", StringComparison.Ordinal));
     }
 
     // ---- search ----

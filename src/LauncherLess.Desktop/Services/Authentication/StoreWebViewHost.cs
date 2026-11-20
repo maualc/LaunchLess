@@ -26,6 +26,8 @@ public sealed class StoreWebViewHost : Grid, IDisposable
             "STEAM" => "Steam",
             "GOG" => "GOG",
             "AMAZON" => "Amazon",
+            "XBOX" => "Xbox",
+            "PLAYSTATION" => "PlayStation",
             _ => throw new ArgumentOutOfRangeException(nameof(provider), "Proveedor de acceso no compatible.")
         };
         if (string.IsNullOrWhiteSpace(profileId) || profileId.Length > 64

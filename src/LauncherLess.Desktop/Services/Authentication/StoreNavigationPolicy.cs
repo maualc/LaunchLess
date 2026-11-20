@@ -39,6 +39,16 @@ public static class StoreNavigationPolicy
     public static bool IsProviderHost(string provider, string host)
     {
         if (string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(host)) return false;
+        // the sign-ins of the friends of Xbox (a Microsoft account) and PlayStation span several domains of their owners
+        string[]? roots = provider.ToUpperInvariant() switch
+        {
+            "XBOX" => ["live.com", "microsoft.com", "microsoftonline.com", "xbox.com", "msauth.net", "msftauth.net"],
+            "PLAYSTATION" => ["sony.com", "playstation.com", "sonyentertainmentnetwork.com"],
+            _ => null
+        };
+        if (roots is not null)
+            return roots.Any(candidate => host.Equals(candidate, StringComparison.OrdinalIgnoreCase)
+                || host.EndsWith('.' + candidate, StringComparison.OrdinalIgnoreCase));
         var root = provider.ToUpperInvariant() switch
         {
             "EPIC" => "epicgames.com",

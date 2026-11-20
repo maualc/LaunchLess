@@ -5078,4 +5078,27 @@ Los archivos originales se conservarán. Si era la última carpeta, se desactiva
   <data name="FriendsConsoleJoinHint" xml:space="preserve"><value>Para unir en una sola persona las cuentas de un amigo en varias plataformas, usa el panel de amigos del escritorio.</value></data>
   <data name="FriendsNicknameKeyboardTitle" xml:space="preserve"><value>Apodo para {0}</value></data>
   <data name="FriendsNicknameKeyboardSubmit" xml:space="preserve"><value>Guardar</value></data>
+  <data name="FriendsStateGogReconnect" xml:space="preserve"><value>Hay que volver a conectar GOG para leer tus amigos.</value></data>
+  <data name="FriendsStateXboxReconnect" xml:space="preserve"><value>Vuelve a iniciar sesión en Xbox para leer tus amigos.</value></data>
+  <data name="FriendsStatePlayStationReconnect" xml:space="preserve"><value>Vuelve a iniciar sesión en PlayStation Network para leer tus amigos.</value></data>
+  <data name="FriendsStatePlayStationPrivate" xml:space="preserve"><value>PlayStation no deja leer la lista de amigos de esta cuenta. Revisa quién puede ver tus amigos en su configuración de privacidad.</value></data>
+  <data name="FriendsSettingsDescription" xml:space="preserve"><value>Los amigos de cada plataforma en una sola lista, con quién está jugando y a qué. LauncherLess solo los lee: el chat, las invitaciones y las solicitudes siguen en la aplicación de cada plataforma. Las plataformas marcadas como experimentales usan servicios que sus dueños no documentan y pueden dejar de funcionar.</value></data>
+  <data name="FriendsConnectAccount" xml:space="preserve"><value>Iniciar sesión…</value></data>
+  <data name="FriendsDisconnectAccount" xml:space="preserve"><value>Desconectar</value></data>
+  <data name="FriendsOpenConnections" xml:space="preserve"><value>Ir a Conexiones</value></data>
+  <data name="FriendsShowInList" xml:space="preserve"><value>Mostrar en la lista</value></data>
+  <data name="FriendsNotifyPlaying" xml:space="preserve"><value>Avisarme cuando un amigo empiece a jugar</value></data>
+  <data name="FriendsNotifyPlayingHelp" xml:space="preserve"><value>Un aviso dentro de LauncherLess, como mucho una vez cada diez minutos por amigo. Desactivado de forma predeterminada.</value></data>
+  <data name="FriendsPrivacy" xml:space="preserve"><value>La lista, los apodos y las fotos se quedan en este perfil de este equipo. Lo que hacen tus amigos nunca se guarda, solo cuándo estuvieron en línea por última vez.</value></data>
+  <data name="FriendsForget" xml:space="preserve"><value>Olvidar los amigos guardados</value></data>
+  <data name="FriendsForgetConfirm" xml:space="preserve"><value>¿Olvidar todos los amigos guardados de este perfil, con sus apodos, cuentas unidas y fotos? Las listas se vuelven a leer de las plataformas conectadas.</value></data>
+  <data name="FriendsDisconnectConfirm" xml:space="preserve"><value>¿Desconectar {0}? Se quitan de este perfil su inicio de sesión guardado y sus amigos, con sus apodos.</value></data>
+  <data name="FriendsConnectFailed" xml:space="preserve"><value>No se pudo conectar {0}. Vuelve a iniciar sesión.</value></data>
+  <data name="FriendsSignInTitle" xml:space="preserve"><value>Conectar {0} para tus amigos</value></data>
+  <data name="FriendsSignInHint" xml:space="preserve"><value>Inicia sesión en {0} en su página oficial. LauncherLess solo leerá tu lista de amigos.</value></data>
+  <data name="FriendsSignInCancel" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="FriendsSignInBlocked" xml:space="preserve"><value>Se bloqueó una página que no forma parte del inicio de sesión.</value></data>
+  <data name="FriendsSignInFailedToOpen" xml:space="preserve"><value>No se pudo abrir la página de inicio de sesión. Comprueba que WebView2 está instalado e inténtalo de nuevo.</value></data>
+  <data name="FriendsSignInSaving" xml:space="preserve"><value>Sesión iniciada. Guardando una sesión protegida en este equipo…</value></data>
+  <data name="FriendsNoticePlaying" xml:space="preserve"><value>{0} está jugando</value></data>
 </root>

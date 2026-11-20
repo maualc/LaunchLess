@@ -5078,4 +5078,27 @@ Original files will remain in place. Automatic backups turn off if this was the 
   <data name="FriendsConsoleJoinHint" xml:space="preserve"><value>To join a friend's accounts of several platforms into one, use the friends panel of the desktop.</value></data>
   <data name="FriendsNicknameKeyboardTitle" xml:space="preserve"><value>Nickname for {0}</value></data>
   <data name="FriendsNicknameKeyboardSubmit" xml:space="preserve"><value>Save</value></data>
+  <data name="FriendsStateGogReconnect" xml:space="preserve"><value>GOG needs to be connected again to read your friends.</value></data>
+  <data name="FriendsStateXboxReconnect" xml:space="preserve"><value>Sign in to Xbox again to read your friends.</value></data>
+  <data name="FriendsStatePlayStationReconnect" xml:space="preserve"><value>Sign in to PlayStation Network again to read your friends.</value></data>
+  <data name="FriendsStatePlayStationPrivate" xml:space="preserve"><value>PlayStation does not let this account's friends list be read. Check who can see your friends in its privacy settings.</value></data>
+  <data name="FriendsSettingsDescription" xml:space="preserve"><value>The friends of each platform in one list, with who is playing and what. LauncherLess only reads them: chat, invitations and requests stay in each platform's app. Platforms marked experimental use services their owners do not document and may stop working.</value></data>
+  <data name="FriendsConnectAccount" xml:space="preserve"><value>Sign in…</value></data>
+  <data name="FriendsDisconnectAccount" xml:space="preserve"><value>Disconnect</value></data>
+  <data name="FriendsOpenConnections" xml:space="preserve"><value>Go to Connections</value></data>
+  <data name="FriendsShowInList" xml:space="preserve"><value>Show in the list</value></data>
+  <data name="FriendsNotifyPlaying" xml:space="preserve"><value>Tell me when a friend starts playing</value></data>
+  <data name="FriendsNotifyPlayingHelp" xml:space="preserve"><value>A notice inside LauncherLess, at most once every ten minutes per friend. Off by default.</value></data>
+  <data name="FriendsPrivacy" xml:space="preserve"><value>The list, nicknames and pictures stay in this profile on this PC. What friends are doing is never saved, only when they were last online.</value></data>
+  <data name="FriendsForget" xml:space="preserve"><value>Forget the saved friends</value></data>
+  <data name="FriendsForgetConfirm" xml:space="preserve"><value>Forget every saved friend of this profile, with their nicknames, joined accounts and pictures? The lists are read again from the connected platforms.</value></data>
+  <data name="FriendsDisconnectConfirm" xml:space="preserve"><value>Disconnect {0}? Its saved sign-in and its friends (with their nicknames) are removed from this profile.</value></data>
+  <data name="FriendsConnectFailed" xml:space="preserve"><value>{0} could not be connected. Try to sign in again.</value></data>
+  <data name="FriendsSignInTitle" xml:space="preserve"><value>Connect {0} for your friends</value></data>
+  <data name="FriendsSignInHint" xml:space="preserve"><value>Sign in to {0} on its official page. LauncherLess will only read your friends list.</value></data>
+  <data name="FriendsSignInCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="FriendsSignInBlocked" xml:space="preserve"><value>A page that is not part of the sign-in was blocked.</value></data>
+  <data name="FriendsSignInFailedToOpen" xml:space="preserve"><value>The sign-in page could not be opened. Check that WebView2 is installed and try again.</value></data>
+  <data name="FriendsSignInSaving" xml:space="preserve"><value>Signed in. Saving a protected session on this PC…</value></data>
+  <data name="FriendsNoticePlaying" xml:space="preserve"><value>{0} is playing</value></data>
 </root>

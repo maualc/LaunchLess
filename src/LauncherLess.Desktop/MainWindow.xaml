@@ -32,6 +32,7 @@
     <converters:ConnectionLogoGeometryConverter x:Key="ConnectionLogoGeometry" />
     <converters:FriendProviderLogoConverter x:Key="FriendProviderLogo" />
     <converters:FriendAvailabilityBrushConverter x:Key="FriendAvailabilityBrush" />
+    <converters:FriendsConnectionActionConverter x:Key="FriendsConnectionAction" />
     <Style x:Key="FriendsSectionHeader" TargetType="TextBlock">
       <Setter Property="FontSize" Value="11" />
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -1723,6 +1724,7 @@
                   <ListBoxItem Tag="media" Content="{loc:Loc Key=MediaSettingsTitle}" />
                   <ListBoxItem Tag="audio" Content="{loc:Loc Key=AudioMusicSettingsTitle}" />
                   <ListBoxItem Tag="news" Content="{loc:Loc Key=NewsSettingsTitle}" />
+                  <ListBoxItem Tag="friends" Content="{loc:Loc Key=FriendsTitle}" />
                   <ListBoxItem Tag="storage" Content="{loc:Loc Key=T_1e508fcd84a7f99083e6}" />
                   <ListBoxItem Tag="console" Content="{loc:Loc Key=T_0f29e9feb7469fa64640}" />
                   <ListBoxItem Tag="accessibility" Content="{loc:Loc Key=T_d3368cbffe23c98da887}" />
@@ -2123,6 +2125,58 @@
                         <Button Content="{loc:Loc Key=NewsSaveFeeds}" Click="SaveNewsFeeds_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
                         <Button Content="{loc:Loc Key=NewsRefresh}" Click="RefreshNews_Click" Style="{StaticResource SecondaryButton}" IsEnabled="{Binding CanRefreshNews}" />
                       </WrapPanel>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+                <StackPanel Tag="friends" Visibility="Collapsed">
+                  <TextBlock Text="{loc:Loc Key=FriendsTitle}" FontSize="26" FontWeight="SemiBold" />
+                  <TextBlock Text="{loc:Loc Key=FriendsSettingsDescription}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,18" />
+                  <ItemsControl x:Name="FriendsSettingsProviders" ItemsSource="{Binding Friends.Providers}" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="16,14" Margin="0,0,0,10">
+                          <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <Path Data="{Binding Provider, Converter={StaticResource FriendProviderLogo}}" Width="26" Height="26" Stretch="Uniform" Fill="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Margin="14,0,12,0" VerticalAlignment="Center">
+                              <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" />
+                                <Border Background="{DynamicResource RaisedBrush}" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                        Visibility="{Binding Experimental, Converter={StaticResource BooleanToVisibility}}">
+                                  <TextBlock Text="{loc:Loc Key=FriendsExperimental}" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" />
+                                </Border>
+                              </StackPanel>
+                              <TextBlock Text="{Binding StateText}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                              <Button Content="{loc:Loc Key=FriendsConnectAccount}" Tag="{Binding Provider}" Click="FriendsProviderConnect_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,10,0">
+                                <Button.Visibility>
+                                  <MultiBinding Converter="{StaticResource FriendsConnectionAction}" ConverterParameter="connect"><Binding Path="Provider" /><Binding Path="State" /></MultiBinding>
+                                </Button.Visibility>
+                              </Button>
+                              <Button Content="{loc:Loc Key=FriendsDisconnectAccount}" Tag="{Binding Provider}" Click="FriendsProviderDisconnect_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,10,0">
+                                <Button.Visibility>
+                                  <MultiBinding Converter="{StaticResource FriendsConnectionAction}" ConverterParameter="disconnect"><Binding Path="Provider" /><Binding Path="State" /></MultiBinding>
+                                </Button.Visibility>
+                              </Button>
+                              <Button Content="{loc:Loc Key=FriendsOpenConnections}" Click="FriendsOpenConnections_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,10,0">
+                                <Button.Visibility>
+                                  <MultiBinding Converter="{StaticResource FriendsConnectionAction}" ConverterParameter="library"><Binding Path="Provider" /><Binding Path="State" /></MultiBinding>
+                                </Button.Visibility>
+                              </Button>
+                              <CheckBox Content="{loc:Loc Key=FriendsShowInList}" IsChecked="{Binding Enabled, Mode=OneWay}" Tag="{Binding Provider}" Click="FriendsProviderEnabled_Click" VerticalAlignment="Center" />
+                            </StackPanel>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="9" Padding="18" Margin="0,8,0,0">
+                    <StackPanel>
+                      <CheckBox x:Name="FriendsNotificationsToggle" Content="{loc:Loc Key=FriendsNotifyPlaying}" Checked="FriendsNotifications_Changed" Unchecked="FriendsNotifications_Changed" />
+                      <TextBlock Text="{loc:Loc Key=FriendsNotifyPlayingHelp}" Foreground="{DynamicResource MutedBrush}" FontSize="11.5" TextWrapping="Wrap" Margin="26,4,0,14" />
+                      <TextBlock Text="{loc:Loc Key=FriendsPrivacy}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                      <Button Content="{loc:Loc Key=FriendsForget}" Click="FriendsForget_Click" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" />
                     </StackPanel>
                   </Border>
                 </StackPanel>

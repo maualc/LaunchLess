@@ -177,6 +177,13 @@ internal static partial class Program
                 "La ficha lleva al juego de la biblioteca al que está jugando");
             CaptureFriends(window, popup, "friends-3-detail");
             popup.IsOpen = false;
+
+            typeof(MainWindow).GetMethod("OpenFriendsSettings", flags)!.Invoke(window, []);
+            await Task.Delay(600);
+            window.UpdateLayout();
+            var providers = (ItemsControl)window.FindName("FriendsSettingsProviders");
+            Check(providers.IsVisible && providers.Items.Count == 5, "Ajustes › Amigos muestra las cinco plataformas");
+            CaptureFriends(window, null, "friends-4-settings");
         }
         finally { window.Close(); SqliteConnection.ClearAllPools(); }
     }

@@ -32,6 +32,7 @@ internal static partial class Program
         await CheckFriendStoreAsync();
         CheckSteamFriendParsing();
         CheckEpicFriendParsing();
+        CheckExperimentalFriendParsing();
         CheckFriendAvatarFiles();
         await CheckFriendsServiceAsync();
     }
@@ -162,6 +163,83 @@ internal static partial class Program
         using var seen = JsonDocument.Parse(Ids("""{"{E}":[{"namespace":"_","last_online":"2026-11-01T10:00:00.000Z"},{"namespace":"Fortnite","last_online":"2026-11-02T10:00:00.000Z"}]}"""));
         Check(EpicApiClient.ParseLastOnline(seen.RootElement)[EpicFriend] == new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero),
             "La última conexión de Epic es la más reciente de sus espacios");
+    }
+
+    private static void CheckExperimentalFriendParsing()
+    {
+        // GOG
+        using (var access = JsonDocument.Parse("""{"isLoggedIn":true,"userId":"48600000000000001","username":"me","accessToken":"token-value","accessTokenExpires":3500}"""))
+            Check(GogFriendSource.ParseWebAccess(access.RootElement) is { UserId: "48600000000000001", AccessToken: "token-value" } gog
+                && gog.ExpiresAtUtc > DateTimeOffset.UtcNow.AddMinutes(50), "La sesión web de GOG da la cuenta y su acceso");
+        using (var loggedOut = JsonDocument.Parse("""{"isLoggedIn":false}"""))
+            Check(GogFriendSource.ParseWebAccess(loggedOut.RootElement) is null, "Sin sesión en GOG no hay acceso");
+        using (var gogFriends = JsonDocument.Parse("""{"items":[{"user_id":"48600000000000002","username":"clara.gog","is_employee":false,"images":{"medium":"https://images.gog.com/a_avm.jpg","medium_2x":"https://images.gog.com/a_avm2.jpg"}},{"user_id":"x"}]}"""))
+        {
+            var friends = GogFriendSource.ParseFriends(gogFriends.RootElement);
+            Check(friends.Count == 1 && friends[0].DisplayName == "clara.gog" && friends[0].AvatarUrl == "https://images.gog.com/a_avm2.jpg"
+                && friends[0].ProfileUrl == "https://www.gog.com/u/clara.gog", "La lista de GOG se lee con nombre, foto y perfil");
+        }
+        using (var statuses = JsonDocument.Parse("""{"items":[{"data":{},"client_id":"46755278331571209","user_id":"48600000000000002"}],"limit":250,"total_count":1}"""))
+            Check(GogFriendSource.ParseOnline(statuses.RootElement).SequenceEqual(["48600000000000002"]), "GOG dice quién está en línea");
+
+        // Xbox
+        Check(XboxAuthorization.TryGetCode(new Uri("https://login.live.com/oauth20_desktop.srf?code=M.C123&lc=1034"), out var xboxCode) && xboxCode == "M.C123"
+            && !XboxAuthorization.TryGetCode(new Uri("https://evil.example/oauth20_desktop.srf?code=x"), out _), "El código de Xbox solo se acepta de su página de retorno");
+        using (var xsts = JsonDocument.Parse("""{"IssueInstant":"2026-11-20T10:00:00Z","NotAfter":"2026-11-21T02:00:00Z","Token":"xsts","DisplayClaims":{"xui":[{"gtg":"Me","xid":"2533274900000000","uhs":"123"}]}}"""))
+        {
+            var session = XboxFriendSource.ParseXsts(xsts.RootElement, "refresh");
+            Check(session is { Xuid: "2533274900000000", Gamertag: "Me", UserHash: "123", XstsToken: "xsts" }, "La autorización de Xbox da la cuenta y su clave");
+        }
+        using (var people = JsonDocument.Parse("""
+            {"people":[
+              {"xuid":"2533274900000001","displayName":"Sofi","gamertag":"Sofi Vela","modernGamertag":"Sofi Vela","displayPicRaw":"https://images-eds-ssl.xboxlive.com/image?url=abc&format=png",
+               "presenceState":"Online","presenceText":"Hades II","presenceDetails":[{"IsBroadcasting":false,"Device":"WindowsOneCore","PresenceText":"Hades II","State":"Active","TitleId":"1234","IsGame":true,"RichPresenceText":"Tartarus"}]},
+              {"xuid":"2533274900000002","gamertag":"BrunoXP","presenceState":"Offline","presenceText":"Last seen 2h ago","lastSeenDateTimeUtc":"2026-11-20T08:00:00Z"}
+            ]}
+            """))
+        {
+            var (friends, presence) = XboxFriendSource.ParsePeople(people.RootElement);
+            Check(friends.Count == 2 && friends[0].DisplayName == "Sofi Vela" && friends[0].AvatarUrl!.Contains("w=208")
+                && friends[0].ProfileUrl == "https://www.xbox.com/play/user/Sofi%20Vela", "La lista de Xbox se lee con gamertag, foto y perfil");
+            Check(presence[0] is { Availability: FriendAvailability.Playing, GameTitle: "Hades II", GameId: "1234", Detail: "Tartarus", Platform: "PC" }
+                && presence[1] is { Availability: FriendAvailability.Offline, LastOnlineUtc: not null }, "Xbox dice a qué juega cada amigo y cuándo estuvo en línea");
+        }
+
+        // PlayStation
+        Check(PlayStationAuthorization.TryGetCode(new Uri("com.scee.psxandroid.scecompcall://redirect/?code=v3.ABC&cid=1"), out var psCode) && psCode == "v3.ABC",
+            "El código de PlayStation se lee de la vuelta a su aplicación");
+        using (var ids = JsonDocument.Parse("""{"friends":["1000000000000000001","1000000000000000002","bad"],"totalItemCount":2}"""))
+        {
+            var (accounts, next) = PlayStationFriendSource.ParseFriendIds(ids.RootElement);
+            Check(accounts.Count == 2 && next is null, "La lista de PlayStation da los identificadores de las cuentas");
+        }
+        using (var profiles = JsonDocument.Parse("""{"profiles":[{"onlineId":"elena_ps","avatars":[{"size":"s","url":"https://psn-rsc.prod.dl.playstation.net/a_s.png"},{"size":"xl","url":"https://psn-rsc.prod.dl.playstation.net/a_xl.png"}]}]}"""))
+        {
+            var profile = PlayStationFriendSource.ParseProfiles(profiles.RootElement, ["1000000000000000001"]).Single();
+            Check(profile.Id == "1000000000000000001" && profile.Profile.OnlineId == "elena_ps" && profile.Profile.Avatar!.EndsWith("a_xl.png"),
+                "Los perfiles de PlayStation dan el nombre y la foto más grande");
+        }
+        using (var presences = JsonDocument.Parse("""
+            {"basicPresences":[
+              {"accountId":"1000000000000000001","availability":"availableToPlay","primaryPlatformInfo":{"onlineStatus":"online","platform":"PS5","lastOnlineDate":"2026-11-20T10:00:00.000Z"},
+               "gameTitleInfoList":[{"npTitleId":"PPSA00001_00","titleName":"Astro Bot","format":"PS5","launchPlatform":"PS5"}]},
+              {"accountId":"1000000000000000002","availability":"unavailable","primaryPlatformInfo":{"onlineStatus":"offline","platform":"PS4","lastOnlineDate":"2026-11-19T10:00:00.000Z"}}
+            ]}
+            """))
+        {
+            var states = PlayStationFriendSource.ParsePresences(presences.RootElement).ToArray();
+            Check(states[0] is { Availability: FriendAvailability.Playing, GameTitle: "Astro Bot", Platform: "PS5" }
+                && states[1] is { Availability: FriendAvailability.Offline, LastOnlineUtc: not null }, "PlayStation dice a qué juega cada amigo y en qué consola");
+        }
+        var payload = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("""{"sub":"1000000000000000099"}""")).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        Check(PlayStationFriendSource.AccountFromToken("e30." + payload + ".sig") == "1000000000000000099", "La cuenta de PlayStation se lee de su sesión");
+
+        // the sign-in pages of both stay on their owners' domains
+        Check(LauncherLess.Desktop.Services.Authentication.StoreNavigationPolicy.IsProviderHost("Xbox", "login.live.com")
+            && LauncherLess.Desktop.Services.Authentication.StoreNavigationPolicy.IsProviderHost("PlayStation", "ca.account.sony.com")
+            && !LauncherLess.Desktop.Services.Authentication.StoreNavigationPolicy.IsProviderHost("Xbox", "live.com.evil.example")
+            && !LauncherLess.Desktop.Services.Authentication.StoreNavigationPolicy.IsProviderHost("PlayStation", "playstation.com.example"),
+            "Los inicios de sesión de Xbox y PlayStation solo abren páginas de sus dueños");
     }
 
     private static void CheckFriendAvatarFiles()
