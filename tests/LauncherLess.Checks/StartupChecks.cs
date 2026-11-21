@@ -7,6 +7,9 @@ using LauncherLess.Desktop.Services.Media;
 using System.Net.Http;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 internal static partial class Program
@@ -61,6 +64,7 @@ internal static partial class Program
         var deadline = DateTime.UtcNow.AddSeconds(20);
         while (vm.IsLoading && DateTime.UtcNow < deadline) await Task.Delay(50);
         Check(window.IsVisible && !vm.IsLoading, "La ventana principal se muestra con una biblioteca vacía");
+        if (!localizationOnly && !mediaSettingsOnly) await CheckDesktopMusicControlsAsync(window, vm);
         vm.SelectedPageIndex = 2;
         var settingsPages = (System.Windows.Controls.StackPanel)window.FindName("SettingsCategoryPages");
         foreach (FrameworkElement page in settingsPages.Children)
@@ -236,6 +240,56 @@ internal static partial class Program
         {
             Check(!timeout.IsCancellationRequested, "Una copia gestionada sin recibo verificable se rechaza antes de iniciar el motor externo");
         }
+    }
+
+    private static async Task CheckDesktopMusicControlsAsync(MainWindow window, MainViewModel vm)
+    {
+        var opener = (Button)window.FindName("AudioControlsButton");
+        var popup = (Popup)window.FindName("AudioControlsPopup");
+        var play = (Button)window.FindName("AudioPlayPauseButton");
+        var next = (Button)window.FindName("AudioNextButton");
+        var stop = (Button)window.FindName("AudioStopButton");
+        var volume = (Slider)window.FindName("AudioMusicVolumeSlider");
+        var mute = (ToggleButton)window.FindName("AudioMuteButton");
+        var video = (Border)window.FindName("AudioExternalVideoPanel");
+        var keyboardFocus = (Style)window.FindResource("KeyboardFocus");
+        var systemFocus = (Style)window.FindResource(SystemParameters.FocusVisualStyleKey);
+        var focusTemplate = (ControlTemplate)keyboardFocus.Setters.OfType<Setter>().Single(setter => setter.Property == Control.TemplateProperty).Value;
+        Check(ReferenceEquals(opener.FocusVisualStyle, keyboardFocus) && ReferenceEquals(systemFocus.BasedOn, keyboardFocus)
+            && focusTemplate.LoadContent() is Border { BorderThickness: { Left: > 0 } },
+            "El foco de teclado usa el mismo borde continuo para los controles de la aplicación y los de WPF");
+
+        window.Activate();
+        opener.Focus();
+        opener.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+        var panel = (Border)popup.Child;
+        panel.UpdateLayout();
+        Check(popup.IsOpen && play.IsKeyboardFocused && video.Visibility == Visibility.Collapsed,
+            "Al abrir música se enfoca reproducir y se ocultan los controles de vídeo inactivos");
+        Check(stop.TranslatePoint(new Point(), panel).Y == play.TranslatePoint(new Point(), panel).Y,
+            "Detener y reproducir están en la misma fila");
+        Check(play.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)) && next.IsKeyboardFocused,
+            "Tab recorre los controles de música");
+
+        var originalVolume = vm.Audio.MusicVolume;
+        volume.Value = 55;
+        Check(vm.Audio.MusicVolume == 55, "El control integrado aplica los cambios de volumen");
+        volume.Value = originalVolume;
+        var originalMute = vm.Audio.IsMuted;
+        mute.SetCurrentValue(ToggleButton.IsCheckedProperty, !originalMute);
+        Check(vm.Audio.IsMuted != originalMute, "El botón de silencio actualiza el estado de música");
+        mute.SetCurrentValue(ToggleButton.IsCheckedProperty, originalMute);
+
+        var externalPlayback = typeof(YouTubeTrailerService).GetProperty(nameof(YouTubeTrailerService.IsExternalPlaybackActive))!;
+        externalPlayback.SetValue(vm.YouTubeTrailers, true);
+        Check(video.IsVisible, "El panel ofrece terminar el vídeo mientras la reproducción externa está activa");
+        externalPlayback.SetValue(vm.YouTubeTrailers, false);
+
+        var escape = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(next), 0, Key.Escape)
+        { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        next.RaiseEvent(escape);
+        Check(escape.Handled && !popup.IsOpen && opener.IsKeyboardFocused, "Escape cierra música y devuelve el foco a su botón");
     }
 
     private static async Task CheckMediaJobProgressAsync(MainWindow window, MainViewModel vm)

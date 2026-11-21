@@ -81,6 +81,23 @@ public partial class MainWindow
     }
 
     private void AudioToggleControls_Click(object sender, RoutedEventArgs e) => AudioControlsPopup.IsOpen = !AudioControlsPopup.IsOpen;
+
+    private void AudioControlsPopup_Opened(object? sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+        {
+            if (AudioControlsPopup.IsOpen) AudioPlayPauseButton.Focus();
+        }));
+    }
+
+    private void AudioControlsPopup_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        e.Handled = true;
+        AudioControlsPopup.IsOpen = false;
+        AudioControlsButton.Focus();
+    }
+
     private void AudioPlayPause_Click(object sender, RoutedEventArgs e) => _viewModel.Audio.PlayPause();
     private void AudioStop_Click(object sender, RoutedEventArgs e) => _viewModel.Audio.StopByUser();
     private void AudioNext_Click(object sender, RoutedEventArgs e) => _viewModel.Audio.Next();

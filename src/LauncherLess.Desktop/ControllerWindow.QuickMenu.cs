@@ -417,7 +417,7 @@ public sealed partial class ControllerWindow
             Margin = new Thickness(0, 6, 0, 20),
             MinWidth = 280
         };
-        _quickAudioVolumeSlider.SetResourceReference(FrameworkElement.StyleProperty, "ConsoleVolumeSlider");
+        _quickAudioVolumeSlider.SetResourceReference(FrameworkElement.StyleProperty, "AudioVolumeSlider");
         AutomationProperties.SetName(_quickAudioVolumeSlider, LocalizationService.TranslateKey("QuickSystemVolume"));
         UpdateQuickAudioVolumeLabel(currentVolume);
         _quickAudioVolumeSlider.ValueChanged += (_, e) =>

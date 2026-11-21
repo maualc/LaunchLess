@@ -172,7 +172,46 @@
     </Style>
 
     <Style x:Key="KeyboardFocus" TargetType="Control">
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Control"><Rectangle Margin="2" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1" StrokeDashArray="2,2" IsHitTestVisible="False" /></ControlTemplate></Setter.Value></Setter>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Control">
+            <Border Margin="1" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="5"
+                    IsHitTestVisible="False" SnapsToDevicePixels="True">
+              <Border BorderBrush="{DynamicResource AccentTextBrush}" BorderThickness="1" CornerRadius="4" />
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="{x:Static SystemParameters.FocusVisualStyleKey}" TargetType="Control" BasedOn="{StaticResource KeyboardFocus}" />
+    <Style x:Key="AudioVolumeSlider" TargetType="Slider">
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Height" Value="44" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Slider">
+            <Grid Background="Transparent">
+              <Border Height="6" CornerRadius="3" Background="{DynamicResource LineBrush}" VerticalAlignment="Center" />
+              <Track x:Name="PART_Track" VerticalAlignment="Center">
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
+                    <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Height="6" CornerRadius="3" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" /></ControlTemplate></RepeatButton.Template>
+                  </RepeatButton>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb Width="22" Height="22" Focusable="False">
+                    <Thumb.Template><ControlTemplate TargetType="Thumb"><Border CornerRadius="11" Background="{DynamicResource TextBrush}" BorderBrush="{DynamicResource CanvasBrush}" BorderThickness="2" /></ControlTemplate></Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                  <RepeatButton Command="Slider.IncreaseLarge" Focusable="False" Opacity="0" />
+                </Track.IncreaseRepeatButton>
+              </Track>
+            </Grid>
+            <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger></ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style TargetType="CheckBox">
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
